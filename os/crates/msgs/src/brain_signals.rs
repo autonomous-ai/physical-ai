@@ -26,7 +26,7 @@ pub struct WorldSignals {
     pub turn: Option<HearingTurn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
-    /// `pai-call`'s newest word on a line, an early one too.
+    /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

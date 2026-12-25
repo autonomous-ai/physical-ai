@@ -1920,7 +1920,7 @@ A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 ### A person's stop (on `act/request`; contracts 0.57 and 0.151)
 
 A person who says stop, or presses the button for it, is answered by the motors at once:
-`pai-gate` asks it on `act/request` (from `pai-call`'s verdict of kind `stop`, or the press), and the
+`pai-gate` asks it on `act/request` (from `pai-mind`'s verdict of kind `stop`, or the press), and the
 body takes it from `pai-gate.service` alone, by datagram, never from the kept value
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):
@@ -2146,61 +2146,31 @@ between them:
   at once from what it already saw, with the listening pose, if the newest
   sight is no older than 1.5 s. Until 2026-12-15 it took three new sights
   after the pose had settled. Not yet run on a lamp.
-- Someone arriving is turned to at rest too (the Dec 22 design: the first
-  second belongs to the body). An arrival is `world/state`'s
-  `here` going from a fresh nobody to someone (`Asked::someone`,
-  `presence_in::someone_in`); not known (stale, no `pai-world`) is no arrival. A face lost for
-  under a minute is no leaving there, so a person at the desk who looks down and up
-  is not met again. Expression's light goes by the same `here`. For 1.5 s after it (`gaze::ARRIVAL_US`) a lamp at rest
-  turns as it does for someone talking, once its three sights agree. With
-  the eyes looking every 250 ms at a face the turn begins about 0.5 s
-  after they come into view, after the light has lifted (tests
-  `someone_arriving_at_a_lamp_at_rest_is_turned_to_within_a_second`: 0.62 s,
-  one move; `an_arrival_at_rest_turns_the_head_unless_it_is_kept_quiet_or_still`).
-  Not under the voice's care hold (`quiet`), nor while Expression keeps
-  the lamp still for someone working (`still`), as no shift or rest glance
-  moves it then: those end the arrival's turn. A change of the gaze's turn wakes a head that a lasting rest had
-  relaxed, as a held look does; and no rest glance starts within 2.5 s of an
-  arrival. A shift at rest under way as someone arrives stops, eased from
-  the speed it had over 0.2 s (`ARRIVAL_EASE`, not cut, which jumped), and
-  none begins in the arrival's 1.5 s: the gaze takes no sight while the head
-  moves, and a `settle` held the turn back 1.2 to 1.4 s on the virtual lamp
-  (World on #12464). Now the head turns within the second (test
-  `an_arrival_ends_a_shift_under_way_so_the_head_turns_within_a_second`).
-  Then it lets go as after talk. Not yet run on a lamp.
-- An arrival at a folded lamp is owed that turn (World's (a) on #11876, run 7's
-  `first-arrival`). A folded or folding lamp looks at nobody, and by the time
-  it has risen the 1.5 s are over, so it used to stand up facing ahead. Now
-  the lamp rises when it does, as before, and once it stands still the
-  arrival's 1.5 s begin again from there: it turns to the person about 0.5 s
-  later. It waits for the rise to have moved the lamp first, since the
-  body's still count is a step late and the rise's first step still reads
-  the fold's stillness. Only within 10 s of the arrival (`gaze::OWED_US`: six sights, then a
-  rise of up to 6 s); after that, once the arrival is ended (`quiet`,
-  `still`), or once presence says nobody is there, nothing is owed. An
-  arrival at a lamp already awake and moving is owed the same: a rise a tap
-  or a voice began, or a face taken up again after presence lost it for
-  3.5 s mid-rise (ten's two cases on #12434). Each arrival is judged on
-  its first two steps, since the still count is a step late: a move begun
-  on the arrival's own step (a gesture) shows on the next and is owed the
-  same, while the gaze's own turn to the person owes nothing. The turn a
-  restarted moment makes owes no other. An arrival still raises nothing by itself (test
-  `a_folded_lamp_turns_to_whoever_arrived_once_it_has_risen`).
-- **The base turns toward them as it rises** (the PM's 09:40 on #12464, piece
-  H: turning while rising). A folded lamp rises after six sights of a face,
-  about 1.5 s in, and the rise takes up to 6 s, so a turn made only once it
-  stood came 6 to 7 s after the person did. Now, for an arrival within 3 s of
-  the rise (`gaze::RISE_TURN_US`), the first awake step turns the base by
-  `SHARE` of where the last three sights taken folded and still put the face
-  across the picture (their middle one), if no older than 1.5 s. It holds that
-  turn through the rise, instead of letting go as after talk. Only the yaw: the rise moves
-  the head's pitch, so a sight's height taken folded says nothing of where
-  the face will be. Once the lamp stands still, the owed moment makes the
-  rest of the turn as before, now a small correction. The same test, with a
-  face 200 counts to one side: one base turn of 130 to 150 counts in the
-  rise's first 0.1 s, pitch untouched, held until it stands, then the
-  correction 0.3 to 1.2 s after. Not yet run on a lamp: the folded camera's
-  picture across is taken to turn with the base as the standing one does.
+- **Someone who comes is turned to at rest because `pai-attention` asks a look at them**
+  (`look_at_face`, [attention-focus.md](attention-focus.md)), as it does for one who calls or speaks.
+  The body doesn't watch for arrivals itself: a face alone, or `world/state` saying that
+  someone is here, turns nothing. Until 24 December 2026 the body made a turn of its own as
+  well, by `here`, so two programs turned one head at the same arrival. The look takes the head
+  from a shift at rest and from a rest glance; under the voice's care hold (`quiet`) it is dropped.
+  A person at the desk who looks down and up is not met again: `pai-attention` goes by the same
+  `here`, which keeps them for a minute. That is also why `still` (someone works under the lamp,
+  or has just said stop) no longer ends an arrival's turn: either has someone here already, so
+  nobody is coming.
+  Tests: `someone_who_comes_is_turned_to_only_when_a_look_is_asked`,
+  `a_look_at_someone_takes_the_head_from_a_shift_within_a_second`,
+  `a_breathing_lamp_turns_to_someone_arriving`. Not yet run on a lamp.
+- **A folded lamp's base turns toward them as it rises** (the PM's 09:40 on #12464, piece
+  H: turning while rising). It rises after six sights of a face, about 1.5 s in, and the
+  rise takes up to 6 s, so a turn made only once it stood came 6 to 7 s after the person did.
+  With a look at them asked by then, or asked as it begins to rise, the base turns by `SHARE`
+  of where the last three sights taken folded and still put the face across the picture (their
+  middle one), if no older than 1.5 s. Only the yaw: the rise moves the head's pitch, so a
+  sight's height taken folded says nothing of where the face will be. The look begins once the
+  lamp stands, and turns what is left. With no look asked, or one the stream let go of, it rises
+  facing ahead. Tests: `a_folded_lamp_asked_to_look_at_someone_turns_its_base_as_it_rises` (a
+  face 200 counts to one side: one base turn of 130 to 150 counts, pitch untouched),
+  `a_look_asked_of_a_folded_lamp_turns_only_what_is_left_once_it_has_risen`. Not yet run on a
+  lamp: the folded camera's picture across is taken to turn with the base as the standing one does.
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
@@ -5285,7 +5255,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
 - Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
 
-**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop` and `startle` for a big sadness and a big surprise. No model is offered them, though the stream reads by these names how they ended.
+**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop`, `startle`, `delight` and `cower` for a big sadness, a big surprise, a big joy and a big fright. No model is offered them, though the stream reads by these names how they ended.
 
 | move | |
 |---|---|
@@ -5294,6 +5264,8 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 | `hide` | the head 120 down and the base 90 aside over 1.1 s, there 1.2 s, half a look back, away again for 0.5 s, back over 1.2 s; sides in turn |
 | `droop` | a breath in (0.6 s), then all of it sinks over 2 s (shoulder 170, elbow -260, the head 170 down), the base goes 80 to one side and 80 to the other over 3.1 s, a sigh, down there 1.2 s, back over 1.8 s: 10 s; the first side in turn |
 | `startle` | up and back by the arm (shoulder 100, elbow 260) with the head 60 up, in 0.6 s, still for 2.2 s; then half of the way back with the head 40 down, looking for 0.9 s, back over 1.1 s |
+| `delight` | up by the arm and it stays up (elbow 90 to 270): a rise to one side (base 100, the head leaning 90 with it) and a dip in 1.4 s, a wide slow one to the other side (base 120) and a dip in 1.4 s, then up in the middle, the highest, held 0.9 s, back over 1.2 s: 5.8 s; the first side in turn. No two rises are alike |
+| `cower` | all of it down and small (shoulder 150, elbow -240, the head 160 down) and the base 130 aside in 0.55 s, a shiver of 14, a quick look half back, away again and smaller still (elbow -270, base 145) for 1.8 s, back over 2 s: 6.4 s; sides in turn |
 
 They have one size and take no `level`. The tests hold them to the generator's bounds, and to V1's anti-tip rule from the stood-up pose.
 

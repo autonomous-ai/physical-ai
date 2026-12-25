@@ -153,6 +153,16 @@ pub const GATE_ASK_STOP: Service = Service {
     stem: pai_msgs::GateAskStopRequest::STEM,
     private: true,
 };
+/// The words of a reminder that is due, and that it was said (`crate::owed`).
+pub const SCHEDULE_CALL: Service = Service {
+    name: "schedule/call",
+    stem: "pai_msgs/ScheduleCall",
+    private: true,
+};
+/// `pai-schedule`, as the kernel names it.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) const SCHEDULE: &[pai_bus::Writer] =
+    &[pai_bus::Writer::new("pai-schedule.service", "pai")];
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -254,7 +264,10 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
             let skill = catalog["skills"][name].as_str().filter(|s| named(s))?;
             let covered = COVERED_SKILLS.contains(&skill)
                 || name == crate::search::NAME
-                || matches!(name, crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK)
+                || matches!(
+                    name,
+                    crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK | crate::tasks::STOP_TASK
+                )
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),
@@ -617,6 +630,8 @@ fn servers(service: Service) -> &'static [Writer] {
         ACT
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == SCHEDULE_CALL {
+        SCHEDULE
     } else {
         MEMORY
     }
@@ -681,6 +696,7 @@ impl BusActors {
             ActAskReply::SERVICE => private(bus, ActAskReply::SERVICE, ACT_ASK.stem, service),
             "memory/remember" => private(bus, "memory/remember", MEMORY_REMEMBER.stem, service),
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
+            "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }

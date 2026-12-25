@@ -110,7 +110,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 - **Giới hạn.** Ở mọi mức, mỗi động tác nằm trong giới hạn của bộ sinh clip về tốc độ nhanh nhất của từng khớp và khoảng cách xa nhất khỏi tư thế. Khi chạy, Body vẫn giữ nó trong tầm với, tốc độ và quy tắc chống đổ của V1.
 - Kiểm thử: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, và `every_named_move_plays_and_reports_once` (mọi tên theo hợp đồng).
 
-**Các động tác riêng của một cảm xúc** (hợp đồng 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` và `hide`, do `pai-expression` yêu cầu khi đèn ngạc nhiên, sợ hoặc ngượng ở mức vừa, và `droop` và `startle` khi đèn rất buồn và rất ngạc nhiên. Không model nào được mời dùng chúng, dù dòng suy nghĩ có đọc tên chúng khi được báo một động tác đã kết thúc ra sao.
+**Các động tác riêng của một cảm xúc** (hợp đồng 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` và `hide`, do `pai-expression` yêu cầu khi đèn ngạc nhiên, sợ hoặc ngượng ở mức vừa, và `droop`, `startle`, `delight` và `cower` khi đèn rất buồn, rất ngạc nhiên, rất vui và rất sợ. Không model nào được mời dùng chúng, dù dòng suy nghĩ có đọc tên chúng khi được báo một động tác đã kết thúc ra sao.
 
 | động tác | |
 |---|---|
@@ -119,6 +119,8 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 | `hide` | đầu cúi 120 và đế quay 90 sang bên trong 1,1 giây, giữ 1,2 giây, liếc lại nửa đường, quay đi lần nữa 0,5 giây, về trong 1,2 giây; lần lượt mỗi bên |
 | `droop` | như hít vào (0,6 giây), rồi cả đèn chùng xuống trong 2 giây (vai 170, khuỷu -260, đầu cúi 170), đế quay 80 sang bên này rồi 80 sang bên kia trong 3,1 giây, một hơi thở dài, ở yên dưới đó 1,2 giây, về trong 1,8 giây: tổng cộng 10 giây; lần lượt bắt đầu từ mỗi bên |
 | `startle` | cánh tay đưa đèn lên và lùi lại (vai 100, khuỷu 260), đầu ngẩng 60, trong 0,6 giây; đứng yên 2,2 giây; rồi về nửa đường, đầu cúi 40, nhìn trong 0,9 giây; về trong 1,1 giây |
+| `delight` | cánh tay đưa đèn lên và ở trên cao (khuỷu 90 đến 270): vươn sang một bên (đế 100, đầu nghiêng theo 90) rồi nhún trong 1,4 giây, một lần rộng và chậm sang bên kia (đế 120) rồi nhún trong 1,4 giây, rồi vươn lên ở giữa, cao nhất, giữ 0,9 giây, về trong 1,2 giây: tổng cộng 5,8 giây; lần lượt bắt đầu từ mỗi bên. Không có hai lần vươn nào giống nhau |
+| `cower` | cả đèn thu nhỏ xuống (vai 150, khuỷu -240, đầu cúi 160) và đế quay 130 sang bên trong 0,55 giây, run nhẹ 14, liếc nhanh lại nửa đường, quay đi và thu nhỏ hơn nữa (khuỷu -270, đế 145) trong 1,8 giây, về trong 2 giây: tổng cộng 6,4 giây; lần lượt mỗi bên |
 
 Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử giữ chúng trong giới hạn của bộ sinh động tác, và trong luật chống lật của V1 từ tư thế đứng.
 
@@ -244,20 +246,15 @@ công cụ với mã `pai-sim` và cổng servo trỏ đến PTY có tên số t
 `/dev/pts`, bus mới nhận cùng người dùng và Body đối chiếu tệp thực thi
 của bên gửi với Mind và Skills đã cài. Văn bản bên gửi không cấp quyền.
 Khi nghe tên và đã thấy mặt, Body báo một `move.called` dù không liếc tìm.
-Khi `here` trong `world/state` chuyển từ không có ai (còn mới) sang có người, đèn
-đang nghỉ quay đầu về phía người vừa đến trong vòng một giây, trừ khi đang
-được giữ yên (`quiet` hoặc `still`). Một động tác nghỉ đang chạy khi có
-người đến thì dừng lại, êm trong 0,2 s chứ không cắt ngang, và không động
-tác nghỉ nào bắt đầu trong 1,5 s đó: đầu còn chuyển động thì chưa nhìn được
-mặt người. Đèn đang gập không nhìn ai, nên nợ
-người vừa đến cú quay đầu đó (`gaze::OWED_US`): đèn vẫn đứng dậy như trước,
-và khi đã đứng dậy xong và đứng yên thì 1,5 s quay đầu mới bắt đầu, khoảng
-0,5 s sau đèn quay về phía họ. Chỉ trong 10 s sau khi người đến; người rời
-đi, `quiet` hoặc `still` thì không còn nợ, và người đi ngang không làm đèn
-đứng dậy. Người đến khi đèn đã thức và đang chuyển động (đang đứng dậy vì
-được chạm hay gọi, hoặc thấy lại mặt sau khi mất mặt giữa lúc đứng dậy)
-cũng được nợ như vậy, kể cả khi đèn bắt đầu chuyển động (một cử chỉ) đúng
-lúc người đến; còn cú quay đầu của chính nó về phía người đó thì không nợ thêm.
+Khi có người đến, đèn đang nghỉ quay về phía họ vì `pai-attention` yêu cầu
+một cái nhìn (`look_at_face`), như với người gọi hoặc đang nói. Body không tự
+theo dõi người đến: chỉ thấy một khuôn mặt, hay `world/state` báo có người, thì
+đầu không quay. `pai-attention` dựa vào `here` trong `world/state`, giữ một người thêm một phút
+sau lần cuối thấy hay nghe họ: người đang ngồi đọc rồi ngẩng lên không được chào lại. Cái nhìn đó lấy đầu khỏi động tác nghỉ đang chạy; khi đèn đang
+được giữ yên (`quiet`) thì nó bị bỏ. Đèn đang gập vẫn đứng dậy như trước, và nếu
+đã có yêu cầu nhìn thì chân đế quay về phía họ ngay khi bắt đầu đứng dậy, theo ba
+lần thấy mặt cuối lúc còn gập; đứng xong thì cái nhìn quay nốt phần còn lại.
+Không có yêu cầu nhìn thì đèn đứng dậy nhìn thẳng. Chưa chạy trên đèn thật.
 Một câu nói mà giọng nói mở ra từ lúc nghỉ (đang
 nghe, hoặc chuyển thẳng sang nghĩ) cũng được xem là một lần gọi khi có câu
 nói của người được nghe trên `hearing/turn` trong 3 s trước đó
@@ -336,7 +333,7 @@ hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ 
 ## Khi người bảo dừng (trên `act/request`; hợp đồng 0.57 và 0.151)
 
 Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
-`act/request`, từ phán quyết loại `stop` của `pai-call` hoặc từ cú bấm. Body chỉ nhận nó từ
+`act/request`, từ phán quyết loại `stop` của `pai-mind` hoặc từ cú bấm. Body chỉ nhận nó từ
 `pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
 `pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
 

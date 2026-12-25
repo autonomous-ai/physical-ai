@@ -35,7 +35,7 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 |---|---|---|
 | `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
 | `output/caps` | – | no program |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `speaker/state` | – | no program |
 | `speaker/volume` | – | `pai-control` |
 
@@ -55,7 +55,7 @@ It changes the lamp's settings when asked: volume, light and timers. It takes on
 - **On a lamp:** `os/deploy/product/pai-actions.service`
 - **Tests:** beside the code and in `os/crates/actions/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-actions`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
 
 <!-- /facts -->
 

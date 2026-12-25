@@ -103,7 +103,7 @@ def talk(messages):
             + (f" (after {', '.join(f'{q / 1e6:.1f}' for q in quick)} s)" if quick else ""))
     else:
         say("SHOW", "talk-answered-3s", "no called line while the voice was resting")
-    # The stops `pai-call` judged (Hearing c7986651772): each `call/verdict` of kind stop or pause said while the voice
+    # The stops `pai-mind` judged (Hearing c7986651772): each `call/verdict` of kind stop or pause said while the voice
     # was speaking, timed from the verdict to the voice leaving `speaking`. A final line's words come after a stop has
     # already silenced the lamp, so lines heard while speaking counted talk across it and missed the stops that worked.
     judged = [m for m in check.on(messages, "call/verdict") if m.payload.get("kind") in ("stop", "pause")
@@ -116,7 +116,7 @@ def talk(messages):
         say("PASS" if len(quick) == len(judged) else "FAIL", "stop-1s",
             f"{len(quick)} of {len(judged)} stop or pause verdict(s) ({', '.join(f'{k} {v}' for k, v in sorted(kinds.items()))}) "
             f"left speaking within 1 s (ms: {', '.join(f'{t / 1e3:.0f}' for t in sorted(took)) or 'none'}). A stop the iMac "
-            "said that `pai-call` never judged isn't here: compare with its own list")
+            "said that `pai-mind` never judged isn't here: compare with its own list")
     else:
         say("SHOW", "stop-1s", "no stop or pause verdict while the voice was speaking")
 

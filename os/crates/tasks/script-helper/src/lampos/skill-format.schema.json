@@ -721,10 +721,6 @@
       "$ref": "#/$defs/core_table",
       "description": "The words of a say from tasks; checked by lamp-voice. Used by the lamp's own skills."
     },
-    "reminder": {
-      "$ref": "#/$defs/core_table",
-      "description": "The words of a say from schedule; checked by lamp-voice. Used by the lamp's own skills."
-    },
     "onboarding": {
       "$ref": "#/$defs/core_table",
       "description": "The onboarding walk; needs the onboarding core grant; checked by lamp-voice."
@@ -1336,7 +1332,6 @@
           "properties": {
             "from": {
               "enum": [
-                "schedule",
                 "tasks",
                 "onboarding"
               ]

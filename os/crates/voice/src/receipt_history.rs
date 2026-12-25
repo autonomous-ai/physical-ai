@@ -38,12 +38,12 @@ pub(crate) struct ReceiptHistory {
 /// The coordinator names its cancels with these, so they cannot drift apart.
 pub(crate) const HEAD_SLEEP: &str = "head_sleep";
 pub(crate) const SOFTWARE_MUTED: &str = "software_muted";
-pub(crate) const HAND_STOP: &str = "hand_stop";
-pub(crate) const HEAD_STOP: &str = "head_stop";
+pub(crate) const HAND_STOP: &str = pai_msgs::RobotOutcome::HAND_STOP;
+pub(crate) const HEAD_STOP: &str = pai_msgs::RobotOutcome::HEAD_STOP;
 pub(crate) const CAPTURE_GAP: &str = "capture_gap";
 /// A stop phrase said over the lamp's voice and heard while it speaks
 /// (`PAI_STOP_WORDS=heard-always`, #828): the hand's stop, by voice.
-pub(crate) const SPOKEN_STOP: &str = "spoken_stop";
+pub(crate) const SPOKEN_STOP: &str = pai_msgs::RobotOutcome::SPOKEN_STOP;
 /// A pause `pai-call` heard over the lamp's voice (`crate::pause_in`): cut
 /// as a spoken stop, and the conversation stays open.
 pub(crate) const SPOKEN_PAUSE: &str = "spoken_pause";
@@ -63,13 +63,13 @@ pub(crate) const LAST_WORDS: &str = "last_words";
 /// A say cut by its own asker's cancel on the say socket (a paired
 /// computer's `stop`): the cut revokes the speaker as a hand's Stop does.
 pub(crate) const ASKER_STOPPED: &str = crate::say::ASKER_STOPPED;
-/// A computer's stream replaced by a later one, and one ended because a
-/// timer, alarm or reminder fell due (`end_stream_for`): the cut revokes the
+/// A computer's stream replaced by a later one, and one ended for what
+/// a person asked to be told, now due (`end_stream_for`): the cut revokes the
 /// speaker first, as a hand's Stop does, so the queued sound it drops is
 /// expected (lamp-75c9, 13 Nov: a replaced stream's queued audio came as a
 /// cancelled tail and ended the voice).
 pub(crate) const STREAM_REPLACED: &str = "stream_replaced";
-pub(crate) const STREAM_REMINDER_DUE: &str = "stream_reminder_due";
+pub(crate) const STREAM_FOR_PERSON: &str = "stream_for_person";
 /// A say nobody asked for cut by the care hold (#7689,
 /// `cut_for_care`): the cut revokes the speaker as a hand's Stop does, so
 /// the queued sound it drops is expected, never a cancelled tail that ends
@@ -89,7 +89,7 @@ pub(crate) const LOCAL_CANCELS: [&str; 15] = [
     CONTROL_ENDED,
     ASKER_STOPPED,
     STREAM_REPLACED,
-    STREAM_REMINDER_DUE,
+    STREAM_FOR_PERSON,
     CARE_HELD,
 ];
 
@@ -421,7 +421,6 @@ mod tests {
             ("privacy_gap", true),
             ("update_give_way", true),
             ("care_held", true),
-            ("reminder_authority_lost", false),
             ("playback_discarded", false),
         ] {
             let mut controller = controller();

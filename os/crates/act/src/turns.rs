@@ -41,9 +41,8 @@ pub const HOLDS_US: u64 = 10_000_000;
 /// on the move's own outcome, so the longer hold keeps nothing once it's over.
 pub const MOVE_HOLDS_US: u64 = 20_000_000;
 /// How long a talk answering a line waits for `pai-call`'s verdict on it:
-/// the stream's own judgement of a line reaches `pai-call` with the same
-/// step, so the verdict comes just after the request. `pai-call` waits longer
-/// (`STREAM_WITHIN_US`), but that is for the stream to judge the line at all.
+/// the name and a tap call it as it is heard, and any other line is asked of
+/// the model once its words are in.
 pub const VERDICT_WITHIN_US: u64 = 8_000_000;
 /// The level a light takes when the request names only its colour.
 pub const LEVEL: u8 = 3;
@@ -88,7 +87,8 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Withdraw
         | ActionKind::Stop
         | ActionKind::Feel
-        | ActionKind::Intention => None,
+        | ActionKind::Intention
+        | ActionKind::Search => None,
     }
 }
 
@@ -228,8 +228,21 @@ pub enum Ask {
         line: Option<String>,
         work: String,
         start: Option<String>,
+        /// Work under way to stop, for the person: which, or the only one going.
+        stop: Option<Which>,
+        /// Memory's id of who asks, when the talk knows them.
+        person: Option<String>,
         priority: Priority,
     },
+}
+
+/// The work a stop is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    /// The only one going.
+    Only,
+    /// By pai-tasks' number.
+    Task(u64),
 }
 
 impl Ask {
@@ -421,7 +434,7 @@ impl Turns {
             request
         };
         let action = &request.action;
-        if action.kind == ActionKind::Intention {
+        if matches!(action.kind, ActionKind::Intention | ActionKind::Search) {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
@@ -1325,7 +1338,8 @@ impl Turns {
             | ActionKind::Call
             | ActionKind::Withdraw
             | ActionKind::Stop
-            | ActionKind::Intention => None,
+            | ActionKind::Intention
+            | ActionKind::Search => None,
             ActionKind::Note => {
                 let cause = cause.as_deref().unwrap_or(&id);
                 Note::of(&id, cause, action).map(Ask::Note)
@@ -1342,6 +1356,10 @@ impl Turns {
             }),
             ActionKind::Task => {
                 let start = action.args.get(ActRequest::START).and_then(Value::as_str);
+                let stop = action.args.get(ActRequest::STOP).map(|stop| {
+                    let task = stop.as_u64();
+                    task.map_or(Which::Only, Which::Task)
+                });
                 let work = request.work.as_deref().unwrap_or(what).trim();
                 (start.is_some() || !work.is_empty()).then(|| Ask::Task {
                     id,
@@ -1350,6 +1368,12 @@ impl Turns {
                     line: heard_line(request).or(cause),
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
+                    stop,
+                    person: action
+                        .args
+                        .get(ActRequest::PERSON)
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
                     priority,
                 })
             }
@@ -2659,6 +2683,35 @@ mod tests {
             "{taken:?}"
         );
         assert_eq!(turns.ahead_of(&volume), None);
+    }
+
+    /// A reminder that is due is the talker's own ask, and a person asked for it: held with none of
+    /// the lamp's own acts, waiting for no verdict, and asked again under its id it is one turn.
+    #[test]
+    fn a_reminder_that_is_due_is_a_persons_and_one_turn() {
+        let mut turns = Turns::new();
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["own".into()],
+                why: Some("asleep".into()),
+            }),
+            ..open()
+        };
+        let mut due = req(
+            "due-0a1b2c3d-4-1-9",
+            "due-0a1b2c3d-4-1-9",
+            "talk",
+            "talk",
+            "say it",
+        );
+        let own = turns.request(&due, &quiet, &unjudged, 1);
+        assert_eq!(own, Taken::Passed("held"), "the lamp's own remark");
+        due.id = "due-0a1b2c3d-4-1-10".into();
+        due.asked_by = Some(due.id.clone());
+        let taken = turns.request(&due, &quiet, &unjudged, 2);
+        assert!(matches!(given(&taken), Ask::Talk { .. }), "{taken:?}");
+        let again = turns.request(&due, &quiet, &unjudged, 3);
+        assert!(!matches!(again, Taken::Given(_)), "{again:?}");
     }
 
     /// A skill a person asked for in `line`.

@@ -38,7 +38,6 @@ giữa các lần hỏi. Lệnh dừng được ưu tiên.
 
 Mỗi lượt được nhận là lời nói khi mất mạng đều có thông báo tại đèn,
 kể cả khi người nói hỏi lại ngay hoặc đèn không nghe thấy tên mình.
-`PAI_OFFLINE_RINGS` chỉ điều khiển hẹn giờ và nhắc việc khi mất mạng.
 `PAI_SIMPLE_CALL` vẫn điều khiển hiển thị trạng thái nghe, với khoảng
 20 giây sau khi đèn phát lời nói, kể cả thông báo tại đèn. Nếu nhận
 dạng giọng nói hoặc kết nối thất bại trước khi xác định lời gọi, đèn

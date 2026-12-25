@@ -58,11 +58,11 @@ async fn blank_or_expired_questions_never_reach_cloud() {
     let (proxy, listener) = fake();
     let expired = Instant::now();
     assert_eq!(
-        answer(&proxy, &json!({"query":"   "}), expired).await["why"],
+        answer(&proxy, &json!({"query":"   "}), false, expired).await["why"],
         "no_query"
     );
     assert_eq!(
-        answer(&proxy, &json!({"query":"x"}), expired).await["why"],
+        answer(&proxy, &json!({"query":"x"}), false, expired).await["why"],
         "late"
     );
     listener.set_nonblocking(true).unwrap();
@@ -85,7 +85,7 @@ async fn a_slow_body_is_cut_off_inside_the_service_budget() {
     });
     let start = Instant::now();
     assert_eq!(
-        answer(&proxy, &json!({"query":"test"}), start + BUDGET).await["why"],
+        answer(&proxy, &json!({"query":"test"}), false, start + BUDGET).await["why"],
         "late"
     );
     let elapsed = start.elapsed();
@@ -104,6 +104,11 @@ async fn private_voice_call_uses_the_same_proxy() {
     private_lookup("pai-voice.service", "voice").await;
 }
 
+#[tokio::test]
+async fn the_thinkings_own_call_uses_the_same_proxy() {
+    private_lookup("pai-thought.service", "thought").await;
+}
+
 async fn private_lookup(unit: &str, source: &'static str) {
     let (proxy, listener) = fake();
     let cloud =
@@ -116,6 +121,11 @@ async fn private_lookup(unit: &str, source: &'static str) {
                 headers
                     .to_lowercase()
                     .contains("authorization: bearer local-test-only\r\n")
+            );
+            // Only the thinking's own says so to pai-cloud.
+            assert_eq!(
+                headers.to_lowercase().contains("x-lamp-own: 1\r\n"),
+                source == "thought"
             );
             let text =
                 r#"{"results":[{"title":"Today","url":"https://example.org","content":"Clear"}]}"#;
@@ -146,7 +156,7 @@ async fn private_lookup(unit: &str, source: &'static str) {
             )
             .unwrap()
     });
-    serve_one(&mut server, &proxy).await.unwrap();
+    serve_one(&mut server, &proxy, thinking).await.unwrap();
     assert_eq!(
         client.join().unwrap(),
         json!({"results":[{"title":"Today","url":"https://example.org","text":"Clear"}]})
@@ -158,6 +168,7 @@ async fn private_lookup(unit: &str, source: &'static str) {
 async fn only_authorized_units_and_users_can_trigger_a_lookup() {
     denied_lookup("pai-other.service", 0).await;
     denied_lookup("pai-voice.service", 1000).await;
+    denied_lookup("pai-thought.service", 1000).await;
     // The mind runs as pai, so its name as root is not it.
     denied_lookup("pai-mind.service", 0).await;
 }
@@ -177,7 +188,7 @@ async fn denied_lookup(unit: &str, uid: u32) {
         let mut client = Client::new_private(&bus, SERVICE, TYPE, "mind").unwrap();
         client.call("other-1", &json!({"query":"no"}), Duration::from_secs(1))
     });
-    serve_one(&mut server, &proxy).await.unwrap();
+    serve_one(&mut server, &proxy, thinking).await.unwrap();
     assert!(
         other
             .join()
@@ -229,7 +240,7 @@ async fn an_overlap_is_answered_while_the_first_lookup_is_in_flight() {
             Duration::from_millis(1800),
         )
     });
-    serve_one(&mut server, &proxy).await.unwrap();
+    serve_one(&mut server, &proxy, thinking).await.unwrap();
     assert_eq!(second.join().unwrap().unwrap(), json!({"why":"busy"}));
     assert_eq!(first.join().unwrap().unwrap(), json!({"why":"failed"}));
 }
@@ -261,6 +272,7 @@ async fn long_queries_are_cut_and_bad_replies_do_not_escape() {
         let value = answer(
             &proxy,
             &json!({"query":"ế".repeat(300)}),
+            false,
             Instant::now() + BUDGET,
         )
         .await;
@@ -273,7 +285,7 @@ async fn long_queries_are_cut_and_bad_replies_do_not_escape() {
 async fn swapping_the_provider_keeps_service_limits_and_deadline() {
     struct Alternate;
     impl Provider for Alternate {
-        async fn search(&self, query: &str) -> Option<Value> {
+        async fn search(&self, query: &str, _: bool) -> Option<Value> {
             if query == "stall" {
                 return std::future::pending().await;
             }
@@ -287,6 +299,7 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
     let reply = answer(
         &Alternate,
         &json!({"query":"ế".repeat(300)}),
+        false,
         Instant::now() + BUDGET,
     )
     .await;
@@ -297,9 +310,52 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
         answer(
             &Alternate,
             &json!({"query":"stall"}),
+            false,
             Instant::now() + Duration::from_millis(20)
         )
         .await,
         json!({"why":"late"})
     );
+}
+
+/// The talk's question takes the place of the thinking's own, which is told `busy` at once. The
+/// thinking's never takes the place of another.
+#[tokio::test]
+async fn the_talks_question_comes_before_the_thinkings_own() {
+    struct Slow;
+    impl Provider for Slow {
+        async fn search(&self, query: &str, _: bool) -> Option<Value> {
+            if query == "own" {
+                return std::future::pending().await;
+            }
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            Some(json!({"results": [{"url": "https://example.org", "content": query}]}))
+        }
+    }
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let caller = Caller {
+        pid: 1,
+        uid: 0,
+        unit: Some("pai-thought.service".into()),
+    };
+    let mut server =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", &rooted(), caller).unwrap();
+    let ask = |wait: u64, query: &'static str| {
+        let bus = bus.clone();
+        thread::spawn(move || {
+            let mut client = Client::new_private(&bus, SERVICE, TYPE, "mind").unwrap();
+            thread::sleep(Duration::from_millis(wait));
+            client
+                .call(query, &json!({"query": query}), Duration::from_millis(1800))
+                .unwrap()
+        })
+    };
+    let (own, talks, later) = (ask(0, "own"), ask(150, "talks"), ask(400, "own again"));
+    // One test bus has one caller: the question says whose it is.
+    let thinking = |request: &Request| request.body["query"] != "talks";
+    serve_one(&mut server, &Slow, thinking).await.unwrap();
+    assert_eq!(own.join().unwrap(), json!({"why":"busy"}));
+    assert_eq!(later.join().unwrap(), json!({"why":"busy"}));
+    assert_eq!(talks.join().unwrap()["results"][0]["text"], "talks");
 }

@@ -28,7 +28,7 @@ CUT = re.compile(r"pai-thought: step \S+: cut by ")
 UNPUBLISHED = re.compile(r"pai-thought: step \S+: not published: ")
 CLOSED = {"body": {"nod", "glance", "lean", "look", "turn away"}, "light": {"warm", "dim", "lift", "settle"}}
 CODE = re.compile(r"[a-z0-9_:.-]{1,40}")
-KINDS = ("body", "light", "skill", "talk", "task", "note", "intention")
+KINDS = ("body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
 
 # What would look robotic to someone at the desk (the PM's 03:05), as numbers to flag.
 UNASKED_TALKS_PER_HOUR = 3  # the lamp's own remarks: rest is the default

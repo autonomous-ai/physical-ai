@@ -297,6 +297,7 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
             }
             log("memory bus services unavailable; serving sockets");
         }
+        let told_clock = clock.clone();
         // Brain v3: recall when a person's line opens, kept for the mind.
         if server.recalling_ahead(root, clock).is_err() {
             log("recall ahead of the turn could not start; serving without it");
@@ -311,6 +312,11 @@ fn bind_bus(arguments: &Arguments, mut server: Server) -> io::Result<Server> {
             .map(|pages| server.keeping_pages(pages));
         if pages.is_err() {
             log("the pages could not start; serving without them");
+        }
+        // Today, the week and the people as the mind has them (#12831), from the pages and the store.
+        match pai_memory::told::ToldOut::on_clock(root, told_clock) {
+            Ok(out) => server.telling(out),
+            Err(_) => log("what is remembered is not told: the bus could not be opened"),
         }
         // What the lamp did today and why (contract 0.124), in memory's own directory.
         match pai_memory::day_record::DayRecord::open(&arguments.dir, log) {

@@ -52,7 +52,7 @@ def outcome(ask, cause, who, what, went, at_s, took_ms, why_=None):
 
 class Scene(unittest.TestCase):
     REMINDER = [("impulse", None), ("choice", 250), ("choice", 3150), ("mind", 60), ("ask", 140),
-                ("outcome", 2300), ("learned", 10000)]
+                ("outcome", 2300)]
 
     def test_the_reminders_chain_in_order_with_the_time_between(self):
         code, said = run(SCENE, "i-skills-7f3a-1")
@@ -62,7 +62,6 @@ class Scene(unittest.TestCase):
         self.assertIn("go, why: opening, to the mind, opening: settled, within 1500 ms", said)
         self.assertIn("d-mind-91b0-2 on the moment i-skills-7f3a-1: said", said)
         self.assertIn("voice say: did, took 2300 ms", said)
-        self.assertIn("went_on, 10000 ms after", said)
         self.assertIn("(1 lines could not be read", said)
 
     def test_any_id_on_the_chain_gives_the_same_chain(self):

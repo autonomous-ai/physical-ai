@@ -645,12 +645,10 @@ pub fn skills_environment(dir: &Path) -> Vec<(String, String)> {
 /// The switches of the product unit's voice for timers and reminders (deploy/product/pai-voice.service), the same values; a test reads the unit.
 const SCHEDULE_SWITCHES: &[(&str, &str)] = &[
     ("PAI_SCHEDULE_TOOLS", "on"),
-    ("PAI_SCHEDULE_SPEAK", "skill"),
     ("PAI_TIMER_ASKS_HOW_LONG", "on"),
 ];
 
-/// Timers and reminders for the real voice: the product's switches, the pai-schedule socket (`DIR/schedule/call.sock`, the container runs pai-schedule there)
-/// and the folder where a due reminder's words wait for the Reminders skill (`DIR/schedule-delivery`).
+/// Timers and reminders for the real voice: the product's switches, the pai-schedule socket (`DIR/schedule/call.sock`, the container runs pai-schedule there).
 pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
     let mut set: Vec<(String, String)> = SCHEDULE_SWITCHES
         .iter()
@@ -659,10 +657,6 @@ pub fn schedule_environment(dir: &Path) -> Vec<(String, String)> {
     set.push((
         "PAI_SCHEDULE_SOCKET".to_owned(),
         dir.join(crate::SCHEDULE_SOCKET).display().to_string(),
-    ));
-    set.push((
-        "PAI_SCHEDULE_DELIVERY_DIR".to_owned(),
-        dir.join("schedule-delivery").display().to_string(),
     ));
     set
 }
@@ -3853,10 +3847,6 @@ mod tests {
         assert!(set.contains(&(
             "PAI_SCHEDULE_SOCKET".to_owned(),
             "/lamp/dir/schedule/call.sock".to_owned()
-        )));
-        assert!(set.contains(&(
-            "PAI_SCHEDULE_DELIVERY_DIR".to_owned(),
-            "/lamp/dir/schedule-delivery".to_owned()
         )));
     }
 

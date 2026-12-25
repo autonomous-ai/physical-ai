@@ -102,20 +102,11 @@ const PARTS: &[(&str, &str)] = &[
         "pai-attention",
         include_str!("../../../deploy/product/pai-attention.service"),
     ),
-    (
-        "pai-learn",
-        include_str!("../../../deploy/product/pai-learn.service"),
-    ),
     // Brain v3's mind, in the product list since ruling 1 of 23 Dec 2026; the
     // virtual lamp starts it with `--brain`.
     (
         "pai-mind",
         include_str!("../../../deploy/product/pai-mind.service"),
-    ),
-    // Its verdict is taken from its own unit alone (`CallVerdict::WRITERS`).
-    (
-        "pai-call",
-        include_str!("../../../deploy/product/pai-call.service"),
     ),
     // The stream (Dec 22); `thought/step` has its unit as its one writer.
     (
@@ -411,7 +402,13 @@ mod tests {
         {
             let (folder, bus) = (dir.join("tasks"), bus.clone());
             std::thread::spawn(move || {
-                let _ = crate::tasks::serve(&folder, &bus, &bus);
+                let _ = crate::tasks::serve(
+                    &folder,
+                    &bus,
+                    &bus,
+                    crate::tasks::LASTS,
+                    std::time::Duration::ZERO,
+                );
             });
         }
         let served = root.join("tasks/status/request/subs/service.sock");

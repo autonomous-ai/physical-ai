@@ -72,10 +72,6 @@ struct Gate {
     rides_stall: bool,
     /// Since when it holds closed, the last authority's install.
     held_since: Option<u64>,
-    /// The coordinator asked for the link's check before a ring
-    /// (`Control::CheckLink`, `PAI_OFFLINE_RINGS`, #8632), taken by the
-    /// loop for its watch (`link::Watch::ask`).
-    link_asked: bool,
     /// The last retired request whose dropped input was journalled
     /// ([`Gate::admits`]): one line per request, not one per audio frame.
     retired_logged: Cell<u64>,
@@ -99,7 +95,6 @@ impl Gate {
             held_up_from_us: now_us,
             rides_stall: false,
             held_since: None,
-            link_asked: false,
             retired_logged: Cell::new(0),
         }
     }
@@ -329,11 +324,6 @@ impl Gate {
                 request,
                 privacy_generation,
                 ..
-            }
-            | ProviderInput::Reminder {
-                request,
-                privacy_generation,
-                ..
             } => (*request, *privacy_generation),
         };
         let state = self
@@ -440,7 +430,6 @@ impl Gate {
                     self.install(monotonic_us(), snapshot, engine)?
                 }
                 Some(Control::ProviderOutputCapacity { through }) => self.flow.grant(through)?,
-                Some(Control::CheckLink) => self.link_asked = true,
                 // The Stuffy air skill's line said (#8773): the air's note
                 // counts as told then.
                 Some(Control::AirSaid { at_us }) => engine.air_said(at_us),
@@ -2942,11 +2931,6 @@ pub fn serve(
     // functions are declared.
     let seen_activity = tools.seen_activity;
     start_tasks(&tools);
-    // As the Live route says them, when this route is the only voice.
-    let reminders = route.only_voice && tools.schedule_speak;
-    if reminders {
-        eprintln!("pai-voice second: due reminders are said on this route, the lamp's only voice");
-    }
     if let Some(socket) = &tools.memory {
         // Each turn the memory keeps, sent to the account's history with
         // PAI_HISTORY_SEND=on (#7771), with the relay's key, the lamp's own.
@@ -3806,10 +3790,6 @@ pub fn serve(
         });
     // Whether work can be handed over: the after-news note's wiring reads it (#8701).
     let has_tasks = tools.tasks.is_some();
-    // Whether the model is offered `stop_agent_task` (`PAI_TASKS_STOP` or
-    // `PAI_TASKS_NOW`, #8995): a spoken stop naming the agent's work is its
-    // only then (#8996).
-    let task_stops = tools.tasks.as_ref().is_some_and(|place| place.stops());
     let waiting_place = tools.tasks.clone();
     // The tasks part, for a heard plain no to a task read back (#6582), and
     // a heard plain yes to it (#7027).
@@ -3897,15 +3877,12 @@ pub fn serve(
     .with_memory_scope(boots.own, face_cache.clone(), scoped_runner, scoped_system)
     .checking_sounds(checked)
     .ending_spoken_stops(files.spoken_stop_ends)
-    .offering_task_stops(task_stops)
+    .offering_task_stops(has_tasks)
     .holding_hand_on(files.said_as_heard)
     .waiting_with_a_sound(route.wait_cue)
     .saying_when_down(route.down_line)
     .doing_though_held(though_held)
     .announcing(!route.only_voice)
-    .saying_reminders(reminders)
-    // A plain due reminder said as the lamp's own line, with no chat asked
-    // (`PAI_REMINDER_SAID_FIXED=on`, #9784).
     // Words cut short in talk between people are never answered in a held
     // line's place (#3945).
     .letting_go_cut_words_said_to_a_person(true);
@@ -4508,7 +4485,14 @@ pub fn serve(
             "pai-voice second: words of self-harm are answered with care and the care line for region {} in {language} (PAI_CARE_LINE)",
             care.region().as_deref().unwrap_or("not known")
         );
-        engine = engine.caring(Some(std::sync::Arc::new(care)));
+        let care = std::sync::Arc::new(care);
+        // `pai-mind`'s model has the line's words, and is told when the voice says them.
+        if let Some(root) = files.bus_root.as_deref()
+            && let Err(error) = pai_bus::Bus::new(root).and_then(|bus| care.tell_on(&bus))
+        {
+            eprintln!("pai-voice second: the care line is not told on the bus: {error}");
+        }
+        engine = engine.caring(Some(care));
     }
     // Whether a line's words so far end unfinished, told to the
     // coordinator, which holds its end a little longer then (#3026).
@@ -13903,34 +13887,8 @@ fn keep_written(
             thread.written(request, text);
         }
     };
-    match command {
-        ProviderInput::Written { request, text, .. } => note(thread, *request, text),
-        ProviderInput::Reminder {
-            request, text, ids, ..
-        } => {
-            // Its text is its creator's: told in full to their turn alone
-            // (the fifth reader's HOLD on #9392).
-            let creator = crate::service_records::reminder_rows::creator(ids);
-            match lamp_line {
-                // In the owner's scope (#9373, which leaves another known
-                // person's reminder the room's) it is the owner's own
-                // exchange, told to them alone: the note only when they set
-                // it, not for an unknown creator, and nothing for
-                // `kept_for` to mark.
-                Some(owner) => {
-                    if creator.as_deref() == Some(owner) {
-                        note(thread, *request, text);
-                    }
-                }
-                None => {
-                    note(thread, *request, text);
-                    if let Some(person) = creator {
-                        thread.kept_for(*request, &person);
-                    }
-                }
-            }
-        }
-        _ => {}
+    if let ProviderInput::Written { request, text, .. } = command {
+        note(thread, *request, text);
     }
 }
 
@@ -14186,13 +14144,6 @@ async fn run_routed(
             if let Some(event) = &pending {
                 link.output(monotonic_us(), event);
             }
-        }
-        // A ring is due soon (`PAI_OFFLINE_RINGS`, #8632): the link's
-        // check, once, unless a turn or a check found it within a minute.
-        if std::mem::take(&mut gate.link_asked) && link.ask(monotonic_us()) {
-            eprintln!(
-                "pai-voice second: a ring is due soon and the link was not found in the last minute: checking that a service host answers (PAI_OFFLINE_RINGS)"
-            );
         }
         // The lamp's only voice tells the coordinator its link (#1844).
         if let Some((changed, was_down)) = link.tick(monotonic_us()).await {
@@ -19619,7 +19570,7 @@ mod tests {
     /// its tasks kept for its request, so its line is its asker's.
     #[test]
     fn an_agent_task_news_note_reaches_the_engine_untagged() {
-        crate::task_stop::keep_handed_by(
+        crate::task_asked::keep_handed_by(
             "s10672r",
             8,
             Some("p-owner"),
@@ -20761,40 +20712,13 @@ mod tests {
         );
     }
 
-    /// #9364: a reminder said (a `Reminder`, not a written request) and an
-    /// agent's answer said as an add-on's quoted line are the lamp's own
-    /// words said aloud too. Each is kept as one of the lamp's lines, its
-    /// words its note, and a known person's turn is told it.
-    /// The fifth reader's HOLD on #9392: the note is told in full only to
-    /// the one it is for, the reminder's creator
-    /// (`reminder_rows::creator`); every other turn is told the words said.
+    /// #9364: an agent's answer said as an add-on's quoted line is the lamp's
+    /// own words said aloud too: kept as one of the lamp's lines, and every
+    /// person's turn is told the words said, never a note.
     #[test]
-    fn a_reminder_and_an_agents_quoted_answer_are_the_lamps_lines() {
+    fn an_agents_quoted_answer_is_the_lamps_line() {
         let now = std::time::Instant::now();
         let owner = crate::remember::person_id("Owner Dee");
-        let other = crate::remember::person_id("Other Ann");
-        // The owner set reminder 7 by voice (`PAI_SERVICE_RECORDS_REMINDERS`).
-        crate::service_records::on_for_test(true);
-        crate::service_records::reminder_rows::on_for_test(true);
-        crate::service_records::reminder_rows::after_call(
-            "set_reminder",
-            &serde_json::json!({"text": "Water the plants.", "time": "18:00"}),
-            Some(&serde_json::json!({"setter": &owner})),
-            &serde_json::json!({"status": "committed", "id": 7}),
-            1_000,
-        );
-        let reminder = ProviderInput::Reminder {
-            request: 1,
-            session: 1,
-            privacy_generation: 1,
-            text: "Water the plants.".to_owned(),
-            late: false,
-            late_by_ms: None,
-            also: Vec::new(),
-            again: false,
-            ids: vec![7],
-            timer: false,
-        };
         let quoted = ProviderInput::Written {
             moment: false,
             request: 2,
@@ -20808,55 +20732,28 @@ mod tests {
             look_of: None,
             typed: false,
         };
-        {
-            let mut thread = crate::thread::Thread::new();
-            keep_written(&mut thread, &reminder, true, None);
-            thread.lamp_for(1, "Time to water the plants.", now, None);
-            keep_written(&mut thread, &quoted, true, None);
-            thread.lamp_for(2, "Hermes says the report is done.", now, None);
-            let told = thread.recent_told(
-                &owner,
-                now,
-                std::time::Duration::from_secs(600),
-                12,
-                crate::thread::RoomTold {
-                    lines: true,
-                    lamps: true,
-                },
-            );
-            let said = format!("{told:?}");
-            assert!(said.contains("Time to water the plants."), "{said}");
-            assert!(said.contains("Hermes says the report is done."), "{said}");
-            {
-                assert_eq!(
-                    told[0].written.as_deref(),
-                    Some("Water the plants."),
-                    "the creator's turn: their reminder in full"
-                );
-                assert_eq!(told[1].written, None, "the agent's answer: its words only");
-                let others = thread.recent_told(
-                    &other,
-                    now,
-                    std::time::Duration::from_secs(600),
-                    12,
-                    crate::thread::RoomTold {
-                        lines: true,
-                        lamps: true,
-                    },
-                );
-                assert_eq!(others.len(), 2, "{others:?}");
-                assert!(
-                    others.iter().all(|said| said.written.is_none()),
-                    "another person's turn: the words said, never a note: {others:?}"
-                );
-            }
-            // The quoted line is the room's too.
-            let rooms = format!(
-                "{:?}",
-                thread.recent_for(None, now, std::time::Duration::from_secs(600), 12)
-            );
-            assert!(rooms.contains("Hermes says"), "{rooms}");
-        }
+        let mut thread = crate::thread::Thread::new();
+        keep_written(&mut thread, &quoted, true, None);
+        thread.lamp_for(2, "Hermes says the report is done.", now, None);
+        let told = thread.recent_told(
+            &owner,
+            now,
+            std::time::Duration::from_secs(600),
+            12,
+            crate::thread::RoomTold {
+                lines: true,
+                lamps: true,
+            },
+        );
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].lamp, "Hermes says the report is done.");
+        assert_eq!(told[0].written, None, "the agent's answer: its words only");
+        // The quoted line is the room's too.
+        let rooms = format!(
+            "{:?}",
+            thread.recent_for(None, now, std::time::Duration::from_secs(600), 12)
+        );
+        assert!(rooms.contains("Hermes says"), "{rooms}");
     }
 
     /// #9373: with `PAI_LAMP_LINES_OWNER`, the lamp's own written line is
@@ -20901,11 +20798,9 @@ mod tests {
 
     /// #9373 and #9364 both on (`PAI_LAMP_LINES_OWNER`,
     /// `PAI_CONVERSATION_LAMP_LINES_TOLD`), the owner bound and nobody else
-    /// at the desk (`PAI_DESK_OWNER_HOLD`): a nudge and the owner's
-    /// reminder are the owner's own exchanges, each told back to the owner's
-    /// turn once, as their own (not as the room's), with its note. A
-    /// reminder another person set stays the room's (the Reviewer-lead's P2
-    /// on #9383): its words told to the owner, its note to its creator alone.
+    /// at the desk (`PAI_DESK_OWNER_HOLD`): a nudge is the owner's own
+    /// exchange, told back to the owner's turn once, as their own (not as
+    /// the room's), with its note.
     /// An agent's quoted answer stays the room's and is told as words only.
     /// Another person's turn is told none of the owner's lines.
     #[test]
@@ -20918,32 +20813,6 @@ mod tests {
             .and_then(|owner| owner.person)
             .unwrap();
         let other = crate::remember::person_id("Other Bea");
-        crate::service_records::on_for_test(true);
-        crate::service_records::reminder_rows::on_for_test(true);
-        for (id, setter, text) in [
-            (93_641, &owner, "Water the plants."),
-            (93_642, &other, "Take the blue pills."),
-        ] {
-            crate::service_records::reminder_rows::after_call(
-                "set_reminder",
-                &serde_json::json!({"text": text, "time": "18:00"}),
-                Some(&serde_json::json!({"setter": setter})),
-                &serde_json::json!({"status": "committed", "id": id}),
-                1_000,
-            );
-        }
-        let reminder = |request: u64, id: u64, text: &str| ProviderInput::Reminder {
-            request,
-            session: 1,
-            privacy_generation: 1,
-            text: text.to_owned(),
-            late: false,
-            late_by_ms: None,
-            also: Vec::new(),
-            again: false,
-            ids: vec![id],
-            timer: false,
-        };
         let written = |request: u64, text: &str, quoted: bool| ProviderInput::Written {
             moment: false,
             request,
@@ -20963,15 +20832,7 @@ mod tests {
                 "Time for some water.",
             ),
             (
-                reminder(2, 93_641, "Water the plants."),
-                "Time to water the plants.",
-            ),
-            (
-                reminder(3, 93_642, "Take the blue pills."),
-                "A reminder is due.",
-            ),
-            (
-                written(4, "Hermes: the report is done.", true),
+                written(2, "Hermes: the report is done.", true),
                 "Hermes says the report is done.",
             ),
         ];
@@ -21002,29 +20863,14 @@ mod tests {
             nudge.written.as_deref(),
             Some("(Sip of water: suggest a glass of water.)")
         );
-        let theirs = at("Time to water the plants.");
-        assert!(!theirs.room);
-        assert_eq!(theirs.written.as_deref(), Some("Water the plants."));
-        let others_reminder = at("A reminder is due.");
-        assert!(others_reminder.room, "the room's");
-        assert_eq!(others_reminder.written, None, "another creator's text");
-        assert_eq!(thread.kept_for_of(3), Some(other.as_str()));
         let quoted = at("Hermes says the report is done.");
         assert!(quoted.room, "an agent's answer stays the room's");
         assert_eq!(quoted.written, None);
         assert_eq!(thread.kept_for_of(2), None, "nothing marked");
         let others = thread.recent_told(&other, now, window, 12, both);
-        let theirs = others.iter().find(|one| one.lamp == "A reminder is due.");
-        assert_eq!(
-            theirs.and_then(|said| said.written.as_deref()),
-            Some("Take the blue pills."),
-            "their own reminder, in full: {others:?}"
-        );
         let others = format!("{others:?}");
         assert!(others.contains("Hermes says"), "{others}");
-        for words in ["Time for some water.", "Time to water the plants."] {
-            assert!(!others.contains(words), "{words:?}: {others}");
-        }
+        assert!(!others.contains("Time for some water."), "{others}");
     }
 
     /// #1722: this route reads who work can go to as the Live route does,
@@ -30877,7 +30723,6 @@ mod memory_observer {
             one_yes: false,
             reply_named: false,
             harness_status: false,
-            stop: false,
             sign_in: false,
             sign_in_app: false,
         };

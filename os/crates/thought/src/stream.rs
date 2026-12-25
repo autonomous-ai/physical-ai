@@ -490,9 +490,9 @@ pub struct Fresh {
     /// The lamp's acts and what came of each (`robot/outcome`): told in every moment while there is
     /// room, never a change.
     pub did: Vec<Did>,
-    /// What people did just after the lamp's acts (`learn/notes`): told with the act while there is
-    /// room, never a change.
-    pub learned: Vec<Learned>,
+    /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
+    /// while there is room, never a change.
+    pub found: Vec<crate::lookup::Found>,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -530,14 +530,6 @@ pub struct Said {
     pub own: bool,
 }
 
-impl Learned {
-    /// Whether they did something. `went_on` says that they did none of what is watched for: that is
-    /// how the act ended, and not a thing that happened.
-    fn is_news(&self) -> bool {
-        self.what != "went_on"
-    }
-}
-
 impl Said {
     /// `line` of `voice/line`, said at `at_us`. What a step asks to say goes through `pai-mind`, whose
     /// ask the voice tells as a skill's.
@@ -560,24 +552,12 @@ impl Said {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Did {
     pub at_us: u64,
-    /// The act's ask, which a person's note after it names (`learn/notes`' `after`).
+    /// The act's ask.
     pub ask: String,
     /// The act by name, as the outcome's `what` says it (`move.look_at_face`, `light.warm`).
     pub what: String,
     /// How it went: `did`, `failed` or `cut`, then why and by whom where the outcome says.
     pub went: String,
-}
-
-/// What a person did just after one of the lamp's acts, as `learn/notes` gives it: no words.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Learned {
-    pub at_us: u64,
-    /// The act's ask id.
-    pub after: String,
-    /// `cut_in`, `corrected`, `left`, `thanked`, `repeated` or `went_on`.
-    pub what: String,
-    /// How soon after the act.
-    pub within_ms: u32,
 }
 
 /// One thing that happened, in the stream's one list.
@@ -598,8 +578,8 @@ enum What {
     Heard(Heard),
     Said(Said),
     Act(Act),
-    /// What people did after one of its acts.
-    After(Learned),
+    /// What came of what a step asked to know.
+    Found(crate::lookup::Found),
 }
 
 /// What one line of a moment or of the history tells, and when it was.
@@ -654,8 +634,7 @@ impl Happening {
         match &self.what {
             What::Said(said) => !said.own,
             What::Act(act) => act.asked.is_none() && !act.did.ask.is_empty(),
-            What::After(learned) => learned.is_news(),
-            What::World(_) | What::Heard(_) => true,
+            What::World(_) | What::Heard(_) | What::Found(_) => true,
         }
     }
 
@@ -667,7 +646,7 @@ impl Happening {
             What::Heard(heard) => size(&heard.text),
             What::Said(said) => size(&said.text),
             What::Act(act) => act.words().chars().count(),
-            What::After(learned) => size(&learned.what),
+            What::Found(found) => found.told().chars().count(),
         }
     }
 }
@@ -1392,7 +1371,7 @@ impl Stream {
     /// Lets go of everything waiting for the next moment.
     fn forget(&mut self) {
         self.past
-            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_)));
+            .retain(|past| !matches!(past.what, What::Heard(_) | What::World(_) | What::Found(_)));
         self.events.clear();
         self.lines.clear();
         self.line_ids.clear();
@@ -1432,7 +1411,7 @@ impl Stream {
         // What its steps wrote goes with them; that an act was done is still told.
         // One left out has no name but those words, so it goes too (Reviewer 1).
         self.past.retain(|past| match &past.what {
-            What::World(_) => false,
+            What::World(_) | What::Found(_) => false,
             What::Act(act) => !act.did.ask.is_empty(),
             _ => true,
         });
@@ -1638,17 +1617,13 @@ impl Stream {
         let within = |past: &&Happening| {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
         };
-        let after = |learned: &Learned| {
-            let soon = f64::from(learned.within_ms) / 1000.0;
-            let what = learned.what.replace('_', " ");
-            format!("they: {what}, {soon:.1} s after")
-        };
         let mut all: Vec<(bool, Line)> = Vec::new();
         for past in self.past.iter().filter(within) {
-            let mut news = past.is_news();
+            let news = past.is_news();
             let line = |what: String| Line::of(past.at_us, what);
             let told = match &past.what {
                 What::World(what) => line(what.clone()),
+                What::Found(found) => line(found.told()),
                 What::Heard(heard) if self.line_ids.contains(&heard.line) => continue,
                 What::Heard(heard) => {
                     // `pai-call`'s word on it stands, whenever it came.
@@ -1666,35 +1641,7 @@ impl Stream {
                         ..line(format!("you said: \"{}\"{cut}", quoted(&said.text)))
                     }
                 }
-                // What people did after an act is told with it, or on a line of its own when it came
-                // after the act was told.
-                What::Act(act) => {
-                    let mut told = act.line(past.at_us);
-                    for learned in self.past.iter().filter(within) {
-                        if let What::After(learned) = &learned.what
-                            && learned.after == act.did.ask
-                        {
-                            told = line(format!("{}; {}", told.words(), after(learned)));
-                            news |= learned.is_news();
-                        }
-                    }
-                    told
-                }
-                What::After(learned) => {
-                    let act = self.past.iter().rev().find_map(|past| match &past.what {
-                        What::Act(act) if act.did.ask == learned.after => Some((past, act)),
-                        _ => None,
-                    });
-                    if act.is_some_and(|(past, _)| within(&past)) {
-                        continue;
-                    }
-                    let its =
-                        act.map_or_else(|| "one of your acts".to_owned(), |(_, act)| act.words());
-                    Line {
-                        came_to: vec![(String::new(), 1)],
-                        ..line(format!("{} {its}", after(learned)))
-                    }
-                }
+                What::Act(act) => act.line(past.at_us),
             };
             all.push((news, told));
         }
@@ -2071,8 +2018,8 @@ impl Stream {
         for did in std::mem::take(&mut fresh.did) {
             self.keep_act(now_us, did);
         }
-        for learned in std::mem::take(&mut fresh.learned) {
-            self.happens(now_us, learned.at_us, What::After(learned));
+        for found in std::mem::take(&mut fresh.found) {
+            self.happens(now_us, found.at_us, What::Found(found));
         }
         self.keep_to_room();
         let notes_from = now_us.saturating_sub(NOTES_KEEPS.as_micros() as u64);
@@ -2526,8 +2473,9 @@ pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
 
 /// The acts a published step asks of `pai-act` (`act/request`): what it feels, when its mood answer
 /// names it (`<step>-feel`), then one per action, in the record's order, each `<step>-<n>` (`n` its
-/// place), all with the step as their cause. A rest asks nothing more, and an `intention` stays in the stream: the stream holds, rests and follows
-/// nothing itself, which is `pai-act`'s (the design's row 19).
+/// place), all with the step as their cause. A rest asks nothing more, an `intention` stays in the
+/// stream, and what it asks to know is no act ([`crate::lookup`]): the stream holds, rests and
+/// follows nothing itself, which is `pai-act`'s (the design's row 19).
 pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
     let ask = |id: String, action: record::Action, asked_by: Option<String>| pai_msgs::ActRequest {
         id,
@@ -2562,7 +2510,10 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         .actions
         .iter()
         .enumerate()
-        .filter(|(_, action)| action.kind != ActionKind::Intention && !kept_nowhere(step, action))
+        .filter(|(_, action)| {
+            !matches!(action.kind, ActionKind::Intention | ActionKind::Search)
+                && !kept_nowhere(step, action)
+        })
         .map(|(n, action)| {
             let mut action = action.clone();
             // The line in which a person asked for it: a talk's is the line it answers, which

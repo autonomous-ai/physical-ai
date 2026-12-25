@@ -24,10 +24,17 @@ const CONTROL_READS: &[&str] = &["status", "targets"];
 const VOICE: &str = "pai-voice.service";
 /// Brain v3's action layer: `pai-act` is the one writer of the parts' asks, so it asks
 /// `tasks/status`, `tasks/prepare` and `tasks/run` for either half of the mind, beside the voice, on
-/// the voice's route. A cancel is not among them: an offer nobody says yes to lapses here
+/// the voice's route; and, for a person who wants work stopped, what is going and `tasks/stop`. A cancel is not among them: an offer nobody says yes to lapses here
 /// (`CONFIRM_MS`). Its confirm is checked here for a person's yes (`yes`).
 const ACT: &str = "pai-act.service";
-const ACT_OPS: &[&str] = &["status", "prepare", "confirm"];
+const ACT_OPS: &[&str] = &[
+    "status",
+    "prepare",
+    "confirm",
+    "tasks_now",
+    "get_task",
+    "stop",
+];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
     "status",
@@ -684,22 +691,15 @@ mod tests {
     /// The action layer asks `tasks/status`, `tasks/prepare` and `tasks/run`
     /// beside the voice, on the voice's route, and nothing else. The mind asks
     /// it, and not `pai-tasks`.
-    fn the_action_layer_may_prepare_and_confirm_only() {
+    fn the_action_layer_may_prepare_confirm_and_stop_only() {
         const MIND: &str = "pai-mind.service";
         let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
-        for op in ["status", "prepare", "confirm"] {
+        for op in ACT_OPS {
             assert!(!writers(op).contains(&mind), "{op}");
             assert!(writers(op).contains(&act), "{op}");
         }
-        for op in [
-            "cancel",
-            "stop",
-            "forget_sessions",
-            "session",
-            "list",
-            "answer",
-        ] {
+        for op in ["cancel", "forget_sessions", "session", "list", "answer"] {
             assert!(!writers(op).contains(&mind), "{op}");
             assert!(!writers(op).contains(&act), "{op}");
         }
