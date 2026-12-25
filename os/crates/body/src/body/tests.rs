@@ -32061,10 +32061,10 @@ fn a_hold_on_its_moves_pauses_what_plays_and_it_goes_on_after() {
     }
 }
 
-/// Told to stop, a move comes to rest where it is and stands there for the stop's own hold: with the pause of
-/// a stop it wasn't sure of before it, or without. Then it
-/// goes home, though the gate holds on until somebody speaks to the lamp or touches it. It eased home at once, 5 to 23 degrees between
-/// one and three seconds after the word (Rebrand on #12964).
+/// Told to stop, a move comes to rest where it is and stands there for the stop's own hold: with the pause of a
+/// stop it wasn't sure of before it, or without. Then it goes home, though the gate holds on until somebody
+/// speaks to the lamp or touches it. It eased home at once, 5 to 23 degrees between one and three seconds after
+/// the word (Rebrand on #12964).
 #[test]
 fn a_move_told_to_stop_stands_still_for_its_hold_and_then_goes_home() {
     let ms = Duration::from_millis;
@@ -32136,6 +32136,67 @@ fn a_move_told_to_stop_stands_still_for_its_hold_and_then_goes_home() {
             "never went home: {after:?} {rest:?}"
         );
     }
+}
+
+/// What a person asks for while the lamp still stands after their stop ends the standing: it plays as soon as the
+/// head is home, and doesn't wait the hold out, nor go as stale. What the lamp asks of itself doesn't end it.
+#[test]
+fn what_a_person_asks_after_their_stop_ends_the_standing() {
+    let ms = Duration::from_millis;
+    let (stop, again) = (ms(9_800), ms(10_300));
+    let begins = |rank: Priority| {
+        let (mut lamp, mut clock) = folded(ms(20_000));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let limits = Limits {
+            arbitration: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let (mut asked, mut told, mut more) = (false, false, false);
+        let mut began = None;
+        run_arbitrated(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(HOME),
+            Some(standing(100, 60)),
+            None,
+            || Some((Mood::Speaking, 60)),
+            move || {
+                let now = time.get();
+                let first = !asked && now >= ms(8_000);
+                asked |= first;
+                let stopped = !told && now >= stop;
+                told |= stopped;
+                let second = !more && now >= again;
+                more |= second;
+                (
+                    Asked {
+                        gesture: match (first, second) {
+                            (true, _) => Some(&crate::clips::STRETCHING),
+                            (_, true) => Some(&crate::clips::NOD),
+                            _ => None,
+                        },
+                        stopped: stopped.then_some(u64::MAX),
+                        just_stopped: (stop..stop + ms(3_000)).contains(&now),
+                        held_still: now >= stop,
+                        ..Asked::default()
+                    },
+                    if second { rank } else { Priority::Conversation },
+                )
+            },
+            |glimpse| {
+                if glimpse.gesture == Some("nod") {
+                    began = began.or(Some(seen_at.get()));
+                }
+            },
+        );
+        began
+    };
+    let began = begins(Priority::Person).expect("what they asked for never played");
+    assert!(began < stop + ms(2_000), "it waited until {began:?}");
+    assert_eq!(begins(Priority::Idle), None);
 }
 
 /// While its moves are held, none of the lamp's own begins; a paired
