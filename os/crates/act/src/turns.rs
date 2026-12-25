@@ -5072,7 +5072,7 @@ mod tests {
             }));
             act
         };
-        let mut ask = |turns: &mut Turns, act: &ActRequest, now_us: u64| {
+        let ask = |turns: &mut Turns, act: &ActRequest, now_us: u64| {
             turns.request(act, &open(), &judged, now_us)
         };
         let first = ask(&mut turns, &step("s1", "body", "nod"), 10);
