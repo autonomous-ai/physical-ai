@@ -2562,6 +2562,45 @@ def made_forgets_test():
     expect("made-forgets: a forget that takes the other too is bad", run(talk_after="nothing", row="x"), 1, "CASE bad violin: nobody asked to forget it, and the talk no longer has it")
 
 
+def made_arrivals_test():
+    cases = [{"arrival": 1, "what": "walks in"}, {"arrival": 2, "what": "lost and found", "gone_s": 10},
+             {"arrival": 2, "what": "somebody else", "stays_s": 12}, {"arrival": 3, "what": "comes back", "gone_s": 95}]
+
+    def run(arrived=(5.2, 165.2), found="f1", beside="f1", focus=(5.4, 165.4), more=(), second=(41.0,), given=cases):
+        r = Recording().world(4.0)
+        for n in range(5, 180):
+            name = "scene1" if n < 20 else "scene2" if 30 <= n < 70 else "scene3" if n >= 165 else None
+            other = 40 <= n < 52
+            r.add(float(n), "humans/faces/tracked", {"faces": [{"id": i} for i in (name, other and "another0") if i]}, source="eyes")
+            track = "f1" if n < 20 else "f9" if n >= 165 else beside if other else found
+            people = [{"track": track}] if name else []
+            r.add(n + 0.1, "world/state", {"people": people + ([{"track": "another0"}] if other else [])})
+        for at in arrived:
+            r.add(at, "world/events", {"kind": "arrived", "at_us": int(at * S)})
+        for at in second:
+            r.add(at, "world/events", {"kind": "face_came", "at_us": int(at * S), "ref": "another0"})
+        r.add(150.0, "world/events", {"kind": "left", "at_us": 150 * S})
+        for at, kind in more:
+            r.add(at, "world/events", {"kind": kind, "at_us": int(at * S)})
+        for at in focus:
+            r.add(at, "attention/focus", {"track": "f1" if at < 100 else "f9", "why": "arrived"})
+        r.files = {"cases.json": json.dumps({"cases": given})}
+        return r.world(181.0).run("made-arrivals", "--cases", "{dir}/cases.json")
+    expect("made-arrivals: told once and attended to passes", run(), 0, "CASE ok 1-walks-in: told once, 0.2 s after they came")
+    expect("made-arrivals: lost and found is nobody new", run(), 0, "CASE ok 2-lost-and-found: 10 s out of view: the same one, and nothing told")
+    expect("made-arrivals: somebody else is told once", run(), 0, "CASE ok 3-somebody-else: told once")
+    expect("made-arrivals: back after a good minute is told again", run(), 0, "CASE ok 4-comes-back: told once, 0.2 s after they came")
+    expect("made-arrivals: never told is bad", run(arrived=(5.2,)), 1, "CASE bad 4-comes-back: told as arrived 0 time(s)")
+    expect("made-arrivals: told twice is bad", run(arrived=(5.2, 6.4, 165.2)), 1, "CASE bad 1-walks-in: told as arrived 2 time(s)")
+    expect("made-arrivals: told late is bad", run(arrived=(5.2, 169.0)), 1, "CASE bad 4-comes-back: told only 4.0 s after they came")
+    expect("made-arrivals: no attention is bad", run(focus=(165.4,)), 1, "CASE bad 1-walks-in: the lamp's attention didn't go to them")
+    expect("made-arrivals: another number after a loss is bad", run(found="f2", beside="f2"), 1, "CASE bad 2-lost-and-found: they have another number")
+    expect("made-arrivals: a loss that is told is bad", run(more=((31.0, "face_came"),)), 1, "CASE bad 2-lost-and-found: told: face_came")
+    expect("made-arrivals: the number lost to somebody else is bad", run(beside="f7"), 1, "CASE bad 3-somebody-else: the first one has another number")
+    expect("made-arrivals: somebody else never told is bad", run(second=()), 1, "CASE bad 3-somebody-else: told as come 0 time(s)")
+    expect("made-arrivals: one not played is no count", run(given=cases + [{"arrival": 4, "what": "comes back", "gone_s": 95}]), 1, "CASE bad 5-comes-back: they never came into view")
+
+
 def power_gone_test():
     def run(answer="It's Friday.", due=True, told=1, pending=0):
         r = Recording().world(4.0)
@@ -3236,6 +3275,7 @@ def main():
     made_timers_test()
     made_mutes_test()
     made_forgets_test()
+    made_arrivals_test()
     same_ask_test()
     need_focus_test()
     repeat_test()

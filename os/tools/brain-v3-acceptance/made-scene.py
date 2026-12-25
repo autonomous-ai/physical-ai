@@ -106,7 +106,32 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets}
+def arrivals(draw):
+    """One person's comings and goings, and somebody else's. They walk in; they are out of view for some seconds, three times, each time
+    found again under a new number of the eyes'; somebody else looks in; and they are away for good and come back."""
+    def comes():
+        return draw.choice(("arrive", "arrive left there", "arrive right there"))
+    events, cases, now = [(5, comes()), (8, "sit")], [{"arrival": 1, "what": "walks in"}], 8.0
+    rounds, arrival, other = ["lost", "lost", "lost", "other", "away"], 1, 0
+    draw.shuffle(rounds)
+    for what in rounds:
+        now += draw.choice((10, 13, 16))
+        if what == "other":
+            stays = draw.choice((12, 16, 20))
+            events += [(now, "another arrives"), (now + stays, "another leaves")]
+            cases.append({"arrival": arrival, "what": "somebody else", "stays_s": stays})
+            now += stays
+            continue
+        arrival += 1
+        gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
+        events += [(now, "leave"), (now + gone, comes())]
+        cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
+        now += gone
+    events.append((now + 14, "end"))
+    return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "arrivals": arrivals}
 
 
 def make(kind, seed, folder):

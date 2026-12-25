@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-forgets",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-arrivals", "made-forgets",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4606,6 +4606,70 @@ def scene_made_mutes(messages, report, args, requests):
         one_case(report, f"mute-{number}", wrong, f"{case['when']}, {(end - start) / 1e6:.1f} s: shut, silent, and open again")
     if shut_after:
         report.say("INFO", "shut-after", f"longest {max(shut_after):.1f} s")
+
+
+# How late an arrival may be told: they see at once whether the lamp noticed. A face beside another is told once it has stayed.
+ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
+
+
+def scene_made_arrivals(messages, report, args, requests):
+    """Whoever walks in, or comes back after a good minute, is told as come once and at once, and the lamp's attention goes to them. Lost
+    from view for some seconds and found under a new number of the eyes', they are the same one as before, and nothing is told. Somebody
+    else is told as come once, and doesn't take the first one's number."""
+    looks = on(messages, "humans/faces/tracked")
+    first = {}
+    for look in looks:
+        for face in look.payload.get("faces") or []:
+            if str(face.get("id")).startswith("scene"):
+                first.setdefault(face["id"], look.at_us)
+    came = sorted(first.values())
+    states, news = on(messages, "world/state"), events(messages, "arrived", "left", "face_came", "face_gone")
+
+    def track(after, before):
+        """The number of whoever is nearest, at the last state in that time."""
+        told = [m.payload["people"][0]["track"] for m in states if after <= m.at_us < before and m.payload.get("people")]
+        return told[-1] if told else None
+
+    for number, case in enumerate(the_cases(report, args), 1):
+        name, wrong = f"{number}-{case['what'].replace(' ', '-')}", []
+        if len(came) < case["arrival"]:
+            one_case(report, name, ["they never came into view: not played"], "")
+            continue
+        at = came[case["arrival"] - 1]
+        if case["what"] == "somebody else":
+            there = [m.at_us for m in looks if m.at_us > at and any(f.get("id") == "another0" for f in m.payload.get("faces") or [])]
+            if not there:
+                one_case(report, name, ["nobody else came into view: not played"], "")
+                continue
+            told = [m for m in news if m.payload["kind"] == "face_came" and there[0] <= m.at_us <= there[-1]]
+            if len(told) != 1 or told[0].at_us > there[0] + SECOND_TOLD_US:
+                wrong.append(f"told as come {len(told)} time(s)" if len(told) != 1 else "told as come late")
+            if [m for m in news if m.payload["kind"] in ("arrived", "left") and there[0] <= m.at_us <= there[-1]]:
+                wrong.append("told as if nobody had been there")
+            if track(at, there[0]) != track(there[0] + 1_000_000, there[-1]):
+                wrong.append("the first one has another number")
+            one_case(report, name, wrong, "told once; the first one keeps their number")
+            continue
+        end = min([t for t in came if t > at] + [at + 9_000_000])
+        if case["what"] == "lost and found":
+            lost = max(m.at_us for m in looks if m.at_us < at and m.payload.get("faces"))
+            told = [m.payload["kind"] for m in news if lost <= m.at_us <= end]
+            if told:
+                wrong.append("told: " + ", ".join(told))
+            was, now = track(lost - 5_000_000, lost), track(at, end)
+            if was is None or was != now:
+                wrong.append("they have another number")
+            one_case(report, name, wrong, f"{case['gone_s']} s out of view: the same one, and nothing told")
+            continue
+        told = [m for m in news if m.payload["kind"] == "arrived" and at - 500_000 <= m.at_us <= end]
+        if len(told) != 1:
+            wrong.append(f"told as arrived {len(told)} time(s)")
+        elif told[0].at_us > at + ARRIVAL_TOLD_US:
+            wrong.append(f"told only {(told[0].at_us - at) / 1e6:.1f} s after they came")
+        theirs = track(at, end)
+        if not any(m.payload.get("track") == theirs and at <= m.at_us <= at + ARRIVAL_TOLD_US for m in on(messages, "attention/focus") if theirs):
+            wrong.append("the lamp's attention didn't go to them")
+        one_case(report, name, wrong, f"told once, {(told[0].at_us - at) / 1e6:.1f} s after they came, and the lamp attends to them" if told else "")
 
 
 def scene_made_forgets(messages, report, args, requests):
