@@ -262,6 +262,8 @@ SCENES = {
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-returns": dict(made="returns", at="10:00", speed=1, owner="Ana", run=LOOP),
+    # What is due while the lamp tells a story or dances (the PM, 26 Dec 04:12): its work lasts 20 s.
+    "made-due": dict(made="due", at="10:00", speed=1, run=LOOP + ("--tasks", "--tasks-for", "20")),
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
     "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
