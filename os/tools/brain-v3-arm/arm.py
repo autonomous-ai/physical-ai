@@ -154,6 +154,12 @@ def make(artifact, root, swap, new, tools, stop=(), keep=KEEP):
         raise Refused("a program is named twice")
     for name in swap:
         unit_file(root, name)  # the product must have a swapped program's unit, kept or written
+    # The volume's folder has one owner: the voice's unit where the volume moved to it, else the
+    # actions'. The lamp's own actions unit still has it, and whichever starts last would own it.
+    if "pai-actions" in keep and "pai-voice" in swap and "pai-voice" not in keep and re.search(
+            r"^StateDirectory=.*\bpai-output-caps\b", unit_text(root, "pai-voice"), re.M):
+        raise Refused("pai-actions is kept while the build's pai-voice comes in: both would own "
+                      "pai-output-caps; keep both or none")
     with open(TEMPLATE) as f:
         text = f.read()
     tree = ""

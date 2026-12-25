@@ -26,7 +26,7 @@ If one misses, post it as a CHECK with its numbers. The door then stays until th
   - notes the person's mute as it finds it, by the voice's record and the gate's, in `/run/pai-b-arm`. A second `on` keeps the first note;
   - checks the sums, and copies the binaries to `/opt/pai-brain-trial/bin` (a lamp's `/run` is `noexec`);
   - writes each swapped program B's own unit, whole, pointed at B's binary, into `/run/systemd/system.control`, which ranks above the lamp's units in `/etc`, so B runs with its own settings. The lamp's files are not written, and its drop-ins still apply. One with its own start line stops the switch;
-  - gives each program in `--keep` (`pai-body` by default: B's values move faster and further) a drop-in instead, `zz-b-arm.conf`, that runs the lamp's own start line from B's binary. Its name sorts after the lamp's own drop-ins, so B's is the one systemd applies;
+  - gives each program in `--keep` (`pai-body` by default: B's values move faster and further) a drop-in instead, `zz-b-arm.conf`, that runs the lamp's own start line from B's binary. Its name sorts after the lamp's own drop-ins, so B's is the one systemd applies. `arm.py` refuses to keep `pai-actions` while B's voice unit comes in with `pai-output-caps`, the volume's folder, which the lamp's actions unit holds too;
   - keeps each stopped program down with a drop-in whose condition is never met. Their units are in `/etc`, which wins over a mask in `/run`;
   - writes the added units, and the voice's lines that hand a turn to the mind;
   - restarts every swapped and added program.
