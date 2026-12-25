@@ -3,7 +3,7 @@
 use crate::{ACT_WAIT, BUS_NAME, Replied, claim_for, turns};
 use pai_bus::{Bus, action::Client};
 use serde_json::{Value, json};
-use std::{io, time::Duration};
+use std::io;
 
 /// The client, and the talk the voice took last: its ask, and the goal that is the whole talk's.
 pub(crate) struct Voice {
@@ -13,14 +13,12 @@ pub(crate) struct Voice {
 
 impl Voice {
     fn on(bus: &Bus) -> io::Result<Self> {
-        let client = Client::new_private(bus, "voice/say", "pai_msgs/Say", BUS_NAME)?;
+        // How a talk went comes on `robot/outcome`: what the goals say of it isn't listened to.
+        let client = Client::asking_private(bus, "voice/say", "pai_msgs/Say", BUS_NAME)?;
         Ok(Self { client, talk: None })
     }
 
     fn goal(&mut self, id: &str, body: &Value) -> io::Result<Result<String, String>> {
-        // How a talk went comes on `robot/outcome`: what the goals say of it is read away.
-        while self.client.feedback(Duration::ZERO)?.is_some() {}
-        while self.client.result(Duration::ZERO)?.is_some() {}
         self.client.goal(id, body, ACT_WAIT)
     }
 }
