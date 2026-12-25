@@ -618,6 +618,8 @@ fn every_skill_folder_says_its_kind_and_version() {
         let version = match skill.name.as_str() {
             "meal-check" | "task-news" => "1.2.0",
             "quiet-focus" => "1.1.0",
+            // An agent does it by its page now (#12831).
+            "look-for-things" => "2.0.0",
             _ => "1.0.0",
         };
         assert_eq!(skill.version.as_deref(), Some(version), "{}", skill.name);
@@ -1194,8 +1196,8 @@ fn a_read_that_came_due_says_one_line_however_long_its_trigger_holds() {
 #[test]
 fn a_format_1_look_still_gives_the_picture_and_camera_is_its_own_grant() {
     let dir = tempfile::tempdir().unwrap();
-    // The three repo skills that hand the model the picture ask `camera`.
-    for name in ["desk-tutor", "point-light", "look-for-things"] {
+    // The two repo skills that hand the model the picture ask `camera`.
+    for name in ["desk-tutor", "point-light"] {
         let skill = load(&skills_root().join(name)).unwrap();
         assert!(skill.permissions.camera, "{name}");
         assert!(
@@ -9159,28 +9161,11 @@ fn a_search_is_held_to_its_rules_and_its_looks_are_counted() {
 }
 
 /// #2823: a search's note and walk on the second voice route are its
-/// skill's file's, as the tools file gives them to the voice: look-for-
-/// things' places in its order, and where each look's turn says it looked.
-/// A walk is held to its choice's places, each once, with a note and words
+/// skill's file's, as the tools file gives them to the voice: its places in
+/// its order, and where each look's turn says it looked. A walk is held to its choice's places, each once, with a note and words
 /// for each of its places and its default.
 #[test]
 fn a_searchs_note_and_walk_are_its_files_and_go_in_the_tools_file() {
-    let look = load(&skills_root().join("look-for-things")).unwrap();
-    let file = tools_file(std::slice::from_ref(&look));
-    let search = &file["searches"]["look_for"];
-    assert_eq!(
-        search["walk"],
-        serde_json::json!(["left", "right", "far_left", "far_right", "desk"])
-    );
-    assert_eq!(search["default"], "desk");
-    assert_eq!(search["looked"]["far_left"], "far to the left");
-    assert_eq!(search["looked"]["desk"], "at the desk");
-    assert!(
-        search["note"]
-            .as_str()
-            .unwrap()
-            .starts_with("Not found yet? Call look_for with the next place")
-    );
     // A search with no note gives the voice nothing to read.
     let dir = tempfile::tempdir().unwrap();
     let plain = load(&skill_with(dir.path(), "plain", SEARCH)).unwrap();
@@ -9193,7 +9178,13 @@ fn a_searchs_note_and_walk_are_its_files_and_go_in_the_tools_file() {
         "give_up = \"Say kindly you can't see it from here.\"\n",
         "give_up = \"Say kindly you can't see it from here.\"\nnote = \"Look on.\"\nwalk = [\"left\", \"right\"]\nlooked = { desk = \"at the desk\", left = \"to the left\", right = \"to the right\" }\n",
     );
-    load(&skill_with(dir.path(), "walked", &walked)).unwrap();
+    let look = load(&skill_with(dir.path(), "walked", &walked)).unwrap();
+    let file = tools_file(std::slice::from_ref(&look));
+    let search = &file["searches"]["look_for"];
+    assert_eq!(search["walk"], serde_json::json!(["left", "right"]));
+    assert_eq!(search["default"], "desk");
+    assert_eq!(search["looked"]["desk"], "at the desk");
+    assert_eq!(search["note"], "Look on.");
     for (number, (from, to, why)) in [
         ("note = \"Look on.\"\n", "", "a note with it"),
         (
