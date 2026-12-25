@@ -35,7 +35,7 @@ const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
 const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// What `pai-learn` learns about the people (contract 0.100), root's as the
 /// stream is, since it reads the voice's model settings: it reads the talk
-/// that's new (`exchanges_after`, on `memory/recall`), reads its own list
+/// that's new (`said_after`, on `memory/recall`), reads its own list
 /// back (`memory/page`'s `learned`), and writes it (`learned`, on
 /// `memory/remember`), which replaces the `learned` page. Nothing else.
 const LEARN: Writer = Writer::new("pai-learn.service", "root");
@@ -157,12 +157,11 @@ impl Operation {
                 Some(_) => return Err(denied()),
             },
             // `pai-learn`'s two reads of the store: the talk after the last
-            // exchange it read, in the scope asked (the room's when none),
-            // and each scope's last id, to begin near the newest.
+            // exchange it read, of whoever is asked (the room's when none),
+            // and who said something, to begin near each one's newest.
             // Its `learned` write never reaches the store (`Server::call`).
             Self::Recall
-                if unit == Some(LEARN.unit)
-                    && matches!(op, Some("exchanges_after" | "history_issued")) => {}
+                if unit == Some(LEARN.unit) && matches!(op, Some("said_after" | "said_by")) => {}
             // One thing of the room's, by its key words, and no other forget.
             Self::Forget if unit == Some(MIND.unit) => {
                 if op != Some("forget_about") || forgotten_subjects(object).is_none() {

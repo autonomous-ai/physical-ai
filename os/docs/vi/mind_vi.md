@@ -358,6 +358,7 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
 - **Sau những câu trả lời đi trước nó:** câu "để mình xem", và mọi câu trả lời đã biết về lượt tra, phải nói
   xong rồi mới kể kết quả, kể cả khi web nhanh hơn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.
+  Sau ba việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.
 - **Lượt bị bỏ, hoặc không ai nghe thấy:** xin lại. Đã nói rồi bị ngắt, hoặc mô hình chọn không nói: xong.
 - **Chỉ đặt lời một lần:** lời đến sau khi lượt đã hết giờ, hoặc chưa ai nghe thấy, được nói nguyên văn ở lượt
   sau. Nếu mô hình lỗi, lamp nói `pai_msgs::TURN_LOST` bằng ngôn ngữ của chủ, và thế là xong.

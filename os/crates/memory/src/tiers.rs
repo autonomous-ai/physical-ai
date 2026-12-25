@@ -769,6 +769,14 @@ fn asked(log: &str) -> (&str, &str, bool) {
 }
 
 impl Memory for Tiered {
+    fn more_to_do(&self) -> Option<std::os::fd::BorrowedFd<'_>> {
+        self.days.semantic_made()
+    }
+
+    fn idle(&mut self) -> std::io::Result<()> {
+        self.days.semantic_idle().map_err(std::io::Error::other)
+    }
+
     fn written_of(&mut self, id: &str) -> std::io::Result<crate::told::Written> {
         self.days.written_of(id).map_err(std::io::Error::other)
     }
