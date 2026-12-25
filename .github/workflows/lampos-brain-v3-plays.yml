@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [0, 1, 2]
+        machine: [0, 1]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +30,7 @@ jobs:
       - id: read
         env:
           MACHINE: ${{ matrix.machine }}
-        run: python3 -I -c 'import json, os; p = json.load(open("os/tools/light-lift/plays.json")); print("run=" + str(int(p["old_run" if os.environ["MACHINE"] in ("3", "4") else "build_run"])))' >> "$GITHUB_OUTPUT"
+        run: python3 -I -c 'import json, os; p = json.load(open("os/tools/light-lift/plays.json")); print("run=" + str(int(p["old_run" if os.environ["MACHINE"] in ("0",) else "build_run"])))' >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
         with:
           name: brain-v3-virtual-lamp
