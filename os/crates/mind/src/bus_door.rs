@@ -1525,10 +1525,10 @@ impl Senses for BusSenses {
             words: words.to_owned(),
             ..Asked::default()
         };
-        self.find(&asked).lines
+        self.find(&asked, &|_| ()).lines
     }
 
-    fn find(&self, asked: &Asked) -> Found {
+    fn find(&self, asked: &Asked, so_far: &dyn Fn(Found)) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
         // What memory recalled when this line opened, taken at once: no search on the answer's
         // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
@@ -1541,13 +1541,15 @@ impl Senses for BusSenses {
             ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
         }
         // Refused, away or late: answered without it.
-        let mut found = self.found_for(asked, RECALL_LIMIT).unwrap_or_default();
+        let mut found = self
+            .found_for(asked, RECALL_LIMIT, so_far)
+            .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, THINK_WITHIN)
+        self.found_for(asked, THINK_WITHIN, &|_| ())
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1588,7 +1590,13 @@ impl BusSenses {
         }
     }
 
-    fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
+    /// What the words find is handed to `so_far`, before the line's meaning is asked for.
+    fn found_for(
+        &self,
+        asked: &Asked,
+        within: Duration,
+        so_far: &dyn Fn(Found),
+    ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
         let mut ask = recall_ask(asked);
@@ -1603,6 +1611,12 @@ impl BusSenses {
             ask["words_first"] = false.into();
             Some(reply)
         };
+        // Each recalled line says the day it was said, in the lamp's zone.
+        let zone_now = crate::time::zone_now();
+        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+        if let Some(by_words) = &by_words {
+            so_far(found(by_words, now));
+        }
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
@@ -1615,9 +1629,6 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        // Each recalled line says the day it was said, in the lamp's zone.
-        let zone_now = crate::time::zone_now();
-        let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
         Ok(found(&reply, now))
     }
 }

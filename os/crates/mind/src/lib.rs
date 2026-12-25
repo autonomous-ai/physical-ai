@@ -702,8 +702,13 @@ pub trait Senses: Send + Sync + 'static {
     /// away or refuses.
     fn recall(&self, line: &str, words: &str) -> Vec<String>;
     /// What memory finds for a line, and the numbers of what was kept among it: by default
-    /// [`Self::recall`]'s lines.
-    fn find(&self, asked: &remembered::Asked) -> remembered::Found {
+    /// [`Self::recall`]'s lines. What is there before all of it is handed to `so_far`, for whoever
+    /// waits no longer.
+    fn find(
+        &self,
+        asked: &remembered::Asked,
+        _so_far: &dyn Fn(remembered::Found),
+    ) -> remembered::Found {
         remembered::Found {
             lines: self.recall(&asked.line, &asked.words),
             kept: Vec::new(),
@@ -711,7 +716,7 @@ pub trait Senses: Send + Sync + 'static {
     }
     /// The same, asked by the model itself: with why, when memory gives none.
     fn think_back(&self, asked: &remembered::Asked) -> Result<remembered::Found, &'static str> {
-        Ok(self.find(asked))
+        Ok(self.find(asked, &|_| ()))
     }
     /// What memory keeps before the talk, of `person` too: nothing by default.
     fn remembered(&self, _person: Option<&str>) -> remembered::Remembered {
@@ -3122,10 +3127,19 @@ impl Mind {
             person,
             days: None,
         };
-        let asked = tokio::task::spawn_blocking(move || senses.find(&asked));
+        let so_far = Arc::new(std::sync::Mutex::new(remembered::Found::default()));
+        let came = Arc::clone(&so_far);
+        let asked = tokio::task::spawn_blocking(move || {
+            senses.find(&asked, &|found| {
+                if let Ok(mut so_far) = came.lock() {
+                    *so_far = found;
+                }
+            })
+        });
         match tokio::time::timeout(RECALL_WITHIN, asked).await {
             Ok(Ok(found)) => found,
-            _ => remembered::Found::default(),
+            // Memory is still at the line's meaning: what its words found has been there a while.
+            _ => so_far.lock().map(|found| found.clone()).unwrap_or_default(),
         }
     }
 }
