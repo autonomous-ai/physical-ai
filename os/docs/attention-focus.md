@@ -16,6 +16,7 @@ no aim of their own.
 | `signals.name`, not yet `sure` | the lamp's name rising: `pai-name`'s first sign of a hearing, while the name is still being said, with when it began; one over 1.5 s old is no call |
 | `signals.turn` | a line as it begins, before any word of it is known (contract 0.142) |
 | `signals.verdict` | a line called by the lamp's name (`kind: "start"`), as `pai-call` judged it: taken once per line, as it is read, at the moment the name is heard in an open line; and that it is settled what a line was (`settled`) |
+| `here` | whether someone is at the lamp, held a minute past the last sight or sound of them: who has come, and who was here all along |
 | `conversation_open`, `self.doing` | whether a conversation is open, and whether the lamp speaks now |
 | `signals.mind.attends` | what the stream attends to (0.152): a person, a thing or nothing. On a thing or nothing, chosen after someone became the focus, the head no longer follows them, until they call, begin a line with their mouth seen to speak, a talk opens or the stream comes back to a person. They stay the focus (0.143) |
 
@@ -198,11 +199,18 @@ newest waits: `pai-act` lets go an older turn to someone that has not begun
   `args.line`): from the person it holds too, and in an open conversation, so
   they see they were heard before any word is known. Not when the name's first
   sign has just turned the head to them.
-- **Never for `facing`:** someone simply sitting there is no turn, so a nod
-  while they talk still plays.
-- **Not again** while the same person is held for the same reason. With
-  nobody in view the last ask is forgotten, so someone who comes back is
-  turned to again.
+- **Someone who comes to an empty desk, once** (`why: "arrived"`): `here` goes
+  from nobody to someone, and their face is in view, also when they look at the
+  lamp already. If the eyes have the face first, the look is asked as `here`
+  says so; if they were heard first, as their face comes into view. `here` not
+  known is no coming.
+- **Not for a face that is back** while `here` has someone all along: a person
+  at the desk who reads, whose face the camera loses for more than a second,
+  is not met again each time they look up.
+- **Never for `facing` alone:** someone simply sitting there is no turn, so a
+  nod while they talk still plays.
+- **Not again** while the same person is held for the same reason. Someone who
+  left, a minute or more, and comes back is turned to again.
 - **Its id** is `attention-<boot>-<at_us>-<n>`: the first 8 letters and digits
   of the kernel's boot id (the scene's with `--clock-file`), when it asks, and
   a count since it started. The time keeps it unique when `pai-attention`

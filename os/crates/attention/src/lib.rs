@@ -349,6 +349,13 @@ pub struct Attention {
     aimed_at_someone: bool,
     /// The face the last turn was asked for, and why ([`Self::ask`]).
     asked: Option<(String, Why)>,
+    /// Whether someone is at the lamp, as `world/state`'s `here` says it.
+    here: Option<bool>,
+    /// Someone came to an empty desk, and no turn has been asked since.
+    came: bool,
+    /// The first face in view of somebody who was here already: no turn is
+    /// asked for them only being there ([`Self::ask`]).
+    met: Option<String>,
     /// How many turns have been asked since it started, for each ask's id.
     asks: u64,
     /// Where the newest person's head must be ([`head_of`]), and when it
@@ -409,6 +416,9 @@ impl Attention {
                     && held.track == old
                 {
                     held.track = face.id.clone();
+                }
+                if let Some(met) = self.met.as_mut().filter(|met| *met == old) {
+                    met.clone_from(&face.id);
                 }
                 for (caller, _) in self.called.iter_mut().chain(self.rising.iter_mut()) {
                     if caller == old {
@@ -510,6 +520,18 @@ impl Attention {
     /// told again.
     fn line_called_before(&mut self, line: &str) {
         self.lines_called.push_back(line.to_owned());
+    }
+
+    /// Whether someone is at the lamp (`world/state`'s `here`, which keeps them
+    /// a minute past the last sight or sound of them). From nobody to someone,
+    /// they have come; what is not known is no coming.
+    pub fn here(&mut self, someone: Option<bool>) {
+        if someone != Some(true) {
+            self.came = false;
+        } else if self.here == Some(false) {
+            self.came = true;
+        }
+        self.here = someone;
     }
 
     /// What the stream attends to (its word in `world/state`), read at `now_us`. Said
@@ -874,11 +896,13 @@ impl Attention {
     /// the person it holds calls the lamp, also when their last call is over
     /// (past [`CALLED_US`], no conversation open), and once for each line they
     /// are heard to begin: that is how the lamp shows it heard them, before it
-    /// knows a word. Never for one who only faces
-    /// it (sitting there is no turn), and once: the same person kept for the
-    /// same reason asks nothing more, so a nod while they talk still plays. Nobody
-    /// in view forgets the last ask, so someone who comes back is turned to
-    /// again. The id is never made twice: `boot` (the kernel's boot id, or the
+    /// knows a word. Someone who has come to an empty desk ([`Self::here`]) is
+    /// turned to once, also when they look at the lamp as they do. Somebody who
+    /// was here already is not, when their face comes back after they read or
+    /// looked away, nor is one who only faces the lamp (sitting there is no
+    /// turn). And once: the same person kept for the same reason asks nothing
+    /// more, so a nod while they talk still plays. Nobody in view forgets the
+    /// last ask. The id is never made twice: `boot` (the kernel's boot id, or the
     /// scene's) tells one boot from another, and `now_us` one start of this
     /// program from the next, whose count begins again. `pai-act` passes over
     /// an id it has seen.
@@ -886,8 +910,13 @@ impl Attention {
         self.settle(now_us);
         let Some(held) = &self.held else {
             self.asked = None;
+            self.met = None;
             return None;
         };
+        // Turned to already: their coming asks no turn of its own.
+        if self.asked.is_some() {
+            self.came = false;
+        }
         // A call that is over is forgotten, whoever is held now, so that
         // person's next call asks again. Forgetting it asks nothing itself.
         if held.why != Why::Called
@@ -896,8 +925,12 @@ impl Attention {
         {
             *why = held.why;
         }
-        if held.why == Why::Facing {
-            return None;
+        if !self.came && matches!(held.why, Why::Facing | Why::Arrived) {
+            let back = self.asked.is_none()
+                && *self.met.get_or_insert_with(|| held.track.clone()) == held.track;
+            if back || held.why == Why::Facing {
+                return None;
+            }
         }
         let new_person = self
             .asked
@@ -918,12 +951,16 @@ impl Attention {
         if !new_person && !called_now && !heard_now {
             return None;
         }
-        let why = if new_person || called_now {
+        let why = if held.why == Why::Facing {
+            // Only as they come: they face the lamp already.
+            Why::Arrived
+        } else if new_person || called_now {
             held.why
         } else {
             Why::Heard
         };
         self.asked = Some((held.track.clone(), held.why));
+        self.came = false;
         self.asks += 1;
         let boot: String = boot
             .chars()
