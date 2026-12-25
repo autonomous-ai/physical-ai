@@ -893,11 +893,10 @@ fn a_curious_move_plays_at_the_level_asked() {
     }
 }
 
-/// `nod` and `headshake` asked by name with no `level` play as the conversation's always have
-/// (Peter-actor on #12640): the door takes their own clips' frames and pace, not the whole
-/// recording, whatever list says so.
+/// `nod` and `headshake` asked by name with no `level` play as recorded, as v1's others do (the
+/// product owner, 26 Dec); level 1 is still the small one.
 #[test]
-fn a_nod_asked_with_no_level_plays_the_nod_it_always_did() {
+fn a_nod_asked_with_no_level_plays_as_recorded() {
     let mut f = Fixture::new("pai-act.service");
     let boot = pai_bus::kernel_boot_id().unwrap();
     for (name, own) in [("nod", &clips::NOD), ("headshake", &clips::HEADSHAKE)] {
@@ -909,11 +908,15 @@ fn a_nod_asked_with_no_level_plays_the_nod_it_always_did() {
                 .unwrap();
         assert!(reply.accepted, "{name}: {reply:?}");
         let (clip, ..) = f.door.borrow().take().unwrap();
+        let recorded = crate::energy::livelier(own, 5);
         assert_eq!(
             (clip.name, clip.step_ms, clip.frames),
-            (own.name, own.step_ms, own.frames),
+            (own.name, recorded.step_ms, recorded.frames),
             "{name}"
         );
+        assert_ne!(clip.frames, own.frames, "{name}");
+        let small = crate::v1_moves::played(name, Some(1)).unwrap();
+        assert_eq!(small.frames, own.frames, "{name}");
     }
 }
 

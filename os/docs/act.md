@@ -24,6 +24,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **The dances** are the acts whose names begin with `dance_` or `music_`: the app's Try page is done by one played to
     its end ([cloud.md](cloud.md)). Each lights the lamp warm and low while it plays. `dance_long` is three in a row, for
     when a person asks for a long one.
+  - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
+    corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
+    the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
@@ -310,11 +313,13 @@ before that.
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
     most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
-  - it takes the place of the same speech's mark before it, still playing: the words have moved on, and the
-    lamp with them. That one's end is `cut`, by it. It never waits behind it. An act asked for with the tool
+  - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
+    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). Its words over
+    by then, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
-    `speech_over`. A phrase begun before the end keeps its move, so a mark at
+    `speech_over`. A talk given up before its first word (`expired`, `cancelled`) has no phrase, so the
+    voice tells no end of one: its ask's `robot/outcome` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
     the very end plays; a speech that is `cut` keeps none. One asked after that
     end waits: it is for another answer to the same line, which the talker
     writes after a cut. Asked more than
