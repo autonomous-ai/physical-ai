@@ -29,3 +29,15 @@ A file stops growing at `--max-mb`, 64 if it isn't given. `world/state` was 160 
 (Pipeline, 25 Dec), about 600 MB an hour: 3000 is some four hours, so give a longer day more, and see that the disk has it.
 The recorder says so when it stops. The same goes for `pai-bus record-all`, whose one file holds every topic;
 `count.py` reads that too. `hearing/line` has people's words in it, so count on the lamp and keep the files there.
+
+## What a line's words waited for
+
+`line-end.py` reads the voice's journal for the time between a line's end and its words, by where the words came from, and
+counts the answers that a sound cut before a word was heard. `line-end-test.py` checks it.
+
+```
+journalctl -u pai-voice -o cat --since 13:33 --until 14:16 | python3 -I line-end.py
+```
+
+`finalize`: speech to text answered for all of the line's sound. `close_stream`: its answer stopped short of the sound, so the
+stream was closed and the last words waited for.
