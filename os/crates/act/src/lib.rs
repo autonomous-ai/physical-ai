@@ -9,7 +9,8 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `timer`, `call`: `actions/call`, or `light/call` for a light by name.
+//! - `timer`, `call`: `actions/call`, or `light/call` for a light by name; a setting that isn't the
+//!   volume, its own program ([`settings`]).
 //! - `note`: `memory/note`.
 //! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
 //!   person's yes ([`tasks`]).
@@ -31,6 +32,7 @@ pub mod phrases;
 mod pieces;
 mod playing;
 mod record;
+mod settings;
 mod talks;
 pub mod tasks;
 pub mod turns;
@@ -105,8 +107,8 @@ struct Answer {
     talk: Option<Ended>,
     /// The talk whose first piece it answers for: told here when the voice never took it.
     say: Option<Ended>,
-    /// The work for the agent it answers for, told here as far as `pai-tasks` doesn't
-    /// ([`Replied::ends`]).
+    /// The work for the agent, or the setting, it answers for: told here as far as its program
+    /// doesn't ([`Replied::ends`]).
     work: Option<Ended>,
 }
 
@@ -129,7 +131,7 @@ struct Replied {
     result: Option<Value>,
     /// Of a talk, once the talker answered.
     worded: Option<Worded>,
-    /// Of work for the agent: how the ask ended, when `pai-tasks` tells no end of it.
+    /// Of work for the agent, or a setting: how the ask ended, when its program tells no end of it.
     ends: Option<Went>,
     /// Of work for the agent that started: its number.
     task: Option<u64>,
@@ -202,8 +204,10 @@ impl Ended {
             ActionKind::Timer => (Actor::Actions, "set_timer".to_owned()),
             ActionKind::Call => {
                 let light = of_the_light(what);
-                let to = request.action.args.get("to").and_then(Value::as_str);
-                let name = RobotOutcome::act(what, to.filter(|_| light));
+                let on = if light { "to" } else { "name" };
+                let on = request.action.args.get(on).and_then(Value::as_str);
+                let name =
+                    RobotOutcome::act(what, on.filter(|_| light || what == pai_msgs::SET_SETTING));
                 let who = if light { Actor::Light } else { Actor::Actions };
                 (who, name.unwrap_or_else(|| "call".to_owned()))
             }
@@ -1022,6 +1026,7 @@ impl Act {
                 fade_ms,
                 lasts_us,
                 back,
+                owed,
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
@@ -1034,6 +1039,7 @@ impl Act {
                         priority,
                         light: light.clone(),
                         asked_us: self.turns.asked_us(&id),
+                        owed,
                         until_us: pai_ipc::monotonic_us().saturating_add(lasts_us),
                     };
                     lit(&mut self.lit, asked, back);
@@ -1564,6 +1570,8 @@ struct Lit {
     light: serde_json::Map<String, Value>,
     /// When a person asked for it, when that is known.
     asked_us: Option<u64>,
+    /// It is owed ([`ActRequest::owed`]).
+    owed: bool,
     until_us: u64,
 }
 
@@ -1578,11 +1586,13 @@ fn lit(lit: &mut Vec<Lit>, asked: Lit, back: bool) {
 
 /// The lights whose claim still holds at `now_us`, each to be given back and none of them kept. One
 /// a person is known to have asked for no earlier than the stop at `said_us` stays, and so do the
-/// app's and a computer's, which are theirs to take back.
+/// app's, a computer's and one that is owed, which are theirs to take back.
 fn still_lit(lit: &mut Vec<Lit>, said_us: u64, now_us: u64) -> Vec<Lit> {
     use pai_msgs::ActFrom::{App, Computer};
     let since = |kept: &Lit| {
-        matches!(kept.from, App | Computer) || kept.asked_us.is_some_and(|asked| asked >= said_us)
+        kept.owed
+            || matches!(kept.from, App | Computer)
+            || kept.asked_us.is_some_and(|asked| asked >= said_us)
     };
     let (stay, over): (Vec<_>, Vec<_>) = std::mem::take(lit).into_iter().partition(since);
     *lit = stay;
@@ -1711,6 +1721,7 @@ struct Parts {
     mind: Sender<turns::Ask>,
     actions: Sender<turns::Ask>,
     light: Sender<turns::Ask>,
+    settings: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
     expression: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
@@ -1726,6 +1737,7 @@ impl Parts {
             mind: part("act-mind"),
             actions: part("act-actions"),
             light: part("act-light"),
+            settings: part("act-settings"),
             memory: part("act-memory"),
             expression: part("act-feel"),
             tasks: part("act-tasks"),
@@ -1741,6 +1753,9 @@ impl Parts {
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Call { name, .. } if of_the_light(name) => &self.light,
             turns::Ask::Unlight { .. } => &self.light,
+            turns::Ask::Call { name, args, .. } if settings::is_asked_here(name, &json!(args)) => {
+                &self.settings
+            }
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Feel { .. } => &self.expression,
@@ -1768,6 +1783,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
         let mut light = None::<Client>;
+        let mut kept = None::<Client>;
         let mut memory = None::<Client>;
         let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
@@ -1806,6 +1822,14 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     }
                     .to_owned(),
                 }),
+                turns::Ask::Call {
+                    name, args, cause, ..
+                } if settings::is_asked_here(name, &json!(args)) => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Actions,
+                    what: named_setting(args),
+                }),
                 _ => None,
             };
             let clients = Clients {
@@ -1814,6 +1838,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 mind: &mut mind,
                 actions: &mut actions,
                 light: &mut light,
+                kept: &mut kept,
                 memory: &mut memory,
                 expression: &mut expression,
                 tasks: &mut tasks,
@@ -1843,6 +1868,8 @@ struct Clients<'a> {
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
     light: &'a mut Option<Client>,
+    /// `pai-voice`, for the settings it keeps.
+    kept: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
     expression: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
@@ -2016,6 +2043,17 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             priority,
             said_us,
         } => {
+            let given = json!(args);
+            if settings::is_asked_here(&name, &given) {
+                return settings::set(
+                    bus,
+                    clients.kept,
+                    clients.tasks,
+                    &id,
+                    cause.as_deref(),
+                    &given,
+                );
+            }
             let mut claim = claim(priority);
             if let Some(source) = source {
                 claim.source = source;
@@ -2052,12 +2090,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             start,
             stop,
             person,
+            on,
             priority,
         } => {
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,
                 person,
+                on,
                 claim: claim(priority),
             };
             let tasks = clients
@@ -2182,6 +2222,13 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
         BUS_NAME,
         MEMORY,
     )
+}
+
+/// What a setting's end is told as: `set_setting.usage_reports`.
+fn named_setting(args: &serde_json::Map<String, Value>) -> String {
+    let name = args.get("name").and_then(Value::as_str);
+    pai_msgs::RobotOutcome::act(pai_msgs::SET_SETTING, name)
+        .unwrap_or_else(|| pai_msgs::SET_SETTING.to_owned())
 }
 
 const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-expression.service", "pai")];
@@ -3726,6 +3773,7 @@ mod tests {
             priority,
             light: light.clone(),
             asked_us: None,
+            owed: false,
             until_us: 300,
         };
         let newest = Lit {
@@ -3938,6 +3986,92 @@ mod tests {
         let light = ring.recv(Duration::from_secs(1)).unwrap().unwrap();
         let light: pai_msgs::LightRequest = light.parse().unwrap();
         assert_eq!(light.drawn, Some(drawn));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A light that is owed, as a watch's sign is, stays through a person's stop, is renewed after it,
+    /// and is taken new while the gate holds everything or the lamp sleeps. Only its asker ends it. Any
+    /// other light of the same skill's ends at the stop and is held after it.
+    #[test]
+    fn a_light_that_is_owed_stays_through_a_stop_and_a_hold() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-owed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::LightRequest::TOPIC, pai_msgs::LightRequest::TYPE);
+        let mut ring = bus.subscribe_typed(topic, "ring", kind).unwrap();
+        let gate = |scope: Option<&str>| turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: scope.map(str::to_owned).into_iter().collect(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let asked = |id: &str, source: &str, owed: bool, at_us: u64| -> ActRequest {
+            let mut args = json!({"level": 1, "source": source, "lasts_ms": 15_000});
+            if owed {
+                args[ActRequest::OWED] = json!(true);
+            }
+            let request: ActRequest = serde_json::from_value(json!({"id": id, "at_us": at_us,
+                "from": "skill", "action": {"kind": "light", "what": "blue", "args": args}}))
+            .unwrap();
+            request.check().unwrap();
+            request
+        };
+        let mut ask = |act: &mut Act, request: &ActRequest, scope: Option<&str>| {
+            let taken = act.turns.request(request, &gate(scope), &|_| None, 1);
+            let why = match &taken {
+                turns::Taken::Passed(why) => Some(*why),
+                _ => None,
+            };
+            act.taken(request, taken, 1);
+            let sent = ring.recv(Duration::ZERO).unwrap().is_some();
+            assert_eq!(sent, why.is_none(), "{}", request.id);
+            why
+        };
+        assert_eq!(
+            ask(&mut act, &asked("g1", "skill:guard", true, 5), None),
+            None
+        );
+        assert_eq!(
+            ask(&mut act, &asked("t1", "skill:tea", false, 5), None),
+            None
+        );
+        // A person's stop.
+        let now = pai_ipc::monotonic_us();
+        act.turns.stop(now, now);
+        let over = still_lit(&mut act.lit, now, now);
+        let over: Vec<_> = over.iter().map(|lit| lit.ask.as_str()).collect();
+        assert_eq!(over, ["t1"]);
+        // After it the gate holds all; asleep, all that is the lamp's own.
+        for (n, scope) in ["all", "own"].into_iter().enumerate() {
+            let renewed = asked("g1", "skill:guard", true, now + 9);
+            assert_eq!(ask(&mut act, &renewed, Some(scope)), None);
+            // Asked before the stop, and come after it.
+            let new = asked(&format!("g{}", n + 2), "skill:watch", true, 5);
+            assert_eq!(ask(&mut act, &new, Some(scope)), None);
+            let light = asked(&format!("t{}", n + 2), "skill:tea", false, now + 9);
+            assert_eq!(ask(&mut act, &light, Some(scope)), Some("held"));
+        }
+        let back: ActRequest =
+            serde_json::from_value(json!({"id": "w", "at_us": now, "from": "skill",
+            "action": {"kind": "withdraw", "what": "g1", "args": {"source": "skill:guard"}}}))
+            .unwrap();
+        assert_eq!(act.withdraw(&back, 2), Ok(false));
+        assert!(act.lit.iter().all(|lit| lit.ask != "g1"));
+        // Nobody but a skill, for a light in its own name, says it is one.
+        for (from, kind, owed) in [
+            ("thought", "light", json!(true)),
+            ("skill", "body", json!(true)),
+            ("skill", "light", json!(false)),
+        ] {
+            let said: ActRequest = serde_json::from_value(json!({"id": "x", "at_us": 1, "from": from,
+                "action": {"kind": kind, "what": "nod", "args": {"source": "skill:tea", "owed": owed}}}))
+            .unwrap();
+            assert!(said.check().is_err(), "{from} {kind} {owed}");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -439,8 +439,7 @@ the light falling as a share of itself, which the eye reads as an even
 dimming. A turn's face over it comes as quickly as ever. When the request
 ends the face settles back into the person's light as after a tap (about
 half a second), waking rather than snapping on. A ring older than the field
-ignores it and eases at its own 70 ms. Through the actions part (without
-`PAI_LIGHT_REQUESTS=on`) the step is left alone and the run says so: the
+ignores it and eases at its own 70 ms. The
 person's light is never turned off as theirs.
 
 **Sleep owns the night.** The lamp sleeps two ways. Put to sleep from the
@@ -486,8 +485,8 @@ heard, so `someone` comes back and the skill's ask ends with it.
    builder's yes on #4710), with `PAI_PRESENCE_VOICE=addressed`: a skill
    made on the lamp on `room/presence` ("when I come back to my desk") ran
    only with it (lamp-9adf, 18:21). Light out stays off until its own check.
-2. `PAI_LIGHT_REQUESTS=on` in the voice's and `pai-skills`' units (the
-   product's have both), and `PAI_LIGHT_KEEP=on` for the person's light
+2. `PAI_LIGHT_REQUESTS=on` in the voice's unit (the
+   product's has it), and `PAI_LIGHT_KEEP=on` for the person's light
    across a restart.
 3. `skills/light-out/` in `/var/lib/pai/skills`, enabled. Install puts
    it there disabled until its lamp check (`install::PRODUCT_SKILLS_OFF`,

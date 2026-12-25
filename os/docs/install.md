@@ -278,11 +278,10 @@ placed by `models.json`, #6232). Watches you leave follows the sitter
 by place only, never by a face print. With `room/activity` said, Stretch
 break, already on, also waits while a head is down (reading, writing) and
 lets that sitting's stretch go if they don't look up within its ten minutes.
-Light show (#1679), a show of slow-changing colours a person asks for,
-comes with the product since #5745, its `light_show` reached through
-`use_skill`. Light scenes and Point the light (#1679) come with the
+A light show a person asks for is an act of `pai-act`'s library
+(`os/acts/acts/light_show.py`), no skill. Light scenes and Point the light (#1679) come with the
 product since #5744, asked for by a person only and reached through
-`use_skill` too. Fresh installs and signed updates omit five trials.
+`use_skill`. Fresh installs and signed updates omit five trials.
 Light out could take the light from a reader looking down (#1677).
 Smoky air lacks false alarm measurements (#1684), and Feelings needs
 an observer trial (#3691). The sensor in the warm base cannot represent
@@ -321,8 +320,7 @@ would take a Live session past its 32, and its marks, called only after its look
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `skills/` that is in neither list. With them a
-product lamp has 52 functions of its own: the voice's own 34 (with
-`PAI_DESK_TIME=on`'s `desk_time` since #7694, and
+product lamp has 54 functions of its own: the voice's own 35 (with
 `make_skill`'s `change_skill` beside it since #8008, and
 `PAI_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `PAI_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,

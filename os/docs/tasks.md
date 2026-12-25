@@ -58,7 +58,7 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
 pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
-`tasks/run`, `tasks/tasks_now`, `tasks/get_task` and `tasks/stop` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
+`tasks/run`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`, `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
 `tasks/targets` and nothing else, for its `status`. The voice
 holds the yes before a confirm. For pai-act, which carries what
 the stream asks too, and the stream steps on everything it hears and sees,
@@ -944,7 +944,7 @@ inspection evidence, not a playback grant.
 | `get_observation` | `id`, `observation_id` | One stored observation plus its speech record |
 | `get_progress` | `id` | With `serve --progress` only: the agent's progress line as last read, and what was read with it (["Progress on the bus"](#progress-on-the-bus-serve---progress-732)) |
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
-| `prepare` | `guard`, `text`, `target` alias; optional `no_news` boolean, `person` | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller; `person`, memory's id of who asked for it, is kept with the task and given back by no answer |
+| `prepare` | `guard`, `text`; optional `target` alias (left out: where the person's work goes, the remote default, else `lamp`, else `office`; answered as `target_alias`), `no_news` boolean, `person` | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller; `person`, memory's id of who asked for it, is kept with the task and given back by no answer |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` the production Harness adapter tries to reopen an exactly named closed session, never one found near. The voice asks only for the lamp's owner, heard |
 | `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything", and with it the work records, the agents' kept conversations and what Hermes kept in its own folder; answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |

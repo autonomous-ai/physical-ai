@@ -3396,6 +3396,15 @@ fn only_the_talk_stops_work_or_says_who_asks() {
         (json!({"stop": 7, "start": "a-0"}), false),
         (json!({"person": "Ana"}), false),
         (json!({"person": null}), false),
+        (json!({"on": "robot", "person": ana}), true),
+        (json!({"on": "claude on computer 2", "person": ana}), true),
+        (json!({"on": "Ana's laptop", "person": ana}), false),
+        (json!({"on": "Office", "person": ana}), false),
+        (json!({"on": "office", "stop": 7}), false),
+        (
+            json!({"on": "office", "start": "a-0", "person": ana}),
+            false,
+        ),
     ] {
         assert_eq!(good("talk", args.clone()), taken, "{args}");
         assert!(!good("thought", args.clone()), "{args}");

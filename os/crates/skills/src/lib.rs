@@ -31,6 +31,10 @@ macro_rules! eprintln {
     };
 }
 
+#[cfg(test)]
+#[allow(dead_code)] // The program's own tests use the rest.
+#[path = "../tests/it/act_stand_in.rs"]
+mod act_stand_in;
 pub mod actions;
 pub mod acts;
 pub mod app_package;
@@ -147,9 +151,8 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 
 /// `PAI_DESK_TIME=on` (#7694): a note's [`SITTING_SLOT`] says the person's
 /// current sitting at the desk, from `room/activity`'s `sitting_s`, so the
-/// voice's follow-up to a nudge knows what the nudge was about. The voice's
-/// `desk_time` function goes with the same switch. Off unless set: the slot
-/// is dropped and the note is said as before.
+/// voice's follow-up to a nudge knows what the nudge was about. Off unless
+/// set: the slot is dropped and the note is said as before.
 pub const DESK_TIME_ENVIRONMENT: &str = "PAI_DESK_TIME";
 
 /// Where a note says the current sitting ([`DESK_TIME_ENVIRONMENT`]): any
@@ -3658,14 +3661,13 @@ pub enum Call {
     /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
     /// on in pai-skills' environment.
     Stand(u8),
-    /// A colour, to the actions part's `light_colour`, then stepped to its
-    /// level; held for its while in a run with no say. With `keep`, it is
+    /// A colour at its level, held for its while in a run with no say. With `keep`, it is
     /// the person's light, set as they asked and never given back (#1679).
     Light {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `PAI_LIGHT_REQUESTS=on`.
+        /// How it moves, as the ring draws it.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3705,8 +3707,8 @@ pub enum Call {
         steps: u8,
         until_ends: bool,
     },
-    /// The light goes out (#1677): asked of the ring only
-    /// (`PAI_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// The light goes out (#1677): asked
+    /// as the light shown, off, faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {
@@ -7022,6 +7024,7 @@ fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
         "dusty-air",
+        "light-show",
         "night-sleep",
         "rest-your-eyes",
         "sip-of-water",
@@ -14680,7 +14683,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 51);
+        assert_eq!(all.len(), 50);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14697,7 +14700,6 @@ not a name!
                 "bedtime-morning",
                 "faq",
                 "head-pat",
-                "light-show",
                 "onboarding"
             ])
         );
@@ -14727,7 +14729,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 51);
+        assert_eq!(skills.len(), 50);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

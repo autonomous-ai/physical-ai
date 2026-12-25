@@ -354,6 +354,11 @@ asks the same way, on `actions/call`, and uses two more, also in
 ceiling, and an unmute back to where it was), answered with the level it
 left in the same numbers. Their speaker intents are the voice's too.
 
+**`set_setting` with `volume`** (contract [0.167](contract/0.167.md)), which `pai-act` asks for a
+person, is one of these same calls (`volume_step`, `volume_muted`, `volume_to`), answered with
+the volume now: `{"ok": true, "result": {"name": "volume", "value": 60}}`, with `already` when it
+was that before.
+
 **`speaker/volume`.** With `--bus-root` and a mixer, the executive says the
 volume on the bus (`pai_msgs::SpeakerVolume`, `{volume, muted}`, latest)
 once it starts, from one read, and after any call or check that read a

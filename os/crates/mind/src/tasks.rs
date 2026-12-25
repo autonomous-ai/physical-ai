@@ -96,8 +96,12 @@ pub fn tools(waiting: bool) -> Vec<Value> {
          Call it only when they ask for such work, with the work in their words, whole. It does \
          not start the work: read the work back in a few words and ask if you should hand it \
          over. Never do the work yourself.",
-            json!({"type": "object", "properties": {"task": {"type": "string",
-            "description": "The work, as the person asked for it."}}, "required": ["task"]}),
+            json!({"type": "object", "properties": {
+                "task": {"type": "string", "description": "The work, as the person asked for it."},
+                "on": {"type": "string", "description": "Only when they said where this work is to be \
+                    done: \"robot\" for yourself, or a computer as your status names it \
+                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."}},
+                "required": ["task"]}),
         ),
         function(
             STOP_TASK,
@@ -136,6 +140,8 @@ pub struct TaskAsk {
     pub cause: Option<String>,
     /// Memory's id of who asks ([`crate::person_of`]).
     pub person: Option<String>,
+    /// Where they said this work goes ([`pai_msgs::GoesTo::place`]); None when they named no place.
+    pub on: Option<String>,
     pub claim: Claim,
 }
 
@@ -325,10 +331,14 @@ fn by(ask: &TaskAsk) -> Value {
 
 impl Tasks for ActTasks {
     fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String> {
+        let mut args = by(ask);
+        if let Some(on) = &ask.on {
+            args[ActRequest::ON] = json!(on);
+        }
         // `work` holds it whole, however long; `what` only names it.
         let reply = self.ask(
             ask,
-            json!({"action": {"kind": "task", "what": "offer", "args": by(ask)}, "work": task}),
+            json!({"action": {"kind": "task", "what": "offer", "args": args}, "work": task}),
         )?;
         match reply.turn.as_str() {
             "given" => Ok(Prepared {

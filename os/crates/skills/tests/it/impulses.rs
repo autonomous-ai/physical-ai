@@ -93,7 +93,6 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
         .unwrap();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -197,7 +196,6 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
 
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     // As the virtual lamp's container says it: no unit names this test's
     // processes, so skills/brief takes pai-skills' own user (on Linux too).
     command.env("LAMPOS_CONTAINER", "1");
@@ -392,7 +390,6 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
     let host = Bus::new(root.join("bus")).unwrap();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -516,7 +513,6 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
     let mut events = bus.subscribe("skills/events", "check").unwrap();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -635,7 +631,6 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -750,7 +745,6 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -860,7 +854,6 @@ fn a_skill_that_is_only_its_note_gives_it_back_to_the_mind() {
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -940,7 +933,6 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
     body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.env_remove("PAI_BODY_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
