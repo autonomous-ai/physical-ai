@@ -645,7 +645,7 @@ impl Adapter {
                 when: When::After { seconds },
             },
             Some(_),
-        ) = (&call, caller)
+        ) = (&call, &asker)
             && let Some(set) = same_timer(&before, text, *seconds)
         {
             return Ok(set);
