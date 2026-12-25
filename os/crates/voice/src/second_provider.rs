@@ -2371,6 +2371,9 @@ struct StopToTell {
     asked: bool,
 }
 
+/// A fixed line, in English, and what it sounds like.
+type FixedClip = (&'static str, Vec<i16>);
+
 /// The route's fixed answers ([`crate::spoken_stop::LINE`]), each rendered once in the owner's
 /// language and voice and kept in memory, so one is played at
 /// once, never rendered after the cut it answers ([`render_fixed`] then).
@@ -2378,7 +2381,7 @@ struct StopToTell {
 struct FixedClips {
     /// The [`Services::speaks_in`] they were rendered in, and each line's
     /// clip: another language or voice begins again.
-    clips: Mutex<(u64, Vec<(&'static str, Vec<i16>)>)>,
+    clips: Mutex<(u64, Vec<FixedClip>)>,
     rendering: AtomicBool,
     pause: ahead::Pause,
     /// The lines that failed, the longest ago first, asked for after the
