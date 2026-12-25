@@ -1,0 +1,5 @@
+name: lamp-task
+version: 1.0.0
+description: Tells the robot's tools which task a call is for.
+provides_hooks:
+  - pre_tool_call
