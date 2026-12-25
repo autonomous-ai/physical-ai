@@ -1302,8 +1302,8 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
    `lamp-update-back.timer`, `pai-setup-done.path`, `pai-body-port.service`
    (#8594, the table above), `pai-region.service`
    and `pai-region.path` (#6256, below), and the helpers'
-   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`
-   and `pai-setup-wifi.socket` (`install::enabled`;
+   sockets `pai-skills-manage.socket`, `pai-apps-manage.socket`, `pai-setup-change.socket`,
+   `pai-act-run.socket` and `pai-setup-wifi.socket` (`install::enabled`;
    a test holds this list to it; #2853; each template is started by its socket,
    never enabled; each timer's service is started by the timer
    alone; lamp-update-back's also by lamp-update's `OnFailure=`, #1680;

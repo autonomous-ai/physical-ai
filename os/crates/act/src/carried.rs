@@ -2,7 +2,9 @@
 //! starts, in a folder of its own that the scripts' unit reads and can't write.
 use std::fs;
 use std::io;
+use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 /// Each file's place and bytes (`build.rs`).
 pub const FILES: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/carried.rs"));
@@ -19,7 +21,20 @@ pub fn lay_out(folder: &Path) -> io::Result<PathBuf> {
     Ok(folder.join("library"))
 }
 
-/// The command that runs an act where no systemd starts it, as `pai-act-run@.service` does.
+/// Becomes the program that runs one act from the library's `folders`, the build's first: this comes back
+/// only with why it couldn't (`pai-act-run@.service`).
+pub fn play(folders: &[String]) -> io::Error {
+    let Some(laid) = folders.first().and_then(|own| Path::new(own).parent()) else {
+        return io::Error::new(io::ErrorKind::InvalidInput, "no library named");
+    };
+    let command = command(laid);
+    Command::new(&command[0])
+        .args(&command[1..])
+        .args(folders)
+        .exec()
+}
+
+/// The command that runs an act, its folders to follow.
 pub fn command(folder: &Path) -> Vec<String> {
     let path = format!("PYTHONPATH={}", folder.join("python").display());
     let words = [

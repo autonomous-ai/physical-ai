@@ -13,9 +13,8 @@ CollectMode=inactive-or-failed
 Type=simple
 Slice=pai-parts.slice
 DynamicUser=yes
-Environment=PYTHONPATH=/run/pai-acts/python
-Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/usr/bin/python3 -m pai_act /run/pai-acts/library /var/lib/pai-acts
+# It becomes python3 -m pai_act, the one laid out beside the library.
+ExecStart=/opt/pai/act/current/pai-act --play-act /run/pai-acts/library /var/lib/pai-acts
 StandardInput=socket
 StandardOutput=socket
 StandardError=journal
