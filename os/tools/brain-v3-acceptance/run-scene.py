@@ -806,7 +806,7 @@ def main(argv):
     if argv and argv[0] in GONE:
         return play_gone(argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("scene", choices=sorted(SCENES))
+    parser.add_argument("scene", choices=sorted((*SCENES, "made-controls")))
     parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
@@ -821,6 +821,10 @@ def main(argv):
     parser.add_argument("--timeout", type=float, default=4 * 3600.0, help=argparse.SUPPRESS)
     parser.add_argument("--check-with", help=argparse.SUPPRESS)
     arguments = parser.parse_args(argv)
+    if arguments.scene == "made-controls":
+        # The real-time lamp reads pads. A scene clock substitutes controls/state.
+        return subprocess.call([sys.executable, "-I", os.path.join(HERE, "controls-play.py"),
+                                os.path.expanduser(arguments.root), arguments.seed])
     try:
         return run(arguments)
     except Failed as why:
