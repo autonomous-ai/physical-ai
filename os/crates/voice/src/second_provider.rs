@@ -7644,13 +7644,12 @@ async fn spoken(
     // is read again first, whichever model heard it, and words found so are the
     // line's from here on. With none, it was the name alone or a question that
     // was lost. Which, nobody can tell from here, so it is the mind's to
-    // answer, told just that (contract 0.198). Not in the setup's practice, nor
+    // answer, told just that (contract 0.198). Not
     // asleep for the night, whose calls only stir the lamp.
     let mut found = None;
     if heard_none
         && told.trim().is_empty()
         && line_words.is_none()
-        && !marks.step_call.load(Ordering::Acquire)
         && name_alone_held(&shared) != Some(NIGHT_REST_HELD)
         && let Some(settled) = &shared.settled
         && let Some(verdict) = settled.of(request).await
