@@ -15,7 +15,9 @@
 //! A stop after the pause lets it go, and so does [`KEPT_FOR`]. The words stay in this process: on
 //! no topic, and in no log.
 use crate::{CutHeard, LineWas};
-use pai_msgs::{CallKind, CallVerdict, GateSenses, GateStop, HearingLine, OverWhat, StopBy};
+use pai_msgs::{
+    CallKind, CallVerdict, CalledWhy, GateSenses, GateStop, HearingLine, OverWhat, StopBy,
+};
 use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -488,6 +490,21 @@ microphones hear too; or a noise. {sound}{was} What you say next is heard right 
 leave it there, as when somebody wanted you to stop: write only [quiet]. You can ask in a few words \
 whether they said something. Or you can go on, with the words not heard yet and nothing before them. \
 Choose as a person would.)"
+    )
+}
+
+/// What stands in the person's place when they called the lamp (`why`) and no words came of it.
+pub fn called_no_words(why: Option<CalledWhy>, sound: &str) -> String {
+    let how = match why {
+        Some(CalledWhy::Name) => "Somebody called you by your name",
+        Some(CalledWhy::Touch) => "Somebody touched you to speak to you",
+        _ => "Somebody spoke to you",
+    };
+    format!(
+        "(Nobody's words: {how}, and none of what they said came to you as words. {sound}They may have \
+said only your name, to have you look at them; or something you didn't catch. You can ask, in a few \
+words, for it to be said again. Or you can only look, and say nothing: write only [quiet]. Choose as \
+a person would.)"
     )
 }
 

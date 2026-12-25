@@ -150,6 +150,11 @@ impl Line {
         self.why == Some(pai_msgs::CalledWhy::Computer)
     }
 
+    /// Whether words of it came.
+    fn worded(&self) -> bool {
+        !self.words.trim().is_empty()
+    }
+
     /// When it was asked: as it ended, or, where nobody said when that was, as it began.
     fn said_us(&self) -> u64 {
         let ended = self.was.as_ref().and_then(|was| was.ended_us);
@@ -212,6 +217,12 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
             None => "someone",
         };
         let ago = Duration::from_micros(now_us.saturating_sub(earlier.start_us)).as_secs();
+        if earlier.words.trim().is_empty() {
+            text.push_str(&format!(
+                "\n- {ago} s ago, {who} called you, and no words of it came to you"
+            ));
+            continue;
+        }
         text.push_str(&format!(
             "\n- {ago} s ago, {who}: \"{}\"{}",
             earlier.words.replace('"', "'").replace(['\n', '\r'], " "),
@@ -1264,8 +1275,8 @@ impl Mind {
         if repair::takes_back(&line.words) {
             self.said_no.fetch_max(turn, Ordering::SeqCst);
         }
-        // A sound with no words asks nothing of its own.
-        if !line.words.trim().is_empty() {
+        // A sound with no words asks nothing of its own, unless the lamp was called by it.
+        if line.worded() || line.why.is_some() {
             self.held
                 .answering(&line.line, &line.all_words(), clock::now_us());
         }
@@ -1305,8 +1316,9 @@ impl Mind {
                 line.care,
             ),
         };
-        // No words, of a sound that cut an answer: the model says what is said now.
-        let wordless = line.words.trim().is_empty();
+        // No words, of a sound that cut an answer: the model says what is said now. A person who
+        // called the lamp, and whose words didn't come, is answered as any line is.
+        let wordless = !line.worded() && line.why.is_none();
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {

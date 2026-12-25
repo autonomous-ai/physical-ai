@@ -8773,6 +8773,75 @@ impl Drop for OnABus {
     }
 }
 
+/// Called by its name or a touch, with no words come of it: the model is told so, with what is known
+/// of the sound, and its choice stands. It is given no functions, as nothing readable was asked.
+/// One only the stream took as the lamp's asks no model.
+#[tokio::test]
+async fn a_call_whose_words_did_not_come_is_the_models_to_answer() {
+    for (why, how) in [
+        ("name", "called you by your name"),
+        ("touch", "touched you to speak to you"),
+    ] {
+        let turns = vec![Turn::says(&["Sorry, what was that?"])];
+        let mut lamp = OnABus::new(says_all(), turns).await;
+        lamp.heard("h-1.2-3", json!({"sound": {"for_ms": 2_100}}));
+        lamp.settled("h-1.2-3", Some(why));
+        let asked = lamp.asked(1).await;
+        assert!(asked.contains(how), "{asked}");
+        assert!(asked.contains("lasted 2.1 s"), "{asked}");
+        assert!(lamp.model.asked()[0].tools.is_empty());
+        lamp.asks_after_a_while().await;
+        let answers = lamp.stage.said_answers.lock().unwrap().clone();
+        assert_eq!(answers, [Some("h-1.2-3".to_owned())]);
+        assert_eq!(
+            lamp.stage.said.lock().unwrap()[0].1,
+            "Sorry, what was that?"
+        );
+    }
+    let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["Hm?"])]).await;
+    lamp.heard("h-1.2-3", json!({"sound": {"for_ms": 200}}));
+    lamp.settled("h-1.2-3", Some("for_me"));
+    assert_eq!(lamp.asks_after_a_while().await, 0);
+}
+
+/// The model may leave a call with no words at a look: nothing is said, and the turn is ended.
+#[tokio::test]
+async fn a_call_whose_words_did_not_come_may_be_left_quiet() {
+    let mut lamp = OnABus::new(says_all(), vec![Turn::says(&["[quiet]"])]).await;
+    lamp.heard("h-1.2-3", json!({"sound": {"for_ms": 500}}));
+    lamp.settled("h-1.2-3", Some("name"));
+    lamp.asked(1).await;
+    lamp.asks_after_a_while().await;
+    let pieces = lamp.stage.pieces.lock().unwrap();
+    assert!(pieces.iter().all(|(piece, _)| piece.text.trim().is_empty()));
+    let (last, answers) = pieces.last().expect("the turn is ended");
+    assert_eq!(last.ended, Some(pai_msgs::AnswerEnd::Whole));
+    assert_eq!(answers.as_deref(), Some("h-1.2-3"));
+}
+
+/// A call with no words that waits as a newer line begins is told beside it, as a call.
+#[test]
+fn a_call_with_no_words_beside_a_newer_line_is_told_as_one() {
+    let mut newer = line("l-2", "what time is it?");
+    newer.earlier = vec![EarlierLine {
+        line: "l-1".into(),
+        words: String::new(),
+        who: None,
+        called: pai_msgs::Called {
+            open: true,
+            why: Some(pai_msgs::CalledWhy::Name),
+        },
+        start_us: 1,
+        early: false,
+        face: None,
+    }];
+    let told = earlier_note(&newer, None, 3_000_001);
+    assert!(
+        told.ends_with("3 s ago, someone called you, and no words of it came to you"),
+        "{told}"
+    );
+}
+
 fn says_all() -> Stage {
     Stage {
         says_end: Some(Went::Did),

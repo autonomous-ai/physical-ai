@@ -6,7 +6,7 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
-use crate::held::Cut;
+use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
@@ -259,7 +259,9 @@ impl Mind {
         let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
         let declined = self.tasks.is_some() && self.declined(line, answer);
         let which = self.asked_which(line);
+        // Words that didn't come may be the answer to that: they can be said again.
         if !line.is_note()
+            && line.worded()
             && let Ok(mut asked) = self.which.lock()
         {
             *asked = None;
@@ -400,8 +402,18 @@ impl Mind {
                 tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);
             }
         }
+        let words = if line.worded() {
+            line.words.clone()
+        } else {
+            // Nothing that can be read asks for anything.
+            if line.all_words().trim().is_empty() {
+                tools.clear();
+            }
+            let heard = self.senses.heard_sound(&line.line);
+            held::called_no_words(line.why, &held::sound(heard.as_ref(), line.was.as_ref()))
+        };
         First {
-            ask: Ask::line(&system, &line.words, tools),
+            ask: Ask::line(&system, &words, tools),
             settings: read.settings,
             skills: read.skills,
             apps,

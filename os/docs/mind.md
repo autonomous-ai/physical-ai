@@ -85,6 +85,9 @@ no stop: the person may want the rest.
 - Only an answer that was cut is held, and only by a pause judged after it began. A stop after it, any
   other line, or 10 minutes lets it go. An answer cut while still being written has only what was
   written: the note says there was more to say. A `mind/moment`'s words are not held yet.
+- A line settled as called by the lamp's name or a touch, with no words come of it (0.198), is answered too. The model is told that somebody
+  called, that none of it came as words, and what is known of the sound; it asks for it again, or stays quiet and the lamp only looks. It gets
+  no functions, as nothing readable was asked, unless an older line that waits had words. One only the stream took as the lamp's is answered by nobody.
 - A sound that cut the answer and brought no words (a final `hearing/line` that says `cut_answer`, settled as no stop and no pause; 0.110, 0.153) is the
   model's to answer too, with the same note and no functions: go on with the rest, ask whether they said
   something, or stay quiet. Quiet, the answer stays held. A model that fails says nothing. It is told what
