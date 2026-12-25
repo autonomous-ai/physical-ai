@@ -7759,8 +7759,7 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
 }
 
 /// After a picture, or what memory brought, a reminder may still be set in the same answer, and no
-/// work is handed over: it isn't offered, and one called all the same isn't asked. The person's next
-/// line may ask it.
+/// work is handed over: the model is told to ask them first. Their next line may ask it.
 #[tokio::test]
 async fn after_a_picture_or_a_memory_work_waits_for_the_persons_word() {
     let given = || Given {
@@ -7809,14 +7808,11 @@ async fn after_a_picture_or_a_memory_work_waits_for_the_persons_word() {
         hear(&mind, line("l-1", "what does this say?")).await;
         let asked = model.asked();
         let offers = |at: usize, name: &str| asked[at].tools.iter().any(|tool| tool == name);
-        assert!(offers(0, START_TASK) && offers(0, crate::sign_in::SIGN_IN));
         assert!(
             offers(1, "set_timer") && offers(1, "set_reminder"),
             "{first}"
         );
-        for name in [START_TASK, crate::sign_in::SIGN_IN] {
-            assert_eq!(offers(1, name), hands, "{first}: {name}");
-        }
+        assert!(offers(1, START_TASK), "{first}");
         assert_eq!(handed.asks().len(), usize::from(hands), "{first}");
         if !hands {
             let told = asked[2].messages.last().unwrap()["content"].clone();

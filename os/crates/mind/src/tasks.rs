@@ -31,7 +31,9 @@ pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now 
 pub const STOP_TASK: &str = "stop_agent_task";
 
 /// Whether a function hands work on, or signs a computer in for it. In an answer that has seen a
-/// picture or thought back, none does: the person is asked first, and their yes is a line of its own.
+/// picture or thought back, none does: the model is told [`ASK_FIRST`], and their yes is a line of its
+/// own. The functions stay on offer: without them it said that it has no agent (24 asks of the model,
+/// 26 Dec), and with them it asked each time.
 pub fn hands_over(name: &str) -> bool {
     [START_TASK, START_SKILL, crate::sign_in::SIGN_IN].contains(&name)
 }

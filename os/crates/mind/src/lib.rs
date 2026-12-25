@@ -1812,14 +1812,6 @@ impl Mind {
                     "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
             }
-            // Nor is work handed over on what a picture showed or memory brought.
-            if answer.ask_first {
-                let kept = |tool: &Value| {
-                    let name = tool["function"]["name"].as_str();
-                    !name.is_some_and(tasks::hands_over)
-                };
-                ask.tools.retain(kept);
-            }
             // What an app says is data: from its answer on, nothing is called ([`app_tools`]).
             if calls
                 .iter()
