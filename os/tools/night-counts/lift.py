@@ -15,7 +15,7 @@ R=[(e["at_us"]/1e6+o,e["phase"]) for e in lines(events) if e.get("kind")=="ring_
 for v in rows("call_verdict"):
     if (w:=(v.get("called") or {}).get("why")): why[v.get("line")]=w
 for h in rows("hearing_line"): L.setdefault(h["line"],h)
-print("first_sound  line  called_by  ring_before  its_age_s  listening_after_s")
+print("first_sound  line  called_by  ring_before  its_age_s  listening_after_s  any_ring_after_s")
 for i,h in L.items():
     st=h["start_us"]/1e6+o; before=[x for x in R if x[0]<st-.05]; li=[t for t,p in R if p=="listening" and t>=st-.05]
-    print(F(st),i[-8:],why.get(i,"-"),before[-1][1] if before else "-","%.1f"%(st-before[-1][0]) if before else "-","%.2f"%max(0,li[0]-st) if li else "none")
+    print(F(st),i[-8:],why.get(i,"-"),before[-1][1] if before else "-","%.1f"%(st-before[-1][0]) if before else "-","%.2f"%max(0,li[0]-st) if li else "none","%.2f"%(any_-st) if (any_:=next((t for t,_ in R if t>=st),None)) else "none")
