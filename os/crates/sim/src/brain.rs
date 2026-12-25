@@ -1302,10 +1302,19 @@ mod tests {
         let begun_us = bus.now().monotonic_us.saturating_sub(SOUND_AFTER_US);
         cue.send(PhraseCue::Begun(begun_us)).unwrap();
         let words = "One two three. Four five six seven eight nine ten.";
-        std::thread::scope(|scope| {
+        let pieces = std::thread::scope(|scope| {
+            // Each piece is taken as it comes: it is good for a fifth of a second.
+            let hears = scope.spawn(|| {
+                let mut pieces = Vec::<VoicePlayout>::new();
+                while let Some(message) = plays.recv(Duration::from_millis(500)).unwrap() {
+                    pieces.push(message.parse().unwrap());
+                }
+                pieces
+            });
             scope.spawn(|| tell_sound(&bus, words, 7, cues, &mut sound));
             std::thread::sleep(Duration::from_millis(300));
             cue.send(PhraseCue::Over(false)).unwrap();
+            hears.join().unwrap()
         });
         let mut lie = Vec::new();
         while let Some(message) = told.recv(Duration::from_millis(50)).unwrap() {
@@ -1318,8 +1327,7 @@ mod tests {
             [(7, 0, 14, 0, Some(980)), (7, 14, 36, 980, Some(3_500))]
         );
         let mut until_us = begun_us + SOUND_AFTER_US;
-        while let Some(message) = plays.recv(Duration::from_millis(50)).unwrap() {
-            let piece: VoicePlayout = message.parse().unwrap();
+        for piece in pieces {
             piece.check().unwrap();
             assert_eq!((piece.request, piece.start_us), (7, until_us));
             until_us = piece.end_us;
