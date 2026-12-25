@@ -282,6 +282,8 @@ pub enum Ask {
         start: Option<String>,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
+        /// Signing the person's computer in: what is asked of it.
+        sign_in: Option<SignIn>,
         /// Memory's id of who asks, when the talk knows them.
         person: Option<String>,
         /// Where the person said this work goes.
@@ -298,6 +300,33 @@ pub struct AskedBy {
     /// Memory's id of who said that line, as `world/state` tells it when the call is sent. None
     /// when nobody can tell.
     pub person: Option<String>,
+}
+
+/// What is asked about signing a person's computer in ([`ActRequest::SIGN_IN`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignIn {
+    /// The code to say: a new one's, or the open one's.
+    Start,
+    /// How far it is, with the account to ask about.
+    State,
+    /// What the person answered to sign-in `id`'s "Sign in as …?".
+    Answer { id: u64, yes: bool },
+}
+
+impl SignIn {
+    fn of(asked: &Value) -> Option<Self> {
+        match (
+            asked.as_str(),
+            asked["id"].as_u64(),
+            asked["answer"].as_str(),
+        ) {
+            (Some("start"), ..) => Some(Self::Start),
+            (Some("state"), ..) => Some(Self::State),
+            (None, Some(id), Some("yes")) => Some(Self::Answer { id, yes: true }),
+            (None, Some(id), Some("no")) => Some(Self::Answer { id, yes: false }),
+            _ => None,
+        }
+    }
 }
 
 /// The work a stop is for.
@@ -1937,6 +1966,12 @@ impl Turns {
                     let task = stop.as_u64();
                     task.map_or(Which::Only, Which::Task)
                 });
+                // The code and the account are for the talk that says them: nobody else is given either.
+                let sign_in = match action.args.get(ActRequest::SIGN_IN) {
+                    None => None,
+                    Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
+                    Some(_) => return None,
+                };
                 let work = request.work.as_deref().unwrap_or(what).trim();
                 // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the step
                 // for its cause.
@@ -1949,6 +1984,7 @@ impl Turns {
                     work: work.to_owned(),
                     start: start.map(str::to_owned),
                     stop,
+                    sign_in,
                     person: action
                         .args
                         .get(ActRequest::PERSON)
@@ -2619,6 +2655,42 @@ mod tests {
             turns.request(&late, &open(), &judged, 1_300),
             Taken::Passed("held")
         );
+    }
+
+    /// Signing a computer in is the talk's alone to ask, and only as one of the three things asked of
+    /// it: anything else is taken as no act, never as work to offer.
+    #[test]
+    fn a_sign_in_is_asked_by_the_talk_alone() {
+        let asked = |from: &str, sign_in: Value| {
+            let mut ask = req("d0-a1", "line-1", from, "task", "sign_in");
+            ask.asked_by = Some("line-1".into());
+            ask.action.args.insert(ActRequest::SIGN_IN.into(), sign_in);
+            match Turns::new().request(&ask, &open(), &judged, 60) {
+                Taken::Given(Ask::Task { sign_in, line, .. }) => {
+                    assert_eq!(line.as_deref(), Some("line-1"));
+                    sign_in
+                }
+                _ => None,
+            }
+        };
+        let answer = |answer: &str| json!({"id": 7, "answer": answer});
+        assert_eq!(asked("talk", json!("start")), Some(SignIn::Start));
+        assert_eq!(asked("talk", json!("state")), Some(SignIn::State));
+        for (said, yes) in [("yes", true), ("no", false)] {
+            let taken = asked("talk", answer(said));
+            assert_eq!(taken, Some(SignIn::Answer { id: 7, yes }));
+        }
+        for wrong in [
+            json!("stop"),
+            json!(true),
+            json!({"id": 7}),
+            answer("maybe"),
+        ] {
+            assert_eq!(asked("talk", wrong), None);
+        }
+        for from in ["thought", "app", "computer", "skill", "agent"] {
+            assert_eq!(asked(from, json!("start")), None, "{from}");
+        }
     }
 
     /// A dance an agent runs: the move under way ends with a person's stop, and the next one, asked

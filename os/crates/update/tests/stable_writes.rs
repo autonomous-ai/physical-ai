@@ -387,11 +387,12 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // of the kept level and the night's limits, pai-actions' until then.
         // The spoken setup is out, and so are the switches of a face kept or
         // renamed by the voice: no line of either is left.
+        // 0.235 takes out its own sign-in, `PAI_TASKS_SIGN_IN`: the talk has it.
         // Its own functions for the settings are out (`pai-act` has `set_setting`),
         // and with them `PAI_REPORTS` and `PAI_SLEEP_ASKED` and their comments.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "2d1d39048b8bdfffaa1cbdab70519ed2cd0d2235714c4d06b574c8bd4e217378",
+            "5d0e63a18def97a636e745922cbe2a57c50f6630d5b1d3e4645c33fda0c0b43b",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the

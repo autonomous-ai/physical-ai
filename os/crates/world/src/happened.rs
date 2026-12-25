@@ -1,10 +1,11 @@
 //! `world/state`'s `happened` (#12831): what happened, each once and in order, with the words.
 //! It is put together here and judged nowhere. The entries are in memory alone; a forget takes out
 //! what was said before it.
+use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     Actor, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedLine, HappenedSaid,
-    HearingLine, LineSource, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind, WorldHappened,
-    WorldPicture,
+    HearingLine, LineSource, MindDecision, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind,
+    WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -32,6 +33,8 @@ pub(crate) struct List {
     /// came first may be read last.
     new: Vec<Happened>,
     lines: VecDeque<Line>,
+    /// The lines and asks whose answer no record may have the words of, and why.
+    withheld: VecDeque<(String, Withheld)>,
     /// The cut ends of the lamp's words, told before those words: the voice says the end at once.
     ends: VecDeque<(String, u64, HappenedCut)>,
     /// The asks whose cut end is told with their words.
@@ -59,6 +62,16 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
 
 fn is_say(what: &str) -> bool {
     what == "say" || what.starts_with("say.")
+}
+
+/// Why no record may have the words of a line that answers `line`, or is of the ask `ask`.
+fn why_withheld(
+    withheld: &VecDeque<(String, Withheld)>,
+    line: Option<&String>,
+    ask: Option<&String>,
+) -> Option<Withheld> {
+    let its = |id: &String| line == Some(id) || ask == Some(id);
+    withheld.iter().find(|(id, _)| its(id)).map(|(_, why)| *why)
 }
 
 impl List {
@@ -159,6 +172,26 @@ impl List {
         });
     }
 
+    /// What `pai-mind` decided: an answer whose words no record may have is told so with them. It is
+    /// told before they are heard, and read here in any order.
+    pub(crate) fn decision(&mut self, decision: &MindDecision) {
+        let Some(why) = decision.withheld else { return };
+        for id in std::iter::once(&decision.cause_id).chain(&decision.says) {
+            if self.withheld.len() == LINES_KEPT {
+                self.withheld.pop_front();
+            }
+            self.withheld.push_back((id.clone(), why));
+        }
+        for told in self.entries.iter_mut().chain(&mut self.new) {
+            let ask = told.r#ref.as_ref();
+            if let Some(said) = &mut told.said {
+                // A mark stays, though its name goes from the list in time.
+                let why = why_withheld(&self.withheld, said.answers.as_ref(), ask);
+                said.withheld = said.withheld.or(why);
+            }
+        }
+    }
+
     /// The lamp's words, as `voice/line` says them.
     pub(crate) fn said(&mut self, line: &SaidLine, at_us: u64) {
         let own_care = line.own == Some(OwnLine::Care);
@@ -186,6 +219,7 @@ impl List {
             app: line.app.clone(),
             own: line.own,
             care: own_care,
+            withheld: why_withheld(&self.withheld, line.answers.as_ref(), line.ask.as_ref()),
         };
         self.new.push(Happened {
             said: Some(said),

@@ -570,19 +570,20 @@ pub struct Entry {
     pub times: usize,
     /// What its record did, as the model wrote it.
     pub actions: Vec<(record::Kind, String)>,
-    /// The record of the newest of them, whole.
+    /// The record of the newest of them, whole: for the page of the day alone ([`Conversation::summary_ask`]).
     pub answer: String,
+    /// That record's own notes, which come back at the next step ([`Conversation::ask`]).
+    pub notes: String,
 }
 
 impl Entry {
     /// A step begun at `at_us`, told it was `when`, that answered `answer`.
     pub fn new(at_us: u64, when: &str, answer: String) -> Self {
-        let actions = record::parse(&answer).map_or_else(
-            |_| Vec::new(),
+        let (actions, notes) = record::parse(&answer).map_or_else(
+            |_| (Vec::new(), String::new()),
             |record| {
-                (record.actions.into_iter())
-                    .map(|act| (act.kind, act.what))
-                    .collect()
+                let acts = record.actions.into_iter().map(|act| (act.kind, act.what));
+                (acts.collect(), record.answers.notes)
             },
         );
         Self {
@@ -591,6 +592,7 @@ impl Entry {
             times: 1,
             actions,
             answer,
+            notes,
         }
     }
 
@@ -636,13 +638,27 @@ impl Conversation {
         }
     }
 
-    /// The request for a step: the opening with the day so far, `history` (each entry's words and its
-    /// record), then the whole new moment.
+    /// The request for a step: the opening with the day so far, `history` as what came and what the lamp
+    /// did, then the newest entry with the last step's notes, and the whole new moment. None of its own
+    /// records is sent back: the model writes again what it sees it wrote, a quiet step or an act alike
+    /// (855 steps with one thought, then one act in 73 of 90; core-loop-m2's counts, 25 Dec, #12964).
     pub fn ask(&self, history: &[(String, String)], moment: &str) -> Ask {
         let mut messages = vec![json!({"role": "system", "content": self.system()})];
-        for (line, answer) in history {
-            messages.push(json!({"role": "user", "content": line}));
-            messages.push(json!({"role": "assistant", "content": answer}));
+        // The entries before the newest stay as they are from step to step, in a message of their own:
+        // the service needn't read them anew, nor the day's record keep them again.
+        if let Some(((newest, _), before)) = history.split_last() {
+            let before: Vec<&str> = before.iter().map(|(line, _)| line.as_str()).collect();
+            if !before.is_empty() {
+                let past = format!("Your time so far, oldest first:\n{}", before.join("\n"));
+                messages.push(json!({"role": "user", "content": past}));
+            }
+            let mut last = newest.clone();
+            let notes = self.newest().map_or("", |entry| entry.notes.trim());
+            if !notes.is_empty() {
+                let words = notes.replace('"', "'").replace(['\n', '\r'], " ");
+                last.push_str(&format!("\nYour notes from your last step: \"{words}\""));
+            }
+            messages.push(json!({"role": "user", "content": last}));
         }
         messages.push(json!({"role": "user", "content": moment}));
         Ask {
@@ -674,6 +690,7 @@ impl Conversation {
             last.when.1 = step.when.1;
             last.times += 1;
             last.answer = step.answer;
+            last.notes = step.notes;
             return;
         }
         self.history.push(step);
@@ -1592,7 +1609,7 @@ impl Stream {
     }
 
     /// The history as it is sent: each entry's words, what had happened by then since the one before
-    /// it, and its record. An entry says the time and not how long ago, so it reads the same at the
+    /// it, and its record, which only the page of the day is made from. An entry says the time and not how long ago, so it reads the same at the
     /// next step: the service needn't read it anew, nor the day's record keep it again.
     pub fn history(&self) -> Vec<(String, String)> {
         let mut after_us = None;
@@ -1600,7 +1617,9 @@ impl Stream {
         for entry in &self.conversation.history {
             let mut text = entry.words();
             let happened = self.happened(after_us, entry.until_us, "answered them");
-            if happened.is_empty() {
+            if happened.is_empty() && entry.actions.is_empty() {
+                text.push_str(" nothing new, and you did nothing.");
+            } else if happened.is_empty() {
                 text.push_str(" nothing new.");
             }
             for (_, what) in happened {

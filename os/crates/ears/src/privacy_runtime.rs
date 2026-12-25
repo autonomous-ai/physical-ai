@@ -773,9 +773,6 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                 .pcm
                 .discard_invalid(&shared.publication, pai_ipc::monotonic_us());
             if pai_ipc::monotonic_us() >= retry_at {
-                // The quiet before this block: the classifier skips a patch
-                // that never rose over it (classes::NEAR_FLOOR_DB).
-                let floor_db = classes.as_ref().and_then(|_| owner.floor_db());
                 match owner.tick_export_while(
                     pai_ipc::monotonic_us,
                     || Device::open(&arguments.device, arguments.bus.as_deref()),
@@ -800,7 +797,6 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                                 &shared.publication,
                                 stamp,
                                 shared.speaking.load(Ordering::Acquire),
-                                floor_db,
                                 pai_ipc::monotonic_us(),
                             );
                         }

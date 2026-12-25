@@ -355,6 +355,8 @@ struct Kept {
     of_us: u64,
     text: String,
     cut: bool,
+    /// The line it answers and the ask it was said for.
+    of: Vec<String>,
 }
 
 impl SaidLately {
@@ -429,6 +431,7 @@ impl SaidLately {
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
+                        of: line.answers.iter().chain(&line.ask).cloned().collect(),
                     });
                 }
             }
@@ -1137,6 +1140,7 @@ impl Senses for BusSenses {
                 text: line.text.clone(),
                 cut: line.cut,
                 as_is: false,
+                of: line.of.clone(),
                 misnamed: false,
             })
             .collect()
@@ -1537,6 +1541,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         said: decision.said,
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),
+        withheld: decision.withheld,
     })
 }
 
