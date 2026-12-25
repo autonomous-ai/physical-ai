@@ -335,7 +335,7 @@ id; otherwise it is the **clock**'s. Any other line heard, and every other event
 moment, like a frame, and never makes a step a change.
 
 **Who is with it** (contract 0.245, `src/who.rs`). Each moment has a line for every person in view: their
-name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face it has not recognised; how long they have been
+name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face the eyes don't name (a visitor, one not matched yet, or a doubt: nobody has said which); how long they have been
 there; and how long it had not seen them before that (`people[].away_s`). For one alone in view also what the
 two said last before they came, with how long ago, and what memory has of them when they are not the owner,
 whose page is in the opening. Memory is asked for them once, as they first come into view, and then

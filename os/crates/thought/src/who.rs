@@ -7,21 +7,13 @@
 //! - **What it remembers of somebody** is told only while they are alone in view, as the talk has it
 //!   (contract 0.239): with somebody else there, only who came and how long they had been away.
 //! - **As memory last said it** ([`crate::people`]); a forget holds from the very next step.
-use crate::stream::time_told;
 use pai_local_time::LocalTime;
+use pai_mind::remembered::{for_how_long, last_told};
 use pai_msgs::{MemoryOfPerson, WorldPerson};
 use serde_json::Value;
 
 /// The time now and the lamp's zone, for the times of what was said.
 pub type Clock<'a> = (u64, &'a LocalTime);
-
-/// `us` in words, in days once it is two of them.
-fn for_how_long(us: u64) -> String {
-    match us / 86_400_000_000 {
-        0 | 1 => pai_mind::now::for_how_long(us),
-        days => format!("{days} days"),
-    }
-}
 
 /// A line for each person in view in `world`, the nearest first. `remembered` reads what memory has
 /// of one, by memory's id.
@@ -55,7 +47,8 @@ fn line(
     } else if one.person.is_some() || one.known {
         "somebody you know"
     } else {
-        "somebody whose face you have not recognised"
+        // A visitor, somebody not matched yet, or a doubt of the eyes': which, nobody has said.
+        "somebody; your eyes don't say whose face it is"
     };
     let who = name.map_or_else(|| known.to_owned(), |name| format!("{name}, {known}"));
     let here = for_how_long(u64::from(one.here_s) * 1_000_000);
@@ -72,26 +65,7 @@ fn line(
         text.push_str(&format!("\nWhat you know of them:\n{}", of.about.trim()));
     }
     if let Some((now_ms, zone)) = clock {
-        let came_ms = now_ms.saturating_sub(u64::from(one.here_s) * 1_000);
-        // What was said since they came is among what has happened.
-        let before: Vec<_> = (of.last.iter())
-            .filter(|line| line.at_unix_ms < came_ms)
-            .collect();
-        if let Some(newest) = before.last() {
-            let ago = for_how_long(now_ms.saturating_sub(newest.at_unix_ms) * 1_000);
-            let at = time_told(newest.at_unix_ms, zone);
-            text.push_str(&format!(
-                "\nThe last you two talked, before they came now, was {ago} ago, at {at}:"
-            ));
-            for line in before {
-                for (whose, words) in [("they", &line.heard), ("you", &line.said)] {
-                    let words = words.trim().replace('"', "'").replace(['\n', '\r'], " ");
-                    if !words.is_empty() {
-                        text.push_str(&format!("\n  - {whose} said: \"{words}\""));
-                    }
-                }
-            }
-        }
+        text.push_str(&last_told(of, one.here_s, zone, now_ms));
     }
     text
 }
@@ -146,7 +120,7 @@ mod tests {
             back,
             [
                 "In view (f1): Ana, the person you live with, for 4 s. Before that you had not seen them \
-              for 16 h.\nThe last you two talked, before they came now, was 16 h ago, at 17:00 on \
+              for 16 h.\nThe last you know they said to you, before they came now, was 16 h ago, at 17:00 on \
               Thursday:\n  - they said: \"I see the 'dentist' tomorrow\"\n  - you said: \"Good \
               luck!\""
             ]
@@ -169,7 +143,7 @@ mod tests {
             [
                 "In view (f1): Ana, somebody you know, for 4 s. Before \
                  that you had not seen them for 2 min.",
-                "In view (f2): somebody whose face you have not recognised, for 1 min."
+                "In view (f2): somebody; your eyes don't say whose face it is, for 1 min."
             ]
         );
         assert!(told(&json!({}), None, |_| None).is_empty());

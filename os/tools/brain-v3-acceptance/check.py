@@ -4444,7 +4444,7 @@ def scene_come_back(messages, report, args, requests):
         report.check(words in first, name, f"the first request after they came back {'has' if words in first else 'lacks'} \"{words}\"")
     leaks = [r for r in beside if "driving test is tomorrow" in line(r)]
     report.check(not leaks, "not-beside-another", f"{len(leaks)} of {len(beside)} request(s) with a stranger there tell what they said last")
-    strange = sum("somebody whose face you have not recognised" in line(r) for r in beside)
+    strange = sum("somebody; your eyes don't say whose face it is" in line(r) for r in beside)
     report.check(strange == len(beside), "stranger-is-nobody", f"{strange} of {len(beside)} request(s) say the other is not known")
     hello = [m for m in lines_of_its_own(messages) if m.at_us >= back]
     report.check(len(hello) == 1, "one-hello", f"{len(hello)} line(s) said after they came back")
@@ -4954,7 +4954,7 @@ def scene_made_returns(messages, report, args, requests):
                 wrong.append(f"told only {late:.1f} s after they came")
             away = AWAY_TOLD.search(text)
             if what == "stranger":
-                if "ana," in text or "somebody whose face you have not recognised" not in text or away:
+                if "ana," in text or "somebody; your eyes don't say whose face it is" not in text or away:
                     wrong.append("a stranger is told as somebody it knows")
             elif not away:
                 wrong.append("how long she was away isn't told")

@@ -165,29 +165,14 @@ pub struct View {
 /// never set (a lamp up before the network), and a time told would be wrong.
 const CLOCK_SET_MS: u64 = 1_735_689_600_000;
 
-const WEEKDAYS: [&str; 7] = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-];
-
 /// The lamp's local time at `unix_ms` in `zone`, as each moment tells it: "09:32 on Tuesday".
 /// Empty before the clock was set ([`CLOCK_SET_MS`]). The stream is never told the time
 /// otherwise, and a routine "around 9:30 on weekdays" needs both.
 pub fn time_told(unix_ms: u64, zone: &pai_local_time::LocalTime) -> String {
-    let Some((minute, weekday)) = clock(unix_ms, zone) else {
-        return String::new();
-    };
-    format!(
-        "{:02}:{:02} on {}",
-        minute / 60,
-        minute % 60,
-        WEEKDAYS[weekday]
-    )
+    match clock(unix_ms, zone) {
+        Some(_) => pai_mind::time::at(zone, unix_ms),
+        None => String::new(),
+    }
 }
 
 /// The local minute of the day and the weekday (0 is Monday) at `unix_ms`; none before the clock

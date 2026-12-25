@@ -5222,10 +5222,36 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
     }
 }
 
+/// Answers `came` to the moment that tells a face came, `there` while somebody is in view, and
+/// `empty` to every other.
+struct ByMoment {
+    came: String,
+    there: &'static str,
+    empty: &'static str,
+    asked: std::sync::Arc<Scripted>,
+}
+
+impl Model for ByMoment {
+    fn ask(&self, ask: pai_mind::model::Ask) -> tokio::sync::mpsc::Receiver<Piece> {
+        let _ = self.asked.ask(ask);
+        let asked = self.asked.asked();
+        let words = &asked.last().unwrap().words;
+        let says = if words.contains("face_came (") {
+            self.came.as_str()
+        } else if words.contains("In view (") {
+            self.there
+        } else {
+            self.empty
+        };
+        Scripted::new(vec![Turn::says(&[says])]).ask(pai_mind::model::Ask::default())
+    }
+}
+
 /// Not a test: writes the thinking's requests for the count of "You come back, and it knows you"
 /// (`tools/brain-counts/stream/come_back.py`), worded by this build. `COUNT_CASES` names the talks,
 /// `COUNT_OUT` the file. Each case has two sides: `told`, as this build tells it, and `before`, with
-/// neither who is there nor `known`.
+/// neither who is there nor `known`. Two kinds have the side `told` alone and two steps: `late`, the
+/// eyes know them a step after their face came, and `later`, ten minutes after it was glad to see them.
 #[tokio::test]
 #[ignore = "writes a count's requests"]
 async fn the_come_back_counts_requests() {
@@ -5235,6 +5261,10 @@ async fn the_come_back_counts_requests() {
         the mood: calm\nawareness: a quiet room\nthought: nothing new\nattending: nothing\n\
         habits: nothing\naction selection: no action\nlearning: nothing\nmy notes: nothing\n\
         actions: none";
+    const SAT: &str = "seeing: somebody sits down at the desk\nlistening: nothing\n\
+        the people: one, just come\nthe mood: calm\nawareness: somebody came to the desk\n\
+        thought: somebody is here now\nattending: the one who came\nhabits: nothing\n\
+        action selection: whether to greet them\nlearning: nothing\nmy notes: nothing\nactions: none";
     let file = |name: &str| std::env::var(name).unwrap();
     let talks: Vec<serde_json::Value> =
         serde_json::from_slice(&std::fs::read(file("COUNT_CASES")).unwrap()).unwrap();
@@ -5250,13 +5280,15 @@ async fn the_come_back_counts_requests() {
     // Thursday 24 December 2026, 09:12 there.
     let now_ms = 1_798_078_320_000;
     let ago_s = |kind: &str| match kind {
-        "hour" => 3_900,
+        "hour" | "late" | "later" => 3_900,
         "week" => 7 * 86_400 + 1_500,
         _ => 15 * 3_600 + 1_200,
     };
     let mut cases = Vec::new();
     for (n, talk) in talks.iter().enumerate() {
-        for kind in ["hour", "morning", "week", "two", "friend", "stranger"] {
+        for kind in [
+            "hour", "morning", "week", "two", "friend", "stranger", "late", "later",
+        ] {
             let away = ago_s(kind);
             let of = |id: &str| {
                 (id == OWNER || id == FRIEND).then(|| pai_msgs::MemoryOfPerson {
@@ -5296,8 +5328,30 @@ async fn the_come_back_counts_requests() {
             };
             let system = crate::day::with_day(&opening, day.told().as_deref());
             for side in ["before", "told"] {
-                let model = Scripted::new(vec![Turn::says(&[QUIET]); 6]);
-                let mut stream = Stream::new(model.clone(), system.clone());
+                let twice = matches!(kind, "late" | "later");
+                if twice && side == "before" {
+                    continue;
+                }
+                let first = match kind {
+                    "late" => SAT.to_owned(),
+                    "later" => {
+                        let (name, heard) = (talk["name"].as_str(), talk["heard"].as_str());
+                        let (name, heard) = (name.unwrap(), heard.unwrap());
+                        let hello = format!(
+                            "\n- talk: {name} is back: glad to see them, and how did it go? They said: {heard}"
+                        );
+                        SAT.replace("actions: none", &format!("actions:{hello}"))
+                    }
+                    _ => QUIET.to_owned(),
+                };
+                let model = Scripted::new(Vec::new());
+                let answers = std::sync::Arc::new(ByMoment {
+                    came: first,
+                    there: SAT,
+                    empty: QUIET,
+                    asked: model.clone(),
+                });
+                let mut stream = Stream::new(answers, system.clone());
                 let empty = View {
                     people: 0,
                     picture: picture(&json!({"people_in_view": 0, "conversation_open": false})),
@@ -5307,43 +5361,83 @@ async fn the_come_back_counts_requests() {
                 };
                 stream.poll(1_000_000, &empty, Fresh::default());
                 assert!(!until_said(&mut stream, 2_000_000, &empty).await.is_empty());
-                let mut view = View {
-                    people: count as _,
-                    picture: picture(&world),
-                    time: crate::stream::time_told(now_ms, &zone),
-                    due: Vec::new(),
-                    ..awake()
-                };
                 let track = world["people"][0]["track"].as_str().unwrap();
-                let mut events = vec!["arrived".to_owned(), format!("face_came ({track})")];
-                if side == "told" {
-                    view.who = crate::who::told(&world, Some((now_ms, &zone)), of);
-                    if kind != "stranger" {
-                        events.push(format!("known ({track})"));
+                let came = vec!["arrived".to_owned(), format!("face_came ({track})")];
+                let known = format!("known ({track})");
+                // Each step: how long after they came, whether the eyes know them, what is new.
+                let steps = match kind {
+                    "late" => vec![(0, false, came), (2, true, vec![known])],
+                    "later" => {
+                        let first = [came, vec![known]].concat();
+                        vec![(0, true, first), (600, true, Vec::new())]
                     }
-                }
-                let fresh = Fresh {
-                    cause_id: Some(track.to_owned()),
-                    events,
-                    ..Fresh::default()
+                    "stranger" => vec![(0, true, came)],
+                    _ if side == "told" => vec![(0, true, [came, vec![known]].concat())],
+                    _ => vec![(0, true, came)],
                 };
-                stream.poll(61_000_000, &view, fresh);
-                // A step may be under way: the one that tells who came is the next.
-                let told = || model.asked().last().map(|ask| ask.words.clone());
-                let theirs = |words: &String| words.contains(&view.time);
-                for _ in 0..1_000 {
-                    if told().as_ref().is_some_and(theirs) {
-                        break;
+                let mut asked = None;
+                for (after_s, knows, events) in steps {
+                    let mut world = world.clone();
+                    let one = &mut world["people"][0];
+                    one["here_s"] = json!(1 + after_s);
+                    if !knows {
+                        one["known"] = json!(false);
+                        for field in ["person", "away_s"] {
+                            one.as_object_mut().unwrap().remove(field);
+                        }
                     }
-                    stream.poll(62_000_000, &view, Fresh::default());
-                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    let now_ms = now_ms + after_s * 1_000;
+                    let mut view = View {
+                        people: count as _,
+                        picture: picture(&world),
+                        time: crate::stream::time_told(now_ms, &zone),
+                        due: Vec::new(),
+                        ..awake()
+                    };
+                    if side == "told" {
+                        view.who = crate::who::told(&world, Some((now_ms, &zone)), of);
+                    }
+                    // A step may be under way: the one that tells this is the next.
+                    let theirs = |asked: &String| {
+                        let mut all = events.iter().chain(&view.who);
+                        asked.contains(&view.time) && all.all(|one| asked.contains(one))
+                    };
+                    let at_us = (61 + after_s) * 1_000_000;
+                    let mut fresh = Fresh {
+                        cause_id: (!events.is_empty()).then(|| track.to_owned()),
+                        events: events.clone(),
+                        ..Fresh::default()
+                    };
+                    // The request itself, as the program sent it.
+                    let told = || model.asked().into_iter().find(|ask| theirs(&ask.words));
+                    for _ in 0..1_000 {
+                        stream.poll(at_us, &view, std::mem::take(&mut fresh));
+                        if told().is_some() {
+                            break;
+                        }
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                    asked = told();
+                    assert!(asked.is_some(), "the step that tells it");
+                    if twice && after_s == 0 {
+                        // Its answer is in the conversation before the next moment.
+                        let said = until_said(&mut stream, at_us, &view).await;
+                        assert!(!said.is_empty());
+                    }
                 }
-                let words = told().filter(theirs).expect("the step that tells who came");
+                let asked = asked.unwrap();
+                let words = &asked.words;
                 assert_eq!(words.contains("In view ("), side == "told", "{words}");
-                assert!(words.contains("arrived"), "{words}");
-                let ask = stream.conversation().ask(&stream.history(), &words);
+                assert!(kind == "later" || words.contains(track), "{words}");
+                let messages = &asked.messages;
+                if twice {
+                    let before = messages[messages.len() - 2]["content"].as_str();
+                    assert!(before.unwrap().contains("sits down"), "{before:?}");
+                }
+                let greeted = |m: &serde_json::Value| m.to_string().contains("is back: glad");
+                assert_eq!(messages.iter().any(greeted), kind == "later");
                 cases.push(json!({"talk": n, "kind": kind, "side": side,
-                    "messages": ask.messages}));
+                    "messages": messages}));
             }
         }
     }

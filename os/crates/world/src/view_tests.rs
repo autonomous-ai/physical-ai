@@ -1662,6 +1662,41 @@ fn known_again_later_they_are_the_one_from_before() {
     assert_eq!(faces, [(gone, Some("f1")), (came, Some("f9"))]);
 }
 
+/// Out of view for some seconds in the same stay: still the one who had been away.
+#[test]
+fn lost_and_found_they_had_still_been_away() {
+    let mut run = Replay::new();
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let mine = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..5 {
+        seen_here(&mut run, T0 + s * S, &[mine("f1")]);
+    }
+    run.world.known_faces(known("f1"));
+    for s in 5..105 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for (face, from) in [("f2", 105), ("f3", 120)] {
+        for s in from..from + 5 {
+            seen_here(&mut run, T0 + s * S, &[mine(face)]);
+        }
+        run.world.known_faces(known(face));
+        for s in from + 5..from + 10 {
+            seen_here(&mut run, T0 + s * S, &[mine(face)]);
+        }
+        let view = run.world.view(T0 + (from + 9) * S, false);
+        assert_eq!(view.people[0].away_s, Some(101), "{face}");
+        for s in from + 10..from + 15 {
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+    }
+}
+
 /// A face taken for somebody who was away, then known as somebody else: how long the first one was
 /// away is not told of them.
 #[test]

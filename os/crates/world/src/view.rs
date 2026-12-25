@@ -484,8 +484,8 @@ impl Grown {
                 })
                 .or_else(|| {
                     // Taken for the one lost: the same stay, and never whose face it is.
-                    let (track, since) = lost.clone()?;
-                    Some((id.clone(), track, since, at_us, None, None))
+                    let (track, since, away) = lost.clone()?;
+                    Some((id.clone(), track, since, at_us, None, away))
                 })
                 .unwrap_or_else(|| (id.clone(), id.clone(), at_us, at_us, None, None));
             match self.tracks.iter_mut().find(|kept| kept.id == id) {
@@ -554,10 +554,11 @@ impl Grown {
         face.shows_someone() || had(Some(&face.id)) || had(face.follows.as_deref())
     }
 
-    /// Whose stay the one new face in this look goes on with, and since when: theirs who was lost
+    /// Whose stay the one new face in this look goes on with, since when, and how long they had been
+    /// away before it: theirs who was lost
     /// last, in this stay and less than [`STAY_US`] ago. Nobody's when two are new, or two were
     /// lost in the same look: it may be either's.
-    fn lost(&self, faces: &Faces, at_us: u64) -> Option<(String, u64)> {
+    fn lost(&self, faces: &Faces, at_us: u64) -> Option<(String, u64, Option<u64>)> {
         let kept = |id: Option<&str>| self.kept(&to_code(id?)?);
         let known =
             |face: &pai_msgs::Face| kept(Some(&face.id)).or_else(|| kept(face.follows.as_deref()));
@@ -579,7 +580,7 @@ impl Grown {
         let one = theirs.next()?;
         let alone = theirs.all(|other| other.track == one.track);
         let lately = last > self.stay_over && at_us.saturating_sub(last) < STAY_US;
-        (alone && lately).then(|| (one.track.clone(), one.since))
+        (alone && lately).then(|| (one.track.clone(), one.since, one.away))
     }
 
     /// The eyes know whose `face` is. One taken for a lost face that was somebody else's is told
