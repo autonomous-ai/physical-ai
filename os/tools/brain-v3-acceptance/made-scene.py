@@ -21,7 +21,8 @@ def at(seconds):
 
 
 def timers(draw):
-    """Eight timers: set one after another, so several run at once; one is called off, and one falls due while somebody talks."""
+    """Eight timers: set one after another, so several run at once; one is called off, and one falls due while somebody talks. The model
+    calls it off at once, or, as the real one mostly does, reads the timers first and then calls it off: two steps of one answer."""
     things = draw.sample(THINGS, 8)
     events, turns, cases = [(4, "arrive"), (7, "sit")], [], []
     now = 14.0
@@ -42,12 +43,17 @@ def timers(draw):
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
         cases.append({"timer": thing, "seconds": seconds, "set_s": began, "off": thing == off})
     events.append((cancel, f"say Hey Lamp, forget about my {off} timer."))
-    turns.append({"when": f"my {off} timer", "first_ms": 400, "say": f"Okay, no {off}.",
-                  "calls": [{"name": "cancel_reminder", "arguments": {"text": off}}]})
+    cancels = [{"name": "cancel_reminder", "arguments": {"text": off}}]
     due = lengths[talked][0] + 30
     start = max(due - 2, now)
     events.append((start, f"talk {at(due + draw.choice((4, 5, 6)))}"))
     events.append((max(b + s for b, s in lengths.values()) + 25, "end"))
+    if draw.random() < 0.5:
+        turns.append({"when": f"my {off} timer", "first_ms": 400, "say": f"Okay, no {off}.", "calls": cancels})
+    else:
+        turns.insert(0, {"role": "tool", "holds": ['"reminders"', f'"{off}"'], "first_ms": 400, "calls": cancels})
+        turns.append({"when": f"my {off} timer", "first_ms": 400, "calls": [{"name": "list_reminders"}]})
+        next(case for case in cases if case["off"])["steps"] = 2
     # Whether they have had one, by the words they heard: yes with its own telling among them, as a model that reads them says.
     had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200,
             "say": "yes"} for thing in things]
