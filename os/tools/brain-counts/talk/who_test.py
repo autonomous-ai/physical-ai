@@ -2,7 +2,7 @@
 `the_prompts_of_the_count` (who_prompts.json); the arms differ in one sentence. Every name and line is invented.
 DRY=1 asks nobody. RUNS (4), AT_ONCE (8, the talker's route's most). 384 asks at RUNS=4."""
 import collections, concurrent.futures as cf, json, os, re, time, urllib.request
-HERE = os.path.dirname(os.path.abspath(__file__)); P = {c: p for c, p in json.load(open(HERE + "/who_prompts.json")).items() if "FACT_HERE" not in p["system"] and c != "at the desk"}; RUNS = int(os.environ.get("RUNS", "4"))
+HERE = os.path.dirname(os.path.abspath(__file__)); P = {c: p for c, p in json.load(open(HERE + "/who_prompts.json")).items() if "FACT_HERE" not in p["system"] and c != "at the desk" and "words" not in p}; RUNS = int(os.environ.get("RUNS", "4"))
 LONG = "You didn't see who this line is from, so you don't know who is speaking."; SHORT = "You didn't see who this line is from."; KNOWN = "You saw who said this line: somebody whose face you know."
 LINES = ["Good night, Lamp.", "Hey Lamp, good evening.", "Bye, see you tomorrow.", "Thank you, Lamp.", "I'm home!", "I'm so tired today.", "Guess what, I got the job!", "What's my name?", "Do you know who I am?", "What time is it?", "How are you?", "Can you nod for me?"]
 ASKS_WHO = {"What's my name?", "Do you know who I am?"}
@@ -13,7 +13,7 @@ def arms(case):
     return out
 JOBS = [(c, a, l, r) for r in range(RUNS) for l in LINES for c in P for a in arms(c)]  # side by side, never one arm after the other
 def said(system, words, tools):
-    b = {"model": "deepseek-flash", "messages": [{"role": "system", "content": system}, {"role": "user", "content": words}], "temperature": .3, "thinking": {"type": "disabled"}, "stream": False, "tools": tools}
+    b = {"model": "deepseek-flash", "messages": [{"role": "system", "content": system}, {"role": "user", "content": words}], "temperature": .3, "thinking": {"type": "disabled"}, "stream": False, **({"tools": tools} if tools else {})}
     q = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(b).encode(), {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"], "User-Agent": "bench/1"})
     for n in range(4):
         try: return json.load(urllib.request.urlopen(q, timeout=40))["choices"][0]["message"].get("content") or ""

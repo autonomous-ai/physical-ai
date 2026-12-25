@@ -8959,6 +8959,39 @@ async fn the_prompts_of_the_count() {
         "at the desk".into(),
         json!({"system": system, "tools": tools}),
     );
+    // What the lamp says of its own accord, to the known one in view, and to a stranger.
+    for (case, known) in [
+        ("own words, the known one", true),
+        ("own words, a stranger", false),
+    ] {
+        let mut world = standing();
+        world["at_ms"] = json!(5_000_000);
+        world["people_in_view"] = json!(1);
+        world["known_in_view"] = json!(usize::from(known));
+        world["people"] = json!([two[usize::from(!known)]]);
+        world["here"] = json!({"someone": true, "since_us": 4_990_000_000_u64});
+        let aware = "You feel happy.\n2 s ago: Somebody sat down at the desk and looks at me.\n\
+                     What you saw 3 s ago, and all you saw (the rest you haven't seen yet): A \
+                     person at a desk with a mug.";
+        let model = Scripted::new(vec![Turn::says(&["Hm."])]);
+        let senses = Arc::new(Evening(world, Some(aware)));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, Arc::new(Stage::default()));
+        let talk = moment::Talk {
+            id: "s-7-1".into(),
+            what: "WHAT_HERE".into(),
+            answers: None,
+            with: String::new(),
+            task: None,
+        };
+        let by = std::time::Instant::now() + Duration::from_millis(3_000);
+        mind.talk_by(talk, by, |_| {}).await;
+        let asked = &model.asked()[0];
+        told.insert(
+            case.into(),
+            json!({"system": asked.system, "words": asked.words, "tools": []}),
+        );
+    }
     let to = std::env::var("WHO_PROMPTS").unwrap();
     std::fs::write(to, serde_json::to_string_pretty(&told).unwrap()).unwrap();
 }
