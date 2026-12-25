@@ -258,6 +258,7 @@ pub const TMPFILES_SHIPPED: &[&str] = &[
     "6ae21dd9f62113adc56bb1ec936634fe92b00692e8c38dcdd533e8ad0f757b49",
     "93580b70252c388ce5cb420c3292a4166cf92ae2790af784a40b8a837e09cf46",
     "65832f38ac15104a3235964a0ca11559b2b271a7c867f41f71172ee5a6cbdd72",
+    "21ae93ae3fe9a64a2e304592b77574096cdff433a53f58346b732580e93fac73",
 ];
 
 /// Whether `sha` at `path` is the build's before: its record, the one
