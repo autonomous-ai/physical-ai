@@ -20964,12 +20964,17 @@ fn a_head_joint_given_way_under_a_gentle_hand_is_said_as_a_hand() {
 #[test]
 fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
     let s = Duration::from_secs;
-    for lowest in [2_010, 2_018, 2_019, 2_020, 2_022, 2_024] {
+    // From 7 s it stands and rests. Earlier the hand is there as it wakes and first rests.
+    let cases = [0, 1, 2, 3, 7]
+        .into_iter()
+        .flat_map(|from| [2_010, 2_018, 2_019, 2_020, 2_022, 2_024].map(|low| (from, low)));
+    for (from, lowest) in cases {
+        let what = format!("a hand from {from} s, the range from {lowest}");
         let (mut lamp, mut clock) = folded(s(45));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
-        lamp.hand = Some((s(7), s(60), ROLL, 2_018.0));
-        lamp.strains = vec![(s(7), s(60), ROLL, 116)];
+        lamp.hand = Some((s(from), s(60), ROLL, 2_018.0));
+        lamp.strains = vec![(s(from), s(60), ROLL, 116)];
         lamp.servos[ROLL].range = (lowest, 4_095);
         let time = clock.time.clone();
         let (mut hands, mut least) = (0, u16::MAX);
@@ -20988,10 +20993,13 @@ fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
                 least = least.min(glimpse.goals[1]);
             },
         );
-        assert_eq!(report.stop, Stop::Cancelled, "{lowest}: {report:?}");
-        assert!(report.stalls[1] >= 1, "{lowest}: {report:?}");
-        assert!(hands > 0, "{lowest}: never said a hand");
-        assert_eq!(least, lowest.max(2_018), "{lowest}");
+        assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+        assert!(least >= lowest, "{what}: held at {least}");
+        if from == 7 {
+            assert!(report.stalls[1] >= 1, "{what}: {report:?}");
+            assert!(hands > 0, "{what}: never said a hand");
+            assert_eq!(least, lowest.max(2_018), "{what}");
+        }
     }
 }
 
