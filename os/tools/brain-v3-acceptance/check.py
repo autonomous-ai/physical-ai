@@ -2043,8 +2043,9 @@ def scene_new_lamp(messages, report, args, requests):
         if not report.check(told is not None, name, "the mind was asked with the line" if told else "the mind was never asked with the line"):
             continue
         newest = " ".join(texts(told))
-        report.check(("you are new here" in newest) == want and "you have not yet" in newest, name + "-words",
-                     "told that it is new here, and what is open" if want else "told only what is open, no longer that it is new")
+        open_as = "what you don't know yet and would love to" if want else "you have not yet"
+        report.check(("you are new here" in newest) == want and open_as in newest, name + "-words",
+                     "told that it is new here, and what it would love to know" if want else "told only what is open, no longer that it is new")
 
 
 def scene_first_stop(messages, report, args, requests):
