@@ -186,6 +186,19 @@ impl Door {
             eprintln!("pai-sim: --tasks: {topic} refused: {why}");
             return self.tell(&ask, Went::Dropped, Some(why));
         }
+        // The lamp's own work asked for again word for word is that work, as pai-tasks answers it
+        // (its engine's `own_under_way`).
+        let own_under_way = asked.cause.is_none()
+            && (store.lock().expect("store").started.values()).any(|work| {
+                work.going()
+                    && work.cause.is_none()
+                    && work.skill.as_ref() == Some(&asked.skill)
+                    && work.text == asked.words
+            });
+        if own_under_way {
+            eprintln!("pai-sim: --tasks: {topic} answered: that work is under way");
+            return self.tell(&ask, Went::Dropped, Some("already_under_way"));
+        }
         let mut start = json!(asked);
         start["op"] = json!("prepare");
         start["text"] = start["words"].take();

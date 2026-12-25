@@ -3485,6 +3485,9 @@ def scene_thought_skill(messages, report, args, requests):
         report.check(did == SKILL_MOVES and len(made) == len(did), "danced-whole", f"what came of them: {', '.join(f'{name} {how}' for _, _, name, how in made)}")
 
 
+ALREADY = "already_under_way"
+
+
 def scene_thought_skill_twice(messages, report, args, requests):
     """The same skill asked for again in the same words while it is under way is one work."""
     asks = [m.payload for m in on(messages, "tasks/request") if m.payload.get("skill") == STARTED_SKILL]
@@ -3492,6 +3495,12 @@ def scene_thought_skill_twice(messages, report, args, requests):
     report.check(same, "asked-again", f"asked {len(asks)} times, in the same words" if same else f"the script's second ask never came, or in other words: {len(asks)}")
     works = {w.get("id") for m in on(messages, "tasks/progress") for w in m.payload.get("tasks") or [] if w.get("skill") == STARTED_SKILL}
     report.check(len(works) == 1, "one-work", f"works begun: {len(works)}")
+    end = next((m for m in on(messages, "robot/outcome") if len(asks) > 1 and m.payload.get("ask") == asks[1].get("id")), None)
+    how = (end.payload.get("outcome"), end.payload.get("why")) if end else None
+    report.check(how == ("dropped", ALREADY), "second-ask-ends", f"it ended {how}" if end else "it never ended")
+    after = [s for s in args.thought_requests or [] if end and s["scene_us"] > end.at_us][:1]
+    told = any(ALREADY in text for s in after for text in texts(s))
+    report.check(told, "told-already", "the next step is told that it is under way already" if told else "no later step" if not after else "the next step isn't told why its ask ended")
     told_under_way(messages, report, args)
 
 

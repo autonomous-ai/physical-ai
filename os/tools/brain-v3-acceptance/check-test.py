@@ -1600,13 +1600,15 @@ def living_heard_test():
 
 
 def thought_skill_test():
-    def run(asked=False, told=True, works=1, by="thought", whose=None, cause=None, ends=("did",) * 4, over=((27, 28), (28.1, 30), (30.1, 41), (41.1, 42)), nod="did", work="cut", work_s=45.3, tells=True, again=None):
+    def run(asked=False, told=True, works=1, by="thought", whose=None, cause=None, ends=("did",) * 4, over=((27, 28), (28.1, 30), (30.1, 41), (41.1, 42)), nod="did", work="cut", work_s=45.3, tells=True, again=None, why="already_under_way", next_told=True):
         r = Recording().world(4.0)
         r.add(26.0, "tasks/request", {"id": "s-1", "from": by, "skill": "act-it-out", "words": "be a cat waking up", **({"cause": whose} if whose else {})})
         r.add(26.1, "tasks/progress", {"store_id": "5" * 32, "tasks": [{"id": n, "status": "started", "ask": "s-1", "line_us": 26 * S, "skill": "act-it-out", **({"cause": cause} if cause else {})}
                                                                                 for n in range(1, works + 1)]})
         if again:
             r.add(30.0, "tasks/request", {"id": "s-2", "from": by, "skill": "act-it-out", "words": again})
+            if why:
+                r.outcome(30.1, "s-2", "t-2", who="tasks", what="run", outcome="dropped", why=why)
         for n, (name, how, (start, end)) in enumerate(zip(check.SKILL_MOVES, ends, over)):
             r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "agent", "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
             r.outcome(end, f"skill-moves-{n}", "s-1", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
@@ -1618,16 +1620,20 @@ def thought_skill_test():
             r.outcome(work_s, "s-1", "t-1", who="tasks", what="run", outcome=work)
         opening = "The skills that take you a while.\n- act-it-out: Acts a thing out." if told else "Nothing."
         r.files = {"thought.jsonl": stream_asked([{"scene_us": 9 * S, "body": {"messages": [{"role": "system", "content": opening}]}},
-                                                ask(28, 'Work of yours under way: "be a cat waking up" (act-it-out, your own idea, for 2 s).' if tells else "Nothing new.")])}
+                                                ask(28, 'Work of yours under way: "be a cat waking up" (act-it-out, your own idea, for 2 s).' if tells else "Nothing new."),
+                                                ask(32, ('Work of yours under way: "be a cat waking up" (act-it-out, your own idea, for 6 s).' if tells else "Nothing new.")
+                                                    + (" your act: task be a cat waking up (dropped, already_under_way, your ask)" if again and next_told else ""))])}
         return r.world(58.0).run("thought-skill-asked" if asked else "thought-skill-twice" if again else "thought-skill", "--thought-asked", "{dir}/thought.jsonl")
     his = dict(asked=True, ends=("did", "did", "cut"), over=((27, 28), (28.1, 30), (30.1, 34.9)))
     expect("thought-skill: its own idea, four moves, passes", run(), 0, "PASS its-own-idea")
     expect("thought-skill: never told of the skill fails", run(told=False), 1, "FAIL skill-told")
     expect("thought-skill: begun twice by one ask fails", run(works=2), 1, "FAIL begun-once")
     expect("thought-skill: told while it goes on that it does passes", run(), 0, "PASS told-under-way")
-    expect("thought-skill: a step not told of the skill under way fails", run(tells=False), 1, "FAIL told-under-way: 1 of 1 steps")
+    expect("thought-skill: a step not told of the skill under way fails", run(tells=False), 1, "FAIL told-under-way: 2 of 2 steps")
     expect("thought-skill-twice: the same words again are one work, passes", run(again="be a cat waking up"), 0, "PASS one-work")
     expect("thought-skill-twice: the same words again begun as a second work fails", run(again="be a cat waking up", works=2), 1, "FAIL one-work: works begun: 2")
+    expect("thought-skill-twice: a second ask with no end fails", run(again="be a cat waking up", why=None), 1, "FAIL second-ask-ends: it never ended")
+    expect("thought-skill-twice: a next step not told why it ended fails", run(again="be a cat waking up", next_told=False), 1, "FAIL told-already")
     expect("thought-skill-twice: other words show nothing, fails", run(again="be a storm"), 1, "FAIL asked-again")
     expect("thought-skill: started by the talk fails", run(by="talk"), 1, "FAIL its-own-idea")
     expect("thought-skill: asked for by a line fails", run(whose="l1"), 1, "FAIL its-own-idea")
