@@ -909,7 +909,11 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
     let _turn = one_store_at_a_time();
     // The stream and the voice, as a lamp's kernel names them. The library itself refuses another
     // uid for the stream; on the virtual lamp it admits the part pai-sim's table names (`sim-paths`).
-    for (unit, uid, answered) in [(THOUGHT.unit, 0, true), (VOICE.unit, 0, false)] {
+    for (unit, uid, answered) in [
+        (THOUGHT.unit, 0, true),
+        (MIND.unit, 0, true),
+        (VOICE.unit, 0, false),
+    ] {
         let root = PathBuf::from(format!(
             "/tmp/lmg{}{}{}",
             std::process::id(),
@@ -987,6 +991,9 @@ fn a_steps_note_is_on_todays_page_and_only_the_stream_reads_it() {
             );
             let place = page.call("place", &json!({"page": "place"}), WAIT).unwrap();
             assert_eq!(place["text"], "");
+            // All that is told before a talk is the talk's alone.
+            let told = pai_msgs::MemoryTold::ask(None);
+            assert_eq!(page.call("told", &told, WAIT).is_ok(), unit == MIND.unit);
         } else {
             // Anyone but the stream is refused, with nothing said.
             assert!(page.call("v1", &today, WAIT).is_err());

@@ -3610,6 +3610,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         fresh: None,
         read_back: false,
         which: None,
+        person: None,
         kept: Vec::new(),
         heard: false,
         stopped: None,
@@ -11055,11 +11056,22 @@ struct Remembers {
     /// Whom its pages were read for.
     of: Mutex<Vec<Option<String>>>,
     asked: Mutex<Vec<crate::remembered::Asked>>,
+    /// Everybody is out of view once the model has been asked.
+    left: Arc<std::sync::atomic::AtomicBool>,
+    /// Something is forgotten once the model has been asked.
+    forgets: bool,
 }
 
 impl Senses for Remembers {
+    fn forgot_us(&self) -> u64 {
+        u64::from(self.forgets && self.left.load(Ordering::SeqCst))
+    }
     fn world(&self) -> Option<Value> {
         let mut world = standing();
+        if self.left.load(Ordering::SeqCst) {
+            world["people"] = json!([]);
+            return Some(world);
+        }
         world["people"] = json!([{"track": "7", "person": ANA}, {"track": "8"}]);
         Some(world)
     }
@@ -11146,6 +11158,61 @@ async fn what_it_remembers_stands_first_and_is_of_whoever_speaks() {
     }
 }
 
+/// They say something and walk off while the lamp answers: what they said, what it thinks back to
+/// and what it puts right are theirs all the same (Reviewer 4 on `01a1938c73`).
+#[tokio::test]
+async fn who_said_it_stays_who_said_it_when_they_leave_during_the_answer() {
+    /// The model, asked as they walk out.
+    struct WalksOut(Arc<Scripted>, Arc<std::sync::atomic::AtomicBool>);
+    impl crate::model::Model for WalksOut {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            self.1.store(true, Ordering::SeqCst);
+            self.0.ask(ask)
+        }
+    }
+    for forgets in [false, true] {
+        let model = Scripted::new(vec![
+            Turn::says(&[])
+                .calling(crate::remembered::RECALL, json!({"words": "sister"}))
+                .calling(
+                    crate::remembered::CORRECT,
+                    json!({"text": "Her sister is Hannah.", "number": 4}),
+                ),
+            Turn::says(&["Hannah, then."]),
+        ]);
+        let senses = Arc::new(Remembers {
+            forgets,
+            ..Default::default()
+        });
+        let stage = Arc::new(Stage::default().answering(
+            acts::MEMORY_REMEMBER,
+            Ok(json!({"ok": true, "id": 9, "replaced": 4})),
+        ));
+        let mind = Mind::new(
+            Arc::new(WalksOut(model, senses.left.clone())),
+            senses.clone(),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        hear(&mind, from("7", "no, my sister is Hannah")).await;
+        assert_eq!(senses.world().unwrap()["people"], json!([]), "they left");
+        let asked = senses.asked.lock().unwrap().clone();
+        assert_eq!(asked.len(), 2);
+        // Forgotten meanwhile, they are nobody memory knows.
+        let then = (!forgets).then_some(ANA);
+        assert_eq!(asked[0].person.as_deref(), Some(ANA));
+        assert_eq!(asked[1].person.as_deref(), then);
+        assert_eq!(stage.asked()[0].2["speaker"].as_str(), then);
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while stage.journalled.lock().unwrap().is_empty() {
+            assert!(std::time::Instant::now() < until, "never journalled");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        let kept = stage.journalled.lock().unwrap()[0].clone();
+        assert_eq!(kept["speaker"].as_str(), then);
+    }
+}
+
 /// Asked for what it wasn't told, it thinks back by its own words and the days, of whoever asked,
 /// and words what came.
 #[tokio::test]
@@ -11228,47 +11295,71 @@ async fn a_note_corrects_nothing() {
     assert!(!model.asked()[0].tools.iter().any(|name| name == "correct"));
 }
 
-/// Over the real bus: the pages are read as they are kept now, a person's only by their id, and a
-/// page emptied by a forget says nothing at the very next line.
+/// Over the real bus: what it remembers is memory's own answer, asked anew each time and of a
+/// person only by their id. What stands on the topics is nobody's answer and is never told.
 #[test]
-fn its_pages_are_read_anew_from_the_bus() {
-    use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday};
+fn what_it_remembers_is_memorys_own_answer_asked_anew() {
+    use pai_bus::service::{Caller, Server};
+    use pai_msgs::memory_page::{SERVICE, TYPE};
+    use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryTold};
     let root = tempfile::Builder::new()
         .prefix("mrm")
         .tempdir_in("/tmp")
         .unwrap();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let senses = bus_door::BusSenses::new(bus.clone());
-    assert_eq!(senses.remembered(Some(ANA)).told(), "");
-    let topic = pai_msgs::person_topic(ANA).unwrap();
-    let mut of_ana = bus
-        .publisher_declared(&topic, &MemoryOfPerson::declaration(), "memory")
-        .unwrap();
-    let mut today = bus
+    let mut stands = bus
         .publisher_declared(MemoryToday::TOPIC, &MemoryToday::declaration(), "memory")
         .unwrap();
-    let ana = |about: &str| {
-        json!(MemoryOfPerson {
-            about: about.into(),
-            forgot: "17f".into(),
-            ..Default::default()
-        })
-    };
-    of_ana.publish_json(1, &ana("- likes tea")).unwrap();
-    let page = MemoryToday {
+    let on_the_topic = MemoryToday {
         day: "2026-12-25".into(),
-        text: "- 08:00 rain".into(),
-        forgot: "17f".into(),
+        text: "- 07:00 not from memory".into(),
         ..Default::default()
     };
-    today.publish_json(1, &json!(page)).unwrap();
-    let told = senses.remembered(Some(ANA)).told();
-    assert!(
-        told.contains("likes tea") && told.contains("rain"),
-        "{told}"
-    );
-    let told = senses.remembered(None).told();
-    assert!(!told.contains("tea") && told.contains("rain"), "{told}");
-    of_ana.publish_json(1, &ana("")).unwrap();
-    assert!(!senses.remembered(Some(ANA)).told().contains("tea"));
+    stands.publish_json(1, &json!(on_the_topic)).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.remembered(Some(ANA)).told(), "", "memory is away");
+    let me = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some("pai-test.service".into()),
+    };
+    let callers = [pai_bus::Writer::new("pai-test.service", "root")];
+    let mut memory =
+        Server::bind_private_for_test(&bus, SERVICE, TYPE, "memory", &callers, me).unwrap();
+    let served = std::thread::spawn(move || {
+        let mut asked = Vec::new();
+        while asked.len() < 3 {
+            let Ok(Some(request)) = memory.recv(Duration::from_secs(5)) else {
+                break;
+            };
+            let who = MemoryTold::asked(&request.body).expect("its one ask");
+            // The third comes after a forget.
+            let about = if asked.len() < 2 { "- likes tea" } else { "" };
+            let told = MemoryTold {
+                person: who.as_ref().map(|_| MemoryOfPerson {
+                    about: about.into(),
+                    ..Default::default()
+                }),
+                today: MemoryToday {
+                    text: "- 08:00 rain".into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            memory.reply(request, Ok(json!(told))).unwrap();
+            asked.push(who);
+        }
+        asked
+    });
+    let told: Vec<String> = [Some(ANA), None, Some(ANA)]
+        .map(|who| senses.remembered(who).told())
+        .into();
+    let whom = [Some(ANA), None, Some(ANA)].map(|who| who.map(str::to_owned));
+    assert_eq!(served.join().unwrap(), whom);
+    for told in &told {
+        assert!(told.contains("08:00 rain"), "{told}");
+        assert!(!told.contains("not from memory"), "{told}");
+    }
+    let tea: Vec<bool> = told.iter().map(|told| told.contains("likes tea")).collect();
+    assert_eq!(tea, [true, false, false]);
 }

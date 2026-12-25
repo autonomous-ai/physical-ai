@@ -1430,6 +1430,7 @@ impl Mind {
             fresh: None,
             read_back: false,
             which: None,
+            person: None,
             kept: Vec::new(),
             heard: false,
             stopped: None,
@@ -1550,7 +1551,7 @@ impl Mind {
             self.held.forget(clock::now_us());
         } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
             // One still to be answered is kept with that answer.
-            self.journal(&line, &answer.text);
+            self.journal(&line, self.still_known(&answer), &answer.text);
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
@@ -1598,6 +1599,7 @@ impl Mind {
         answer.reads = Some(first.took);
         self.told_from(&mut answer.telling, first.world.as_ref(), &first.missing);
         let (settings, skills, apps) = (first.settings, first.skills, first.apps);
+        answer.person = first.person.map(|person| (person, first.forgot_us));
         answer.kept = first.kept;
         let mut ask = first.ask;
         // The first round may ask acts; the second only words what they came to, and is not called
@@ -1956,7 +1958,7 @@ impl Mind {
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line.
-    fn journal(&self, line: &Line, said: &str) {
+    fn journal(&self, line: &Line, person: Option<String>, said: &str) {
         let heard = line.all_words();
         let heard = heard.trim();
         if heard.is_empty() || line.is_note() || line.care {
@@ -1969,9 +1971,9 @@ impl Mind {
                                           "heard": heard, "said": said.trim()});
         let (actors, senses, face) = (self.actors.clone(), self.senses.clone(), line.face.clone());
         tokio::task::spawn_blocking(move || {
-            if face.is_some()
-                && let Some(person) = person_at(face.as_deref(), senses.world().as_ref())
-            {
+            // One whose face was given a name only while the lamp answered is known now.
+            let now = || person_at(face.as_deref(), senses.world().as_ref());
+            if let Some(person) = person.or_else(now) {
                 body[acts::SPEAKER] = person.into();
             }
             if let Err(why) = actors.journal(&new_id("journal"), &body) {
@@ -2116,7 +2118,10 @@ impl Mind {
                 continue;
             }
             if call.name == remembered::RECALL {
-                let found = self.think_back(line, &call.args, &mut answer.kept).await;
+                let person = self.who_said(line, answer).await;
+                let found = self
+                    .think_back(line, person, &call.args, &mut answer.kept)
+                    .await;
                 results.push(found);
                 continue;
             }
@@ -2145,7 +2150,7 @@ impl Mind {
                 settings.to_vec(),
                 call.clone(),
             );
-            let call = self.kept_for(line, call, &answer.kept).await;
+            let call = self.kept_for(line, call, answer).await;
             let done = tokio::task::spawn_blocking(move || {
                 acts::act(actors.as_ref(), &settings, &call, &ask, &cause)
             })
@@ -2202,13 +2207,27 @@ impl Mind {
 
     /// A call that keeps something, with who said it when the lamp knows and, for a correction, the
     /// numbers this answer was told: never the model's word for either.
-    async fn kept_for(&self, line: &Line, mut call: Call, kept: &[u64]) -> Call {
+    async fn kept_for(&self, line: &Line, mut call: Call, answer: &Answer) -> Call {
         if acts::keeps(&call.name) && call.args.is_object() {
-            let world = self.world().await;
-            call.args[acts::SPEAKER] = serde_json::json!(person_of(line, world.as_ref()));
-            call.args[acts::SHOWN] = serde_json::json!(kept);
+            call.args[acts::SPEAKER] = serde_json::json!(self.who_said(line, answer).await);
+            call.args[acts::SHOWN] = serde_json::json!(answer.kept);
         }
         call
+    }
+
+    /// Who was found when `answer`'s line came, unless something was forgotten since.
+    fn still_known(&self, answer: &Answer) -> Option<String> {
+        let (person, forgot_us) = answer.person.as_ref()?;
+        (*forgot_us == self.senses.forgot_us()).then(|| person.clone())
+    }
+
+    /// Memory's id of who said `line`: as found when it came, or, when nobody was, as the world has
+    /// them now.
+    async fn who_said(&self, line: &Line, answer: &Answer) -> Option<String> {
+        match self.still_known(answer) {
+            Some(person) => Some(person),
+            None => person_of(line, self.world().await.as_ref()),
+        }
     }
 
     /// Which of `calls`, asked for `line`, were not done, for the line after one whose answer
@@ -2846,6 +2865,9 @@ struct Answer {
     read_back: bool,
     /// The work going, when a stop in this answer has to be told which.
     which: Option<tasks::AskedWhich>,
+    /// Memory's id of who said its line, found as the line came: they may be out of view by the
+    /// time it is kept. With the newest forget then: one since may have been of them.
+    person: Option<(String, u64)>,
     /// Memory's numbers of the kept things it was told ([`remembered::CORRECT`]).
     kept: Vec<u64>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
