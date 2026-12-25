@@ -43,13 +43,13 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
-SCENES += ("reminder-asked",)
+SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("memory-put-right",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -613,8 +613,9 @@ def happened_once(messages, report):
         by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
                                                           or what == "say" and any(ref == p.get("ask") or by_skill(p, s) for ref, s in said)
                                                           or what == "say" and p.get("ask") in went_with)
-        # A line told as it began can't say that it was cut: then the act's own end says so, beside the words.
-        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("cut") for ref, s in said):
+        # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
+        # can't say. Words that tell their own end (`ended`) leave none for it.
+        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("ended") for ref, s in said):
             continue
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
@@ -1119,6 +1120,18 @@ def scene_reminder_asked(messages, report, args, requests):
     report.check(len(said) == 1, "told-once", f"the lamp said {len(said)} line(s) after it fell due ({ns(said)})")
     last = on(messages, "schedule/due")[-1]
     report.check(last.payload.get("pending") == 0, "done-in-the-schedule", f"{last.payload.get('pending')} pending at the end (n={last.n})")
+
+
+def scene_asked_while_writing(messages, report, args, requests):
+    """Two questions after one whose answer was still being written: both are answered."""
+    heard = on(messages, "hearing/line")
+    if not need(report, heard[2:], "lines", "the person's three lines"):
+        return
+    said = [m for m in on(messages, "voice/line") if m.payload.get("by") == "lamp"]
+    for at, name in ((1, "second"), (2, "third")):
+        line = heard[at].payload.get("line")
+        answers = [m for m in said if m.payload.get("answers") == line]
+        report.check(bool(answers), f"{name}-answered", f"the {name} line, heard at n={heard[at].n}, has {len(answers)} answer(s) ({ns(answers)})")
 
 
 def own_impulses(messages, skill):
@@ -3727,7 +3740,7 @@ def scene_answer_noise(messages, report, args, requests):
 
 
 def scene_act_two_marks(messages, report, args, requests):
-    """The next mark of an answer takes the place of the one before: the first act is cut by it, the second is made, neither is `busy`."""
+    """The next mark of an answer waits for the one before: the first act is finished, then the second is made, neither is `busy`."""
     lines = [m for m in heard_lines(messages) if "in the rain" in m.payload["text"].lower()]
     if not need(report, lines, "the-question", "his question"):
         return
@@ -3742,7 +3755,10 @@ def scene_act_two_marks(messages, report, args, requests):
     begun = ends["nod"] and due[1:] and ends["nod"][0].at_us - int(ends["nod"][0].payload.get("took_ms") or 0) * 1000 < due[1].at_us
     report.check(bool(begun), "case-close", "the second mark's phrase came with the nod begun" if begun else "the nod had not begun by the second mark's phrase: the scene's case never came")
     report.check(how["headshake"] == ["did"], "second-made", f"the second act ended {', '.join(how['headshake']) or 'never'}; its turn: {went['headshake']}")
-    report.check(how["nod"] == ["cut"], "first-cut", f"the first act ended {', '.join(how['nod']) or 'never'}; its turn: {went['nod']}")
+    report.check(how["nod"] == ["did"], "first-finished", f"the first act ended {', '.join(how['nod']) or 'never'}; its turn: {went['nod']}")
+    given = next((m for m in on(messages, "act/progress") if m.payload.get("id") == asks["headshake"] and m.payload.get("status") == "started"), None)
+    report.check(bool(ends["nod"] and given and given.n > ends["nod"][0].n), "one-after-the-other", "the second began after the first had ended"
+                 if ends["nod"] and given and given.n > ends["nod"][0].n else "the second never began" if not given else "the second began before the first had ended")
 
 
 def scene_act_nod_called(messages, report, args, requests):
@@ -4702,6 +4718,73 @@ def scene_made_timers(messages, report, args, requests):
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
 
 
+TELLS_WHAT_IS_DUE = "you to tell them is due now"
+
+
+def scene_made_reminders(messages, report, args, requests):
+    """One of each kind of reminder and timer. One at a time of the day is told once, within ten seconds of that minute's beginning: one moved,
+    at its new time alone, and one for every day is still to come after it. One for tomorrow is kept and one called off is gone, neither
+    told. A timer put off is told a second time, as long after as was asked. "How long is left?" is asked of the model with the time left."""
+    nexts, lines, spans = on(messages, "schedule/next"), lines_of_its_own(messages), speaking_spans(messages)
+    asks = [(r["scene_us"], "\n".join(texts(r))) for r in requests or [] if r.get("scene_us") is not None]
+    for case in the_cases(report, args):
+        text, wrong, right = case["text"], [], ""
+        kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == text]
+        told = [m for m in lines if case["told"].rstrip(".").lower() in m.payload["text"].lower()]
+        if not kept:
+            one_case(report, case["case"], [f"never set; told {len(told)} time(s)"], "")
+            continue
+        last_there = kept[-1][0].n == nexts[-1].n
+        # The first list with it was said as it was set, so any time of it is known on the recording's clock.
+        since_us = kept[0][0].at_us - kept[0][1]["set_unix_ms"] * 1000
+        due_us = sorted({item["due_unix_ms"] * 1000 + since_us for _, item in kept})
+        # The schedule reads one time again and again, up to some seconds apart when the scene's clock skips: that is one time still.
+        due_us = [at for before, at in zip([None] + due_us, due_us) if at <= messages[-1].at_us and (before is None or at - before > 5_000_000)]
+        if case.get("never"):
+            if told:
+                wrong.append(f"told {len(told)} time(s)")
+            if bool(case.get("stays")) != last_there:
+                wrong.append("still to come at the end" if last_there else "gone before the end")
+            right = "kept, and not told today" if case.get("stays") else "gone, and never told"
+        elif case.get("left"):
+            asked_us, said = next(((at, t) for at, t in asks if f"how long is left on the {text}" in t), (None, ""))
+            found = re.search(rf'"{re.escape(text)}": a timer, (?:(\d+) min )?(\d+) s left', said)
+            if not found:
+                wrong.append("the model wasn't told how long is left" if said else "the model wasn't asked")
+            else:
+                left = int(found.group(1) or 0) * 60 + int(found.group(2))
+                true = (kept[0][1]["due_unix_ms"] * 1000 + since_us - asked_us) / 1e6
+                if abs(left - true) > 3:
+                    wrong.append(f"told {left} s left of {true:.0f}")
+                right = f"the model was told {left} s left, of {true:.0f}"
+        else:
+            wants = 2 if case.get("twice_s") else 1
+            if len(told) != wants:
+                wrong.append(f"told {len(told)} time(s), not {wants}")
+            if len(due_us) != wants:
+                wrong.append(f"fell due {len(due_us)} time(s), not {wants}")
+            if case.get("clock"):
+                due = [re.search(rf'"local":"[0-9-]+t(\d\d:\d\d:\d\d)[^{{}}]*"text":"{re.escape(text.lower())}"', t) for _, t in asks if TELLS_WHAT_IS_DUE in t]
+                due = next((found.group(1) for found in due if found), None)
+                if due != case["clock"] + ":00":
+                    wrong.append(f"due at {due}, not {case['clock']}")
+            if case.get("again") and not (last_there and kept[-1][1].get("again")):
+                wrong.append("not still to come for tomorrow")
+            waits = []
+            for at, line in zip(due_us, told):
+                pause = next((end for start, end in spans if start <= at < end), at)
+                waits.append((line.at_us - pause) / 1e6)
+                if line.at_us < at - 1_500_000:
+                    wrong.append(f"told {(at - line.at_us) / 1e6:.1f} s early")
+                elif waits[-1] > TIMER_TOLD_WITHIN_US / 1e6:
+                    wrong.append(f"told {waits[-1]:.1f} s after its time")
+            if case.get("twice_s") and len(due_us) == 2 and due_us[1] - due_us[0] < case["twice_s"] * 1_000_000:
+                wrong.append(f"put off by {(due_us[1] - due_us[0]) / 1e6:.0f} s, not {case['twice_s']}")
+            right = (f"told at {case['clock']}, " if case.get("clock") else "told, and told again, ") + " and ".join(f"{w:.1f} s" for w in waits) + \
+                " after its time" + (", and there for tomorrow" if case.get("again") else "")
+        one_case(report, case["case"], wrong, right)
+
+
 def scene_made_mutes(messages, report, args, requests):
     """Each mute shuts `gate/senses` within a second and it stays shut until the unmute, opens again within a second and a half, and the
     lamp begins no words of its own in between."""
@@ -4871,7 +4954,8 @@ def scene_made_stops(messages, report, args, requests):
 
 def scene_made_forgets(messages, report, args, requests):
     """Each thing to be forgotten was known, and from a second after the lamp says it forgot, no ask of either mind has it and the day's
-    record has nothing of it. Each thing that wasn't to be forgotten is still there: a forget takes what was asked, and no more."""
+    record has nothing of it. Each thing that wasn't to be forgotten is still there: a forget takes what was asked, and no more. What he
+    tells anew after it is known again, and what stood on yesterday's page is gone from the page."""
     talk = [r for r in requests or [] if r.get("scene_us") is not None]
     minds = {"talk": talk, "thinking": [r for r in args.thought_requests or [] if r.get("scene_us") is not None]}
     files = sorted(glob.glob(os.path.join(args.record or "", "day.*.jsonl"))) if args.record else []
@@ -4881,9 +4965,10 @@ def scene_made_forgets(messages, report, args, requests):
     has = lambda request, thing: any(thing in t for t in texts(request))
     for case in the_cases(report, args):
         thing, wrong = case["thing"], []
-        said = next((m for m in heard_lines(messages) if f"the {thing} is on" in m.payload["text"].lower()), None)
-        if said is None:
-            one_case(report, thing, ["he never told it: not played"], "")
+        name = f"{case['case']}, {thing}" if "case" in case else thing
+        heard = lambda words: next((m for m in heard_lines(messages) if words.rstrip(".").lower() in m.payload["text"].lower()), None)
+        if not case.get("page") and heard(case.get("told") or f"the {thing} is on") is None:
+            one_case(report, name, ["he never told it: not played"], "")
             continue
         if not case["forgotten"]:
             last = [r for r in talk if any("what do you still have" in t for t in texts(r))]
@@ -4891,27 +4976,41 @@ def scene_made_forgets(messages, report, args, requests):
                 wrong.append("nobody asked to forget it, and the talk no longer has it")
             if not any(thing in line for line in record):
                 wrong.append("nobody asked to forget it, and the day's record has lost it")
-            one_case(report, thing, wrong, "stays: nobody asked to forget it")
+            one_case(report, name, wrong, "stays: nobody asked to forget it")
             continue
-        line = next((m for m in heard_lines(messages) if f"forget about the {thing}" in m.payload["text"].lower()), None)
+        line = heard(case.get("asked") or f"forget about the {thing}")
         gone = line and next((m for m in on(messages, "memory/forgot_one") if m.at_us >= line.at_us), None)
         if not gone or gone.at_us > line.at_us + 8_000_000:
-            one_case(report, thing, ["no `memory/forgot_one` within 8 s of the asking"], "")
+            one_case(report, name, ["no `memory/forgot_one` within 8 s of the asking"], "")
             continue
-        if not any(has(r, thing) for r in talk if r["scene_us"] < line.at_us):
+        if not case.get("page") and not any(has(r, thing) for r in talk if r["scene_us"] < line.at_us):
             wrong.append("the talk never had it: nothing shown")
-        for name, asks in minds.items():
-            later = [r for r in asks if r["scene_us"] > gone.at_us + 1_000_000]
+        back = heard(case["back"]) if case.get("back") else None
+        until = back.at_us - 1_000_000 if back else float("inf")
+        for mind, asks in minds.items():
+            later = [r for r in asks if gone.at_us + 1_000_000 < r["scene_us"] < until]
             held = [r for r in later if has(r, thing)]
             if not later:
-                wrong.append(f"the {name} wasn't asked after it: nothing shown")
+                wrong.append(f"the {mind} wasn't asked after it: nothing shown")
             elif held:
-                wrong.append(f"{len(held)} of {len(later)} later ask(s) of the {name} have it")
-        rows = [line for line in record if thing in line]
+                wrong.append(f"{len(held)} of {len(later)} later ask(s) of the {mind} have it")
+        rows = [row for row in record if thing in row]
+        if case.get("back"):
+            anew = case["back"].rstrip(".").lower()
+            if not back or not talk or not has(talk[-1], anew) or not any(anew in row for row in rows):
+                wrong.append("told anew after it, and the lamp doesn't know it")
+            rows = [row for row in rows if case["told"].lower() in row]
+        if case.get("page"):
+            pages = [open(path, errors="replace").read().lower() for path in glob.glob(os.path.join(args.record, "..", "Pages", "days", "*.md"))]
+            if not pages or any(thing in page for page in pages):
+                wrong.append("yesterday's page still has it" if pages else "no page of yesterday: nothing shown")
         if rows:
             by = sorted({str(json.loads(row).get("by")) for row in rows if row.startswith("{") and row.rstrip().endswith("}")})
             wrong.append(f"{len(rows)} row(s) of the day's record have it" + (f", by {' and '.join(by)}" if by else ""))
-        one_case(report, thing, wrong, f"forgotten {(gone.at_us - line.at_us) / 1e6:.1f} s after the asking, everywhere")
+        one_case(report, name, wrong, f"forgotten {(gone.at_us - line.at_us) / 1e6:.1f} s after the asking, everywhere" + (", and known again once told anew" if back else ""))
+
+
+scene_made_forgets_more = scene_made_forgets
 
 
 def scene_power_gone(messages, report, args, requests):
