@@ -2239,9 +2239,6 @@ fn run_source(
     // not only once a run has opened the microphones (#3697).
     if lifetime.continuous() {
         crate::say::Says::start(notices.recordings());
-        // A line typed on the lamp itself (`crate::typed_line`): bound with the say service,
-        // and taken only when the lamp is free, as any written turn is.
-        crate::typed_line::start();
     }
     // A skill typed in the app, handed over and told aloud as the voice's
     // own (#2813): a socket for pai-cloud, made
