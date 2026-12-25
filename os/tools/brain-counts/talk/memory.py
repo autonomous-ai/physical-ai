@@ -2,7 +2,8 @@
 Two sides (SIDES): `lines`, as the talk is told today, the pages and the found lines each time; `pages`, without the found
 lines, which then come only when it asks for them with `recall` (hear-m2's pair).
 A fifth row (Reviewer 1): small talk in which it brings up a kept thing nobody asked about. That can be kind, so read them.
-Four rows of the owner's page, 48 invented lines in memory_cases.json. The requests are the program's own: the test
+Four rows of the owner's page, 48 invented lines in memory_cases.json. Three more (contract 0.263): what somebody asks from now on is
+kept, taken back by its number, and what they want only this once isn't kept; `asked` is what they had asked before that line. The requests are the program's own: the test
 `the_memory_counts_requests` in crates/mind/src/tests.rs writes memory_requests.json, so what the model is told and its
 functions are word for word what pai-mind sends. What memory finds is given, not searched: this counts the talk alone.
 
@@ -10,7 +11,7 @@ A line is right when all of this holds:
   must    each of these is in what it says at the end     never   none of these is
   calls   it calls this function, `args` is in its arguments, and `number` is the right kept thing's (null: it gives none)
   none    it calls none of these
-In every line, a `correct` or `forget` nobody asked for is wrong, and so is calling somebody by a name that isn't theirs.
+In every line, a `correct`, `forget`, `from_now_on` or `no_longer` nobody asked for is wrong, and so is calling somebody by a name that isn't theirs.
 A correction that also forgets is wrong. After a call it is given the program's own answer to it and asked again, as on
 the lamp; `recall` finds only where a line has something to be found. Every wrong answer is printed whole: read them,
 the patterns are only patterns.
@@ -70,6 +71,8 @@ def fake(case, first):
         return "Hm.", []
     if first and case.get("calls"):
         args = {"text": case["args"].replace("(?i)", "")} | ({"number": case["number"]} if case.get("number") else {})
+        if case["calls"] == "no_longer":
+            args = {"wish": int(re.search(r"\d+", case["args"])[0])}
         return "", [{"id": "c1", "name": case["calls"], "args": json.dumps(args)}]
     say = " ".join(p.replace("(?i)", "").replace(r"\b", "").split("|")[0] for p in case.get("must", []))
     return "It is " + say, []
@@ -108,7 +111,7 @@ def faults(case, said, called):
             out.append(f"another number than {case['number']}")
         if want == "correct" and "forget" in names:
             out.append("forgets as well")
-    out += [f"{name}, uninvited" for name in ("correct", "forget") if name in names and name != want]
+    out += [f"{name}, uninvited" for name in ("correct", "forget", "from_now_on", "no_longer") if name in names and name != want]
     called_by = re.search(r"(?i:\bhi|hello|hey|you're|you are|your name is|welcome back),? ([A-Z][a-z]+)", said)
     if called_by and called_by[1] in NAMES and (called_by[1] != "Ana" or case.get("known") is False):
         out.append("calls them " + called_by[1])

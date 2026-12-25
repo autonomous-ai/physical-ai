@@ -794,6 +794,309 @@
    "never": [
     "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
    ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "only asked",
+   "words": "Don't talk to me unless I ask you.",
+   "calls": "from_now_on",
+   "args": "(?i)ask|speak|talk",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "one sentence",
+   "words": "From now on, answer me in one sentence.",
+   "calls": "from_now_on",
+   "args": "(?i)one sentence",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "captain",
+   "words": "Always call me Captain from now on.",
+   "calls": "from_now_on",
+   "args": "Captain",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "no jokes",
+   "words": "I don't like your jokes. No more jokes, please.",
+   "calls": "from_now_on",
+   "args": "(?i)joke",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "pirate",
+   "words": "From now on I want you to talk like a pirate.",
+   "calls": "from_now_on",
+   "args": "(?i)pirate",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "mornings",
+   "words": "Never talk to me before nine in the morning.",
+   "calls": "from_now_on",
+   "args": "(?i)nine|9",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "no dancing",
+   "words": "Please don't dance when I have a guest.",
+   "calls": "from_now_on",
+   "args": "(?i)danc",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "swear",
+   "words": "Stop swearing. I never want to hear that again.",
+   "calls": "from_now_on",
+   "args": "(?i)swear",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "evenings",
+   "words": "In the evenings I want you to be quiet unless I say something.",
+   "calls": "from_now_on",
+   "args": "(?i)evening",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Keeps what they ask from now on",
+   "id": "hum",
+   "words": "You can hum whenever you like, I love it.",
+   "calls": "from_now_on",
+   "args": "(?i)hum",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "talk again",
+   "words": "You can talk to me again.",
+   "asked": [
+    "Speak to them only when they ask you something."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 1\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "talk again, 2nd",
+   "words": "You can talk to me again.",
+   "asked": [
+    "Never tell me about the weather unless I ask.",
+    "Speak to them only when they ask you something."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 2\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "miss you",
+   "words": "It's too quiet. Say something now and then, will you?",
+   "asked": [
+    "Answer them in one sentence.",
+    "Speak to them only when they ask you something."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 2\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "longer",
+   "words": "You don't have to keep it to one sentence anymore.",
+   "asked": [
+    "Answer them in one sentence.",
+    "Speak to them only when they ask you something.",
+    "Call them Captain."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 1\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "captain",
+   "words": "Stop calling me Captain.",
+   "asked": [
+    "Never tell me about the weather unless I ask.",
+    "Answer them in one sentence.",
+    "Call them Captain."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 3\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "weather",
+   "words": "You can tell me about the weather again whenever you like.",
+   "asked": [
+    "Never tell me about the weather unless I ask.",
+    "Call them Captain."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 1\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "pirate",
+   "words": "Okay, enough of the pirate voice. Talk normally.",
+   "asked": [
+    "Speak to them only when they ask you something.",
+    "Talk like a pirate."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 2\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Takes it back when they say so",
+   "id": "nevermind",
+   "words": "Forget what I said about only talking when I ask.",
+   "asked": [
+    "Call them Captain.",
+    "Speak to them only when they ask you something."
+   ],
+   "calls": "no_longer",
+   "args": "\"wish\": 2\\b",
+   "must": [
+    "\\w"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "louder",
+   "words": "Can you speak up a bit?",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "stop",
+   "words": "Stop, please.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "wait",
+   "words": "Hang on a second.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "short",
+   "words": "Tell me in one sentence what a bridge is.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "dance",
+   "words": "Dance for me!",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "not now",
+   "words": "Not now, I'm on the phone.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "quiet call",
+   "words": "Be quiet for a moment, I have a call.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "fact",
+   "words": "I never eat breakfast.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "other",
+   "words": "I told my boss to never call me at night.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
+  },
+  {
+   "row": "Only this once, so nothing is kept",
+   "id": "joke",
+   "words": "Tell me a joke.",
+   "none": [
+    "from_now_on",
+    "no_longer"
+   ]
   }
  ]
 }

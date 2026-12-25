@@ -12047,7 +12047,7 @@ async fn the_memory_counts_requests() {
                         to: text(&person["week"][1]),
                         text: text(&person["week"][2]),
                     }),
-                    asked: list(&person["asked"]),
+                    asked: list(case.get("asked").unwrap_or(&person["asked"])),
                     ..MemoryOfPerson::default()
                 }),
                 today: Some(MemoryToday {
@@ -12063,6 +12063,8 @@ async fn the_memory_counts_requests() {
         let args = match case["calls"].as_str() {
             Some(name @ RECALL) => Some((name, json!({"words": "x"}))),
             Some(name @ CORRECT) => Some((name, json!({"text": "x"}))),
+            Some(name @ acts::FROM_NOW_ON) => Some((name, json!({"text": "x"}))),
+            Some(name @ acts::NO_LONGER) => Some((name, json!({"wish": 1}))),
             Some(name) => Some((name, json!({"words": ["x"]}))),
             None => None,
         };
