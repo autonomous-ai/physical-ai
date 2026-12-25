@@ -65,13 +65,16 @@ pub fn prompt(skill: &str, opened: &SkillsOpenReply, words: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use serde_json::Value;
     use std::time::Duration;
 
-    /// `open` against a stand-in of `pai-skills` that answers `says`; what it was asked.
-    fn opened(says: Result<Value, String>) -> (Result<SkillsOpenReply, String>, Value) {
+    /// What `asks` makes of a stand-in of `pai-skills` that answers `says`; what that was asked.
+    pub(crate) fn asked_of<R>(
+        says: Result<Value, String>,
+        asks: impl FnOnce(io::Result<service::Client>) -> R,
+    ) -> (R, Value) {
         let folder = tempfile::tempdir_in("/tmp").unwrap();
         let bus = Bus::new(folder.path()).unwrap();
         let (name, stem) = (SkillsOpenRequest::SERVICE, SkillsOpenRequest::STEM);
@@ -95,7 +98,11 @@ mod tests {
             skills.reply(asked, says).unwrap();
             body
         });
-        (open(client, 7, "look-for-things"), answers.join().unwrap())
+        (asks(client), answers.join().unwrap())
+    }
+
+    fn opened(says: Result<Value, String>) -> (Result<SkillsOpenReply, String>, Value) {
+        asked_of(says, |client| open(client, 7, "look-for-things"))
     }
 
     /// The page and the folder come from `pai-skills`, and the words go last.

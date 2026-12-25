@@ -1406,12 +1406,16 @@ impl SessionLane for NoSessions {
 }
 
 /// A task handed over; a skill's with its page before the words, asked of
-/// `pai-skills` now, as its run starts ([`crate::skill_page`]).
-fn launch_skill(adapter: &impl Adapter, bus: &Bus, job: &LaunchJob) -> LaunchOutcome {
+/// `pai-skills` (`skills`) now, as its run starts ([`crate::skill_page`]).
+pub(crate) fn launch_skill(
+    adapter: &impl Adapter,
+    skills: impl FnOnce() -> io::Result<pai_bus::service::Client>,
+    job: &LaunchJob,
+) -> LaunchOutcome {
     let Some(skill) = &job.skill else {
         return adapter.launch_work(job.task_id, &job.launch);
     };
-    match crate::skill_page::open(crate::skill_page::client(bus), job.task_id, skill) {
+    match crate::skill_page::open(skills(), job.task_id, skill) {
         Ok(opened) => {
             let mut launch = job.launch.clone();
             launch.prompt = crate::skill_page::prompt(skill, &opened, &launch.prompt);
@@ -6752,7 +6756,11 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                         crate::gateway::launch_with(
                                             gateway.as_mut(),
                                             &job.launch,
-                                            || launch_skill(&adapter, &skills_bus, &job),
+                                            || {
+                                                let skills =
+                                                    || crate::skill_page::client(&skills_bus);
+                                                launch_skill(&adapter, skills, &job)
+                                            },
                                         )
                                     }),
                             ),

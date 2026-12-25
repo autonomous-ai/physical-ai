@@ -2722,6 +2722,48 @@ fn a_task_keeps_its_number_through_the_sessions_around_its_own() {
     assert_eq!(lamp.fake.state().sent[0].work, Some(12));
 }
 
+/// A skill's run: its agent is given the page, then the person's words, and
+/// the work's number; one that may not run is handed to nobody.
+#[test]
+fn a_skills_agent_is_given_its_page_the_words_and_the_number() {
+    let lamp = started(Fake::of(Engine::Hermes));
+    until("ready", || lamp.direct.is_ready());
+    let adapter = crate::runtime::around(vec![lamp.direct.clone()]);
+    let job = crate::engine::LaunchJob {
+        task_id: 12,
+        skill: Some("look-for-things".into()),
+        launch: launch(EngineKind::Hermes, "Where are my keys?"),
+    };
+    let start = |says| {
+        crate::skill_page::tests::asked_of(says, |skills| {
+            crate::runtime::launch_skill(&adapter, || skills, &job)
+        })
+        .0
+    };
+    assert_eq!(
+        start(Err("skill_off".into())),
+        LaunchOutcome::NotSent {
+            code: "skill_off".into()
+        }
+    );
+    let page =
+        serde_json::json!({"page": "Look at the desk first.", "folder": "/x/look-for-things"});
+    joined(Some(start(Ok(page))));
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    let sent = lamp.fake.state().sent[0].clone();
+    assert_eq!(sent.work, Some(12));
+    assert!(
+        sent.message.contains("Look at the desk first."),
+        "{}",
+        sent.message
+    );
+    assert!(
+        sent.message.ends_with("Where are my keys?"),
+        "{}",
+        sent.message
+    );
+}
+
 /// Two tasks on Hermes at once: the second is handed over while the first
 /// works, and answered first; stopping it leaves the first alone.
 #[test]
@@ -3669,6 +3711,18 @@ fn a_desk_gateway_is_loopback_only() {
         Some("ws://127.0.0.1:1/x"),
     ] {
         assert_eq!(desk_gateway(not), None, "{not:?}");
+    }
+    let hermes = |value| desk_url(Some(value), "http://127.0.0.1:");
+    assert_eq!(
+        hermes("http://127.0.0.1:8642").as_deref(),
+        Some("http://127.0.0.1:8642")
+    );
+    for not in [
+        "http://10.0.0.2:8642",
+        "https://127.0.0.1:8642",
+        "http://127.0.0.1:0",
+    ] {
+        assert_eq!(hermes(not), None, "{not:?}");
     }
 }
 
