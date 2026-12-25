@@ -702,16 +702,6 @@ impl BusActors {
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
-    /// The actors on `bus`, and their outcomes read from it: without them every act the model
-    /// asks is told as started, never as done.
-    pub fn new(bus: Bus) -> Self {
-        let outcomes = Arc::new(crate::outcomes::Kept::default());
-        if let Err(error) = crate::outcomes::read(&bus, Arc::clone(&outcomes)) {
-            eprintln!("pai-mind: robot/outcome not read: {error}");
-        }
-        Self::with_outcomes(bus, outcomes)
-    }
-
     fn send_request(&self, request: &pai_msgs::ActRequest) -> std::io::Result<()> {
         request.check().map_err(std::io::Error::other)?;
         let mut held = self
@@ -731,7 +721,8 @@ impl BusActors {
             .map(drop)
     }
 
-    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them.
+    /// The actors on `bus`, their outcomes kept in `outcomes` by whoever reads them. Without them every
+    /// act the model asks is told as started, never as done.
     pub fn with_outcomes(bus: Bus, outcomes: Arc<crate::outcomes::Kept>) -> Self {
         Self {
             apps: crate::app_tools::BusApps::new(bus.clone()),

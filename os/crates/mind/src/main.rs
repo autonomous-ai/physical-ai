@@ -159,11 +159,20 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/decision thread: {error}"))?;
     }
+    // How each ask went: on the clock its actor runs on. On a scene that is the host's for the body,
+    // and the scene's for the voice's stand-in: a reader on one clock drops what the other stamps.
+    let outcomes = Arc::new(pai_mind::outcomes::Kept::default());
+    let scene = args.clock.is_some().then_some(&bus);
+    for told_on in [Some(&asks), scene].into_iter().flatten() {
+        if let Err(error) = pai_mind::outcomes::read(told_on, Arc::clone(&outcomes)) {
+            eprintln!("pai-mind: robot/outcome not read: {error}");
+        }
+    }
     let mind = Mind::with_tasks(
         model,
         Arc::new(BusSenses::reading(bus.clone(), asks.clone())),
         decisions,
-        Arc::new(BusActors::new(asks.clone()).with_skills(args.skills.clone())),
+        Arc::new(BusActors::with_outcomes(asks.clone(), outcomes).with_skills(args.skills.clone())),
         Arc::new(pai_mind::tasks::ActTasks::new(asks.clone())),
     );
     // What it asks, is answered and does, for the day's record (contract 0.124): without it the
