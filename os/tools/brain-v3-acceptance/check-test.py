@@ -889,7 +889,7 @@ def first_minute_test():
         r = Recording().world(4.0)
         for k, (at, move) in enumerate(((6.0, "aim_left"), (30.0, "nod"))):
             r.add(at, "thought/step", {"id": f"s{k}", "at_us": int(at * S), "cause": "change", "actions": [], "answers": ANSWERS})
-            r.outcome(at + 3.0, f"s{k}-0", f"s{k}", who="body", what=f"move.{move}", took_ms=2500)
+            r.outcome(at + 3.0, f"s{k}-0", f"s{k}", who="body", what=f"act.{move}" if move == "nod" else f"move.{move}", took_ms=2500)
         r.add(20.0, "act/request", {"id": "s9-0", "from": "thought", "cause": "s9", "action":
                                     {"kind": kind, "what": "light", "args": {"to": "orange", "seconds": 4}}})
         r.add(20.1, "light/show", {"request": {"id": "s9-0", "light": {"on": True, "colour": "orange", "level": 3}}})

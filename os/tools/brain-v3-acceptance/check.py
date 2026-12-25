@@ -64,7 +64,7 @@ CONTRACT_TOPICS = (
 # each actor with the ask `<step>-<n>` and the cause `<step>` (piece 3), and the actors say `robot/outcome` as always.
 STEP_TOPIC = "thought/step"
 STEP_ANSWERS = ("seeing", "listening", "people", "mood", "awareness", "thought", "habits", "selection", "learning")
-STEP_KINDS = ("body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
+STEP_KINDS = ("act", "body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
 ACTORS = {"body": "body", "light": "light"}
 # A change is stepped on at once: the step that answers it comes within this of the change, on real time (`--speed`
 # times longer on a played scene's clock): the stand-in's record plus the step's own work.
@@ -2844,7 +2844,8 @@ SAID_SLACK_US = 250_000   # an outcome is stamped when it is said, up to 136 ms 
 
 
 def moves_played(messages, report, names, limits=True):
-    """Each move in `names` asked by the stream's steps plays: a `robot/outcome` `did` for `move.NAME` caused by a step,
+    """Each move in `names` asked by the stream's steps plays: a `robot/outcome` `did` for `move.NAME`, or for the act of
+    that name (`act.NAME`, contract 0.197), caused by a step,
     the head running one at a time, every joint inside `body/limits` (not for a whole-arm look: those limits are a
     face's, and the arm's own range is `pai-body`'s to keep)."""
     steps_well_made(messages, report)
@@ -2852,12 +2853,12 @@ def moves_played(messages, report, names, limits=True):
     ours = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body"
             and (m.payload.get("cause") in ids or str(m.payload.get("ask", "")).rsplit("-", 1)[0] in ids)]
     for name in names:
-        went = [m for m in ours if m.payload.get("what") == f"move.{name}"]
+        went = [m for m in ours if m.payload.get("what") in (f"move.{name}", f"act.{name}")]
         did = [m for m in went if m.payload.get("outcome") == "did"]
-        report.check(bool(did), f"{name}-did", f"`move.{name}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
+        report.check(bool(did), f"{name}-did", f"`{did[0].payload.get('what')}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
                      else f"`move.{name}` {', '.join(sorted({m.payload.get('outcome', '?') for m in went}))}" if went
                      else f"no outcome for `move.{name}`")
-    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what", ""))[5:])
+    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what", "")).partition(".")[2])
                    for m in ours if m.payload.get("outcome") == "did")
     overlap = [f"{b[2]} {(a[1] - b[0]) / 1000:.0f} ms before {a[2]} ended" for a, b in zip(plays, plays[1:]) if b[0] < a[1] - SAID_SLACK_US]
     report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
