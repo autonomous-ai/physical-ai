@@ -157,7 +157,8 @@ class Made(unittest.TestCase):
         text = self.f.make()
         self.assertIn('> "$d/zz-b-arm.conf"', text)
         self.assertIn("zz-b-arm-mind.conf", text)
-        self.assertIn("systemctl restart $NEW", text)
+        self.assertIn("  start_all $NEW\n", text)
+        self.assertIn("  systemctl restart \"$@\" && return 0\n", text)
 
 
     def test_the_archive_is_the_updaters_lists_and_the_same_bytes_each_time(self):
@@ -287,6 +288,11 @@ def start(name):
     if os.path.exists(os.path.join(lamp, "refuse-" + name)):
         bad.append(name)
         return
+    # Its first start fails; systemd's own next one, which the next look at it stands for, does not.
+    if os.path.exists(os.path.join(lamp, "late-" + name)):
+        os.rename(os.path.join(lamp, "late-" + name), os.path.join(lamp, "again-" + name))
+        bad.append(name)
+        return
     if any(l.startswith("ConditionPathExists=") and not os.path.exists(l.split("=", 1)[1]) for l in unit.splitlines()):
         return
     # An ExecCondition that exits 1 to 254 skips the start, as systemd does.
@@ -319,8 +325,13 @@ elif verb in ("stop", "start", "restart"):
 elif verb == "is-failed":
     sys.exit(0 if os.path.exists(os.path.join(lamp, "refuse-" + rest[0])) else 1)
 elif verb == "is-active":
+    if os.path.exists(os.path.join(lamp, "again-" + rest[0])):
+        os.remove(os.path.join(lamp, "again-" + rest[0]))
+        start(rest[0])
+        print("activating")
+        sys.exit(3)
     on = os.path.exists(flag(rest[0]))
-    print("active" if on else "inactive")
+    print("active" if on else "failed" if os.path.exists(os.path.join(lamp, "refuse-" + rest[0])) else "inactive")
     sys.exit(0 if on else 3)
 elif verb == "show" and rest[1] == "MainPID":
     print(rest[2] if os.path.exists(flag(rest[2])) else 0)  # the name serves as the pid
@@ -399,6 +410,7 @@ class OnTheLamp(unittest.TestCase):
                              "   # the updater's record of the skills it placed",
                              'PLACED="%s"' % self.at("state.json")),
                             ("PROC=/proc", "PROC=" + self.at("proc")),
+                            ("START_WAIT=60", "START_WAIT=1"),
                             ("A=/opt/pai   # A's parts, each in A/<part>/current/",
                              "A=" + os.path.join(self.lamp, "opt"))):
             self.assertEqual(text.count(line + "\n"), 1)
@@ -684,6 +696,22 @@ class OnTheLamp(unittest.TestCase):
         checked = self.run_script("check")
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         self.assertEqual(self.run_script("back").returncode, 0)
+
+    def test_a_program_that_comes_up_at_its_second_start_doesnt_stop_the_build_halfway(self):
+        """25 Dec 2026: the body gave up at its first read, and the build's own programs stayed the old ones."""
+        open(os.path.join(self.lamp, "late-pai-world"), "w").close()
+        done = self.run_script("on")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("pai-world came up at a later try, after 1 s", done.stdout)
+        self.assertEqual(self.running()["pai-mind"], os.path.join(self.lamp, "bin", "pai-mind"))
+        self.assertEqual(self.run_script("check").returncode, 0)
+
+    def test_a_program_that_stays_down_still_ends_it(self):
+        open(os.path.join(self.lamp, "refuse-pai-world"), "w").close()
+        done = self.run_script("on")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("pai-world failed to start", done.stderr)
+        self.assertNotIn("pai-mind", self.running())
 
     def test_previous_takes_a_named_script_that_kept_no_record(self):
         """A script from before the record (tonight's 06:30 build) is named with its DIR: `previous SCRIPT
