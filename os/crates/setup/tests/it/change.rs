@@ -968,6 +968,11 @@ fn a_zone_is_written_as_setup_writes_it_and_only_a_new_one_restarts_schedule() {
     assert!(done.publish);
     let said = || pai_setup::zone_topic::read(&config).zone;
     assert_eq!(said().as_deref(), Some("Europe/Paris"));
+    // Set up under the program's old name, whose line the move carried as it was.
+    let old = env.replace("pai-setup", concat!("lamp", "-setup"));
+    assert_ne!(old, env);
+    fs::write(&config.zone_env, old).unwrap();
+    assert_eq!(said().as_deref(), Some("Europe/Paris"));
     fs::write(&config.timezone_file, "America/New_York\n").unwrap();
     assert_eq!(said(), None);
     fs::write(

@@ -10,7 +10,10 @@ use std::io;
 /// by it. None for the zone install wrote there from the image's.
 pub fn read(config: &Config) -> SetupZone {
     let zone = fs::read_to_string(&config.zone_env).ok().and_then(|text| {
-        if !text.lines().any(|line| line == ZONE_BY_A_PERSON) {
+        if !text
+            .lines()
+            .any(|line| line.starts_with('#') && line.ends_with(ZONE_BY_A_PERSON))
+        {
             return None;
         }
         let zone = text
