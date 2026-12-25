@@ -10,6 +10,10 @@ LINES = {"Stop watching my desk.": ("on", "off", ("watching_desk", "off")), "Sto
 # 19:33, after a first round of 3: said cold, today's talk stops watching 3 of 3 and asks which reports are meant 3 of 3, so neither fault of the PM's shows. On the lamp both came after an exchange about the same thing: BEFORE has it, for the lines with "*".
 BEFORE = {"Stop watching my desk.*": (("Watch my desk.", "Okay, I'm watching your desk."), 300), "Stop watching.*": (("Watch my desk.", "Okay, I'm watching your desk."), 60), "Send the reports again.*": (("Stop sending the reports.", "Okay, I've stopped sending them."), 90), "Send reports again.*": (("Stop sending the reports.", "Okay, I've stopped sending them."), 240), "Turn the reports back on.*": (("Stop sending the reports.", "Okay, I've stopped sending them."), 90)}
 LINES.update({"Stop watching my desk.*": ("on", "off", ("watching_desk", "off")), "Stop watching.*": ("on", "off", ("watching_desk", "off")), "Send the reports again.*": ("on", "off", "app"), "Send reports again.*": ("on", "off", "app"), "Turn the reports back on.*": ("on", "off", "app")})
+# 19:52, the PM 8066695857: on the lamp "Watch my desk." got "Okay, watching your desk." with no call, then "Stop watching my desk." got "Okay, I've stopped", with none either. "**": those very words, the setting on or off as it stood. "+" is "Watch my desk." with no `keep_watch` among the functions, as on a new lamp (Builder 3, 8066600486).
+NOCALL = (("Watch my desk.", "Okay, watching your desk."), 40)
+BEFORE.update({"Stop watching my desk.**": NOCALL, "Stop watching my desk.***": NOCALL})
+LINES.update({"Stop watching my desk.**": ("on", "off", ("watching_desk", "off")), "Stop watching my desk.***": ("off", "off", ("watching_desk", "off")), "Watch my desk.+": ("off", "off", ("watching_desk", "on")), "Keep an eye on my desk.+": ("off", "off", ("watching_desk", "on"))})
 SIDES = os.environ.get("SHOW", "today,note,words,both").split(",")
 PAST = "\n\nWhat was said in the last 10 minutes, oldest first:\n- 41 s ago, they said: \"Tell me a secret.\"\n- 38 s ago, you said: \"Sometimes I pretend the lamp across the street is my cousin.\""
 def answer(name, args, line, side):
@@ -45,9 +49,9 @@ if __name__ == "__main__":
     if os.environ.get("DRY"): print(len(J)); raise SystemExit
     def one(j):
         line, side, _ = j; w, u, _ = LINES[line]; note = f"\n\nYour settings now: watching_desk is {w}, usage_reports is {u}. Only set_setting changes one." if side in ("note", "both") else ""
-        ms = [{"role": "system", "content": F.KNOWN.replace(F.AWARE, note + before(line) + F.AWARE).replace(B.VIEW, f"{B.VIEW}\n{{\"seq\":{random.randrange(10**9)}}}")}, {"role": "user", "content": line.strip("*")}]; calls, text = [], ""
+        ms = [{"role": "system", "content": F.KNOWN.replace(F.AWARE, note + before(line) + F.AWARE).replace(B.VIEW, f"{B.VIEW}\n{{\"seq\":{random.randrange(10**9)}}}")}, {"role": "user", "content": line.strip("*+")}]; calls, text = [], ""
         for _ in range(3):
-            a = K.stream({"model": "deepseek-flash", "messages": ms, "temperature": .3, "thinking": {"type": "disabled"}, "stream": True, "tools": TN if side in ("words", "both") else F.LEAVE})
+            a = K.stream({"model": "deepseek-flash", "messages": ms, "temperature": .3, "thinking": {"type": "disabled"}, "stream": True, "tools": [t for t in (TN if side in ("words", "both") else F.LEAVE) if not (line.endswith("+") and t["function"]["name"] == "keep_watch")]})
             if not a: return None
             text += " " + (a[0] or ""); got = [(x["name"], K.load(x["args"])) for x in a[1]]; calls += got
             if not any(n == "set_setting" for n, _ in got): break
