@@ -2054,6 +2054,15 @@ impl Mind {
                 results.push(self.web_search(line, call).await);
                 continue;
             }
+            if call.name == time::THERE {
+                let args = call.args.clone();
+                let read = move || time::there(&args, time::zone_now().as_ref());
+                let read = tokio::task::spawn_blocking(read).await;
+                results.push(
+                    read.unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
+                );
+                continue;
+            }
             if call.name == status::NAME {
                 results.push(self.status(line, call).await);
                 continue;
