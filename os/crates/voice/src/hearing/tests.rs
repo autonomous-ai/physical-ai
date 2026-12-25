@@ -574,40 +574,6 @@ fn a_line_placed_while_open_is_said_again_and_its_final_keeps_who() {
     assert!(hearing.take().1.is_empty());
 }
 
-/// The voice's ask of the mind carries the placement `hearing/line` last
-/// said of the same line, and nobody's for a line not said here.
-#[test]
-fn the_minds_ask_reads_the_lines_last_placement() {
-    let tag = format!("placed{}", std::process::id());
-    let said = |line: &str, who: Option<Speaker>| {
-        let (who, face) = apart(who);
-        HearingLine {
-            line: line.to_owned(),
-            r#final: false,
-            called: not_called(),
-            who,
-            face,
-            faced: false,
-            start_us: 1,
-            words: None,
-            sound: None,
-            opened: None,
-            care: false,
-            words_unknown: false,
-        }
-    };
-    let (one, two) = (format!("{tag}-line-1"), format!("{tag}-line-2"));
-    keep_placed(&said(&one, by(0, "f1")));
-    keep_placed(&said(&two, by(1, "f2")));
-    keep_placed(&said(&one, None));
-    keep_placed(&said(&one, by(2, "f1")));
-    assert_eq!(placed(&one), by(2, "f1"));
-    assert_eq!(placed(&two), by(1, "f2"));
-    keep_placed(&said(&two, None));
-    assert_eq!(placed(&two), None, "taken back");
-    assert_eq!(placed(&format!("{tag}-line-3")), None);
-}
-
 /// The voice's thread places a line on the person the eyes see saying it
 /// (`humans/faces/tracked`, their mouth read speaking through the line): the
 /// open line is said again with `who`, the final keeps it, and the mind's
@@ -694,7 +660,6 @@ fn the_voices_thread_places_a_line_on_the_face_seen_saying_it() {
         assert!(last.r#final && last.words.is_some(), "{lines:?}");
         assert_eq!(last.who, who, "{lines:?}");
         assert_eq!(last.face.is_some(), who.is_some(), "{lines:?}");
-        assert_eq!(placed(&last.line).map(|who| who.at), who);
         match who {
             // Placed while open: said again, not final, before the end.
             // And kept: the thread looks more often than the eyes do, and a
@@ -774,13 +739,6 @@ fn a_line_of_early_words_says_so() {
     let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
     let early = |at: usize| finals[at].sound.is_some_and(|sound| sound.early);
     assert!(early(0) && !early(1), "{finals:?}");
-    for line in &finals {
-        keep_placed(line);
-    }
-    assert!(is_early(&finals[0].line) && !is_early(&finals[1].line));
-    line_is(9_151, Some(&finals[0].line));
-    read_whole(9_151);
-    assert!(!is_early(&finals[0].line));
 }
 
 /// Speech to text failed on a line: its final one says that its words are not
@@ -1448,7 +1406,7 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let now = pai_bus::monotonic_us;
-    let lease = MicrophonePrivacy {
+    let lease = move || MicrophonePrivacy {
         stamp: ClockStamp {
             clock_id: "boot".into(),
             at_us: now(),
@@ -1463,8 +1421,18 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
         physical_muted: Some(false),
         no_slide: false,
     };
-    slide.publish_json(now(), &lease).unwrap();
-    std::thread::sleep(Duration::from_millis(100));
+    // Said again every 10 ms, as the lamp does: one lasts 50 ms, and the
+    // thread may rest longer than that when nothing else is said.
+    let sliding = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                slide.publish_json(now(), &lease()).unwrap();
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        })
+    };
+    std::thread::sleep(Duration::from_millis(300));
     speaking
         .publish_json(now(), &activity(1, true, now()))
         .unwrap();
@@ -1479,6 +1447,7 @@ fn the_name_in_a_line_leaves_it_its_words_whatever_clock_it_is_stamped_by() {
     std::thread::sleep(Duration::from_millis(500));
     stop.store(true, Ordering::Relaxed);
     thread.join().unwrap().unwrap();
+    sliding.join().unwrap();
     let mut finals = Vec::new();
     while let Some(message) = lines.recv(Duration::ZERO).unwrap() {
         let line = message.parse::<HearingLine>().unwrap();
@@ -1620,9 +1589,49 @@ fn a_line_of_self_harm_says_it_is_one() {
     let care: Vec<_> = lines
         .iter()
         .filter(|line| line.r#final)
-        .map(|line| line.care)
+        .map(|line| (line.care, line.harm))
         .collect();
-    assert_eq!(care, [true, true, false], "{lines:?}");
+    let (harm, none) = ((true, true), (false, false));
+    assert_eq!(care, [harm, harm, none], "{lines:?}");
+}
+
+/// What the voice itself takes a line for is what the line says: "who can I
+/// call?" soon after words of harm belongs to that care turn, though it says no
+/// harm, and the lamp's own care line heard back is neither.
+#[test]
+fn a_line_says_of_care_what_the_voice_takes_it_for() {
+    use crate::care_line::{Care, CareLines};
+    let care = Care::new(CareLines::shipped(), None, "en");
+    let now = std::time::Instant::now();
+    let asks = "who can I call?";
+    let own = care.line();
+    let before = care.of_words(asks, now);
+    care.mark(now, false);
+    care.said(&own, now);
+    let told = [
+        (
+            78_201,
+            "I wish I was dead",
+            care.of_words("I wish I was dead", now),
+        ),
+        (78_202, asks, care.of_words(asks, now)),
+        (78_203, own.as_str(), care.of_words(&own, now)),
+        (78_204, asks, before),
+    ];
+    let mut hearing = Hearing::new("w");
+    for (at, (request, words, heard)) in (1..).zip(told) {
+        super::care(request, heard);
+        hearing.activity(&activity(request, true, at * S), at * S);
+        hearing.words(request, words, at * S + 1);
+    }
+    let (_, lines) = hearing.take();
+    let said: Vec<_> = lines
+        .iter()
+        .filter(|line| line.r#final)
+        .map(|line| (line.care, line.harm))
+        .collect();
+    let (harm, turn, none) = ((true, true), (true, false), (false, false));
+    assert_eq!(said, [harm, turn, none, none]);
 }
 
 /// The rest ends with what comes and never with a look at the clock: words
@@ -1674,4 +1683,30 @@ fn the_rest_ends_as_something_comes() {
     told.rest(&[&heard], Duration::from_millis(30));
     assert!(begun.elapsed() >= Duration::from_millis(30));
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A stop is told apart from a line said after it by when that line began.
+#[test]
+fn when_a_line_began_is_known_by_its_id() {
+    let line = |line: &str, start_us: u64| HearingLine {
+        line: line.to_owned(),
+        r#final: true,
+        called: not_called(),
+        who: None,
+        face: None,
+        faced: false,
+        start_us,
+        words: None,
+        sound: None,
+        opened: None,
+        care: false,
+        harm: false,
+        cut_answer: false,
+        words_unknown: false,
+    };
+    let id = format!("began{}-line-1", std::process::id());
+    assert_eq!(began(&id), None);
+    keep_began(&line(&id, 7));
+    keep_began(&line(&format!("{id}0"), 9));
+    assert_eq!(began(&id), Some(7));
 }

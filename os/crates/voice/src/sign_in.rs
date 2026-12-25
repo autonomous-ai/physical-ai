@@ -24,6 +24,9 @@
 //! No session exists before the person's yes, so a stranger who heard the
 //! code gains nothing. Only a request the lamp heard may start a sign-in or
 //! answer it, never one it wrote, a reminder or a text.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
@@ -1662,7 +1665,7 @@ pub(crate) fn ended_for_test(ago: Duration) {
 mod tests {
     use super::*;
     #[test]
-    fn the_newest_chat_turn_scrubs_sign_in_secrets_beyond_the_old_excerpt() {
+    fn a_turn_kept_scrubs_sign_in_secrets() {
         let _thread = crate::provider_worker::tests::one_thread();
         let _one = crate::agent_tasks::tests::ONE_AT_A_TIME
             .lock()
@@ -1672,16 +1675,16 @@ mod tests {
         let mut thread = crate::thread::Thread::new();
         let text = format!(
             "{} Account synthetic@example.invalid, code 58392746.",
-            "Synthetic context. ".repeat(30)
+            "Synthetic context. ".repeat(5)
         );
         thread.person(&text, true, now);
         thread.line_of(1, &text);
         thread.lamp_for(1, "I heard you.", now, None);
-        let recent = thread.recent_for_chat(None, now, Duration::from_secs(600), 12, false);
+        let recent = thread.recent_for(None, now, Duration::from_secs(600), 12);
         let words = &recent[0].person;
         let clean = !words.contains("synthetic@example.invalid") && !words.contains("58392746");
         *SAID.lock().unwrap() = Said::default();
-        assert!(words.len() > 300 && clean);
+        assert!(words.contains("Account") && clean);
     }
 
     std::thread_local! {

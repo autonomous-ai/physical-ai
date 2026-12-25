@@ -31,18 +31,9 @@ pub enum Command {
     /// The second route's candidate services timed from the lamp
     /// (`pai-voice probe-cascade`): times only, run by hand.
     ProbeCascade,
-    /// How much of a chat request DeepSeek's prompt cache holds
-    /// (`pai-voice probe-cache`, #1712): counts only, run by hand.
-    ProbeCache,
     /// Which function DeepSeek calls for each light-and-volume follow-up
     /// line (`pai-voice probe-tools`, #1712): counts only, run by hand.
     ProbeTools,
-    /// Which function DeepSeek calls first for a question about a reminder
-    /// (`pai-voice probe-reminders`, #4527): counts only, run by hand.
-    ProbeReminders,
-    /// What the second route's chat says to a cut-in told its note
-    /// (`pai-voice probe-cut-in`, #3997): counts only, run by hand.
-    ProbeCutIn,
     /// A line typed on the lamp itself, handed to the running voice
     /// (`pai-voice type '{"text":…}'`, the voice's `typed_line`): run as root
     /// by the page Inside the lamp over its SSH session.
@@ -50,7 +41,7 @@ pub enum Command {
 }
 
 impl Command {
-    pub const ALL: [Command; 16] = [
+    pub const ALL: [Command; 13] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
@@ -62,10 +53,7 @@ impl Command {
         Command::TurnTimes,
         Command::Stalls,
         Command::ProbeCascade,
-        Command::ProbeCache,
         Command::ProbeTools,
-        Command::ProbeReminders,
-        Command::ProbeCutIn,
         Command::Type,
     ];
 
@@ -82,10 +70,7 @@ impl Command {
             Command::TurnTimes => "turn-times",
             Command::Stalls => "stalls",
             Command::ProbeCascade => "probe-cascade",
-            Command::ProbeCache => "probe-cache",
             Command::ProbeTools => "probe-tools",
-            Command::ProbeReminders => "probe-reminders",
-            Command::ProbeCutIn => "probe-cut-in",
             Command::Type => "type",
         }
     }

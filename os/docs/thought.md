@@ -108,7 +108,7 @@ step's request appends a new moment, made of:
   on its days, and never across midnight (`day::due`). Qwen with thinking off doesn't match a page's
   times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
   what, if anything, to do;
-- the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
+- the picture (the newest `world/state`, cut down to who is in view, `here`, focus, touch, air,
   a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
   and `pai-world`'s one line of what is new);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
@@ -165,24 +165,27 @@ An action the record leaves out, a move the body doesn't have or a timer without
 no part, so the stream tells its end itself, the same way: `your act: body somersault (dropped,
 unknown move, your ask)`.
 
-**How long things have been so** is told in words under the picture (`stream::Now`, from the
+**How long things have been so** is told in words under the picture (`pai_mind::now::Now`, the one function that tells the talk too, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with nobody here (`here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with nobody at the desk by the eyes (`signals.desk` is `away`: no near face for 20 s; while the eyes say nothing, with `here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
-contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is here and only their face is out of view
+contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is at the desk and only their face is out of view
 (they look down, or the head turned), nothing is said of the face: told so, the model took its coming back for theirs and
-greeted them, in 7 of 16 made talks against none. Then `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
-move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`, at most 12). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
+greeted them, in 7 of 16 made talks against none. While somebody sits there, `Someone has been sitting at the desk for 50 min.` (`signals.desk`, contract 0.170). Then `Someone is speaking, for 2 s.` (`turn`; or
+`has paused in the middle of speaking`, or `is speaking again after a pause`: never the state's own name, as "resumed" was taken
+for a word they had said, nor "to you", which isn't known until the line is over), and `What you are doing now:
+move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
 says them (#12703). Who had it stand or fold so ends that line (`Now::chosen`, from `act/now`'s
 `posture`, contract 0.119): `, because a person asked you to` or `, because you chose to`, only while
-that is still why: once the lamp has been the other way since, nobody is named. While it sits at rest, `You have sat the same way for 12 min.`
+that is still why: once the lamp has been the other way since, nobody is named. Where a hand left it (`by_hand`),
+the line ends `, because a hand left you there`. A stand from 95% up is told as 100%, as the reading wavers. While it sits at rest, `You have sat the same way for 12 min.`
 (`Now::sits`, from `world/state`'s `signals.sits_since_us`, contract 0.148), so that it can think of sitting another way (`shift`). And `A hand is pushing your body, for 4 s.` while `self.hand` says so.
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
 idea, for 2 s).`, so it isn't asked again.
-The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
+The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
 product owner heard "you're back" after he had been there a while).

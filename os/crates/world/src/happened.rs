@@ -239,7 +239,8 @@ impl List {
     /// The list now: what is new is numbered in the order of its time.
     pub(crate) fn told(&mut self) -> WorldHappened {
         let mut entries = std::mem::take(&mut self.entries);
-        entries.retain(|told| !self.is_forgotten(told));
+        // Of an answer told in pieces the end comes first, and its words later: it gives way to them.
+        entries.retain(|told| !self.is_forgotten(told) && !self.told_by_its_words(told));
         self.entries = entries;
         let mut new = std::mem::take(&mut self.new);
         new.retain(|told| !self.is_forgotten(told) && !self.told_by_its_words(told));

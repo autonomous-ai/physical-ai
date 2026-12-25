@@ -1079,8 +1079,7 @@ heard one word short (one word lost or misheard, never "reminders" or
 "my", never beside a word that changes the ask), after the gate's Mac
 volume 45 heard the 7-word line whole in about 17 of 60 plays (the
 reminders question, always on since its switch was removed). Every other line is the model's choice, which
-this text makes. The description as it was before is
-kept as `LIST_DESCRIBED_BEFORE`, for the probe's old arm. Both routes
+this text makes. Both routes
 declare the same catalog, so the Live route and the second route are told
 the same.
 
@@ -1141,8 +1140,7 @@ and `kept::each_kept_state_reads_with_its_items` (`crates/schedule/tests/it`),
 `an_item_without_a_readable_set_time_lists_with_it_unknown`,
 `an_older_schedule_is_listed_without_set_times` and
 `list_reminders_is_described_for_questions_about_reminders`
-(`crates/actions/tests/it/schedule.rs`). The wording is measured with
-`pai-voice probe-reminders` ([second-voice.md](second-voice.md)).
+(`crates/actions/tests/it/schedule.rs`).
 
 **Reminders already said are answered from the list too (29e7, 2 Nov).**
 `list_reminders` returns `said_recently` beside `items`: the line's said

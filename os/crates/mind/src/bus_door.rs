@@ -1,27 +1,17 @@
-//! The mind on the bus: what it reads (`world/state`, `memory/recall`), where its decisions go
-//! (`mind/decision`), and its own asks, `mind/hear` and `mind/words`.
-//!
-//! Both are private: the first carries the person's words, the second the lamp's. `mind/hear`
-//! takes a line and is answered at once; the voice then asks `mind/words` for the answer's words,
-//! again after each reply, and has them as the model writes them, as the chat door
-//! ([`crate::http`]) gives them. No topic carries a word of either.
-use crate::{DECISION_TOPIC, Decision, Decisions, HEAR_SERVICE, HEAR_TYPE, Line};
-use crate::{Mind, Senses, WORLD_TOPIC};
-use pai_bus::service::{Client, Request, Server, Writer};
+//! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
+//! (`mind/decision`). No topic carries a word of the person's, or of the answer.
+use crate::{DECISION_TOPIC, Decision, Decisions};
+use crate::{Senses, WORLD_TOPIC};
+use pai_bus::service::{Client, Writer};
 use pai_bus::{Bus, Publisher};
 use pai_local_time::LocalTime;
 use pai_msgs::memory_record::Withheld;
-use pai_msgs::{
-    AnswerEnd, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, WordMark,
-};
-use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot};
 
 /// The name the mind publishes and asks under.
 pub const SOURCE: &str = "mind";
@@ -29,12 +19,6 @@ pub const SOURCE: &str = "mind";
 pub const VOICE: Writer = Writer::new("pai-voice.service", "root");
 /// Memory, the one server whose recall is taken.
 pub const MEMORY: Writer = Writer::new("pai-memory.service", "pai-memory");
-/// Who may ask `mind/hear`: the voice; off Linux (the simulator on a developer's machine) also
-/// the developer's own processes, as no kernel names a caller there.
-#[cfg(target_os = "linux")]
-pub const CALLERS: &[Writer] = &[VOICE];
-#[cfg(not(target_os = "linux"))]
-pub const CALLERS: &[Writer] = &[VOICE, Writer::same_user()];
 /// Memory's word that what it knows of the line's speaker is kept, recalled
 /// when the line opened (`docs/memory.md`, "Recall ahead of the turn").
 pub const AHEAD_TOPIC: &str = "memory/ahead";
@@ -920,6 +904,14 @@ impl Senses for BusSenses {
         let turn = message.parse::<pai_msgs::HearingTurn>().ok()?;
         turn.check().is_ok().then_some((turn, message.expired))
     }
+    fn answering_now(&self) -> Option<String> {
+        use pai_msgs::VoiceNow;
+        let message = self.bus.latest(VoiceNow::TOPIC).ok()??;
+        let now = message.parse::<VoiceNow>().ok()?;
+        let age = self.bus.now().monotonic_us.saturating_sub(now.at_us);
+        let good = Duration::from_micros(age) <= VoiceNow::GOOD_FOR;
+        now.answers.filter(|_| good)
+    }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
     }
@@ -1307,332 +1299,6 @@ impl Decisions for BusDecisions {
             decision.quiet.as_deref().unwrap_or("-")
         );
     }
-}
-
-/// The wait for an ask with no answer open, and with one: its words go out within this of being
-/// written.
-const REST: Duration = Duration::from_millis(20);
-const REST_ANSWERING: Duration = Duration::from_millis(5);
-/// The most bytes of words in one reply, well inside a bus message once written as JSON. One
-/// piece always goes, whatever its size.
-const REPLY_WORDS: usize = 8_000;
-/// How long an ended answer is kept for an ask made again (a reply lost on the way).
-const KEPT: Duration = Duration::from_secs(10);
-
-/// What an answer's task tells the door.
-enum News {
-    Piece(String),
-    /// And, on the model's usage limit, when that ends if it said.
-    Ended(AnswerEnd, Option<Option<i64>>),
-}
-
-/// `mind/words` held until there are words, or until `until`.
-struct Held {
-    request: Request,
-    from: usize,
-    until: Instant,
-}
-
-/// The answer to one line, kept until the voice has it. Dropping it stops the answer: its task
-/// waits on `_stop`'s other end.
-struct Open {
-    /// Which answer, for its task's news: a line id may come again.
-    serial: u64,
-    line: String,
-    pieces: Vec<String>,
-    /// Where its marked phrases begin, each put here before the words it stands before.
-    marks: crate::WordMarks,
-    ended: Option<(AnswerEnd, Instant)>,
-    /// It failed on the model's usage limit, which ends then, if that is known.
-    limit: Option<Option<i64>>,
-    held: Option<Held>,
-    /// When the caller last had a reply about this line: its taking, then each `mind/words`.
-    replied: Instant,
-    _stop: oneshot::Sender<()>,
-}
-
-fn chars(pieces: &[String]) -> u32 {
-    let all: usize = pieces.iter().map(|piece| piece.chars().count()).sum();
-    u32::try_from(all).unwrap_or(u32::MAX)
-}
-
-impl Open {
-    /// What an ask from `from` is told now; none while there is nothing to tell.
-    fn told(&self, from: usize) -> Option<MindWordsReply> {
-        let mut bytes = 0;
-        let words: Vec<String> = self.pieces[from..]
-            .iter()
-            .enumerate()
-            .take_while(|(nth, piece)| {
-                bytes += piece.len();
-                *nth == 0 || bytes <= REPLY_WORDS
-            })
-            .map(|(_, piece)| piece.clone())
-            .collect();
-        let last = from + words.len() == self.pieces.len();
-        let ended = self.ended.filter(|_| last).map(|(end, _)| end);
-        if words.is_empty() && ended.is_none() {
-            return None;
-        }
-        // Those that begin in these words, so an ask made again gives the same ones; with the end,
-        // those after the last word too.
-        let begin = chars(&self.pieces[..from]);
-        let end = begin.saturating_add(chars(&words));
-        let here = |mark: &&WordMark| {
-            mark.at >= begin && (mark.at < end || ended.is_some() && mark.at == end)
-        };
-        let marks = self
-            .marks
-            .lock()
-            .map(|marks| marks.iter().filter(here).cloned().collect())
-            .unwrap_or_default();
-        let limit = self.limit.filter(|_| ended.is_some());
-        Some(MindWordsReply {
-            words,
-            marks,
-            ended,
-            why: limit.map(|_| MindWordsReply::USAGE_LIMIT.to_owned()),
-            back_at: limit.flatten(),
-        })
-    }
-
-    /// The caller has gone: it asks for the words no more, or never did.
-    fn left(&self, now: Instant) -> bool {
-        let gone = Duration::from_millis(MindWordsRequest::GONE_MS.into());
-        self.ended.is_none() && self.held.is_none() && now.duration_since(self.replied) >= gone
-    }
-
-    fn over(&self, now: Instant) -> bool {
-        self.ended
-            .is_some_and(|(_, at)| now.duration_since(at) >= KEPT)
-    }
-}
-
-/// How an answer ended, as the voice is told it: a line with no words is a whole answer with none.
-fn end_of(ended: &str) -> AnswerEnd {
-    match ended {
-        crate::ended::WHOLE | crate::quiet::NO_WORDS => AnswerEnd::Whole,
-        crate::quiet::CUT | crate::quiet::SUPERSEDED => AnswerEnd::Cut,
-        _ => AnswerEnd::Failed,
-    }
-}
-
-/// One reply; a caller gone before it is its own loss: the door, and the chat door beside it, go
-/// on. Nothing is kept for a call made again: each has an id of its own, and these are words.
-fn reply(server: &mut Server, name: &str, request: Request, outcome: Result<Value, String>) {
-    if let Err(error) = server.reply(request, outcome) {
-        eprintln!("pai-mind: {name}: a reply not delivered: {}", error.kind());
-    }
-    server.forget_kept();
-}
-
-fn said(reply: &impl Serialize) -> Result<Value, String> {
-    serde_json::to_value(reply).map_err(|_| "not_json".to_owned())
-}
-
-/// The next ask there is, within `wait`.
-fn next(server: &mut Server, name: &str, wait: Duration) -> Option<Request> {
-    server.recv(wait).unwrap_or_else(|error| {
-        eprintln!("pai-mind: {name}: a request not read: {}", error.kind());
-        std::thread::sleep(Duration::from_millis(100));
-        None
-    })
-}
-
-/// Serves `mind/hear` and `mind/words` until `stop` is set: each line is answered by the same
-/// handler as the chat door, on `runtime`. Fails only when a service can't be bound. Blocking: run
-/// it on a thread of its own.
-pub fn serve_hear(
-    bus: &Bus,
-    mind: Arc<Mind>,
-    runtime: tokio::runtime::Handle,
-    stop: &AtomicBool,
-) -> io::Result<()> {
-    let hear = Server::bind_private(bus, HEAR_SERVICE, HEAR_TYPE, SOURCE, CALLERS)?;
-    let words = Server::bind_private(
-        bus,
-        MindWordsRequest::SERVICE,
-        MindWordsRequest::STEM,
-        SOURCE,
-        CALLERS,
-    )?;
-    serve_on(hear, words, mind, runtime, stop);
-    Ok(())
-}
-
-/// [`serve_hear`] on services already bound: the tests' seam, since the kernel names a test's
-/// caller by the runner's own service.
-pub fn serve_on(
-    mut hear: Server,
-    mut words: Server,
-    mind: Arc<Mind>,
-    runtime: tokio::runtime::Handle,
-    stop: &AtomicBool,
-) {
-    let (news_tx, news_rx) = std::sync::mpsc::channel::<(u64, News)>();
-    let mut answers: Vec<Open> = Vec::new();
-    let mut serial = 0;
-    while !stop.load(Ordering::SeqCst) {
-        while let Ok((of, news)) = news_rx.try_recv() {
-            // An answer stopped meanwhile is told to nobody.
-            if let Some(open) = answers.iter_mut().find(|open| open.serial == of) {
-                match news {
-                    News::Piece(piece) => open.pieces.push(piece),
-                    News::Ended(end, limit) => {
-                        open.ended = Some((end, Instant::now()));
-                        open.limit = limit;
-                    }
-                }
-            }
-        }
-        let now = Instant::now();
-        for open in &mut answers {
-            let Some(held) = &open.held else { continue };
-            let told = open.told(held.from).or_else(|| {
-                (now >= held.until).then(|| MindWordsReply {
-                    words: Vec::new(),
-                    marks: Vec::new(),
-                    ended: None,
-                    why: None,
-                    back_at: None,
-                })
-            });
-            if let Some(told) = told
-                && let Some(held) = open.held.take()
-            {
-                let name = MindWordsRequest::SERVICE;
-                reply(&mut words, name, held.request, said(&told));
-                open.replied = now;
-            }
-        }
-        answers.retain(|open| !open.left(now) && !open.over(now));
-
-        let rest = if answers.iter().any(|open| open.ended.is_none()) {
-            REST_ANSWERING
-        } else {
-            REST
-        };
-        let wait = if answers.is_empty() {
-            Duration::ZERO
-        } else {
-            rest
-        };
-        let asked = next(&mut words, MindWordsRequest::SERVICE, wait);
-        // Every line handed over before that ask is taken before it, so a stop close behind its
-        // line finds it. With an answer open the wait was for its words.
-        let mut wait = if answers.is_empty() && asked.is_none() {
-            rest
-        } else {
-            Duration::ZERO
-        };
-        while let Some(request) = next(&mut hear, HEAR_SERVICE, wait) {
-            wait = Duration::ZERO;
-            let Some(line) = take_line(&mut hear, request) else {
-                continue;
-            };
-            // The same line handed over again has more words, or other ones: its last answer stops.
-            answers.retain(|open| open.line != line.line);
-            serial += 1;
-            let (stop_tx, stop_rx) = oneshot::channel();
-            let marks = crate::WordMarks::default();
-            answers.push(Open {
-                serial,
-                line: line.line.clone(),
-                pieces: Vec::new(),
-                marks: marks.clone(),
-                ended: None,
-                limit: None,
-                held: None,
-                replied: Instant::now(),
-                _stop: stop_tx,
-            });
-            let news = news_tx.clone();
-            runtime.spawn(answer(mind.clone(), line, marks, serial, news, stop_rx));
-        }
-        if let Some(request) = asked {
-            take_words(&mut words, request, &mut answers);
-        }
-    }
-}
-
-/// One `mind/hear`: the line, its caller told at once that it is taken, or refused.
-fn take_line(server: &mut Server, request: Request) -> Option<Line> {
-    let asked = serde_json::from_value::<MindHearRequest>(request.body.clone()).ok();
-    let Some(asked) = asked.filter(|asked| asked.check().is_ok()) else {
-        reply(server, HEAR_SERVICE, request, Err("bad_request".into()));
-        return None;
-    };
-    let taken = MindHearReply {
-        accepted: true,
-        why: None,
-    };
-    reply(server, HEAR_SERVICE, request, said(&taken));
-    Some(Line::from(asked))
-}
-
-/// One line's answer, its pieces told as they come. Stopped (its [`Open`] dropped), it closes the
-/// handler's way out, which ends the model's stream and asks no act after that.
-async fn answer(
-    mind: Arc<Mind>,
-    line: Line,
-    marks: crate::WordMarks,
-    serial: u64,
-    news: std::sync::mpsc::Sender<(u64, News)>,
-    mut stop: oneshot::Receiver<()>,
-) {
-    let (tx, mut rx) = mpsc::channel::<String>(16);
-    let handler = tokio::spawn(async move { mind.hear_marked(line, tx, Some(marks)).await });
-    loop {
-        let piece = tokio::select! {
-            piece = rx.recv() => piece,
-            _ = &mut stop => return,
-        };
-        let Some(piece) = piece else { break };
-        let _ = news.send((serial, News::Piece(piece)));
-    }
-    let (end, limit) = match handler.await {
-        Ok(heard) => (
-            end_of(heard.ended),
-            (heard.ended == crate::quiet::USAGE_LIMIT).then_some(heard.back_at),
-        ),
-        Err(_) => (AnswerEnd::Failed, None),
-    };
-    let _ = news.send((serial, News::Ended(end, limit)));
-}
-
-/// One `mind/words`: held for the words, a stop, or refused. Held even when there are words: the
-/// next look, at once, tells them.
-fn take_words(server: &mut Server, request: Request, answers: &mut Vec<Open>) {
-    let name = MindWordsRequest::SERVICE;
-    let asked = match serde_json::from_value::<MindWordsRequest>(request.body.clone()) {
-        Ok(asked) if asked.check().is_ok() => asked,
-        _ => return reply(server, name, request, Err("bad_request".into())),
-    };
-    let Some(at) = answers.iter().position(|open| open.line == asked.line) else {
-        return reply(server, name, request, Err(MindWordsRequest::UNKNOWN.into()));
-    };
-    if asked.stop {
-        let stopped = answers.swap_remove(at);
-        let told = MindWordsReply {
-            words: Vec::new(),
-            marks: Vec::new(),
-            ended: Some(stopped.ended.map_or(AnswerEnd::Cut, |(end, _)| end)),
-            why: None,
-            back_at: None,
-        };
-        return reply(server, name, request, said(&told));
-    }
-    let open = &mut answers[at];
-    let from = asked.from as usize;
-    if from > open.pieces.len() {
-        return reply(server, name, request, Err("bad_request".into()));
-    }
-    // An ask still held is one its caller gave up on: dropped, unanswered.
-    open.held = Some(Held {
-        request,
-        from,
-        until: Instant::now() + Duration::from_millis(MindWordsRequest::HOLD_MS.into()),
-    });
 }
 
 #[cfg(test)]
