@@ -9003,26 +9003,194 @@ fn on_the_lite_a_line_with_no_answer_from_speech_to_text_is_admitted_whole() {
     );
 }
 
-/// #12837 on the Lite: a line begun over the lamp's voice (a cut-in) is
-/// admitted at once, never held for its words.
-#[test]
-fn on_the_lite_a_line_over_the_lamps_voice_is_admitted_at_once() {
-    let _one = super::pilot_faults::one_session();
-    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
-    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = Some(veto));
+/// #12837's runs over the lamp's voice, as lamp-9e5f's: the duplex policy,
+/// the second route's answer of `packets` pieces, and a line of 2 s begun
+/// eight pieces into it, every block of it heard over the lamp, as the
+/// Lite's residual is; with `veto`, the Lite's, and with `stop_words`, the
+/// stop words' stream hearing them at the line's first pause.
+fn line_over_the_answer_12837(
+    veto: Option<crate::coordinator::lite_veto::LiteVeto>,
+    packets: usize,
+    stop_words: Option<&'static str>,
+) -> Run {
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = veto);
+    super::super::TEST_STOP_WORDS.with(|given| {
+        *given.borrow_mut() = stop_words.map(|words| {
+            crate::stop_words::StopWords::always_counted(
+                Box::new(StopEars12837 {
+                    words,
+                    flushed: false,
+                    given: false,
+                }),
+                None,
+            )
+        })
+    });
     let run = run(Script {
         second: false,
         only: true,
-        second_packets: 60,
+        second_packets: packets,
         speak_again: Some(When::Accepted(8)),
         speak_again_bursts: Some((200, 200, 200)),
-        turns: 2,
-        turn_taking: TurnTaking::VadOnly,
+        turn_taking: TurnTaking::Duplex,
+        echo_evidence: true,
+        mute_at_frame: Some(1_200),
         ..Script::question(Live::Answer(60))
     });
+    super::super::TEST_STOP_WORDS.with(|given| given.borrow_mut().take());
     crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
+    run
+}
+
+/// The stop words' stream for #12837's runs: `words` once, at the first
+/// pause after speech it is asked at.
+struct StopEars12837 {
+    words: &'static str,
+    flushed: bool,
+    given: bool,
+}
+
+impl crate::stop_words::Ears for StopEars12837 {
+    fn ready(&mut self) {}
+    fn hear(&mut self, _: u64, _: &[i16]) {}
+    fn finalize(&mut self) {}
+    fn flush(&mut self) {
+        self.flushed = true;
+    }
+    fn words(&mut self) -> Option<String> {
+        (self.flushed && !std::mem::replace(&mut self.given, true)).then(|| self.words.to_owned())
+    }
+    fn forget(&mut self) {}
+    fn rest(&mut self) {}
+}
+
+/// The samples of the first answer the speaker took.
+fn first_answer_played_12837(run: &Run) -> usize {
+    run.seen
+        .chunks
+        .iter()
+        .filter(|chunk| chunk.accepted && chunk.turn == 1 && chunk.value == SECOND)
+        .map(|chunk| chunk.samples.len())
+        .sum()
+}
+
+/// The reasons the reply in hand was cut for, as the hand's controls are.
+fn cancelled_for_12837(run: &Run) -> Vec<String> {
+    run.events("hand_control_cancel")
+        .into_iter()
+        .map(|event| event["reason"].as_str().unwrap_or("?").to_owned())
+        .collect()
+}
+
+/// #12837 off the ReSpeaker Lite: the line over the answer makes it yield,
+/// each yield a gap of zeros, as before.
+#[test]
+fn off_the_lite_a_line_over_the_lamps_voice_yields_as_before() {
+    let _one = super::pilot_faults::one_session();
+    let run = line_over_the_answer_12837(None, 60, None);
     run.assert_clean();
-    // The question's line alone was held.
-    assert!(begun.load(Ordering::SeqCst) <= 1, "{}", run.summary());
+    assert!(!run.events("duplex_yield").is_empty(), "{}", run.summary());
+}
+
+/// #12837 on the Lite: a line over the lamp's voice in which speech to text
+/// heard no word, and said none, is the room's: the answer never yields,
+/// plays whole, and nothing is admitted or cancelled.
+#[test]
+fn on_the_lite_a_line_over_the_lamps_voice_with_no_word_leaves_the_answer_playing() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
+    let run = line_over_the_answer_12837(Some(veto), 60, None);
+    run.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
+    assert!(run.events("duplex_commit").is_empty(), "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+    assert_eq!(
+        first_answer_played_12837(&run),
+        60 * PACKET,
+        "{}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite: a line over the lamp's voice plays on under the
+/// answer until speech to text hears a word in it; then it is admitted
+/// and the answer cancelled, as a commit did.
+#[test]
+fn on_the_lite_a_line_over_the_lamps_voice_cuts_the_answer_at_its_first_word() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
+    let run = line_over_the_answer_12837(Some(veto), 600, None);
+    run.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
     assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    whole_line(&run.seen.second, 2);
+    let played = first_answer_played_12837(&run);
+    assert!(
+        played > 0 && played < 600 * PACKET,
+        "{played}: {}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite: a line over the lamp's voice whose words speech to
+/// text cannot give is admitted, and cuts the answer, as before.
+#[test]
+fn on_the_lite_a_line_over_the_lamps_voice_with_no_answer_is_admitted() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Lost);
+    let run = line_over_the_answer_12837(Some(veto), 600, None);
+    run.assert_clean();
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    whole_line(&run.seen.second, 2);
+}
+
+/// #12837 on the Lite, with its stop words heard always: "Lamp, stop." said
+/// over the answer stops it as a spoken stop, with no yield and no wait for
+/// the held line's verdict, which never comes; the held line goes with its
+/// utterance, never a turn.
+#[test]
+fn on_the_lite_a_stop_over_the_lamps_voice_stops_it_with_no_yield() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Never);
+    let run = line_over_the_answer_12837(Some(veto), 600, Some("Lamp, stop."));
+    run.assert_clean();
+    assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
+    assert_eq!(
+        cancelled_for_12837(&run),
+        ["spoken_stop"],
+        "{}",
+        run.summary()
+    );
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+    let played = first_answer_played_12837(&run);
+    assert!(
+        played > 0 && played < 600 * PACKET,
+        "{played}: {}",
+        run.summary()
+    );
+}
+
+/// #12837 on the Lite, with its stop words heard always: a line over the
+/// answer that is no stop and hears no word leaves it playing whole.
+#[test]
+fn on_the_lite_a_line_over_the_lamps_voice_that_is_no_stop_leaves_it_playing() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
+    let run = line_over_the_answer_12837(Some(veto), 60, Some("Nice weather today."));
+    run.assert_clean();
+    assert!(run.events("duplex_yield").is_empty(), "{}", run.summary());
+    assert!(cancelled_for_12837(&run).is_empty(), "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert_eq!(
+        first_answer_played_12837(&run),
+        60 * PACKET,
+        "{}",
+        run.summary()
+    );
 }

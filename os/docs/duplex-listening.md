@@ -1368,12 +1368,26 @@ Measured from the end of the ask to the first piece of the answer on the speaker
 - the other six took 2.1 to 4.9 s;
 - the median over all ten was 3.90 s, against 2.60 s on lamp-52e6 (v1) for the same ten asks.
 
-**What the voice does on the Lite.** A line that begins with the lamp quiet is held before it is admitted, with all its sound kept. Its blocks, the kept pre-roll first and then each as it comes, in order, go to a speech-to-text stream of its own (`stop_words::RelayEars::for_lite_lines`, the second voice's speech to text with the stop words' key terms). An empty line is one that hears no words, so the words decide:
+**What the voice does on the Lite.** A line is held before it is admitted, whether it begins with the lamp quiet or over its voice, with all its sound kept. Its blocks, the kept pre-roll first and then each as it comes, in order, go to a speech-to-text stream of its own (`stop_words::RelayEars::for_lite_lines`, the second voice's speech to text with the stop words' key terms). An empty line is one that hears no words, so the words decide:
 - **A word heard** (an interim result or the last): the line is admitted at once, with all its sound, and the earlier reply is cancelled as before.
 - **No word by the line's end:** its words are asked for (`Finalize`) and it stays held until they come. None: the line is the room's. It is never admitted and nothing is cancelled; the earlier answer plays as if the line had not come.
 - **No answer:** the line is admitted as today. That covers no speech to text configured, a stream that cannot be reached, fails, ends or is not given all the line, a `Finalize` whose answer fails, the stream's thread ending, and another line beginning while this one still waits (late).
 
-There is no timer, cap or word list here: a result, the line's end, the stream's own end and the next line's beginning are the only triggers. Between lines the stream is let go and a fresh one made ready. A line begun over the lamp's own voice (stops and cut-ins over an answer) is never held.
+There is no timer, cap or word list here: a result, the line's end, the stream's own end and the next line's beginning are the only triggers. Between lines the stream is let go and a fresh one made ready.
+
+**A line over the lamp's voice.** The Lite cancels the lamp's echo on its own chip, so under `--turn-taking duplex` the mask finds no echo of the lamp's own in what is left and reads the residual as a person over the lamp (hearing margin about 0 dB). Over 354 answers on lamp-9e5f that made 462 `duplex_yield`s and 362 `duplex_commit`s, against none of either on a v1 lamp:
+- each yield withheld the answer, and the speaker played zeros: 438 of 443 mid-answer playback gaps (400-800 ms) were yields;
+- each commit admitted its line and cancelled the answer (`user_interrupted`): 48 of the 52 lines that cut an answer short heard no word.
+
+So on the Lite, on the second route, the mask yields to nothing (`PlaybackMask::room_talk`, as for the lamp's own line over talk, #2602), and a line over the lamp's voice is held and judged as a quiet one is:
+- **until a word is heard,** the answer plays on: no yield, no gap, no commit, nothing admitted or cancelled;
+- **a word heard:** the line is admitted and the answer cancelled, as a commit did;
+- **no word by its end, and none said:** the room's; the answer was never touched;
+- **no answer** (as above): admitted, and the answer cancelled.
+
+**Stops keep their own fast path.** On the Lite the stop words listen to everything heard while the lamp speaks (`stop_words::listen()` gives `Listen::Always`, as `heard-always` did; off everywhere else). The Lite's processed capture has the lamp's own voice taken out on the chip, so the stop stream hears the person over the answer. A stop phrase it hears ("Lamp, stop.", "Stop, stop.") stops the answer at once as a spoken stop (`spoken_stop`), the way a hand does, with no yield. It never waits for the held line's verdict: the stop stream is its own, read on every block before the line's admission step. The cancel lets the rest of the utterance go, and the held line goes with it (`LiteVeto::let_go`): no turn is made of the stop. The first-word wait applies to other cut-ins only. The stop stream is a second speech-to-text stream beside the held line's, and runs only with `--turn-taking duplex` and the second voice's configuration, as `heard-always` did.
+
+A stop word heard by `pai-name`'s own listener (`PAI_STOP_HEARD`) still forces a yield, as it does over talk in a busy room. The listening face, which follows a yield, is not shown while a line over the answer is held.
 
 The journal gives each held line's verdict once it closes, with the time from the line's first block to the result, and no words (#12841): `pai-voice: Lite line {line}: {why}, {ms} ms after it opened: {verdict} (#12837)`.
 
@@ -1381,7 +1395,7 @@ The journal gives each held line's verdict once it closes, with the time from th
 
 **What it costs.**
 - **A person's line, lamp quiet:** admitted at its first word instead of at once. Whether its answer comes any later has to be measured on the lamp.
-- **Stops and cut-ins over the lamp's answer:** they begin over its voice, so they are admitted as before.
+- **Cut-ins over the lamp's answer** (stops have their own path, above): the lamp stops at the line's first word, not at its onset: p50 1664 ms after the line opened, p90 3553 ms for quiet lines ("On the lamp", below), against the 70 to 100 ms a duplex yield took. Until then the answer plays on over the person. Not measured on the lamp yet.
 
 **On the lamp.** Measured on lamp-9e5f with build 25464, 25 December. The same e2e200 (200 asks in 35 voices, each over a real Lite floor) ran twice: once on the stock voice and once with this voice swapped in, so only the voice differs.
 - **Asks answered:** 179 of 200, against 119 stock. The lamp woke on 149 and 148.
@@ -1394,7 +1408,7 @@ The journal gives each held line's verdict once it closes, with the time from th
 - **Stops:** 1 of 3 and 0 of 3, the same as stock.
 - **Cut-ins:** 3 of 3 and 2 of 3, against 2 of 3 and 2 of 3 stock.
 
-Off the Lite, none of this runs.
+Off the Lite, none of this runs, and the mask yields and commits as before.
 
 ## Tests
 

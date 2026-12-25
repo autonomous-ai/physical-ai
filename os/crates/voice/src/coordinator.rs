@@ -5791,6 +5791,10 @@ fn said_close(
 
 #[cfg(test)]
 thread_local! {
+    /// A loop test's stop words, in place of the second voice's speech to
+    /// text: taken by the next coordinator cycle to start.
+    static TEST_STOP_WORDS: std::cell::RefCell<Option<crate::stop_words::StopWords>> =
+        const { std::cell::RefCell::new(None) };
     /// A loop test's full look, in place of the environment: the still's
     /// file. Thread-local, so no other test's loop takes it.
     static TEST_FULL_LOOK: std::cell::RefCell<Option<std::path::PathBuf>> =
@@ -6816,10 +6820,14 @@ fn conversation_with_gate_inner(
     // answer is awaited, where its own speech began and its last chance.
     // The answer's first block waits for it until then.
     let mut asker_waited: Option<(crate::admission::CandidateId, u64, u64, u64)> = None;
-    // The ReSpeaker Lite's veto of the room's lines (#12837): a line begun
-    // with the lamp quiet is held until speech to text hears a word in it,
+    // The ReSpeaker Lite's veto of the room's lines (#12837): a line, the
+    // lamp quiet or speaking, is held until speech to text hears a word in it,
     // or says it heard none. None off the Lite, and then nothing of it runs.
     let mut lite_veto = lite_veto::Kept::take();
+    // With it, on the second route, every line is judged by its first word,
+    // one over the lamp's voice too: the duplex mask yields to none, so the
+    // reply plays on, and nothing over it commits until the veto admits it.
+    let lite_judges = lite_veto.as_mut().is_some() && rig.provider.role == "second";
     // A held line judged to be admitted, taken as a candidate is at the
     // next admission's decision.
     let mut lite_released: Option<Accepted> = None;
@@ -7027,6 +7035,10 @@ fn conversation_with_gate_inner(
             }
         })
         .flatten();
+    #[cfg(test)]
+    if let Some(given) = TEST_STOP_WORDS.with(|given| given.borrow_mut().take()) {
+        stop_words = Some(given);
+    }
     leases.keep(rig, owner, &mut stalls)?;
     // A cut-in's End kept back while its commit waits for its yield's
     // words (`PAI_STOP_WORDS_COMMIT_WAITS`, [`hold_cut_in_end`]).
@@ -7869,6 +7881,14 @@ fn conversation_with_gate_inner(
                     observed_at_us,
                     monotonic_us,
                 )?;
+                // The ReSpeaker Lite's held line goes with the rest of its
+                // utterance, as the admission let it go (#12837): a word
+                // heard in it later, the stop's own, takes no turn.
+                if let Some(veto) = lite_veto.as_mut() {
+                    veto.let_go();
+                }
+                lite_released = None;
+                lite_end = None;
                 if let Some(evidence) = physical_evidence {
                     evidence.accepted(cancellation.cancelled_turn.is_some());
                 }
@@ -9761,16 +9781,20 @@ fn conversation_with_gate_inner(
             // (the lamp's own line over talk): withheld for a yield, the line's
             // audio left the speaker playing zeros, and the say ended
             // `dropped` with playback gaps though its talk was let go
-            // (lamp-52e6, 22 Oct).
+            // (lamp-52e6, 22 Oct). On the ReSpeaker Lite with its veto, no
+            // sound over the lamp pauses it: the veto judges it by its first
+            // word (#12837); the Lite's residual alone made 462 yields in
+            // 354 answers on lamp-9e5f, each a gap of zeros.
             playback_mask.room_talk(
-                own_line_over_talk
-                    && reply.as_ref().is_some_and(|current| {
-                        busy_room_line(
-                            current,
-                            own_line_busy == Some((current.owner.turn(), true)),
-                            lamp_began,
-                        )
-                    }),
+                lite_judges
+                    || (own_line_over_talk
+                        && reply.as_ref().is_some_and(|current| {
+                            busy_room_line(
+                                current,
+                                own_line_busy == Some((current.owner.turn(), true)),
+                                lamp_began,
+                            )
+                        })),
             );
             // Over a room busy as this reply began, sound alone commits no
             // cut-in (#4868).
@@ -10507,19 +10531,16 @@ fn conversation_with_gate_inner(
                             accepted
                         }
                     };
-                    // On the ReSpeaker Lite, a line begun with the lamp
-                    // quiet is not a turn until speech to text hears a word
-                    // in it (#12837): held, accepted but cancelling nothing.
-                    // One over the lamp's voice (a cut-in, a stop) is
-                    // admitted now. Only on the second route: the Live route
-                    // refuses audio older than 2.5 s, which a held line's
-                    // first blocks can be.
+                    // On the ReSpeaker Lite, a line is not a turn until
+                    // speech to text hears a word in it (#12837): held,
+                    // accepted but cancelling nothing, the lamp quiet or
+                    // speaking. One over the lamp's voice (a cut-in, a stop)
+                    // stops it at that word, not at its onset. Only on the
+                    // second route (`lite_judges`): the Live route refuses
+                    // audio older than 2.5 s, which a held line's first
+                    // blocks can be.
                     let accepted = match lite_veto.as_mut() {
-                        Some(veto)
-                            if fresh
-                                && rig.provider.role == "second"
-                                && !lamps_voice_heard(reply.as_ref()) =>
-                        {
+                        Some(veto) if fresh && lite_judges => {
                             let line = accepted.candidate.trigger_sequence;
                             let Some(accepted) = veto.hold(line, accepted) else {
                                 continue;
