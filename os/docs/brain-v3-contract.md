@@ -119,6 +119,8 @@ Agreed on 25 December 2026 (#12831: 8054228155 and 8054759799 for 0.194, 8054949
 
 **Who ranks where.** `app` is a person's tap, from `pai-cloud` alone. `computer` is a program on a computer, from `pai-control` and `pai-bridge`, below a conversation.
 
+**A program that aims the head** (the PM, 12:50 on 25 December 2026, #12831). `pai-act` alone chooses who has the head. Three things take it from the program: a stop, what a person asked for (said to the lamp or tapped in the app), and a call by the lamp's name. Talk near the lamp, a face that turns up or somebody speaking don't. While the one who called is answered, the program's aim is refused and told why; after that the program has the head again. **Not built:** how the head is aimed is still being designed, so for now a program's aim stays on `body/gaze_command`, and nothing is added to `look` for it.
+
 **An act is one Python file,** `acts/NAME.py`: a function of the same name, whose docstring's first line says what the act shows. `poses/`, `rhythms/`, `recordings/` and `lights/` (`{on, colour, level, pattern?}`) lie beside it, a JSON file each. The build's travel inside `pai-act`, which lays them out in `/run/pai-acts` as it starts, so a normal update brings them. Those added on the lamp go in `/var/lib/pai-acts/acts/`; an added one counts before the build's of the same name. One file that can't be read, or whose name or line doesn't fit, is left out and named in the journal; the rest stay.
 
 | Channel | Writer | Reader | What it says |
