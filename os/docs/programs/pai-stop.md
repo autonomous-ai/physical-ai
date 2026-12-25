@@ -24,7 +24,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 | Topic | Kind | Written by |
 |---|---|---|
 | `body/posture` | kept | `pai-posture` |
-| `mic2/audio` | – | `pai-voice` |
+| `mic2/over_voice` | – | `pai-voice` |
 | `skills/events` | – | `pai-skills` |
 | `voice/line` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |

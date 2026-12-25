@@ -2582,6 +2582,47 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
     return r
 
 
+def restarts_test():
+    """The kinds with a restart: they show nothing unless the program did start again."""
+    def timer(boots=(1, 2), times=1):
+        r = Recording().world(4.0)
+        for n in range(14, 60):
+            items = [{"text": "tea", "set_unix_ms": 0, "due_unix_ms": 20000}] if n < 34 else []
+            r.add(float(n), "schedule/next", {"items": items, "more": 0})
+            r.rows[-1]["header"]["boot"] = f"b{boots[n > 30]}"
+        r.add(35.0, "voice/line", {"text": "Your tea timer is done.", "by": "lamp"})
+        r.files = {"cases.json": json.dumps({"cases": [{"timer": "tea", "seconds": 20, "set_s": 14, "off": False, "restarted": {"schedule/next": times}}]})}
+        return r.world(59.0).run("made-timers-restarted", "--cases", "{dir}/cases.json")
+    expect("made-timers-restarted: told after a restart passes", timer(), 0, "CASE ok tea: told once")
+    expect("made-timers-restarted: no restart shows nothing", timer(boots=(1, 1)), 1, "started again 0 time(s), not 1: nothing shown")
+    expect("made-timers-restarted: one restart of two shows nothing", timer(times=2), 1, "started again 1 time(s), not 2: nothing shown")
+
+    def gate(boots=(1, 2), slip=False, asked=1, quiet=40.4, again=None):
+        r = Recording().world(4.0).add(10.0, "voice/mute", {"muted": False})
+        for at, name, said, boot in ((10.0, "gate/senses", {"open": True}, 1), (20.0, "voice/mute", {"muted": True}, 0), (20.3, "gate/senses", {"open": False}, 1),
+                                     (22.0, "gate/senses", {"open": slip}, boots[1]), (26.0, "voice/mute", {"muted": False}, 0),
+                                     (26.4, "gate/senses", {"open": True}, boots[1]), (34.0, "voice/state", {"state": "speaking"}, 0),
+                                     (40.0, "controls/state", {"latest_stop": {"stamp": {"at_us": 40 * S}}}, 0)):
+            r.add(at, name, said)
+            if boot:
+                r.rows[-1]["header"]["boot"] = f"b{boot}"
+        for number in range(asked):
+            r.stop(40.1 + number / 10, f"touch-{number}", by="touch")
+        r.add(quiet, "voice/state", {"state": "resting"})
+        if again:
+            r.add(again, "voice/state", {"state": "speaking"})
+        r.files = {"cases.json": json.dumps({"cases": [{"mute_s": 20, "until_s": 26, "when": "the gate starts again in it"}, {"press_s": 40, "after_s": 6}]})}
+        return r.world(60.0).run("made-gate", "--cases", "{dir}/cases.json")
+    expect("made-gate: shut through the restart passes", gate(), 0, "CASE ok mute-1: the gate starts again in it, 6.0 s")
+    expect("made-gate: quiet after the button passes", gate(), 0, "CASE ok button-1: 6 s after the ask: quiet after 0.4 s")
+    expect("made-gate: no restart shows nothing", gate(boots=(1, 1)), 1, "CASE bad mute-1: the gate never started again")
+    expect("made-gate: open after its restart is bad", gate(slip=True), 1, "CASE bad mute-1: open again while muted")
+    expect("made-gate: a press nobody made a stop of is bad", gate(asked=0), 1, "CASE bad button-1: 0 stops asked")
+    expect("made-gate: two stops of one press is bad", gate(asked=2), 1, "CASE bad button-1: 2 stops asked")
+    expect("made-gate: talking on after the button is bad", gate(quiet=43.0), 1, "CASE bad button-1: quiet only after 3.0 s")
+    expect("made-gate: speaking again after the button is bad", gate(again=44.0), 1, "CASE bad button-1: spoke again")
+
+
 def made_timers_test():
     cases = [{"timer": "tea", "seconds": 20, "set_s": 14, "off": False}, {"timer": "soup", "seconds": 60, "set_s": 22, "off": True}]
 
@@ -2823,6 +2864,65 @@ def made_forgets_test():
     expect("made-forgets: the record still has it is bad", run(row="violin canoe"), 1, "CASE bad canoe: 1 row(s) of the day's record have it")
     expect("made-forgets: no forget told is bad", run(forgot=None), 1, "CASE bad canoe: no `memory/forgot_one`")
     expect("made-forgets: a forget that takes the other too is bad", run(talk_after="nothing", row="x"), 1, "CASE bad violin: nobody asked to forget it, and the talk no longer has it")
+
+
+def made_arrivals_test():
+    cases = [{"arrival": 1, "what": "walks in"}, {"arrival": 2, "what": "lost and found", "gone_s": 10},
+             {"other": 0, "what": "somebody else", "stays_s": 12}, {"what": "nobody there", "blurs": 1},
+             {"arrival": 3, "what": "both lost and found", "gone_s": 3}, {"arrival": 4, "what": "comes back", "gone_s": 95}]
+
+    def run(arrived=(5.2, 205.2), found="f1", beside="f1", both="f1", focus=(5.4, 205.4), more=(), second=(41.0,), blur=False, given=cases,
+            lamp_until=220, known_at=205):
+        r = Recording().world(4.0)
+        for n in range(5, 220):
+            name = ("scene0" if n < 20 else "scene1" if 30 <= n < 85 else "scene2" if 88 <= n < 100 else "scene3" if n >= 205 else None)
+            other = "another0" if 40 <= n < 52 else "another1" if 75 <= n < 85 else "another2" if 88 <= n < 100 else None
+            blurred = "blur1" if 60 <= n < 63 else None
+            r.add(float(n), "humans/faces/tracked", {"faces": [{"id": i} for i in (name, other, blurred) if i]}, source="eyes")
+            track = ("f1" if n < 20 else "f9" if n >= 205 else both if n >= 88 else beside if other else found)
+            ids = {"f9": ["f9", "scene3"]}.get(track, [track])
+            if 205 <= n < known_at:
+                track, ids = "scene3", ["scene3"]
+            people = [{"track": one, "ids": ids if one == track else [one]} for one in (name and track, other, blur and blurred) if one]
+            if n < lamp_until:
+                r.add(n + 0.1, "world/state", {"people": people})
+        told = [(at, "arrived", None) for at in arrived] + [(at, "face_came", "another0") for at in second]
+        told += [(150.0, "left", None), (110.0, "face_gone", "another0")] + list(more)
+        for at, kind, ref in sorted(told, key=lambda one: one[0]):
+            r.add(at, "world/events", {"kind": kind, "at_us": int(at * S), "ref": ref})
+        for at in focus:
+            track = at if isinstance(at, str) else "f1" if at < 100 else "f9"
+            r.add(205.4 if isinstance(at, str) else at, "attention/focus", {"track": track, "why": "arrived"})
+        r.files = {"cases.json": json.dumps({"cases": given})}
+        return r.world(221.0).run("made-arrivals", "--cases", "{dir}/cases.json")
+    expect("made-arrivals: told once and attended to passes", run(), 0, "CASE ok 1-walks-in: told once, 0.2 s after they came")
+    expect("made-arrivals: lost and found is nobody new", run(), 0, "CASE ok 2-lost-and-found: 10 s out of view: the same one, and nothing told")
+    expect("made-arrivals: somebody else is told once", run(), 0, "CASE ok 3-somebody-else: told once")
+    expect("made-arrivals: what was no face is nobody", run(), 0, "CASE ok 4-nobody-there: three times")
+    expect("made-arrivals: both lost and found, the known one is the same", run(), 0, "CASE ok 5-both-lost-and-found: 3 s out of view")
+    expect("made-arrivals: back after a good minute is told again", run(), 0, "CASE ok 6-comes-back: told once, 0.2 s after they came")
+    expect("made-arrivals: known some looks late, the attention on the number before is on them", run(known_at=207, focus=(5.4, "scene3")), 0,
+           "CASE ok 6-comes-back: told once")
+    expect("made-arrivals: known some looks late, and the attention on somebody else, is bad", run(known_at=207, focus=(5.4, "f1")), 1,
+           "CASE bad 6-comes-back: the lamp's attention didn't go to them")
+    expect("made-arrivals: never told is bad", run(arrived=(5.2,)), 1, "CASE bad 6-comes-back: told as arrived 0 time(s)")
+    expect("made-arrivals: told twice is bad", run(arrived=(5.2, 6.4, 205.2)), 1, "CASE bad 1-walks-in: told as arrived 2 time(s)")
+    expect("made-arrivals: told late is bad", run(arrived=(5.2, 209.0)), 1, "CASE bad 6-comes-back: told only 4.0 s after they came")
+    expect("made-arrivals: no attention is bad", run(focus=(205.4,)), 1, "CASE bad 1-walks-in: the lamp's attention didn't go to them")
+    expect("made-arrivals: another number after a loss is bad", run(found="f2", beside="f2"), 1, "CASE bad 2-lost-and-found: they have another number")
+    expect("made-arrivals: a loss that is told is bad", run(more=((31.0, "face_came", "f2"),)), 1, "CASE bad 2-lost-and-found: told: face_came")
+    expect("made-arrivals: the number lost to somebody else is bad", run(beside="f7"), 1, "CASE bad 3-somebody-else: the first one has another number")
+    expect("made-arrivals: somebody else never told is bad", run(second=()), 1, "CASE bad 3-somebody-else: told as come 0 time(s)")
+    expect("made-arrivals: what was no face told as come is bad", run(more=((61.0, "face_came", "blur1"),)), 1, "CASE bad 4-nobody-there: told: face_came")
+    expect("made-arrivals: what was no face in the list is bad", run(blur=True), 1, "CASE bad 4-nobody-there: in view as 1 person(s)")
+    expect("made-arrivals: both lost, and a new number, is bad", run(both="f3"), 1, "CASE bad 5-both-lost-and-found: they have another number")
+    expect("made-arrivals: both lost, and the known one told, is bad", run(more=((89.0, "face_came", "scene2"),)), 1, "CASE bad 5-both-lost-and-found: told: face_came")
+    stranger = cases + [{"other": 2, "what": "a stranger lost and found", "gone_s": 3}]
+    expect("made-arrivals: both lost, and the stranger not told again", run(given=stranger), 0, "CASE ok 7-a-stranger-lost-and-found: 3 s out of view")
+    expect("made-arrivals: both lost, and the stranger told as somebody new, is bad", run(given=stranger, more=((90.0, "face_came", "another2"),)), 1,
+           "CASE bad 7-a-stranger-lost-and-found: told: face_came")
+    expect("made-arrivals: a lamp that stopped is told as that", run(lamp_until=100), 1, "CASE bad 6-comes-back: the virtual lamp had stopped by then")
+    expect("made-arrivals: one not played is no count", run(given=cases + [{"arrival": 5, "what": "comes back", "gone_s": 95}]), 1, "CASE bad 7-comes-back: they never came into view")
 
 
 def made_forgets_more_test():
@@ -3465,6 +3565,27 @@ def stand_test():
     expect("seam-stand-fold: asked down before he left fails", run(stand_scene(early=True)), 1, "FAIL not-before-he-left")
 
 
+def one_mouth_test():
+    """An answer has two ends, its `say` and its `reply`: the later of the two is no other words. Another's are."""
+    def run(cause, ask="voice-1", what="reply"):
+        r = Recording().world(4.0)
+        r.add(20.0, "voice/heard", {"text": "Hey Lamp, what day is it?", "finished": True})
+        r.outcome(25.0, "d-1-s1", "d-1", took_ms=3000).outcome(25.6, ask, cause, took_ms=3600, what=what)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "rec.jsonl")
+            with open(path, "w") as out:
+                out.writelines(json.dumps(row) + "\n" for row in r.rows)
+            messages = check.read(path)
+        printed, report = io.StringIO(), check.Report()
+        with contextlib.redirect_stdout(printed):
+            answer = check.on(messages, "robot/outcome")[0]
+            check.said_beside(messages, report, answer, check.on(messages, "voice/heard")[0])
+        return 0, printed.getvalue()
+    expect("one-mouth: the answer's own `reply`, told after its `say`, is no other words", run("d-1"), 0, "PASS one-mouth")
+    expect("one-mouth: words of another cause begun over the answer are", run("d-2"), 0, "FAIL one-mouth")
+    expect("one-mouth: a second `say` of the answer, begun over the first, is", run("d-1", "d-1-s2", "say"), 0, "FAIL one-mouth")
+
+
 def last_line_test():
     """The recorder is stopped while it writes: a last line cut short is left out, and one cut before it is a fault."""
     rows = [json.dumps(row) for row in line_scene().rows]
@@ -3535,6 +3656,7 @@ def main():
     thought_laugh_test()
     thought_knock_test()
     last_line_test()
+    one_mouth_test()
     first_joke_test()
     look_stays_test()
     lets_go_test()
@@ -3559,11 +3681,13 @@ def main():
     power_gone_test()
     made_timers_test()
     made_mutes_test()
+    restarts_test()
     made_reminders_test()
     made_settings_test()
     made_new_lamp_test()
     made_stops_test()
     made_forgets_test()
+    made_arrivals_test()
     made_forgets_more_test()
     same_ask_test()
     need_focus_test()

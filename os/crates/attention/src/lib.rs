@@ -530,7 +530,7 @@ impl Attention {
 
     /// The lamp's name heard at `at_us`: who called is the face seen then
     /// whose mouth is speaking, else the one looking at the lamp, else the
-    /// largest. Nobody in view: the call waits for them ([`Self::caller_seen`]).
+    /// largest. Nobody in view who may have called: the call waits for them ([`Self::caller_seen`]).
     pub fn name_heard(&mut self, at_us: u64) {
         let caller = self.caller(at_us);
         self.called_unseen = caller.is_none().then_some(at_us);
@@ -542,8 +542,7 @@ impl Attention {
     }
 
     /// A call nobody was seen to make is whose face comes into view while it lasts: it lasts as
-    /// any call does, from when it was heard. Somebody far off who neither speaks nor looks at the
-    /// lamp is passing by.
+    /// any call does, from when it was heard.
     fn caller_seen(&mut self, now_us: u64) {
         let Some(at) = self.called_unseen else {
             return;
@@ -555,12 +554,8 @@ impl Attention {
         let Some(caller) = self.caller(now_us) else {
             return;
         };
-        let seen = &self.seen[&caller];
-        let near = self.whose.is_empty() || self.near.contains(&caller);
-        if seen.speaking || seen.facing || near {
-            self.called = Some((caller, at));
-            self.called_unseen = None;
-        }
+        self.called = Some((caller, at));
+        self.called_unseen = None;
     }
 
     /// The lamp's name rising at `now_us` (`name/rising`, read on this part's
@@ -591,15 +586,17 @@ impl Attention {
     }
 
     /// Who calls at `at_us`: the face seen then whose mouth is speaking, else
-    /// the one looking at the lamp, else the largest.
+    /// the one looking at the lamp, else the largest. Somebody far off who
+    /// neither speaks nor looks at the lamp is passing by.
     fn caller(&self, at_us: u64) -> Option<String> {
-        let near = |seen: &Seen| {
+        let near = |id: &String| self.whose.is_empty() || self.near.contains(id);
+        let then = |seen: &Seen| {
             seen.last_us.abs_diff(at_us) <= CALL_LOOK_US
                 || (seen.last_us <= at_us && at_us - seen.last_us <= GONE_US)
         };
         self.seen
             .iter()
-            .filter(|(_, seen)| near(seen))
+            .filter(|(id, seen)| then(seen) && (seen.speaking || seen.facing || near(id)))
             .max_by(|(a_id, a), (b_id, b)| {
                 (a.speaking, a.facing)
                     .cmp(&(b.speaking, b.facing))

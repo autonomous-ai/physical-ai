@@ -12,7 +12,7 @@ The files are the crate archive's, unchanged, except:
 - `Cargo.lock` (upstream's own lockfile) is removed; a path dependency does
   not use it.
 - `PATCH.md` (this file) is added.
-- The patch below, in `src/config.rs`, `src/audio_processing.rs`,
+- The two patches below, in `src/config.rs`, `src/audio_processing.rs`,
   `src/audio_processing_impl.rs` and `src/echo_canceller3.rs`; each change
   is marked `lampOS patch`.
 
@@ -51,6 +51,28 @@ exists, as before. On, AEC3 only copies its linear error signal out, so
 the processed capture is unchanged; `lamp-audio`'s tests check both
 outputs block by block. Sonora's `analyze_linear_aec_output_when_available`
 still analyses the processed capture, as in 0.2.0, not the linear output.
+
+## Patch: a voice over the echo is kept
+
+AEC3's residual echo suppressor is made for a listener at the other end of a
+call, and spares that listener every scrap of echo. Two of its limits cost a
+person who speaks over the echo their words:
+
+- **It opens slowly.** After a sound of the echo a band stands at 1/100,000 and
+  may at most double every 4 ms: some 70 ms until it is open again. A "stop"
+  loses its beginning in that time.
+- **Above 2 kHz it opens no wider than at 2 kHz,** so an "s" or a "t", which has
+  little there, is shut out with the vowel of the echo.
+
+`config::EchoCanceller::keep_voice_over_echo: bool` (default `false`) takes both
+limits away: `suppressor.floor_first_increase = 1.0` and
+`suppressor.high_frequency_suppression.bands_in_limiting_gain = 0`, AEC3's own
+settings, in both of its configs. How much each band is closed while its echo
+sounds is not changed. More of the echo is left, some 20 to 30 dB more on
+made-up sound (`models/training/echo`), so it is for a listener that knows what
+it is listening for, not for one that asks whether anybody speaks.
+
+Off, the processing path is unchanged.
 
 Replace this snapshot when an upstream Sonora release exposes the linear
 output, and check that its scale and timing match this one first.
