@@ -54,11 +54,17 @@ struct Open {
     talk: String,
     /// Some of its words came.
     worded: bool,
+    /// It answers nobody.
+    remark: bool,
     /// It ended with no word, which no speaker will tell of.
-    quiet: Arc<Mutex<Option<Outcome>>>,
+    quiet: Arc<Mutex<Option<Quiet>>>,
     /// Its goal has not ended.
     watched: mpsc::Receiver<()>,
 }
+
+/// How a talk with no word ended, and whether its turn is still to say so: a
+/// line's answer that failed.
+type Quiet = (Outcome, bool);
 
 pub(super) struct Talks {
     hand: Option<Arc<Mutex<Hand>>>,
@@ -208,6 +214,7 @@ impl Talks {
         let mut open = Open {
             talk: piece.talk.clone(),
             worded: false,
+            remark,
             quiet: Arc::default(),
             watched,
         };
@@ -296,11 +303,12 @@ impl Open {
         if !self.worded
             && let Some(ended) = ended
         {
-            let outcome = match ended {
-                AnswerEnd::Whole => Outcome::Spoken,
-                AnswerEnd::Cut | AnswerEnd::Failed => Outcome::Dropped("no_answer".into()),
+            let quiet = match ended {
+                AnswerEnd::Whole => (Outcome::Spoken, false),
+                AnswerEnd::Cut => (Outcome::Dropped("no_answer".into()), false),
+                AnswerEnd::Failed => (Outcome::Dropped("no_answer".into()), !self.remark),
             };
-            *self.quiet.lock().unwrap_or_else(PoisonError::into_inner) = Some(outcome);
+            *self.quiet.lock().unwrap_or_else(PoisonError::into_inner) = Some(quiet);
         }
         Ok(())
     }
@@ -321,7 +329,7 @@ struct Watch {
     /// How the turn asked for it goes.
     turn: mpsc::Receiver<Answer>,
     own: Own,
-    quiet: Arc<Mutex<Option<Outcome>>>,
+    quiet: Arc<Mutex<Option<Quiet>>>,
     cancel: Cancel,
     heard: Arc<AtomicU32>,
     send: mpsc::Sender<Answer>,
@@ -339,6 +347,8 @@ impl Watch {
         let (mut begun, mut stopped) = (false, false);
         // Its turn has begun, and how it ended, once it has.
         let (mut opened, mut turn) = (false, None);
+        // It is still to say that a line has no answer.
+        let mut says_so = false;
         let outcome = loop {
             if !stopped && self.cancel.load(Ordering::Acquire) {
                 stopped = true;
@@ -368,13 +378,13 @@ impl Watch {
             if talk.taken && !opened {
                 self.own.0.store(true, Ordering::Release);
             }
-            if let Some(outcome) = self.over(&talk, stopped, turn.take()) {
+            if let Some(outcome) = self.over(&talk, stopped, turn.take(), &mut says_so) {
                 break Some(outcome);
             }
             thread::sleep(POLL);
         };
         self.phrases.talk_closed(&self.line);
-        if !opened {
+        if !opened && !says_so {
             self.own.0.store(true, Ordering::Release);
         }
         if let Some(outcome) = outcome {
@@ -384,7 +394,13 @@ impl Watch {
 
     /// How it went, once it is over; `turn` is how its own turn ended, if that
     /// is told now.
-    fn over(&self, talk: &Talk, stopped: bool, turn: Option<Outcome>) -> Option<Outcome> {
+    fn over(
+        &self,
+        talk: &Talk,
+        stopped: bool,
+        turn: Option<Outcome>,
+        says_so: &mut bool,
+    ) -> Option<Outcome> {
         if let Some(end) = talk.ended {
             self.heard.store(end.heard, Ordering::Release);
             return Some(match end.how {
@@ -394,7 +410,8 @@ impl Watch {
             });
         }
         let mut quiet = self.quiet.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(quiet) = quiet.take() {
+        if let Some((quiet, says)) = quiet.take() {
+            *says_so = says && !stopped;
             return Some(quiet);
         }
         if talk.taken {

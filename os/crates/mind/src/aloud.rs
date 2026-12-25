@@ -127,7 +127,7 @@ pub fn serve(
             eprintln!("pai-mind: line {id}: said to the lamp, and its words aren't here");
             mind.drop_begun(id, "no_words");
             let id = id.to_owned();
-            runtime.spawn(async move { mind.has_no_words_for(&id).await });
+            runtime.spawn(async move { mind.nothing_to_say(&id).await });
             continue;
         };
         let line = match read_again {
@@ -229,8 +229,11 @@ pub(crate) fn take_notes(
             runtime.spawn(async move {
                 match read {
                     Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
-                    Some(Reread::Forgotten(line)) => mind.has_no_words_for(&line).await,
-                    Some(Reread::NoLine(line)) => mind.had_no_words(&line),
+                    Some(Reread::Forgotten(line)) => mind.nothing_to_say(&line).await,
+                    Some(Reread::NoLine(line)) => {
+                        mind.had_no_words(&line);
+                        mind.nothing_to_say(&line).await;
+                    }
                     None => {}
                 }
             });
@@ -405,8 +408,8 @@ impl Mind {
     pub async fn hear_aloud(&self, line: Line) -> Option<Heard> {
         if self.has_begun(&line.line) {
             eprintln!("pai-mind: line {}: answered already", line.line);
-            // The voice's turn for it still waits for an answer, unless that one is on its way.
-            if line.why != Some(CalledWhy::ForMe) && !self.waits(&line.line) {
+            // The lamp still thinks of its answer, unless that one is on its way.
+            if !self.waits(&line.line) {
                 self.nothing_to_say(&line.line).await;
             }
             return None;
@@ -465,8 +468,7 @@ impl Mind {
     }
 
     /// `sound`, begun at `start_us` and with no words, cut the last answer: the model says what is
-    /// said now, in the turn the voice keeps open for that sound, and is told what the lamp `was` at
-    /// as it came. No words, which ends that turn, when how much was heard of it is not known, or a
+    /// said now, and is told what the lamp `was` at as it came. No words when how much was heard of it is not known, or a
     /// line was said since, or a stop.
     pub async fn hear_no_words(&self, sound: String, start_us: u64, was: LineWas) -> Option<Heard> {
         let _turn = self.aloud_turn.lock().await;
@@ -663,8 +665,7 @@ impl Mind {
         let id = new_id("d");
         let answers = line.line.clone();
         let said_us = line.said_us();
-        // The voice has a turn open for every line but the stream's, and it ends by its talk.
-        let turn_open = line.why != Some(CalledWhy::ForMe);
+        let called = line.why != Some(CalledWhy::ForMe);
         let (out, words) = mpsc::channel(16);
         let (heard_tx, heard) = oneshot::channel();
         let (written_tx, written) = oneshot::channel();
@@ -677,7 +678,7 @@ impl Mind {
         let talk = Talk {
             id: &id,
             answers: &answers,
-            turn_open,
+            called,
             lines,
             marks: marks.clone(),
         };
@@ -762,12 +763,12 @@ impl Mind {
         written: oneshot::Receiver<Written>,
         taken: &mut Vec<Waiting>,
     ) -> Said {
-        // With a turn of the voice's own open, it is begun there. Without, it waits out what the
-        // lamp says of its own, or its time to begin could pass behind a long remark.
+        // It waits out what the lamp says of its own, or its time to begin could pass behind a long
+        // remark.
         let before = self.last_say.lock().ok().and_then(|last| last.clone());
         let mut text = String::new();
         let mut open = true;
-        if let Some(before) = before.filter(|_| !talk.turn_open) {
+        if let Some(before) = before {
             // What is written meanwhile is read, or the model would wait for the voice.
             let by = Mutex::new(Some(before.over_by()));
             let over = self.over(&before.ask, None, &by);
@@ -819,20 +820,22 @@ impl Mind {
             }
             let rest = text.split_off(text.floor_char_boundary(TalkPiece::MOST_BYTES));
             let last = !open && rest.is_empty();
-            // An answer with no words ends the turn the voice has open for it. With none, there is
-            // nothing to say.
-            if !begun && last && text.trim().is_empty() && !talk.turn_open {
-                return Said::Nothing;
-            }
             n += 1;
             chars += text.chars().count();
-            let limit = end.as_ref().and_then(|end| end.limit).filter(|_| last);
+            let ended = match end.as_ref().map_or(AnswerEnd::Failed, |end| end.end) {
+                _ if chars == 0 && !talk.called => AnswerEnd::Whole,
+                ended => ended,
+            };
+            let limit = end
+                .as_ref()
+                .and_then(|end| end.limit)
+                .filter(|_| last && ended == AnswerEnd::Failed);
             let piece = TalkPiece {
                 talk: talk.id.to_owned(),
                 n,
                 text: std::mem::replace(&mut text, rest),
                 marks: talk.take_marks(),
-                ended: last.then(|| end.as_ref().map_or(AnswerEnd::Failed, |end| end.end)),
+                ended: last.then_some(ended),
                 why: limit.map(|_| TalkPiece::USAGE_LIMIT.to_owned()),
                 back_at: limit.flatten(),
             };
@@ -886,33 +889,14 @@ impl Mind {
         }
     }
 
-    /// `line` was said to the lamp and its words aren't here, after a restart or a forget: if the
-    /// voice's turn waits for its answer (`voice/now`), that turn is told there will be none, and
-    /// tells the person. A line whose turn is over is nobody's to answer any more.
-    async fn has_no_words_for(&self, line: &str) {
-        // The voice names the line as it is settled, on another topic: maybe a little after.
-        let by = Instant::now() + crate::acts::ASK_LIMIT;
-        while !self.answers_still(Some(line)).await {
-            if Instant::now() >= by {
-                return;
-            }
-            tokio::time::sleep(LOOK_EVERY).await;
-        }
-        self.ends_with(line, AnswerEnd::Failed).await;
-    }
-
-    /// Ends the voice's turn for `line` with no words.
+    /// Tells the voice that `line` gets no words, by a talk of one empty piece: the lamp thinks of
+    /// its answer no longer.
     async fn nothing_to_say(&self, line: &str) {
-        self.ends_with(line, AnswerEnd::Whole).await;
-    }
-
-    /// Ends the voice's turn for `line`, so, by a talk of one empty piece.
-    async fn ends_with(&self, line: &str, ended: AnswerEnd) {
         let id = new_id("d");
         let talk = Talk {
             id: &id,
             answers: line,
-            turn_open: true,
+            called: false,
             lines: &[],
             marks: None,
         };
@@ -921,7 +905,7 @@ impl Mind {
             n: 1,
             text: String::new(),
             marks: Vec::new(),
-            ended: Some(ended),
+            ended: Some(AnswerEnd::Whole),
             why: None,
             back_at: None,
         };
@@ -1039,8 +1023,8 @@ struct Talk<'a> {
     id: &'a str,
     /// The line it answers; none for a remark.
     answers: &'a str,
-    /// The voice has a turn open for that line.
-    turn_open: bool,
+    /// Somebody called the lamp by that line, so they are told when it has no answer.
+    called: bool,
     /// Every line it answers.
     lines: &'a [String],
     marks: Option<WordMarks>,

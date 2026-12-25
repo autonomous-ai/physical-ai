@@ -9023,8 +9023,7 @@ async fn a_long_answer_is_said_whole_in_pieces_until_it_is_cut() {
         "the model writes no more once it is cut: {:?}",
         begun.elapsed()
     );
-    // A sound with no words did that: the model says what is said now, in the turn the voice keeps
-    // open for that sound.
+    // A sound with no words did that: the model says what is said now.
     let sound = "h-1.2-4".to_owned();
     let was = LineWas {
         stop_sound: true,
@@ -9043,19 +9042,33 @@ async fn a_long_answer_is_said_whole_in_pieces_until_it_is_cut() {
 }
 
 /// Contract 0.93: a model that fails, or is past its limit, is told with the talk's end, so the voice
-/// can say so. A line only the stream called has no turn there waiting for one, and nobody is told.
+/// can say so. Nobody called the lamp by a line only the stream took: its talk ends with no words, and
+/// nobody is told.
 #[tokio::test]
-async fn a_failed_model_is_told_to_the_voice_that_waits() {
+async fn a_failed_model_is_told_to_who_called_the_lamp() {
     use pai_msgs::{AnswerEnd, CalledWhy};
     let limit = End::UsageLimit(1_794_873_600);
     for (end, why, told) in [
-        (End::Failed, CalledWhy::Window, Some((None, None))),
+        (
+            End::Failed,
+            CalledWhy::Window,
+            (AnswerEnd::Failed, None, None),
+        ),
         (
             limit,
             CalledWhy::Name,
-            Some((Some("usage_limit".to_owned()), Some(1_794_873_600))),
+            (
+                AnswerEnd::Failed,
+                Some("usage_limit".to_owned()),
+                Some(1_794_873_600),
+            ),
         ),
-        (End::Failed, CalledWhy::ForMe, None),
+        (
+            End::Failed,
+            CalledWhy::ForMe,
+            (AnswerEnd::Whole, None, None),
+        ),
+        (limit, CalledWhy::ForMe, (AnswerEnd::Whole, None, None)),
     ] {
         let turns = vec![Turn::says(&[]).ending(end)];
         let (mind, _, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
@@ -9066,20 +9079,16 @@ async fn a_failed_model_is_told_to_the_voice_that_waits() {
         let heard = mind.hear_aloud(asked).await.expect("tried");
         assert!(!heard.decision.said);
         let pieces = stage.pieces.lock().unwrap();
-        let ended = pieces.first().map(|(piece, _)| {
-            assert_eq!(
-                (piece.ended, piece.text.as_str()),
-                (Some(AnswerEnd::Failed), "")
-            );
-            (piece.why.clone(), piece.back_at)
-        });
+        let (piece, _) = pieces.first().expect("its end is told");
+        assert_eq!(piece.text, "");
+        let ended = (piece.ended.unwrap(), piece.why.clone(), piece.back_at);
         assert_eq!(ended, told, "{why:?}");
     }
 }
 
-/// A line that has its answer already still has a turn open at the voice, which one piece ends.
+/// A line that has its answer already is told again as one with no words: the lamp thinks no longer.
 #[tokio::test]
-async fn a_line_answered_already_ends_its_turn_with_no_words() {
+async fn a_line_answered_already_is_told_as_one_with_no_words() {
     let (mind, model, _, stage, _) = in_a_room(
         Room::default(),
         Some(Went::Did),

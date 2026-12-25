@@ -6963,6 +6963,7 @@ fn conversation_with_gate_inner(
                     // answer, or said to it while a run is under way) ends
                     // the skill run the voice started (#8475).
                     stop_made_run("a stop said to the lamp");
+                    answers_owed = 0;
                 }
                 // The second route's times for the request, recorded with the
                 // end of speech decision's time, for an A/B scored on each
@@ -9266,6 +9267,9 @@ fn conversation_with_gate_inner(
         let origin = reply.as_ref().map(|current| current.notice.origin());
         // A line's turn is over while the mind answers it: the lamp thinks, with
         // no turn, until the answer's own begins.
+        if snapshot.microphone_permission() != Permission::Allowed {
+            answers_owed = 0;
+        }
         let answering = reply.is_none()
             && snapshot.microphone_permission() == Permission::Allowed
             && (answers_owed > 0 || says.as_ref().is_some_and(crate::say::Says::mind_answers));

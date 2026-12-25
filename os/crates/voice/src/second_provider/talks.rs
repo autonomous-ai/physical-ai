@@ -426,12 +426,19 @@ impl Talks {
     }
 
     /// Whether the answer to `line` is lost, once that is known: false when its
-    /// talk has come, and when the mind says nothing to it for [`net::STALL`],
-    /// as it may. The turn opened to say so finds a failed answer.
+    /// talk has come, or a newer line's, which it goes along with, and when the
+    /// mind tells nothing of it for [`net::STALL`]. The turn opened to say so finds a failed answer.
     pub(crate) async fn lost(&self, bus: &Bus, line: &str) -> bool {
         const LOOK_EVERY: Duration = Duration::from_millis(250);
         let asked = minds(bus);
         let by = Instant::now() + net::STALL;
+        // What is being said to older lines. A remark is kept under its own name.
+        let older: Vec<String> = self
+            .open()
+            .iter()
+            .filter(|talk| talk.line != line)
+            .map(|talk| talk.id.clone())
+            .collect();
         loop {
             let begun = self.begun.notified();
             tokio::pin!(begun);
@@ -439,7 +446,7 @@ impl Talks {
             let come = self
                 .open()
                 .iter()
-                .find(|talk| talk.line == line)
+                .find(|talk| talk.id != talk.line && !older.contains(&talk.id))
                 .map(|talk| talk.id == lost_of(line));
             if let Some(lost) = come {
                 return lost;

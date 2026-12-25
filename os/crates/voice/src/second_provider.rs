@@ -912,7 +912,7 @@ async fn judged(shared: &Shared, settled: &crate::settled::Settled, line: LineOv
         }
     };
     let answer = async {
-        let _owed = called.then(|| AnswerOwed::new(shared));
+        let _owed = AnswerOwed::new(shared);
         if let Some(line) = shared.services.answer_lost(request).await {
             eprintln!("pai-voice second: request {request}: the mind that had it is gone");
             shared.emit(ProviderOutput::AnswerLost { line }).await;
