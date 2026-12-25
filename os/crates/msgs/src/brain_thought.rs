@@ -302,6 +302,10 @@ pub struct ThoughtStep {
     /// again, so no record keeps their words (0.124). Absent when not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withheld: Option<crate::memory_record::Withheld>,
+    /// The newest forget that all it was told from knows of (contract 0.238), by the time on memory's
+    /// own message: its words may be from before a later one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
     pub cause: StepCause,
     /// What changed, for a [`StepCause::Change`]: the line's, the event's
     /// or the outcome's id. Never with [`StepCause::Clock`].
@@ -661,6 +665,9 @@ pub struct ActRequest {
     /// marks in its words, or at a moment, for an act. None, at once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<ActWhen>,
+    /// [`ThoughtStep::forgot_us`] of the step that asks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
     /// A move a skill drew, whole, as `body/move` takes it: `action.what` then only names it.
     /// `pai-act` passes it on unread, and what a joint may do is the body's to judge. Or, with a
     /// light, one over time, as `light/request` takes it.
@@ -773,8 +780,8 @@ impl ActRequest {
     /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
     /// `pai-tasks` chooses, by `work_goes_to`.
     pub const ON: &str = "on";
-    /// A task's arg that starts a skill on the robot at once, by its name: what a person asks for
-    /// needs no yes there (contract 0.188). The ask's words are what they said.
+    /// The arg of a step's task that names a skill on the robot. It is asked for on
+    /// [`crate::TasksRequest`], and here it is refused (contract 0.217).
     pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
@@ -915,6 +922,7 @@ impl ActRequest {
                 answers: None,
                 args: BTreeMap::new(),
             },
+            forgot_us: None,
             drawn: None,
             when: None,
             said_us: None,
@@ -1082,25 +1090,17 @@ impl ActRequest {
                     return invalid("where work goes is said when it is offered".into());
                 }
             }
-            if let Some(skill) = self.action.args.get(Self::SKILL) {
-                if !skill.as_str().is_some_and(crate::is_skill) {
-                    return invalid("args.skill is a skill's name".into());
-                }
-                let others = [Self::START, Self::ON];
-                if stop.is_some() || others.iter().any(|arg| self.action.args.contains_key(*arg)) {
-                    return invalid("a skill is started by itself".into());
-                }
+            // Never taken for an offer of work.
+            if self.action.args.contains_key(Self::SKILL) {
+                return invalid("a skill is asked for on tasks/request".into());
             }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
                 return invalid("args.person is memory's id of a person".into());
             }
-            // All three are a person's line's: the thinking has none of them.
-            let skill = self.action.args.contains_key(Self::SKILL);
-            if (stop.is_some() || person.is_some() || skill) && self.from != ActFrom::Talk {
-                return invalid(
-                    "only the talk stops work, starts a skill, or says who asks".into(),
-                );
+            // Both are a person's line's: the thinking has neither.
+            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
+                return invalid("only the talk stops work or says who asks".into());
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());

@@ -208,35 +208,6 @@ impl Work {
         })
     }
 
-    /// A skill on the robot started at once with the person's words (contract 0.188): the goal
-    /// under this ask's id. Its number, which its acts name, is on `tasks/progress`.
-    pub fn skill(&mut self, ask: &TaskAsk, skill: &str, words: &str) -> Result<(), NotStarted> {
-        let not = |why: &str, sent: bool| NotStarted {
-            why: why.to_owned(),
-            sent,
-            waits: false,
-        };
-        let mut body =
-            json!({"skill": skill, "words": words, "cause": ask.cause, "claim": ask.claim});
-        if let Some(person) = &ask.person {
-            body["person"] = json!(person);
-        }
-        if let Some(line_us) = ask.line_us {
-            body["line_us"] = json!(line_us);
-        }
-        let mut run =
-            action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", BUS_NAME)
-                .map_err(|_| not("not_there", false))?;
-        match run.goal(&ask.id, &body, TASK_LIMIT) {
-            Ok(Ok(_)) => Ok(()),
-            Ok(Err(code)) => Err(not(&code, true)),
-            Err(error) if error.kind() == io::ErrorKind::NotConnected => {
-                Err(not("not_there", false))
-            }
-            Err(error) => Err(not(&refusal(&error), true)),
-        }
-    }
-
     /// The person's stop of work under way: what pai-tasks answered, `{stop, work}`.
     pub fn stop(&mut self, ask: &TaskAsk, which: Which) -> Result<Value, NotStopped> {
         let not = |why: &str, going: Option<Value>| NotStopped {
@@ -773,49 +744,12 @@ mod tests {
         );
     }
 
-    /// A skill goes once, as the person said it, with no offer before it; the number pai-tasks says
-    /// it runs under is the work's. A refusal is pai-tasks' own word.
-    #[test]
-    fn a_skill_starts_at_once_and_its_number_comes_back() {
-        let agent = Agent::new("ts", |on, n| match (on, n) {
-            ("run", 0) => Ok(json!({"id": 12, "state": "working"})),
-            _ => Err("camera_not_allowed"),
-        });
-        let mut work = Work::new(agent.bus.clone());
-        let words = "Where are my keys?";
-        let asked = TaskAsk {
-            line_us: Some(90),
-            ..ask("k-1", "l-1")
-        };
-        let first = work.skill(&asked, "look-for-things", words);
-        assert_eq!(first, Ok(()));
-        let next = work.skill(&ask("k-2", "l-2"), "look-for-things", words);
-        let next = next.unwrap_err();
-        assert_eq!(
-            (next.why.as_str(), next.sent, next.waits),
-            ("camera_not_allowed", true, false)
-        );
-        let seen = agent.seen();
-        assert_eq!(seen.len(), 2, "one goal each, and nothing prepared");
-        let claim = &seen[0].1["claim"];
-        assert_eq!(claim["source"], crate::SOURCE);
-        assert_eq!(
-            seen[0],
-            (
-                "k-1".to_owned(),
-                json!({"skill": "look-for-things", "words": words, "cause": "l-1",
-                    "claim": claim, "person": ANA, "line_us": 90})
-            )
-        );
-    }
-
     /// A person's stop ends a skill in its agent, once, though it came before pai-tasks said the skill,
     /// and the end of that ask names the stop.
     #[test]
     fn a_persons_stop_ends_a_skill_in_its_agent() {
-        let agent = Agent::new("person", |what, id| match what {
-            "run" => Ok(json!({"id": 7, "state": "working"})),
-            _ => works(what, id, ["working", "working", "working"]),
+        let agent = Agent::new("person", |what, id| {
+            works(what, id, ["working", "working", "working"])
         });
         let mut act = crate::Act::open(&agent.bus, Box::new(|_| {})).unwrap();
         let (topic, kind) = (pai_msgs::RobotOutcome::TOPIC, pai_msgs::RobotOutcome::TYPE);
@@ -823,13 +757,6 @@ mod tests {
         let now = pai_ipc::monotonic_us();
         (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
         act.turns.line_ended("l-1", now);
-        let start: pai_msgs::ActRequest = serde_json::from_value(json!({"id": "k-1", "at_us": now,
-            "cause": "l-1", "asked_by": "l-1", "from": "talk", "action": {"kind": "task",
-                "what": "Do your dance.", "args": {"skill": "a-dance"}}}))
-        .unwrap();
-        let gate = act.gate(now);
-        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
-        act.taken(&start, taken, now);
         for (id, after) in [("l-2", 1), ("l-3", 2)] {
             let stop = pai_msgs::GateStop {
                 id: id.to_owned(),
@@ -855,9 +782,8 @@ mod tests {
             }
         }
         let seen: Vec<_> = agent.seen().into_iter().map(|(_, body)| body).collect();
-        assert_eq!(seen.len(), 2, "the skill, and one stop: {seen:?}");
-        assert_eq!(seen[0]["skill"], "a-dance");
-        assert_eq!(seen[1]["id"], 7);
+        assert_eq!(seen.len(), 1, "one stop: {seen:?}");
+        assert_eq!(seen[0]["id"], 7);
         let stop = (
             "stop".to_owned(),
             Some("l-3".to_owned()),

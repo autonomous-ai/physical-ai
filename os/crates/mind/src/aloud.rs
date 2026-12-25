@@ -335,6 +335,13 @@ pub(crate) struct Asked {
     pub chars: usize,
 }
 
+impl Asked {
+    /// When they are over at the latest, if their end is never told.
+    fn over_by(&self) -> Instant {
+        self.at + Duration::from_secs(self.chars as u64 / SPOKEN_CHARS) + BEGINS_WITHIN
+    }
+}
+
 /// Counts one in `count` for as long as it is held.
 pub(crate) struct Counted<'a>(&'a AtomicU64);
 
@@ -762,8 +769,7 @@ impl Mind {
         let mut open = true;
         if let Some(before) = before.filter(|_| !talk.turn_open) {
             // What is written meanwhile is read, or the model would wait for the voice.
-            let lasts = Duration::from_secs(before.chars as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
-            let by = Mutex::new(Some(before.at + lasts));
+            let by = Mutex::new(Some(before.over_by()));
             let over = self.over(&before.ask, None, &by);
             tokio::pin!(over);
             loop {
@@ -969,6 +975,29 @@ impl Mind {
                 return None;
             }
         }
+    }
+
+    /// Lets go of `said` once its end is told, or could no longer come. The ends are kept for the
+    /// newest asks alone, so an answer long after would look for this one in vain, and wait.
+    pub(crate) fn until_said(&self, said: Asked) {
+        let (actors, last_say) = (self.actors.clone(), self.last_say.clone());
+        tokio::spawn(async move {
+            let by = said.over_by() + crate::acts::ASK_LIMIT;
+            while Instant::now() < by {
+                let look = Instant::now() + LOOK_EVERY;
+                let (actors, ask) = (actors.clone(), said.ask.clone());
+                let end = tokio::task::spawn_blocking(move || actors.outcome(&ask, look)).await;
+                if !matches!(end, Ok(None)) {
+                    break;
+                }
+                tokio::time::sleep_until(look.into()).await;
+            }
+            if let Ok(mut last) = last_say.lock()
+                && last.as_ref().is_some_and(|last| last.ask == said.ask)
+            {
+                *last = None;
+            }
+        });
     }
 
     /// Whether the voice says it is answering `line` now.

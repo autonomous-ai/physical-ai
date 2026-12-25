@@ -9,7 +9,8 @@
 //! The clip is 16 kHz, one channel, 16 bits, raw or WAV, and holds one word.
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    Audio, BodyPosture, CallVerdict, ClockStamp, Speech, StopHeard, VoicePlayout, VoiceState,
+    Audio, BodyPosture, CallVerdict, ClockStamp, Speech, StopHeard, VoicePlayout, VoiceSentence,
+    VoiceState,
 };
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -42,11 +43,12 @@ fn without_the_front_end_it_says_why_and_fails() {
 
 /// Plays the clip after 1 s of silence, 20 ms at a time as the voice does,
 /// while the lamp says `lamp` (its sound beginning with the silence) and its
-/// body, when `moving` tells of it, moves or is still. The hearings, and how long after the clip's first sample each came.
+/// body, when `moving` tells of it, moves or is still. `placed` is where the voice says a sentence of it lies. The hearings, and how long after the clip's first sample each came.
 fn played(
     name: &str,
     lamp: &str,
     moving: Option<bool>,
+    placed: Option<VoiceSentence>,
 ) -> (Vec<(StopHeard, Duration)>, Vec<serde_json::Value>) {
     let models = std::env::var("PAI_STOP_MODELS").expect("PAI_STOP_MODELS");
     let clip = std::fs::read(std::env::var("PAI_STOP_SOUND").expect("PAI_STOP_SOUND")).unwrap();
@@ -130,6 +132,12 @@ fn played(
         },
     )
     .unwrap();
+    let mut sentences = bus
+        .publisher_declared(VoiceSentence::TOPIC, &VoiceSentence::declaration(), "voice")
+        .unwrap();
+    if let Some(sentence) = placed {
+        sentences.publish_json(monotonic_us(), &sentence).unwrap();
+    }
     // Once, before the sound: it is good for 3 s, longer than the clip, and
     // said between two blocks it could make the next one late.
     if let Some(moving) = moving {
@@ -194,7 +202,7 @@ fn played(
 #[ignore = "needs the front-end models and a clip: PAI_STOP_MODELS and PAI_STOP_SOUND"]
 fn a_persons_stop_is_heard_once_and_the_lamps_own_is_not() {
     let story = "The little boat went slowly down the river to the old mill.";
-    let (persons, asked) = played("person", story, Some(false));
+    let (persons, asked) = played("person", story, Some(false), None);
     println!("a person's word over a story: {persons:?} {asked:?}");
     let with_call = std::env::var_os("PAI_STOP_CALL").is_some();
     assert_eq!(asked.len(), usize::from(with_call));
@@ -205,15 +213,39 @@ fn a_persons_stop_is_heard_once_and_the_lamps_own_is_not() {
         "own",
         "The little boat waited, and the river went on.",
         Some(false),
+        None,
     );
     println!("the lamp's own: {own:?} {asked:?}");
     assert!(own.is_empty() && asked.is_empty());
-    let (still, _) = played("still", "", Some(false));
+    // The voice says that sentence sounds later: the word is a person's.
+    let later = VoiceSentence {
+        request: 1,
+        at: 0,
+        characters: 46,
+        from_ms: 10_000,
+        to_ms: Some(13_000),
+    };
+    let waited = "The little boat waited, and the river went on.";
+    let (persons, _) = played("later", waited, Some(false), Some(later));
+    println!("the lamp's own is later: {persons:?}");
+    assert_eq!(persons.len(), 1);
+    // And one far into the words that sounds now is its own.
+    let now = VoiceSentence {
+        at: 10 * 60,
+        from_ms: 500,
+        to_ms: Some(3_500),
+        ..later
+    };
+    let far = format!("{}{waited}", format!("{story} ").repeat(10));
+    let (own, _) = played("now", &far, Some(false), Some(now));
+    println!("the lamp's own, far into its words: {own:?}");
+    assert!(own.is_empty());
+    let (still, _) = played("still", "", Some(false), None);
     assert!(still.is_empty(), "it rests while the lamp is still");
-    let (moving, asked) = played("moving", "", Some(true));
+    let (moving, asked) = played("moving", "", Some(true), None);
     println!("a silent, moving lamp: {moving:?} {asked:?}");
     assert_eq!(moving.len(), 1, "it listens while the lamp moves");
     assert_eq!(asked.len(), usize::from(with_call));
-    let (unsaid, _) = played("unsaid", "", None);
+    let (unsaid, _) = played("unsaid", "", None, None);
     assert_eq!(unsaid.len(), 1, "it listens when no one tells of the body");
 }

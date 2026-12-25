@@ -47,6 +47,8 @@ pub const STAND_IN: &str = "stand-in brain on the virtual lamp: no real agent ra
 /// Its store's id, as pai-tasks names a store.
 const STORE: &str = "57a7d1e0000000000000000000000000";
 const SESSION: &str = "virtual-lamp";
+/// How often the work there is is told while nothing in it changes.
+const TOLD_EVERY_US: u64 = 1_000_000;
 /// How long a task's scripted news goes on.
 pub const LASTS: Duration = Duration::from_secs(3);
 
@@ -97,31 +99,36 @@ struct Store {
     office_agent: Option<String>,
     /// `tasks/progress`, and the bus whose clock its times are on.
     progress: Option<(pai_bus::Publisher, Bus)>,
-    /// The work it told last.
+    /// The work it told last, and when.
     told: Vec<TaskWork>,
+    told_us: Option<u64>,
 }
 
 impl Store {
-    /// Tells the work there is on `tasks/progress`, when anything in it changed.
+    /// Tells the work there is on `tasks/progress`: when anything in it changed, and each second as it
+    /// stands, as pai-tasks does (its `REPORT_EVERY`): a reader takes one it hasn't heard for a while as gone.
     fn tell_work(&mut self) {
         let Some((progress, clock)) = &mut self.progress else {
             return;
         };
         let work = (self.started.iter()).map(|(id, work)| work.told(*id));
         let tasks: Vec<_> = work.collect();
-        if tasks == self.told {
+        let now_us = clock.now().monotonic_us;
+        let lately =
+            (self.told_us).is_some_and(|at_us| now_us.saturating_sub(at_us) < TOLD_EVERY_US);
+        if lately && tasks == self.told {
             return;
         }
         let said = TasksProgress {
             store_id: STORE.to_owned(),
+            since_us: None,
             tasks,
         };
-        let told = said.check().is_ok()
-            && (progress.publish_json(clock.now().monotonic_us, &said)).is_ok();
+        let told = said.check().is_ok() && (progress.publish_json(now_us, &said)).is_ok();
         if !told {
             eprintln!("pai-sim: --tasks: the work there is was not told");
         }
-        self.told = said.tasks;
+        (self.told, self.told_us) = (said.tasks, Some(now_us));
     }
 }
 
@@ -136,6 +143,8 @@ struct Work {
     line_us: u64,
     /// The skill it runs, when it is one.
     skill: Option<String>,
+    /// The ask that started it, for one.
+    ask: Option<String>,
     lasts: Duration,
     /// [`GOING`], [`STOPPED`] or [`ENDED`], set once.
     stands: Arc<AtomicU8>,
@@ -160,6 +169,7 @@ impl Work {
                 _ => WorkStatus::Done,
             },
             waits_for: None,
+            ask: self.ask.clone(),
             line_us: self.line_us,
             cause: self.cause.clone(),
             skill: self.skill.clone(),
@@ -467,6 +477,7 @@ fn reply(
                         cause: named("cause"),
                         line_us: request["line_us"].as_u64().unwrap_or(now_us),
                         skill: named("skill"),
+                        ask: named("ask"),
                         lasts: store.lasts,
                         stands: Arc::default(),
                     };
@@ -704,6 +715,13 @@ mod tests {
         // Nothing changed: nothing said again.
         store.tell_work();
         assert!(read.recv(Duration::from_millis(100)).unwrap().is_none());
+        // A second later it is, as it stands.
+        store.told_us = Some(0);
+        store.tell_work();
+        assert_eq!(
+            read.recv(Duration::from_secs(5)).unwrap().map(|_| ()),
+            Some(())
+        );
         std::fs::remove_dir_all(&root).unwrap();
     }
 
@@ -733,6 +751,7 @@ mod tests {
             cause: None,
             line_us: 1,
             skill: None,
+            ask: None,
             lasts: LASTS,
             stands: Arc::default(),
         };

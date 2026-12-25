@@ -3135,7 +3135,8 @@ The stream shows its model the camera's newest pictures at every step while
 it is awake, and asks for one every third of a second (the product owner's "stream images directly to Qwen 4 every few
 seconds... like human vision", the PM's 15:15 and 15:17 on #12464). The
 picture reaches `pai-thought` by a private call, never on a topic. `pai-control` may ask it too, for an
-agent at its work that asks to `see` or `look` (contract 0.204), and nobody else:
+agent at its work that asks to `see` or `look` (contract 0.204), and `pai-mind`, for the talk's own `see`
+(contract 0.237), and nobody else:
 
 - **The camera loop keeps the newest frame** in this process's memory, as the
   camera made it, in place of the one before. It is kept under the
@@ -3164,11 +3165,12 @@ agent at its work that asks to `see` or `look` (contract 0.204), and nobody else
   `consent/state`. After that yes is taken back the next ask, a third of a
   second later, is refused `no picture`, and the stream lets go of those it
   kept. No yes heard for 3 s is no, as for every reader of it.
-- **Only `pai-thought.service` as root, and `pai-control.service` as `pai` for
-  an agent that asks to `see` (contract 0.204), may ask**, as the kernel names
+- **Only `pai-thought.service` as root, `pai-control.service` as `pai` for
+  an agent that asks to `see` (contract 0.204), and `pai-mind.service` as `pai` for the
+  talk's own `see` (contract 0.237), may ask**, as the kernel names
   the caller (`pai_msgs::camera_glimpse::CALLERS`), and each takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The camera's
-  permission and the yes are judged here for both alike; `changed_pct` is the
+  permission and the yes are judged here for all alike; `changed_pct` is the
   stream's alone. The picture goes to the caller that asked alone: no other part, no recording and nothing that carries
   the bus off the lamp ever has it. The journal says once a minute how many
   pictures were given, their time and their size, never a picture.
