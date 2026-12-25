@@ -693,13 +693,14 @@ moving too, which makes a sound of its own. "
         assert!(held.for_the_next(Some(&stop), 0).is_none());
         // A press names no line: it is known by its time alone. One from before the answer began isn't
         // about it, and a "wait" still holds it.
-        for (last, pressed_us, told_of) in [
-            (None, u64::MAX, false),
-            (None, 0, true),
-            (Some(pause()), u64::MAX, true),
+        for (waited, pressed_us, told_of) in [
+            (false, u64::MAX, false),
+            (false, 0, true),
+            (true, u64::MAX, true),
         ] {
             let held = told();
             held.cut(None, Some(&cut));
+            let last = waited.then(&pause);
             let next = held.for_the_next(last.as_ref(), pressed_us);
             assert_eq!(next.is_some(), told_of, "{last:?} {pressed_us}");
         }
