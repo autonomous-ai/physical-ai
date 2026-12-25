@@ -5365,7 +5365,6 @@ impl Engine {
                 quoted,
                 news,
                 moment,
-                typed,
                 ..
             } => {
                 if !self.begin(request, session) {
@@ -5403,7 +5402,6 @@ impl Engine {
                 // a yes is held for it from now ([`a_yes_held`]), known from the
                 // turn alone.
                 if !quoted
-                    && typed.is_none()
                     && crate::photo_faces::is_ask(&text)
                     && let Ok(mut asked) = shared.photo_asked_at.lock()
                 {
@@ -5417,28 +5415,8 @@ impl Engine {
                     }
                     // So too a line the lamp says itself (`onboarding::own_line`):
                     // no person said it.
-                    if typed.is_none()
-                        && let Some(words) = crate::onboarding::own_words(&text)
-                    {
+                    if let Some(words) = crate::onboarding::own_words(&text) {
                         return agent_reply::say_own(&shared, request, words).await;
-                    }
-                    // A line typed on the lamp itself (`crate::typed_line`): its words are what
-                    // the person said, whole, so they go on `voice/heard` with this request, as
-                    // a spoken line's final words do.
-                    let typed = typed.map(|line| {
-                        // The mind answers it by its line's id, and this turn waits for that.
-                        crate::hearing::line_is(request, Some(&line));
-                    });
-                    if typed.is_some()
-                        && !shared
-                            .emit(ProviderOutput::Transcript {
-                                request: None,
-                                text: text.clone(),
-                                finished: true,
-                            })
-                            .await
-                    {
-                        return;
                     }
                     answer(
                         &shared,
@@ -5448,7 +5426,6 @@ impl Engine {
                             quoted,
                             news,
                             moment,
-                            typed: typed.is_some(),
                         },
                         Times::new(begun, shared.measure_stages),
                     )
@@ -10172,9 +10149,6 @@ enum Asker {
         quoted: bool,
         news: bool,
         moment: bool,
-        /// A person's line typed on the lamp itself (`crate::typed_line`), not the lamp's:
-        /// told to the mind as called for `typed`, and never one of the walk's fixed lines.
-        typed: bool,
     },
 }
 

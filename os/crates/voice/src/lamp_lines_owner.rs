@@ -115,7 +115,6 @@ mod tests {
             text: text.into(),
             quoted: false,
             news: false,
-            typed: None,
         }
     }
 

@@ -12625,7 +12625,6 @@ mod tests {
             quoted: false,
             news: true,
             moment: false,
-            typed: None,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -12662,7 +12661,6 @@ mod tests {
             text,
             quoted: false,
             news: false,
-            typed: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -12739,7 +12737,6 @@ mod tests {
             text: "Hermes: the report is done.".to_owned(),
             quoted: true,
             news: false,
-            typed: None,
         };
         let mut thread = crate::thread::Thread::new();
         keep_written(&mut thread, &quoted, true, None);
@@ -12765,7 +12762,6 @@ mod tests {
             text: "(Sip of water: suggest a glass of water.)".into(),
             quoted: false,
             news: false,
-            typed: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -12812,7 +12808,6 @@ mod tests {
             text: text.to_owned(),
             quoted,
             news: false,
-            typed: None,
         };
         let said = [
             (
