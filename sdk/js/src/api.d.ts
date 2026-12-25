@@ -593,7 +593,7 @@ export type BodyMotors = { motors: Array<Motor>; folds_at_c: number };
 export type BodyMoveReply = { accepted: boolean; why?: string | null };
 
 /** Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`, served by `pai-body`). */
-export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null; lively?: boolean };
+export type BodyMoveRequest = { id: string; cause?: string | null; claim: Claim; renews?: string | null; move: string; drawn?: DrawnMove | null; asked_at_us?: number | null; said_us?: number | null; instead?: string | null | null; level?: number | null; from?: ActFrom | null };
 
 /** What the body's head and arm really play now (`body/now`; stage 1, seam 1), written by `pai-body` alone: on change, and once a second. */
 export type BodyNow = { ask?: string | null; reflex?: string | null; other?: boolean; since_us: number; sits_since_us?: number | null };

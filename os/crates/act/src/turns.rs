@@ -93,7 +93,21 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
 /// The claim a rank is sent under: the parts cap what `pai-act` may claim at
 /// `conversation` (`pai-body`'s door).
 pub fn priority_of(from: ActFrom) -> Priority {
-    match rank(from) {
+    priority_at(rank(from))
+}
+
+/// Who goes first with this request: by who asks, and a computer's program by the priority it names,
+/// up to a talk's, which is the most the body and the ring let it claim (contract 0.194).
+fn rank_of(request: &ActRequest) -> u8 {
+    match request.priority() {
+        Some(Priority::Idle) => rank(ActFrom::Expression),
+        Some(Priority::Skill) | None => rank(request.from),
+        Some(_) => rank(ActFrom::Talk),
+    }
+}
+
+fn priority_at(rank: u8) -> Priority {
+    match rank {
         ..=4 => Priority::Conversation,
         5 => Priority::Skill,
         _ => Priority::Idle,
@@ -706,7 +720,7 @@ impl Turns {
                 && request.when.is_none()
                 && request.cause.is_some()
                 && request.cause == turn.act.cause
-                && rank(request.from) == turn.rank;
+                && rank_of(request) == turn.rank;
             // A run keeps its own beat: its next move goes as it is asked, and the body lays it over
             // the last one, already on its way home.
             // A computer's newer move is what its program wants now: it takes the last one's place.
@@ -750,7 +764,7 @@ impl Turns {
             Turn {
                 source: request.source().map(str::to_owned),
                 act: act_of(request, now_us),
-                rank: rank(request.from),
+                rank: rank_of(request),
                 asked: by_a_person(request) || reflex(request),
                 until_us: now_us.saturating_add(lasts_us(request)),
             },
@@ -1296,7 +1310,7 @@ impl Turns {
                     Turn {
                         source: request.source().map(str::to_owned),
                         act: act_of(&request, now_us),
-                        rank: rank(request.from),
+                        rank: rank_of(request),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
                     },
@@ -1434,7 +1448,10 @@ impl Turns {
                 id,
                 cause,
                 name: what.to_owned(),
-                args: action.args.clone().into_iter().collect(),
+                // Whose it is goes in the claim: the part's own names alone are its arguments.
+                args: (action.args.clone().into_iter())
+                    .filter(|(name, _)| name != ActRequest::SOURCE && name != ActRequest::PRIORITY)
+                    .collect(),
                 priority,
             }),
             ActionKind::Talk
@@ -1601,7 +1618,7 @@ fn claim_of(request: &ActRequest) -> Priority {
     if request.action.kind != ActionKind::Light && by_a_person(request) {
         Priority::Person
     } else {
-        priority_of(request.from)
+        priority_at(rank_of(request))
     }
 }
 
@@ -1642,7 +1659,7 @@ fn reflex(request: &ActRequest) -> bool {
 /// round. Between two of one kind, the rank. The voice can't cut a talk under
 /// way yet, so there the answer waits it out.
 fn goes_before(request: &ActRequest, turn: &Turn, device: Device) -> bool {
-    let first = rank(request.from) < turn.rank;
+    let first = rank_of(request) < turn.rank;
     if reflex(request) {
         return first;
     }
@@ -1907,6 +1924,14 @@ mod tests {
         assert_eq!(
             (&light["level"], lasts_us, source),
             (&json!(LEVEL), HOLDS_US, None)
+        );
+        let args = json!({"to": "blue", "source": "skill:tea"});
+        let Ask::Call { args, source, .. } = asked("skill", "call", "light", args) else {
+            panic!("a call");
+        };
+        assert_eq!(
+            (json!(args), source.as_deref()),
+            (json!({"to": "blue"}), Some("skill:tea"))
         );
         assert!(matches!(
             asked("app", "call", "light", json!({"to": "blue"})),
@@ -2238,14 +2263,25 @@ mod tests {
             Taken::Given(Ask::Move {
                 priority, instead, ..
             }) => Ok((priority, instead)),
-            other => Err(other),
+            other => Err(format!("{other:?}")),
         };
         let first = ask(&mut turns, &moves("m1", "control:c_1"), 10);
         assert_eq!(first, Ok((Priority::Skill, Some(None))));
         let newer = ask(&mut turns, &moves("m2", "control:c_1"), 20);
         assert_eq!(newer, Ok((Priority::Skill, Some(Some("m1".into())))));
         let others = ask(&mut turns, &moves("m3", "control:c_2"), 30);
-        assert_eq!(others, Err(Taken::Passed("busy")));
+        assert_eq!(others, Err("Passed(\"busy\")".into()));
+        // A program names a priority of its own, never over a talk's.
+        for (named, priority) in [
+            ("idle", Priority::Idle),
+            ("conversation", Priority::Conversation),
+            ("person", Priority::Conversation),
+        ] {
+            let mut nod = moves("p1", "control:c_1");
+            nod.action.args.insert("priority".into(), json!(named));
+            let taken = ask(&mut Turns::default(), &nod, 35);
+            assert_eq!(taken, Ok((priority, Some(None))));
+        }
         // The talk's move goes before it.
         let gate = Gate {
             head_leased: true,

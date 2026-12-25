@@ -370,7 +370,6 @@ Fields of `BodyMoveRequest` (`crates/msgs/src/brain_asks.rs`):
 | `instead` | string (may be absent) | — | — |
 | `level` | integer (may be absent) | — | How lively the move is, 1 to 5 (contract 0.64, piece Q): the asker's choice for this move alone, sized and paced as the energy level sizes and paces a built-in clip. |
 | `from` | string, see [`ActFrom`](#type-actfrom) (may be absent) | — | Who asks, as `pai-act` was asked by them (contract 0.194). |
-| `lively` | boolean (may be absent) | — | A skill's move that nobody asked for just now: the body plays it only when the lamp has the energy, as `body/request`'s `lively` says (contract 0.194). |
 
 Example values (made up from the type, not from a lamp):
 
@@ -403,8 +402,7 @@ Example values (made up from the type, not from a lamp):
   "said_us": 1,
   "instead": "example",
   "level": 1,
-  "from": "thought",
-  "lively": true
+  "from": "thought"
 }
 ```
 
