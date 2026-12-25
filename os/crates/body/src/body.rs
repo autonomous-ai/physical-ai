@@ -11565,7 +11565,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 let now_us = now.as_micros().try_into().unwrap_or(u64::MAX);
                 if awake_now {
-                    awake_from.get_or_insert(now);
+                    // Up for what the stream itself asked: the look it chose with that goes with
+                    // it, though its step began before the lamp was up.
+                    let own = mood == Mood::Resting
+                        && [
+                            turning.map(|(_, source)| source),
+                            pending.map(|_| pending_by.1),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .any(crate::claims::by_the_stream);
+                    awake_from.get_or_insert(if own { Duration::ZERO } else { now });
                 } else {
                     (thing_looked, awake_from) = (None, None);
                 }
