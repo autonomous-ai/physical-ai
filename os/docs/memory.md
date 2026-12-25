@@ -48,7 +48,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
 | `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept` or `inactive`, and then nothing is written |
-| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
 | `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows), or absent (nobody knows, or a guest) |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
@@ -183,7 +183,8 @@ They start with `--bus-root`.
 - **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`
   and `pai-learn.service` (contract 0.100) as root, and by `pai-mind.service` as `pai`:
   `yesterday` (the newest day before today with a page), `today`, `place`,
-  `self`, `learned` (the room's, or one person's with their id as `who`), `moments`, or
+  `self`, `learned` (the room's, or one person's with their id as `who`), `moments`, `asked`
+  (contract 0.263: what the owner and the room asked of the lamp from then on, from the store), or
   `person` with memory's id for them. The answer is the page as
   written, or its newest whole lines within 8 KiB. No page is an empty text.
 - **Forgotten with the store.** A forget of everything removes every page.

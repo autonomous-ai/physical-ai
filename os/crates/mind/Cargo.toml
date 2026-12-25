@@ -29,9 +29,9 @@ pai-light = { path = "../light" }
 # set: both already built for pai-actions and pai-world, so no new package.
 pai-local-time = { path = "../local-time" }
 pai-ipc = { path = "../ipc" }
-# The process's user for the settings' owner check, O_NOFOLLOW, and the wait for memory's pages: the
-# version and features pai-bus builds, so no new package.
-rustix = { version = "1.1", features = ["event", "fs", "process"] }
+# The process's user for the settings' owner check, O_NOFOLLOW, the wait for memory's pages, and whose a socket's
+# peer is: the version and features pai-bus builds, so no new package.
+rustix = { version = "1.1", features = ["event", "fs", "net", "process"] }
 # How the program ends on SIGTERM, as every part that says it stops on purpose.
 signal-hook = "0.4"
 serde.workspace = true

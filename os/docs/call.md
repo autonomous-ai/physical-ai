@@ -247,10 +247,26 @@ same words is settled by it. With no model in reach it says `not_known`, and the
 
 ## A typed line
 
-A line typed on the lamp itself comes on `hearing/line` already called, with
-its words (`why: "typed"`, final at once, the voice's `typed_line`). It skips
-the name: `pai-call` calls it at once, for `typed`, and it opens the
-conversation as a call by name does.
+A person can type to the lamp from the page Inside the lamp. A typed line skips the name and the
+words' hearing, and everything after it is the real path: the mind answers it aloud, its acts and
+moves are asked, and the stream hears it.
+
+- **Only from the lamp itself:** `pai-mind type '{"text":"…"}'`, run as root (the page runs the running
+  mind's own program over its SSH session with `sudo -n`). It hands the line to the running mind over
+  `/run/pai-mind/typed.sock`, `0600` in the mind's own `0700` folder, and on Linux only a root peer
+  is heard. The text is 1 to 300 characters on one line.
+- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>"}`, or
+  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"paused"|"no_voice"|"not_root"}`;
+  `no_voice` when nobody is there to take it. The exit code is 0 either way.
+- **Taken once it is said on `hearing/line`,** which the mind itself does (`src/typed.rs`): final at
+  once, called for `typed`, with no `who`. `call/verdict` calls it at once, and it opens the
+  conversation as a call by name does. Nothing after that can refuse it. A muted lamp says nothing
+  there and refuses (`muted`), and so does one the keeper has paused (`paused`), which would hold the
+  answer back.
+- **Its answer** is said when the lamp is free, so typing never talks over a person.
+- **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as it
+  comes, though the lamp speaks, and is judged as a spoken one is.
+- **The journal:** `a typed line: taken` or `not taken (why)`, never the words.
 
 ## Not yet
 

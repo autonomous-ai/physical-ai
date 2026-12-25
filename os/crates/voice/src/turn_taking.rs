@@ -154,6 +154,8 @@ struct Duplex {
     listened_at_us: u64,
     /// the near-asker rule: see [`NEAR_ASKER_DB`].
     near_asker: bool,
+    /// See [`PlaybackMask::others_talk_on`].
+    others_talk_on: bool,
     /// The level of the person the reply answers, in dBFS before
     /// cancellation, when it is known ([`PlaybackMask::asker_level_db`]).
     asker_db: Option<f32>,
@@ -258,6 +260,7 @@ impl PlaybackMask {
                 stop_committed: false,
                 listened_at_us: 0,
                 near_asker: false,
+                others_talk_on: false,
                 asker_db: None,
                 yield_clear_db: Vec::new(),
                 under_asker_db: None,
@@ -345,6 +348,14 @@ impl PlaybackMask {
     pub fn cut_in_near_asker(&mut self) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.near_asker = true;
+        }
+    }
+    /// Another voice talked before this reply and talks on through it: it is
+    /// not cutting in, so the lamp does not fall silent for it. A yield in
+    /// force is settled as any is. Set for every block.
+    pub fn others_talk_on(&mut self, on: bool) {
+        if let Some(duplex) = self.duplex.as_mut() {
+            duplex.others_talk_on = on;
         }
     }
     /// The level of the person the reply in hand answers, in dBFS before
@@ -526,9 +537,15 @@ impl PlaybackMask {
         if under.is_some() {
             duplex.under_asker_db = under;
         }
+        // Speech with no alignment to judge it by begins a yield too.
+        let cutting_in = if duplex.others_talk_on && !was_yielded {
+            Heard::Under
+        } else {
+            heard
+        };
         let step = duplex
             .interruption
-            .observe_evidence(heard, evidence, speaking);
+            .observe_evidence(cutting_in, evidence, speaking);
         if step == Step::Yield {
             duplex.under_asker_db = None;
         }
@@ -1642,6 +1659,43 @@ mod tests {
             (None, 0.99, Step::Carry)
         );
         assert!(!plain.yielded(10_000) && plain.duplex_summary().is_none());
+    }
+
+    /// The radio that talks on through an answer does not silence the lamp:
+    /// 26 Dec, answers of 3.2 s took 5.2 to 8.0 s. Speech is still heard as
+    /// speech, and a stop word still makes the lamp yield, and ends it.
+    #[test]
+    fn a_voice_known_to_talk_on_does_not_make_the_lamp_yield() {
+        // Judged a person by the render, or with no alignment to judge by.
+        for (over, known, stop) in [OVER, None].into_iter().flat_map(|over| {
+            [
+                (over, false, false),
+                (over, true, false),
+                (over, true, true),
+            ]
+        }) {
+            let mut mask = PlaybackMask::duplex();
+            let mut steps = Vec::new();
+            let mut last = 0.0;
+            for sequence in 1..=260 {
+                mask.others_talk_on(known);
+                if stop && sequence == 200 {
+                    assert!(mask.force_yield());
+                }
+                let heard = evidence(if steps.is_empty() { 0 } else { 40 }, over);
+                let listened = mask
+                    .listen(sequence, 0.9, Some(&heard), true, sequence * 10_000)
+                    .unwrap();
+                last = listened.score;
+                if listened.step != Step::Carry {
+                    steps.push(listened.step);
+                }
+            }
+            let yields = steps.first() == Some(&Step::Yield) && steps.contains(&Step::Commit);
+            assert_eq!(yields, !known || stop, "{over:?} {known} {stop}: {steps:?}");
+            // With nothing to judge it by, the detector is told no more than before.
+            assert!(over.is_none() || last >= 0.9, "{known} {stop}: {last}");
+        }
     }
 
     /// #828, listening gaps: speech in the lamp's own silence (the render at

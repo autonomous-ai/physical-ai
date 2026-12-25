@@ -1371,6 +1371,9 @@ impl Act {
                     let said = &message.header;
                     self.moves.body(&said.boot, &plays, said.at_us, now_us);
                     self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+                    if let Some(ask) = &plays.ask {
+                        self.turns.began(ask, now_us);
+                    }
                     self.plays_at = Some((now_us, plays.ask));
                 }
                 Err(error) => (self.note)(format!("body/now not read: {error}")),

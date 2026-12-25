@@ -48,7 +48,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `expression/state` | kept | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/muted` | kept | `pai-gate` |
-| `hearing/line` | event | `pai-voice` |
+| `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
 | `humans/doing_now` | – | `pai-eyes` |

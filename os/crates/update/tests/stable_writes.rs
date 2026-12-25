@@ -347,7 +347,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
         "product/pai-mind.service" => {
-            Some("1e1b849b703606668176d73d6bbe09b535e38eeddf7e1c49ebfcd1727b392e9c")
+            Some("4bcf332181d3780935f256550b2de919fc2b569335206c17b1d193ea438cc409")
         }
         "product/pai-thought.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
@@ -661,6 +661,17 @@ const EDITED: &[(&str, &str, &str)] = &[
     ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
+    // The mind's own folder has a socket for a line typed on the lamp, root's alone (contract 0.272).
+    (
+        "product/pai-bridge.service",
+        "peek's, seen's, the linked services',\n",
+        "peek's, seen's, the mind's, the linked services',\n",
+    ),
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-services -/run/pai-voice",
+        "InaccessiblePaths=-/run/pai-mind -/run/pai-services -/run/pai-voice",
+    ),
     (
         "product/pai-bridge.service",
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n",

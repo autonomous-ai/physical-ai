@@ -24,6 +24,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 const USAGE: &str = "usage: pai-mind --bus-root ABSOLUTE_DIR [--listen 127.0.0.1:PORT] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers] [--clock-file FILE --boot-id ID]\n\
+         pai-mind type '{\"text\":…}'   a line typed on the lamp itself, for the mind that runs\n\
   --models      the owner's door (/etc/pai/models): the stream's model, asked whom a line was said to\n\
   --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted desk does\n\
                 (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): a file of MONOTONIC_US WALL_MS";
@@ -105,6 +106,13 @@ fn args(mut given: impl Iterator<Item = String>) -> Result<Args, String> {
 }
 
 fn main() -> ExitCode {
+    let mut given = std::env::args().skip(1);
+    if given.next().as_deref() == Some("type") {
+        let json = given.next().unwrap_or_default();
+        let to = std::path::Path::new(pai_mind::typed::SOCKET);
+        println!("{}", pai_mind::typed::ask(to, &json));
+        return ExitCode::SUCCESS;
+    }
     // A line of its log never holds it up (`pai_ipc::log_relay`).
     let _log = pai_ipc::log_relay::guard();
     let args = match args(std::env::args().skip(1)) {
@@ -307,6 +315,19 @@ fn run(args: Args) -> Result<(), String> {
                 }
             })
             .map_err(|error| format!("tasks/progress thread: {error}"))?;
+    }
+    {
+        let bus = bus.clone();
+        let senses: Arc<dyn pai_mind::Senses> =
+            Arc::new(BusSenses::reading(bus.clone(), asks.clone()));
+        std::thread::Builder::new()
+            .name("mind-typed".into())
+            .spawn(move || {
+                if let Err(error) = pai_mind::typed::serve(&bus, &senses) {
+                    eprintln!("pai-mind: a typed line can't be taken: {error}");
+                }
+            })
+            .map_err(|error| format!("typed line thread: {error}"))?;
     }
     let hear = {
         let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
