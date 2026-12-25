@@ -370,8 +370,8 @@ pub(super) fn lite_step(
         Held::Kept => Step::None,
         Held::Admit(accepted, its_end) => {
             // Its sound is this line's, not the next one's too.
-            if under_the_voice {
-                detector.discard_inactive_prefix();
+            if let Some(last) = its_end.as_ref().filter(|_| under_the_voice) {
+                detector.taken_through(last.sequence);
             }
             let candidate = accepted.candidate;
             *released = Some(accepted);
