@@ -125,7 +125,8 @@ says what kind of opening its words have ("a greeting and another word"),
 never the words.
 
 The numbers of the first three are the voice's own. A turn a paired computer opened, and one the
-lamp opened itself, are told by the line's `opened`.
+lamp opened itself, are told by the line's `opened`. A computer's line has its
+settled verdict alone.
 
 **The voice answers by it, and by nothing else** (contract 0.114; `pai-voice`'s
 `settled.rs`). The voice says a line's words first, then the turn waits for the
@@ -258,7 +259,8 @@ heard and the false calls over a day.
 - **`src/main.rs`**: the program. It reads the eight topics, feeds the
   decider, says each verdict and logs it, and says how it is on
   `diagnostics` once a second (with `called`, `not_called` and `waiting`).
-  It stops on SIGTERM or SIGINT and says so.
+  It stops on SIGTERM or SIGINT and says so. The virtual lamp (`pai-sim`) runs
+  it on the scene's clock (`--clock-file`, `--boot-id`).
 - **`src/tests.rs`**: each rule, its edges, the order and the bounds.
   `tests/program.rs` runs the program on a bus, off Linux. All with
   `cargo test --locked -p pai-call` from `os/`. `call/verdict`'s shape is
@@ -274,12 +276,6 @@ for that verdict.
 
 ## Not yet
 
-- No place in the product build: on a lamp it runs as Brain v3's added part
-  (the arm's NEW), from its crate's unit. The virtual lamp runs it
-  (`pai-sim`), on the scene's clock (`--clock-file`, `--boot-id`).
-- The voice doesn't read the verdict. Reading it is the voice's change,
-  after that session. Holding a line's sound until it, and sending it to be
-  transcribed only then, comes once the detector alone is shown enough.
-- `hearing/line`'s `opened` (`computer`, `touch`, `typed`) is read here, and
-  calls the line; the voice doesn't send it yet. A computer's line has its
-  settled verdict alone.
+- The voice doesn't hold a line's sound until its verdict: every line is still
+  transcribed, called or not. Holding it, and sending only a called line, comes
+  once the detector alone is shown enough.
