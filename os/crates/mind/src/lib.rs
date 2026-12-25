@@ -278,11 +278,7 @@ fn who_note(
     let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
     let knows = |person: &Value| person["known"] == true || person["person"].is_string();
     let Some(face) = face else {
-        // One it knows is there, and the line may well be theirs.
-        if list("/people").into_iter().flatten().any(knows) {
-            return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
-        }
-        return "\n\nYou didn't see who this line is from, so you don't know who is speaking. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
+        return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
     };
     let then = (list("/happened/entries").into_iter().flatten())
         .find(|entry| entry["ref"] == id && entry["heard"].is_object());

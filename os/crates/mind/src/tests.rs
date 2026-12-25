@@ -11433,8 +11433,7 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
     let stranger = "You saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
     let seen = "You saw who said this line.";
     let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
-    let nobody = "You didn't see who this line is from, so you don't know who is speaking. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
-    let notes = [known, stranger, seen, unseen, nobody];
+    let notes = [known, stranger, seen, unseen];
     let heard = |id: &str, person: Option<&str>| {
         json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": id,
             "heard": {"face": "f9", "person": person}})
@@ -11452,9 +11451,9 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
         (Some("f9"), Name, Some(heard("l-1", None)), Some(seen)),
         (Some("f9"), Name, Some(heard("l-0", person)), Some(seen)),
         (Some("f9"), Name, None, Some(seen)),
-        // One it knows is in view, and the line may be theirs.
+        // Whoever is in view, and with nobody it knows there: the line may be anybody's.
         (None, Name, None, Some(unseen)),
-        (None, Window, None, Some(nobody)),
+        (None, Window, None, Some(unseen)),
         // Nobody said these aloud.
         (None, Computer, None, None),
         (None, Typed, None, None),
@@ -11492,7 +11491,7 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
         let check = |model: &Scripted, told: Option<&str>, by: &str| {
             let system = &model.asked()[0].system;
             for note in notes {
-                // Told whole: one of them begins with another.
+                // Told whole, with nothing of the stranger's after it.
                 let at = system.split_once(&format!("\n\n{note}"));
                 let there = at.is_some_and(|(_, after)| !after.starts_with(" Who is with you now"));
                 assert_eq!(there, told == Some(note), "{by} {face:?} {why:?}: {system}");
