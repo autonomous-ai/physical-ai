@@ -46,26 +46,43 @@ struct Clip {
     sound: Vec<u8>,
 }
 
-/// The words of the clip playing and how many of its frames are loud: every stream that heard at least half of them
-/// has the words, as a real service gives each stream its own (the voice may have two on one line).
-struct Words(Arc<Mutex<(String, usize)>>);
+/// The clip playing, its words and its sound: whoever sends a piece of it gets the words said in that piece, as from a
+/// real service, whether it asks once or at each pause.
+struct Words(Arc<Mutex<(String, Vec<i16>)>>);
 
-fn loud(samples: impl Iterator<Item = i16>) -> usize {
-    let samples: Vec<i16> = samples.collect();
-    let frames = samples.chunks(320);
-    let loud = |frame: &&[i16]| frame.iter().any(|sample| sample.unsigned_abs() > 1_000);
-    frames.filter(loud).count()
+/// Samples of speech, not of the quiet around it.
+fn loud(sample: i16) -> bool {
+    sample.unsigned_abs() > 1_000
+}
+
+/// Where the speech of `piece` begins and ends in `clip`; none when it has none of it.
+fn place(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
+    const ALIKE: usize = 64;
+    let find = |part: &[i16]| clip.windows(part.len()).position(|of| of == part);
+    let first = piece.iter().position(|sample| loud(*sample))?;
+    let last = piece.iter().rposition(|sample| loud(*sample))? + 1;
+    let begins = find(&piece[first..(first + ALIKE).min(piece.len())])?;
+    let ends = find(&piece[last.saturating_sub(ALIKE)..last])? + ALIKE.min(last);
+    Some((begins, ends))
 }
 
 impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
-        let (words, frames) = &*self.0.lock().unwrap();
-        let heard = loud(samples.iter().copied());
-        Ok(if heard > 0 && heard * 2 >= *frames {
-            words.clone()
-        } else {
-            String::new()
-        })
+        let (words, clip) = &*self.0.lock().unwrap();
+        let Some((begins, ends)) = place(samples, clip) else {
+            return Ok(String::new());
+        };
+        // Each letter takes as long as the next, and a pause takes none.
+        let spoken = |to: usize| clip[..to].iter().filter(|sample| loud(**sample)).count();
+        let (all, begins, ends) = (spoken(clip.len()), spoken(begins), spoken(ends));
+        let letters = words.len();
+        let mut at = 0;
+        let said = words.split(' ').filter(|word| {
+            let middle = (at + word.len() / 2) * all / letters;
+            at += word.len() + 1;
+            (begins..ends).contains(&middle)
+        });
+        Ok(said.collect::<Vec<_>>().join(" "))
     }
 }
 
@@ -267,7 +284,7 @@ fn main() -> io::Result<()> {
     )?;
 
     // Speech to text and text to speech.
-    let words = Arc::new(Mutex::new((String::new(), 0)));
+    let words = Arc::new(Mutex::new((String::new(), Vec::new())));
     let spoken = Arc::new(Mutex::new(Vec::new()));
     let hears = listen::bind(here)?;
     let speaks = speech::bind(here)?;
@@ -505,7 +522,7 @@ fn main() -> io::Result<()> {
             .sound
             .chunks_exact(2)
             .map(|two| i16::from_le_bytes([two[0], two[1]]));
-        *words.lock().unwrap() = (clip.words.clone(), loud(samples));
+        *words.lock().unwrap() = (clip.words.clone(), samples.collect());
         for (at, block) in clip.sound.chunks_exact(mic_feed::BLOCK_BYTES).enumerate() {
             // "Hey Lamp" is over about 0.7 s in.
             if at == 40 && clip.kind != "unnamed" {
