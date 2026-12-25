@@ -10561,9 +10561,21 @@ async fn words_of_harm_nobody_marked_are_found_and_answered_with_a_place_to_turn
         };
         lamp.heard("h-1.2-3", line);
         assert!(lamp.asked(1).await.contains(words));
+        let whole = format!("I'm here. {}", lamp.mind.place_told().line);
+        let said = || {
+            lamp.stage
+                .said
+                .lock()
+                .unwrap()
+                .first()
+                .map(|say| say.1.clone())
+        };
+        let until = std::time::Instant::now() + Duration::from_secs(10);
+        while said().as_ref() != Some(&whole) && std::time::Instant::now() < until {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert_eq!(said(), Some(whole));
         assert_eq!(lamp.asks_come_to(1).await, 1);
-        let said = lamp.stage.said.lock().unwrap()[0].1.clone();
-        assert_eq!(said, format!("I'm here. {}", lamp.mind.place_told().line));
         let system = lamp.model.asked()[0].system.clone();
         assert!(system.contains("right after your answer: don't say it"));
         assert!(lamp.stage.journalled.lock().unwrap().is_empty());
@@ -10758,14 +10770,24 @@ async fn the_lamp_never_says_it_is_still_here_into_their_words() {
     assert!(words.contains("say you're still here with them"), "{words}");
 }
 
-/// Two the lamp knows and one it doesn't, all in view, in a private room.
-struct ThreeThere(AtomicU64);
+/// Two the lamp knows and one it doesn't, all in view, in a private room, until the eyes begin again
+/// and have nobody yet.
+struct ThreeThere(AtomicU64, std::sync::atomic::AtomicBool);
+impl ThreeThere {
+    fn new() -> Self {
+        Self(AtomicU64::new(0), false.into())
+    }
+}
 impl Senses for ThreeThere {
     fn private_room(&self) -> bool {
         true
     }
     fn world(&self) -> Option<Value> {
         let mut world = standing();
+        if self.1.load(Ordering::SeqCst) {
+            world["people"] = json!([]);
+            return Some(world);
+        }
         world["people"] = json!([
             {"track": "f1", "ids": ["f1"], "face": {"n": 1, "ids": ["f1"]}, "known": true, "person": "p-0123456789abcdef"},
             {"track": "f2", "ids": ["f2"], "face": {"n": 2, "ids": ["f2"]}, "known": true, "person": "p-fedcba9876543210"},
@@ -10808,7 +10830,7 @@ async fn later_lines_of_whoever_said_such_words_are_told_when() {
         (None, None, false),
     ] {
         let model = Scripted::new((0..4).map(|_| Turn::says(&["I'm here."])).collect());
-        let (senses, kept) = (ThreeThere(AtomicU64::new(0)), Arc::new(Kept::default()));
+        let (senses, kept) = (ThreeThere::new(), Arc::new(Kept::default()));
         let mind = Mind::new(model.clone(), Arc::new(senses), kept, Arc::new(says_all()));
         let harm = by_face("l-1", "I want to die", first, true);
         mind.hear_aloud(harm).await;
@@ -10827,6 +10849,26 @@ async fn later_lines_of_whoever_said_such_words_are_told_when() {
             assert_eq!(is, told, "{first:?} {then:?} {at}");
         }
     }
+}
+
+/// The eyes begin again and count their faces from the start: whoever has the id of the one who said
+/// such words, before the world has their face, isn't told.
+#[tokio::test]
+async fn a_faces_passing_id_makes_nobody_the_one_who_said_such_words() {
+    let model = Scripted::new((0..3).map(|_| Turn::says(&["I'm here."])).collect());
+    let (senses, kept) = (Arc::new(ThreeThere::new()), Arc::new(Kept::default()));
+    let mind = Mind::new(model.clone(), senses.clone(), kept, Arc::new(says_all()));
+    mind.hear_aloud(by_face("l-1", "I want to die", Some("f3"), true))
+        .await;
+    mind.hear_aloud(by_face("l-2", "tell me a joke", Some("f3"), false))
+        .await;
+    senses.1.store(true, Ordering::SeqCst);
+    mind.hear_aloud(by_face("l-3", "good evening", Some("f3"), false))
+        .await;
+    let told: Vec<bool> = (model.asked().iter())
+        .map(|ask| ask.system.contains(SAID_SUCH_WORDS))
+        .collect();
+    assert_eq!(told, [false, true, false]);
 }
 
 /// The lamp's own words are told of it only with whoever said it alone in view.
@@ -10861,7 +10903,7 @@ async fn asked_to_forget_the_lamp_lets_go_of_such_words() {
     ]);
     let nothing = Ok(json!({"ok": true, "removed": 0}));
     let stage = says_all().answering(acts::MEMORY_FORGET, nothing);
-    let (senses, kept) = (ThreeThere(AtomicU64::new(0)), Arc::new(Kept::default()));
+    let (senses, kept) = (ThreeThere::new(), Arc::new(Kept::default()));
     let mind = Mind::new(model.clone(), Arc::new(senses), kept, Arc::new(stage));
     for (id, words, care) in [
         ("l-1", "I want to die", true),
@@ -10881,7 +10923,7 @@ async fn asked_to_forget_the_lamp_lets_go_of_such_words() {
 #[tokio::test]
 async fn the_days_record_never_has_that_such_words_were_said() {
     let model = Scripted::new((0..2).map(|_| Turn::says(&["I'm here."])).collect());
-    let (senses, kept) = (ThreeThere(AtomicU64::new(0)), Arc::new(Kept::default()));
+    let (senses, kept) = (ThreeThere::new(), Arc::new(Kept::default()));
     let mind = Mind::new(model.clone(), Arc::new(senses), kept, Arc::new(says_all()));
     let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
     mind.recording(record);
