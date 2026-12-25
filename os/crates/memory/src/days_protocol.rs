@@ -233,6 +233,10 @@ enum Extra {
         /// the whole store as its `id` ([`Days::recall_with_room`]).
         #[serde(default)]
         with_room: bool,
+        /// With `with_room` and `fused`: what words and names find, at once. The
+        /// question's meaning is begun, for the same ask without this field.
+        #[serde(default)]
+        words_first: bool,
     },
     /// A correction by the number a `with_room` recall gave
     /// (contract 0.239): the text takes the place of that kept thing, in
@@ -911,8 +915,9 @@ fn with_the_room(
     asked: &Ask<'_>,
     wider: crate::days::Wider,
     strength: bool,
+    words_first: bool,
 ) -> Result<Value> {
-    let (found, mut more) = store.recall_with_room(person, asked, wider)?;
+    let (found, mut more) = store.recall_with_room(person, asked, wider, words_first)?;
     // Each scope's days, tasks and guests are read once for all its lines.
     let mut dressed = std::collections::HashMap::new();
     for scope in [person, &Person::everyone()] {
@@ -1488,9 +1493,13 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             told_first,
             fused,
             with_room,
+            words_first,
         } => {
-            if fused && !with_room {
-                return Err(Error::new("bad_request", "`fused` goes with `with_room`"));
+            if (fused && !with_room) || (words_first && !fused) {
+                return Err(Error::new(
+                    "bad_request",
+                    "`fused` goes with `with_room`, and `words_first` with both",
+                ));
             }
             // `more` is said only for a span of days (#3627); dated kept
             // entries can still carry `on` without a span (#3987).
@@ -1524,7 +1533,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 };
                 asked.limit = most(limit, asked.limit, ROOM_LINES);
                 asked.max_bytes = most(max_bytes, asked.max_bytes, ROOM_BYTES);
-                return with_the_room(store, &person, &asked, wider, strength);
+                return with_the_room(store, &person, &asked, wider, strength, words_first);
             }
             let (entries, more) = store.recall_wider_more(&person, &asked, wider)?;
             let mut recalled =
@@ -2240,6 +2249,7 @@ pub fn answer(store: &mut Days, line: &[u8], now: u64) -> protocol::Answer {
                 "told_first",
                 "fused",
                 "with_room",
+                "words_first",
             ]
             .iter()
             .any(|field| parsed.get(field).is_some());

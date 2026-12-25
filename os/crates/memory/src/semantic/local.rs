@@ -25,7 +25,7 @@ use std::{
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
-        mpsc::{Receiver, SyncSender, channel, sync_channel},
+        mpsc::{Receiver, RecvTimeoutError, SyncSender, channel, sync_channel},
     },
 };
 use tract_onnx::prelude::*;
@@ -56,6 +56,9 @@ pub const QUEUE: usize = 64;
 
 /// The most rows without a vector one find queues for the embedding thread.
 pub const FILL_PER_FIND: usize = 16;
+
+/// A question's vector on its way; nothing comes when it couldn't be made.
+type Asked = Receiver<std::result::Result<Vec<f32>, &'static str>>;
 
 /// A kept thing's row id and its words, and its vector if it was made.
 type Made = (i64, String, Option<Vec<f32>>);
@@ -96,6 +99,8 @@ pub struct Local {
     behind: bool,
     /// Lines the model failed on: a find tries one again, the backlog doesn't.
     failed: std::collections::HashSet<i64>,
+    /// The question begun last and its vector on its way ([`Semantic::begin`]).
+    begun: Option<(String, Asked)>,
 }
 
 impl Local {
@@ -162,6 +167,7 @@ impl Local {
             rested,
             behind: true,
             failed: Default::default(),
+            begun: None,
         }
     }
 
@@ -241,7 +247,13 @@ impl Local {
     }
 
     /// A find's question, before any line the embedding thread has queued.
+    /// One begun already ([`Semantic::begin`]) is waited for, not made twice.
     fn vector(&mut self, text: &str) -> Result<Vec<f32>> {
+        if let Some((_, begun)) = self.begun.take_if(|(begun, _)| begun == text)
+            && let Ok(Ok(vector)) = begun.recv()
+        {
+            return Ok(vector);
+        }
         self.asking.store(true, Ordering::Release);
         let _asking = Lowered(self.asking.clone());
         // On the server's own thread: a panic here would end pai-memory.
@@ -262,9 +274,22 @@ impl Local {
         text: &str,
         within: std::time::Duration,
     ) -> Result<Option<Vec<f32>>> {
+        let Some(vector) = self.start(text) else {
+            return Ok(None);
+        };
+        match vector.recv_timeout(within) {
+            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
+            Err(RecvTimeoutError::Timeout) => Ok(None),
+            Err(RecvTimeoutError::Disconnected) => Err(Error::new("semantic", "the model is gone")),
+        }
+    }
+
+    /// The question's vector, made on its own thread; none while one asked
+    /// before still has the model.
+    fn start(&mut self, text: &str) -> Option<Asked> {
         if self.within_running.swap(true, Ordering::AcqRel) {
             eprintln!("pai-memory: hits meaning embed busy, none started");
-            return Ok(None);
+            return None;
         }
         let (embed, text) = (self.embed.clone(), text.to_owned());
         self.asking.store(true, Ordering::Release);
@@ -281,13 +306,7 @@ impl Local {
             drop(lowered);
             let _ = done.send(vector);
         });
-        match vector.recv_timeout(within) {
-            Ok(vector) => vector.map(Some).map_err(|why| Error::new("semantic", why)),
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Ok(None),
-            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                Err(Error::new("semantic", "the model is gone"))
-            }
-        }
+        Some(vector)
     }
 
     /// `rid` for the embedding thread, never waited on: a full queue drops
@@ -386,6 +405,12 @@ impl Semantic for Local {
         (scopes.iter())
             .map(|scope| self.closest(db, scope, &asked, k, true))
             .collect()
+    }
+
+    fn begin(&mut self, query: &str) {
+        if self.begun.as_ref().is_none_or(|(begun, _)| begun != query) {
+            self.begun = self.start(query).map(|vector| (query.to_owned(), vector));
+        }
     }
 
     fn made(&self) -> Option<BorrowedFd<'_>> {

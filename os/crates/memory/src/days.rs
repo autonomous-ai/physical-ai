@@ -1462,12 +1462,14 @@ impl Days {
     /// Best first, each with whose scope it is in and its number: a row's own
     /// in the whole store, as each scope counts its ids by itself. With a
     /// question, words, names and, with `fused`, meaning rank them together;
-    /// with none, the newest first. Whether there was more.
+    /// with none, the newest first. With `words_first`, words and names alone,
+    /// and the question's meaning is begun for the next. Whether there was more.
     pub(crate) fn recall_with_room(
         &mut self,
         person: &Person,
         ask: &Ask<'_>,
         wider: Wider,
+        words_first: bool,
     ) -> Result<(Vec<Numbered>, bool)> {
         let room = Person::everyone();
         let mut scopes = vec![person];
@@ -1476,6 +1478,10 @@ impl Days {
         }
         let query = ask.query.filter(|query| !query.trim().is_empty());
         let meant = match query {
+            Some(query) if wider.fused && words_first => {
+                self.meaning_begins(query);
+                vec![Vec::new(); scopes.len()]
+            }
             Some(query) if wider.fused => self.meant_in(&scopes, query, ask.limit),
             _ => vec![Vec::new(); scopes.len()],
         };

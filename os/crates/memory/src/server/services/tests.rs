@@ -586,20 +586,7 @@ fn an_older_builds_lines_are_all_made_findable_with_nobody_asking() {
     let root = PathBuf::from(format!("/tmp/lmo{}", std::process::id()));
     fs::create_dir(&root).unwrap();
     let scratch = Scratch(root);
-    let bus = Bus::new(&scratch.0.join("b")).unwrap();
-    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
-    server
-        .bind_with(|op| {
-            let (name, ty, allowed) = op.descriptor();
-            let caller = Caller {
-                pid: std::process::id(),
-                uid: 0,
-                unit: Some(MIND.unit.into()),
-            };
-            let allowed = rooted(allowed);
-            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
-        })
-        .unwrap();
+    let (_bus, server) = the_minds(&scratch);
     let dir = scratch.0.join("store");
     let options = Options {
         dir: dir.clone(),
@@ -658,6 +645,25 @@ fn an_older_builds_lines_are_all_made_findable_with_nobody_asking() {
     assert_eq!(made.load(Ordering::Relaxed), lines, "each line once");
     stop.stop();
     worker.join().unwrap();
+}
+
+/// A bus in `scratch`, and memory's services on it, called as the mind.
+fn the_minds(scratch: &Scratch) -> (Bus, Server) {
+    let bus = Bus::new(scratch.0.join("b")).unwrap();
+    let mut server = Server::bind(&scratch.0.join("m")).unwrap();
+    server
+        .bind_with(|op| {
+            let (name, ty, allowed) = op.descriptor();
+            let caller = Caller {
+                pid: std::process::id(),
+                uid: 0,
+                unit: Some(MIND.unit.into()),
+            };
+            let allowed = rooted(allowed);
+            service::Server::bind_private_for_test(&bus, name, ty, "memory", &allowed, caller)
+        })
+        .unwrap();
+    (bus, server)
 }
 
 /// Recall ahead of the turn, through the application's own server loop,
