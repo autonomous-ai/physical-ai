@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+"""The one way out to a model for every arm: it holds the key, puts in the one model, and counts calls and tokens.
+
+    broker.py PORT COUNTS            BENCH_RELAY_URL (…/v1), BENCH_MODEL, BENCH_MODEL_KEY_FILE
+    broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
+
+It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
+no key. COUNTS gets one JSON object a call: when, how long, the shape of reply asked for, the tokens, how it ended, never a word of it."""
+import json, os, re, sys, threading, time, urllib.error, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PORT, COUNTS, STAND_IN = int(sys.argv[1]), sys.argv[2], "--stand-in" in sys.argv
+MODEL = os.environ.get("BENCH_MODEL", "stand-in")
+RELAY = os.environ.get("BENCH_RELAY_URL", "").rstrip("/")
+KEY = "" if STAND_IN else open(os.environ["BENCH_MODEL_KEY_FILE"], encoding="utf-8").read().strip()
+TRIES, LOCK = 3, threading.Lock()
+
+
+def fill(shape, rules, said):
+    """The least a schema takes: a list of words gets every line said, a list of things one thing, words all the lines."""
+    if "$ref" in shape:
+        shape = rules.get(shape["$ref"].split("/")[-1], {})
+    for either in ("anyOf", "oneOf", "allOf"):
+        if either in shape:
+            return fill(shape[either][0], rules, said)
+    if "const" in shape or "enum" in shape:
+        return shape.get("const", (shape.get("enum") or [None])[0])
+    kind = shape.get("type")
+    kind = kind[0] if isinstance(kind, list) else kind
+    if kind == "object":
+        return {name: fill(of, rules, said) for name, of in shape.get("properties", {}).items()}
+    if kind == "array":
+        of = shape.get("items", {})
+        return said if of.get("type") == "string" else [] if of.get("type") in ("integer", "number") else [fill(of, rules, said)]
+    return {"boolean": False, "integer": 0, "number": 0, "null": None}.get(kind, " ".join(said) or "nothing said")
+
+
+def made_up_reply(asked):
+    """What was said in the last message, line for line, in the shape asked for. It shows that an arm runs, never how good
+    it is. With no shape: Hindsight's facts, and names that others ask for in words."""
+    words = asked["messages"][-1]["content"]
+    words = words if isinstance(words, str) else " ".join(part.get("text", "") for part in words)
+    said = [f"{who} said: {what}" for who, what in re.findall(r"^\W*(?:\[[^\]]+\]\s*)+([\w-]+)[^:\n]{0,40}: (.+)$", words, re.M)]
+    schema = ((asked.get("response_format") or {}).get("json_schema") or {}).get("schema")
+    if schema and "facts" not in schema.get("properties", {}):
+        return json.dumps(fill(schema, schema.get("$defs", {}), said))
+    facts = [{"what": line, "when": "N/A", "where": "N/A", "who": line.split(" ")[0], "why": "N/A", "fact_type": "world",
+              "fact_kind": "conversation", "entities": [{"text": line.split(" ")[0]}]} for line in said]
+    return json.dumps({"facts": facts, "title": "A talk with the lamp", "content": " ".join(said) or "Nothing was said.",
+                       "atomic_facts": {"time": "", "atomic_fact": said}})
+
+
+class Door(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, status, body):
+        self.send_response(status)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.reply(200, json.dumps({"object": "list", "data": [{"id": MODEL, "object": "model"}]}).encode())
+
+    def do_POST(self):
+        asked = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if not self.path.endswith("/chat/completions"):
+            return self.reply(404, b'{"error":{"message":"the broker takes chat completions alone"}}')
+        begun, streamed = time.time(), asked.pop("stream", False)
+        asked.pop("stream_options", None)
+        asked["model"] = MODEL
+        status, body = self.stand_in(asked) if STAND_IN else self.relay(asked)
+        try:
+            answer = json.loads(body)
+        except ValueError:
+            answer = {}
+        used = answer.get("usage") or {}
+        with LOCK, open(COUNTS, "a", encoding="utf-8") as rows:
+            rows.write(json.dumps({"at": round(begun, 3), "s": round(time.time() - begun, 3), "status": status, "for": self.path.split("/")[1],
+                                   "shape": (asked.get("response_format") or {}).get("type"), "in": used.get("prompt_tokens"), "out": used.get("completion_tokens"),
+                                   "ended": [choice.get("finish_reason") for choice in answer.get("choices", [])]}) + "\n")
+        if streamed and status == 200:
+            return self.as_a_stream(answer)
+        self.reply(status, body)
+
+    def stand_in(self, asked):
+        words = made_up_reply(asked)
+        size = sum(len(str(m["content"])) for m in asked["messages"]) // 4
+        return 200, json.dumps({"id": "stand-in", "object": "chat.completion", "created": int(time.time()), "model": MODEL,
+                                "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": words}}],
+                                "usage": {"prompt_tokens": size, "completion_tokens": len(words) // 4, "total_tokens": size + len(words) // 4}}).encode()
+
+    def relay(self, asked):
+        for left in reversed(range(TRIES)):
+            ask = urllib.request.Request(RELAY + "/chat/completions", json.dumps(asked).encode(),
+                                         {"content-type": "application/json", "authorization": "Bearer " + KEY})
+            try:
+                with urllib.request.urlopen(ask, timeout=600) as answer:
+                    return answer.status, answer.read()
+            except urllib.error.HTTPError as error:
+                status, body = error.code, error.read()
+                if left == 0 or status not in (429, 500, 502, 503, 504):
+                    return status, body
+            except OSError as error:
+                if left == 0:
+                    return 502, json.dumps({"error": {"message": type(error).__name__}}).encode()
+            time.sleep(2 ** (TRIES - left))
+
+    def as_a_stream(self, answer):
+        """The whole answer in one piece, for a client that asked for a stream."""
+        choices = [{"index": c["index"], "delta": c["message"], "finish_reason": None} for c in answer["choices"]]
+        ends = [{"index": c["index"], "delta": {}, "finish_reason": c.get("finish_reason")} for c in answer["choices"]]
+        head = {key: answer.get(key) for key in ("id", "created", "model")} | {"object": "chat.completion.chunk"}
+        rows = [{**head, "choices": choices}, {**head, "choices": ends}, {**head, "choices": [], "usage": answer.get("usage")}]
+        body = "".join(f"data: {json.dumps(row)}\n\n" for row in rows).encode() + b"data: [DONE]\n\n"
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("content-length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+ThreadingHTTPServer(("127.0.0.1", PORT), Door).serve_forever()

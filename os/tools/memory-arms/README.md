@@ -39,6 +39,7 @@ there or into a database of its own.
 | `{"op":"settle"}` | `{"ok":true}`, once everything it does afterwards (reflecting, folding) is done |
 | `{"op":"ask","text":…,"at_ms":…,"who":…}` | `{"found":"…","ids":[…]}` |
 | `{"op":"forget","ids":[…]}` | `{"ok":true}`, once nothing made from those lines can be found |
+| `{"op":"look","words":…}` | `{"places":…,"talks":…,"empty":…}`: in how many places of its whole store the words still are, how many talks it was given, how many left nothing. Asked after each forget, and at the end with no words |
 | `{"op":"about"}` | `{"name":…,"version":…,"settings":{…}}` |
 
 - `found` is the text handed to the answer model, exactly as the product
@@ -48,17 +49,33 @@ there or into a database of its own.
 - `ids` are the lines it came from, if the product can say; else an empty
   list. They are used for the count that needs no model.
 - An arm that can't do an op answers `{"cannot":"why"}`. That is a result.
-- Model calls go to `BENCH_MODEL_URL` (the OpenAI chat form) with the model
-  `BENCH_MODEL`; the key is in the file named by `BENCH_MODEL_KEY_FILE`.
-  Never print it. Embeddings run on this machine, and the arm names the model.
+- Model calls go to `BENCH_MODEL_URL`, in the OpenAI chat form and with any
+  word for a key. It is `broker.py`: it alone holds the relay's key, puts in
+  the one model all arms use, and counts calls and tokens. With `--stand-in`
+  it answers with made-up facts, to try an arm with no model. Embeddings and
+  rerankers run on this machine, and the arm names them in `about`.
 
 ## The record and the questions
 
 - `made-up`: the fictional month of `os/fixtures/memory-bench/development`
   (1,500 spoken lines and the lamp's replies, 206 questions with a key).
   Write and try an arm on this one alone.
-- `lamp`: the test lamp's own lines, on one machine only, with the 148
-  questions.
+- `lamp`: the test lamp's own lines (`lamp.py` takes them from a copy of its
+  day memory), on one machine only, with the 148 questions. It has no forgets,
+  so "words found after a forget" is counted on the made-up month alone.
+
+**Before the lamp's record goes near an arm,** its programs reach the broker
+and nothing else, and its reports to its maker are off. The arm checks the
+first itself and refuses to start if the outside answers. The wall is the
+system's own, never one inside the program: a container's network
+(`arms/hindsight.py`) or `sandbox-exec` (`arms/everos.py`).
+
+**What decides.** Every arm runs three times, each from an empty folder. It is
+better than arm 0 only if its worst run beats arm 0's best. Arm 0 also runs
+once with as much to read as the largest product hands over (`SEARCH_TOLD`),
+which tells more text from better memory. A question that comes in the middle
+of a talk cuts it in two; those are counted (`asked_inside_a_talk`) and, if
+few, told apart.
 
 A question comes after one line of the record: the arm is loaded up to there,
 settled, and asked. It is never asked about what had not been said yet.
@@ -66,16 +83,28 @@ settled, and asked. It is never asked about what had not been said yet.
 ## What is counted, apart
 
 Right; an old value given; something never said; the wrong person credited;
-words found after a forget; the time of one `ask`; model tokens for 1,000
-lines; tokens handed to the answer model; hours to get it running. Before any
-model answers: in how many questions a line that holds the answer was found.
+words found after a forget, by a question and by a look through the whole
+store; the time a forget takes; talks that left no memory (a reply the product
+couldn't read looks like nothing to remember); the time of one `ask`; model
+tokens for 1,000 lines; tokens handed to the answer model; hours to get it
+running. Before any model answers: in how many questions a line that holds the answer was found.
 
-- Three runs of each arm. Arm 0 runs twice whole before any other: the
-  difference between those two is the noise, and no arm is better by less.
+- Three runs of each arm, each whole and from an empty folder. Plain search
+  finds the same each time, so its runs show only the noise of the answers and
+  the judge; a product's show how it takes the lines in too.
 - The answer model and the judge never learn which arm it is. The order of the
   answers is mixed before they are judged. 20 verdicts are read by hand.
 - How many questions have their answer in the record at all is counted first.
 
 ## Run
 
-    python3 bench.py made-up OUT -- python3 arms/search.py
+    python3 broker.py 18777 OUT/calls.jsonl &
+    python3 bench.py made-up OUT/search-1 -- python3 arms/search.py
+    BENCH_MODEL_URL=http://127.0.0.1:18777/answers/v1 python3 answers.py answer OUT/search-1
+    BENCH_MODEL_URL=http://127.0.0.1:18777/judge/v1 python3 answers.py judge OUT/*-?
+    python3 answers.py show OUT/*-? 20
+
+An arm's own calls go to a path with its name (`/hindsight/v1`), so
+`calls.jsonl` tells its tokens apart. `OUT` of the lamp's record is a folder
+on a disk that is encrypted and keeps other users out, never one shared or
+backed up, and it goes when the bench is over.
