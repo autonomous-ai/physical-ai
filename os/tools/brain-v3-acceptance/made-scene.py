@@ -48,7 +48,10 @@ def timers(draw):
     start = max(due - 2, now)
     events.append((start, f"talk {at(due + draw.choice((4, 5, 6)))}"))
     events.append((max(b + s for b, s in lengths.values()) + 25, "end"))
-    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}] + turns + [
+    # Whether they have had one, by the words they heard: yes with its own telling among them, as a model that reads them says.
+    had = [{"when": f'"{thing}"\nHeard of the lamp\'s words: "Your {thing} timer is done', "again": True, "first_ms": 200, "say": "yes"}
+           for thing in things]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
 
@@ -107,32 +110,78 @@ def forgets(draw):
 
 
 def arrivals(draw):
-    """One person's comings and goings, and somebody else's. They walk in; they are out of view for some seconds, three times, each time
-    found again under a new number of the eyes'; somebody else looks in; and they are away for good and come back."""
+    """One person the eyes know, and who else comes by. They walk in; they are out of view for some seconds, each time found again under
+    the eyes' next number; somebody else looks in; both are lost in one look, as when the head turns, and both found under new numbers;
+    three times the detector takes something small for a face; and they are away for good and come back."""
     def comes():
         return draw.choice(("arrive", "arrive left there", "arrive right there"))
-    events, cases, now = [(5, comes()), (8, "sit")], [{"arrival": 1, "what": "walks in"}], 8.0
-    rounds, arrival, other = ["lost", "lost", "lost", "other", "away"], 1, 0
+    events = [(4, "known p-00000000000000a1"), (5, comes()), (8, "sit")]
+    cases, now = [{"arrival": 1, "what": "walks in"}], 8.0
+    rounds, arrival, others, blurs = ["lost", "lost", "other", "both", "blur", "away"], 1, 0, 0
     draw.shuffle(rounds)
+    # Somebody who comes within a minute of the other one's going may be that one again, and is told as nobody new. So first comes first.
+    other, both = sorted((rounds.index("other"), rounds.index("both")))
+    rounds[other], rounds[both] = "other", "both"
     for what in rounds:
         now += draw.choice((10, 13, 16))
         if what == "other":
             stays = draw.choice((12, 16, 20))
-            events += [(now, "another arrives"), (now + stays, "another leaves")]
-            cases.append({"arrival": arrival, "what": "somebody else", "stays_s": stays})
-            now += stays
-            continue
-        arrival += 1
-        gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
-        # The eyes give a face they lost for longer than 1.5 s a new number, whoever it is.
-        events += [(now, "leave"), (now + gone, "face new"), (now + gone, comes())]
-        cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
-        now += gone
+            events += [(now, "another arrives"), (now + stays, "another leaves"), (now + stays, "another new")]
+            cases.append({"other": others, "what": "somebody else", "stays_s": stays})
+            others, now = others + 1, now + stays
+        elif what == "blur":
+            for _ in range(3):
+                stays = draw.choice((1, 2, 4))
+                events += [(now, "blur"), (now + stays, "blur over")]
+                now, blurs = now + stays + draw.choice((3, 5)), blurs + 1
+            cases.append({"what": "nobody there", "blurs": blurs})
+        elif what == "both":
+            gone = draw.choice((3, 5, 8, 12))
+            events += [(now, "another arrives"), (now + 10, "leave"), (now + 10, "another leaves"), (now + 10 + gone, "face new"),
+                       (now + 10 + gone, "another new"), (now + 10 + gone, comes()), (now + 10 + gone, "another arrives"),
+                       (now + 22 + gone, "another leaves"), (now + 22 + gone, "another new")]
+            arrival, others, now = arrival + 1, others + 2, now + 22 + gone
+            cases.append({"arrival": arrival, "what": "both lost and found", "gone_s": gone})
+        else:
+            arrival += 1
+            gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
+            events += [(now, "leave"), (now + gone, "face new"), (now + gone, comes())]
+            cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
+            now += gone
     events.append((now + 14, "end"))
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "arrivals": arrivals}
+OWNS = ("cat", "dog", "sister", "boat", "neighbour", "teacher", "horse", "parrot", "cousin", "guitar")
+NAMES = ("Luna", "Nora", "Bruno", "Olive", "Hugo", "Pixie", "Wanda", "Otto", "Fergus", "Mabel", "Clive", "Dora", "Igor", "Tilda", "Basil", "Greta")
+
+
+def corrects(draw):
+    """Eight names told and kept; six of them are put right later, in any order; then each is asked for."""
+    whose, names = draw.sample(OWNS, 8), draw.sample(NAMES, 16)
+    first, right = dict(zip(whose, names)), dict(zip(whose, names[8:]))
+    going = draw.sample(whose, 6)
+    events, turns, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for one in whose:
+        events.append((now, f"say Hey Lamp, remember that my {one} is called {first[one]}."))
+        turns.append({"when": f"my {one} is called {first[one]}", "first_ms": 400,
+                      "calls": [{"name": "remember", "arguments": {"text": f"The {one} is called {first[one]}."}}]})
+        now += draw.choice((7, 8))
+    for one in going:
+        events.append((now, f"say Hey Lamp, no, my {one} is called {right[one]}."))
+        turns.append({"when": f"my {one} is called {right[one]}", "first_ms": 400,
+                      "calls": [{"name": "correct", "arguments": {"text": f"The {one} is called {right[one]}."},
+                                 "number_of": f"The {one} is called {first[one]}"}]})
+        now += draw.choice((7, 8, 9))
+    for one in draw.sample(whose, 8):
+        events.append((now, f"say Hey Lamp, what is my {one} called?"))
+        now += 6
+    events.append((now + 4, "end"))
+    turns += [{"role": "tool", "again": True, "first_ms": 300, "say": "Noted."}, {"again": True, "first_ms": 300, "say": "As I have it."}]
+    return events, turns, [{"thing": one, "first": first[one], "right": right[one] if one in going else first[one]} for one in whose]
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "corrects": corrects, "arrivals": arrivals}
 
 
 def make(kind, seed, folder):

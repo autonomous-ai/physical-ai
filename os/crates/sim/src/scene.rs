@@ -67,8 +67,10 @@
 //!   A scene with neither word passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
 //! - `mute`, `unmute`: the voice's mute, as a long press of the button
-//!   does it: `voice/mute`, at once and every second. A `say` while muted is
-//!   heard by nobody
+//!   does it: `voice/mute`, at once and every second, from the scene's start
+//!   on. The stand-in voice says none meanwhile ([`Clock::says_the_mute`]), so
+//!   the topic keeps one writer, and `pai-gate` takes it as the voice's. A
+//!   `say` while muted is heard by nobody
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -121,6 +123,10 @@ const THERE: f32 = 0.09;
 /// The second face, `another arrives`: its left edge, its top and its size, as shares of the picture. Beside the first one's
 /// place in the middle, and half its size.
 const ANOTHER: [f32; 3] = [0.75, 0.25, 0.2];
+/// What `blur` puts in the picture: its left edge, its top and its size. Its [`BLUR_SURE`] and its size are under what shows
+/// someone (`pai_msgs`), as the faces found on an empty desk are.
+const BLUR: [f32; 3] = [0.05, 0.3, 0.05];
+const BLUR_SURE: f32 = 0.62;
 /// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
 /// so it is in the middle after.
 const COMES_IN_US: u64 = 1_000_000;
@@ -240,6 +246,26 @@ impl Clock {
         fs::rename(&temporary, &path)
     }
 
+    /// Whether a scene that mutes says `voice/mute` now, in place of the stand-in voice.
+    pub fn says_the_mute(&self) -> bool {
+        self.mute_path().exists()
+    }
+
+    /// Leaves beside the clock whether the scene says `voice/mute`, for [`Self::says_the_mute`].
+    fn leave_mute(&self, says: bool) -> io::Result<()> {
+        if says {
+            return fs::write(self.mute_path(), "");
+        }
+        match fs::remove_file(self.mute_path()) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    fn mute_path(&self) -> PathBuf {
+        self.path.with_extension("mute")
+    }
+
     fn slide_path(&self) -> PathBuf {
         self.path.with_file_name("scene-slide")
     }
@@ -327,6 +353,10 @@ pub enum Act {
     LookAway(bool),
     /// The same face under a new id, as the eyes give one they lost and found again.
     NewFace,
+    /// The same for the second one's face: found again, under its next number.
+    AnotherNew,
+    /// Something small the detector takes for a face, and isn't sure of: there, under a number of its own, or gone.
+    Blur(bool),
     /// From here on the eyes know the one in view: memory's id for them, or nobody they know.
     Known(Option<String>),
     /// The lamp's body: standing (true) or folded.
@@ -396,6 +426,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
             ("another", "arrives") => Act::Another(true),
             ("another", "leaves") => Act::Another(false),
+            ("another", "new") => Act::AnotherNew,
+            ("blur", "") => Act::Blur(true),
+            ("blur", "over") => Act::Blur(false),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
@@ -463,7 +496,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -526,6 +559,11 @@ struct Person {
     face: u32,
     /// A second face is in the picture too (`another arrives`).
     another: bool,
+    /// Which id the eyes have for the second face: one more at each `another new`.
+    another_face: u32,
+    /// Something that is no face is in the picture (`blur`), and how many there have been.
+    blur: bool,
+    blurs: u32,
     /// Whose the first face is, by memory's id (`known ID`).
     known: Option<String>,
 }
@@ -1257,6 +1295,11 @@ pub fn play_with(
                 }
                 Act::LookAway(away) => person.looking_away = *away,
                 Act::NewFace => person.face += 1,
+                Act::AnotherNew => person.another_face += 1,
+                Act::Blur(there) => {
+                    person.blur = *there;
+                    person.blurs += u32::from(*there);
+                }
                 Act::Known(id) => person.known.clone_from(id),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
@@ -1357,7 +1400,7 @@ pub fn play_with(
             faces.push(Face {
                 pitch: None,
                 looking: None,
-                id: "another0".to_owned(),
+                id: format!("another{}", person.another_face),
                 xmin: left,
                 ymin: top,
                 xmax: left + size,
@@ -1370,6 +1413,23 @@ pub fn play_with(
                     score: 0.0,
                     from: Some(SpeakingFrom::Mesh),
                 }),
+                follows: None,
+            });
+        }
+        if person.blur {
+            let [left, top, size] = BLUR;
+            faces.push(Face {
+                pitch: None,
+                looking: None,
+                id: format!("blur{}", person.blurs),
+                xmin: left,
+                ymin: top,
+                xmax: left + size,
+                ymax: top + size,
+                confidence: BLUR_SURE,
+                yaw: None,
+                facing: None,
+                speaking: None,
                 follows: None,
             });
         }
@@ -1569,6 +1629,11 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
+/// Whether the scene mutes (`mute`, `unmute`): it says the mute as the voice does.
+fn mutes(events: &[Event]) -> bool {
+    events.iter().any(|event| matches!(event.act, Act::Mute(_)))
+}
+
 /// Whether the scene has a camera (`camera open`, `camera shut`).
 fn uses_the_camera(events: &[Event]) -> bool {
     events
@@ -1583,7 +1648,7 @@ fn uses_the_camera(events: &[Event]) -> bool {
 /// virtual lamp that attaches to that clock reads the scene's time.
 pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     let text = fs::read_to_string(file)?;
-    let events = parse(&text).map_err(io::Error::other)?;
+    let mut events = parse(&text).map_err(io::Error::other)?;
     let root = crate::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
     fs::create_dir_all(&root)?;
     let clock = match Clock::attach(&clock_path(dir)) {
@@ -1591,10 +1656,20 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
-    // The schedule takes a reminder only from pai-voice: a scene that sets one
-    // goes in the parts' table as that part (units.rs), as it must on Linux,
-    // where a process pai-sim did not start is in no row and is refused.
-    if sets_a_reminder(&events) {
+    // The schedule takes a reminder only from pai-voice, and pai-gate a mute: a
+    // scene with either goes in the parts' table as that part (units.rs), as it
+    // must on Linux, where a process pai-sim did not start is in no row and is
+    // refused.
+    let mutes = mutes(&events);
+    if mutes {
+        let open = Event {
+            at: Duration::ZERO,
+            act: Act::Mute(false),
+        };
+        events.insert(0, open);
+    }
+    clock.leave_mute(mutes)?;
+    if mutes || sets_a_reminder(&events) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
     }
     // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
@@ -1640,7 +1715,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         real_body: Some(Bus::new(&root)?),
         camera: Some(Bus::new(&root)?),
     };
-    play_with(&events, &clock, &bus, &options, |at| {
+    let played = play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
@@ -1651,7 +1726,9 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             }
         }
         true
-    })
+    });
+    clock.leave_mute(false)?;
+    played
 }
 
 #[cfg(test)]
@@ -1796,6 +1873,43 @@ mod tests {
             ]
         );
         assert_eq!(lines, ["thanks"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A scene that mutes says so from its start, open, and the stand-in voice's word on it rests till the scene is over.
+    #[test]
+    fn a_scene_that_mutes_is_the_one_that_says_the_mute() {
+        let dir = folder("mute-run");
+        let clock = make_clock(&dir).unwrap();
+        let root =
+            crate::real_voice::bus_root(&dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
+        fs::create_dir_all(&root).unwrap();
+        let mut mutes = clock
+            .bus(&root)
+            .unwrap()
+            .subscribe_typed(VoiceMute::TOPIC, "scene_test", VoiceMute::TYPE)
+            .unwrap();
+        let file = dir.join("one.scene");
+        fs::write(&file, "0 arrive\n0:03 mute\n0:05 unmute\n0:06 end\n").unwrap();
+        let watched = Clock::attach(&clock_path(&dir)).unwrap();
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let (mut said, mut its_own) = (Vec::new(), false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let played = run(&file, &dir, Some(4.0));
+                done.store(true, std::sync::atomic::Ordering::SeqCst);
+                played.unwrap();
+            });
+            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                its_own |= watched.says_the_mute();
+                while let Some(one) = mutes.recv(Duration::from_millis(5)).unwrap() {
+                    said.push(one.parse::<VoiceMute>().unwrap().muted);
+                }
+            }
+        });
+        said.dedup();
+        assert_eq!(said, [false, true, false]);
+        assert!(its_own && !watched.says_the_mute());
         let _ = fs::remove_dir_all(&dir);
     }
 
