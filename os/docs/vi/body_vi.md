@@ -162,6 +162,7 @@ của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Bo
 đủ tám yêu cầu hoặc vì gia hạn sai thì Body không lưu động tác. `body/move` lưu
 các động tác nhận được riêng với socket, không giới hạn số tên;
 mỗi bên giữ tối đa 32 MB động tác khác nhau giữa hai lần khởi động (`MOST_SENT_BYTES`), gửi lại y nguyên thì chỉ tính một lần.
+Từ khi đầy một nửa, nhật ký báo mức đầy ở mỗi phần tám.
 
 **Hướng nhìn bằng cả cánh tay, khi chạy** (hợp đồng 0.71, piece Q; `aim` của Builder 4, phần của vòng chạy ở `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` và `aim_right` hướng camera như các tư thế ngắm của v1.
 - **Cách tạo:** cửa nhận một dấu đứng yên cho mỗi hướng, và vòng motor đổi nó, như với `look_at_face`, thành động tác mà `aim::frames` tạo từ tư thế hiện tại của đèn. Tầm với được giữ trong:

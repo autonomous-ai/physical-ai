@@ -5328,6 +5328,7 @@ other refusal is answered `refused`. A renewal sends the same frames again. An
 ask refused because eight are open, or as a wrong renewal, leaves no move kept.
 `body/move` keeps the moves sent to it beside the mood socket's. There is no number of names; each side
 holds 32 MB of different moves between two starts (`MOST_SENT_BYTES`), one sent again unchanged counted once.
+From the half on, the journal says at each eighth how full it is.
 
 **Ending one move** (`BodyMoveEnd`): the same service takes `{id, end: <ask id>}` from whoever asked that
 move. If it plays, it eases out as any cut one does; if it waits, it's let go. Its outcome is `cut` or

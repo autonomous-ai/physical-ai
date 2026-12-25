@@ -541,7 +541,17 @@ impl Sent {
         // ponytail: a move sent stays in memory, as it may still be playing; own the frames
         // (`Arc<Clip>`) if a lamp comes near 32 MiB of different ones between two starts.
         let clip = keep(sent);
+        // Said once at each eighth from the half on, well before a new move is refused.
+        let eighths = |bytes: usize| bytes / (MOST_SENT_BYTES / 8);
+        let was = eighths(self.sent_bytes);
         self.sent_bytes += bytes;
+        if eighths(self.sent_bytes) > was.max(3) {
+            eprintln!(
+                "pai-body: the moves sent since the start hold {} of {} KB; when that is full a new one is refused until the body restarts",
+                self.sent_bytes / 1024,
+                MOST_SENT_BYTES / 1024
+            );
+        }
         match same_name {
             Some(at) => self.kept[at] = clip,
             None => self.kept.push(clip),
