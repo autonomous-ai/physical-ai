@@ -79,7 +79,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 
 **Type** `pai_msgs/BodyGesture` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (asked and dropped before it began, the anti-tip rule's refusal and #1239's `busy` and `held by a hand` included, or ended as it played: for a higher ask, for the arm's own way up or down, or let go because a joint could not keep up, so no `over` follows; a long dance's second laid over its first says the first `dropped` and then `began` of the same name in one step, and one `over`, the second's). Said by pai-body with `PAI_BUS=on` where its journal says the same (body.md, "On the bus"). Under `pai-body --arbitration on` (#940), a drop or an end also carries optional `source` (whose it was), `why` (the journal's reason) and `by` (who holds the body instead, a skill or the conversation that named itself), each left out when not known, so the message is unchanged without the switch. A move refused as it was read (`dropped`, why `dropped: a move this body cannot play: …`, #8999) also carries optional `mark`, its datagram's FNV-1a hash as 16 hex digits (`pai_body::moves::mark`), with or without the switch, so pai-control knows which of its sends it was. Read-only. `body_topics()` lists it
+What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (asked and dropped before it began, the anti-tip rule's refusal and #1239's `busy` and `held by a hand` included, or ended as it played: for a higher ask, for the arm's own way up or down, or let go because a joint could not keep up, so no `over` follows). Said by pai-body with `PAI_BUS=on` where its journal says the same (body.md, "On the bus"). Under `pai-body --arbitration on` (#940), a drop or an end also carries optional `source` (whose it was), `why` (the journal's reason) and `by` (who holds the body instead, a skill or the conversation that named itself), each left out when not known, so the message is unchanged without the switch. A move refused as it was read (`dropped`, why `dropped: a move this body cannot play: …`, #8999) also carries optional `mark`, its datagram's FNV-1a hash as 16 hex digits (`pai_body::moves::mark`), with or without the switch, so pai-control knows which of its sends it was. Read-only. `body_topics()` lists it
 
 Fields of `BodyGesture` (`crates/msgs/src/lib.rs`):
 
@@ -369,7 +369,6 @@ Fields of `BodyMoveRequest` (`crates/msgs/src/brain_asks.rs`):
 | `instead` | string (may be absent) | — | — |
 | `level` | integer (may be absent) | — | How lively the move is, 1 to 5 (contract 0.64, piece Q): the asker's choice for this move alone, sized and paced as the energy level sizes and paces a built-in clip. |
 | `from` | string, see [`ActFrom`](#type-actfrom) (may be absent) | — | Who asks, as `pai-act` was asked by them (contract 0.194). |
-| `twice` | boolean (may be absent) | — | A long dance (contract 0.194): it is danced twice, the second laid over the end of the first, as one move with one outcome. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -403,8 +402,7 @@ Example values (made up from the type, not from a lamp):
   "said_us": 1,
   "instead": "example",
   "level": 1,
-  "from": "thought",
-  "twice": true
+  "from": "thought"
 }
 ```
 
