@@ -49,7 +49,8 @@ them or let them run out.
 
 **Talking over it** is speech that isn't the lamp's own. What the canceller leaves of the lamp's voice looks like a
 person to a speech detector ([echo-evidence.md](echo-evidence.md)), so without that fact the lamp would cut itself off.
-`pai-sound` alone sees both sides. It says it with the sound, and `hearing/turn` carries it. Whether a person's words
+`pai-sound` alone sees both sides. It says it with the sound, and `hearing/turn` carries it. Where it can't tell, it
+says "not known", and that ends the lamp's words, as today; the count with nobody in the room shows how often. Whether a person's words
 were meant for the lamp nobody knows yet: they end its words as today, and the brain decides what comes now.
 
 **One talk sounds at a time.** Which one is `pai-act`'s to say: it gives the voice's turn. A second ask while one
@@ -154,14 +155,15 @@ for the first, or any program could speak as the lamp, and `pai-sound.service` f
 ## What else the old voice does
 
 It writes 41 topics, and reads some that nobody else does. Those above are the ones that hear and speak. The rest needs
-another home before it can be deleted. **Open** means that the PM names who does it.
+another home before it can be deleted. A name in brackets is who does it. The picks of the last rows are from the
+programs' pages; each reader's code is read before its topic goes.
 
 | What | Where |
 |---|---|
-| Words of self-harm: the check (`care_line.rs`), `care` and `harm` on a line, `voice/care` | `pai-mind`, which has the same words. **There and tested before the old voice goes.** Open: who |
-| `voice/mute`: the button, the head, the app and a paired computer mute the lamp and lift it | `gate/mute`, which is in the contract and not in the code. The askers move to it, and the kept record with them, so that a lamp muted today stays muted. Open: who |
+| Words of self-harm: the check (`care_line.rs`), `care` and `harm` on a line, `voice/care` | `pai-mind`, which has the same words. **There and tested before the old voice goes.** (Brain Loop) |
+| `voice/mute`: the button, the head, the app and a paired computer mute the lamp and lift it | `gate/mute`, which is in the contract and not in the code. The askers move to it, and the kept record with them, so that a lamp muted today stays muted. (Quiet 2) |
 | `voice/privacy`, `voice/camera_permit` | `gate/senses`, from `pai-gate.service` ([brain-v3-contract.md](brain-v3-contract.md)). `pai-bridge` changes the sender it trusts in the same build; until then it counts silence as closed |
-| Lines nobody said aloud (typed, a touch, a paired computer): `chat/in`, `attachments/arrived`, `devices/answer`; and `chat/out`, `devices/ask` | Straight to `pai-mind`, with no voice between. Open: who |
+| Lines nobody said aloud (typed, a touch, a paired computer): `chat/in`, `attachments/arrived`, `devices/answer`; and `chat/out`, `devices/ask` | Straight to `pai-mind`, with no voice between. (Builder 2b) |
 | `apps/triggers`, `apps/trigger`, `apps/context`, `apps/said`, `apps/help`, `apps/took`: a program's phrase, its live line, what it said aloud | `pai-mind`, beside the programs' tools it has already |
 | `speaker/audio`: a paired computer's sound | `pai-speak`, with its ask on the socket |
 | `selftest/speaker/request`, `selftest/speaker` | `pai-speak` |
@@ -169,7 +171,17 @@ another home before it can be deleted. **Open** means that the PM names who does
 | `voice/progress`, `voice/timing`, `voice/activity`, `voice/sound`, `voice/level`, `light/reached` | `pai-light` and `pai-expression`, from `hearing/turn`, `voice/state` and `speaker/played` |
 | `voice/heard` | Its readers move to `hearing/line`. For released programs `pai-bridge` makes the old message from it (the laptop team) |
 | `voice/state`, `voice/line` | Stay, with today's fields. `listening` and `thinking` no longer come on `voice/state`; `pai-bridge` can make them from `hearing/turn` |
-| `voice/turn`, `voice/turn_record`, `voice/turn_time`, `voice/exchange`, `voice/decision`, `voice/link`, `consent/state`, `memory/rules`, `room/state`, `reports/request`, `account/state`, `skills/tools`, `brain/events`, `update/status`, `ears/level`, `name/step` | Open, one owner each, or it goes with the old voice |
+| `voice/turn` | Goes: `call/verdict` says whether a line was the lamp's |
+| `voice/exchange`, `voice/decision` | Go: they tell of the old brain. `mind/decision` tells of the new one |
+| `voice/turn_record` | Goes: it is off on every lamp |
+| `voice/turn_time` | `pai-cloud` works it out from `hearing/line` and `speaker/played` |
+| `voice/link` | Goes: each program says on `diagnostics` whether its own service answers |
+| `consent/state` | The settings' helper of `pai-setup`, which runs as root and keeps the files it is read from |
+| `room/state` | `pai-world`, which knows whether anybody talks |
+| `memory/rules` | `pai-memory` |
+| `reports/request` | `pai-act`, which writes it already |
+| `brain/events`, `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |
+| `skills/tools`, `name/step`, `ears/level` | Go: only the old voice's own judging needs them |
 
 This table is from the pages of the programs ([programs](programs/README.md)); each reader is checked in the code before
 its topic goes.
