@@ -552,6 +552,21 @@ mod tests {
     }
 
     #[test]
+    fn a_yes_after_a_no_ends_the_same_pause() {
+        let mut heard = Heard::new(Some(0.2));
+        heard.hears(100, 0.9);
+        let until_us = heard.at * BLOCK_US;
+        heard.hears(20, 0.0);
+        heard.turn.ask(until_us);
+        for _ in 0..3 {
+            heard.turn.judged(until_us, Finished::No);
+            assert!(heard.hears(100, 0.0).is_empty());
+        }
+        heard.turn.judged(until_us, Finished::Yes);
+        assert!(matches!(heard.hears(1, 0.0)[..], [(1, Step::Ended { .. })]));
+    }
+
+    #[test]
     fn sound_that_never_pauses_goes_on_as_the_next_line() {
         let mut heard = Heard::new(None);
         let steps = heard.hears(12_010, 0.9);
