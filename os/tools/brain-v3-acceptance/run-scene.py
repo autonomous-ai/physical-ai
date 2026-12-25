@@ -67,6 +67,10 @@ ASKED_WHILE_WRITING = os.path.join(SCENE_FILES, "asked-while-writing.model.json"
 TASK_MODEL = os.path.join(SCENE_FILES, "task.model.json")
 TASK_STOP_MODEL = os.path.join(SCENE_FILES, "task-stop.model.json")
 TASK_STOP_LATE = os.path.join(SCENE_FILES, "task-stop-late.model.json")
+TASK_TWO = os.path.join(SCENE_FILES, "task-two.model.json")
+TASK_WRITE = os.path.join(SCENE_FILES, "task-write.model.json")
+TASK_PLAN = os.path.join(SCENE_FILES, "task-plan.model.json")
+TASK_FAILS = os.path.join(SCENE_FILES, "task-fails.model.json")
 THOUGHT_STEP = os.path.join(SCENE_FILES, "thought-step.thought.json")
 THOUGHT_CANCEL = os.path.join(SCENE_FILES, "thought-cancel.thought.json")
 THOUGHT_BUSY = os.path.join(SCENE_FILES, "thought-busy.thought.json")
@@ -187,11 +191,19 @@ SCENES = {
     "company-answered": dict(file="company-answered.scene", at="10:00", speed=10, run=LOOP),
     "task": dict(file="task.scene", at="10:00", speed=1,
                  run=("--brain", "--tasks", "--mind-script", TASK_MODEL)),
+    "task-write": dict(file="task-write.scene", at="10:00", speed=1,
+                       run=("--brain", "--tasks", "--mind-script", TASK_WRITE)),
+    "task-plan": dict(file="task-plan.scene", at="10:00", speed=1,
+                      run=("--brain", "--tasks", "--mind-script", TASK_PLAN)),
     "task-stop": dict(file="task-stop.scene", at="10:00", speed=1,
                       run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_STOP_MODEL)),
     "task-stop-late": dict(file="task-stop-late.scene", at="10:00", speed=1,
                            run=("--brain", "--tasks", "--tasks-for", "60", "--tasks-stop-after", "10",
                                 "--mind-script", TASK_STOP_LATE)),
+    "task-two": dict(file="task-two.scene", at="10:00", speed=1,
+                     run=("--brain", "--tasks", "--tasks-for", "60", "--mind-script", TASK_TWO)),
+    "task-fails": dict(file="task-fails.scene", at="10:00", speed=1,
+                       run=("--brain", "--tasks", "--tasks-for", "10", "--tasks-fail", "--mind-script", TASK_FAILS)),
     # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),
