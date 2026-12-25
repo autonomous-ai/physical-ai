@@ -23,21 +23,19 @@ async def dance_skeleton(robot, size=1.0, speed=1.0):
     dance = Flow(
         body=[
             # Gather, then shuffle forward with the knees knocking.
-            (0.7, {"elbow": 6, "nod": -4, "turn": -6 * side}),
-            (2.9, {"turn": 4 * side, "shoulder": -17, "elbow": -22, "nod": 12, "dip": 3, "sway": 6}),
-            (4.6, {"shoulder": 2, "elbow": 0, "turn": -8 * side, "nod": -9}),
-            (5.5, {"shoulder": 6, "elbow": 5, "turn": 0, "nod": -6, "dip": 4}),
-            # A high strut. The base turns first and the chin arrives on the beat.
-            (7.8, {"shoulder": 20, "elbow": 25, "nod": 9, "turn": 7 * side}),
-            (9.6, {"shoulder": 11, "elbow": 7, "nod": -10, "turn": -7 * side, "sway": 4}),
-            (10.7, {"shoulder": 0, "elbow": -5, "turn": 4 * side, "dip": 1, "sway": 0}),
+            (1, {"elbow": 3, "shoulder": -3, "nod": 9, "turn": -15 * side, "tilt": 12 * side}),
+            (2.9, {"turn": 4 * side, "shoulder": -17, "elbow": -22, "nod": 12, "tilt": 0, "dip": 3, "sway": 6}),
+            (4.6, {"shoulder": -4, "elbow": -6, "turn": -12 * side, "nod": -9}),
+            # A high strut: up on one side, down through the knees, up on the other. The skull lolls against each step.
+            (6.6, {"shoulder": 21, "elbow": 24, "nod": 12, "turn": 18 * side, "tilt": -20 * side, "dip": 0, "sway": 0}),
+            (8.4, {"shoulder": -7, "elbow": -13, "nod": -10, "turn": -4 * side, "tilt": 10 * side}),
+            (10.2, {"shoulder": 20, "elbow": 24, "nod": 12, "turn": -18 * side, "tilt": 20 * side}),
             # Long, alternating kicks, then one much deeper bend before the last rise.
-            (11.8, {"turn": -19 * side, "shoulder": 14, "elbow": 10, "nod": 13}),
-            (12.8, {"turn": 2 * side, "shoulder": -1, "elbow": -6, "nod": -6}),
-            (13.8, {"turn": 20 * side, "shoulder": 15, "elbow": 11, "nod": 15}),
-            (15.9, {"turn": -10 * side, "shoulder": -19, "elbow": -25, "nod": -10, "dip": 0}),
-            (18.54, {"turn": 7 * side, "shoulder": 19, "elbow": 24, "nod": 16}),
-            (19.7, {}),
+            (12, {"turn": 3 * side, "shoulder": 1, "elbow": -2, "nod": -6, "tilt": 0}),
+            (13.6, {"turn": 20 * side, "shoulder": 16, "elbow": 14, "nod": 15, "tilt": -18 * side}),
+            (16.1, {"turn": -12 * side, "shoulder": -22, "elbow": -30, "nod": -10, "tilt": 16 * side}),
+            (18.54, {"turn": 7 * side, "shoulder": 20, "elbow": 22, "nod": 16, "tilt": -12 * side}),
+            (20, {}),
         ],
         light=[
             (0, ribs), (10, glow("purple"), 0.7),
