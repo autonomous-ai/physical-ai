@@ -806,10 +806,10 @@ impl BusSenses {
     }
 
     fn memory(&self, service: &str, kind: &str) -> io::Result<Client> {
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(&self.asks, service, kind, SOURCE, &[MEMORY]);
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(all(target_os = "linux", not(test))))]
         let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
     }
