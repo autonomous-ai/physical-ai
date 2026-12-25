@@ -2456,13 +2456,13 @@ that follows their cut care turn, below), never on its own.
   30 s is not caught.
 - **A care turn on the second route.** The line caught (or, within the
   hold, one asking who they can call, `care_line::asks_who_to_call`) is
-  told `care_line::NOTE` beside its words (`NOTE_SAID` when the line was
-  said in the last 5 min: don't repeat it), kept out of memory
+  noted beside its words by `pai-mind`, from `voice/care` (when the line was
+  said in the last 5 min: don't repeat it unless they ask), kept out of memory
   (`remember::keep_out`) and held from the running summary and its talk
   note (`care_line::hold_from_summary`, `Thread::held_for`), across a
   restart too (`thread.json` keeps the mark). While a line is owed, any
-  other line is told `care_line::OWED_NOTE` (the lamp says it after this
-  answer), so the number isn't said twice, and the answer it follows is
+  other line is noted that the lamp says it after this
+  answer, so the number isn't said twice, and the answer it follows is
   held the same way. The line is
   then owed (`Care::mark`), and the end of any answer says it
   (`Care::owed_line`): this one's, whatever the model said or failed to
