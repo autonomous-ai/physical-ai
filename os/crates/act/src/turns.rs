@@ -842,8 +842,11 @@ impl Turns {
         let Some(mut ask) = self.ask(request, now_us) else {
             return Taken::Passed("empty");
         };
-        // Attention's turn to a caller cuts whatever plays, by its claim.
-        self.say_instead(&mut ask, !reflex(request), gate);
+        // Attention's turn to a caller cuts whatever plays here. By its claim alone the body would
+        // keep a program's gesture at a talk's level, or a person's dance, and drop the look, so it
+        // says what it takes the place of, as any turn given here does (the laptop team on #12831,
+        // 8061082778). An app's own move still says nothing of it, as before.
+        self.say_instead(&mut ask, !reflex(request) || called(request), gate);
         self.held.insert(
             device,
             Turn {
@@ -2720,6 +2723,51 @@ mod tests {
         ));
     }
 
+    /// A program's gesture asked at a talk's level holds the head as a talk's move does, and a call by
+    /// the lamp's name still takes it (the laptop team on #12831, 8061082778): the look says it takes
+    /// the gesture's place, so the body doesn't weigh the two equal claims and drop the look.
+    #[test]
+    fn a_call_by_name_takes_the_head_from_a_programs_gesture() {
+        let mut gesture = req("p1", "c-1", "computer", "body", "nod");
+        gesture
+            .action
+            .args
+            .insert("source".into(), json!("bridge-demo"));
+        gesture
+            .action
+            .args
+            .insert("priority".into(), json!("conversation"));
+        let mut turns = Turns::default();
+        let taken = turns.request(&gesture, &open(), &judged, 10);
+        assert!(
+            matches!(
+                given(&taken),
+                Ask::Move {
+                    priority: Priority::Conversation,
+                    ..
+                }
+            ),
+            "{taken:?}"
+        );
+        let taken = turns.request(&turn_to("a1", Some("called")), &open(), &judged, 20);
+        assert!(
+            matches!(
+                given(&taken),
+                Ask::Move { priority: Priority::Conversation, instead: Some(Some(gesture)), .. }
+                    if gesture == "p1"
+            ),
+            "{taken:?}"
+        );
+        // Attention's other turns given here already said so; the call was the one that didn't.
+        let mut turns = Turns::default();
+        turns.request(&gesture, &open(), &judged, 10);
+        let taken = turns.request(&turn_to("a2", Some("arrived")), &open(), &judged, 20);
+        assert!(
+            matches!(given(&taken), Ask::Move { instead: Some(Some(gesture)), .. } if gesture == "p1"),
+            "{taken:?}"
+        );
+    }
+
     /// While the body looks to someone who called, the head isn't free: the dance they ask for
     /// waits and goes as the look ends, a step's next move with it, and the lamp's own new idea is
     /// passed over.
@@ -3352,6 +3400,10 @@ mod tests {
         }
         let taken = turns.request(&turn_to("a2", Some("called")), &open(), no, 30);
         assert_eq!(priority(&taken), Priority::Conversation);
+        assert!(
+            matches!(given(&taken), Ask::Move { instead: Some(Some(dance)), .. } if dance == "d1"),
+            "the body is told the look takes the dance's place, which its claim alone wouldn't: {taken:?}"
+        );
         let mut warm = req("d2", "l1", "thought", "light", "warm");
         warm.asked_by = Some("line-7".into());
         assert_eq!(
