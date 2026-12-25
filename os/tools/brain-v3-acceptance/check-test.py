@@ -3230,7 +3230,7 @@ def memory_test():
 def asked_test():
     def run(kept=True, back=True, stream=True, answered=True, forgets=False):
         """He asks it to speak only when asked, at 14 s, and takes it back at 48 s: `kept` and `back` as memory did, `stream` when the stream is told."""
-        r, wish = Recording(), "- (wish 1) Speak to them only when they ask you something."
+        r, wish = Recording(), "- (1) Speak to them only when they ask you something."
         lines = ((14, "Hey Lamp, don't talk to me unless I ask you"), (32, "Hey Lamp, what time is it?"),
                  (48, "Hey Lamp, you can talk to me again"), (66, "Hey Lamp, tell me something nice"))
         talk, thought = [], []
@@ -3241,9 +3241,9 @@ def asked_test():
                 r.add(at + 2, "voice/line", {"text": "Okay.", "by": "lamp", "source": "reply", "answers": f"l{n}"}, source="voice")
             r.add(at + 3, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "b" if forgets and at >= 48 else "a"}, source="memory")
             talk.append({"scene_us": int((at + 1) * S), "body": {"messages": [
-                {"role": "system", "content": "Somebody here asked of you, from then on:\n" + (wish if held else "")}, {"role": "user", "content": words}]}})
+                {"role": "system", "content": "Somebody asked, and you couldn't tell who:\n" + (wish if held else "")}, {"role": "user", "content": words}]}})
             told = "- somebody here: Speak to them only when they ask you something.\n" if held and stream else ""
-            thought.append(ask(at + 6, "What was asked of you from then on, and still holds:\n" + told))
+            thought.append(ask(at + 6, "What they asked of you, until they take it back.\n" + told))
         r.files = {"asked.jsonl": stream_asked(talk), "thought.jsonl": stream_asked(thought)}
         return r.world(82.0).run("asked-from-then-on", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
     expect("asked-from-then-on: kept, told to both and taken back passes", run(), 0, "PASS let-go-by-the-stream")

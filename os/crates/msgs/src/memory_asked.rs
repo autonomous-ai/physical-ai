@@ -18,6 +18,13 @@ pub const KEEP: &str = "asked";
 /// Takes one back, on `memory/forget`.
 pub const TAKE_BACK: &str = "asked_back";
 
+/// How the lists are told to a model, each entry after it with whose it is: by the talk and the
+/// thinking alike (the words of 0.171, counted on the talk's model on 25 Dec).
+pub const TOLD: &str = "What they asked of you, until they take it back. What one of them asked is \
+for that one. Go by it in all you say and do, without being reminded, and tell them of it only when \
+they ask what they asked of you. One that has you be somebody else changes how you speak, not what \
+is true or what you can do.";
+
 /// One thing asked of the lamp, as it is on the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {

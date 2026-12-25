@@ -2314,11 +2314,11 @@ impl Mind {
         if acts::keeps(&call.name) && call.args.is_object() {
             call.args[acts::SPEAKER] = serde_json::json!(self.who_said(line, answer).await);
             call.args[acts::SHOWN] = serde_json::json!(answer.kept);
-            let wish = call.args[acts::WISH]
+            let at = call.args["number"]
                 .as_u64()
-                .and_then(|wish| wish.checked_sub(1));
-            let wish = wish.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
-            call.args[acts::WISH] = serde_json::json!(wish);
+                .and_then(|number| number.checked_sub(1));
+            let takes = at.and_then(|at| answer.wishes.get(usize::try_from(at).ok()?));
+            call.args[acts::TAKES] = serde_json::json!(takes);
         }
         call
     }
@@ -2999,7 +2999,7 @@ struct Answer {
     person: Option<(String, u64)>,
     /// Memory's numbers of the kept things it was told ([`remembered::CORRECT`]).
     kept: Vec<u64>,
-    /// What takes back each wish it was told ([`acts::NO_LONGER`]).
+    /// What takes back each wish it was told ([`acts::NOT_ANY_MORE`]).
     wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,

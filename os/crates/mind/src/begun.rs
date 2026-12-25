@@ -499,7 +499,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
-            wishes: read.remembered.wishes(person.as_deref()),
+            wishes: read.remembered.takes_back(person.as_deref()),
             person,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,

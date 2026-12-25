@@ -2037,7 +2037,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "stop",
             "remember",
             "from_now_on",
-            "no_longer",
+            "not_any_more",
             "correct",
             "forget",
             "look",
@@ -3258,7 +3258,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "stop",
             "remember",
             "from_now_on",
-            "no_longer",
+            "not_any_more",
             "correct",
             "forget",
             "look"
@@ -3278,7 +3278,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "stop",
             "remember",
             "from_now_on",
-            "no_longer",
+            "not_any_more",
             "correct",
             "forget",
             "look",
@@ -3570,7 +3570,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "stop",
             "remember",
             "from_now_on",
-            "no_longer",
+            "not_any_more",
             "correct",
             "forget",
             "look",
@@ -11832,7 +11832,7 @@ async fn a_wish_that_was_not_kept_is_no_answer() {
 #[tokio::test]
 async fn what_they_asked_is_taken_back_as_whose_it_is() {
     use pai_msgs::memory_asked::TakeBack;
-    for (wish, back) in [
+    for (number, back) in [
         (json!(1), Some(TakeBack::of(Some(ANA), 1))),
         (json!(2), Some(TakeBack::of(None, 1))),
         (json!(0), None),
@@ -11842,7 +11842,10 @@ async fn what_they_asked_is_taken_back_as_whose_it_is() {
         let reply = Ok(json!({"ok": true, "removed": 1}));
         let (mind, model, _, stage) = remembering(
             vec![
-                Turn::says(&[]).calling(acts::NO_LONGER, json!({"wish": wish})),
+                Turn::says(&[]).calling(
+                    acts::NOT_ANY_MORE,
+                    json!({"number": number, "takes": TakeBack::of(Some("p-fedcba9876543210"), 1)}),
+                ),
                 Turn::says(&["Gladly!"]),
             ],
             Stage::default().answering(acts::MEMORY_FORGET, reply),
@@ -11872,7 +11875,7 @@ async fn a_note_corrects_nothing() {
     );
     hear(&mind, note("n-1", "The meeting moved to five.")).await;
     assert!(stage.asked().is_empty());
-    let theirs = ["correct", acts::FROM_NOW_ON, acts::NO_LONGER];
+    let theirs = ["correct", acts::FROM_NOW_ON, acts::NOT_ANY_MORE];
     let tools = &model.asked()[0].tools;
     assert!(!tools.iter().any(|name| theirs.contains(&name.as_str())));
 }

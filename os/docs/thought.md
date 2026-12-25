@@ -62,8 +62,8 @@ through its private `memory/page` (contract 0.40): the owner's page (`{"page": "
 to me unless I ask you", each line with whose it is; what somebody else it knows asked is told to the talk
 alone) and yesterday's (`{"page": "yesterday"}`), 500 ms each, taking the reply from
 `pai-memory.service` alone. They go into the opening just before the record's first line, as
-"What you know of the person you live with:", "What was asked of you from then on, and still
-holds:" and "Your page for yesterday, DAY:". No memory, no
+"What you know of the person you live with:", "What they asked of you, until they take it
+back. …" and "Your page for yesterday, DAY:". No memory, no
 answer or no page leaves a part out, and the stream starts without it. The journal says which
 parts it holds, never their words (`src/day.rs`).
 

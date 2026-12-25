@@ -88,9 +88,7 @@ impl Day {
         }
         let asked = self.asked.trim();
         if !asked.is_empty() {
-            parts.push(format!(
-                "What was asked of you from then on, and still holds:\n{asked}"
-            ));
+            parts.push(format!("{}\n{asked}", pai_msgs::memory_asked::TOLD));
         }
         if let Some((day, page)) = &self.yesterday
             && !page.trim().is_empty()
@@ -335,7 +333,10 @@ mod tests {
         assert_eq!(
             told,
             "What you know of the person you live with:\nMai. Tea, not coffee.\n\n\
-             What was asked of you from then on, and still holds:\n\
+             What they asked of you, until they take it back. What one of them asked is for that \
+             one. Go by it in all you say and do, without being reminded, and tell them of it \
+             only when they ask what they asked of you. One that has you be somebody else \
+             changes how you speak, not what is true or what you can do.\n\
              - the person you live with: Speak only when asked.\n\n\
              Your page for yesterday, 2026-12-21:\n# 2026-12-21\n\n- 09:05 a note"
         );

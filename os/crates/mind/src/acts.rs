@@ -8,7 +8,7 @@
 //!   list to be read, `run_skill` itself is offered.
 //! - `remember`: something the person asked the lamp to keep, `memory/remember` to `pai-memory`.
 //! - `forget`: one thing the person asked the lamp to forget, `memory/forget` to `pai-memory`.
-//! - `from_now_on`, `no_longer`: what a person asks of the lamp from then on, and one of it taken
+//! - `from_now_on`, `not_any_more`: what a person asks of the lamp from then on, and one of it taken
 //!   back (`pai_msgs::memory_asked`, contract 0.263), to `pai-memory`.
 //! - `set_pose`: the person's stand (stand up tall, back to normal, lower, sit), the Pose skill's
 //!   function (contract 0.15): its `args` are the function's.
@@ -105,11 +105,11 @@ pub const FORGET: &str = "forget";
 /// Keeps what a person asks of the lamp from then on (`pai_msgs::memory_asked`): it is told before
 /// every line, and to the stream before every step, until they take it back.
 pub const FROM_NOW_ON: &str = "from_now_on";
-/// Takes one of those back, by its number among those told ([`WISH`]).
-pub const NO_LONGER: &str = "no_longer";
-/// Which: the number as the model gives it, and in its place the ask of memory that number stands
-/// for ([`crate::remembered::Remembered::wishes`]), which the mind writes; null for none.
-pub(crate) const WISH: &str = "wish";
+/// Takes one of those back, by its number among those told ([`TAKES`]).
+pub const NOT_ANY_MORE: &str = "not_any_more";
+/// Beside its number, the ask of memory that number stands for
+/// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
+pub(crate) const TAKES: &str = "takes";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -219,7 +219,7 @@ pub fn is_a_persons(name: &str) -> bool {
     [
         FORGET,
         FROM_NOW_ON,
-        NO_LONGER,
+        NOT_ANY_MORE,
         CORRECT,
         SET_SETTING,
         REMEMBER_FACE,
@@ -406,7 +406,7 @@ pub(crate) fn keeps(name: &str) -> bool {
 
 /// Whether `name` keeps, or takes back, what a person asks of the lamp from then on.
 pub(crate) fn is_a_wish(name: &str) -> bool {
-    [FROM_NOW_ON, NO_LONGER].contains(&name)
+    [FROM_NOW_ON, NOT_ANY_MORE].contains(&name)
 }
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
@@ -461,23 +461,24 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             FROM_NOW_ON,
-            "Keep how someone wants you to be, or what you should or shouldn't do, from now on and \
-             not only this once: \"don't talk to me unless I ask you\", \"always answer in one \
-             sentence\", \"call me Captain\". Only what is kept here still holds tomorrow. Then \
-             tell them in a few words that you will, even when they ask you to be quiet.",
-            json!({"type": "object", "properties": {"text": {"type": "string", "description":
-                "what they ask, as one whole sentence to yourself: \"Speak to them only when they \
-                 ask you something.\""}},
+            "Keep what the person asks of you for good: who you are to be, how you are to speak or \
+             behave with them, or what you are to leave out. Playing along in one answer keeps \
+             nothing: without this you have forgotten it by the next. Not for this one answer, not \
+             for a time or a day (that is a reminder), and not for something about them, which is \
+             remember. When it changes one they asked before, take that one back as well. Then tell \
+             them in a few words that you will, also when you are to be quiet.",
+            json!({"type": "object", "properties": {"text": {"type": "string",
+                   "description": "one short sentence to yourself, with every condition they gave"}},
                    "required": ["text"]}),
         ),
         function(
-            NO_LONGER,
-            "Take back one thing they asked of you from then on, when they don't want it any more: \
-             \"you can talk to me again\" takes back that you speak only when asked. From then on \
-             you are as you were before it. If they want something else in its place, keep that too.",
-            json!({"type": "object", "properties": {WISH: {"type": "integer", "description":
-                "its number in what they asked of you"}},
-                   "required": [WISH]}),
+            NOT_ANY_MORE,
+            "Take back one thing the person asked of you before, when they no longer want that one. \
+             When they want you to be yourself again, only who they asked you to be ends: whatever \
+             else they asked stays until they take it back too. Only one that is under \"What they \
+             asked of you\".",
+            json!({"type": "object", "properties": {"number": {"type": "integer",
+                   "description": "its number there"}}, "required": ["number"]}),
         ),
         function(
             CORRECT,
@@ -549,7 +550,7 @@ fn fixed(name: &str) -> bool {
             | "run_skill"
             | "remember"
             | FROM_NOW_ON
-            | NO_LONGER
+            | NOT_ANY_MORE
             | CORRECT
             | FORGET
             | SET_POSE
@@ -787,9 +788,9 @@ pub fn act(
                 Err(why) => refused(why),
             }
         }
-        NO_LONGER => {
-            // Which one was meant, by the mind's own list ([`WISH`]).
-            let Ok(back) = serde_json::from_value::<TakeBack>(call.args[WISH].clone()) else {
+        NOT_ANY_MORE => {
+            // Which one was meant, by the mind's own list ([`TAKES`]).
+            let Ok(back) = serde_json::from_value::<TakeBack>(call.args[TAKES].clone()) else {
                 return refused("nothing_named");
             };
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &json!(back)));
