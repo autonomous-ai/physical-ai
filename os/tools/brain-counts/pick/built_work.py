@@ -11,7 +11,7 @@ STOP = F("stop_agent_task", "Stop work an agent is doing, when the person asks y
          {"type": "object", "properties": {"task": {"type": "integer", "description": "The work's number, once you know which they mean, from what you are told of the work or from this. Leave it out otherwise."}}})
 TS = TS + [STOP]
 def ago(m): return f"{m} min ago" if m < 60 else f"{m // 60} h ago"
-HEADS = {"built": "The work handed over since you started, each with its number:", "yours": "Your own work since you started, which your agent does while you talk, each with its number:", "in hand": "What you are working on, and what you have worked on since you started, each with its number:"}
+HEADS = {"built": "The work handed over since you started, each with its number:", "yours": "Your own work since you started, which your agent does while you talk, each with its number:", "in hand": "What you are working on, and what you have worked on since you started, each with its number:", "agent": "What you are working on, your agent doing it while you talk, and what you have worked on since you started, each with its number:"}
 def told(work, theirs, head="built"):
     if not work: return "No work has been handed over since you started."
     out = HEADS[head]

@@ -1,6 +1,7 @@
 """Which first line makes the talk know that the work is its own? `built_work.py`'s lists under three headings (HEADS). RUNS (4), AT_ONCE (8), OUT."""
 import concurrent.futures as cf, json, os, random, statistics as st
 import built_work as B
+B.HEADS = {k: B.HEADS[k] for k in os.environ.get("USE", ",".join(B.HEADS)).split(",")}
 B.LISTS["ended"] = ([B.THREE[2]], True)  # nothing under way: "nothing right now" is the right answer
 GO = r"train|hanoi|sign-?up|website"; DOING = ["What are you working on?", "What are you busy with?", "Are you working on something for me right now?", "Got anything going at the moment?", "What are you up to?"]
 if __name__ == "__main__":
