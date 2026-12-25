@@ -1374,6 +1374,25 @@ impl Subscriber {
         Ok(Some((header, payload, caller, attached)))
     }
 
+    /// Reads away what waits on a call's reply socket before the call is sent, until nothing does or
+    /// the call's own `deadline` is there.
+    pub(crate) fn read_away(&mut self, deadline: Instant) -> io::Result<()> {
+        self.wait(Duration::ZERO)?;
+        while Instant::now() < deadline {
+            match crate::attach::recv(&self.socket, &mut self.buffer) {
+                Ok(_) => {}
+                Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        io::ErrorKind::Interrupted | io::ErrorKind::InvalidData
+                    ) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(())
+    }
+
     /// The next datagram on a call's reply socket, by `deadline`: its
     /// header, payload, sender and attachment, with none of a topic's
     /// bookkeeping (a reply is addressed to one caller: no gap or kept value

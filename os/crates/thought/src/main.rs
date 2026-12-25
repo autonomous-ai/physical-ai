@@ -694,12 +694,13 @@ fn run(args: Args) -> Result<(), String> {
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
+    // Whether the talk's model answered a line: after failed steps, the way is open again (0.246).
+    // And which of the lamp's words no record may have, told before they are heard (0.235).
+    let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
+    let mut secrets = std::collections::VecDeque::<String>::new();
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
-    // Which of those words no record may have, told before they are heard (contract 0.235).
-    let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
-    let mut secrets = std::collections::VecDeque::<String>::new();
     // How far signing a person's computer in is: each change told once, as the end of their work is.
     let mut sign_ins = subscribe(TaskSignIn::TOPIC, TaskSignIn::TYPE)?;
     let mut sign_in = TaskSignIn::default();
@@ -862,6 +863,16 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.judged(verdict);
                 }
             }
+            // The lamp's lines are read before the decisions, so the one of each line is among them.
+            let lines_said = take(&mut said);
+            for message in take(&mut decisions) {
+                if let Ok(decision) = message.parse::<MindDecision>()
+                    && decision.check().is_ok()
+                {
+                    fresh.model_answered |= decision.model_answered();
+                    secret_told(decision, &mut secrets);
+                }
+            }
             fresh.did.append(&mut not_sent);
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
@@ -882,12 +893,7 @@ fn run(args: Args) -> Result<(), String> {
                     sign_in = now;
                 }
             }
-            for message in take(&mut decisions) {
-                if let Ok(decision) = message.parse::<MindDecision>() {
-                    secret_told(decision, &mut secrets);
-                }
-            }
-            for message in take(&mut said) {
+            for message in lines_said {
                 if let Ok(line) = message.parse::<SaidLine>()
                     && !line.text.trim().is_empty()
                     && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
