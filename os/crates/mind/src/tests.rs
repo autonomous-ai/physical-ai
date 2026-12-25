@@ -802,6 +802,8 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
                 {"track": "8", "ids": ["8"], "known": false}]);
             world["self"]["tasks"] = json!([{"id": 41, "status": "started", "line_us": 0,
                 "cause": "l-1", "person": "p-0123456789abcdef", "goal": "a present for Sam"}]);
+            // How far a sign-in is, with no word of what to do about it.
+            world["self"]["sign_in"] = json!({"stands": "asking", "id": 7, "since_us": 9});
             Some(world)
         }
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
@@ -832,6 +834,7 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
             "{face:?}: {told}"
         );
         assert!(!told.contains("p-0123456789abcdef") && !told.contains("\"tasks\""));
+        assert!(!told.contains("sign_in") && !told.contains("asking"));
     }
 }
 

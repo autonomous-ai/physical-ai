@@ -4061,7 +4061,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/approvals`](#topic-tasks-approvals) | `pai_msgs/TaskApproval` | event | as it happens | not seen on the lamp read | An engine's exec approval prompt decided by pai-tasks' fence policy, said as decided (#10724 step 5): `engine` (`openclaw`, `hermes`), `decision` (`allow_once`, `deny`), `at_unix_ms`. |
 | [`tasks/engines`](#topic-tasks-engines) | `pai_msgs/TaskEngines` | latest | as it happens | not seen on the lamp read | The lamp's own engines' health and readiness and the engine choice (#10724 step 1, tasks.md): `default`, the lamp's default agent as last read (absent until one is read), and for each engine with a… |
 | [`tasks/progress`](#topic-tasks-progress) | `pai_msgs/TasksProgress` | latest | as it happens | not seen on the lamp read | The work started since the lamp's start, open or ended (contract 0.184): the store, and for each its number (`id`), `status` (`started`, `done`, `failed`, `stopped`), `waits_for` (`person`, or abse… |
-| [`tasks/sign_in`](#topic-tasks-sign_in) | `pai_msgs/TaskSignIn` | latest | as it happens | not seen on the lamp read | How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `in_app` when it was started in… |
+| [`tasks/sign_in`](#topic-tasks-sign_in) | `pai_msgs/TaskSignIn` | latest | as it happens | not seen on the lamp read | How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `since_us` (when it came to stan… |
 | [`tasks/status`](#topic-tasks-status) | `pai_msgs/TaskStatus` | latest | as it happens | 1 in 4 s | How each piece of work handed over is going (tasks.md): the store, the run of the tasks part that counted the changes (counts begin again at each run), and for each task its engine, `AgentState`, s… |
 | [`tasks/step`](#topic-tasks-step) | `pai_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). |
@@ -5692,7 +5692,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/TaskSignIn` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `in_app` when it was started in the app, and `why` it failed, as a code. Never its code, its link or the account. It stays on the lamp
+How far signing a person's computer in has come (contract 0.235): `stands` (`none`, `starting`, `code`, `asking`, `answered`, `done`, `failed`), the sign-in's `id`, `since_us` (when it came to stand so, on the bus's clock), `in_app` when it was started in the app, and `why` it failed, as a code. Never its code, its link or the account. It stays on the lamp
 
 - **Published by:** `pai-tasks serve --sign-in-by-code` (contract 0.235): how far signing a person's computer in has come, `none`, `starting`, `code`, `asking`, `answered`, `done` or `failed` with why; never its code or the account
 - **Listened to by:** `pai-world`
@@ -5703,6 +5703,7 @@ Fields of `TaskSignIn` (`crates/msgs/src/tasks.rs`):
 |---|---|---|---|
 | `stands` | one of `none`, `starting`, `code`, `asking`, `answered`, `done`, `failed` | — | — |
 | `id` | integer (may be absent) | — | Which sign-in: none with `SignInStands::None`. |
+| `since_us` | integer (may be absent) | µs | When it came to stand so, on the bus's clock: with every sign-in. |
 | `in_app` | boolean (may be absent) | — | It was started in the owner's app and is answered there. |
 | `why` | string (may be absent) | — | — |
 
@@ -5712,6 +5713,7 @@ Example values (made up from the type, not from a lamp):
 {
   "stands": "none",
   "id": 1,
+  "since_us": 1,
   "in_app": true,
   "why": "example"
 }

@@ -4130,7 +4130,12 @@ fn a_sign_ins_answer_from_the_action_layer_names_it() {
     let id = s.trusted(json!({"op":"sign_in_start"}))["id"]
         .as_u64()
         .unwrap();
-    assert_eq!(told(pai_msgs::SignInStands::Code).id, Some(id));
+    let code = told(pai_msgs::SignInStands::Code);
+    assert_eq!(code.id, Some(id));
+    assert!(
+        code.since_us
+            .is_some_and(|at| at <= pai_bus::monotonic_us())
+    );
     let confirm = |id: u64, answer: &str| {
         s.trusted(json!({"op":"sign_in_confirm","id":id,"answer":answer,"cause":"line-9"}))
     };
@@ -4143,7 +4148,12 @@ fn a_sign_ins_answer_from_the_action_layer_names_it() {
         assert!(start.elapsed() < Duration::from_secs(5));
         thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(told(pai_msgs::SignInStands::Asking).id, Some(id));
+    let asking = told(pai_msgs::SignInStands::Asking);
+    assert_eq!(asking.id, Some(id));
+    assert!(asking.since_us > code.since_us);
+    // While nothing changes, neither does its time.
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(told(pai_msgs::SignInStands::Asking), asking);
     assert_eq!(confirm(id + 1, "yes")["error"], "not_asking");
     assert!(s.counts.sign_in_answers.lock().unwrap().is_empty());
     assert_eq!(confirm(id, "yes")["sign_in"], "answered");

@@ -4263,12 +4263,16 @@ fn a_reply_and_a_fixed_line_are_told_once() {
 fn how_far_a_sign_in_is_stands_in_the_view_and_no_skill_is_given_it() {
     let mut run = Replay::new();
     let held = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().sign_in;
-    let asking = json!({"stands": "asking", "id": 7});
+    let asking = json!({"stands": "asking", "id": 7, "since_us": T0});
     run.feed(Input::SignIn, "tasks", T0, json!({"stands": "none"}));
     assert_eq!(held(&mut run, T0), None);
     run.feed(Input::SignIn, "tasks", T0 + S, asking.clone());
-    // One with no number is not taken.
-    run.feed(Input::SignIn, "tasks", T0 + S, json!({"stands": "code"}));
+    // One with no number, or no time, is not taken.
+    for part in [json!({"since_us": T0}), json!({"id": 7})] {
+        let mut wrong = part;
+        wrong["stands"] = json!("code");
+        run.feed(Input::SignIn, "tasks", T0 + S, wrong);
+    }
     let view = run.world.view(T0 + 60 * S, false);
     view.check().unwrap();
     let whole = serde_json::to_value(&view).unwrap();

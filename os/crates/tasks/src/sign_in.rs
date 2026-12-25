@@ -756,8 +756,9 @@ impl Session {
         Ok(())
     }
 
-    /// How far it has come, for the bus: never its code, its link or the account.
-    pub fn stands(&self) -> TaskSignIn {
+    /// How far it has come, for the bus: never its code, its link or the account. `was`: what was said
+    /// of it last, whose time stands while nothing changed.
+    pub fn stands(&self, was: &TaskSignIn, now_us: u64) -> TaskSignIn {
         let (stands, why) = match &self.state {
             State::Starting => (SignInStands::Starting, None),
             State::Code { .. } | State::Qr { .. } => (SignInStands::Code, None),
@@ -775,6 +776,10 @@ impl Session {
         TaskSignIn {
             stands,
             id: Some(self.id),
+            since_us: (was.id == Some(self.id) && was.stands == stands)
+                .then_some(was.since_us)
+                .flatten()
+                .or(Some(now_us)),
             in_app: self.by == By::App,
             why,
         }

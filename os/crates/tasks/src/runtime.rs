@@ -2654,6 +2654,7 @@ fn owner<C: Clock>(
     let mut relooked: Option<Instant> = None;
     // `serve --sign-in-by-code`: the sign-in open, or the last one, done.
     let mut sign_in: Option<SignInSession> = None;
+    let mut sign_in_stands = pai_msgs::TaskSignIn::default();
     // A sign-in by code succeeded: Harness's daemon is started, and when a
     // start fails, tried again later, with the tries made so far. A
     // hand-over waits while a try is due.
@@ -3906,6 +3907,9 @@ fn owner<C: Clock>(
             Vec::new()
         };
         let prompts = engine.prompts(&watched, pai_msgs::TASK_STEP_MOST_ANSWER_BYTES);
+        if let Some(session) = &sign_in {
+            sign_in_stands = session.stands(&sign_in_stands, pai_bus::monotonic_us());
+        }
         *current
             .lock()
             .map_err(|_| io::Error::other("Tasks report lock poisoned"))? = Report {
@@ -3920,9 +3924,7 @@ fn owner<C: Clock>(
             watched,
             prompts,
             brain: engine.brain_events(),
-            sign_in: sign_in
-                .as_ref()
-                .map_or_else(Default::default, SignInSession::stands),
+            sign_in: sign_in_stands.clone(),
         };
     }
     Ok(())

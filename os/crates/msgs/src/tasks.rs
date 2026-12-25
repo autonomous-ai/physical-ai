@@ -488,6 +488,9 @@ pub struct TaskSignIn {
     /// Which sign-in: none with [`SignInStands::None`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<u64>,
+    /// When it came to stand so, on the bus's clock: with every sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
     /// It was started in the owner's app and is answered there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub in_app: bool,
@@ -510,11 +513,13 @@ impl TaskSignIn {
     pub fn check(&self) -> Result<(), Invalid> {
         let none = self.stands == SignInStands::None;
         if none != self.id.is_none()
+            || none != self.since_us.is_none()
             || (self.stands == SignInStands::Failed) != self.why.is_some()
             || self.why.as_deref().is_some_and(|why| !crate::is_code(why))
         {
             return Err(Invalid(
-                "tasks/sign_in: an id with every sign-in, and why it failed, as a code".into(),
+                "tasks/sign_in: an id and a time with every sign-in, and why it failed, as a code"
+                    .into(),
             ));
         }
         Ok(())
