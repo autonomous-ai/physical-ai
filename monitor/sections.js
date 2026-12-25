@@ -17,7 +17,7 @@ const ARROWS = {
   think: {to: 3, label: "what the stream, the reflexes and the conversation read and say",
     topics: ["mind/turn", "thought/step", "gate/hold", "call/verdict"]},
   act: {to: 4, label: "every wish to act, to the shared action, and the head's aim", topics: ["act/request", "act/turns", "attention/focus", "body/gaze_command"]},
-  back: {to: 4, label: "what each part did, back to the stream", topics: ["body/joint_states", "light/state", "robot/outcome", "learn/notes"]},
+  back: {to: 4, label: "what each part did, back to the stream", topics: ["body/joint_states", "light/state", "act/progress", "robot/outcome"]},
 };
 const PILLED = new Set(Object.values(ARROWS).flatMap(a => a.topics));
 const STAGES = ["what the senses make of it", "the shared world", "how it thinks", "what it does"];

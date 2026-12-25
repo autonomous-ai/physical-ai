@@ -65,8 +65,7 @@ KEPT_EVERY = 5           # ticks between reads of kept values' headers (the list
 STATUS_TOPICS = {"voice/state", "voice/mute", "voice/privacy", "update/status", "room/presence", "room/state",
                  "light/state", "speaker/state", "voice/link",
                  # Brain v3's kept values, read for closed fields (Status.brain)
-                 "gate/hold", "gate/senses", "body/posture", "hearing/turn", "memory/ahead", "skills/impulses",
-                 "mood/impulses"}
+                 "gate/hold", "gate/senses", "body/posture", "hearing/turn", "memory/ahead", "skills/impulses"}
 STATIC_EVERY = 15        # ticks between full sends of declarations and unit descriptions
 LIFETIME_S = 6 * 3600
 HZ = os.sysconf("SC_CLK_TCK")
@@ -629,8 +628,12 @@ FIELDS = {
     "robot/outcome": OUTCOME,
     # What the lamp feels is not listed: it stays on the lamp (pai_msgs::FIELDS_STAY_ON_THE_LAMP).
     "world/events": {"kind": _enum(*WORLD_EVENTS), "at_us": _us},
-    "learn/notes": {"after": _id, "what": _enum("repeated", "corrected", "cut_in", "left", "thanked", "went_on"),
-                    "within_ms": _number(0, 10 ** 8, True)},
+    # How each act goes: that it waits, its start, and its end once (contract: act/progress). `what` is never words.
+    "act/progress": {"id": _id, "status": _enum("waits", "started", "done", "failed", "stopped"),
+                     "kind": _enum("speech", "move", "light", "timer", "setting"), "what": _name,
+                     "cause": _id, "asked_by": _id, "task": _number(0, 10 ** 12, True),
+                     "heard": _number(0, 10 ** 6, True), "why": _code, "by": _name, "by_ask": _id,
+                     "began": _boolean, "at_us": _us, "took_ms": _number(0, 10 ** 10, True)},
 }
 # A private service's receipt (`<name>/done`, pai_bus::service: "never copy error text, ids or application
 # data into receipts"): which unit called, how it went, the sizes and the time.
@@ -1284,8 +1287,6 @@ class Status:
                                                       "kind": _enum("owed", "moment", "own"), "words": _boolean,
                                                       "plain": _boolean, "since_us": _us, "until_us": _us}))})
         self.closed("impulses", "skills/impulses", "pai_msgs/Impulses", keys.get("skills/impulses"), impulses)
-        # the lamp's own needs' impulses: the same shape, on pai-mood's own topic (contract: mood/impulses)
-        self.closed("mood_impulses", "mood/impulses", "pai_msgs/Impulses", keys.get("mood/impulses"), impulses)
         if self.ticks % 5 == 0:
             self.overrides = self.runtime_units()
         self.ticks += 1
