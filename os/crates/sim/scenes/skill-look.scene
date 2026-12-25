@@ -1,8 +1,9 @@
-# A skill looks for a thing (number 3 of the PM's #12831 c8053020102). He asks where his keys are; the talk says one line, and a skill's
+# A skill looks for a thing (number 3 of the PM's #12831 c8053020102). He asks where his keys are; he says yes, so work starts, and a skill's
 # script beside the scene (`os/tools/brain-v3-acceptance/skill-moves.py`) asks `pai-act` for a look down at the desk, one to the left and one
 # to the right, each once the one before it is over. All three are made. A look that is dropped is told with why, and the script goes on to
 # the next place, as an agent would. What the camera sees, and what a model makes of it, is not in it. `run-scene.py` starts the script.
 0:05 arrive
 0:08 sit
 0:12 say Hey Lamp, can you look for my keys?
-0:50 end
+0:22 say Yes, go ahead.
+1:00 end

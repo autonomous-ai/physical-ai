@@ -1,8 +1,10 @@
 {
   "model": "lamp-mind",
   "turns": [
-    {"when": "dance", "first_ms": 300, "say": "Here I go."},
-    {"when": "my keys", "first_ms": 300, "say": "Let me look."},
+    {"when": "little dance", "calls": [{"name": "start_agent_task", "arguments": {"task": "do a little dance"}}]},
+    {"role": "tool", "say": "Should I?"},
+    {"when": "go ahead", "calls": [{"name": "confirm_agent_task", "arguments": {}}]},
+    {"role": "tool", "say": "Here I go."},
     {"again": true, "say": "Okay."}
   ]
 }

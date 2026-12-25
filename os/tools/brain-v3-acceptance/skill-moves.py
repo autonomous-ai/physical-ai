@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """A skill's own moves, played beside a scene as an agent's script would play them (`skill-dance`, `skill-dance-stop`, `skill-look`):
 
-    skill-moves.py LAMP_FOLDER PAI_BUS WORD MOVE...
+    skill-moves.py LAMP_FOLDER PAI_BUS MOVE...
 
-It begins at the first line with WORD in it, asks `pai-act` for one move at a time (`act/ask`), each once the one before it is over
-(`robot/outcome`), as asked for in that line: it waits its turn, and a stop after the line holds it. It
+It begins when `tasks/status` says that work is under way, and asks `pai-act` for one move at a time (`act/ask`), each once the one before
+it is over (`robot/outcome`), as the agent of that work (`from: agent`, `task`): `pai-act` knows whose words started it, so a move waits
+its turn as theirs, and a stop after them ends it. It
 ends at the first that is cut or refused, as a stop leaves it. After one the body drops it goes on to the next, as an agent would. It prints
 what became of each: names and times, no words."""
 import json
@@ -18,14 +19,14 @@ import time
 OVER_S = 30
 
 
-def main(folder, pai_bus, word, *moves):
+def main(folder, pai_bus, *moves):
     # Topics on the scene's clock; an ask on the host's, as every caller's.
     asks = [pai_bus, "--root", os.path.join(folder, "bus")]
     topics = asks + ["--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene"]
 
-    def follow(topic):
+    def follow(topic, clock):
         """Each value of `topic` from now on."""
-        tap, values = subprocess.Popen(topics + ["tap", topic], stdout=subprocess.PIPE, text=True), queue.Queue()
+        tap, values = subprocess.Popen(clock + ["tap", topic], stdout=subprocess.PIPE, text=True), queue.Queue()
 
         def read():
             for line in tap.stdout:
@@ -36,16 +37,17 @@ def main(folder, pai_bus, word, *moves):
         threading.Thread(target=read, daemon=True).start()
         return tap, values
 
-    taps = [follow("hearing/line"), follow("robot/outcome")]
+    # The stand-in for `pai-tasks` tells its work on the host's clock.
+    taps = [follow("tasks/status", asks), follow("robot/outcome", topics)]
     try:
-        lines, ends = taps[0][1], taps[1][1]
-        line = lines.get()
-        while word not in (line.get("words") or "").lower():
-            line = lines.get()
-        begun = time.monotonic()
+        works, ends = taps[0][1], taps[1][1]
+        work = works.get()
+        while not work.get("tasks"):
+            work = works.get()
+        task, begun = work["tasks"][0]["task"], time.monotonic()
         for n, move in enumerate(moves):
             ask, asked = f"skill-moves-{n}", time.monotonic()
-            request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "asked_by": line["line"], "from": "talk", "action": {"kind": "body", "what": move}}
+            request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "from": "agent", "task": task, "action": {"kind": "body", "what": move}}
             told = subprocess.run(asks + ["call", "act/ask", "pai_msgs/ActAsk", json.dumps(request), "--private", "on"], capture_output=True, text=True)
             if told.returncode:
                 return print(f"{move}: not asked: {told.stderr.strip().splitlines()[-1:]}", flush=True)
@@ -59,7 +61,7 @@ def main(folder, pai_bus, word, *moves):
                   f"over after {time.monotonic() - asked:.1f} s", flush=True)
             if end["outcome"] == "cut":
                 return print("it ends there", flush=True)
-        print(f"all asked, {time.monotonic() - begun:.1f} s from his line", flush=True)
+        print(f"all asked, {time.monotonic() - begun:.1f} s from when the work began", flush=True)
     except queue.Empty:
         print(f"nothing told that the move was over in {OVER_S} s", flush=True)
     finally:

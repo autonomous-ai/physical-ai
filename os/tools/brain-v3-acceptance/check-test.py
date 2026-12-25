@@ -1558,24 +1558,25 @@ def cut_by_sound_test():
 
 
 def skill_dance_test():
-    def run(stop=False, ends=("did", "did", "did", "did"), over=((13, 14), (14.1, 16), (16.1, 24), (24.1, 25)), moves=check.SKILL_MOVES):
+    def run(stop=False, ends=("did", "did", "did", "did"), over=((13, 14), (14.1, 16), (16.1, 24), (24.1, 25)), moves=check.SKILL_MOVES, by="agent"):
         r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, do a little dance.", "finished": True})
         if stop:
             r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
         for n, (name, how, (start, end)) in enumerate(zip(moves, ends, over)):
-            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "talk", "kind": "body", "turn": "waits", "why": None, "at_us": int((start - 0.5) * S)})
-            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "talk", "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": by, "kind": "body", "turn": "waits", "why": None, "at_us": int((start - 0.5) * S)})
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": by, "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
             r.outcome(end, f"skill-moves-{n}", "talk", took_ms=int((end - start + 0.5) * 1000), who="body", what=f"move.{name}", outcome=how)
         return r.world(45.0).run("skill-dance-stop" if stop else "skill-dance")
     cut = dict(stop=True, ends=("did", "did", "cut"), over=((13, 14), (14.1, 16), (16.1, 19.4)))
     expect("skill-dance: four moves, one at a time, passes", run(), 0, "PASS danced-whole")
-    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move was given its turn 1.0 s after his line; bob did in 1.0 s")
+    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move was given its turn 1.0 s after his yes; bob did in 1.0 s")
+    expect("skill-dance: asked as the talk, for no work, fails", run(by="talk"), 1, "FAIL asked-by-its-work: asked as talk")
     expect("skill-dance: one dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
     expect("skill-dance: another order fails", run(moves=("tilt", "bob", "music_groove", "bob")), 1, "FAIL danced-whole")
     expect("skill-dance: two at once fails", run(over=((13, 14), (13.2, 16), (16.1, 24), (24.1, 25))), 1, "FAIL one-at-a-time: begun over the one before: ['tilt']")
     scenes = open(os.path.join(HERE, "run-scene.py")).read()
     for word, moves in (("dance", check.SKILL_MOVES), ("keys", check.SKILL_LOOKS)):
-        asked = json.dumps(["skill-moves.py", word, *moves])[1:-1]
+        asked = json.dumps(["skill-moves.py", *moves])[1:-1]
         expect(f"skill-moves: the check wants what the script asks at {word}", (int(asked not in scenes), scenes), 0, asked)
     expect("skill-dance: no move asked fails", run(ends=()), 1, "FAIL moves-asked")
     expect("skill-dance-stop: the move is cut and no other comes, passes", run(**cut), 0, "PASS stopped-within-1s: music_groove ended cut, 400 ms")
@@ -1622,6 +1623,7 @@ def skill_look_test():
     def run(ends=("did", "did", "did"), looks=check.SKILL_LOOKS):
         r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, can you look for my keys?", "finished": True})
         for n, (name, how) in enumerate(zip(looks, ends)):
+            r.add(15 + 6 * n, "act/turns", {"id": f"skill-moves-{n}", "from": "agent", "kind": "body", "turn": "given", "why": None})
             r.outcome(20 + 6 * n, f"skill-moves-{n}", "talk", took_ms=5000, who="body", what=f"move.{name}", outcome=how, why=None if how == "did" else "anti_tip")
         return r.world(50.0).run("skill-look")
     expect("skill-look: three looks made passes", run(), 0, "PASS aim-desk")
