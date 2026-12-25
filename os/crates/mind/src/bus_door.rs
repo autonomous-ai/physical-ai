@@ -455,22 +455,7 @@ impl SaidLately {
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
-                    let known = heard_kept.iter().chain(&*wordless);
-                    let known = known.rev().find(|(_, known)| known.line == line.line);
-                    let known_us = known.map(|(at_us, _)| *at_us);
-                    // Its second reading (contract 0.265) is the same line, as old as it was: only better
-                    // words are news of it, and a forget since then has let go of them too.
-                    let at_us = match line.again {
-                        Some(_) => known_us.unwrap_or(line.start_us),
-                        None => at_us,
-                    };
-                    if line.again.is_some() && known_us.is_some() {
-                        if line.again == Some(pai_msgs::ReadAgain::Better) {
-                            heard_kept.retain(|(_, known)| known.line != line.line);
-                            wordless.retain(|(_, known)| known.line != line.line);
-                            heard_kept.push_back((at_us, line));
-                        }
-                    } else if line.r#final && line.words.is_some() {
+                    if line.r#final && line.words.is_some() {
                         heard_kept.push_back((at_us, line));
                     } else if line.r#final {
                         wordless.push_back((at_us, line));

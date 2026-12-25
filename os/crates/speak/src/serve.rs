@@ -32,7 +32,7 @@ use tokio::runtime::Handle;
 /// The name it has on the bus.
 pub const NAME: &str = "speak";
 /// The action it serves. `voice/say` is the old voice's until this takes its place.
-pub const SAY: &str = "speak/say";
+pub const SAY: &str = "voice/say";
 const TYPE: &str = "pai_msgs/Say";
 /// Who may ask, as the kernel names them.
 const CALLERS: &[Writer] = &[

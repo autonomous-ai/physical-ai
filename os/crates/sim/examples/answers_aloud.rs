@@ -1,4 +1,4 @@
-//! `cargo run --release -p pai-sim --example answers_aloud -- DIR BIN CLIPS [SEED] [--part 1/4]`: every answer
+//! `cargo run --release -p pai-sim --example answers_aloud -- DIR BIN CLIPS [SEED] [--part 1/4] [--echo DB]`: every answer
 //! the mind writes is spoken, or its end says who stopped it. The real pai-voice, pai-mind, pai-act, pai-gate and
 //! pai-controls on one bus, asked aloud: 40 times by the bare name, 40 questions by name, 40 with no name in them, in an
 //! order made from the seed. A scene (`made-scene.py`) puts the lines on the bus itself, so it can't show an
@@ -10,6 +10,10 @@
 //!
 //! With `pai-hear` in BIN it runs beside the voice on the same sound, and each ask shows what both heard and when.
 //!
+//! `--echo DB`: the lamp's own sound comes back into its microphone, that much quieter (`--echo -10`).
+//!
+//! With `pai-sound` in BIN, `pai-sound`, `pai-hear` and `pai-speak` run in the voice's place (docs/hear-and-speak.md).
+//!
 //! Prints a line for each ask and the counts; exits 1 when an answer was lost or none was written.
 use pai_bus::Bus;
 use pai_model_standin::{Script, Standin};
@@ -17,10 +21,11 @@ use pai_msgs::{Audio, NameHeard, Room, SlideState, TalkingTo, WorldState};
 use pai_sim::{keys, kit_parts, listen, mic_feed, real_voice, speech, units, units::SpawnPart};
 use serde_json::{Value, json};
 use std::{
+    collections::VecDeque,
     fs, io,
     net::SocketAddr,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command, ExitStatus, Stdio},
     sync::{
         Arc, Mutex,
         atomic::{AtomicU64, Ordering},
@@ -48,7 +53,7 @@ struct Clip {
 
 /// The clip playing, its words and its sound: whoever sends a piece of it gets the words said in that piece, as from a
 /// real service, whether it asks once or at each pause.
-struct Words(Arc<Mutex<(String, Vec<i16>)>>);
+struct Words(Arc<Mutex<(String, Vec<i16>)>>, bool);
 
 /// Samples of speech, not of the quiet around it.
 fn loud(sample: i16) -> bool {
@@ -66,11 +71,46 @@ fn place(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
     Some((begins, ends))
 }
 
+/// The same by how loud each 10 ms is, for sound that a canceller or a level has changed since the clip.
+fn place_by_loudness(piece: &[i16], clip: &[i16]) -> Option<(usize, usize)> {
+    const FRAME: usize = 160;
+    /// As alike as the same words are after the canceller: other words stay under it.
+    const ALIKE: f64 = 0.93;
+    /// Less than this many is no word that could be told from another.
+    const LEAST: usize = 40;
+    let levels = |of: &[i16]| -> Vec<f64> {
+        of.chunks(FRAME)
+            .map(|f| f.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>().sqrt())
+            .collect()
+    };
+    let (piece_at, clip_at) = (levels(piece), levels(clip));
+    let most = piece_at.iter().copied().fold(0.0, f64::max);
+    let first = piece_at.iter().position(|&l| l > most / 10.0)?;
+    let last = piece_at.iter().rposition(|&l| l > most / 10.0)? + 1;
+    let said = &piece_at[first..last];
+    if said.len() < LEAST || said.len() > clip_at.len() {
+        return None;
+    }
+    let length = |of: &[f64]| of.iter().map(|l| l * l).sum::<f64>().sqrt();
+    let alike = |of: &[f64]| {
+        let both: f64 = said.iter().zip(of).map(|(a, b)| a * b).sum();
+        both / (length(said) * length(of)).max(1.0)
+    };
+    let of = clip_at.windows(said.len()).map(alike).enumerate();
+    let (at, best) = of.max_by(|a, b| a.1.total_cmp(&b.1))?;
+    (best > ALIKE).then_some((at * FRAME, (at + said.len()) * FRAME))
+}
+
 impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
         let (words, clip) = &*self.0.lock().unwrap();
-        let Some((begins, ends)) = place(samples, clip) else {
-            // The voice levels the sound first, so its pieces can't be found: most of the clip is all of it.
+        let found = place(samples, clip).or_else(|| place_by_loudness(samples, clip));
+        let Some((begins, ends)) = found else {
+            // With the lamp's own sound in the room, what can't be found may be that: no words of a person's.
+            if self.1 {
+                return Ok(String::new());
+            }
+            // Not to be found: most of the clip is all of it.
             let count = |of: &[i16]| {
                 of.chunks(320)
                     .filter(|frame| frame.iter().any(|s| loud(*s)))
@@ -82,6 +122,7 @@ impl listen::Recognizer for Words {
         };
         // Each letter takes as long as the next, and a pause takes none.
         let spoken = |to: usize| clip[..to].iter().filter(|sample| loud(**sample)).count();
+        let ends = ends.min(clip.len());
         let (all, begins, ends) = (spoken(clip.len()), spoken(begins), spoken(ends));
         let letters = words.len();
         let mut at = 0;
@@ -94,17 +135,72 @@ impl listen::Recognizer for Words {
     }
 }
 
-struct Tone(Arc<Mutex<Vec<String>>>);
+/// What was asked of it, and the speech it answers with (`lamp.wav` in CLIPS, 24 kHz): a tone without one.
+struct Tone(Arc<Mutex<Vec<String>>>, Vec<i16>);
 
 impl speech::Engine for Tone {
     fn speak(&self, text: &str, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
         self.0.lock().unwrap().push(text.to_owned());
         thread::sleep(Duration::from_millis(200));
+        let tone = |at: usize| if at / 60 % 2 == 0 { 3_000 } else { -3_000 };
+        let speech = |at: usize| self.1.get(at % self.1.len().max(1)).copied();
         let samples: Vec<u8> = (0..text.chars().count() * TONE)
-            .flat_map(|at| if at / 60 % 2 == 0 { 3_000i16 } else { -3_000 }.to_le_bytes())
+            .flat_map(|at| speech(at).unwrap_or_else(|| tone(at)).to_le_bytes())
             .collect();
         samples.chunks(4_800).try_for_each(out)
     }
+}
+
+/// The room at the microphone: what is said there, and the lamp's own sound come back, as much quieter as `--echo` says.
+#[derive(Clone, Default)]
+struct RoomSound {
+    said: Arc<Mutex<VecDeque<Vec<u8>>>>,
+    echo: Arc<Mutex<VecDeque<i16>>>,
+    gain: f64,
+}
+
+impl RoomSound {
+    /// The speaker's 24 kHz at the microphone's 16 kHz.
+    fn plays(&self, bytes: &[u8]) {
+        if self.gain == 0.0 {
+            return;
+        }
+        let samples: Vec<f64> = bytes
+            .chunks_exact(2)
+            .map(|two| f64::from(i16::from_le_bytes([two[0], two[1]])) * self.gain)
+            .collect();
+        let of_three = |three: &[f64]| [three[0], f64::midpoint(three[1], three[2])];
+        let heard = samples.chunks_exact(3).flat_map(of_three);
+        self.echo.lock().unwrap().extend(heard.map(|s| s as i16));
+    }
+
+    /// Gives `feed` a block each 20 ms.
+    fn follow(self, feed: mic_feed::Feed) {
+        let began = Instant::now();
+        for block in 1_u32.. {
+            let said = self.said.lock().unwrap().pop_front();
+            let mut said = said.unwrap_or_else(|| vec![0; mic_feed::BLOCK_BYTES]);
+            let mut echo = self.echo.lock().unwrap();
+            for two in said.chunks_exact_mut(2) {
+                let back = echo.pop_front().unwrap_or(0);
+                let both = i16::from_le_bytes([two[0], two[1]]).saturating_add(back);
+                two.copy_from_slice(&both.to_le_bytes());
+            }
+            drop(echo);
+            feed.give(said);
+            thread::sleep(
+                (began + mic_feed::PERIOD * block).saturating_duration_since(Instant::now()),
+            );
+        }
+    }
+}
+
+/// A WAV file's samples, as bytes.
+fn sound_of(file: &Path) -> io::Result<Vec<u8>> {
+    let wav = fs::read(file)?;
+    let data = wav.windows(4).position(|four| four == b"data");
+    let at = data.ok_or_else(|| io::Error::other("no data"))?;
+    Ok(wav[at + 8..].to_vec())
 }
 
 fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
@@ -116,15 +212,10 @@ fn clips(folder: &Path) -> io::Result<Vec<Clip>> {
             else {
                 return Err(io::Error::other(format!("clips.tsv: {line}")));
             };
-            let wav = fs::read(folder.join(file))?;
-            let at = wav
-                .windows(4)
-                .position(|four| four == b"data")
-                .ok_or_else(|| io::Error::other("no data"))?;
             Ok(Clip {
                 kind,
                 words,
-                sound: wav[at + 8..].to_vec(),
+                sound: sound_of(&folder.join(file))?,
             })
         })
         .collect()
@@ -138,6 +229,18 @@ fn private(path: &Path, text: &str) -> io::Result<()> {
 
 /// What is stopped however this ends.
 struct Running(Vec<Child>);
+
+impl Running {
+    /// How the first of its `last` programs that is over ended.
+    fn ended(&mut self, last: usize) -> io::Result<Option<ExitStatus>> {
+        for child in self.0.iter_mut().rev().take(last) {
+            if let Some(status) = child.try_wait()? {
+                return Ok(Some(status));
+            }
+        }
+        Ok(None)
+    }
+}
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -241,6 +344,15 @@ fn main() -> io::Result<()> {
         .and_then(|(at, of)| Some((at.parse::<usize>().ok()?.checked_sub(1)?, of.parse().ok()?)))
         .unwrap_or((0, 1));
 
+    let echo_db: Option<f64> = rest
+        .iter()
+        .position(|arg| arg == "--echo")
+        .and_then(|at| rest.get(at + 1)?.parse().ok());
+    let room = RoomSound {
+        gain: echo_db.map_or(0.0, |db| 10f64.powf(db / 20.0)),
+        ..RoomSound::default()
+    };
+
     // The asks: EACH of a kind, their order from the seed.
     let clips = clips(&folder)?;
     let mut asks = Vec::new();
@@ -282,10 +394,24 @@ fn main() -> io::Result<()> {
         token.clone(),
         Some(dir.join("mind.asked.jsonl")),
     )?;
+    // At a pause: they are done once all their words are there, else in the middle. A line that is over is the lamp's.
+    let paused = "has just paused";
+    let whole = asks.iter().map(|clip| {
+        let ends = format!("{}\"", clip.words);
+        json!({"first": paused, "ends": ends, "again": true, "first_ms": 200, "say": "done"})
+    });
+    let mut judged: Vec<Value> = whole.collect();
+    // The end of a sentence that began in another line.
+    let rest = asks.iter().filter(|clip| clip.kind == "paused");
+    judged.extend(rest.filter_map(|clip| {
+        let end: Vec<&str> = clip.words.rsplitn(3, ' ').take(2).collect();
+        let end = format!("{} {}\"", end.get(1)?, end[0]);
+        Some(json!({"first": paused, "ends": end, "again": true, "first_ms": 200, "say": "done"}))
+    }));
+    judged.push(json!({"first": paused, "again": true, "first_ms": 200, "say": "middle"}));
+    judged.push(json!({"again": true, "first_ms": 200, "say": "lamp"}));
     let asked = Standin::start_at(
-        script(
-            json!({"model": "lamp-asked", "turns": [{"again": true, "first_ms": 200, "say": "lamp"}]}),
-        )?,
+        script(json!({"model": "lamp-asked", "turns": judged}))?,
         here,
         token.clone(),
         Some(dir.join("asked.asked.jsonl")),
@@ -298,8 +424,16 @@ fn main() -> io::Result<()> {
     let speaks = speech::bind(here)?;
     let (hears_at, speaks_at) = (hears.local_addr()?, speaks.local_addr()?);
     let (one, two) = (token.clone(), token.clone());
-    let recognizer = Arc::new(Words(words.clone()));
-    let engine = Arc::new(Tone(spoken.clone()));
+    let recognizer = Arc::new(Words(words.clone(), echo_db.is_some()));
+    let speech = folder.join("lamp.wav");
+    let speech = if speech.exists() {
+        sound_of(&speech)?
+    } else {
+        Vec::new()
+    };
+    let speech = speech.chunks_exact(2);
+    let speech = speech.map(|two| i16::from_le_bytes([two[0], two[1]]));
+    let engine = Arc::new(Tone(spoken.clone(), speech.collect()));
     thread::spawn(move || listen::serve(hears, one, recognizer));
     thread::spawn(move || speech::serve(speaks, two, engine));
 
@@ -410,7 +544,9 @@ fn main() -> io::Result<()> {
 
     let told = Arc::new(Told::default());
     let beside = bin.join("pai-hear");
-    if beside.exists() {
+    let in_its_place = bin.join("pai-sound").exists();
+    let beside_it = beside.exists() && !in_its_place;
+    if beside_it {
         running.0.push(start(
             &beside,
             &[
@@ -429,18 +565,28 @@ fn main() -> io::Result<()> {
         )?);
         told.follow(&bus, HEAR)?;
     }
-    for topic in ["hearing/line", "call/verdict", "robot/outcome", "voice/now"] {
+    for topic in [
+        "hearing/line",
+        "hearing/turn",
+        "call/verdict",
+        "robot/outcome",
+        "voice/now",
+        "speaker/played",
+    ] {
         told.follow(&bus, topic)?;
     }
     let sound_us = Arc::new(AtomicU64::new(0));
     let counted = sound_us.clone();
     let mut speaker = bus.subscribe(Audio::PLAY_TOPIC, "answers_aloud")?;
+    let (hears, follows) = (room.clone(), room.clone());
+    thread::spawn(move || follows.follow(feed));
     thread::spawn(move || {
         loop {
             if let Ok(Some(message)) = speaker.recv(Duration::from_millis(100))
                 && let Ok((_, bytes)) = Audio::split(&message.payload)
                 && bytes.iter().any(|byte| *byte != 0)
             {
+                hears.plays(bytes);
                 counted.fetch_add(
                     bytes.len() as u64 / 2 * 1_000_000 / 24_000,
                     Ordering::Relaxed,
@@ -449,6 +595,38 @@ fn main() -> io::Result<()> {
         }
     });
 
+    // How many of the programs just started are the voice.
+    let voices = if in_its_place {
+        let settings = launch.key_home.join("second.json").display().to_string();
+        let root = bus_root.display().to_string();
+        let words = |list: &[&str]| list.iter().map(|&word| word.to_owned()).collect();
+        let sound = ["--microphone", "bus:mic1", "--speaker", "bus:speaker1"];
+        let parts: [(&str, Vec<String>); 3] = [
+            ("pai-sound", words(&sound)),
+            ("pai-speak", words(&["--config", &settings])),
+            (
+                "pai-hear",
+                words(&[
+                    "--second-config",
+                    &settings,
+                    "--turn-end",
+                    &bin.display().to_string(),
+                ]),
+            ),
+        ];
+        for (name, mut args) in parts {
+            args.extend(["--bus-root".to_owned(), root.clone()]);
+            running.0.push(start(
+                &bin.join(name),
+                &args,
+                &dir.join(format!("{name}.log")),
+                &mut |_| {},
+            )?);
+        }
+        3
+    } else {
+        1
+    };
     // The end-of-turn model, as the lamp's unit has it, when it is beside the voice.
     if bin.join("pai-turn-end").exists() {
         launch
@@ -460,20 +638,28 @@ fn main() -> io::Result<()> {
     let mut names: Vec<_> = names.filter(|name| name.starts_with("PAI_")).collect();
     names.sort();
     println!("the voice's settings: {}", names.join(" "));
-    running.0.push(start(
-        &launch.program,
-        &launch.args,
-        &dir.join("pai-voice.log"),
-        &mut |command| {
-            command.env_clear().envs(voice.iter().cloned());
-        },
-    )?);
+    if !in_its_place {
+        running.0.push(start(
+            &launch.program,
+            &launch.args,
+            &dir.join("pai-voice.log"),
+            &mut |command| {
+                command.env_clear().envs(voice.iter().cloned());
+            },
+        )?);
+    }
+    let (log, listens) = if in_its_place {
+        (dir.join("pai-sound.log"), "the microphone hears")
+    } else {
+        (dir.join("pai-voice.log"), "listening_ready")
+    };
     let ready = Instant::now();
-    while !fs::read_to_string(dir.join("pai-voice.log"))?.contains("listening_ready") {
-        if ready.elapsed() > Duration::from_secs(60)
-            || running.0.last_mut().unwrap().try_wait()?.is_some()
-        {
-            return Err(io::Error::other("the voice did not listen: pai-voice.log"));
+    while !fs::read_to_string(&log)?.contains(listens) {
+        if ready.elapsed() > Duration::from_secs(60) || running.ended(voices)?.is_some() {
+            return Err(io::Error::other(format!(
+                "the voice did not listen: {}",
+                log.display()
+            )));
         }
         thread::sleep(Duration::from_millis(100));
     }
@@ -516,16 +702,18 @@ fn main() -> io::Result<()> {
 
     let mut name = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?;
     let (mut lost, mut written_all, mut none) = (0, 0, 0);
+    let (mut answered, mut over) = (0, 0);
     for (number, clip) in asks.iter().enumerate() {
-        if let Some(status) = running.0.last_mut().unwrap().try_wait()? {
+        if let Some(status) = running.ended(voices)? {
             // Not a count: a computer too busy for the voice, or a fault of its own.
             return Err(io::Error::other(format!(
-                "the voice ended before ask {}: {status}, pai-voice.log",
+                "the voice ended before ask {}: {status}, its log",
                 number + 1
             )));
         }
         let from = Instant::now();
-        let (written_before, sound_before) = (written(&mind), sound_us.load(Ordering::Relaxed));
+        let (written_before, sound_before) =
+            (asked_so_far(&mind), sound_us.load(Ordering::Relaxed));
         let samples = clip
             .sound
             .chunks_exact(2)
@@ -542,13 +730,15 @@ fn main() -> io::Result<()> {
                     },
                 )?;
             }
-            feed.give(block.to_vec());
+            room.said.lock().unwrap().push_back(block.to_vec());
             thread::sleep(
                 (from + mic_feed::PERIOD * (at as u32 + 1))
                     .saturating_duration_since(Instant::now()),
             );
         }
         let ended = Instant::now();
+        // What the lamp said while they still spoke, or paused.
+        let over_ms = (sound_us.load(Ordering::Relaxed) - sound_before) / 1_000;
         // Until every answer written has its end, and the speaker is quiet.
         let says = |value: &Value| value["what"] == "say";
         let mut quiet = (Instant::now(), sound_us.load(Ordering::Relaxed));
@@ -558,7 +748,7 @@ fn main() -> io::Result<()> {
             if sound != quiet.1 {
                 quiet = (Instant::now(), sound);
             }
-            let answers = written(&mind) - written_before;
+            let answers = written(&mind, written_before).len();
             let ends = told
                 .since(from, "robot/outcome")
                 .iter()
@@ -571,7 +761,8 @@ fn main() -> io::Result<()> {
                 break;
             }
         }
-        let answers = written(&mind) - written_before;
+        let turns = written(&mind, written_before);
+        let answers = turns.len();
         let ends: Vec<Value> = told
             .since(from, "robot/outcome")
             .into_iter()
@@ -585,11 +776,14 @@ fn main() -> io::Result<()> {
             .filter(|end| end["outcome"] != "did" && end["by"].is_string())
             .count();
         // As long as its words take, or it was cut whatever its end says. A block of the speaker's is 10 ms.
-        let words = (written_before + 1..=written_before + answers).flat_map(answer);
+        let words = turns.into_iter().flat_map(answer);
         let whole_ms = words.map(|part| part.len()).sum::<usize>() * TONE / 24;
         let played = spoken < answers || sound_ms as usize + 20 >= whole_ms;
         let is_lost = answers > spoken + stopped || !played;
         lost += usize::from(is_lost);
+        let whole = ends.last().is_some_and(|end| end["outcome"] == "did") && !is_lost;
+        answered += usize::from(whole);
+        over += usize::from(over_ms > 0);
         written_all += answers;
         none += usize::from(answers == 0);
         let lines = told.since(from, "hearing/line");
@@ -598,7 +792,7 @@ fn main() -> io::Result<()> {
             .filter(|line| line["final"] == true)
             .filter_map(|line| line["words"].as_str())
             .collect();
-        if beside.exists() {
+        if beside_it {
             let both = ["hearing/line", HEAR].map(|topic| {
                 let told = told.over(from, topic);
                 let lines = told.iter().map(|(at, line)| {
@@ -614,7 +808,7 @@ fn main() -> io::Result<()> {
             );
         }
         println!(
-            "{} {:3} {:7} heard {heard:?} written {answers} spoken {spoken} stopped {stopped} sound {sound_ms} ms{}",
+            "{} {:3} {:7} heard {heard:?} written {answers} spoken {spoken} stopped {stopped} sound {sound_ms} ms over them {over_ms} ms{}",
             if is_lost { "LOST" } else { "ok  " },
             number + 1,
             clip.kind,
@@ -625,7 +819,7 @@ fn main() -> io::Result<()> {
         );
     }
     println!(
-        "{} asked, {written_all} answers written, {lost} asks with an answer lost, {none} with none written",
+        "{} asked, {answered} answered whole at the end, {over} with the lamp over them; {written_all} answers written, {lost} asks with an answer lost, {none} with none written",
         asks.len()
     );
     fs::write(
@@ -641,12 +835,32 @@ fn main() -> io::Result<()> {
     std::process::exit(i32::from(lost > 0 || none > 0))
 }
 
-/// Answers the scripted model wrote.
-fn written(mind: &Standin) -> usize {
-    mind.asked()
+/// How often the scripted model was asked for an answer.
+fn asked_so_far(mind: &Standin) -> usize {
+    let asked = mind.asked();
+    asked.iter().filter(|asked| asked.turn.is_some()).count()
+}
+
+/// The turns after `before` whose answer the mind took. It thinks ahead at a pause, and asks again as soon as it knows
+/// more, more words or that it was cut off: an ask whose words the next one goes on with was for nobody to hear.
+fn written(mind: &Standin, before: usize) -> Vec<usize> {
+    let words = |asked: &pai_model_standin::Asked| -> Option<String> {
+        let messages = asked.body["messages"].as_array()?;
+        let last = messages.iter().rfind(|message| message["role"] == "user")?;
+        let words = last["content"].as_str()?;
+        Some(words.trim_end_matches([',', '.', '?', '!']).to_owned())
+    };
+    let asked = mind.asked();
+    let turns = asked
         .iter()
-        .filter(|asked| asked.turn.is_some())
-        .count()
+        .filter_map(|asked| Some((asked.turn? + 1, words(asked)?)));
+    let turns: Vec<_> = turns.filter(|(turn, _)| *turn > before).collect();
+    let next = turns.iter().skip(1).map(Some).chain([None]);
+    let kept = turns
+        .iter()
+        .zip(next)
+        .filter(|(this, next)| next.is_none_or(|next| !next.1.starts_with(&this.1)));
+    kept.map(|(this, _)| this.0).collect()
 }
 
 fn free_address() -> io::Result<SocketAddr> {

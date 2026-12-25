@@ -18,12 +18,17 @@ SAY = ("Daniel", "Samantha", "Karen", "Moira")
 ESPEAK = ("en-gb", "en-us", "en-gb+f3", "en-us+f2")
 
 
-def said(file, words, voice):
+# What the lamp's own voice sounds like here: no pause at its start, as each sentence takes its beginning.
+LAMP = ("Owls fly at night without a sound, since the edges of their feathers are soft. They turn their heads almost all the way round, "
+        "as their eyes can't move. Some of them live in old barns, and some in holes in the ground.")
+
+
+def said(file, words, voice, rate=16000):
     if shutil.which("say"):
-        subprocess.run(["say", "-v", SAY[voice], "-o", file, "--file-format=WAVE", "--data-format=LEI16@16000", words], check=True)
+        subprocess.run(["say", "-v", SAY[voice], "-o", file, "--file-format=WAVE", f"--data-format=LEI16@{rate}", words], check=True)
         return
     whole = subprocess.run(["espeak-ng", "-v", ESPEAK[voice], "-s", "150", "--stdout", words], check=True, stdout=subprocess.PIPE).stdout
-    subprocess.run(["sox", "-", "-r", "16000", "-c", "1", "-b", "16", "-e", "signed-integer", file], input=whole, check=True)
+    subprocess.run(["sox", "-", "-r", str(rate), "-c", "1", "-b", "16", "-e", "signed-integer", file], input=whole, check=True)
 
 
 # Said with a second of quiet in the middle, as people do who think while they speak.
@@ -46,6 +51,7 @@ def paused(file, first, then, voice):
 
 def main(folder):
     os.makedirs(folder, exist_ok=True)
+    said(os.path.join(folder, "lamp.wav"), LAMP, 1, 24000)
     lines = [("bare", "Hey Lamp.")] * len(SAY)
     lines += [("named", f"Hey Lamp, {words}") for words in QUESTIONS] + [("unnamed", words[0].upper() + words[1:]) for words in QUESTIONS]
     with open(os.path.join(folder, "clips.tsv"), "w") as out:
