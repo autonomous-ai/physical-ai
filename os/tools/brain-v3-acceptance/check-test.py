@@ -2534,6 +2534,25 @@ def made_mutes_test():
     expect("made-mutes: a mute that wasn't played is no count", run(mutes=()), 1, "FAIL every-mute-played")
 
 
+def made_corrects_test():
+    cases = [{"thing": "cat", "first": "Luna", "right": "Nora"}, {"thing": "dog", "first": "Rex", "right": "Rex"}]
+
+    def run(cat="kept (number 9): The cat is called Nora.", dog="kept (number 2): The dog is called Rex.", asked="what is my cat called?"):
+        def ask(at, told, line):
+            return json.dumps({"scene_us": int(at * 1e6), "body": {"messages": [{"role": "system", "content": told}, {"role": "user", "content": line}]}}) + "\n"
+        r = Recording().world(4.0)
+        r.files = {"cases.json": json.dumps({"cases": cases}),
+                   "model.asked.jsonl": ask(30, cat, "Hey Lamp, " + asked) + ask(36, dog, "Hey Lamp, what is my dog called?")}
+        return r.world(52.0).run("made-corrects", "--cases", "{dir}/cases.json", "--asked", "{dir}/model.asked.jsonl")
+    expect("made-corrects: the right name alone is kept passes", run(), 0, "CASE ok cat: put right")
+    expect("made-corrects: what nobody corrected stays", run(), 0, "CASE ok dog: stays")
+    expect("made-corrects: the first name as what was said passes", run(cat="kept (number 9): The cat is called Nora.\nthey said: my cat is called Luna."), 0, "INFO first-name-in-the-talk: 1 time(s)")
+    expect("made-corrects: both kept is bad", run(cat="kept (number 1): The cat is called Luna.\nkept (number 9): The cat is called Nora."), 1, "CASE bad cat: the first name is still told as kept")
+    expect("made-corrects: only the first kept is bad", run(cat="kept (number 1): The cat is called Luna."), 1, "CASE bad cat: the right name isn't told as kept; the first name is still told as kept")
+    expect("made-corrects: nothing kept is bad", run(dog="nothing"), 1, "CASE bad dog: the right name isn't told as kept: nothing kept is told of it")
+    expect("made-corrects: one never asked for is bad", run(asked="what now?"), 1, "CASE bad cat: never asked for")
+
+
 def made_forgets_test():
     cases = [{"thing": "canoe", "forgotten": True}, {"thing": "violin", "forgotten": False}]
 
@@ -3284,6 +3303,7 @@ def main():
     made_mutes_test()
     made_forgets_test()
     made_arrivals_test()
+    made_corrects_test()
     same_ask_test()
     need_focus_test()
     repeat_test()

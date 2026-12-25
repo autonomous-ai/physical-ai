@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-arrivals", "made-forgets",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-arrivals", "made-forgets", "made-corrects",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4586,6 +4586,7 @@ def scene_made_mutes(messages, report, args, requests):
             spans.append([m.at_us, None])
         elif not muted and spans and spans[-1][1] is None:
             spans[-1][1] = m.at_us
+    # A build before the scene's mute was the voice's: the gate refused it, and the stand-in voice said "not muted" over it.
     if not report.check(len(spans) == len(cases) and all(end for _, end in spans), "every-mute-played", f"{len(spans)} of {len(cases)} mutes on `voice/mute`"):
         return
     senses, lines, shut_after = on(messages, "gate/senses"), lines_of_its_own(messages), []
@@ -4686,6 +4687,28 @@ def scene_made_arrivals(messages, report, args, requests):
         one_case(report, name, wrong, right)
 
 
+def scene_made_corrects(messages, report, args, requests):
+    """Asked for a name after it was put right, the talk is told the right one as kept, and the first one no more. A name nobody
+    corrected stays as it was told."""
+    talk = [r for r in requests or [] if r.get("scene_us") is not None]
+    history = 0
+    for case in the_cases(report, args):
+        thing, first, right, wrong = case["thing"], case["first"].lower(), case["right"].lower(), []
+        asks = [r for r in talk if any(f"what is my {thing} called" in t for t in texts(r, newest=True))]
+        if not asks:
+            one_case(report, thing, ["never asked for: not played"], "")
+            continue
+        lines = [line for t in texts(asks[0]) for line in t.splitlines() if f"{thing} is called" in line]
+        kept = [line for line in lines if "kept (number" in line]
+        if not any(f"called {right}" in line for line in kept):
+            wrong.append("the right name isn't told as kept" + ("" if kept else ": nothing kept is told of it"))
+        if first != right and any(f"called {first}" in line for line in kept):
+            wrong.append("the first name is still told as kept")
+        history += first != right and any(f"called {first}" in line for line in lines if line not in kept)
+        one_case(report, thing, wrong, "put right: the right name alone is kept" if first != right else "stays: nobody corrected it")
+    report.say("INFO", "first-name-in-the-talk", f"{history} time(s) the first name is told besides, as what was said")
+
+
 def scene_made_forgets(messages, report, args, requests):
     """Each thing to be forgotten was known, and from a second after the lamp says it forgot, no ask of either mind has it and the day's
     record has nothing of it. Each thing that wasn't to be forgotten is still there: a forget takes what was asked, and no more."""
@@ -4724,9 +4747,10 @@ def scene_made_forgets(messages, report, args, requests):
                 wrong.append(f"the {name} wasn't asked after it: nothing shown")
             elif held:
                 wrong.append(f"{len(held)} of {len(later)} later ask(s) of the {name} have it")
-        rows = sum(thing in line for line in record)
+        rows = [line for line in record if thing in line]
         if rows:
-            wrong.append(f"{rows} row(s) of the day's record have it")
+            by = sorted({str(json.loads(row).get("by")) for row in rows if row.startswith("{") and row.rstrip().endswith("}")})
+            wrong.append(f"{len(rows)} row(s) of the day's record have it" + (f", by {' and '.join(by)}" if by else ""))
         one_case(report, thing, wrong, f"forgotten {(gone.at_us - line.at_us) / 1e6:.1f} s after the asking, everywhere")
 
 

@@ -48,7 +48,10 @@ def timers(draw):
     start = max(due - 2, now)
     events.append((start, f"talk {at(due + draw.choice((4, 5, 6)))}"))
     events.append((max(b + s for b, s in lengths.values()) + 25, "end"))
-    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}] + turns + [
+    # Whether they have had one, by the words they heard: yes with its own telling among them, as a model that reads them says.
+    had = [{"when": f'"{thing}"\nHeard of the lamp\'s words: "Your {thing} timer is done', "again": True, "first_ms": 200, "say": "yes"}
+           for thing in things]
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
 
@@ -146,7 +149,36 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "arrivals": arrivals}
+OWNS = ("cat", "dog", "sister", "boat", "neighbour", "teacher", "horse", "parrot", "cousin", "guitar")
+NAMES = ("Luna", "Nora", "Bruno", "Olive", "Hugo", "Pixie", "Wanda", "Otto", "Fergus", "Mabel", "Clive", "Dora", "Igor", "Tilda", "Basil", "Greta")
+
+
+def corrects(draw):
+    """Eight names told and kept; six of them are put right later, in any order; then each is asked for."""
+    whose, names = draw.sample(OWNS, 8), draw.sample(NAMES, 16)
+    first, right = dict(zip(whose, names)), dict(zip(whose, names[8:]))
+    going = draw.sample(whose, 6)
+    events, turns, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for one in whose:
+        events.append((now, f"say Hey Lamp, remember that my {one} is called {first[one]}."))
+        turns.append({"when": f"my {one} is called {first[one]}", "first_ms": 400,
+                      "calls": [{"name": "remember", "arguments": {"text": f"The {one} is called {first[one]}."}}]})
+        now += draw.choice((7, 8))
+    for one in going:
+        events.append((now, f"say Hey Lamp, no, my {one} is called {right[one]}."))
+        turns.append({"when": f"my {one} is called {right[one]}", "first_ms": 400,
+                      "calls": [{"name": "correct", "arguments": {"text": f"The {one} is called {right[one]}."},
+                                 "number_of": f"The {one} is called {first[one]}"}]})
+        now += draw.choice((7, 8, 9))
+    for one in draw.sample(whose, 8):
+        events.append((now, f"say Hey Lamp, what is my {one} called?"))
+        now += 6
+    events.append((now + 4, "end"))
+    turns += [{"role": "tool", "again": True, "first_ms": 300, "say": "Noted."}, {"again": True, "first_ms": 300, "say": "As I have it."}]
+    return events, turns, [{"thing": one, "first": first[one], "right": right[one] if one in going else first[one]} for one in whose]
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "corrects": corrects, "arrivals": arrivals}
 
 
 def make(kind, seed, folder):
