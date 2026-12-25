@@ -2604,7 +2604,9 @@ id is kept.
 
 - **Of all the times they came:** what is held of a person is the sum of
   one print from each time, so one poor look (turned, or cut by the
-  picture's side) doesn't make them a stranger.
+  picture's side) doesn't make them a stranger. Somebody missed for once is
+  kept as two; a later print alike to both makes them one again, unless the
+  two were ever in one look.
 - **Two faces in one look are two people**, however alike, and a face too
   small or too turned for a print is told as nobody's.
 - **Not `follows`:** no name hangs on it, no line waits for it, and the hold

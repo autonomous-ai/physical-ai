@@ -111,7 +111,7 @@ pub struct Ids {
     /// The print of each person seen near while the camera is open, the sum of
     /// one from each time they came, by their newest id ([`Ids::printed`]): in
     /// memory only, and gone with the camera.
-    prints: VecDeque<(u32, Vec<f32>)>,
+    prints: VecDeque<Here>,
     /// Each id whose print is that of a face that was here before under
     /// another, with that one's id, while the new one is kept.
     again: Vec<(u32, u32)>,
@@ -127,6 +127,18 @@ pub fn follows_from_environment() -> bool {
 /// `PAI_FACE_REFOUND` both on.
 pub fn follows_on(known_hold: bool, refound: bool) -> bool {
     known_hold && refound
+}
+
+/// Somebody who is or was in front of the camera while it is open, by their print.
+#[derive(Debug)]
+struct Here {
+    /// Their newest id.
+    id: u32,
+    /// The sum of one print from each time they came.
+    print: Vec<f32>,
+    /// Those of [`Ids::prints`] who were in one look with them, by their newest ids: other people,
+    /// however alike.
+    beside: Vec<u32>,
 }
 
 /// A print at length one, so that each counts the same in a sum.
@@ -196,6 +208,7 @@ impl Ids {
             ids.push(id);
         }
         self.last.clone_from(&ids);
+        self.together();
         let seen = &self.seen;
         self.again
             .retain(|(new, was)| seen.iter().any(|(id, ..)| id == new) && !ids.contains(was));
@@ -270,33 +283,81 @@ impl Ids {
     /// once they moved, hid or turned away for longer than an id is kept.
     /// Two faces in one look are two people, however alike.
     pub fn printed(&mut self, id: u32, print: &[f32]) {
-        if self.prints.iter().any(|(had, _)| *had == id) {
+        if self.prints.iter().any(|here| here.id == id) {
             return;
         }
-        let before = (self.prints.iter().enumerate())
-            .filter(|(_, (had, _))| !self.last.contains(had))
-            .map(|(at, (_, kept))| (at, who::likeness(&one_long(kept), print)))
-            .filter(|(_, alike)| *alike >= who::SAME_PERSON)
-            .max_by(|a, b| a.1.total_cmp(&b.1));
-        let mut kept = one_long(print);
+        // Whoever it is alike to and who isn't in view, the most alike first.
+        let mut alike: Vec<(f32, u32)> = (self.prints.iter())
+            .filter(|kept| !self.last.contains(&kept.id))
+            .map(|kept| (who::likeness(&one_long(&kept.print), print), kept.id))
+            .filter(|(how, _)| *how >= who::SAME_PERSON)
+            .collect();
+        alike.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut here = Here {
+            id,
+            print: one_long(print),
+            beside: Vec::new(),
+        };
         // One print a person, of all the times they came: one poor look
-        // (turned, or cut by the picture's side) doesn't make them a stranger.
-        if let Some((was, sum)) = before.and_then(|(at, _)| self.prints.remove(at)) {
-            self.again.push((id, was));
-            for (all, one) in kept.iter_mut().zip(sum) {
+        // (turned, or cut by the picture's side) doesn't make a stranger of
+        // them, nor two people, unless the two were ever seen together.
+        let mut first = None;
+        for (_, was) in alike {
+            if here.beside.contains(&was) {
+                continue;
+            }
+            let Some(at) = self.prints.iter().position(|kept| kept.id == was) else {
+                continue;
+            };
+            let Some(kept) = self.prints.remove(at) else {
+                continue;
+            };
+            first.get_or_insert(was);
+            for (all, one) in here.print.iter_mut().zip(kept.print) {
                 *all += one;
             }
+            here.beside.extend(kept.beside);
+            for other in &mut self.prints {
+                for beside in &mut other.beside {
+                    if *beside == was {
+                        *beside = id;
+                    }
+                }
+            }
         }
-        if self.prints.len() >= who::PRINTED_IDS_KEPT {
-            self.prints.pop_front();
+        if let Some(was) = first {
+            self.again.push((id, was));
         }
-        self.prints.push_back((id, kept));
+        if self.prints.len() >= who::PRINTED_IDS_KEPT
+            && let Some(gone) = self.prints.pop_front()
+        {
+            here.beside.retain(|beside| *beside != gone.id);
+            for other in &mut self.prints {
+                other.beside.retain(|beside| *beside != gone.id);
+            }
+        }
+        self.prints.push_back(here);
+        self.together();
+    }
+
+    /// Whoever of those kept are in the last look together are different people from now on.
+    fn together(&mut self) {
+        let (last, prints) = (&self.last, &mut self.prints);
+        let in_look: Vec<u32> = (prints.iter().map(|here| here.id))
+            .filter(|id| last.contains(id))
+            .collect();
+        for here in prints.iter_mut().filter(|here| in_look.contains(&here.id)) {
+            here.beside.extend(&in_look);
+            here.beside.sort_unstable();
+            here.beside.dedup();
+            here.beside.retain(|beside| *beside != here.id);
+        }
     }
 
     /// The nearest face of the last look that is near enough for a print and has none yet, by the
     /// `heights` of its faces: each is printed once, whoever sits nearer.
     pub fn unprinted(&self, heights: &[f32]) -> Option<usize> {
-        let had = |id: &u32| self.prints.iter().any(|(kept, _)| kept == id);
+        let had = |id: &u32| self.prints.iter().any(|here| here.id == *id);
         (self.last.iter().zip(heights).enumerate())
             .filter(|(_, (id, height))| **height >= who::NEAR_ENOUGH && !had(id))
             .max_by(|a, b| a.1.1.total_cmp(b.1.1))
@@ -1494,6 +1555,49 @@ mod tests {
             ids.printed(n, print);
             assert_eq!(ids.was(n), n.checked_sub(1).filter(|was| *was > 0));
         }
+    }
+
+    /// One not recognised for once is kept as two, until a print is alike to both: then they are one
+    /// again. Two who were in one look stay two, whatever a print is like, and also after one of
+    /// them came back.
+    #[test]
+    fn two_kept_who_are_alike_become_one_unless_they_were_seen_together() {
+        let mix = |a: f32, b: f32| {
+            let mut print = vec![0.0; who::PRINT];
+            (print[1], print[2]) = (a, b);
+            print
+        };
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        // The first two aren't alike, and the third is to both, more to the second.
+        let (one, other, both) = (mix(1.0, 0.0), mix(0.0, 1.0), mix(0.6, 0.8));
+        let mut ids = Ids::default();
+        for (n, print) in (1..).zip([&one, &other, &both]) {
+            assert_eq!(ids.of(&[at(0.1)], u64::from(n) * 5_000_000), [n]);
+            ids.printed(n, print);
+        }
+        assert_eq!((ids.was(3), ids.prints.len()), (Some(2), 1));
+
+        let mut ids = Ids::default();
+        ids.of(&[at(0.1), at(0.5)], 0);
+        ids.printed(1, &one);
+        ids.printed(2, &other);
+        // The second leaves and is back under a new id.
+        ids.of(&[at(0.1)], 5_000_000);
+        ids.of(&[at(0.5)], 10_000_000);
+        ids.printed(3, &other);
+        assert_eq!(ids.was(3), Some(2));
+        ids.of(&[at(0.8)], 15_000_000);
+        ids.printed(4, &both);
+        assert_eq!((ids.was(4), ids.prints.len()), (Some(3), 2));
+        // Whoever is no longer kept is beside nobody.
+        for n in 5..60_u32 {
+            ids.of(&[at(0.1), at(0.5)], u64::from(n) * 5_000_000);
+            let id = ids.last[0];
+            ids.printed(id, &print_of(3 + n as usize));
+        }
+        let kept: Vec<u32> = ids.prints.iter().map(|here| here.id).collect();
+        let mut beside = ids.prints.iter().flat_map(|here| &here.beside);
+        assert!(beside.all(|id| kept.contains(id)));
     }
 
     /// Two at a table: the one further off is printed too, once, and a face too small never is.
