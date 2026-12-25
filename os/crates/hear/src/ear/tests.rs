@@ -476,7 +476,7 @@ fn library(names: &[&str]) -> ActLibrary {
 #[test]
 fn acts_are_listened_for_as_they_are_said_and_those_left_out_are_counted() {
     let (terms_of, left_out) = terms(&library(&["music_chill", "bow"]));
-    assert_eq!(terms_of, ["Lamp", "Hey Lamp", "music chill", "bow"]);
+    assert_eq!(terms_of, ["music chill", "bow", "Lamp", "Hey Lamp"]);
     assert_eq!(left_out, 0);
     let act = NamedAct::clone(&library(&["bow"]).acts[0]);
     let many = ActLibrary {

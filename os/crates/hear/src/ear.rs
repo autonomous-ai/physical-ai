@@ -371,13 +371,14 @@ impl Ear {
     }
 }
 
-/// The lamp's own name and its acts' names, as they are said: `music_chill` is "music chill". And how many the
-/// service has no room for: the journal says it.
+/// The names of the lamp's acts, as they are said (`music_chill` is "music chill"), and its own last. And how many
+/// the service has no room for: the journal says it. With its own first, Nova wrote it in 5 of 37 calls on a lamp's
+/// microphone, and in 8 with it last; the acts' names as well either way (hear-m2, #12964, 26 Dec).
 fn terms(library: &ActLibrary) -> (Vec<String>, usize) {
     let own = ["Lamp".to_owned(), "Hey Lamp".to_owned()];
     let acts = library.acts.iter().map(|act| act.name.replace('_', " "));
     let left_out = library.acts.len().saturating_sub(TERMS);
-    (own.into_iter().chain(acts.take(TERMS)).collect(), left_out)
+    (acts.take(TERMS).chain(own).collect(), left_out)
 }
 
 /// Hears until `stop`.
