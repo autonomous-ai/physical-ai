@@ -10771,8 +10771,8 @@ async fn later_lines_are_told_when_such_words_were_last_said() {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             world["people"] = json!([
-                {"track": "f1", "ids": ["f1"], "known": true, "person": "p-0123456789abcdef"},
-                {"track": "f2", "ids": ["f2"], "known": true, "person": "p-fedcba9876543210"},
+                {"track": "f1", "ids": ["f1"], "face": {"n": 1, "ids": ["f1"]}, "known": true, "person": "p-0123456789abcdef"},
+                {"track": "f2", "ids": ["f2"], "face": {"n": 2, "ids": ["f2"]}, "known": true, "person": "p-fedcba9876543210"},
             ]);
             Some(world)
         }
