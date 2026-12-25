@@ -104,8 +104,6 @@ fn a_held_skills_run_is_refused_and_leaves_no_ask_open() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -209,8 +207,6 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -406,8 +402,6 @@ fn on_a_scene_clock_an_asked_runs_outcome_is_the_scenes_and_the_ask_the_hosts() 
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -525,8 +519,6 @@ fn a_skill_runs_only_when_asked_and_its_step_by_name() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -631,6 +623,7 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         }
     });
     let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
@@ -643,8 +636,6 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -676,19 +667,10 @@ fn a_persons_stand_reaches_the_body_without_waiting_for_a_line() {
         assert_eq!(answer["accepted"], true, "{height}: {answer}");
         // One that comes with the lamp: its note is a cue for a line the mind says itself.
         assert!(answer["next"].is_null(), "{height}: {answer}");
-        let taken = Instant::now();
-        loop {
-            let kept = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap();
-            if kept.is_some_and(|kept| kept.parse::<pai_msgs::StandAsked>().unwrap().share == share)
-            {
-                break;
-            }
-            assert!(
-                taken.elapsed() < Duration::from_secs(2),
-                "{height}: no stand within 2 s"
-            );
-            thread::sleep(Duration::from_millis(10));
-        }
+        let stand = act.move_within(Duration::from_secs(2));
+        let stand = stand.unwrap_or_else(|| panic!("{height}: no stand within 2 s"));
+        assert_eq!(stand.action.what, "stand");
+        assert_eq!(stand.action.args["share"], share);
         let told = loop {
             let message = outcomes
                 .recv(Duration::from_secs(5))
@@ -755,8 +737,6 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);
@@ -934,8 +914,6 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--say-socket".as_ref(),
         root.join("say.sock").as_os_str(),
     ]);

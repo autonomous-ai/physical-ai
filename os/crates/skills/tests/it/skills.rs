@@ -16,7 +16,7 @@ use std::{
     ffi::OsStr,
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::net::{UnixDatagram, UnixListener, UnixStream},
+    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     process::{Child, Command},
     sync::{
@@ -1845,7 +1845,8 @@ struct Seen {
     /// What the voice was asked to say.
     asked: Option<String>,
     /// What the body's mood socket was told, for a skill that holds a pose.
-    moods: Vec<String>,
+    /// Each pose asked for, a renewal too, with how long it is held.
+    poses: Vec<serde_json::Value>,
     /// The run's lights, as `pai-act` passes them on.
     requests: Vec<LightRequest>,
 }
@@ -1983,9 +1984,6 @@ fn the_program_timed(
     fs::create_dir(root.join("skills")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    mood.set_read_timeout(Some(Duration::from_millis(1_500)))
-        .unwrap();
     let clock = if on_the_host {
         Clock::host()
     } else {
@@ -2046,10 +2044,6 @@ fn the_program_timed(
         root.join("skills").as_os_str(),
         "--bus-root".as_ref(),
         root.join("bus").as_os_str(),
-        "--gaze-socket".as_ref(),
-        root.join("gaze.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
         "--say-socket".as_ref(),
@@ -2120,19 +2114,6 @@ fn the_program_timed(
         eyes.publish_json(1, &serde_json::json!({ "faces": [] }))
             .unwrap();
     }
-    // A held pose is said when the say begins and then every second of its
-    // `for`: a second on at a time, each pose waited for, until a second
-    // brings none.
-    let mut buffer = [0u8; 512];
-    let mut moods = Vec::new();
-    while skill.contains("mood =")
-        && let Ok(length) = mood.recv(&mut buffer)
-    {
-        moods.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
-        mood.set_read_timeout(Some(Duration::from_millis(500)))
-            .unwrap();
-        clock.skip(Duration::from_secs(1));
-    }
     let mut seen = Vec::new();
     let mut busy_refusals = 0;
     while seen.len() < wanted && Instant::now() < deadline {
@@ -2155,16 +2136,16 @@ fn the_program_timed(
         release_voice.is_none(),
         "voice reply not released before the fixture deadline: {busy_refusals} busy refusals; {seen:?}"
     );
-    let looked = layer.is_some_and(|layer| {
-        let mut asked = layer.asked().into_iter();
-        asked.any(|ask| ask.action.what == "look_at_face")
-    });
-    // And then nothing more.
-    while skill.contains("mood =")
-        && let Ok(length) = mood.recv(&mut buffer)
-    {
-        moods.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
-    }
+    let asked_of_act = layer.map_or(Vec::new(), |layer| layer.asked());
+    let of = |what| {
+        asked_of_act
+            .iter()
+            .filter(move |ask| ask.action.what == what)
+    };
+    let looked = of("look_at_face").next().is_some();
+    let poses = of("pose")
+        .map(|ask| serde_json::json!(ask.action.args))
+        .collect();
     let mut asked_of_the_ring: Vec<LightRequest> = Vec::new();
     while let Some(message) = first
         .take()
@@ -2177,7 +2158,7 @@ fn the_program_timed(
         looked,
         calls: calls.try_iter().collect(),
         asked: asked.try_recv().ok(),
-        moods,
+        poses,
         requests: asked_of_the_ring,
     }
 }
@@ -4243,14 +4224,11 @@ say = "Tutor: a hint or a question, never the answer."
 "#;
 
 #[test]
-fn a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go() {
+fn a_reading_pose_is_asked_of_pai_act_for_its_for() {
     let reading = AT_ONCE.replace(
         "body = { look_at = \"face\" }",
         "body = { mood = \"reading\", for = \"1500ms\" }",
     );
-    // On the lamp's own clock, as a lamp runs it: the pose said again on
-    // the host's seconds. 1.5 s, the shortest `for` that is still said
-    // again: one second on, and half a second short of the next.
     let seen = the_program_timed(
         &reading,
         true,
@@ -4261,14 +4239,11 @@ fn a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go() {
         (Act::There, After::Nothing),
         true,
     );
-    // Told at once when the say begins, then every second while it lasts:
-    // two in all for 1.5 s, and then nothing, so the body comes back.
-    assert_eq!(
-        seen.moods,
-        vec![r#"{"level":0,"mood":"reading"}"#; 2],
-        "{:?}",
-        seen.events
-    );
+    // One ask, for as long as it is held: `pai-act` lets it go by itself.
+    assert_eq!(seen.poses.len(), 1, "{:?}", seen.events);
+    assert_eq!(seen.poses[0]["name"], "reading");
+    let lasts = seen.poses[0]["lasts_ms"].as_u64().unwrap();
+    assert!((1_000..=1_500).contains(&lasts), "{lasts}");
 }
 
 /// A reading pose's definition, checked with no program and no clock: the
@@ -4831,9 +4806,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
     let act = ActStandIn::on(&bus);
-    let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    mood.set_read_timeout(Some(Duration::from_millis(200)))
-        .unwrap();
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
@@ -4845,8 +4817,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
                 root.join("skills").as_os_str(),
                 "--bus-root".as_ref(),
                 root.join("bus").as_os_str(),
-                "--mood-socket".as_ref(),
-                root.join("mood.sock").as_os_str(),
                 "--actions-socket".as_ref(),
                 root.join("actions.sock").as_os_str(),
                 "--tools-dir".as_ref(),
@@ -4882,69 +4852,30 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    // The hold ends three seconds from the first send, but its worker
-    // schedules repeats from its own start. Skipping a second before the
-    // worker starts loses the last repeat (#10545). Its first datagram
-    // proves it has set its schedule. Count it inside the original window.
-    let poses = |window: Duration, due: usize| {
-        let until = clock.now() + window;
-        let mut buffer = [0u8; 256];
-        let mut count = 0;
-        if due > 0 {
-            mood.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-            let length = mood.recv(&mut buffer).expect("no first pose repeat");
-            assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
-            count += 1;
-            mood.set_read_timeout(Some(Duration::from_millis(200)))
-                .unwrap();
-        }
-        while clock.now() < until {
-            clock.skip_to((clock.now() + Duration::from_secs(1)).min(until));
-            if let Ok(length) = mood.recv(&mut buffer) {
-                assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
-                count += 1;
-            }
-        }
-        mood.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        while count < due {
-            let Ok(length) = mood.recv(&mut buffer) else {
-                break;
-            };
-            assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
-            count += 1;
-        }
-        mood.set_read_timeout(Some(Duration::from_millis(200)))
-            .unwrap();
-        count
-    };
     ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
         .unwrap();
-    // Whether the pose was already said when the call was answered.
-    let posed = || {
-        mood.set_nonblocking(true).unwrap();
-        let mut buffer = [0u8; 256];
-        let said = mood.recv(&mut buffer).is_ok();
-        mood.set_nonblocking(false).unwrap();
-        said
+    // Each pose and light asked for by the time a call is answered, a renewal of the light left out.
+    let made = || {
+        let mut last = None;
+        let mut made = act.asked();
+        made.retain(|ask| ask.action.kind != pai_msgs::ActionKind::Withdraw);
+        made.retain(|ask| last.replace(ask.id.clone()) != Some(ask.id.clone()));
+        let made: Vec<_> = made.into_iter().map(|ask| ask.action.what).collect();
+        made
     };
-    assert_eq!(call()["ok"], true);
     // The head sent down and the page lit before the answer (#1146): the
     // voice asks the eyes as the answer's first audio plays, with the head
     // already moving, so the eyes wait for it to settle over the page.
-    assert!(posed(), "the pose came after the answer");
-    assert_eq!(act.lights(), ["white"], "the light came after the answer");
-    let first = 1 + poses(Duration::from_millis(3_500), 2);
-    // Let go: nothing said between the pose's end and the second call.
-    let quiet = poses(Duration::from_millis(1_500), 0);
+    assert_eq!(call()["ok"], true);
+    let mut first = made();
+    first.sort();
+    assert_eq!(first, ["pose", "white"], "made before the answer");
+    clock.skip(Duration::from_secs(5));
+    // The second call made only the pose.
     let again = call();
     assert_eq!(again["ok"], true, "{again}");
-    assert!(posed(), "the pose again came after the answer");
-    let second = 1 + poses(Duration::from_millis(3_500), 2);
-    assert_eq!((first, quiet, second), (3, 0, 3));
-    // The light was made once, taken above: the second call made only the
-    // pose.
-    let lights = act.lights();
-    assert!(!lights.contains(&"white".to_owned()), "{lights:?}");
+    let second = made();
+    assert!(second.contains(&"pose".to_owned()), "{second:?}");
 }
 
 #[test]
@@ -7250,14 +7181,18 @@ fn camera_yes(root: &Path, names: &[&str]) -> PathBuf {
 }
 
 /// A program on a bus of its own whose skills a test calls by their tools,
-/// with the body's mood socket, the actions part (which says each colour on
+/// with the actions part (which says each colour on
 /// `light/state` at 3, as the real one shows it) and the voice's state
 /// stood in for, on a clock the test skips (#1679).
 struct ToolProgram {
     _dir: tempfile::TempDir,
     tools: PathBuf,
     clock: Clock,
-    mood: UnixDatagram,
+    /// Each pose asked of `pai-act`, under its id, and each ask taken back.
+    posed: mpsc::Receiver<(String, Option<(String, u64)>)>,
+    /// The pose held now, by its id, until when, and when it was last looked at.
+    held: std::sync::Mutex<Option<(String, String, Instant)>>,
+    looked: std::sync::Mutex<Instant>,
     /// Each call to the actions part, and each act asked of `pai-act`, in order.
     lights: mpsc::Receiver<String>,
     /// Each move asked of `pai-act`, by its name, done as soon as it is asked.
@@ -7269,9 +7204,9 @@ struct ToolProgram {
     /// [`ToolProgram::restart_voice`].
     heard: std::sync::Mutex<Option<pai_bus::Publisher>>,
     _running: Running,
-    /// The body's gaze socket, bound as pai-body binds it with a measured
-    /// `--gaze`; `None` for a body whose gaze is not measured (#5766's P2).
-    _gaze: Option<UnixDatagram>,
+    /// The body on `body/gaze_command`, as pai-body is with a measured `--gaze`; `None` for a body
+    /// whose gaze is not measured (#5766's P2).
+    _gaze: Option<pai_bus::Subscriber>,
 }
 
 impl ToolProgram {
@@ -7322,8 +7257,8 @@ impl ToolProgram {
         Self::start(name, toml, shows, env, true)
     }
 
-    /// As [`ToolProgram::with`], beside a body with no measured gaze: its
-    /// gaze socket is not listened on, as pai-body runs without `--gaze`.
+    /// As [`ToolProgram::with`], beside a body with no measured gaze, which takes no
+    /// `body/gaze_command`, as pai-body runs without `--gaze`.
     fn without_gaze(name: &str, toml: &str) -> Self {
         Self::start(name, toml, &[], &[], false)
     }
@@ -7364,6 +7299,7 @@ impl ToolProgram {
         let served = Arc::downgrade(&serving);
         let (kept, showing) = (called.clone(), bus.clone());
         let (moved, moves) = mpsc::channel();
+        let (pose, posed) = mpsc::channel();
         let outcomes = bus
             .publisher_declared(
                 pai_msgs::RobotOutcome::TOPIC,
@@ -7377,6 +7313,7 @@ impl ToolProgram {
                 .publisher_declared("light/state", &Light::declaration(), "ring")
                 .unwrap();
             let mut last = serde_json::Value::Null;
+            let mut poses = std::collections::BTreeSet::new();
             while served.strong_count() > 0 {
                 let Ok(Some(call)) = acts.recv(Duration::from_millis(100)) else {
                     continue;
@@ -7396,8 +7333,21 @@ impl ToolProgram {
                 } else {
                     action["what"].clone()
                 };
+                let ask: pai_msgs::ActRequest = serde_json::from_value(call.body.clone()).unwrap();
+                let of_a_pose = ask.action.what == "pose" || poses.contains(&ask.action.what);
+                if ask.action.what == "pose" {
+                    let args = &ask.action.args;
+                    let lasts_ms = args["lasts_ms"].as_u64().unwrap();
+                    let toward = args.get("toward").map(|to| format!(" toward {to}"));
+                    let name = args["name"].as_str().unwrap();
+                    let words = format!("{name}{}", toward.unwrap_or_default());
+                    poses.insert(ask.id.clone());
+                    let _ = pose.send((ask.id.clone(), Some((words, lasts_ms))));
+                } else if of_a_pose {
+                    let _ = pose.send((ask.action.what.clone(), None));
+                }
                 // Kept before it is answered: a call answered was seen.
-                if action != last {
+                if action != last && !of_a_pose {
                     let _ =
                         kept.send(serde_json::json!({ "args": args, "what": what }).to_string());
                     last = action;
@@ -7406,13 +7356,15 @@ impl ToolProgram {
                     turn: "given".into(),
                     ..ActAskReply::default()
                 };
-                let ask: pai_msgs::ActRequest = serde_json::from_value(call.body.clone()).unwrap();
                 acts.reply(call, Ok(serde_json::json!(given))).unwrap();
-                if matches!(
+                let moves = matches!(
                     ask.action.kind,
                     pai_msgs::ActionKind::Act | pai_msgs::ActionKind::Body
-                ) {
-                    let _ = moved.send(ask.action.what.clone());
+                );
+                if moves && !of_a_pose {
+                    let share = ask.action.args.get("share");
+                    let share = share.map_or(String::new(), |share| format!(" {share}"));
+                    let _ = moved.send(format!("{}{share}", ask.action.what));
                     crate::act_stand_in::tell(&outcomes, &ask, PLAYED);
                 }
             }
@@ -7446,10 +7398,7 @@ impl ToolProgram {
         let voice = bus
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
-        let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-        mood.set_read_timeout(Some(Duration::from_millis(200)))
-            .unwrap();
-        let gaze = measured_gaze.then(|| UnixDatagram::bind(root.join("gaze.sock")).unwrap());
+        let gaze = measured_gaze.then(|| bus.subscribe("body/gaze_command", "body").unwrap());
         let tools = root.join("tools");
         let clock = Clock::at(&root);
         let running = Running(
@@ -7461,10 +7410,6 @@ impl ToolProgram {
                     root.join("skills").as_os_str(),
                     "--bus-root".as_ref(),
                     root.join("bus").as_os_str(),
-                    "--mood-socket".as_ref(),
-                    root.join("mood.sock").as_os_str(),
-                    "--gaze-socket".as_ref(),
-                    root.join("gaze.sock").as_os_str(),
                     "--actions-socket".as_ref(),
                     root.join("actions.sock").as_os_str(),
                     "--tools-dir".as_ref(),
@@ -7489,11 +7434,14 @@ impl ToolProgram {
             assert!(Instant::now() < deadline, "no tools file");
             std::thread::sleep(Duration::from_millis(50));
         }
+        let now = clock.now();
         Self {
             _dir: dir,
             tools,
             clock,
-            mood,
+            posed,
+            held: std::sync::Mutex::new(None),
+            looked: std::sync::Mutex::new(now),
             lights,
             moves,
             _acts: serving,
@@ -7519,8 +7467,7 @@ impl ToolProgram {
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     }
 
-    /// What the mood socket was told over `window` of the program's clock,
-    /// a second on at a time, each second's said waited for.
+    /// The pose held over `window` of the program's clock, looked at a second on at a time.
     fn poses(&self, window: Duration) -> Vec<String> {
         let until = self.clock.now() + window;
         let mut said = self.said();
@@ -7532,17 +7479,31 @@ impl ToolProgram {
         said
     }
 
-    /// What the mood socket holds, once the program's threads have had a
-    /// moment to say what is due.
+    /// Each pose asked for since the last look, once the program's threads have had a moment to ask
+    /// for what is due, and the one still held if the program's clock went on.
     fn said(&self) -> Vec<String> {
         std::thread::sleep(Duration::from_millis(100));
-        self.mood.set_nonblocking(true).unwrap();
-        let mut buffer = [0u8; 256];
+        let now = self.clock.now();
+        let mut held = self.held.lock().unwrap();
         let mut said = Vec::new();
-        while let Ok(length) = self.mood.recv(&mut buffer) {
-            said.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
+        for (id, asked) in self.posed.try_iter() {
+            match asked {
+                Some((words, lasts_ms)) => {
+                    said.push(words.clone());
+                    *held = Some((id, words, now + Duration::from_millis(lasts_ms)));
+                }
+                None if held.as_ref().is_some_and(|(of, ..)| *of == id) => *held = None,
+                None => {}
+            }
         }
-        self.mood.set_nonblocking(false).unwrap();
+        let went_on = std::mem::replace(&mut *self.looked.lock().unwrap(), now) < now;
+        if let Some((_, words, until)) = &*held
+            && said.is_empty()
+            && went_on
+            && now < *until
+        {
+            said.push(words.clone());
+        }
         said
     }
 
@@ -7608,10 +7569,7 @@ fn a_scene_keeps_the_persons_light_and_the_next_scene_lets_the_pose_go() {
     assert_eq!(program.colours(1), ["white"]);
     let held = program.poses(Duration::from_secs(2));
     assert!(
-        held.len() >= 2
-            && held
-                .iter()
-                .all(|pose| pose == r#"{"level":0,"mood":"reading"}"#),
+        held.len() >= 2 && held.iter().all(|pose| pose == "reading"),
         "{held:?}"
     );
     let relax = program.call("light_scene", r#"{"scene":"relax"}"#);
@@ -7625,6 +7583,25 @@ fn a_scene_keeps_the_persons_light_and_the_next_scene_lets_the_pose_go() {
     // Past the run's end, nothing given back: the warm light stays theirs.
     program.clock.skip(Duration::from_secs(2));
     assert_eq!(program.colours(0), Vec::<String>::new());
+}
+
+/// A pose longer than one ask holds it is asked again under its own id, and taken back by it once
+/// the skill's next call has none.
+#[test]
+fn a_long_pose_is_asked_again_under_its_id_and_taken_back_by_it() {
+    let long = SCENES.replace("for = \"5s\"", "for = \"40s\"");
+    let program = ToolProgram::with("long-scenes", &long, &[]);
+    let next = || program.posed.recv_timeout(Duration::from_secs(5)).unwrap();
+    program.call("light_scene", r#"{"scene":"reading"}"#);
+    let (id, first) = next();
+    assert_eq!(first, Some(("reading".to_owned(), 15_000)));
+    program.clock.skip(Duration::from_secs(10));
+    assert_eq!(next(), (id.clone(), first), "the same ask again");
+    program.call("light_scene", r#"{"scene":"relax"}"#);
+    assert_eq!(next(), (id, None), "taken back");
+    program.clock.skip(Duration::from_secs(12));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(program.posed.try_recv().is_err(), "nothing asked since");
 }
 
 /// The review on #1730: a pose held again by a call while its run was under
@@ -7644,9 +7621,10 @@ fn a_scene_after_the_run_ended_still_lets_a_pose_held_again_go() {
         program.call("light_scene", r#"{"scene":"reading"}"#)["ok"],
         true
     );
-    let _ = program.colours(1);
-    // Past the first run's end (5 s), inside the second hold (7 s).
-    let held = program.poses(Duration::from_millis(3_800));
+    // The same light again is no new one.
+    assert_eq!(program.colours(0), Vec::<String>::new());
+    // Past the first run's end (5 s), inside the second hold (7 s): the calls took their time too.
+    let held = program.poses(Duration::from_secs(3));
     assert!(!held.is_empty(), "the hold said again: {held:?}");
     assert_eq!(
         program.call("light_scene", r#"{"scene":"relax"}"#)["ok"],
@@ -7678,8 +7656,8 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
 "#;
     let program = ToolProgram::with("point", point, &[]);
     assert_eq!(program.call("point_light", "{}")["ok"], true);
-    let plain = r#"{"level":0,"mood":"reading"}"#;
-    let turned = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
+    let plain = "reading";
+    let turned = "reading toward -0.5";
     let before = program.poses(Duration::from_secs(2));
     assert!(
         before.len() >= 2 && before.iter().all(|pose| pose == plain),
@@ -7722,7 +7700,7 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
 "#;
     let program = ToolProgram::without_gaze("point", point);
     assert_eq!(program.call("point_light", "{}")["ok"], true);
-    let turned = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
+    let turned = "reading toward -0.5";
     let left = program.call("point_light", r#"{"toward":"left"}"#);
     assert_eq!(left["ok"], false, "{left}");
     assert_eq!(left["error"], pai_skills::CANNOT_TURN, "{left}");
@@ -7978,33 +7956,16 @@ fn the_pose_skill_asks_a_stand_for_each_of_its_three_choices() {
     }
 }
 
-/// #4135: a call publishes one stand on `body/stand_asked`, as `skills`.
+/// #4135: a height is asked of `pai-act`, as a move is.
 #[test]
-fn a_stand_is_published_to_the_body() {
+fn a_height_is_asked_of_pai_act() {
     let skill = "tool = \"set_pose\"\n[permissions]\nbody = true\nspeak = true\n\
                  [choice]\nname = \"pose\"\nabout = \"How tall.\"\none_of = [\"lower\"]\n\
                  [[do]]\nsay = \"Say it.\"\n[[do]]\nif_choice = [\"lower\"]\nstand = 60\n";
-    let stand = |program: &ToolProgram| {
-        Bus::new(program._dir.path().join("bus"))
-            .unwrap()
-            .latest(pai_msgs::StandAsked::TOPIC)
-            .unwrap()
-    };
-    let on = ToolProgram::with_env("pose", skill, &[], &[]);
+    let on = ToolProgram::with("pose", skill, &[]);
     assert_eq!(on.call("set_pose", r#"{"pose":"lower"}"#)["ok"], true);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let kept = loop {
-        if let Some(kept) = stand(&on) {
-            break kept;
-        }
-        assert!(Instant::now() < deadline, "no stand published");
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    assert_eq!(kept.header.source, "skills");
-    assert_eq!(
-        kept.parse::<pai_msgs::StandAsked>().unwrap(),
-        pai_msgs::StandAsked { share: 60 }
-    );
+    let moved = on.moves.recv_timeout(Duration::from_secs(5));
+    assert_eq!(moved.as_deref(), Ok("stand 60"));
 }
 
 /// A short show for the program's tests: three frames of two seconds.
@@ -8714,8 +8675,8 @@ fn search_with_found() -> String {
 #[test]
 fn a_search_told_found_keeps_its_pose_and_takes_no_look() {
     let program = ToolProgram::with("look", &search_with_found(), &[]);
-    let left = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
-    let right = r#"{"level":0,"mood":"reading","toward":0.5}"#;
+    let left = "reading toward -0.5";
+    let right = "reading toward 0.5";
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
     assert_eq!(program.call("look_for", r#"{"place":"left"}"#)["ok"], true);
@@ -8813,9 +8774,9 @@ fn a_searchs_found_is_held_to_its_rules() {
 #[test]
 fn a_search_looks_at_the_desk_first_then_where_asked_and_no_more_than_its_looks() {
     let program = ToolProgram::with("look", SEARCH, &[]);
-    let plain = r#"{"level":0,"mood":"reading"}"#;
-    let left = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
-    let right = r#"{"level":0,"mood":"reading","toward":0.5}"#;
+    let plain = "reading";
+    let left = "reading toward -0.5";
+    let right = "reading toward 0.5";
     // No place named: the desk.
     let first = program.call("look_for", "{}");
     assert_eq!(first["ok"], true, "{first}");
@@ -8899,7 +8860,7 @@ fn picture_waits_for_the_yes(toml: &str) {
         .path()
         .join("state")
         .join(pai_skills::CAMERA_FILE);
-    let desk = r#"{"level":0,"mood":"reading"}"#;
+    let desk = "reading";
     let refused = |answer: serde_json::Value| {
         assert_eq!(answer["ok"], false, "{answer}");
         assert_eq!(answer["error"], pai_skills::CAMERA_NOT_ALLOWED, "{answer}");
@@ -8980,7 +8941,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     let again = program.said();
     assert_eq!(
         again.last().map(String::as_str),
-        Some(r#"{"level":0,"mood":"reading","toward":-0.5}"#),
+        Some("reading toward -0.5"),
         "{again:?}"
     );
 }
@@ -9269,7 +9230,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
         program.said()
     };
     let mut program = ToolProgram::with("look", SEARCH, &[]);
-    let right = r#"{"level":0,"mood":"reading","toward":0.5}"#;
+    let right = "reading toward 0.5";
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
     let _desk = skipped(&program, Duration::from_secs(8));
