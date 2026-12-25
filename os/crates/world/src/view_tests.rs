@@ -11,6 +11,9 @@ use pai_bus::{Header, Kind, Message};
 use pai_msgs::{AirFeel, ClockStamp, SelfHand, TouchGesture, TouchIntent, TouchSource};
 use serde_json::{Value, json};
 
+#[path = "view_tests/right_now.rs"]
+mod right_now;
+
 const S: u64 = 1_000_000;
 const MS: u64 = 1_000;
 /// The lamp's monotonic clock at the start of every sequence.
