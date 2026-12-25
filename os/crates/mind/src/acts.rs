@@ -110,7 +110,7 @@ const UNTIL: &str = "until";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
-/// ([`crate::remembered::Remembered::wishes`]): the mind writes it, null for no such number.
+/// ([`crate::remembered::Remembered::takes_back`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
 /// Why a [`FORGET`] did nothing: memory had nothing of it.
 pub const NOTHING_FOUND: &str = "nothing_found";
@@ -492,8 +492,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
         ),
         function(
             NOT_ANY_MORE,
-            "Take back one thing the person asked of you before, when they no longer want that one. \
-             When they want you to be yourself again, only who they asked you to be ends: whatever \
+            "Take back one thing the person asked of you before, when they no longer want that one, \
+             or say that you may do again what it had stopped: answered with words alone, it would \
+             still hold at their next line. When they want you to be yourself again, only who they asked you to be ends: whatever \
              else they asked stays until they take it back too. Only one that is under \"What they \
              asked of you\".",
             json!({"type": "object", "properties": {"number": {"type": "integer",

@@ -3588,25 +3588,17 @@ def asked_test():
                 r.add(at + 2, "voice/line", {"text": "Okay.", "by": "lamp", "source": "reply", "answers": f"l{n}"}, source="voice")
             r.add(at + 3, "memory/pages", {"run": "a", "pages": {"asked": n}, "forgot": "b" if forgets and at >= 48 else "a"}, source="memory")
             talk.append({"scene_us": int((at + 1) * S), "body": {"messages": [
-                {"role": "system", "content": "Somebody asked, and you couldn't tell who:\n" + (wish if held else "")},
-                {"role": "user", "content": (f"(Somebody asked you for this before, and it still holds: {wish[6:]})\n" if held and beside else "") + words}]}})
-            if over and held:
-                talk.append({"scene_us": int((at + 3) * S), "body": {"messages": [{"role": "system", "content": "yes or no"}, {"role": "user",
-                    "content": f'What they asked: "{wish[6:]}"\nWhat they said now: "{words}"'}]}})
+                {"role": "system", "content": "Somebody asked, and you couldn't tell who:\n" + (wish if held else "")}, {"role": "user", "content": words}]}})
             told = "- somebody here: Speak to them only when they ask you something.\n" if held and stream else ""
             thought.append(ask(at + 6, "What they asked of you, until they take it back.\n" + told))
         r.files = {"asked.jsonl": stream_asked(talk), "thought.jsonl": stream_asked(thought)}
-        return r.world(82.0).run("asked-from-then-on" if over is None else "asked-given-back", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
+        return r.world(82.0).run("asked-from-then-on", "--asked", "{dir}/asked.jsonl", "--thought-asked", "{dir}/thought.jsonl")
     expect("asked-from-then-on: kept, told to both and taken back passes", run(), 0, "PASS let-go-by-the-stream")
     expect("asked-from-then-on: kept nowhere fails", run(kept=False), 1, "FAIL held-by-the-talk")
     expect("asked-from-then-on: never taken back fails", run(back=False), 1, "FAIL let-go-by-the-talk")
     expect("asked-from-then-on: the stream isn't told fails", run(stream=False), 1, "FAIL held-by-the-stream")
     expect("asked-from-then-on: no answer to it fails", run(answered=False), 1, "FAIL answered-asked")
     expect("asked-from-then-on: taken back as a forget fails", run(forgets=True), 1, "FAIL no-forget")
-    expect("asked-from-then-on: not told beside his line fails", run(beside=False), 1, "FAIL held-by-the-talk")
-    expect("asked-given-back: the question takes it back passes", run(over=True), 0, "PASS asked-whether-over")
-    expect("asked-given-back: never asked fails", run(over=False), 1, "FAIL asked-whether-over")
-    expect("asked-given-back: asked and still on the list fails", run(over=True, back=False), 1, "FAIL let-go-by-the-stream")
 
 
 def forget_test():
