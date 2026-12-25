@@ -958,7 +958,21 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     }
     let (mut world, mut counts) = (World::default(), Counts::default());
     let now = || (at, crate::read::unix_ms());
-    crate::read::look_on(&mut world, &mut ears, None, &mut counts, &now);
+    // Told by a wait that none of them has a message, it reads none.
+    let none = pai_bus::Ready {
+        one: vec![false; ears.len()],
+        also: false,
+    };
+    crate::read::look_on(&mut world, &mut ears, Some(&none), None, &mut counts, &now);
+    assert_eq!(counts.received, 0);
+    // Told which have one, it reads them all.
+    let ready = pai_bus::ready_or(
+        ears.iter().map(|(_, ear)| ear),
+        None,
+        std::time::Duration::ZERO,
+    )
+    .unwrap();
+    crate::read::look_on(&mut world, &mut ears, Some(&ready), None, &mut counts, &now);
     // Each end is on both topics, and taken from one.
     assert_eq!((counts.received, counts.unreadable), (5, 0));
     let lamp = world.view(at, false).lamp.unwrap();
