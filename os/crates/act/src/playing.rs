@@ -589,7 +589,13 @@ mod tests {
             }
             lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
             let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
-            assert!((120..700).contains(&end.took_ms), "{}", end.took_ms);
+            // From its first ask, not from when it was asked for, 700 ms before.
+            let since_ms = (pai_ipc::monotonic_us() - at_us) / 1_000;
+            assert!(
+                (120..=since_ms).contains(&end.took_ms),
+                "{} of {since_ms}",
+                end.took_ms
+            );
         }
     }
 
