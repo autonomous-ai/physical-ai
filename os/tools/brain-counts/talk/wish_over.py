@@ -20,7 +20,7 @@ if __name__ == "__main__":
     for n in range(int(os.environ.get("RUNS", "2"))):
         for want, rows in (("yes", BACK), ("no", NOT)):
             for wish, line in rows:
-                text, _ = M.ask([{"role": "system", "content": Q}, {"role": "user", "content": f'What they asked: "{wish}"\nWhat they said now: "{line}"'}])
+                text, _ = M.ask([{"role": "system", "content": Q}, {"role": "user", "content": f'What they asked: "{wish}"\nWhat they said now: "{line}"'}], tools=False)
                 R.append(dict(wish=wish, line=line, want=want, got=re.sub(r"\W", "", text.lower())[:12])); json.dump(R, open(os.environ["OUT"], "w"), ensure_ascii=False)
     for want in ("yes", "no"): print(want, "right", sum(r["got"] == want for r in R if r["want"] == want), "of", sum(r["want"] == want for r in R))
     for r in R:

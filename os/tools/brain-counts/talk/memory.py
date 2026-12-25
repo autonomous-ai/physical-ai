@@ -39,9 +39,10 @@ def load(text):
         return {"_": text}
 
 
-def ask(messages):
+def ask(messages, tools=True):
+    """`tools=False` for a question of its own: pai-mind sends those with no functions, and with them it counts something else."""
     body = {"model": "deepseek-flash", "messages": messages, "temperature": D["temperature"],
-            "thinking": {"type": "disabled"}, "stream": True, "tools": D["tools"]}
+            "thinking": {"type": "disabled"}, "stream": True} | ({"tools": D["tools"]} if tools else {})
     head = {"Content-Type": "application/json", "User-Agent": "bench/1",
             "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]}
     request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), head)

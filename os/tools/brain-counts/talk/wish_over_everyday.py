@@ -26,7 +26,7 @@ if __name__ == "__main__":
                 continue
             for wish, line in lines:
                 asked = f'What they asked: "{wish}"\nWhat they said now: "{line}"'
-                text = "no" if M.FAKE else M.ask([{"role": "system", "content": M.D["over"]}, {"role": "user", "content": asked}])[0]
+                text = "no" if M.FAKE else M.ask([{"role": "system", "content": M.D["over"]}, {"role": "user", "content": asked}], tools=False)[0]
                 R.append(dict(row=row, wish=wish, line=line, want=want, got=re.sub(r"\W", "", text.lower())[:12]))
     json.dump(R, open(os.environ.get("OUT", "wish_over_everyday.json"), "w"), ensure_ascii=False)
     for row in dict.fromkeys(r["row"] for r in R):
