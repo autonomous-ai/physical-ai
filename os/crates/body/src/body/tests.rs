@@ -7990,6 +7990,117 @@ fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
     }
 }
 
+/// Builder #2 on #12831 (8053381585): `aim_desk` was refused as it would tip, 27.7 mm off the axis,
+/// from where a lamp at rest sits. It sits lower than the height asked for, and goes back up to that as
+/// the look plays: made from where it sat, the look was laid over another pose than its own. From rest,
+/// at any energy, on the simulated lamp's stand and on a product lamp's, each look plays and points the
+/// camera where it does from the stand itself, still from the moment it is said to be there.
+#[test]
+fn from_rest_each_whole_arm_look_plays_and_points_where_it_does_from_the_stand() {
+    // Where the camera points, the lamp at these goals.
+    let points = |head: [u16; 3], arm: [u16; 2]| {
+        crate::aim::camera([head[2], arm[0], arm[1], head[1], head[0]].map(f32::from)).0
+    };
+    let apart = |a: [f64; 3], b: [f64; 3]| {
+        let dot: f64 = std::iter::zip(a, b).map(|(a, b)| a * b).sum();
+        dot.clamp(-1.0, 1.0).acos().to_degrees()
+    };
+    let stands = [
+        (HOME, [2_050, 2_047], [1_900, 2_044, 2_015, 2_650, 2_600]),
+        (
+            [1_772, 2_057, 2_034],
+            [2_050, 2_059],
+            [1_772, 2_057, 2_034, 2_657, 2_602],
+        ),
+    ];
+    let looks = |name: &'static str, at_rest: Option<f32>, stand: usize| {
+        let (home, folded_arm, pose) = stands[stand];
+        let (mut lamp, mut clock) = folded(Duration::from_secs(42));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        for (servo, at) in lamp
+            .servos
+            .iter_mut()
+            .zip([pose[2], pose[3], pose[4], pose[1], pose[0]])
+        {
+            servo.position = f32::from(at);
+            servo.goal = at;
+        }
+        let limits = Limits {
+            rest_glance: true,
+            ..gesture_limits()
+        };
+        let (time, seen_at) = (clock.time.clone(), clock.time.clone());
+        let mut once = crate::aim_run::marker(name);
+        let (mut fates, mut there, mut sat) = (Vec::new(), None, None);
+        let mut held = Vec::new();
+        let report = run_alive(
+            &mut lamp,
+            &mut clock,
+            limits,
+            Some(home),
+            Some(Standing::new(folded_arm, pose, 100, 4, 60, [950, 950]).unwrap()),
+            None,
+            || Some((Mood::Resting, 0)),
+            move || Asked {
+                gesture: (time.get() >= Duration::from_secs(30))
+                    .then(|| once.take())
+                    .flatten(),
+                breath: breathes(None).map(|asked| crate::breath::Asked {
+                    rest: at_rest,
+                    ..asked
+                }),
+                paused: false,
+                ..Asked::PAUSED
+            },
+            |glimpse| {
+                if seen_at.get() < Duration::from_secs(30) {
+                    sat = Some(glimpse.arm_goals);
+                }
+                fates.extend(glimpse.gesture_fates.iter());
+                if glimpse.gesture_there {
+                    let since = *there.get_or_insert(seen_at.get());
+                    // Two seconds from there on, all of it in the hold.
+                    if seen_at.get() - since <= Duration::from_secs(2) {
+                        held.push((glimpse.goals, glimpse.arm_goals));
+                    }
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        (fates, there, held, sat, report.tipping)
+    };
+    let mut wrong = Vec::new();
+    for stand in 0..stands.len() {
+        for (name, _) in crate::aim::MOVES {
+            let (fates, there, held, _, tipping) = looks(name, None, stand);
+            assert!(
+                there.is_some(),
+                "{name} from the stand, {stand}: {fates:?}, {tipping:?}"
+            );
+            let &(head, arm) = held.last().unwrap();
+            let wanted = points(head, arm);
+            eprintln!("aim_rest {name} from the stand, {stand}: {head:?} {arm:?}");
+            for energy in [0.0, 0.5, 1.0] {
+                let (fates, there, held, sat, tipping) = looks(name, Some(energy), stand);
+                let what = format!("aim_rest {name}, energy {energy}, stand {stand}, {sat:?}");
+                let (Some(there), Some(&first), Some(&last)) = (there, held.first(), held.last())
+                else {
+                    wrong.push(format!("{what}: {fates:?}, {tipping:?}"));
+                    continue;
+                };
+                let still = apart(points(first.0, first.1), points(last.0, last.1));
+                let off = apart(points(last.0, last.1), wanted);
+                eprintln!("{what}: there {there:?}, {last:?}, moves {still:.1}, off {off:.1}");
+                if still > 1.0 || off > 2.0 {
+                    wrong.push(format!("{what}: moves {still:.1} degrees, off {off:.1}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
 /// Reviewer 4's HOLD on #12656: a lamp whose own stand leans with the head low, where the sweep says
 /// the head may meet the lamp, asked for each whole-arm look: refused with its own reason, and
 /// nothing plays.
