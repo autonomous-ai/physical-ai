@@ -9,6 +9,7 @@ Two fresh readers (agents that got only the pictures) name it from eight silent 
 - **A dip of the head is a bow or a nod.** To hide, sleep or crouch, go all the way down.
 - **Learn it from a real video, as the 529 was** (8070992738): the poses it holds, the beat, the one big moment. Name it at the top of the file: `# Learned from: LINK, seconds, author, licence`.
 - **Go further than the clip.** It gives the timing; the lamp needs one full reach, one real low, the second time bigger than the first, and strong light on the peak.
+- **To look at the person, `turn` goes against `tilt`.** Tilt 16 with turn -20 is a cocked head that still faces them; the same way, it looks up to 38 degrees past them. See it with `strip.py --front`.
 - **Draw what strangers see.** When two readers see the same other thing, that is the better act: give it that name. So far: campfire is a **firework** (or a match), lighthouse is a **whale** singing in the deep, clap_along is somebody taking a **photo**, cheeky is **tickled**, a dip with the light out and a pop up is a **sneeze**.
 - **Twice at 6 or under: drop it,** and take a name this body does well: things that rise, sink, swell, sway, peer, dive, go out. Paws, wings, hops and clapping hands are hard for it.
 - **An act that passed is done.** Leave it; a new version is not read.
