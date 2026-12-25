@@ -585,6 +585,7 @@ impl Mind {
 
     /// What the next line is told of the answer to `line`, by how it went.
     fn keep_cut(&self, line: &str, said: Said) {
+        eprintln!("pai-mind: WHY answer to {line} went {said:?}");
         let cut = match said {
             Said::Nothing => return,
             Said::Whole => None,
@@ -851,8 +852,26 @@ impl Mind {
     async fn how_it_went(&self, ask: &str, by: Instant) -> Option<(Went, Option<u32>)> {
         let (actors, senses, ask) = (self.actors.clone(), self.senses.clone(), ask.to_owned());
         tokio::task::spawn_blocking(move || match actors.outcome(&ask, by) {
-            Some(told) => Some((told.outcome, told.heard)),
-            None => kept_outcome(&senses.world()?, &ask).map(|went| (went, None)),
+            Some(told) => {
+                eprintln!(
+                    "pai-mind: WHY {ask}: its own end, by {:?} as {}: {:?}, heard {:?}, by {:?}, why {:?}",
+                    told.who, told.what, told.outcome, told.heard, told.by, told.why
+                );
+                Some((told.outcome, told.heard))
+            }
+            None => {
+                let began = Instant::now();
+                let went = kept_outcome(&senses.world()?, &ask);
+                if let Some(went) = &went {
+                    let own = actors.outcome(&ask, Instant::now() + Duration::from_millis(300));
+                    eprintln!(
+                        "pai-mind: WHY {ask}: only in the world's view: {went:?}; its own end came {:?} later, heard {:?}",
+                        began.elapsed(),
+                        own.map(|own| own.heard)
+                    );
+                }
+                went.map(|went| (went, None))
+            }
         })
         .await
         .ok()
