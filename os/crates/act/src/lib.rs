@@ -1530,7 +1530,7 @@ struct Shown {
     light: serde_json::Map<String, Value>,
     pattern: Option<Value>,
     pixels: Option<Value>,
-    drawn: Option<Value>,
+    drawn: Option<pai_msgs::DrawnLight>,
     fade_ms: Option<u64>,
     lasts_us: u64,
     back: bool,
@@ -1566,7 +1566,7 @@ fn light_request(
         asked["pixels"] = pixels;
     }
     if let Some(drawn) = shown.drawn {
-        asked["drawn"] = drawn;
+        asked["drawn"] = json!(drawn);
     }
     if let Some(fade_ms) = shown.fade_ms {
         asked["fade_ms"] = Value::from(fade_ms);
@@ -3591,6 +3591,62 @@ mod tests {
         let back = still_lit(&mut act.lit, now, now);
         assert_eq!(back.len(), 1);
         assert_eq!(back[0].light["colour"], "blue");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The longest light over time, every pixel of every frame drawn, goes through `act/ask` and to
+    /// the ring's own topic whole.
+    #[test]
+    fn the_longest_drawn_light_goes_through_the_door() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-frames-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-control.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-control.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let drawn = pai_msgs::DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255; 3]; pai_msgs::LightRequest::PIXELS];
+                pai_msgs::DrawnLight::MOST_FRAMES
+            ],
+        };
+        let body = json!({"id": "c1", "at_us": pai_ipc::monotonic_us(), "from": "computer",
+            "drawn": drawn, "action": {"kind": "light", "what": "red",
+                "args": {"level": 3, "source": "control:c_1", "lasts_ms": 10_000}}});
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "door").unwrap();
+            client.call("c1", &body, Duration::from_secs(5)).unwrap()
+        });
+        while !asker.is_finished() {
+            let now = pai_ipc::monotonic_us();
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            act.poll(now);
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(asker.join().unwrap()["turn"], "given");
+        let light = ring.recv(Duration::from_secs(1)).unwrap().unwrap();
+        let light: pai_msgs::LightRequest = light.parse().unwrap();
+        assert_eq!(light.drawn, Some(drawn));
         let _ = std::fs::remove_dir_all(&root);
     }
 
