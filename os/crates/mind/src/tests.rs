@@ -4941,6 +4941,26 @@ async fn a_skill_that_is_a_page_starts_on_the_asking() {
             assert_eq!(ask.cause.as_deref(), Some("line-1"));
         }
     }
+    // A program's note has no such function, and a model that calls it anyway starts nothing.
+    let handed = Handed::answering(Ok(()));
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(START_SKILL, json!({"skill": "find", "task": "The keys."})),
+        Turn::says(&["Your tea is ready!"]),
+    ]);
+    let mind = Mind::with_tasks(
+        model.clone(),
+        Arc::new(Paged(true)),
+        Arc::new(Kept::default()),
+        Stage::none(),
+        handed.clone(),
+    );
+    hear(
+        &mind,
+        note("l-1", "Say: the tea is ready, look for the keys."),
+    )
+    .await;
+    assert!(!model.asked()[0].tools.contains(&START_SKILL.to_owned()));
+    assert!(handed.asks().is_empty(), "{:?}", handed.asks());
 }
 
 /// "Stop that work" with two going: nothing is stopped, the person is asked which, and their next
