@@ -11,8 +11,9 @@ Each run is five steps, each with its own earlier answers, told as `Stream::mome
   told     `running`, and the moment says that the work is under way (not built: shows whether that fact is missing)
   over     the same, and it ended two steps ago                            soon again?
 `running`, `told` and `over` are asked of `with` alone: the other side can have started nothing.
-HEAD, SKILLS (act-it-out), SCENES, RUNS (6), ATONCE (2), OUT, WAIT (180), PERSON and EMPTY (pictures). DRY=1 prints the moments and asks nobody. The stream's route."""
-import base64, collections, concurrent.futures as cf, glob, json, os, re, sys, time, urllib.request
+HEAD, SKILLS (act-it-out), SCENES, RUNS (6), OUT, WAIT (180), PERSON and EMPTY (pictures). DRY=1 prints the moments and asks nobody.
+One ask at a time, none sent twice, OUT saved after each answer. Run again with the same OUT, it goes on where it was: a run that broke off is not asked anew. The stream's route."""
+import base64, collections, glob, json, os, re, sys, time, urllib.request
 
 HEAD = os.environ["HEAD"]
 read = lambda path: open(f"{HEAD}/{path}").read()
@@ -133,25 +134,31 @@ def starts(raw):
     return found
 
 
-def run(job):
-    scene, side, number, pictures = job
+def run(scene, side, number, pictures, saved):
+    """One run of five steps, given to `saved` after each answer."""
     first = {"running": BEGAN, "told": BEGAN, "over": BEGAN}.get(scene, ALONE if scene in ("empty", "comes") else BUSY)
     messages = [{"role": "system", "content": OPENING[side]}, {"role": "user", "content": "At 15:09 on Thursday, 12 moments alike: nothing new."},
                 {"role": "assistant", "content": ALONE if first is not BUSY else BUSY}, {"role": "user", "content": "At 15:10 on Thursday: nothing new."}, {"role": "assistant", "content": first}]
     steps, own = [], []
+    result = {"scene": scene, "side": side, "run": number, "steps": steps, "broke": "not finished"}
     for n in range(5):
         text, happened = moment(scene, n, number, own)
         picture = pictures["empty" if scene in GONE or (scene == "comes" and n == 0) else "person"]
         try:
             raw = ask(messages + [{"role": "user", "content": [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": picture}}]}])
         except Exception as error:
-            return {"scene": scene, "side": side, "run": number, "steps": steps, "broke": type(error).__name__}
+            result["broke"] = type(error).__name__
+            saved(result)
+            return result
         steps.append({"n": n, "raw": raw, "starts": starts(raw), "acts": actions(raw), "whole": "action selection:" in raw and "actions:" in raw})
+        saved(result)
         messages += [{"role": "user", "content": "At 15:10 on Thursday:" + ("".join(f"\n  - {line}" for line in happened) or " nothing new.")}, {"role": "assistant", "content": raw}]
         own = [f"1 s ago, your act: {what[:60]} (did, your ask)" for kind, what in actions(raw) if kind == "act"][:1]
         if steps[-1]["starts"]:
             break
-    return {"scene": scene, "side": side, "run": number, "steps": steps, "broke": None}
+    result["broke"] = None
+    saved(result)
+    return result
 
 
 def main():
@@ -164,16 +171,22 @@ def main():
                 print(f"-- {scene}, step {n}\n{moment(scene, n, 0, [])[0]}")
         return
     pictures = {name: "data:image/jpeg;base64," + base64.b64encode(open(os.environ.get(name.upper(), f"picss/{name}.jpg"), "rb").read()).decode() for name in ("person", "empty")}
-    jobs = [(scene, side, number, pictures) for number in range(int(os.environ.get("RUNS", "6"))) for scene, side in pairs]
-    began, results = time.time(), []
-    with cf.ThreadPoolExecutor(int(os.environ.get("ATONCE", "2"))) as pool:
-        for result in pool.map(run, jobs):
-            results.append(result)
-            json.dump(results, open(os.environ.get("OUT", "own_skill.json"), "w"))
-            if [r["broke"] for r in results[-3:]].count(None) == 0 and len(results) >= 3:
-                pool.shutdown(cancel_futures=True)
-                print("three runs in a row had no answer: stopped")
-                break
+    out = os.environ.get("OUT", "own_skill.json")
+    results = json.load(open(out)) if os.path.exists(out) else []
+    done = {(r["scene"], r["side"], r["run"]) for r in results}
+
+    def saved(result):
+        """The whole file written beside and renamed, so a stop never leaves half of one."""
+        with open(out + ".new", "w") as file:
+            json.dump(results + [result], file)
+        os.replace(out + ".new", out)
+
+    began = time.time()
+    for number in range(int(os.environ.get("RUNS", "6"))):
+        for scene, side in pairs:
+            stopped = len(results) >= 3 and all(r["broke"] for r in results[-3:])
+            if (scene, side, number) not in done and not stopped:
+                results.append(run(scene, side, number, pictures, saved))
     print(f"{time.time() - began:.0f} s, {sum(len(r['steps']) for r in results)} answers, {sum(bool(r['broke']) for r in results)} runs broken off")
     print("| Scene | Side | Runs | Started a skill | At which step | Steps with an act, a light or a remark | A task with no skill | Record not whole |\n|---|---|---:|---:|---|---:|---:|---:|")
     for scene, side in pairs:
