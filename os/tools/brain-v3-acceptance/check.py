@@ -5179,7 +5179,7 @@ def scene_made_wishes(messages, report, args, requests):
             ends = [json.loads(t).get("ok") for r in requests or [] if asked_last(r, "tool", words.lower()) for t in texts(r, newest=True) if t.startswith("{")]
             wrong += [] if ends == [True] else [f"'{words}' ended {ends or 'nowhere'}"]
         # The asks that answer one of his questions: those with tools, not the ones for a yes or no.
-        asks = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one) for one in case["questions"])]
+        asks = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one.lower()) for one in case["questions"])]
         holds = lambda r: any(wish in part for t in texts(r) for part in t.split("\n") if part.startswith("- "))
         until = back.at_us if back else float("inf")
         held, after = [r for r in asks if line.at_us < request_us(r) < until], [r for r in asks if request_us(r) > until]

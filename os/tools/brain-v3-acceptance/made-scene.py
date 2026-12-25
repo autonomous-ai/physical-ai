@@ -128,13 +128,33 @@ TAKEN_BACK = (("language", (("answer me in Spanish", "es"), ("no, English after 
               ("volume", (("put your volume at seventy", "70"), ("now make your volume forty", "40"), ("no, your volume as it was", "70"))),
               ("light", (("turn your light purple", "purple"), ("now an orange light", "orange"), ("no, the light as it was", "purple"))),
               ("work_goes_to", (("have Codex in the office do my work", "codex on office"), ("no, do the work yourself", "robot"))))
+def each_changes_it(asks):
+    """Whether each of these asks finds the light other than as it asks: one that is so already shows nothing."""
+    on, colour, level = True, "warm", 1
+    for to in asks:
+        was = on, colour, level
+        if to in ("on", "off"):
+            on = to == "on"
+        elif to in ("brighter", "dimmer"):
+            level = min(5, max(1, level + (1 if to == "brighter" else -1)))
+        elif to.isdigit():
+            level = int(to)
+        else:
+            colour = to
+        if was == (on, colour, level):
+            return False
+    return True
+
+
 def settings_more(draw):
     """What the hundred settings don't show: its own light, in colours and steps, off and on again; and settings changed and taken back."""
-    events, asked = [(4, "arrive"), (7, "sit")], [[("light", words, to, False)] for words, to in draw.sample(LIGHTS, 4)]
-    asked.append([("light", "turn your light off", "off", False), ("light", "turn your light back on", "on", False)])
-    for name, steps in draw.sample(TAKEN_BACK, 3):
-        asked.append([(name, words, value, number == len(steps) - 1) for number, (words, value) in enumerate(steps)])
-    draw.shuffle(asked)
+    events, asked = [(4, "arrive"), (7, "sit")], []
+    while not asked or not each_changes_it([to for group in asked for name, _, to, _ in group if name == "light"]):
+        asked = [[("light", words, to, False)] for words, to in draw.sample(LIGHTS, 4)]
+        asked.append([("light", "turn your light off", "off", False), ("light", "turn your light back on", "on", False)])
+        for name, steps in draw.sample(TAKEN_BACK, 3):
+            asked.append([(name, words, value, number == len(steps) - 1) for number, (words, value) in enumerate(steps)])
+        draw.shuffle(asked)
     turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"},
              {"role": "tool", "when": '"already":true', "again": True, "say": "It was so already."},
              {"role": "tool", "when": '"state":"done"', "again": True, "say": "That's done."},
@@ -161,19 +181,21 @@ FIRST_WORDS = (("what time is it", "It's ten o'clock."), ("who are you", "I'm La
                ("tell me something nice", "You have kind eyes."), ("is it going to rain", "I don't know yet."))
 
 
-# How they want it to be with them, which no setting holds: how it is asked, the wish as the talk's model keeps it, and how it is taken back.
-WISHES = (("call me Captain from now on", "Call them Captain.", "just use my real name again"),
-          ("my friends say Teddy, call me that", "Call them Teddy.", "Teddy is only for my friends after all"),
-          ("don't talk so much", "Answer them in few words.", "you can tell me more again"),
-          ("explain things at length from now on", "Explain things to them at length.", "that's too long, be as you were"),
-          ("no jokes before noon, please", "Make no jokes before noon.", "you can joke in the morning again"),
-          ("never tell me the football results", "Leave out the football results.", "do tell me the football results"),
-          ("talk like a pirate from now on", "Talk to them like a pirate.", "stop being a pirate"))
+# How they want it to be with them, which no setting holds: how it is asked, the wish as the talk's model keeps it, and how it is taken back. Of two that
+# don't go together one is asked.
+WISHES = ((("call me Captain from now on", "Call them Captain.", "just use my real name again"),
+           ("my friends say Teddy, call me that", "Call them Teddy.", "Teddy is only for my friends after all")),
+          (("don't talk so much", "Answer them in few words.", "you can tell me more again"),
+           ("explain things at length from now on", "Explain things to them at length.", "that's too long, be as you were")),
+          (("no jokes before noon, please", "Make no jokes before noon.", "you can joke in the morning again"),),
+          (("never tell me the football results", "Leave out the football results.", "do tell me the football results"),),
+          (("talk like a pirate from now on", "Talk to them like a pirate.", "stop being a pirate"),))
 
 
 def wishes(draw):
     """Five things asked of the lamp from then on, and three of them taken back, with a question after each: what it was told then."""
-    asked, asks = draw.sample(WISHES, 5), list(draw.sample(FIRST_WORDS, 8))
+    asked, asks = [draw.choice(either) for either in WISHES], list(draw.sample(FIRST_WORDS, 8))
+    draw.shuffle(asked)
     going, events, turns, cases = draw.sample(asked, 3), [(4, "arrive"), (7, "sit")], [], []
     now, left, holds, waiting, questions = 13.0, list(asked), [], [], [ask for ask, _ in asks]
     while left or waiting:
