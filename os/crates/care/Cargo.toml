@@ -1,0 +1,16 @@
+[package]
+name = "pai-care"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pai-env = { path = "../pai-env" }
+serde.workspace = true
+serde_json.workspace = true
+# A transcript may give Vietnamese decomposed: the version pai-voice builds.
+unicode-normalization = "0.1"
+
+[lints]
+workspace = true
