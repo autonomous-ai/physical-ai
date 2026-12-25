@@ -22,7 +22,7 @@
 use crate::acts::SaidFor;
 use crate::clauses::Clauses;
 use crate::marks::{self, Marked};
-use crate::model::{Ask, Piece};
+use crate::model::{Ask, Call, Piece};
 use crate::owed::Wording as Owed;
 use crate::{Decision, Mind, new_id, prompt};
 use pai_bus::Bus;
@@ -352,6 +352,7 @@ async fn rest_of(
     directions: &mut marks::Marks,
     clauses: &mut Clauses,
     rest: &mut Vec<String>,
+    calls: &mut Vec<Call>,
 ) -> bool {
     loop {
         match pieces.recv().await {
@@ -361,7 +362,7 @@ async fn rest_of(
                 rest.extend(clauses.finish());
                 return true;
             }
-            Some(Piece::Calls(_)) => {}
+            Some(Piece::Calls(more)) => calls.extend(more),
             Some(Piece::Failed(_) | Piece::UsageLimit(_)) | None => return false,
         }
     }
@@ -445,6 +446,8 @@ struct Wording<'a> {
     to: SaidFor<'a>,
     /// Its rows of the day's record.
     telling: crate::record::Telling,
+    /// Who it tells what was looked up, when it does: it may look again for them.
+    again: Option<crate::looked::AskedFor>,
 }
 
 /// The id of the ask that says part `n` of decision `id`'s words.
@@ -592,6 +595,7 @@ impl Mind {
             by,
             to: SaidFor::Own,
             telling,
+            again: None,
         };
         let said = self.say_moment(wording, current, decide, &mut reply);
         said.await.0
@@ -621,9 +625,10 @@ impl Mind {
         } else {
             None
         };
-        let care = found.as_ref().is_some_and(|(_, care)| *care);
         let gone = found.is_none() && self.tells_found(&talk.id);
-        let owed = (self.owed_wording(&talk.id)).or(found.map(|(wording, _)| wording));
+        let (found, again) = found.unzip();
+        let care = again.as_ref().is_some_and(|asked| asked.care);
+        let owed = self.owed_wording(&talk.id).or(found);
         let due = owed.is_some();
         // What a person asked to be told is as true after somebody's next line: only the lamp's own
         // words are for the moment they were written in.
@@ -799,6 +804,7 @@ impl Mind {
                 SaidFor::answering(talk.answers.as_ref().map(|answers| answers.line.as_str()))
             },
             telling,
+            again,
         };
         // Marked as its first words are taken, not after the rest: another talk may come between.
         let mut reply = |taken: Taken| {
@@ -844,6 +850,7 @@ impl Mind {
             by,
             to,
             mut telling,
+            again,
         } = wording;
         let deadline = by.checked_sub(MARGIN).unwrap_or(by);
         let nothing = Taken {
@@ -853,9 +860,13 @@ impl Mind {
         };
         let mut pieces = match plain {
             Some(words) => written_already(words),
-            None => telling.ask(self.model.as_ref(), Ask::line(&system, &ask, Vec::new())),
+            None => {
+                let tools = again.iter().map(|_| crate::search::tool()).collect();
+                telling.ask(self.model.as_ref(), Ask::line(&system, &ask, tools))
+            }
         };
         let mut clauses = Clauses::default();
+        let mut calls = Vec::new();
         // The first words: one clause, before the deadline, with the marks before it. Any more the
         // same piece completed are kept for after it. Only marks, and no words: its choice too.
         let mut first = String::new();
@@ -875,7 +886,7 @@ impl Mind {
                                 }
                             }
                         }
-                        Some(Piece::Calls(_)) => {}
+                        Some(Piece::Calls(more)) => calls.extend(more),
                         Some(Piece::Done) => {
                             for clause in clauses.push(&directions.cleaned_end()) {
                                 first.push_str(&clause);
@@ -883,7 +894,7 @@ impl Mind {
                             }
                             first.push_str(&clauses.finish().unwrap_or_default());
                             let (words, marked) = marks::split(&first, &library);
-                            return if words.is_empty() && marked.is_empty() {
+                            return if words.is_empty() && marked.is_empty() && calls.is_empty() {
                                 Err(quiet::MODEL)
                             } else {
                                 Ok((first, Vec::new(), true))
@@ -911,8 +922,16 @@ impl Mind {
         // alone, and the rest follows them.
         let soon = WHOLE_WITHIN.min(deadline.saturating_duration_since(Instant::now()));
         // One sentence is only complete as the model finishes: nothing more comes to be read.
-        let written =
-            async { done || rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest).await };
+        let written = async {
+            done || rest_of(
+                &mut pieces,
+                &mut directions,
+                &mut clauses,
+                &mut rest,
+                &mut calls,
+            )
+            .await
+        };
         let written = tokio::time::timeout(soon, written).await;
         // `ended`: no more comes, though the model may have failed. `whole`: it finished.
         let (ended, mut whole) = (written.is_ok(), written == Ok(true));
@@ -965,6 +984,7 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
+            self.look_again(again, &calls);
             return (self.quiet(reply, kept, decision).await, false);
         }
         let within = by.saturating_duration_since(Instant::now());
@@ -1012,7 +1032,14 @@ impl Mind {
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest that wasn't written soon, said once it is, unless a person has begun a line.
         if !ended {
-            whole = rest_of(&mut pieces, &mut directions, &mut clauses, &mut rest).await;
+            whole = rest_of(
+                &mut pieces,
+                &mut directions,
+                &mut clauses,
+                &mut rest,
+                &mut calls,
+            )
+            .await;
         }
         let (words, marked) = marks::split(&rest.join(" "), &library);
         if current() {
@@ -1051,6 +1078,7 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
+        self.look_again(again, &calls);
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
         decision.says = says;

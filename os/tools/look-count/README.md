@@ -1,0 +1,31 @@
+# The look-up count
+
+"You ask it to look something up", counted off the lamp: 100 questions over eight kinds (weather, prices, news, sport, opening hours, people in office, travel, recipes). Each is asked of a new mind that has heard nothing before it.
+
+    PAI_RELAY_KEY=... os/tools/look-count/run.sh OUT.jsonl
+
+It takes 10 to 20 minutes, one question after the other: the relay allows a lamp one search a second and 30 a minute.
+
+| Real | Stood in for |
+|---|---|
+| the talk (`pai-mind`'s own code) and its model; `pai-search`, asked over the bus; `pai-cloud`'s proxy and its search | the voice, the ears, `pai-act` and the world view (one person there). The words go in as text |
+
+- **The key** is read from the environment alone. It is written to one private file for the run, which goes when the run ends.
+- **Port 7741** must be free: it is the proxy's own.
+- **`PAI_LOOK_SETTINGS`** names other model settings than the product's, and **`PAI_LOOK_RELAY`** another address for the search. **A second file** is another list of questions, each `{"kind", "ask"}`.
+
+## What comes out
+
+A line of JSON for each question, in `OUT.jsonl`:
+
+| Field | What |
+|---|---|
+| `kind`, `asked`, `at` | the question, and when (ms since 1970) |
+| `said` | each piece of what it said, with the seconds since the question |
+| `looks` | each look: its words, when, how long, and what came, as the model was told it |
+| `turns_quiet` | for each turn that told what was found: `null` when it spoke, else why not |
+| `over` | `false`: it was still looking after 60 s |
+
+`OUT.jsonl.proxy.log` says which engine answered, and never the words.
+
+**No line says whether the answer is right.** Somebody checks each against the web, near the time in `at`: a weather or a score is right for an hour.

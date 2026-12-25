@@ -41,13 +41,14 @@ fn read_request(listener: &TcpListener) -> (std::net::TcpStream, String) {
 
 #[test]
 fn only_short_public_fields_are_returned() {
-    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"debug":"private"});
+    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"publishedDate":"2026-11-20","debug":"private"});
     let body =
         json!({"query":"private","results":[{},{"url":"file:///tmp/a"},item,item,item,item]});
     let reply = results(&body).unwrap();
     assert_eq!(reply["results"].as_array().unwrap().len(), 3);
     assert_eq!(reply["results"][0]["title"], "越".repeat(500));
     assert_eq!(reply["results"][0]["text"], "x".repeat(500));
+    assert_eq!(reply["results"][0]["date"], "2026-11-20");
     assert!(!reply.to_string().contains("private"));
     assert_eq!(results(&json!({"results":[]})), Some(json!({"results":[]})));
     assert!(results(&Value::Null).is_none());

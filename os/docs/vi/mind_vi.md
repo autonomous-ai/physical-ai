@@ -343,6 +343,9 @@ bắt đầu việc tra và được trả lời ngay; mô hình nói rằng nó
 `pai-mind` xin `pai-act` một lượt nói, như với lời nhắc đến giờ (`asked_by`, id `found-…`), và lúc đó mới
 đặt lời, theo căn phòng khi ấy. Không tìm thấy gì, hay không tới được web, cũng được nói ra.
 
+- **Tra lại** (0.244): lượt kể kết quả cũng có `web_search`, và không có hàm nào khác. Khi các trang không có
+  câu trả lời, mô hình có thể tra bằng từ khác, và lượt sau được cho biết mọi lần tra trước cùng kết quả của
+  chúng. Mỗi trang đi kèm ngày của nó, nếu có.
 - **Có người nói trong lúc đó:** câu ấy được trả lời trước, và được cho biết lamp đang tra gì. Lời của câu
   hỏi chỉ dành cho người đã hỏi, trừ khi là phòng riêng.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó; khi không còn ai ở đó; khi người

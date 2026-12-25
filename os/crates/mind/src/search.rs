@@ -5,7 +5,7 @@
 //! which keeps the keys and the network, and ends each search by itself. No answer waits for it: the
 //! talk says that it looks, and tells what came in a turn of its own ([`crate::looked`]).
 //!
-//! The ask is `{query}`; the answer `{results: [{title, url, text}]}`, or none and why
+//! The ask is `{query}`; the answer `{results: [{title, url, text, date?}]}`, or none and why
 //! (`docs/brain-v3-contract.md`).
 //!
 //! A search is a read, as a recall is: it changes nothing on the lamp, so it is not an act of the
@@ -74,8 +74,8 @@ pub fn query_of(args: &Value) -> Option<String> {
 }
 
 /// What the model is told of `pai-search`'s answer: at most [`RESULTS`] results, each its title,
-/// address and text (`text`, or SearXNG's `content`) cut to [`TEXT_CHARS`]; its own why when it
-/// gives one; else that nothing was found.
+/// address, text (`text`, or SearXNG's `content`) cut to [`TEXT_CHARS`], and the page's date when it
+/// has one; its own why when it gives one; else that nothing was found.
 pub fn told(answer: &Value) -> Value {
     let cut = |text: &str, most: usize| text.trim().chars().take(most).collect::<String>();
     let results: Vec<Value> = answer["results"]
@@ -85,7 +85,7 @@ pub fn told(answer: &Value) -> Value {
         .iter()
         .filter_map(|result| {
             let url = result["url"].as_str()?;
-            Some(json!({
+            let mut told = json!({
                 "title": cut(result["title"].as_str().unwrap_or(url), TEXT_CHARS),
                 "url": url,
                 "text": cut(
@@ -95,7 +95,11 @@ pub fn told(answer: &Value) -> Value {
                         .unwrap_or_default(),
                     TEXT_CHARS,
                 ),
-            }))
+            });
+            if let Some(date) = result["date"].as_str() {
+                told["date"] = json!(cut(date, TEXT_CHARS));
+            }
+            Some(told)
         })
         .take(RESULTS)
         .collect();

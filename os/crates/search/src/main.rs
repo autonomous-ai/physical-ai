@@ -109,11 +109,18 @@ fn results(body: &Value) -> Option<Value> {
             {
                 return None;
             }
-            Some(json!({
+            let mut told = json!({
                 "title": cut(item["title"].as_str().unwrap_or(url)),
                 "url": url,
                 "text": cut(item["content"].as_str().unwrap_or_default())
-            }))
+            });
+            // As the engine gives it: which of two pages that disagree is the newer.
+            if let Some(date) = item["publishedDate"].as_str().map(cut)
+                && !date.is_empty()
+            {
+                told["date"] = json!(date);
+            }
+            Some(told)
         })
         .take(3)
         .collect();

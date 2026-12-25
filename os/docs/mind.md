@@ -418,6 +418,9 @@ the search is over, `pai-mind` asks `pai-act` for a turn to speak, as for a remi
 (`asked_by`, id `found-…`), and words it then, with the room as it is. That nothing was found, or that
 the web couldn't be reached, is told too.
 
+- **Looks again** (0.244): the turn that tells it has `web_search` too, and no other function. When the pages
+  don't hold the answer, the model may look with other words, and the next turn is told every look before it
+  and what came of each. Each page comes with its date, when it has one.
 - **Said meanwhile:** another line is answered first, and is told what is being looked up. Its words only
   to whoever asked, unless the room is private.
 - **Let go:** by a person's stop, a mute or a forget since the line; when nobody is there any more; when
