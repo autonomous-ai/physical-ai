@@ -9660,6 +9660,8 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
 fn the_end_of_a_sentence_is_known_though_nobody_asked_while_it_sounded() {
     use pai_msgs::{VoicePlayout, VoiceSentence};
     const PIECE_US: u64 = 20_000;
+    // Each piece is told this long before it plays, as the voice does.
+    const AHEAD_US: u64 = 200_000;
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
@@ -9669,7 +9671,7 @@ fn the_end_of_a_sentence_is_known_though_nobody_asked_while_it_sounded() {
     let mut sentences = bus
         .publisher_declared(VoiceSentence::TOPIC, &VoiceSentence::declaration(), "voice")
         .unwrap();
-    let from_us = bus.now().monotonic_us;
+    let from_us = bus.now().monotonic_us + AHEAD_US;
     for (at, from_ms, to_ms) in [(0, 0, 900), (20, 900, 5_000)] {
         let one = VoiceSentence {
             request: 7,
@@ -9678,11 +9680,13 @@ fn the_end_of_a_sentence_is_known_though_nobody_asked_while_it_sounded() {
             from_ms,
             to_ms: Some(to_ms),
         };
-        sentences.publish_json(from_us, &one).unwrap();
+        sentences
+            .publish_json(bus.now().monotonic_us, &one)
+            .unwrap();
     }
     for sequence in 0..75 {
         let start_us = from_us + sequence * PIECE_US;
-        let wait_us = start_us.saturating_sub(bus.now().monotonic_us);
+        let wait_us = (start_us - AHEAD_US).saturating_sub(bus.now().monotonic_us);
         std::thread::sleep(Duration::from_micros(wait_us));
         let at_us = bus.now().monotonic_us;
         let piece = VoicePlayout {
@@ -9700,12 +9704,18 @@ fn the_end_of_a_sentence_is_known_though_nobody_asked_while_it_sounded() {
         };
         plays.publish_json(at_us, &piece).unwrap();
     }
-    std::thread::sleep(Duration::from_millis(20));
-    let into_us = bus.now().monotonic_us - from_us;
+    std::thread::sleep(Duration::from_millis(50));
+    // How long the second sentence, five seconds into the sound, still has.
+    let left_us = || from_us + 5_000_000 - bus.now().monotonic_us;
+    let before_us = left_us();
     let (characters, left) = senses.sentence_ends().expect("it still sounds");
+    let after_us = left_us();
     assert_eq!(characters, 40);
-    let off_us = (5_000_000 - into_us).abs_diff(left.as_micros() as u64);
-    assert!(off_us < 50_000, "{off_us} us off");
+    let left_us = left.as_micros() as u64;
+    assert!(
+        (after_us..=before_us).contains(&left_us),
+        "{left_us}: {after_us} to {before_us}"
+    );
 }
 
 /// A line said while the tea is told ends the story there: nothing more of it is said, and what was
