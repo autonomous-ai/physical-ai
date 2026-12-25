@@ -42,7 +42,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | It answers | Asked by |
 |---|---|
 | `gate/ask_stop` | `pai-mind` |
-| `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-control`, `pai-controls`, `pai-voice` |
+| `gate/mute` | by the design, not seen in the code: `pai-control`, `pai-controls` |
 
 ## Its code and tests
 

@@ -3477,6 +3477,11 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
         "gate/ask_stop/reply",
         pai_msgs::GateAskStopReply::declaration(),
     );
+    declared(
+        "gate/mute/request",
+        pai_msgs::GateMuteRequest::declaration(),
+    );
+    declared("gate/mute/reply", pai_msgs::GateMuteReply::declaration());
     let stop = |said: serde_json::Value| -> GateStop {
         let mut stop = json!({"id": "line-1", "by": "said", "at_us": 9});
         if !said.is_null() {

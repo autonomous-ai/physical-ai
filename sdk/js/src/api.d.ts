@@ -159,6 +159,10 @@ export declare const topics: {
   readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   readonly gate_hold: Topic<"gate/hold", GateHold>;
+  /** `muted`, the mute as it now is, and `kept: true`, on disk. */
+  readonly gate_mute_reply: Topic<"gate/mute/reply", GateMuteReply>;
+  /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */
+  readonly gate_mute_request: Topic<"gate/mute/request", GateMuteRequest>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
@@ -843,6 +847,15 @@ export type GateAskStopRequest = { line: string; said_us: number };
 
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null };
+
+/** Who asks for a mute or its lift on `gate/mute`. */
+export type GateMuteBy = "button" | "head" | "computer";
+
+/** `gate/mute`'s answer: the mute as it now is, kept on disk. */
+export type GateMuteReply = { muted: boolean; kept: boolean };
+
+/** `gate/mute`: a person's mute or its lift, asked of the gate, which keeps it before it answers (contract 0.19, 0.21; "A person's mute, and what the senses may take"). */
+export type GateMuteRequest = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; by: GateMuteBy };
 
 /** Whether the senses may take anything in (`gate/senses`). */
 export type GateSenses = { open: boolean; why?: string | null };
