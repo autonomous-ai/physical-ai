@@ -3897,6 +3897,7 @@ mod tests {
         );
         let said = |app: &str, trigger: &str, turn: u64| pai_msgs::AppTrigger {
             turn,
+            line: None,
             app: app.to_owned(),
             trigger: trigger.to_owned(),
             phrase: trigger.to_owned(),
@@ -4045,6 +4046,7 @@ mod tests {
         assert!(shared.running_triggers().apps.is_empty());
         let said = pai_msgs::AppTrigger {
             turn: 1,
+            line: None,
             app: "demo".into(),
             trigger: "start english practice".into(),
             phrase: "start english practice".into(),
@@ -4137,6 +4139,7 @@ mod tests {
                     pai_ipc::monotonic_us(),
                     &AppTrigger {
                         turn: 5,
+                        line: None,
                         app: "demo".into(),
                         trigger: "start english practice".into(),
                         phrase: "start english practice".into(),

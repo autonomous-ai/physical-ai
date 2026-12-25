@@ -35,11 +35,11 @@ export declare const topics: {
   readonly apps_installed: Topic<"apps/installed", InstalledApps>;
   /** An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… */
   readonly apps_said: Topic<"apps/said", AppSaid>;
-  /** The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6) */
+  /** The app took that line (`turn`, `app`): it answers it itself, and `pai-mind` says nothing to it; from pai-control (#7415 piece 6, 0.255) */
   readonly apps_took: Topic<"apps/took", AppTook>;
   /** The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,… */
   readonly apps_tools: Topic<"apps/tools", AppTools>;
-  /** The voice holds a final line that says an app's trigger: the request (`turn`), the `app`, its `trigger`, the words heard and the time; the voice to pai-control, once per line (#7415 piece 6) */
+  /** The voice holds a final line that says an app's trigger: the request (`turn`), its `line` as `hearing/line` names it, the `app`, its `trigger`, the words heard and the time; the voice to pai-contro… */
   readonly apps_trigger: Topic<"apps/trigger", AppTrigger>;
   /** The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md) */
   readonly apps_triggers: Topic<"apps/triggers", AppTriggers>;
@@ -131,7 +131,7 @@ export declare const topics: {
   readonly devices_event: Topic<"devices/event", DevicesEvent>;
   /** One part's health (`diagnostics`): its level, the part, what is the matter for a person, and a few facts that explain the level. */
   readonly diagnostics: Topic<"diagnostics", Diagnostic>;
-  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st… */
+  /** Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, in music the likeliest of four styles… */
   readonly ears_classes: Topic<"ears/classes", SoundClasses>;
   /** The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it */
   readonly ears_level: Topic<"ears/level", RoomSound>;
@@ -223,6 +223,8 @@ export declare const topics: {
   readonly mic1_audio: Topic<"mic1/audio", { audio: Audio; pcm_b64: string }>;
   /** A block's header: sample rate, channels, sample format, the block's count. */
   readonly mic2_audio: Topic<"mic2/audio", { audio: Audio; pcm_b64: string }>;
+  /** Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. */
+  readonly mic2_over_voice: Topic<"mic2/over_voice", { audio: Audio; pcm_b64: string }>;
   /** Legacy audio topic. */
   readonly mic2_sleep_audio: Topic<"mic2/sleep_audio", { audio: Audio; pcm_b64: string }>;
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
@@ -549,7 +551,7 @@ export type AppHelps = { apps: Array<AppsHelp> };
 /** An installed app's exact `say` that played whole (`apps/said`, #8422): the voice's coordinator, where the line plays, to its second-route worker, which tells it to the model as a quoted note for 2… */
 export type AppSaid = { app: string; name: string; words: string };
 
-/** The app took the line: the voice ends that request and says nothing (`apps/took`, from pai-control; `turn` is the request it answers). */
+/** The app took the line (`apps/took`, from pai-control; `turn` is the request it answers, as `apps/trigger` had it): it speaks for itself, so `pai-mind` answers that line no more. */
 export type AppTook = { turn: number; app: string };
 
 /** One of an app's tools, as its checked tools file gives it. */
@@ -559,7 +561,7 @@ export type AppTool = { name: string; description: string; parameters?: unknown 
 export type AppTools = { apps: Array<AppsTools> };
 
 /** The voice holds a final line that says a trigger: `turn` is its request, `phrase` the words heard, `trigger` the manifest's own (`apps/trigger`). */
-export type AppTrigger = { turn: number; app: string; trigger: string; phrase: string; at_ms: number };
+export type AppTrigger = { turn: number; line?: string | null; app: string; trigger: string; phrase: string; at_ms: number };
 
 /** The triggers of the apps running now, the newest kept (`apps/triggers`). */
 export type AppTriggers = { apps: Array<AppsTriggers> };
@@ -1266,7 +1268,10 @@ export type SlideState = "open" | "closed" | "unknown";
 /** A sound card lampOS knows. */
 export type SoundCard = "c-media" | "respeaker-lite" | "basic-dac" | "usb-mic" | "unknown";
 
-export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence; styles?: Array<MusicStyle> };
+export type SoundClasses = { status: "unavailable" } & { reason: SoundUnavailable } | { status: "scored" } & { model_id: string; window: SoundWindow; scores: SoundScores; own_voice: OwnVoiceEvidence; styles?: Array<MusicStyle>; kinds?: Array<SoundKind> };
+
+/** A kind of sound the model hears, by AudioSet's own name ("Dog", "Alarm clock"). */
+export type SoundKind = { name: string; score: number };
 
 /** Independent model scores; their sum need not be one. */
 export type SoundScores = { speech: number; music: number; laughter: number; door?: number; footsteps?: number };

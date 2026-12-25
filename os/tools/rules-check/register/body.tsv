@@ -1,6 +1,7 @@
 body/act_in.rs LOOK_EVERY	plumbing	how often act/now's file is read, at most
 body/aim.rs ORDER	plumbing	the order a drawn move has the joints in; not a limit
 body/aim_run.rs looks::LOOKS	plumbing	the looks made so far, each with the one begun from the pose; not a limit
+body/body.rs BASE_TURNING_COST	signal	What turning costs the base's own motor for each count a second, measured on lamp-dbda with nobody near (#12964): taken off its load before a hand is judged
 body/breath.rs LOWEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): how low the arm stands, wholly sunk
 body/breath.rs QUICKEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): a breath with all the energy
 body/breath.rs SLOWEST	signal	the look of one end of a dial; the model gives the dials and this only draws them (#12872, section 2): a breath with none
@@ -18,3 +19,4 @@ body/placed.rs KEPT	signal	how far back joint readings are kept, to find the pos
 body/placed.rs PITCH	plumbing	the head pitch joint's place in a pose; not a limit
 body/placed.rs YAW	plumbing	the base yaw joint's place in a pose; not a limit
 body/placed.rs turned::STEP	signal	the step for measuring how far a joint turns the camera, in counts
+body/voice_in.rs LASTS	plumbing	how long a message is good for once its writer is gone

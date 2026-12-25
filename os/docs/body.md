@@ -203,6 +203,16 @@ stayed over 30 off for 10 steps, ended on tracking (joint 1, goal 1,908, at
 servo stuck short of its goal still ends on tracking
 (`a_base_stuck_short_of_its_goal_still_ends_on_tracking`).
 
+Two loads are the body's own, and never a hand:
+
+- **What turning costs the base.** Its motor drives harder the faster it goes, so 0.25 for each count a second it really
+  turns toward its goal is taken off before the load is judged (`left_over`, `BASE_TURNING_COST`). By the real speed, not
+  the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
+  quick turns said 59 hands in two hours with nobody near (25 Dec).
+- **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
+  below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
+  it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.
+
 The bounds for the head and the base were 170 and 150 until 2026-10-13.
 With everything above in place the head still gave way now and then when
 it began to lift from rest, reading 173 to 203 for a little over 120 ms
@@ -535,33 +545,27 @@ for one step, now a bad read).
 
 ## What moves it
 
-The voice service names a mood and a voice level; the body decides the rest.
-`pai-voice serve` sends one datagram to the path in `PAI_BODY_MOOD_SOCKET`,
-when that is set, on every change of mood and otherwise every 40 ms:
+What the voice is doing, on `voice/state` (`resting`, `listening`, `thinking` or `speaking`, on a change and once a
+second), is the body's mood; the body decides the rest (`src/voice_in.rs`). The ring of light goes by the same word. So
+whether a line is for the lamp is judged once, in the voice: one that nobody called it with is said on neither, and the
+lamp's own motor, heard as a voice, ends nothing the body plays. Until 26 Dec the voice had a way of its own to the
+body, a datagram every 40 ms that said `listening` for every sound taken for a line: on lamp-dbda, with nobody near, 15
+of 48 of its moves were cut off by that (#12964).
+
+Taken from `pai-voice.service` as `root` alone. Three seconds without a word are a voice gone, and rest. How loud it
+speaks moves the head through Expression, which reads `voice/playout`. The datagram had three more things, and they
+went with it: the head came back to the person as the answer's first sound arrived, a few hundred milliseconds before
+it was heard; it turned to somebody who spoke over the lamp before their line was opened; and a skill still being made
+after a microphone stall kept the head thinking.
+
+A mood can also be sent, for a skill's reading or a pose held (`body/mood_command`, or the mood socket):
 
 ```json
 {"mood":"resting|listening|thinking|speaking|reading","level":0}
 ```
 
-`level` is the voice in play on the scale of the ring's face (see
-[ring-choreography.md](ring-choreography.md)): the person's while listening,
-the lamp's own while speaking. While the lamp has stopped speaking for someone
-who spoke over it (a duplex yield in force) the mood sent is `listening` with
-that person's level, so the head turns its attention to them at once and goes
-back to `speaking` if the reply resumes. And `speaking` is sent from the
-moment the answer's first audio arrives, a few hundred milliseconds before
-it is played, so that the head is back on the person when the first word
-comes and is not making its largest move while the lamp speaks.
-
-The head also settles when the talk around the lamp is not for it. After
-two turns in a row that the lamp did not answer, `listening` and `thinking`
-are no longer sent and the head stays at rest: a lamp beside two people
-talking to each other looks up at the first sentences and then leaves them
-to it. The ring still shows that it hears. The first answer the lamp does
-give brings the head back, from the moment that answer arrives, and so
-does half a minute without a turn. Nothing comes back, and a body that is absent,
-slow or stopped changes nothing in the voice service. A mood older than 1.5 s
-is rest. Anything that is not exactly that object is ignored.
+`level` is how loud the voice in play is, 0 to 255. Such a mood older than 1.5 s is rest. Anything that is not exactly
+that object is ignored.
 
 | Mood | Wanted pose, as offsets from where the head was found |
 | --- | --- |
@@ -1910,8 +1914,7 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
-The voice tells the body `{"quiet":true}` on the mood socket, a datagram of its own, as often as a mood
-(every 40 ms), while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
+The voice tells the body `{"quiet":true}` on the mood socket every 40 ms, while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
 self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{"quiet":false}` or for
 `MOOD_STALE` (1.5 s) after the last one, so a voice gone lets it go (`Asked::quiet`). While it holds:
 
@@ -2484,8 +2487,8 @@ mood socket, and says it again at least once every 1.5 s
   -0.5 keeps a -0.5 look exactly where plain reading is; a face at 0.5, or
   none, turns it the same 120 counts. Not run on a lamp.
 
-While a skill says `reading`, the voice's own moods on the same socket
-(`resting` between turns, sent every 40 ms) do not take the pose from it,
+While a skill says `reading`, the voice's own word (`voice/state`,
+`resting` between turns) does not take the pose from it,
 or the two would take turns at the head every step; once it is unsaid for
 1.5 s they count again. A paused lamp rests as before, reading or not.
 Of the moods that reach the body within one step, a `reading` counts
@@ -5303,7 +5306,7 @@ They have one size and take no `level`. The tests hold them to the generator's b
 - **Its outcome** is reported under the name asked (`move.fear`).
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
 - **`goodbye` and `playful`** (contract 0.69) are cut from their recordings by the same generator but kept out of `clips::ALL` (`clips::V1_ONLY`), so the mood socket's gestures and the names an app's own move may not take stay rc12's. The energy levels size them as the others.
-- **`nod` and `headshake`** play as recorded without a `level` too (the product owner, 26 Dec); until then they played small, at level 1.
+- **`nod` and `headshake`** play as recorded without a `level` too (the product owner, 26 Dec); until then they played small, at level 1. The acts `nod`, `headshake`, `confused` and `laugh` play files of their own, made by `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a joint's reach, a motor's speed or the balance would not follow.
 - **`idle`** (contract 0.86, the calm feeling's move) is asked by name as the others are, as recorded without a `level`. The body's own shift at rest is cut from the same recording and has the same name. The asked one is told apart by which clip it is (`v1_moves::is_asked_idle`), so it gets its `robot/outcome` and gives way only as an asked move does.
 - **v1's eight dances** (contract 0.107) play by its files' names: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` and `music_waltz`.
   - Five are the mood socket's clips (`music_chill` is `dance_chill`, and so on). `classical`, `hiphop` and `rock` are cut for these names alone (`clips::V1_ONLY`).

@@ -212,8 +212,10 @@ pub fn may(asker: Asker, ask: &Ask) -> bool {
         // The old file ask from pai-cloud: answered photos_off (#10152); a
         // photo comes on eyes/photo (PHOTO_ASKERS).
         Ask::RememberPhoto { .. } => &[Cloud],
-        // Asked of the person at the lamp, by the voice alone.
-        Ask::PhotoHere | Ask::PhotoAsked(_) | Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Voice],
+        // The voice asks the person at the lamp; their answer comes through `keep_photo_face`, asked of pai-act.
+        Ask::PhotoHere => &[Voice, Act],
+        Ask::PhotoAsked(_) => &[Voice],
+        Ask::PhotoYes(_) | Ask::PhotoNo(_) => &[Act],
         // A visitor's own yes or no, said at the lamp.
         Ask::VisitsYes(_) | Ask::VisitsNo(_) => &[Voice],
         // The app's face.remove, the kit's forget.
@@ -415,10 +417,10 @@ mod tests {
                 r#"{"remember":"Generated Person","photo":"app-7.jpg"}"#,
                 &[Cloud],
             ),
-            (r#"{"photo_here":true}"#, &[Voice]),
+            (r#"{"photo_here":true}"#, &[Voice, Act]),
             (r#"{"photo_asked":"Generated Person"}"#, &[Voice]),
-            (r#"{"photo_yes":"Generated Person"}"#, &[Voice]),
-            (r#"{"photo_no":"Generated Person"}"#, &[Voice]),
+            (r#"{"photo_yes":"Generated Person"}"#, &[Act]),
+            (r#"{"photo_no":"Generated Person"}"#, &[Act]),
             (r#"{"visits_yes":"Generated Person"}"#, &[Voice]),
             (r#"{"visits_no":"Generated Person"}"#, &[Voice]),
             (r#"{"forget":"Generated Person"}"#, &[Cloud, Kit]),

@@ -113,21 +113,7 @@ name (`STIR_HOLD_US`); its answer in that time (the voice speaking)
 begins the full wake from where the stir holds the head. With no answer
 (a name held back, nobody going on, a TV) it settles back to its bow over
 2 s and the sleep is unbroken: still asleep, no wake. A false name from a TV costs a stir, never a wake.
-The voice keeps its side of that (`pai-voice` reads the same switch,
-second route): while `expression/state` names `resting_through_sounds`
-(beside `asleep`, only in the night's sleep with the switch), a line that
-is only the lamp's name ("Lamp.", "Hey Lamp", or the name the coordinator
-heard with nothing more) is held back, not answered as a call, since the
-"Yes?" would wake it: a bare name stirs it, a line going on from the name
-("Lamp, what time is it?", or said by it within the stir's hold) is
-answered and wakes it. A name held back so keeps its wait open for the
-stir's hold, 5 s (`NIGHT_NAME_CARRIES_FOR`, equal to `STIR_HOLD_US`), not
-`NAME_CARRIES_FOR`'s 2.5 s: "Lamp.", a pause while the head lifts, then
-"What time is it?" from the same person is answered. Past 5 s the line is
-judged as its own, so the room still can't wake it. On lamp-06c1 at 03:20 on 4 Nov a lone "Lamp." was
-answered as a call after its 2.5 s wait and the answer woke the lamp.
-Tests: `alive.rs` `with_the_switch_the_nights_sleep_says_it_rests_through_sounds`,
-`name_carries.rs` `asleep_for_the_night_the_lamps_name_alone_is_held_back`
+Tests: `alive.rs` `with_the_switch_the_nights_sleep_says_it_rests_through_sounds`
 and `only_expressions_state_says_it_rests_through_sounds`.
 `expression/state` names it `stirring`. The ring is not lifted: the
 voice's ring worker owns the ring at night and reads nothing of
@@ -373,7 +359,8 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
 - **A hand kept on the head a second** (Controls' head Stroke) is leaned
   into: the head lifts a hair and tilts toward it (`LEAN`: pitch -0.015,
   roll 0.02 rad, authored, to be looked at on a lamp), easing in over 0.5 s.
-  It lasts while the head's state says that contact is still there, and eases
+  It lasts while the head's state says that contact is still there, or that it
+  pets the head (`world/state`'s `signals.pat`), and eases
   out over 0.6 s once it is gone, or once the state has said nothing for
   0.5 s, so a stopped Controls never leaves it leaning. Only awake, and only
   with the body free.

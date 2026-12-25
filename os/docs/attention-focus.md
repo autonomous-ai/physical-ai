@@ -38,8 +38,9 @@ The focus goes to the face with the best reason, in this order:
    else the largest. The call holds while a conversation is open, or for 15 s
    after it (as a call carries in the voice), while that face is in view.
    A call nobody was seen to make waits as long for its caller: whose face comes
-   into view meanwhile made it, and is turned to. Not somebody far off who neither
-   speaks nor looks at the lamp.
+   into view meanwhile made it, and is turned to. So does one that went to somebody
+   far off who neither speaks nor looks at the lamp: it may be them, and they are turned
+   to, but they may be passing by while somebody calls from behind.
    **The name rising** (its first sign, about half a second
    before the line is heard called) picks the caller the same way, as it is
    read, and holds them for 2 s alone, whether a conversation is open or not:

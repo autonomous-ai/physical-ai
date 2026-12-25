@@ -90,8 +90,6 @@ fn run_with_notice_policy(
         end_silence_blocks: None,
         early_end_blocks: None,
         early_finalize: false,
-        open_name: false,
-        call_takes_next: false,
         unfinished_wait: false,
         faint_level: None,
         speaker: spawn("speaker"),
@@ -320,6 +318,7 @@ fn run_with_notice_policy(
                             .send(MicrophoneFrame {
                                 raw: None,
                                 linear: None,
+                                over_voice: None,
                                 epoch: capture_epoch,
                                 dsp_epoch: 1,
                                 privacy_generation: peer.snapshot.unwrap().microphone_generation(),
@@ -368,7 +367,6 @@ fn run_with_notice_policy(
                                     | ProviderInput::Written { .. }
                                     | ProviderInput::Talk { .. }
                                     | ProviderInput::Called { .. }
-                                    | ProviderInput::Voiced { .. }
                                     | ProviderInput::Paused { .. }
                                     | ProviderInput::StopWords { .. }
                                     | ProviderInput::LampSaid { .. }

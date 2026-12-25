@@ -84,8 +84,9 @@ brightening, before the hum's listening face, and a hand that stays glows
 while it stays and fades when it leaves. It is in every mood's frame, so a
 tap that stops the lamp's speech lights the speaking face too. The
 countdown above dims it with the rest of the face, so the hold to sleep
-reads as before. A hand a push spoiled has no time and no glow; a pet's
-glow fades once Controls tells it apart, since a pet has no time either.
+reads as before. A hand a push spoiled has no time and no glow. A pet keeps
+its glow until it ends (`controls/pet`), with no countdown: it never leads
+to sleep, so its time towards sleep is 0 ([`ring_head::pet_of`]).
 
 - **Within the caps:** it is a share of the ceiling each frame is drawn
   under, which is already the output cap's (the night's 24, the day's 60,

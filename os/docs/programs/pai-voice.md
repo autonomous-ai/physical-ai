@@ -42,7 +42,6 @@
 | `apps/took` | – | `pai-control` |
 | `apps/triggers` | – | `pai-control` |
 | `attachments/arrived` | – | `pai-cloud` |
-| `body/joint_states` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
 | `brain/events` | – | `pai-tasks` |
@@ -65,9 +64,7 @@
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
 | `name/heard` | – | `pai-name` |
-| `name/near` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
-| `name/step` | – | `pai-name` |
 | `robot/health` | – | – |
 | `robot/online` | – | – |
 | `room/activity` | – | `pai-eyes` |
@@ -87,7 +84,6 @@
 | `voice/mute` | – | – |
 | `voice/privacy` | – | – |
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
-| `voice/sound` | – | – |
 | `voice/state` | – | – |
 
 From the hardware: microphone 2.
@@ -98,7 +94,7 @@ From the hardware: microphone 2.
 |---|---|---|
 | `act/progress` | event | `pai-world` |
 | `apps/said` | – | no program |
-| `apps/trigger` | – | `pai-control` |
+| `apps/trigger` | – | `pai-control`, `pai-mind` |
 | `chat/out` | – | `pai-cloud` |
 | `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
@@ -107,7 +103,8 @@ From the hardware: microphone 2.
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
-| `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |
+| `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest` |
+| `mic2/over_voice` | – | `pai-stop` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | `pai-body`, `pai-skills`, `pai-world` |
 | `selftest/speaker` | – | `pai-selftest` |
@@ -165,7 +162,7 @@ To the hardware: the speaker.
 - **On a lamp:** `os/deploy/product/pai-voice.service`
 - **Tests:** beside the code and in `os/crates/voice/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-voice`
-- **Scenes that check a topic it writes:** `act-nod-called`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-sight-age`, `seam-stand-fold`, `seam-stop-waits`, `seam-wish-left`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-busy`, `thought-feeling-acts`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-sounds-stop`, `act-sounds-talk`, `act-turns`, `act-two-marks`, `answer-noise`, `asked-while-writing`, `company-answered`, `company-unanswered`, `cut-by-sound`, `cut-then-go-on`, `first-joke`, `first-rest`, `first-two-talking`, `first-unnamed`, `idle-shift`, `living-heard`, `mind-both-know`, `model-gone`, `power-gone`, `reminder`, `reminder-asked`, `repeat-focus`, `repeat-long`, `seam-asked-stop`, `seam-looks-line`, `seam-need-focus`, `seam-offer-yes`, `seam-record`, `seam-same-ask`, `seam-sight-age`, `seam-stand-fold`, `seam-stop-waits`, `seam-wish-left`, `setting-not-kept`, `settings`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-busy`, `thought-feeling-acts`, `thought-hey`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-reply`, `thought-said`, `thought-saw`, `thought-skill-asked`, `thought-skill-twice`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 
@@ -175,12 +172,8 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| Its own second verdict on whether a line is for the lamp (`simple_verdict`, `simple_called`) | `pai-mind`'s verdict alone. On a lamp a line already waits for it (0.114), also while `pai-mind` is down, so the copy decides nothing there and can go |
-| "Hey Lamp" found in the written words (`HEY_GREETINGS`) | `pai-name`, once it hears these |
-| The name alone gets a look and no answer (`NAME_LOOKS_HELD`) | The stream decides what to do when called: a look, or a short word |
 | Waits before it may speak: 45 s, 60 s after a talk (`HOLD_AFTER_TALK_US`), 15 s of quiet (`QUIET_US`), with some skills let past by name (`exact_answers`) | The voice's turn, given by `pai-act`. What stays: never start over a person's line or its own sound |
 | One hum for a head tap in 30 s (`RARE_US`) | The voice's turn, given by `pai-act` |
-| When a kept answer may still be said (`take_answer`) | The voice's turn, given by `pai-act` |
 
 ## Run it alone
 

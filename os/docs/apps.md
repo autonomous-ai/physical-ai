@@ -404,6 +404,7 @@ exactly those words, tells the voice the running apps' triggers on
 `apps/triggers` at each change and every 5 s, and an `app.took` it offered
 within the 3 s, or its `say` in them, on `apps/took` (once a turn; one not
 offered, offered twice or late is answered `taken: false` and told to nobody).
+`pai-mind` reads both topics, and ends its own answer to a line an app took.
 A spoken line that is a trigger word for word, whatever its case or
 punctuation, also after "Hey Lamp", is sent to the app in code, with no model
 (`app_triggers::said`). On the voice's own chat, a model call to `start_app` can

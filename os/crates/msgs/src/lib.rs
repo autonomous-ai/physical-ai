@@ -124,7 +124,7 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+    Chapter, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay, memory_told_topics,
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
@@ -479,6 +479,12 @@ pub const RING_TIMER_DONE: &str = "Your timer is done.";
 /// [`RING_TIMER_DONE`] for a reminder.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
+/// The failed turn's line (`turn_lost`, #4883), also what `pai-mind` asks the voice to say when no
+/// model words what it looked up (contract 0.250): the key of its words in the owner's language.
+/// The release has no English file for it, so for a failed turn an English lamp still plays the sigh
+/// (`docs/failure-notices.md`).
+pub const TURN_LOST: &str = "Sorry, I couldn't answer that. Could you ask me again?";
+
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invalid(pub String);
@@ -522,6 +528,10 @@ impl Audio {
     pub const TYPE: &str = "pai_msgs/Audio";
     pub const VERSION: u32 = 1;
     pub const TOPICS: [&str; 2] = ["mic1/audio", "mic2/audio"];
+    /// Microphone 2 at the same moment as `mic2/audio`, cleaned so that a person who speaks while
+    /// the lamp does is kept, and more of the lamp's own voice with them. For who listens for one
+    /// word it knows; who asks whether anybody speaks at all reads `mic2/audio`.
+    pub const OVER_VOICE_TOPIC: &str = "mic2/over_voice";
     /// Legacy 20 ms audio topic. Current voice and name services neither publish nor consume it.
     pub const SLEEP_TOPIC: &str = "mic2/sleep_audio";
     /// Sound a paired computer sends to the lamp's speaker (`speaker.stream`,
@@ -3692,6 +3702,12 @@ pub fn sleep_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![(Audio::SLEEP_TOPIC, Audio::declaration())]
 }
 
+/// Microphone 2 with a person over the lamp's voice kept (`mic2/over_voice`), separate from the
+/// original seventeen.
+pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
+    vec![(Audio::OVER_VOICE_TOPIC, Audio::declaration())]
+}
+
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
@@ -3722,6 +3738,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(name_topics())
         .chain(stop_topics())
         .chain(sleep_audio_topics())
+        .chain(over_voice_topics())
         .chain(speaker_audio_topics())
         .chain(mute_topics())
         .chain(tasks_topics())
@@ -5418,6 +5435,17 @@ mod tests {
                 .iter()
                 .any(|(name, _)| *name == Audio::SLEEP_TOPIC)
         );
+    }
+
+    /// `mic2/over_voice` is a microphone's block like any other, and no program that asks for "the
+    /// microphones" by [`Audio::TOPICS`] gets it unasked.
+    #[test]
+    fn the_sound_with_a_person_over_the_lamp_is_declared_as_the_microphones() {
+        assert_eq!(
+            declaration_of(Audio::OVER_VOICE_TOPIC),
+            Some(Audio::declaration())
+        );
+        assert!(!Audio::TOPICS.contains(&Audio::OVER_VOICE_TOPIC));
     }
 
     /// `speaker1/play`: the voice's own sound put on the bus for a simulator, a

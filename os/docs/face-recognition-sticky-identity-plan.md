@@ -417,7 +417,7 @@ Built from it:
   A new id in the held face's place (within `JUMP_SHARE` of its last box),
   with the sitter check saying the sitter is not standing up, is followed.
   It changes T3.
-  **Follow gap (`PAI_SESSION_PERSON`, on in the product, the memory
+  **Follow gap (`PAI_SESSION_PERSON` on pai-eyes, on in the product, the memory
   owner's choice "B with 5s", 23 Nov).** With it on, the new id follows only
   within `who::FOLLOW_GAP`, 5 s from the last look that saw the face (every
   250 ms, `Held::saw_near_at`, not the 2 s recognition check): the 0.2 to

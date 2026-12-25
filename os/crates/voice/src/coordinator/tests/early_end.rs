@@ -423,6 +423,7 @@ impl CapturePeer {
             let frame = MicrophoneFrame {
                 raw: None,
                 linear: None,
+                over_voice: None,
                 epoch: 1,
                 dsp_epoch: 1,
                 privacy_generation: self.generation,
@@ -771,8 +772,6 @@ impl Setup {
             end_silence_blocks: self.end_silence_blocks,
             early_end_blocks: self.early_ms.map(|ms| ms / 10),
             early_finalize: false,
-            open_name: false,
-            call_takes_next: false,
             unfinished_wait: false,
             faint_level: None,
             provider,

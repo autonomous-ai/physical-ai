@@ -2881,36 +2881,6 @@ fn the_product_runs_the_simple_hey_lamp_rule() {
     );
 }
 
-/// #8839 (the lead's test on lamp-52e6 at stable 16443, 27 Nov): a line
-/// begun over the lamp's own answer is a follow-up like any line in the
-/// conversation's 20 s, with no look and no test of its words, by the
-/// product owner's rule of 26 Nov ("Hey Lamp" opens 20 s, and no look
-/// gates it). `PAI_FOLLOW_UPS_AFTER_THE_ANSWER` sent such a line to the
-/// no-look doors, where five of the lead's follow-ups were held and the
-/// window renewed nothing; no product unit sets it now.
-#[test]
-fn the_product_takes_a_line_over_the_answer_as_a_follow_up() {
-    let name = "PAI_FOLLOW_UPS_AFTER_THE_ANSWER";
-    for (unit, text) in install::PRODUCT {
-        let set = text
-            .lines()
-            .filter(|line| !line.starts_with('#') && line.contains(name))
-            .count();
-        assert_eq!(set, 0, "{unit}: {name}");
-    }
-    // Its partner stays: in the window no camera sign holds a line.
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    assert!(
-        voice
-            .lines()
-            .any(|line| line == "Environment=PAI_FOLLOW_UPS=on")
-    );
-}
-
 /// The make flow's five switches (the first builder's DEFAULT-ON, 19 Nov
 /// 21:42, on #7814), each `on` once in pai-voice, whose part reads it, and
 /// in no other unit but pai-control for made code's (its no-yes mint and
@@ -3478,26 +3448,6 @@ fn the_product_tells_each_turn_its_memory_hits_scoped_by_the_face_seen_speaking(
     ] {
         assert!(service.contains(&line), "the voice lacks {line}");
     }
-}
-
-/// A known person's keep on a line no face was seen speaking is theirs when
-/// their own known face was the one face in view and no other voice was
-/// heard (`PAI_PERSON_SCOPE_ONE_FACE`, the launch testers' item 1 on
-/// #3997): on lamp-220c on 30 Oct the owner's face was in 17 looks, read
-/// speaking in none, and their own memory stayed empty. Its reads stay the
-/// room's: a guest off camera reads the same (reviewer-three's P1 on #4584).
-/// Beside the scope by sight it acts with, and the line rooms that record
-/// another voice.
-#[test]
-fn the_product_keeps_a_keep_theirs_with_one_known_face_in_view() {
-    let voice = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-voice.service")
-        .unwrap()
-        .1;
-    let service = section(voice, "Service");
-    let line = "Environment=PAI_JOIN_CUT_WORDS=on";
-    assert!(service.contains(&line), "the voice lacks {line}");
 }
 
 /// A one-face line's reminder reads are its person's own and the room's
@@ -4375,24 +4325,19 @@ fn the_product_holds_a_known_name_sticky_with_the_plans_switches_on() {
     }
 }
 
-/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions
-/// of 23 Nov): on in the voice's unit, which keeps the memory scope, and in
-/// the eyes', whose follow of a new id waits at most `FOLLOW_GAP` under it
-/// ("B with 5s"); in no other unit.
+/// The session person (`PAI_SESSION_PERSON`, the memory owner's decisions of 23 Nov): in the eyes'
+/// unit alone, whose follow of a new id waits at most `FOLLOW_GAP` under it ("B with 5s"). Who said a
+/// line is the brain's to keep.
 #[test]
-fn the_product_keeps_one_session_person_in_the_voice_and_the_eyes_alone() {
+fn the_product_keeps_one_session_person_in_the_eyes_alone() {
     for (name, text) in install::PRODUCT {
-        let has = text.contains("PAI_SESSION_PERSON");
-        if ["pai-voice.service", "pai-eyes.service"].contains(name) {
+        if *name == "pai-eyes.service" {
             assert!(
                 section(text, "Service").contains(&"Environment=PAI_SESSION_PERSON=on"),
                 "{name} lacks PAI_SESSION_PERSON=on"
             );
         } else {
-            assert!(
-                !has,
-                "{name} has PAI_SESSION_PERSON, the voice's and eyes' switch"
-            );
+            assert!(!text.contains("PAI_SESSION_PERSON"), "{name}");
         }
     }
 }

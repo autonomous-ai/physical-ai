@@ -5,7 +5,10 @@
 //! - It is what a person asked for, so its ask says so (`asked_by`), and no hold of the lamp's own
 //!   acts keeps it.
 //! - Each heartbeat of `schedule/due` sends the same ask again: `pai-act` passes over an id it has,
-//!   and one that began again meanwhile takes it. So neither a lost event nor a restart loses it.
+//!   and one that began again meanwhile takes it. So neither a lost event nor a restart loses it. A
+//!   mind that began again waits for the ask `pai-act` still has (`act/now`), and doesn't tell twice.
+//!   It sends that one no more, or its turn would never be over. Let go with no end told, it is asked
+//!   anew.
 //! - `pai-schedule` is told it was said once it was heard to its end, or ended by the person's stop,
 //!   and then lets it go. Cut or never begun, it is still due, and is asked under a new id.
 //! - Begun and cut, whether they have had it is the model's to judge: from the words that were heard,
@@ -63,6 +66,8 @@ pub(crate) struct Owed {
     /// How every ask of this occurrence begins.
     begins: String,
     request: ActRequest,
+    /// The mind before this one asked it, and this one hasn't worded it.
+    theirs: bool,
     /// `pai-schedule`'s item.
     item: Value,
     /// What else is due, `pai-schedule`'s items: told with it.
@@ -140,7 +145,17 @@ fn begins(due: &ScheduleDue) -> Option<String> {
 }
 
 fn request(begins: &str) -> ActRequest {
-    let at_us = clock::now_us().max(1);
+    request_for(begins, WHAT)
+}
+
+/// The ask for a turn to say what a person asked for: `what`, and never the words. Its id begins
+/// with `begins`.
+pub(crate) fn request_for(begins: &str, what: &str) -> ActRequest {
+    asked(begins, what, clock::now_us().max(1))
+}
+
+/// That ask, made at `at_us`.
+fn asked(begins: &str, what: &str, at_us: u64) -> ActRequest {
     let id = format!("{begins}{at_us}");
     ActRequest {
         cause: Some(id.clone()),
@@ -150,7 +165,7 @@ fn request(begins: &str) -> ActRequest {
         from: ActFrom::Talk,
         action: StepAction {
             kind: ActionKind::Talk,
-            what: WHAT.to_owned(),
+            what: what.to_owned(),
             answers: None,
             args: Default::default(),
         },
@@ -218,8 +233,14 @@ impl Owed {
         }
         self.plain = [MODEL, LATE, UNSAID, NO_WORDS].contains(&why);
         if !self.said {
-            self.request = request(&self.begins);
+            self.anew();
         }
+    }
+
+    /// Asked under a new id from now on.
+    fn anew(&mut self) {
+        self.request = request(&self.begins);
+        self.theirs = false;
     }
 }
 
@@ -308,6 +329,11 @@ fn kept(world: &Value, begins: &str) -> Vec<RobotOutcome> {
     ends.into_iter().map(|(_, end)| end).collect()
 }
 
+/// [`kept`]'s end of the one ask `ask`.
+pub(crate) fn end_of(world: &Value, begins: &str, ask: &str) -> Option<RobotOutcome> {
+    kept(world, begins).into_iter().find(|end| end.ask == ask)
+}
+
 impl Mind {
     /// How to word the talk `id`, if it is the one that is due.
     pub(crate) fn owed_wording(&self, id: &str) -> Option<Wording> {
@@ -315,6 +341,7 @@ impl Mind {
         let mut owed = self.owed.lock().ok()?;
         let owed = owed.as_mut().filter(|owed| owed.request.id == id)?;
         owed.forget(self.senses.forgot_us());
+        owed.theirs = false;
         owed.begun_us = clock::now_us();
         // The model's words need the voice's service; the plain ones are rendered already.
         if owed.plain || away {
@@ -383,10 +410,23 @@ impl Mind {
     /// before that answer (the virtual lamp, 25 Dec). In a room that is never quiet it waits no
     /// longer than an answer's acts do ([`crate::NEWER_LINE_WAIT_MOST`]).
     fn line_first(&self, owed: &mut Owed) -> bool {
+        self.answer_first(owed.told_in.as_ref(), &mut owed.waits_since)
+    }
+
+    /// Whether what is to be told waits for an answer: one made knowing it (`told_in`) that is being
+    /// said, or a line under way ([`Self::line_under_way`]).
+    pub(crate) fn answer_first(
+        &self,
+        told_in: Option<&String>,
+        waits_since: &mut Option<Instant>,
+    ) -> bool {
         let answered = self.aloud.load(Ordering::SeqCst) > 0;
-        if owed.told_in.is_some() && answered {
-            return true;
-        }
+        told_in.is_some() && answered || self.line_under_way(told_in, waits_since)
+    }
+
+    /// Whether a line is open, or isn't judged yet, or its answer, made knowing what is to be told
+    /// (`told_in`), isn't over; `waits_since` is since when it was so.
+    fn line_under_way(&self, told_in: Option<&String>, waits_since: &mut Option<Instant>) -> bool {
         let line = self.senses.voice_line();
         let verdict = (line.as_ref().and_then(|(turn, _)| turn.request))
             .and_then(|request| self.senses.voice_verdict(request));
@@ -396,18 +436,16 @@ impl Mind {
             let soon = ago < crate::NEWER_LINE_WORDS_WITHIN.as_micros() as u64;
             match verdict {
                 Some(pai_msgs::TurnVerdict::HeldBack) => false,
-                Some(pai_msgs::TurnVerdict::Answered) => {
-                    soon && owed.told_in.as_ref() == Some(&turn.line)
-                }
+                Some(pai_msgs::TurnVerdict::Answered) => soon && told_in == Some(&turn.line),
                 None if ended => soon && turn.words != Some(false),
                 None => !lapsed,
             }
         });
         if !to_come {
-            owed.waits_since = None;
+            *waits_since = None;
             return false;
         }
-        let since = *owed.waits_since.get_or_insert_with(Instant::now);
+        let since = *waits_since.get_or_insert_with(Instant::now);
         since.elapsed() < crate::NEWER_LINE_WAIT_MOST
     }
 
@@ -500,6 +538,8 @@ impl Mind {
             Some(got)
         };
         let also = (!read).then(|| self.also_due(due)).flatten();
+        // Read before the ends are: `pai-act` tells an ask's end before it says that it has it no more.
+        let at_act = self.senses.voice_asks();
         let Ok(mut owed) = self.owed.lock() else {
             return;
         };
@@ -512,6 +552,7 @@ impl Mind {
             let told = |of: &HeardOf| of.with.iter().any(|one| occurrence(one) == this);
             let mut one = Owed {
                 request: request(&begins),
+                theirs: false,
                 begins,
                 item: got["item"].clone(),
                 also: Vec::new(),
@@ -536,6 +577,15 @@ impl Mind {
                     one.ended(end);
                 }
             }
+            // The mind before this one asked it, and `pai-act` still has that ask: it may be half
+            // said. So this mind waits for that one's end, which tells how it went.
+            let theirs = at_act.iter();
+            let theirs =
+                theirs.filter_map(|ask| ask.strip_prefix(&one.begins)?.parse::<u64>().ok());
+            if let Some(at_us) = theirs.max().filter(|_| !one.said) {
+                one.request = asked(&one.begins, WHAT, at_us);
+                one.theirs = true;
+            }
             // What was said before it answers none of it.
             self.owed_line_us
                 .fetch_max(self.person_line_us.load(Ordering::SeqCst), Ordering::SeqCst);
@@ -550,10 +600,7 @@ impl Mind {
         if !one.said {
             let ask = one.request.id.clone();
             let end = self.actors.outcome(&ask, Instant::now());
-            if let Some(end) = end.or_else(|| {
-                let mut kept = kept(&world, &one.begins).into_iter();
-                kept.find(|end| end.ask == ask)
-            }) {
+            if let Some(end) = end.or_else(|| end_of(&world, &one.begins, &ask)) {
                 one.ended(&end);
             }
         }
@@ -562,7 +609,12 @@ impl Mind {
             drop(owed);
             self.heard(due, &ask);
         } else if self.senses.open() {
-            if !self.line_first(one) {
+            let waits = one.theirs && at_act.contains(&one.request.id);
+            if one.theirs && !waits {
+                // Whether it was said nobody knows: better once more than never.
+                one.anew();
+            }
+            if !waits && !self.line_first(one) {
                 self.actors.request(&one.request);
             }
         } else {
@@ -621,11 +673,12 @@ impl Mind {
     }
 }
 
-/// Reads `schedule/due` until `stop`.
+/// Reads `schedule/due` until `stop`, and has what was looked up told ([`crate::looked`]).
 pub fn serve(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut dues = subscribe(bus)?;
     while !stop.load(Ordering::SeqCst) {
+        mind.tell_found();
         match dues.recv(READ_EVERY) {
             Ok(Some(message)) => {
                 let due = message.parse::<ScheduleDue>().ok();
@@ -683,6 +736,8 @@ mod tests {
         /// The voice's newest line, and its verdict on it.
         line: Mutex<Option<pai_msgs::HearingTurn>>,
         verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
+        /// What `pai-act` says has the voice's turn or waits for it.
+        voice_asks: Mutex<Vec<String>>,
     }
 
     struct Eyes(Arc<Room>);
@@ -710,6 +765,9 @@ mod tests {
         }
         fn doing(&self) -> Option<(String, f32)> {
             Some(("on_a_call".into(), 1.0))
+        }
+        fn voice_asks(&self) -> Vec<String> {
+            self.0.voice_asks.lock().unwrap().clone()
         }
     }
 
@@ -1490,6 +1548,52 @@ mod tests {
         // The next time it comes round is another.
         mind.due(&one(2));
         assert_eq!(room.asked.lock().unwrap().len(), 1);
+    }
+
+    /// `one(1)`, asked by the mind before this one, and still at `pai-act`.
+    const THEIRS: &str = "due-0a1b2c3d-4-1-99";
+
+    fn theirs() -> (Arc<Room>, Arc<Mind>, Arc<Scripted>) {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Time to call Ana."])]);
+        *room.voice_asks.lock().unwrap() = vec![
+            "due-0a1b2c3d-9-1-98".into(),
+            THEIRS.into(),
+            "sim-voice-1".into(),
+        ];
+        mind.due(&one(1));
+        mind.due(&one(1));
+        assert_eq!(owed_id(&mind), THEIRS);
+        // Sent again, its turn would be renewed each time and never be over (Reviewer 4, 26 Dec).
+        assert_eq!(room.asked.lock().unwrap().len(), 0, "waited for");
+        (room, mind, model)
+    }
+
+    /// The mind that began it is gone, and the voice still says it: this one waits for that end, and
+    /// asks for no second telling. Cut then, or with no end that anybody told, it is asked anew.
+    #[test]
+    fn half_said_as_the_mind_began_again_it_is_waited_for() {
+        for (went, asks) in [(Some(Went::Did), 0), (Some(Went::Cut), 1), (None, 1)] {
+            let (room, mind, _) = theirs();
+            room.voice_asks.lock().unwrap().clear();
+            *room.end.lock().unwrap() = went.map(|went| (went, None));
+            mind.due(&one(1));
+            assert_eq!(acks(&room), 1 - asks, "{went:?}");
+            let asked = room.asked.lock().unwrap().clone();
+            assert_eq!(asked.len(), asks, "{went:?}");
+            assert!(asked.iter().all(|ask| ask.id != THEIRS), "{went:?}");
+        }
+    }
+
+    /// It only waited for its turn, and this mind is asked for its words: from then on it is this
+    /// mind's own, told again at each heartbeat as any other.
+    #[tokio::test]
+    async fn worded_by_this_mind_it_is_its_own() {
+        let (room, mind, _) = theirs();
+        let words = worded(&mind, &asked("due-0a1b2c3d-4-1-", WHAT, 99)).await;
+        assert!(words.said);
+        mind.due(&one(1));
+        let ids = room.asked.lock().unwrap().clone();
+        assert_eq!(ids.iter().map(|ask| &ask.id).collect::<Vec<_>>(), [THEIRS]);
     }
 
     /// The mind that ran before was cut once, and then said it whole; or was cut, and then the model

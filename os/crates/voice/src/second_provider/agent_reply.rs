@@ -89,12 +89,21 @@ pub(super) async fn answer(
     answer_with(shared, context, Asking::Line(said), asked, times).await;
 }
 
-/// The turn `request`, opened for the talk kept as `name` alone.
-pub(super) async fn talk(shared: &Shared, request: u64, name: String, times: Arc<Mutex<Times>>) {
-    let asked = Asker::Written {
-        quoted: false,
-        news: false,
-        moment: false,
+/// The turn `request`, opened for the talk kept as `name` alone. `answers`: it
+/// is what a person's line is answered with.
+pub(super) async fn talk(
+    shared: &Shared,
+    request: u64,
+    (name, answers): (String, bool),
+    times: Arc<Mutex<Times>>,
+) {
+    let asked = match answers {
+        true => Asker::Spoken,
+        false => Asker::Written {
+            quoted: false,
+            news: false,
+            moment: false,
+        },
     };
     answer_with(shared, (request, None), Asking::Talk(name), asked, times).await;
 }
@@ -151,214 +160,12 @@ async fn answer_with(
     finish_reply(&playback, ended).await;
 }
 
-/// An older line called and never asked is asked at once, while `request`, a
-/// newer sound, is still open ([`overtaken`]). Done once the answer `request`
-/// may say in its place has words enough to begin; never, if there is none.
-/// A care turn's lines wait for `request`'s end, whose turn they mark.
-///
-/// An answer `request` itself cut in its middle is done with at once: the mind
-/// says what comes now once that sound is settled as one with no words, so a
-/// noise that goes on is ended as soon as no word is found in it.
-pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
-    let mut older = shared.overtaken.take(request).await;
-    let care = older.iter().any(|line| line.harm)
-        || shared
-            .care
-            .as_ref()
-            .is_some_and(|care| care.holds(Instant::now()));
-    if care {
-        shared.overtaken.put_back(older);
-    } else if let Some(line) = older.pop() {
-        eprintln!(
-            "pai-voice second: request {}: called, and request {request} is open: asked now",
-            line.request
-        );
-        shared.let_out_by_the_rule(line.request);
-        // The answer to one before it, asked ahead too and never heard.
-        let (cut, unheard) = cut_before(shared, request);
-        let chat = shared.services.agent_chat(AgentLine {
-            request: line.request,
-            words: line.words,
-            why: line.why,
-            cut,
-            unheard,
-            earlier: older,
-            care: false,
-        });
-        kept_round::ask_ahead(shared, (line.request, request), chat);
-    } else if kept_round::cut_in_part(shared, request).is_some() {
-        return;
-    }
-    if let Some(mut answer) = kept_round::coming_answer(shared, request) {
-        let mut pieces = Pieces {
-            first: shared.first_words,
-            ..Pieces::default()
-        };
-        let mut begun = |next| matches!(pieces.push(next), Ok(Some(_)));
-        loop {
-            match answer.next().await {
-                Some(Ok(ChatEvent::Text(text))) => {
-                    if text.chars().any(|next| begun(Some(next))) {
-                        return;
-                    }
-                }
-                Some(Ok(ChatEvent::Done)) | None => {
-                    if begun(None) {
-                        return;
-                    }
-                    break;
-                }
-                Some(Ok(
-                    ChatEvent::Searched
-                    | ChatEvent::Reasoning(_)
-                    | ChatEvent::Line(_)
-                    | ChatEvent::Mark(..)
-                    | ChatEvent::Withheld,
-                )) => {}
-                Some(_) => break,
-            }
-        }
-    }
-    std::future::pending().await
-}
-
-/// The agent's answer to `of`, kept past this line's start
-/// ([`kept_round::take_answer`]), said for `request`, a line not answered
-/// (no words, or held back) that cut it before any of it was heard: its
-/// pieces as they come, from the voice, no agent asked again (it already did
-/// what its answer says). Kept in the thread as the lamp's words, as a fixed
-/// line is. An answer that sends nothing for [`kept_round::KEPT_FOR`] ends
-/// there. False when none of it could be said (it failed, came empty, or
-/// sent nothing in time): the line goes on as one not answered.
-pub(super) async fn say_kept(shared: &Shared, request: u64, kept: kept_round::Kept) -> bool {
-    let said = say_kept_pieces(shared, (request, kept.of), kept.events).await;
-    if !said {
-        kept_round::said_done(shared, request);
-    }
-    said
-}
-
-/// `request` says words no record may have: they stay out of the memory here
+/// The words `request` says or answers are the mind's to keep, with who said
+/// them, or no record may have them: they stay out of the memory here
 /// and out of the summary, whose note goes to a model and to memory.
 pub(super) fn kept_nowhere(request: u64) {
     crate::remember::keep_out(request);
     crate::care_line::hold_from_summary(request);
-}
-
-/// [`say_kept`]'s pieces, as they come.
-async fn say_kept_pieces(
-    shared: &Shared,
-    (request, of): (u64, u64),
-    mut answer: futures_util::stream::BoxStream<'static, net::Result<ChatEvent>>,
-) -> bool {
-    let most = crate::say::tts_cache::MOST_FRAMES as usize;
-    let heard_at = Instant::now();
-    let mut splitter = Pieces {
-        first: shared.first_words,
-        ..Pieces::default()
-    };
-    let mut sounds = sounds::Sounds::default();
-    let mut said = 0usize;
-    // Its words can be said and none has sounded yet: a sound that begins now
-    // takes no turn until they do, as when `request` was ended for them.
-    let ready = |ready| ProviderOutput::AnswerReady {
-        request,
-        ready,
-        // `request` is over, so there is no more of it to listen to.
-        listened_us: 0,
-    };
-    loop {
-        let Ok(next) = tokio::time::timeout(kept_round::KEPT_FOR, answer.next()).await else {
-            eprintln!(
-                "pai-voice second: request {request}: request {of}'s kept answer sent nothing for {} s: the rest of it is not said",
-                kept_round::KEPT_FOR.as_secs()
-            );
-            break;
-        };
-        let text = match next {
-            Some(Ok(ChatEvent::Text(text))) => Some(text),
-            Some(Ok(ChatEvent::Searched | ChatEvent::Reasoning(_))) => continue,
-            Some(Ok(ChatEvent::Line(of))) => {
-                if !shared.emit(ProviderOutput::Answering { request, of }).await {
-                    return said > 0;
-                }
-                continue;
-            }
-            Some(Ok(ChatEvent::Withheld)) => {
-                kept_nowhere(request);
-                continue;
-            }
-            Some(Ok(ChatEvent::Mark(line, mark))) => {
-                sounds.mark(&mark);
-                let marked = ProviderOutput::Marked {
-                    request,
-                    of: line,
-                    mark,
-                };
-                if !shared.emit(marked).await {
-                    return said > 0;
-                }
-                continue;
-            }
-            Some(Ok(ChatEvent::Done)) | None => None,
-            // The room's sound cut its line before the usage limit was told.
-            Some(Err(net::Error::UsageLimit(reset))) => {
-                let told = said == 0
-                    && say_the_limit(shared, (request, true), reset)
-                        .await
-                        .unwrap_or(false);
-                if told {
-                    // The lamp's own words: they end no refusal.
-                    shared.emit(ProviderOutput::OwnWordsSaid { request }).await;
-                    complete_fixed(shared, request).await;
-                }
-                return told || said > 0;
-            }
-            // Failed, or a tool event: nothing more of it is said.
-            Some(_) => break,
-        };
-        let pieces: Vec<String> = text
-            .as_deref()
-            .unwrap_or_default()
-            .chars()
-            .map(Some)
-            .chain(text.is_none().then_some(None))
-            .filter_map(|next| splitter.push(next).ok().flatten())
-            .collect();
-        for piece in pieces {
-            if said == 0 {
-                eprintln!(
-                    "pai-voice second: request {request}: a line not answered began before request {of}'s answer from the agent was heard: that answer, read on past it, is said in its place"
-                );
-                if !shared.emit(ready(true)).await {
-                    return false;
-                }
-            }
-            if play_words(
-                shared,
-                (request, heard_at),
-                (&piece, &sounds.asked(&piece), None, most),
-                "the kept answer",
-                (true, false),
-            )
-            .await
-            .is_none()
-            {
-                if said == 0 {
-                    shared.emit(ready(false)).await;
-                }
-                return said > 0;
-            }
-            said += 1;
-        }
-        if text.is_none() {
-            break;
-        }
-    }
-    if said > 0 {
-        complete_fixed(shared, request).await;
-    }
-    said > 0
 }
 
 /// What called a line that is being answered: its name, in its words or as
@@ -374,13 +181,9 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     {
         return why;
     }
-    let led = || {
-        let led = playback.shared.name_led.as_ref();
-        led.is_some_and(|led| led(playback.request))
-    };
     match playback.asked {
         Asker::Written { .. } => CalledWhy::Computer,
-        _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
+        _ if crate::attention::called_by_name_on(said, true) => CalledWhy::Name,
         _ => CalledWhy::Window,
     }
 }
@@ -504,7 +307,6 @@ async fn stream_reply(
                 why,
                 cut,
                 unheard,
-                earlier: shared.overtaken.beside(request),
                 // Marked before the answer is asked, alone or for a line
                 // beside it.
                 care: shared
@@ -819,6 +621,7 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             name: "t-1".into(),
+            answers: true,
         });
         let mut named = false;
         tokio::time::timeout(Duration::from_secs(3), async {
@@ -862,7 +665,6 @@ mod tests {
     async fn with_an_app(
         takes: bool,
         asked: Asker,
-        alone: bool,
         line: &str,
     ) -> (Vec<String>, Vec<(u64, String, String)>, Vec<ProviderOutput>) {
         let reply = [Ok(ChatEvent::Text("Sure.".into())), Ok(ChatEvent::Done)];
@@ -872,10 +674,6 @@ mod tests {
             told: Mutex::default(),
         });
         let mut engine = engine.starting_apps_by_words(crate::app_triggers::AppStart(apps.clone()));
-        if alone {
-            engine = engine
-                .noting_the_conversation_alone(Arc::new(|_| Some(worker::CONVERSATION_ALONE)));
-        }
         let events = run(&mut engine, asked, line).await;
         let asked = adapter.inputs.lock().unwrap().clone();
         let told = apps.told.lock().unwrap().clone();
@@ -893,7 +691,7 @@ mod tests {
             "Start my English lesson.",
             "Hey Lamp, start my English lesson!",
         ] {
-            let (asked, apps, events) = with_an_app(true, Asker::Spoken, false, line).await;
+            let (asked, apps, events) = with_an_app(true, Asker::Spoken, line).await;
             assert!(asked.is_empty(), "{line}");
             assert_eq!(apps, std::slice::from_ref(&told), "{line}");
             // Nothing is said over the app, and the turn is over.
@@ -911,7 +709,7 @@ mod tests {
         }
         // An app that doesn't take it leaves the line to the mind.
         let line = "Start my English lesson.";
-        let (asked, apps, _) = with_an_app(false, Asker::Spoken, false, line).await;
+        let (asked, apps, _) = with_an_app(false, Asker::Spoken, line).await;
         assert_eq!(
             (asked.as_slice(), apps.len()),
             ([line.to_owned()].as_slice(), 1)
@@ -919,18 +717,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn other_words_other_peoples_talk_and_written_lines_start_no_app() {
+    async fn other_words_and_written_lines_start_no_app() {
         let written = Asker::Written {
             quoted: false,
             news: false,
             moment: false,
         };
-        for (asked, alone, line) in [
-            (Asker::Spoken, false, "Should I start my English lesson?"),
-            (Asker::Spoken, true, "Start my English lesson."),
-            (written, false, "Start my English lesson."),
+        for (asked, line) in [
+            (Asker::Spoken, "Should I start my English lesson?"),
+            (written, "Start my English lesson."),
         ] {
-            let (minds, apps, _) = with_an_app(true, asked, alone, line).await;
+            let (minds, apps, _) = with_an_app(true, asked, line).await;
             assert_eq!(minds, [line], "{line}");
             assert!(apps.is_empty(), "{line}");
         }

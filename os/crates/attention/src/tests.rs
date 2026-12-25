@@ -578,6 +578,37 @@ fn a_call_from_across_the_room_turns_the_head_to_them_while_it_lasts() {
     assert_eq!(aimed(&mut attention, later), None);
 }
 
+/// Called while the one in view is far off and neither speaks nor looks at the lamp: it may be them, and the head
+/// turns to them. It may be somebody behind it too, so the call is still open for who comes into view.
+#[test]
+fn a_call_from_behind_is_theirs_once_they_are_seen_and_not_a_far_strangers() {
+    for who in ["behind", "far"] {
+        let mut attention = Attention::new();
+        let person = |id: &str, near: bool| -> WorldPerson {
+            serde_json::from_value(json!({
+                "track": id, "ids": [id], "known": false, "near": near, "facing": false,
+                "speaking": false, "here_s": 0
+            }))
+            .unwrap()
+        };
+        attention.people(&[person("far", false), person("behind", true)], T0);
+        look(&mut attention, T0, vec![face("far", 0.7, 0.08)]);
+        attention.name_heard(T0);
+        assert_eq!(focus(&mut attention, T0), on("far", Why::Called));
+        assert!(aimed(&mut attention, T0).is_some());
+        let later = T0 + 2 * S;
+        let mut faces = vec![face("far", 0.7, 0.08)];
+        if who == "behind" {
+            faces.push(face("behind", 0.2, 0.3));
+        } else {
+            faces = vec![looking(face("far", 0.7, 0.08))];
+        }
+        look(&mut attention, later, faces);
+        assert_eq!(focus(&mut attention, later), on(who, Why::Called));
+        assert!(aimed(&mut attention, later).is_some());
+    }
+}
+
 #[test]
 fn a_focused_face_missing_from_the_look_gives_no_aim_until_the_focus_moves() {
     let mut attention = Attention::new();

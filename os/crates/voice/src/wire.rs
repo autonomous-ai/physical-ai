@@ -388,6 +388,12 @@ pub struct MicrophoneFrame {
     /// the lamp's own voice (#828, `PAI_STOP_WORDS_SOURCE=linear`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linear: Option<Vec<i16>>,
+    /// This block cleaned so that a person over the lamp's voice is kept
+    /// ([`pai_audio::EchoProcessor::over_voice`]), for `mic2/over_voice`.
+    /// None when the canceller didn't run for it: `samples` is then the
+    /// microphone's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub over_voice: Option<Vec<i16>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
