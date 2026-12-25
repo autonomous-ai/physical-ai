@@ -392,12 +392,13 @@ fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Cli
     if BodyMoveRequest::NAMED.contains(&name) {
         return Err(format!("{name:?} is one of the body's own moves"));
     }
-    sent.keep_positions(moves::Move {
+    let file = moves::Move {
         name: name.to_owned(),
         step_ms: drawn.step_ms,
         frames: drawn.frames.clone(),
         hand_over_at_ms: drawn.hand_over_at_ms,
-    })
+    };
+    sent.keep_positions(file, drawn.path)
 }
 
 /// The open ask `by`'s move was asked with: what an outcome's `by_ask` says.

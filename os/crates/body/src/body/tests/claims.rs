@@ -352,11 +352,14 @@ fn every_recording_goes_through_the_door_as_an_act_sends_it() {
     for file in names {
         let file: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
         let name = format!("act-{}", file["name"].as_str().unwrap().replace('_', "-"));
-        let drawn = json!({"step_ms": file["step_ms"], "frames": file["frames"]});
+        let drawn =
+            json!({"step_ms": file["step_ms"], "frames": file["frames"], "path": "straight"});
         let reply = act.draw(&name, &name, &drawn, ask.clone());
         assert!(reply.accepted, "{name}: {reply:?}");
         let (clip, _, source) = act.door.borrow().take().unwrap();
         assert_eq!(json!(clip.frames), file["frames"], "{name}");
+        // As recorded: not along the smooth path of a move somebody drew.
+        assert_eq!(clip.path(), clips::Path::Straight, "{name}");
         let at = |step, gesture, finished| crate::body::Glimpse {
             step,
             gesture,

@@ -164,6 +164,39 @@ các động tác nhận được riêng với socket, không giới hạn số 
 mỗi bên giữ tối đa 32 MB động tác khác nhau giữa hai lần khởi động (`MOST_SENT_BYTES`), gửi lại y nguyên thì chỉ tính một lần.
 Từ khi đầy một nửa, nhật ký báo mức đầy ở mỗi phần tám.
 
+**Động tác vẽ tay đi mượt qua các khung của nó** (`Clip::path`). Các khung là
+những tư thế người soạn chọn, thường cách nhau một phần tư hay nửa giây, nên
+động tác đi theo một đường cong mượt qua chúng chứ không đi thẳng từ khung này
+sang khung kia: mỗi khớp qua đúng từng khung vào đúng lúc của nó, đổi chiều ở
+nơi các khung đổi chiều mà không gãy góc, và bắt đầu, kết thúc khi đứng yên.
+Giữa hai khung, khớp luôn nằm giữa hai khung đó, không bao giờ vượt quá khung
+nào (đường bậc ba đơn điệu, độ dốc của Fritsch và Butland), nên tầm với mà các
+khung giữ cũng được giữ ở giữa chúng. Đường cong nhanh nhất bằng một rưỡi bước
+thẳng. Dưới mức trần tốc độ của mức năng lượng (`Limits::clip_ceiling`), mỗi bước
+được kéo dài theo điểm nhanh nhất của nó trên đường cong, nên không khớp nào
+chạy nhanh hơn tốc độ của servo. Clip có sẵn là bản ghi, cứ khoảng 50 ms một
+tư thế, vẫn đi thẳng từ khung này sang khung kia như lúc ghi (`clips::Path`).
+Bản ghi gửi qua `body/move` có ghi rõ điều đó (`drawn.path: "straight"`) cũng vậy.
+
+**Động tác được xét đúng như lúc nó chạy** (`cog::worst_on_path`). Giữa hai
+khung, mỗi khớp đi theo nhịp riêng của nó, nên đèn đi qua những tư thế không
+khung nào có, và cũng không nằm trên đường thẳng nào giữa các khung. Vì vậy
+quy tắc chống đổ của V1 xét cả tư thế ở từng bước của body trên đường cong,
+không chỉ các khung. Động tác nào vượt 22 mm ở bất kỳ chỗ nào trên đường đi
+thì bị từ chối nguyên khối ngay khi bắt đầu (Reviewer 4 trên #12831: trong
+14.204 động tác tự tạo, khung nào cũng trong 22 mm, có 208 động tác vượt
+22 mm ở giữa các khung, xa nhất 23,9 mm). Người soạn động tác nên biết hai
+điều:
+
+- **Động tác có thể dài hơn lúc viết.** Bước nào đòi một khớp chạy quá hai
+  phần ba tốc độ servo thì điểm nhanh nhất trên đường cong vượt tốc độ đó, và
+  dưới mức trần của mức năng lượng, bước đó bị kéo dài. Động tác vẽ theo một
+  bài hát khi đó có thể chậm hơn bài hát.
+- **Khi tắt mức năng lượng, không có gì kéo dài động tác.** Điểm nhanh nhất
+  trên đường cong khi đó có thể nhanh gấp rưỡi bước mà cửa đã xét: một bước
+  của cánh tay được cửa cho qua ở 800 count một giây sẽ bị đòi tới 1.200 count
+  một giây trên đường đi, và servo theo nhanh nhất nó có thể.
+
 **Hướng nhìn bằng cả cánh tay, khi chạy** (hợp đồng 0.71, piece Q; `aim` của Builder 4, phần của vòng chạy ở `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` và `aim_right` hướng camera như các tư thế ngắm của v1.
 - **Cách tạo:** cửa nhận một dấu đứng yên cho mỗi hướng, và vòng motor đổi nó, như với `look_at_face`, thành động tác mà `aim::frames` tạo từ tư thế hiện tại của đèn. Tầm với được giữ trong:
   - đế trong dải riêng của thân quanh vị trí gốc (`own_yaw_reach`, tới 42°);

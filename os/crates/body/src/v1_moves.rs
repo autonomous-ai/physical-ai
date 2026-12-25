@@ -207,10 +207,12 @@ mod tests {
                 hand_over_at_ms: None,
             }
         };
+        let straight = pai_msgs::DrawnPath::Straight;
         let mut sent = crate::moves::Sent::within(250);
         let mut strict = 0;
         for (name, _) in NAMES {
-            let clip = sent.keep_positions(as_sent(name)).unwrap();
+            let clip = sent.keep_positions(as_sent(name), straight).unwrap();
+            assert_eq!(clip.path(), straight, "{name}");
             assert_eq!(clip.frames, played(name, None).unwrap().frames, "{name}");
             strict += usize::from(crate::moves::check(&as_sent(name)).is_ok());
         }
@@ -218,14 +220,14 @@ mod tests {
         // Too far is still refused, and so is one the servos could not play in 20 s.
         let mut far = as_sent("nod");
         far.frames[10][3] = 361;
-        let why = sent.keep_positions(far).unwrap_err();
+        let why = sent.keep_positions(far, straight).unwrap_err();
         assert!(why.contains("farther than 360"), "{why}");
         let mut long = as_sent("nod");
         long.frames = (0..=600)
             .map(|at| [0, 0, 0, if at % 2 == 1 { 300 } else { 0 }, 0])
             .collect();
         long.step_ms = 20;
-        let why = sent.keep_positions(long).unwrap_err();
+        let why = sent.keep_positions(long, straight).unwrap_err();
         assert!(why.contains("would last 180000 ms"), "{why}");
     }
 

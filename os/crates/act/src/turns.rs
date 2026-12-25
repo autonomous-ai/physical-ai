@@ -1998,6 +1998,7 @@ mod tests {
             step_ms: 40,
             frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
             hand_over_at_ms: Some(40),
+            path: Default::default(),
         };
         wave.drawn = Some(drawn.clone());
         assert_eq!(wave.check(), Ok(()));

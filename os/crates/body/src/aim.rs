@@ -751,6 +751,7 @@ pub fn frames(look: Look, pose: [u16; JOINT_COUNT], spans: [[u16; 2]; JOINT_COUN
         step_ms: STEP_MS,
         frames: all,
         hand_over_at_ms: Some(ease_ms + hold_ms),
+        path: Default::default(),
     }
 }
 

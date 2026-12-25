@@ -405,12 +405,13 @@ impl Playback<'_> {
         self.clip.duration_within_us(self.stretch) as f32 / 1e6
     }
 
-    /// The clip at each tick, linear between frames as `Clip::at_within` plays it.
+    /// The clip at each tick, between its frames as `Clip::at_within` plays it.
     pub fn table(&self) -> Table {
         let frames = self.clip.frames;
         let ceiling = self.stretch.unwrap_or(f32::MAX);
+        let path = self.clip.path();
         let steps: Vec<u64> = (0..frames.len().saturating_sub(1))
-            .map(|frame| self.clip.step_within_us(frame, ceiling))
+            .map(|frame| self.clip.step_within_us(frame, ceiling, path))
             .collect();
         let total: u64 = steps.iter().sum();
         let ticks = (total as f64 / 1e6 / f64::from(TICK)).ceil() as usize + 1;
@@ -427,13 +428,7 @@ impl Playback<'_> {
                 index += 1;
             }
             let share = (at - start) as f32 / steps[index].max(1) as f32;
-            out.push(std::array::from_fn(|joint| {
-                let (a, b) = (
-                    f32::from(frames[index][joint]),
-                    f32::from(frames[index + 1][joint]),
-                );
-                a + (b - a) * share
-            }));
+            out.push(self.clip.between(index, share, path));
         }
         Table(out)
     }

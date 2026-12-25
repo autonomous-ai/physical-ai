@@ -8769,9 +8769,51 @@ fn a_gesture_past_v1s_tip_over_line_is_refused_whole_and_one_inside_it_plays() {
     );
 }
 
+/// Reviewer 4's HOLD on #12831 (8055352943): a drawn move goes along a smooth path, and between two
+/// frames each joint goes at its own pace, so the lamp takes poses no frame has. This one, Reviewer
+/// 4's at 95% from this lamp's stand, is inside 22 mm at every frame (20.96) and on the straight line
+/// between them (21.01), and past it on the smooth path (23.13): it is judged as it plays and refused
+/// whole. The same frames as a recording go straight and play.
+#[test]
+fn a_drawn_move_that_would_tip_between_its_frames_is_refused_and_the_same_recording_plays() {
+    const FRAMES: [[i16; 5]; 6] = [
+        [0, 0, 0, 0, 0],
+        [33, 190, -138, -204, 256],
+        [190, 190, 145, -333, 43],
+        [0, 0, 0, -333, -148],
+        [0, 0, 0, -333, -242],
+        [0, 0, 0, 0, 0],
+    ];
+    let drawn: &'static Clip = Box::leak(Box::new(Clip {
+        name: "tips-between",
+        step_ms: 500,
+        frames: Box::leak(Box::new(FRAMES)),
+    }));
+    crate::moves::kept_for_test(drawn);
+    let (report, _, seen) = gesture_run(drawn, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.tipping.refused, 1, "{:?}", report.tipping);
+    let (name, _, mm) = report.tipping.last_refused.unwrap();
+    assert_eq!(name, "tips-between");
+    assert!(mm > 22.0, "{mm}");
+    assert!(seen.iter().all(|step| step.1 != Some("tips-between")));
+    static RECORDED: Clip = Clip {
+        name: "tips-between-recorded",
+        step_ms: 500,
+        frames: &FRAMES,
+    };
+    let (report, _, seen) = gesture_run(&RECORDED, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(report.tipping.refused, 0, "{:?}", report.tipping);
+    assert!(
+        seen.iter()
+            .any(|step| step.1 == Some("tips-between-recorded"))
+    );
+}
+
 /// A skill's move, sent whole on the mood socket (`{"move":{...}}`),
 /// becomes a gesture like the body's own and is played the same way: a
-/// move with `nod`'s frames writes every goal `nod` writes, and one inside
+/// move with `nod`'s frames writes a goal for each `nod` writes, along the
+/// smooth path a drawn move takes through them, and one inside
 /// the move rules but past V1's 22 mm (the shoulder and elbow swung their
 /// whole 350 counts) is refused whole by the anti-tip rule, which the
 /// journal says as `anti-tip: REFUSED gesture NAME`.
@@ -8785,6 +8827,18 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
         sent.take(datagram.as_bytes()).unwrap().unwrap()
     };
     let nod = &crate::clips::NOD;
+    let nod_step = nod
+        .frames
+        .windows(2)
+        .flat_map(|pair| (0..3).map(move |joint| pair[0][joint].abs_diff(pair[1][joint])))
+        .max()
+        .unwrap();
+    let arm_step = nod
+        .frames
+        .windows(2)
+        .flat_map(|pair| (3..5).map(move |joint| pair[0][joint].abs_diff(pair[1][joint])))
+        .max()
+        .unwrap();
     let nod_again = send("nod-again", nod.step_ms, nod.frames);
     let (kept, _, kept_steps) = gesture_run(&crate::clips::NOD, Duration::from_secs(8), 12, |_| {});
     let (skills, _, skills_steps) = gesture_run(nod_again, Duration::from_secs(8), 12, |_| {});
@@ -8814,19 +8868,25 @@ fn a_skills_move_plays_as_a_kept_move_does_and_one_past_v1s_line_is_refused() {
         move_steps.iter().map(|s| (s.2, s.3)).collect::<Vec<_>>(),
         "a skill's move and the same move from a file are led alike"
     );
-    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead).
+    // The built-in nod is not a move and is not led: the move's arm goals are its goals plus the lead, at most its cap more (and it did lead),
+    // each give or take one of nod's steps, for the smooth path.
     assert_eq!(goals(&skills_steps).len(), goals(&kept_steps).len());
     let mut led = false;
     for (a, b) in skills_steps.iter().zip(&kept_steps) {
         led |= a.3 != b.3;
-        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held equal.
-        assert_eq!(a.2, b.2);
+        // The simulated servo's time moves a few microseconds with the arm's goals, so only the head's goals are held near: the
+        // move goes along the smooth path through the same frames (`Clip::path`), never farther from the nod's than one of
+        // its steps.
+        for joint in 0..3 {
+            assert!(a.2[joint].abs_diff(b.2[joint]) <= nod_step, "{a:?} {b:?}");
+        }
         for (index, cap) in crate::lead::CAP.iter().enumerate() {
-            assert!(
-                f32::from(a.3[index]) >= f32::from(b.3[index])
-                    && f32::from(a.3[index]) - f32::from(b.3[index]) <= *cap,
-                "{a:?} {b:?}"
+            let (a, b, path) = (
+                f32::from(a.3[index]),
+                f32::from(b.3[index]),
+                f32::from(arm_step),
             );
+            assert!(a >= b - path && a - b <= *cap + path, "{a:?} {b:?}");
         }
     }
     assert!(led, "the move was never led");
@@ -29031,7 +29091,9 @@ fn a_hard_hand_on_the_elbow_takes_the_lead_off_on_the_next_step_and_its_hold_sta
     };
     let led = peak(&baseline, first + ms(1_200));
     assert!(led >= elbow + 80 + 30, "the lead never came: {led}");
-    let (from, until) = (first + ms(200), first + ms(3_500));
+    // The hand stays until 4 s in: the clip comes home from 1.5 s, smoothly and still at its end, and the stall rule needs its
+    // 1.5 s of pushing against the hand after the goal has passed it on the way down.
+    let (from, until) = (first + ms(200), first + ms(4_000));
     let at = baseline
         .iter()
         .find(|s| s.0 >= from)
@@ -31966,7 +32028,9 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
         hand_over_at_ms: None,
     };
     let mut sent = crate::moves::Sent::within(250);
-    let clip = sent.keep_positions(shake("shake", 303, 159)).unwrap();
+    let clip = sent
+        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth)
+        .unwrap();
     for ranges in [None, Some(PAI_75C9_RANGES)] {
         let (report, _, seen) = gesture_run_full(
             clip,
@@ -32009,10 +32073,18 @@ fn a_sent_dance_throws_the_head_against_the_hips() {
             .unwrap();
         assert!(both <= 474, "{both}");
     }
-    assert!(sent.keep_positions(shake("alone", 470, 0)).is_ok());
-    assert!(sent.keep_positions(shake("both", 220, 250)).is_ok());
+    assert!(
+        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
+    assert!(
+        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
     for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
-        let why = sent.keep_positions(shake(name, roll, base)).unwrap_err();
+        let why = sent
+            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth)
+            .unwrap_err();
         assert!(why.contains("joint 1"), "{name}: {why}");
     }
     // What still comes by the mood socket keeps its narrower check.

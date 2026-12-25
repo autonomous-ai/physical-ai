@@ -3240,7 +3240,41 @@ Each frame is offsets in encoder counts for head pitch, head roll, base
 yaw, shoulder and elbow, as the clips above. A move is asked for by name on
 the mood socket as they are (`{"gesture":"wiggle"}`) and played exactly as a
 gesture: only on a standing lamp, with the same bounds, drop rules and
-report counts. It is held to what the generator promises the clips:
+report counts.
+
+**A move goes smoothly through its frames** (`Clip::path`). Its frames are
+the poses its author chose, often a quarter or half a second apart, so it
+plays along a smooth path through them, not straight from one to the next:
+each joint passes every frame at its time, turns where the frames turn
+without a corner, and starts and ends still. Between two frames a joint
+stays between them, never past either (a monotone cubic, Fritsch and
+Butland's slopes), so every reach a frame keeps holds between them too. The
+path is at most half as fast again as a straight step; under the energy
+level's ceiling (`Limits::clip_ceiling`) each step is stretched by its
+fastest point on the path, so no joint goes faster than the servo's speed.
+A built-in clip is a recording, a pose every 50 ms or so, and still plays
+straight from one to the next, as recorded (`clips::Path`). So does a
+recording sent on `body/move` that says so (`drawn.path: "straight"`).
+
+**It is judged as it plays** (`cog::worst_on_path`). Each joint keeps to
+its own pace between two frames, so the lamp takes poses there that no
+frame has and no straight line between the frames has either. V1's anti-tip
+rule is therefore asked of the pose at each of the body's steps along the
+path, as well as of the frames, and a move past 22 mm anywhere on it is
+refused whole as it begins (Reviewer 4 on #12831: of 14,204 made-up moves
+inside 22 mm at every frame, 208 went past it between frames, the farthest
+23.9 mm). Two things a mover should know:
+
+- **It can take longer than written.** Where a step asks a joint for more
+  than two thirds of the servo's speed, the path's fastest point is past
+  it, and under the energy level's ceiling the step is stretched. A move
+  drawn to a song can then fall behind the song.
+- **With the energy level off nothing stretches it.** The path's fastest
+  point is then up to half as fast again as the step the door judged: an
+  arm step the door lets through at 800 counts a second is asked for 1,200
+  on the way, and the servo follows as fast as it can.
+
+It is held to what the generator promises the clips:
 
 - an optional `"hand_over_at_ms"` (whole steps, more than 0, at most the
   move's length): where its way home begins, from which a newer gesture of a
