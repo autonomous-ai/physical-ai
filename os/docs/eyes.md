@@ -2591,7 +2591,7 @@ hold, which needs the match's id, let them go. With both on:
 
 With either switch off nothing is followed and no `follows` is said.
 
-**Here before, by its print** (#12964, contract 0.265). A passing id belongs
+**Here before, by its print** (#12964, contract 0.267). A passing id belongs
 to a place in the picture for 1.5 s, so somebody who hid, turned away or
 moved past their own box for longer came back as somebody new. Each face
 near enough for a print (`NEAR_ENOUGH`) is now printed once, when it is new,

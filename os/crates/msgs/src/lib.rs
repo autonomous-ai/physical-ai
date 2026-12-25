@@ -1011,7 +1011,7 @@ pub struct FacesAged {
     pub age_ms: Option<u32>,
     /// Which faces of this look were here before under another passing id, by
     /// the eyes' own print of each: this look's id, and the one they had
-    /// (contract 0.265). The same person of this stay, and never who they
+    /// (contract 0.267). The same person of this stay, and never who they
     /// are: no name hangs on it, and nobody waits for it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub again: BTreeMap<String, String>,
