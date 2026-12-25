@@ -46,7 +46,9 @@ class Robot:
 
     def play(self, name: str, *, size: float = 1.0, speed: float = 1.0) -> asyncio.Task[None]:
         """A recorded move of the library by its name: how far it goes, and how quickly."""
-        return self._next([self._drawn(*self.library.recording(name, size=size, speed=speed))])
+        ask = self._drawn(*self.library.recording(name, size=size, speed=speed))
+        ask["drawn"]["path"] = "straight"  # as recorded, not smoothed as drawn poses are
+        return self._next([ask])
 
     def draw(self, poses: list[dict[str, float]], step_ms: int = STEP_MS) -> asyncio.Task[None]:
         """A move drawn whole: the degrees of each joint every ``step_ms``, from standing to standing."""

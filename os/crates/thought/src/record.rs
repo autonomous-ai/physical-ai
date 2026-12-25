@@ -507,7 +507,7 @@ pub fn packaged(record: Record, left: bool) -> Record {
         }
         _ => true,
     });
-    if crate::rest::named(&packed.answers.mood).is_some() {
+    if crate::feeling::named(&packed.answers.mood).is_some() {
         // Its name alone: how strong it is, the body and the light show.
         let name = packed.answers.mood.split(',').next().unwrap_or_default();
         let feeling = name.trim().to_ascii_lowercase();

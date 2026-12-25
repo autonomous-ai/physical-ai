@@ -392,12 +392,13 @@ fn played(name: &str, drawn: &DrawnMove, sent: &mut Sent) -> Result<&'static Cli
     if BodyMoveRequest::NAMED.contains(&name) {
         return Err(format!("{name:?} is one of the body's own moves"));
     }
-    sent.keep_positions(moves::Move {
+    let file = moves::Move {
         name: name.to_owned(),
         step_ms: drawn.step_ms,
         frames: drawn.frames.clone(),
         hand_over_at_ms: drawn.hand_over_at_ms,
-    })
+    };
+    sent.keep_positions(file, drawn.path)
 }
 
 /// The open ask `by`'s move was asked with: what an outcome's `by_ask` says.
@@ -421,6 +422,8 @@ struct End {
     why: Option<&'static str>,
     by: Option<Source>,
     at: u64,
+    /// It is there and said done, and still plays (a look's hold, a lean's way back).
+    plays_on: bool,
 }
 
 fn reason(why: &str) -> &'static str {
@@ -495,7 +498,7 @@ struct Ledger {
     playing: Option<Motion>,
     hand: bool,
     /// The body step the playing motion began at, and whether it was
-    /// already said done (`clips::LEAN_IN_STEPS`).
+    /// already said done (`clips::LEAN_IN_STEPS`, `Glimpse::gesture_there`).
     began: u64,
     said: bool,
 }
@@ -555,6 +558,7 @@ impl Ledger {
                     .filter(|s| s.claim.is_some())
                     .or_else(|| holder(why, told.by).and_then(Source::new)),
                 at,
+                plays_on: false,
             });
         }
         let same = old
@@ -593,6 +597,7 @@ impl Ledger {
                         .or_else(|| current.and_then(|_| Source::new("body")))
                 },
                 at,
+                plays_on: false,
             });
         }
         self.playing = if same { old } else { current };
@@ -602,13 +607,15 @@ impl Ledger {
         }
         // A lean asked through `body/move` is done once it is in: said then,
         // so the step's next move (`pai-act`) follows over its way back
-        // rather than after it. Its own end is not said again: the ask's slot
-        // takes one end (`Slot::finish`).
+        // rather than after it. A whole-arm look likewise, once it is there:
+        // the first picture after that is the one it was asked for. Its own
+        // end is not said again: the ask's slot takes one end (`Slot::finish`).
         if let Some(motion) = self.playing
-            && motion.name == clips::LEAN.name
             && motion.ticket.is_some()
             && !self.said
-            && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS
+            && (glimpse.gesture_there
+                || (motion.name == clips::LEAN.name
+                    && glimpse.step.saturating_sub(self.began) >= clips::LEAN_IN_STEPS))
         {
             self.said = true;
             emit(End {
@@ -617,6 +624,7 @@ impl Ledger {
                 why: None,
                 by: None,
                 at,
+                plays_on: true,
             });
         }
         if glimpse.answered_name {
@@ -631,6 +639,7 @@ impl Ledger {
                 why: None,
                 by: None,
                 at,
+                plays_on: false,
             });
         }
         if glimpse.hand && !self.hand {
@@ -645,6 +654,7 @@ impl Ledger {
                 why: Some("hand"),
                 by: None,
                 at,
+                plays_on: false,
             });
         }
         self.hand = glimpse.hand;
@@ -1015,6 +1025,8 @@ impl Door {
                     }
                 };
                 let mut ticket = 0;
+                // The ask last said done while its move plays on, by its ticket.
+                let mut plays_on: Option<(u64, String)> = None;
                 loop {
                     let stopping = done.try_recv().is_ok();
                     // Before the ends: the motor loop sends a move's end and only then lets go of it
@@ -1027,7 +1039,11 @@ impl Door {
                         publish(end, None, ask_of(&accepted, end.by));
                     }
                     for mut end in ended {
-                        if let Some(active) = accepted.remove(&end.motion.ticket.unwrap()) {
+                        let ticket = end.motion.ticket.unwrap();
+                        if let Some(active) = accepted.remove(&ticket) {
+                            if end.plays_on {
+                                plays_on = Some((ticket, active.ask.id.clone()));
+                            }
                             end.why = active.why(end.why);
                             let by_ask = ask_of(&accepted, end.by);
                             publish(end, Some((active.ask, active.start)), by_ask);
@@ -1057,6 +1073,7 @@ impl Door {
                                 why: active.why(Some(EXPIRED)),
                                 by: None,
                                 at: now,
+                                plays_on: false,
                             },
                             Some((active.ask.clone(), active.start)),
                             None,
@@ -1068,7 +1085,12 @@ impl Door {
                     }
                     // After the ends, so a move's outcome is out before the body is said to
                     // play nothing or the next.
-                    let ask = accepted.get(&key).map(|active| active.ask.id.as_str());
+                    // One said done as it was there is still what plays, until it doesn't.
+                    let on = plays_on.as_ref().filter(|(ticket, _)| *ticket == key);
+                    let ask = accepted
+                        .get(&key)
+                        .map(|active| active.ask.id.as_str())
+                        .or(on.map(|(_, id)| id.as_str()));
                     let now = monotonic_us();
                     // Its end came in before the motor loop's next look: it's over as of now.
                     let over = key != 0 && ask.is_none() && key < Playing::OTHER;
@@ -1249,6 +1271,7 @@ impl Door {
                             why: Some("stopped"),
                             by: None,
                             at: monotonic_us(),
+                            plays_on: false,
                         },
                         Some((ask, start)),
                         None,
@@ -1309,6 +1332,7 @@ impl Drop for Door {
                 why: Some("stopped"),
                 by: None,
                 at: monotonic_us(),
+                plays_on: false,
             };
             let _ = if motion.ticket.is_some() {
                 &self.results

@@ -26,6 +26,7 @@
 //! smoothing, speed limits and anti-tip rule ([`crate::cog`]) as the body's
 //! own, and only as a gesture may be: never paused, held or slumped.
 use crate::clips::{self, Clip};
+use pai_msgs::DrawnPath;
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -503,20 +504,25 @@ impl Sent {
             .reach
             .unwrap_or_else(|| Reach::today(self.yaw_reach.unwrap_or(YAW_REACH_DEFAULT)));
         check_reach(&sent, &reach).map_err(|why| format!("move {:?}: {why}", sent.name))?;
-        self.held(sent)
+        self.held(sent, DrawnPath::Smooth)
     }
 
     /// The clip of positions sent on `body/move`, or why the body cannot play them
-    /// ([`check_positions`]).
-    pub(crate) fn keep_positions(&mut self, sent: Move) -> Result<&'static Clip, String> {
+    /// ([`check_positions`]). They are played along `path`.
+    pub(crate) fn keep_positions(
+        &mut self,
+        sent: Move,
+        path: DrawnPath,
+    ) -> Result<&'static Clip, String> {
         let reach = self
             .reach
             .unwrap_or_else(|| Reach::today(self.yaw_reach.unwrap_or(YAW_REACH_DEFAULT)));
-        check_positions(&sent, &reach).map_err(|why| format!("move {:?}: {why}", sent.name))?;
-        self.held(sent)
+        check_positions(&sent, &reach, path)
+            .map_err(|why| format!("move {:?}: {why}", sent.name))?;
+        self.held(sent, path)
     }
 
-    fn held(&mut self, sent: Move) -> Result<&'static Clip, String> {
+    fn held(&mut self, sent: Move, path: DrawnPath) -> Result<&'static Clip, String> {
         if self.files.contains(&sent.name.as_str()) {
             return Err(format!(
                 "move {:?}: a --moves file's move has the name",
@@ -527,6 +533,7 @@ impl Sent {
         if let Some(kept) = same_name.map(|at| self.kept[at])
             && kept.step_ms == sent.step_ms
             && kept.frames == sent.frames
+            && kept.path() == path
         {
             return Ok(kept);
         }
@@ -540,7 +547,7 @@ impl Sent {
         }
         // ponytail: a move sent stays in memory, as it may still be playing; own the frames
         // (`Arc<Clip>`) if a lamp comes near 32 MiB of different ones between two starts.
-        let clip = keep(sent);
+        let clip = keep(sent, path);
         // Said once at each eighth from the half on, well before a new move is refused.
         let eighths = |bytes: usize| bytes / (MOST_SENT_BYTES / 8);
         let was = eighths(self.sent_bytes);
@@ -626,7 +633,7 @@ pub fn load_reach(folder: &Path, reach: &Reach) -> io::Result<Loaded> {
             if loaded.named(&file.name).is_some() {
                 return Err(format!("{:?} is already another file's move", file.name));
             }
-            Ok(keep(file))
+            Ok(keep(file, DrawnPath::Smooth))
         });
         match taken {
             Ok(clip) => loaded.moves.push(clip),
@@ -684,7 +691,7 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
 /// reach ([`crate::body::GESTURE_REACH`]; the base keeps to the lamp's), is refused with the reach
 /// in its words. One that asks a joint to go quicker than the servo is slowed as it plays, never
 /// refused, and it is that length that may be 20 s.
-pub fn check_positions(file: &Move, reach: &Reach) -> Result<(), String> {
+pub fn check_positions(file: &Move, reach: &Reach, path: DrawnPath) -> Result<(), String> {
     let mut reach = *reach;
     for joint in [0, 1, 3, 4] {
         let own = crate::body::GESTURE_REACH[joint] as u16;
@@ -694,7 +701,7 @@ pub fn check_positions(file: &Move, reach: &Reach) -> Result<(), String> {
     check_name(&file.name)?;
     check_ends(file, POSITIONS_STEP_MS, POSITIONS_LONGEST_US)?;
     check_far(file, &reach, true)?;
-    let played = Clip::played_us(&file.frames, file.step_ms, PLAYED_FASTEST);
+    let played = Clip::played_us(&file.frames, file.step_ms, PLAYED_FASTEST, path);
     if played > POSITIONS_LONGEST_US {
         return Err(format!(
             "it would last {} ms at the servos' own speed, more than {}",
@@ -802,7 +809,7 @@ fn check_speed(file: &Move) -> Result<(), String> {
 }
 
 /// A checked move as a clip that lasts as long as the body.
-fn keep(file: Move) -> &'static Clip {
+fn keep(file: Move, path: DrawnPath) -> &'static Clip {
     let hand_over = file.hand_over_at_ms;
     let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: Box::leak(file.name.into_boxed_str()),
@@ -815,14 +822,15 @@ fn keep(file: Move) -> &'static Clip {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(clip.frames.as_ptr() as usize);
+        .insert(clip.frames.as_ptr() as usize, path);
     clip
 }
 
-/// The frames of every move kept (by their address): what tells a move a skill or a computer sent from a clip the body has built in.
-fn kept() -> &'static std::sync::Mutex<std::collections::HashSet<usize>> {
-    static KEPT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<usize>>> =
-        std::sync::OnceLock::new();
+/// The frames of every move kept (by their address), and the path each is played along: what tells a move a skill or a computer sent from a clip the body has built in.
+fn kept() -> &'static std::sync::Mutex<std::collections::HashMap<usize, DrawnPath>> {
+    static KEPT: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<usize, DrawnPath>>,
+    > = std::sync::OnceLock::new();
     KEPT.get_or_init(Default::default)
 }
 
@@ -832,15 +840,21 @@ pub fn kept_for_test(clip: &'static Clip) {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(clip.frames.as_ptr() as usize);
+        .insert(clip.frames.as_ptr() as usize, DrawnPath::Smooth);
 }
 
 /// Whether `clip` is a move that was sent (a checked move kept as a clip), not one of the body's own gestures or idle shifts.
 pub fn is_move(clip: &Clip) -> bool {
+    path_of(clip).is_some()
+}
+
+/// The path a move that was sent is played along; none for the body's own.
+pub(crate) fn path_of(clip: &Clip) -> Option<DrawnPath> {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .contains(&(clip.frames.as_ptr() as usize))
+        .get(&(clip.frames.as_ptr() as usize))
+        .copied()
 }
 
 #[cfg(test)]

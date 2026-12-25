@@ -716,41 +716,62 @@ const EASE_SHARE: f32 = 0.5;
 /// ID): its frames as offsets from the pose (pitch, roll, yaw, shoulder,
 /// elbow, as a drawn move has them), from nothing, eased in, held
 /// [`HOLD_MS`], eased back to nothing, every joint held to `spans` (by
-/// servo ID, the reach the body gives the move now, [`aim_inside`]). The
-/// way back may be taken over from its start (`hand_over_at_ms`). Within
+/// servo ID, the reach the body gives the move now, [`aim_inside`]). A
+/// newer move may take over from the moment it is there (`hand_over_at_ms`,
+/// the end of the ease in): the hold is for a look nothing follows. Within
 /// the bounds a drawn move keeps ([`crate::moves::check_reach`]): at most
 /// 10 s, and no joint faster than its fastest.
 pub fn frames(look: Look, pose: [u16; JOINT_COUNT], spans: [[u16; 2]; JOINT_COUNT]) -> DrawnMove {
+    frames_from(look, pose, spans, [0; JOINT_COUNT])
+}
+
+/// The same look begun from `held`, the offsets (a drawn move's order) an
+/// earlier look holds the lamp at over `pose`, not from the pose itself: one
+/// ease from there to where it looks, and the way back to nothing as ever.
+pub fn frames_from(
+    look: Look,
+    pose: [u16; JOINT_COUNT],
+    spans: [[u16; 2]; JOINT_COUNT],
+    held: [i16; JOINT_COUNT],
+) -> DrawnMove {
     let aim = aim_inside(look, spans);
     // A drawn move's order: pitch, roll, yaw, shoulder, elbow.
     const ORDER: [usize; JOINT_COUNT] = [4, 3, 0, 1, 2];
     let offset: [f32; JOINT_COUNT] =
         ORDER.map(|joint| f32::from(aim.counts[joint]) - f32::from(pose[joint]));
-    let slowest_ms = offset
-        .iter()
-        .zip(crate::moves::FASTEST)
-        .map(|(counts, fastest)| counts.abs() / (fastest * EASE_SHARE) * 1_000.0)
-        .fold(0.0, f32::max);
     let step = u32::from(STEP_MS);
-    let ease_ms = (slowest_ms.ceil() as u32).max(EASE_LEAST_MS).div_ceil(step) * step;
-    let hold_ms = HOLD_MS.min(10_000_u32.saturating_sub(2 * ease_ms) / step * step);
-    let ease_steps = ease_ms / step;
-    // Smooth in and out (3t² − 2t³): no jolt at either end.
-    let eased = |k: u32| -> [i16; JOINT_COUNT] {
-        let t = k as f32 / ease_steps as f32;
-        let share = t * t * (3.0 - 2.0 * t);
-        offset.map(|counts| (counts * share).round() as i16)
+    // How long the ease from `from` to where it looks takes.
+    let ease_ms = |from: [f32; JOINT_COUNT]| {
+        let slowest_ms = std::iter::zip(offset, from)
+            .zip(crate::moves::FASTEST)
+            .map(|((to, from), fastest)| (to - from).abs() / (fastest * EASE_SHARE) * 1_000.0)
+            .fold(0.0, f32::max);
+        (slowest_ms.ceil() as u32).max(EASE_LEAST_MS).div_ceil(step) * step
     };
-    let mut all: Vec<[i16; JOINT_COUNT]> = (0..=ease_steps).map(eased).collect();
+    let (held, home) = (held.map(f32::from), [0.0; JOINT_COUNT]);
+    let (in_ms, back_ms) = (ease_ms(held), ease_ms(home));
+    let hold_ms = HOLD_MS.min(10_000_u32.saturating_sub(in_ms + back_ms) / step * step);
+    // Smooth in and out (3t² − 2t³): no jolt at either end.
+    let eased = |from: [f32; JOINT_COUNT], k: u32, steps: u32| -> [i16; JOINT_COUNT] {
+        let t = k as f32 / steps as f32;
+        let share = t * t * (3.0 - 2.0 * t);
+        std::array::from_fn(|joint| {
+            (from[joint] + (offset[joint] - from[joint]) * share).round() as i16
+        })
+    };
+    let (in_steps, back_steps) = (in_ms / step, back_ms / step);
+    let mut all: Vec<[i16; JOINT_COUNT]> =
+        (0..=in_steps).map(|k| eased(held, k, in_steps)).collect();
     all.extend(std::iter::repeat_n(
-        eased(ease_steps),
+        eased(held, in_steps, in_steps),
         (hold_ms / step) as usize,
     ));
-    all.extend((0..ease_steps).rev().map(eased));
+    all.extend((0..back_steps).rev().map(|k| eased(home, k, back_steps)));
     DrawnMove {
         step_ms: STEP_MS,
         frames: all,
-        hand_over_at_ms: Some(ease_ms + hold_ms),
+        hand_over_at_ms: Some(in_ms),
+        path: Default::default(),
     }
 }
 

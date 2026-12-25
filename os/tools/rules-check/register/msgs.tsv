@@ -30,9 +30,13 @@ msgs/memory_told.rs ABOUT_BYTES	plumbing	a bound on the message's size: a person
 msgs/memory_told.rs ABOUT_LINES	plumbing	a bound on the message's size: a person's profile
 msgs/memory_told.rs WEEK_BYTES	plumbing	a bound on the message's size: past it the older days give way
 msgs/memory_told.rs WEEK_DAYS	plumbing	what the topic is: the days before today it holds
+msgs/mood.rs MOOD_LASTS_US	plumbing	how long the mood is good for once its writer is gone, as mood/state had it
 msgs/own_voice.rs GRADIUM_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lists
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
 msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods
+msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
+msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
+msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest

@@ -41,7 +41,7 @@ pub enum Felt {
 impl Felt {
     /// From a step's mood answer.
     pub fn of(answer: &str) -> Self {
-        match crate::rest::named(answer) {
+        match crate::feeling::named(answer) {
             Some(Some(kind)) => Self::Kind(kind),
             Some(None) => Self::Calm,
             None => Self::Unknown,

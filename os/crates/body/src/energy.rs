@@ -822,9 +822,10 @@ mod tests {
     /// steps is over the mean of their times. With even steps this is the
     /// second difference over the step's time squared.
     fn base_bend(clip: &Clip, ceiling: Option<f32>) -> f32 {
+        let path = clip.path();
         let step_s = |frame: usize| match ceiling {
             None => f32::from(clip.step_ms) / 1_000.0,
-            Some(ceiling) => clip.step_within_us(frame, ceiling) as f32 / 1e6,
+            Some(ceiling) => clip.step_within_us(frame, ceiling, path) as f32 / 1e6,
         };
         let speed = |frame: usize| {
             f32::from(clip.frames[frame + 1][2] - clip.frames[frame][2]) / step_s(frame)

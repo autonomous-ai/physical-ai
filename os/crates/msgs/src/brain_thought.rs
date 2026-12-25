@@ -116,6 +116,10 @@ pub enum ActionKind {
     /// voice, the body, the skills and the talker each take it from this same
     /// message, waiting for nobody ([`crate::GateStop`]).
     Stop,
+    /// What the lamp feels (contract 0.175): `expression/feel`. `what` is a feeling's name or
+    /// `calm` ([`crate::FeelAsk::named`]), and `args.strength` how strongly, small when absent.
+    /// A step's `the mood` answer, never one of its actions.
+    Feel,
     /// Something to look up on the web (0.180): `search/ask`. `what` is the words to look it up by.
     /// A read: the stream asks for it itself, no part does, and is told what came of it later.
     Search,
@@ -145,6 +149,20 @@ pub struct StepAction {
 }
 
 impl StepAction {
+    /// A [`ActionKind::Feel`]'s arg: how strongly.
+    pub const STRENGTH: &str = "strength";
+
+    /// How strongly a [`ActionKind::Feel`] is felt.
+    pub fn strength(&self) -> Result<crate::FeltStrength, Invalid> {
+        self.args.get(Self::STRENGTH).map_or_else(
+            || Ok(crate::FeltStrength::default()),
+            |said| {
+                serde_json::from_value(said.clone())
+                    .map_err(|_| Invalid("a feeling is small, medium or big".into()))
+            },
+        )
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_text("what", &self.what, ThoughtStep::TEXT_MOST, false)?;
         if let Some(line) = &self.answers {
@@ -152,6 +170,12 @@ impl StepAction {
         }
         if self.kind == ActionKind::Withdraw {
             check_id("the act withdrawn", &self.what)?;
+        }
+        if self.kind == ActionKind::Feel {
+            if crate::FeelAsk::named(&self.what).is_none() {
+                return invalid("no feeling has that name".into());
+            }
+            self.strength()?;
         }
         // How many a setting takes is `pai-actions`' to say, which checks each of its own.
         if self.kind != ActionKind::Call && self.args.len() > ThoughtStep::ARGS_MOST {
@@ -361,6 +385,9 @@ impl ThoughtStep {
             if action.kind == ActionKind::Call {
                 return invalid("a step asks no call of pai-actions' own".into());
             }
+            if action.kind == ActionKind::Feel {
+                return invalid("a step says what it feels in its answers".into());
+            }
             action.check()?;
         }
         Ok(())
@@ -471,7 +498,7 @@ impl ThoughtAttends {
 
 /// What the mind says back to the world (`mind/state`, contract 0.152): whether it can think, and what
 /// it attends to when nothing asks for its head. On a change, and once a second. `pai-world` alone
-/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does `mood/state`; every other
+/// reads it and passes it on whole as `world/state`'s `signals.mind`, as it does the feeling; every other
 /// program reads it there. No words.
 ///
 /// Its times are the writer's own clock. How long ago one was is counted from `at_us`, once, as a

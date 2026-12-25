@@ -51,7 +51,7 @@ SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
        "pai-thought", "pai-act", "pai-stop", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
-# pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026), and
+# pai-mood, whose feeling is pai-expression's (contract 0.175), and
 # pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
 STOP = ["pai-policy", "pai-mood", "pai-call"]

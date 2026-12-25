@@ -20,7 +20,7 @@
 //! (`world/events`, the kinds that [`pai_msgs::WorldEventKind::starts_a_step`]: someone arrives,
 //! leaves or looks, a face comes into view, a touch, its name, a laugh, a hand raised to it, a
 //! line said by someone turned to the lamp), else the clock's. Any other line heard is part of the moment, like a
-//! frame, and never starts a step. Never while asleep (the mood's) or offline ([`awake`]). A step
+//! frame, and never starts a step. Never while offline or with no world ([`awake`]). A step
 //! in flight is
 //! never cut by a new moment: what comes meanwhile waits for the next step, which carries all of
 //! it, and an event that came meanwhile starts that step as soon as this one ends. Only falling
@@ -121,28 +121,6 @@ pub fn failed_wait(failures: u32) -> Duration {
         .min(FAILED_WAIT_MOST)
 }
 
-/// The lamp's wakes, from the sleep rule's own word: a wake is it saying `asleep: false`
-/// after it last said `true`. A gap (offline, a state run out, `pai-world`
-/// restarting) changes nothing remembered, so a Wi-Fi drop with someone at the desk is no wake
-/// and keeps the conversation (Mood's HOLD on #12525). The first word after the start is no wake
-/// either: the conversation is fresh already.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Waking {
-    said_asleep: Option<bool>,
-}
-
-impl Waking {
-    /// The rule's newest `asleep`, or none: whether the lamp woke.
-    pub fn saw(&mut self, asleep: Option<bool>) -> bool {
-        let Some(asleep) = asleep else {
-            return false;
-        };
-        let woke = self.said_asleep == Some(true) && !asleep;
-        self.said_asleep = Some(asleep);
-        woke
-    }
-}
-
 /// How long the world's events said while the lamp isn't awake are kept for its wake: what woke
 /// it is told in the first step, even when it came just before the rule said so.
 pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
@@ -212,19 +190,18 @@ pub fn clock(unix_ms: u64, zone: &pai_local_time::LocalTime) -> Option<(u16, usi
 }
 
 /// Whether the lamp is awake for the stream, from the newest fresh `world/state` (`world`), the
-/// `robot/online` word (`online`) and the one sleep rule ([`crate::rest`], `asleep`):
-/// awake by the rule, and online. With no fresh world it doesn't step.
-pub fn awake(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -> bool {
-    world.is_some() && online != Some(false) && asleep == Some(false)
+/// `robot/online` word (`online`). With no fresh world, or offline, it doesn't step.
+pub fn awake(world: Option<&Value>, online: Option<bool>) -> bool {
+    world.is_some() && online != Some(false)
 }
 
-/// The view from the newest fresh `world/state`, `robot/online` and the one sleep rule.
-pub fn view(world: Option<&Value>, online: Option<bool>, asleep: Option<bool>) -> View {
+/// The view from the newest fresh `world/state` and `robot/online`.
+pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
     let Some(state) = world else {
         return View::default();
     };
     View {
-        awake: awake(world, online, asleep),
+        awake: awake(world, online),
         people: state["people_in_view"].as_u64().unwrap_or(0).min(255) as u8,
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
@@ -1213,7 +1190,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
-        // Sleep ends a feeling, as `mood/state` has it (Reviewer 1).
+        // Nor does it go on saying what it named before (Reviewer 1).
         self.felt = None;
         // What it attended to was in the conversation that is gone.
         self.attends = None;
@@ -1990,7 +1967,7 @@ impl Stream {
                             }
                             // The same feeling named again goes on; an answer that names none
                             // leaves it.
-                            match crate::rest::named(&record.answers.mood) {
+                            match crate::feeling::named(&record.answers.mood) {
                                 Some(Some(kind))
                                     if self.felt.is_none_or(|felt| felt.kind != kind) =>
                                 {
@@ -2255,13 +2232,44 @@ pub fn kept_nowhere(step: &ThoughtStep, action: &record::Action) -> bool {
     action.kind == ActionKind::Note && step.withheld == Some(Withheld::Care)
 }
 
-/// The acts a published step asks of `pai-act` (`act/request`): one per action, in the
-/// record's order, each `<step>-<n>` (`n` its place) with the step as its cause. A rest asks
-/// nothing, an `intention` stays in the stream, and what it asks to know is no act
-/// ([`crate::lookup`]): the stream holds, rests and follows nothing itself, which is `pai-act`'s
-/// (the design's row 19).
+/// The acts a published step asks of `pai-act` (`act/request`): what it feels, when its mood answer
+/// names it (`<step>-feel`), then one per action, in the record's order, each `<step>-<n>` (`n` its
+/// place), all with the step as their cause. A rest asks nothing more, an `intention` stays in the
+/// stream, and what it asks to know is no act ([`crate::lookup`]): the stream holds, rests and
+/// follows nothing itself, which is `pai-act`'s (the design's row 19).
 pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest> {
-    step.actions
+    let ask = |id: String, action: record::Action, asked_by: Option<String>| pai_msgs::ActRequest {
+        id,
+        at_us,
+        cause: Some(step.id.clone()),
+        from: pai_msgs::ActFrom::Thought,
+        action,
+        when: None,
+        asked_by,
+        drawn: None,
+        work: None,
+        piece: None,
+        said_us: None,
+        task: None,
+    };
+    let feels = crate::feeling::felt(&step.answers.mood).map(|felt| {
+        let (what, strength) = match felt {
+            Some((kind, strength)) => (json!(kind), Some(strength)),
+            None => (json!(pai_msgs::FeelAsk::CALM), None),
+        };
+        let action = record::Action {
+            kind: ActionKind::Feel,
+            what: what.as_str().unwrap_or_default().to_owned(),
+            answers: None,
+            args: strength
+                .map(|strength| (record::Action::STRENGTH.to_owned(), json!(strength)))
+                .into_iter()
+                .collect(),
+        };
+        ask(format!("{}-feel", step.id), action, None)
+    });
+    let acts = step
+        .actions
         .iter()
         .enumerate()
         .filter(|(_, action)| {
@@ -2283,22 +2291,9 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
                 action.what = "light".to_owned();
                 action.args = serde_json::from_value(call).unwrap_or_default();
             }
-            pai_msgs::ActRequest {
-                id: format!("{}-{n}", step.id),
-                at_us,
-                cause: Some(step.id.clone()),
-                from: pai_msgs::ActFrom::Thought,
-                action,
-                when: None,
-                asked_by,
-                drawn: None,
-                work: None,
-                piece: None,
-                said_us: None,
-                task: None,
-            }
-        })
-        .collect()
+            ask(format!("{}-{n}", step.id), action, asked_by)
+        });
+    feels.into_iter().chain(acts).collect()
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
@@ -2543,7 +2538,11 @@ pub fn picture(world: &Value) -> String {
         }
     }
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
-        picture.insert("mood".to_owned(), mood.clone());
+        // Never the feeling's name, nor what goes with it: told its own word the stream names it again,
+        // and a small sadness no longer ends (contract 0.116). `breath` is for what breathes.
+        let told = ["energy", "warmth"].map(|field| (field.to_owned(), mood[field].clone()));
+        let told = told.into_iter().filter(|(_, value)| !value.is_null());
+        picture.insert("mood".to_owned(), Value::Object(told.collect()));
     }
     // What the lamp is doing, the line someone is saying (`turn`) and the time of `here` are told
     // in words ([`Now`]): a monotonic time means nothing to the model.

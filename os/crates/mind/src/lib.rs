@@ -40,6 +40,7 @@ pub mod search;
 pub mod status;
 pub mod tasks;
 pub mod time;
+pub mod timers;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -548,6 +549,11 @@ pub trait Senses: Send + Sync + 'static {
     fn open(&self) -> bool {
         true
     }
+    /// Whether the lamp is a private room, where each line hears and changes every reminder
+    /// (`PAI_PRIVATE_ROOM`): no by default.
+    fn private_room(&self) -> bool {
+        false
+    }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
@@ -865,14 +871,19 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// What `world/state` carries for other programs, and the talker is not told: the signals of the
 /// senses and the mind, the words and the memory it has in the talk itself (0.149), how warm each
 /// motor is, which waits for a count on the real model (0.144), and the id of the line in focus
-/// (0.179); and what [`now_note`] says in words, whose times are a clock's count. Taken out before
-/// the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 11] = [
+/// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
+/// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
+/// before the cut, so that they push nothing else out of it.
+const NOT_TOLD: [&str; 14] = [
     "/signals",
     "/happened",
     "/memory",
     "/self/motors",
+    "/self/mood/breath",
+    "/self/mood/felt",
     "/focus/line",
+    // Told in words ([`timers`]).
+    "/self/timers",
     "/here/since_us",
     "/turn",
     "/self/doing",

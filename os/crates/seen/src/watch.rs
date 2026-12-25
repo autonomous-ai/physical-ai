@@ -199,6 +199,7 @@ mod tests {
             body: false,
             light: false,
             asleep,
+            mood: None,
         }
     }
 

@@ -536,6 +536,26 @@ pub struct DrawnMove {
     /// take over. Absent, only at its end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_over_at_ms: Option<u32>,
+    /// How it goes from one frame to the next (0.197). Absent, `smooth`.
+    #[serde(default, skip_serializing_if = "DrawnPath::is_smooth")]
+    pub path: DrawnPath,
+}
+
+/// How a [`DrawnMove`] goes from one frame to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DrawnPath {
+    /// Along a smooth path through the frames: a few poses somebody drew.
+    #[default]
+    Smooth,
+    /// Straight from one to the next: a recording, its frames close together.
+    Straight,
+}
+
+impl DrawnPath {
+    fn is_smooth(&self) -> bool {
+        *self == Self::Smooth
+    }
 }
 
 impl DrawnMove {
