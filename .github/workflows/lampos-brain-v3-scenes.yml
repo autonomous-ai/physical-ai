@@ -27,7 +27,7 @@ on:
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   push:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
-    branches: ['first/brain-v3', 'tests-9674/run-*', 'rebrand/build-word-4g']
+    branches: ['first/brain-v3', 'tests-9674/run-*', 'rebrand/build-word-edge']
     paths:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
@@ -128,7 +128,7 @@ jobs:
           cd os/target/release
           find . -maxdepth 1 -type f -perm -u+x > "$RUNNER_TEMP/programs"
           echo ./builtin-skills >> "$RUNNER_TEMP/programs"
-          if [ "$GITHUB_REF_NAME" = rebrand/build-word-4g ]; then
+          if [ "$GITHUB_REF_NAME" = rebrand/build-word-edge ]; then
             test -x pai-stop && test -x pai-scene-audio || exit 1
             mkdir -p stop-models
             for f in melspectrogram.onnx embedding_model.onnx; do
@@ -168,7 +168,7 @@ jobs:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes' && github.ref != 'refs/heads/rebrand/build-word-4g'
+    if: needs.build.outputs.built == 'yes' && github.ref != 'refs/heads/rebrand/build-word-edge'
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     # Not blocking, as the build job above.

@@ -32,6 +32,9 @@ fn main() -> io::Result<()> {
     let spec: Value = serde_json::from_slice(&fs::read(dir.join("cases.json"))?)?;
     let case = &spec["cases"][0];
     let act = case["act"].as_str().unwrap_or("");
+    let after_answer = case["mode"] == "waiting";
+    let mut answering = false;
+    let words = case["transcript"].as_str().unwrap_or("Stop.");
     let delay = case["delay_us"].as_u64().unwrap();
     let ask = fs::read(dir.join("ask.pcm"))?;
     let word = fs::read(dir.join("stop.pcm"))?;
@@ -40,6 +43,9 @@ fn main() -> io::Result<()> {
         "voice/state",
         "voice/progress",
         "voice/line",
+        "thought/step",
+        "mind/talk",
+        "act/ask",
         "voice/heard",
         "hearing/line",
         "hearing/turn",
@@ -80,7 +86,15 @@ fn main() -> io::Result<()> {
                     "{}",
                     json!({"us":time,"t":topic,"seq":msg.header.seq,"stamp":msg.header.at_us,"p":p})
                 );
-                if order.is_some()
+                if after_answer && order.is_some() && *topic == "voice/state" {
+                    if p["state"] == "speaking" {
+                        answering = true;
+                    } else if answering && p["state"] == "resting" && due.is_none() {
+                        due = Some(time + delay);
+                    }
+                }
+                if !after_answer
+                    && order.is_some()
                     && due.is_none()
                     && ((act.is_empty() && *topic == "voice/state" && p["state"] == "speaking")
                         || (!act.is_empty()
@@ -95,7 +109,7 @@ fn main() -> io::Result<()> {
         if transcript_at.is_some_and(|due| monotonic_us() >= due) {
             transcript_at = None;
             let line = Speech {
-                text: "Stop.".to_owned(),
+                text: words.to_owned(),
                 finished: true,
                 locale: Some("en_US".to_owned()),
                 request: None,
