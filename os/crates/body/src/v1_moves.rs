@@ -107,20 +107,6 @@ pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     }))
 }
 
-/// The dance `name` danced twice at `level` (contract 0.194), as one clip: the second laid over the
-/// end of the first where the mood socket's repeat is ([`crate::blend::REPEAT_TAILS`]). None for a move
-/// that has no such point. Each made once and kept.
-pub fn twice(name: &str, level: Option<u8>) -> Option<&'static Clip> {
-    static TWICE: [[OnceLock<Option<Clip>>; 5]; NAMES.len()] =
-        [const { [const { OnceLock::new() }; 5] }; NAMES.len()];
-    let index = NAMES.iter().position(|(v1, _)| *v1 == name)?;
-    let once = played(name, level)?;
-    let level = crate::energy::taken(level.unwrap_or(AS_RECORDED));
-    TWICE[index][usize::from(level) - 1]
-        .get_or_init(|| crate::blend::twice(once, NAMES[index].1, level))
-        .as_ref()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -229,44 +215,6 @@ mod tests {
         long.step_ms = 20;
         let why = sent.keep_positions(long, straight).unwrap_err();
         assert!(why.contains("would last 180000 ms"), "{why}");
-    }
-
-    /// A long dance is one clip: the first up to its point, then the second whole once the first has
-    /// faded out under it, and back at nothing at its end.
-    #[test]
-    fn a_dance_asked_twice_is_one_clip_with_no_seam() {
-        let named: Vec<_> = NAMES
-            .iter()
-            .filter(|(v1, _)| twice(v1, None).is_some())
-            .map(|(v1, _)| *v1)
-            .collect();
-        assert_eq!(named, pai_msgs::BodyMoveRequest::TWICE);
-        for name in named {
-            for level in 1..=5 {
-                let once = played(name, Some(level)).unwrap();
-                let both = twice(name, Some(level)).unwrap();
-                let second = both.frames.len() - once.frames.len();
-                // The one that would hold the body for longer than an ask can.
-                assert_eq!(second == 0, (name, level) == ("music_hype", 5));
-                eprintln!(
-                    "{name} {level}: {:.1} s once, {:.1} s twice",
-                    once.duration_us() as f32 / 1e6,
-                    both.duration_us() as f32 / 1e6
-                );
-                assert_eq!((both.name, both.step_ms), (name, once.step_ms));
-                assert_eq!(
-                    both.frames[..=second],
-                    once.frames[..=second],
-                    "{name} {level}"
-                );
-                let settled = 2_400 / usize::from(once.step_ms) + 1;
-                assert_eq!(
-                    both.frames[second + settled..],
-                    once.frames[settled..],
-                    "{name} {level}"
-                );
-            }
-        }
     }
 
     #[test]

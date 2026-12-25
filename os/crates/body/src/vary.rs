@@ -2,8 +2,7 @@
 //! at rest has a few variants of size and pace, and a repeat takes one that
 //! is not the one it played last. The first play of a move is as recorded.
 //! A move from a file (a skill's own too) is played exactly as written; a
-//! built-in clip a skill asks for varies, except a long dance's dances
-//! ([`as_recorded`]).
+//! built-in clip a skill asks for varies.
 
 use crate::clips::{self, Clip};
 use std::collections::BTreeMap;
@@ -36,17 +35,6 @@ const NEVER_LARGER: [&str; 6] = [
     "scanning",
     "dance_groove",
 ];
-
-/// Whether an asked move plays as recorded whatever it played last: any of
-/// the five long dances (`blend::REPEAT_TAILS`) asked by a skill, as the
-/// second of two in a row may be laid over the first, which was tip-checked
-/// on the recorded dances.
-pub fn as_recorded(name: &str, from_a_skill: bool) -> bool {
-    from_a_skill
-        && crate::blend::REPEAT_TAILS
-            .iter()
-            .any(|(dance, _)| *dance == name)
-}
 
 /// What a made clip is kept by: the clip's frames and step, and the size and
 /// pace it is played at. Never the variant's number: a shift at rest asked for
@@ -281,15 +269,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    #[test]
-    fn only_a_long_dances_dances_are_kept_as_recorded() {
-        for (dance, _) in crate::blend::REPEAT_TAILS {
-            assert!(as_recorded(dance, true), "{dance}");
-            assert!(!as_recorded(dance, false), "{dance}");
-        }
-        assert!(!as_recorded("nod", true));
     }
 
     #[test]
