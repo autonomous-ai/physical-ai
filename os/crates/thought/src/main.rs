@@ -8,9 +8,9 @@ use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
-    ActRequest, Actor, CallVerdict, GateStop, HearingLine, MemoryPages, MindDecision, Online,
-    RobotOutcome, SaidLine, SkillsChanged, StopBy, TaskSignIn, TasksRequest, ThoughtListening,
-    ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
+    SaidLine, SkillsChanged, TaskSignIn, TasksRequest, ThoughtListening, ThoughtStep, Went,
+    WorldEvent, WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -312,14 +312,6 @@ fn named(value: &impl serde::Serialize) -> String {
         Ok(Value::String(name)) => name,
         Ok(Value::Null) | Err(_) => String::new(),
         Ok(other) => other.to_string(),
-    }
-}
-
-/// A person's stop, as the stream is told it among what has happened, with how long ago.
-fn stop_told(stop: &GateStop) -> &'static str {
-    match stop.by {
-        StopBy::Said => "a person told you to stop, and all you were doing ended",
-        StopBy::Touch => "a person stopped you by hand, and all you were doing ended",
     }
 }
 
@@ -716,15 +708,8 @@ fn run(args: Args) -> Result<(), String> {
     let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
-    // A person's stop, as `pai-gate` asks it of every part: after its three seconds nothing but the
-    // model's own judgement keeps the lamp quiet.
-    let mut stops = bus
-        .subscribe_from(
-            ActRequest::TOPIC,
-            SOURCE,
-            ActRequest::TYPE,
-            GateStop::WRITERS,
-        )
+    // A person's stop: after the gate's three seconds only the stream's judgement keeps the lamp quiet.
+    let mut stops = pai_thought::stops::listen(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
@@ -894,9 +879,11 @@ fn run(args: Args) -> Result<(), String> {
                 }
             }
             fresh.did.append(&mut not_sent);
-            let stopped = take(&mut stops);
-            let stopped = stopped.iter().filter_map(GateStop::read);
-            (fresh.own).extend(stopped.map(|stop| stop_told(&stop).to_owned()));
+            if let Some(Out::Cut(id)) =
+                pai_thought::stops::take(&mut stops, &mut stream, &mut fresh)
+            {
+                eprintln!("pai-thought: step {id}: let go, a person stopped the lamp");
+            }
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
@@ -1314,30 +1301,6 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A stop is told as what happened, by a word or by hand; the stream's own asks on the same topic
-    /// are none.
-    #[test]
-    fn a_persons_stop_is_told_among_what_happened() {
-        let stop = |by| GateStop {
-            id: "l-1".into(),
-            by,
-            at_us: 5,
-            said_us: Some(4),
-        };
-        for (by, told) in [
-            (StopBy::Said, "told you to stop"),
-            (StopBy::Touch, "by hand"),
-        ] {
-            let asked = stop(by).asks();
-            assert!(stop_told(&GateStop::of(&asked).unwrap()).contains(told));
-        }
-        let own: ActRequest =
-            serde_json::from_value(serde_json::json!({"id": "run-1-0", "at_us": 5,
-            "cause": "run-1", "from": "thought", "action": {"kind": "body", "what": "nod"}}))
-            .unwrap();
-        assert_eq!(GateStop::of(&own), None);
-    }
 
     /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
     /// end; the topic says the same again each time it is read.

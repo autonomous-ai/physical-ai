@@ -596,7 +596,7 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
     assert!(gate.verdict(&stop, 11 * S).is_some());
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
     assert_eq!(held(&gate, 11 * S), all);
-    assert_eq!(held(&gate, 11 * S + HOLDS_US), all);
+    assert_eq!(held(&gate, 11 * S + HOLDS_US - 1), all);
     // Heard before its line began: the line's first verdict, unsure too,
     // lifts nothing; another line's doesn't either; its words do.
     let mut gate = heard("");

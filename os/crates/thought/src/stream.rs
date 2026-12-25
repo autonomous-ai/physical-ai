@@ -1371,10 +1371,22 @@ impl Stream {
         if !self.running.as_ref().is_some_and(|running| running.seeing) {
             return None;
         }
+        self.let_go_of_step("camera_shut")
+    }
+
+    /// A person stopped the lamp ([`crate::stops`]): the step under way began without knowing it, so
+    /// nothing of it is taken. Says the step let go.
+    pub fn stopped(&mut self) -> Option<Out> {
+        self.let_go_of_step("stopped")
+    }
+
+    /// Lets the step under way go at once, for `why`: its moment's words and events are kept for the
+    /// next one.
+    fn let_go_of_step(&mut self, why: &'static str) -> Option<Out> {
         // Dropping the call aborts its request; nothing of it is taken.
         let running = self.running.take()?;
         self.pending = true;
-        Some(running.cut("camera_shut"))
+        Some(running.cut(why))
     }
 
     /// Steps begun, and how many carried a picture, since the last time these were taken: the
