@@ -1,15 +1,18 @@
 //! A program's dance. The lamp's own `dance` skill is gone, and a released program still calls it:
 //! `skills/call` with that name is asked of `pai-act` as the act for its style, and `skills/tools`
 //! still lists it. The call is answered as the dance starts; `skills/events` tells the clients it
-//! began and, once `act/now` no longer holds the act, that it is done. A stop takes the act as it
-//! takes any other.
+//! began and that it is done, with what `pai-act` says on `robot/outcome` where it was not danced
+//! to its end. A stop takes the act as it takes any other.
 use crate::Shared;
-use pai_bus::Subscriber;
+use pai_bus::{Bus, Subscriber};
 use pai_ipc::act_ask;
-use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, SkillEvent, SkillStage, StepAction};
+use pai_msgs::{
+    ActFrom, ActNow, ActRequest, ActionKind, RobotOutcome, SkillEvent, SkillStage, StepAction, Went,
+};
 use serde_json::{Map, Value, json};
 use std::{
     collections::BTreeMap,
+    io,
     sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
@@ -25,6 +28,8 @@ const SOURCE: &str = "bridge";
 const WATCHER: &str = "bridge_dance";
 /// The longest the ask is waited for.
 const WITHIN: Duration = Duration::from_secs(2);
+/// How long one look for a word of the act waits.
+const LOOK: Duration = Duration::from_millis(200);
 
 /// The one dance that plays now, by its act's id.
 #[derive(Default)]
@@ -113,7 +118,7 @@ pub(crate) async fn call(
     let asked = tokio::task::spawn_blocking(move || {
         let root = shared.config.bus.root();
         // Listening from before the ask, so that no word of the act is missed.
-        let listening = shared.config.bus.subscribe(ActNow::TOPIC, WATCHER);
+        let listening = heard(&shared.config.bus);
         let request = request(id.clone(), what, pai_ipc::monotonic_us());
         if let Err(why) = act_ask::request(root, SOURCE, &request, WITHIN) {
             shared.dancing.end();
@@ -125,12 +130,15 @@ pub(crate) async fn call(
             format!("a program's dance: {what}"),
         );
         std::thread::spawn(move || {
-            match listening {
-                Ok(listening) => until_over(listening, &id),
-                Err(why) => eprintln!("pai-bridge: the dance's end is not heard: {why}"),
-            }
+            let end = match listening {
+                Ok((now, ends)) => until_over(now, ends, &id),
+                Err(why) => {
+                    eprintln!("pai-bridge: the dance's end is not heard: {why}");
+                    None
+                }
+            };
             shared.dancing.end();
-            tell(&shared, SkillStage::Done, "the dance is over".into());
+            tell(&shared, SkillStage::Done, words(end.as_ref()));
         });
         Ok(())
     })
@@ -154,13 +162,35 @@ fn tell(shared: &Shared, stage: SkillStage, why: String) {
     }
 }
 
-/// Returns once `act/now` held the act `id` and holds it no longer. An act it never names, or a
-/// silent `act/now`, is over after as long as one word of it is good for.
-fn until_over(mut listening: Subscriber, id: &str) {
+/// `act/now` and `robot/outcome`, listened to together.
+fn heard(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+    Ok((
+        bus.subscribe(ActNow::TOPIC, WATCHER)?,
+        bus.subscribe(RobotOutcome::TOPIC, WATCHER)?,
+    ))
+}
+
+/// Returns once the act `id` is over, with how `pai-act` said it ended. Without that word: once
+/// `act/now` held it and holds it no longer, or never names it or is silent for as long as one
+/// word of it is good for.
+fn until_over(mut listening: Subscriber, mut ends: Subscriber, id: &str) -> Option<RobotOutcome> {
+    let mut end = move |within| {
+        while let Ok(Some(message)) = ends.recv(within) {
+            if let Ok(end) = serde_json::from_slice::<RobotOutcome>(&message.payload)
+                && end.ask == id
+            {
+                return Some(end);
+            }
+        }
+        None
+    };
     let mut seen = false;
     let mut since = Instant::now();
     while since.elapsed() < ActNow::LASTS {
-        let Ok(Some(message)) = listening.recv(Duration::from_millis(200)) else {
+        if let Some(end) = end(Duration::ZERO) {
+            return Some(end);
+        }
+        let Ok(Some(message)) = listening.recv(LOOK) else {
             continue;
         };
         let Ok(now) = serde_json::from_slice::<ActNow>(&message.payload) else {
@@ -168,11 +198,35 @@ fn until_over(mut listening: Subscriber, id: &str) {
         };
         match holds(&now, id) {
             true => seen = true,
-            false if seen => return,
+            false if seen => break,
             false => continue,
         }
         since = Instant::now();
     }
+    // Its end may be said just after `act/now` has let it go.
+    end(LOOK)
+}
+
+/// What `skills/events` says of the end: a move the body would not make, or a stop, is said as the
+/// skill said it, in the words of its `done`.
+fn words(end: Option<&RobotOutcome>) -> String {
+    let short = end.and_then(|end| match (end.outcome, end.undone.first()) {
+        (Went::Did, None) => None,
+        (Went::Did, Some(step)) => Some((step.outcome, Some(&step.why), &step.by)),
+        (went, _) => Some((went, end.why.as_ref(), &end.by)),
+    });
+    let Some((went, why, by)) = short else {
+        return "the dance is over".into();
+    };
+    let went = match went {
+        Went::Dropped => "dropped",
+        Went::Failed => "failed",
+        Went::Cut => "cut short",
+        Went::Did => "done in part",
+    };
+    let why = why.map_or(String::new(), |why| format!(": {why}"));
+    let by = by.as_ref().map_or(String::new(), |by| format!(", by {by}"));
+    format!("the dance was {went}{why}{by}")
 }
 
 fn holds(now: &ActNow, id: &str) -> bool {
@@ -237,7 +291,7 @@ mod tests {
     fn the_dance_is_over_once_act_now_holds_it_no_longer() {
         let root = std::env::temp_dir().join(format!("dance-{}", std::process::id()));
         let bus = pai_bus::Bus::new(root.clone()).unwrap();
-        let listening = bus.subscribe(ActNow::TOPIC, WATCHER).unwrap();
+        let (listening, ends) = heard(&bus).unwrap();
         let mut says = bus
             .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
             .unwrap();
@@ -257,7 +311,7 @@ mod tests {
         say(json!({"id": "d1", "from": "computer", "what": "dance_529", "since_us": 1}));
         say(Value::Null);
         let began = Instant::now();
-        until_over(listening, "d1");
+        assert_eq!(until_over(listening, ends, "d1"), None);
         assert!(began.elapsed() < ActNow::LASTS, "it ended by the word");
         let _ = std::fs::remove_dir_all(root);
     }
@@ -338,6 +392,48 @@ mod tests {
         );
         playing.join().unwrap();
         assert_eq!(act.join().unwrap().len(), 1);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_end_short_of_the_dance_is_heard_and_said() {
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let (listening, ends) = heard(&bus).unwrap();
+        let mut says = bus
+            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
+            .unwrap();
+        let end = |ask: &str, outcome: &str, why: Value, undone: Value| {
+            json!({"ask": ask, "cause": null, "who": "body", "what": "act.dance_529",
+                "outcome": outcome, "why": why, "by": null, "undone": undone,
+                "at_us": 2, "took_ms": 1})
+        };
+        for said in [
+            end("another", "did", Value::Null, json!([])),
+            end("d1", "failed", json!("would_tip"), json!([])),
+        ] {
+            says.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+        }
+        let began = Instant::now();
+        let heard = until_over(listening, ends, "d1");
+        assert!(began.elapsed() < ActNow::LASTS, "it ended by the word");
+        assert_eq!(words(heard.as_ref()), "the dance was failed: would_tip");
+
+        let said = |value: Value| words(serde_json::from_value(value).ok().as_ref());
+        let step = json!([{"what": "move.draw", "outcome": "dropped", "why": "would_tip"}]);
+        assert_eq!(
+            said(end("d1", "did", Value::Null, step)),
+            "the dance was dropped: would_tip"
+        );
+        assert_eq!(
+            said(end("d1", "cut", json!("stopped"), json!([]))),
+            "the dance was cut short: stopped"
+        );
+        assert_eq!(
+            said(end("d1", "did", Value::Null, json!([]))),
+            "the dance is over"
+        );
         let _ = std::fs::remove_dir_all(root);
     }
 
