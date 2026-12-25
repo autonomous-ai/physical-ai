@@ -5675,9 +5675,21 @@ fn every_setting_fits_an_act() {
         let args = setting["parameters"]["properties"].clone();
         let args = if args.is_null() { json!({}) } else { args };
         let name = setting["name"].as_str().unwrap();
-        let asked = act_asked("d1-a1", "l-1", "call", name, args);
-        let act: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
-        assert_eq!(act.check(), Ok(()), "{setting}");
+        // This one is taken with a value it has alone: each of them.
+        let all = if name == pai_msgs::SET_SETTING {
+            (pai_msgs::SETTINGS.iter())
+                .flat_map(|one| {
+                    (one.words.iter()).map(|word| json!({"name": one.name, "value": word}))
+                })
+                .collect()
+        } else {
+            vec![args]
+        };
+        for args in all {
+            let asked = act_asked("d1-a1", "l-1", "call", name, args);
+            let act: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+            assert_eq!(act.check(), Ok(()), "{setting}");
+        }
     }
 }
 
