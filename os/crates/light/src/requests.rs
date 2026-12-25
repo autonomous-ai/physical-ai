@@ -42,28 +42,28 @@ pub const MOST_SOURCES: usize = 16;
 /// cue a new pairing shows.
 pub const SDK: &str = "control:";
 
-/// The one system service of the lamp's a request may name a paired
-/// computer from ([`SDK`]), as the kernel names its sender: pai-control's. A
-/// request that names one from another of the lamp's services ([`PART`]) is
-/// refused ([`sent_by_its_own`]).
-pub const SDK_UNIT: &str = "pai-control.service";
+/// The one service whose asks are taken as they are: `pai-act`, which checks who asks for a light.
+pub const ACTS: &str = "pai-act.service";
+
+/// The programs of people and of installed apps still ask here by the bridge, in their own names
+/// and never as a paired computer ([`SDK`]), until the bridge asks `pai-act` too.
+pub const PROGRAMS: &str = "pai-bridge.service";
 
 /// How every service of the lamp's own is named: its parts
 /// (`pai-skills.service`) and an installed app's (`pai-app@….service`).
 pub const PART: &str = "pai-";
 
-/// Whether `request` may stand as the source it names, sent by `unit`: the
-/// system service the kernel named as its sender (`pai_bus::caller`). Only
-/// pai-control's may name a paired computer ([`SDK`]), which stands over the
-/// lamp's own lights ([`standing`]), so a part or an app that calls itself
-/// `control:…` from its own service is refused. With no service named (not
-/// Linux, a person's own shell, or a sender already gone when it is read,
-/// whose cgroup can't be read any more), or a service that isn't the lamp's
-/// (a CI runner, and the virtual lamp's programs under one), a request is
-/// taken as it names itself, as every request was before.
+/// Whether `request` is taken from `unit`, the system service the kernel named as its sender
+/// (`pai_bus::caller`): of the lamp's own, [`ACTS`] and [`PROGRAMS`]; every other asks `pai-act`.
+/// With no service named (not Linux, a person's own shell, or a sender already gone when it is
+/// read, whose cgroup can't be read any more), or a service that isn't the lamp's (a CI runner,
+/// and the virtual lamp's programs under one), a request is taken as it names itself.
 pub fn sent_by_its_own(request: &LightRequest, unit: Option<&str>) -> bool {
-    !request.claim.source.starts_with(SDK)
-        || unit.is_none_or(|unit| unit == SDK_UNIT || !unit.starts_with(PART))
+    match unit {
+        Some(PROGRAMS) => !request.claim.source.starts_with(SDK),
+        Some(unit) => unit == ACTS || !unit.starts_with(PART),
+        None => true,
+    }
 }
 
 /// The person's own preview from the app while they drag its colour
@@ -115,6 +115,8 @@ struct Held {
     taken_at_us: u64,
     /// The order it was taken in, so the newest of equal priority wins.
     order: u64,
+    /// When its drawn light began: kept while the same one is renewed, so it goes on.
+    drawn_us: u64,
     /// When, on the ring's clock, this claim began: kept while it is
     /// renewed without a gap.
     since_us: u64,
@@ -142,6 +144,9 @@ pub struct Requests {
     taken: u64,
     /// Ends not yet told, and the ids that have ended, the newest last.
     ends: Vec<End>,
+    /// Asks whose light the ring first showed, not yet told: the id, the cause, the light, and when
+    /// it was asked.
+    begun: Vec<(String, Option<String>, Light, u64)>,
     ended: VecDeque<String>,
 }
 
@@ -154,6 +159,7 @@ impl Requests {
             person_at_us: None,
             taken: 0,
             ends: Vec::new(),
+            begun: Vec::new(),
             ended: VecDeque::new(),
         }
     }
@@ -206,7 +212,12 @@ impl Requests {
             Some(held) => {
                 let clock_id = &self.clock_id;
                 let renewed = held.request.claim.holds_at(clock_id, now_us);
-                let ask = (held.asked_us, held.reached, held.ended);
+                let drawn_us = if held.request.drawn == request.drawn {
+                    held.drawn_us
+                } else {
+                    now_us
+                };
+                let ask = (held.asked_us, held.reached, held.ended, drawn_us);
                 (Some(ask), renewed.then_some(held))
             }
             None => (None, None),
@@ -240,13 +251,15 @@ impl Requests {
             self.taken += 1;
             self.taken
         });
-        let (asked_us, reached, ended) = same_ask.unwrap_or_else(|| {
+        let (asked_us, reached, ended, drawn_us) = same_ask.unwrap_or_else(|| {
             let id = request.id.as_ref();
-            (now_us, false, id.is_some_and(|id| self.ended.contains(id)))
+            let ended = id.is_some_and(|id| self.ended.contains(id));
+            (now_us, false, ended, now_us)
         });
         self.held.push(Held {
             request,
             taken_at_us: now_us,
+            drawn_us,
             order,
             since_us,
             before_person: was_before,
@@ -258,11 +271,35 @@ impl Requests {
         true
     }
 
+    /// The ask `id`, while it goes on: whether the ring has shown it yet. None once it has ended,
+    /// or was never taken.
+    pub fn goes_on(&self, id: &str) -> Option<bool> {
+        self.held
+            .iter()
+            .find(|held| held.request.id.as_deref() == Some(id) && !held.ended)
+            .map(|held| held.reached)
+    }
+
     /// The ring said it showed `light` for `source` (`light/reached`).
     pub fn reached(&mut self, source: &str, light: &Light) {
         for held in &mut self.held {
-            held.reached |= held.request.claim.source == source && held.request.light == *light;
+            let shows = held.request.claim.source == source && held.request.light == *light;
+            if shows
+                && !held.reached
+                && !held.ended
+                && let Some(id) = &held.request.id
+            {
+                let cause = held.request.cause.clone();
+                self.begun
+                    .push((id.clone(), cause, light.clone(), held.asked_us));
+            }
+            held.reached |= shows;
         }
+    }
+
+    /// The asks whose light the ring first showed since last asked.
+    pub fn begun(&mut self) -> Vec<(String, Option<String>, Light, u64)> {
+        std::mem::take(&mut self.begun)
     }
 
     /// `tell`s the end of each ask with an `id` that is over at `now_us`,
@@ -294,14 +331,36 @@ impl Requests {
     pub fn stopped(&mut self, now_us: u64, mut tell: impl FnMut(End)) {
         self.ends(now_us, &mut tell);
         for mut held in std::mem::take(&mut self.held) {
-            let went = if held.reached {
-                Went::Cut
-            } else {
-                Went::Dropped
-            };
-            self.say(&mut held, went, Some("stopped"), None);
+            self.cut_short(&mut held, "stopped", None);
         }
         self.ends.drain(..).for_each(tell);
+    }
+
+    /// A person stops the ask `id`: its light goes, and its end is told with the next.
+    pub fn stop(&mut self, id: &str) {
+        let is = |held: &Held| held.request.id.as_deref() == Some(id);
+        if let Some(at) = self.held.iter().position(is) {
+            let mut held = self.held.swap_remove(at);
+            self.cut_short(&mut held, "stop", Some(LightOutranked::PERSON.to_owned()));
+        }
+    }
+
+    /// Its asker takes the ask `id` back: its light goes, and its end is told with the next.
+    pub fn withdraw(&mut self, id: &str) {
+        let is = |held: &Held| held.request.id.as_deref() == Some(id);
+        if let Some(at) = self.held.iter().position(is) {
+            let mut held = self.held.swap_remove(at);
+            self.cut_short(&mut held, "withdrawn", None);
+        }
+    }
+
+    fn cut_short(&mut self, held: &mut Held, why: &'static str, by: Option<String>) {
+        let went = if held.reached {
+            Went::Cut
+        } else {
+            Went::Dropped
+        };
+        self.say(held, went, Some(why), by);
     }
 
     /// An ask whose light lapsed or was given back.
@@ -428,10 +487,34 @@ impl Requests {
         self.shown_at(now_us).map(|at| &self.held[at].request)
     }
 
-    /// [`Requests::shown`], with when its asker last asked for it.
-    pub fn shown_taken(&self, now_us: u64) -> Option<(&LightRequest, u64)> {
+    /// [`Requests::shown`] as the ring is to draw it now, with when its asker last asked for it: a
+    /// drawn light as the pixels it has come to.
+    pub fn shown_taken(&self, now_us: u64) -> Option<(LightRequest, u64)> {
         let held = &self.held[self.shown_at(now_us)?];
-        Some((&held.request, held.taken_at_us))
+        let asked = &held.request;
+        let playing = asked.drawn.as_ref();
+        let played = playing.map(|drawn| drawn.at(now_us.saturating_sub(held.drawn_us) / 1_000));
+        let request = LightRequest {
+            claim: asked.claim.clone(),
+            light: asked.light.clone(),
+            pattern: asked.pattern,
+            fade_ms: asked.fade_ms,
+            pixels: played.or_else(|| asked.pixels.clone()),
+            drawn: None,
+            id: asked.id.clone(),
+            cause: asked.cause.clone(),
+        };
+        Some((request, held.taken_at_us))
+    }
+
+    /// Whether the light shown at `now_us` is a drawn one that has not come to its last frame.
+    pub fn plays(&self, now_us: u64) -> bool {
+        self.shown_at(now_us).is_some_and(|at| {
+            let held = &self.held[at];
+            let since_ms = now_us.saturating_sub(held.drawn_us) / 1_000;
+            let drawn = held.request.drawn.as_ref();
+            drawn.is_some_and(|drawn| since_ms <= drawn.lasts_ms())
+        })
     }
 
     /// When the next claim that holds at `now_us` lapses, if one holds.
@@ -497,6 +580,7 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         }
@@ -668,23 +752,25 @@ mod tests {
     }
 
     #[test]
-    fn only_pai_controls_service_may_name_a_paired_computer() {
+    fn the_lamps_own_ask_for_a_light_by_pai_act() {
         let from =
             |source: &str, unit| sent_by_its_own(&request(source, Priority::Skill, S, "red"), unit);
-        assert!(from("control:c_1", Some(SDK_UNIT)));
-        assert!(from("control:pairing", Some(SDK_UNIT)));
+        for source in ["control:c_1", "control:pairing", "skill:glow", "act"] {
+            assert!(from(source, Some(ACTS)), "{source}");
+        }
+        // A person's program names itself, and no paired computer.
+        assert!(from("my-program", Some(PROGRAMS)));
+        assert!(!from("control:c_1", Some(PROGRAMS)));
         for unit in [
+            "pai-control.service",
             "pai-skills.service",
-            "pai-act.service",
             "pai-expression.service",
             "pai-cloud.service",
-            "pai-bridge.service",
             "pai-app@glow.service",
             "pai-app-net@glow.service",
         ] {
             assert!(!from("control:c_1", Some(unit)), "{unit}");
-            // Its own source stays its own.
-            assert!(from("skill:glow", Some(unit)), "{unit}");
+            assert!(!from("skill:glow", Some(unit)), "{unit}");
         }
         // With no service named, or one that isn't the lamp's (the CI
         // runner the virtual lamp and these tests run under), as the source
@@ -695,9 +781,6 @@ mod tests {
             Some("actions.runner.org-lamp.arm64-1.service")
         ));
         assert!(from("control:c_1", Some("ssh.service")));
-        // pai-control's own may name another source; that one stands by its
-        // priority alone.
-        assert!(from("skill:glow", Some(SDK_UNIT)));
     }
 
     #[test]

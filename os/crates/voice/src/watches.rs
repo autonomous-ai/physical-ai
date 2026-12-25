@@ -453,13 +453,6 @@ pub fn forget_all() {
     }
 }
 
-/// The worker's start with `PAI_WATCH` on: the watches of the cycle before
-/// are taken up and the watcher runs, so one taken before a mute or a sleep
-/// is still told after it.
-pub fn resume() {
-    let _ = ensure_started();
-}
-
 /// The provider worker's flag, with the switch `on`.
 pub fn arguments(value: Option<&str>) -> Vec<String> {
     if value == Some("on") {

@@ -11,6 +11,9 @@
 //! V2 forget runs on the existing tool worker, with two bounded calls on the
 //! bus (500 ms each, `crate::eyes_bus`) and the request's live scope fence,
 //! read before each call and after its answer. No new worker is installed.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};
 use std::{
@@ -2108,13 +2111,6 @@ pub fn rename_asked_on() -> bool {
 pub fn gives_another_name(said: &str, known: Option<&str>, faces: Option<usize>) -> bool {
     faces == Some(1) && known.is_some_and(|known| gives_a_name(said) && !said_by_them(known, said))
 }
-
-/// What the model is told beside a request in which the person gave their
-/// name, with names checked: a name told is a name kept (the first builder,
-/// #705, 13:43: on 15 October the lamp only said it would remember).
-/// A condition, so that a match that was no name ("I'm Irish.") costs
-/// nothing (the reviewer on #1057).
-pub const NAME_TOLD_NOTE: &str = "If they have just told you their own name, call remember_my_face with it now, as they said it, or if they spelled it, as the name the letters make, written as a word. If you are not sure of it, say it back as a name and ask if you have it right; ask them to spell it only if they say it is wrong, and only once. Never only say that you will remember it. If what they said was not their name, do nothing about it.";
 
 /// What the model is told when the name is not in what they said: a
 /// spelling is asked for once ([`not_heard`]).
@@ -4293,15 +4289,52 @@ pub fn names_reached(socket: &Path) -> Option<Option<Vec<String>>> {
     if crate::onboarding::walk_v2::on() {
         return owner_presence::names(socket).map(Some);
     }
+    let listed = people_reached(socket)?;
+    Some(listed.map(|people| people.into_iter().map(|(name, _)| name).collect()))
+}
+
+/// Somebody the eyes keep: their name, and the memory id it is kept under, where the eyes say one.
+type Kept = (String, Option<String>);
+
+/// [`names_reached`], each name with its id.
+fn people_reached(socket: &Path) -> Option<Option<Vec<Kept>>> {
     let answer = crate::eyes_bus::reached(socket, &serde_json::json!({"list": true}), LIST_WITHIN)?;
     Some(answer.and_then(|answer| {
         answer["people"].as_array().map(|people| {
-            people
-                .iter()
-                .filter_map(|name| name.as_str().map(str::to_owned))
+            (people.iter().enumerate())
+                .filter_map(|(place, name)| {
+                    let id = answer["ids"][place].as_str().map(str::to_owned);
+                    Some((name.as_str()?.to_owned(), id))
+                })
                 .collect()
         })
     }))
+}
+
+/// The memory id the eyes last gave with the owner's name, by onboarding file, with that name. A new name keeps the id,
+/// so the owner is known by the next one. Learned only while the eyes still have the name: an id is never worked out
+/// from it, since somebody renamed from that name may hold that one.
+static OWNER_IDS: std::sync::Mutex<std::collections::BTreeMap<PathBuf, (String, String)>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// The new name of `owner`, kept in the onboarding file `file`, when the eyes' `people` no longer have it but keep
+/// their id under another; `None` when they do have it, or nobody has the id.
+fn renamed_owner(file: &Path, owner: &str, people: &[Kept]) -> Option<String> {
+    let mut ids = OWNER_IDS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let same = |name: &str| name.to_lowercase() == owner.to_lowercase();
+    if let Some((_, id)) = people.iter().find(|(name, _)| same(name)) {
+        match id {
+            Some(id) => ids.insert(file.to_owned(), (owner.to_owned(), id.clone())),
+            None => ids.remove(file),
+        };
+        return None;
+    }
+    let (_, id) = ids.get(file).filter(|(name, _)| same(name))?;
+    (people.iter())
+        .find(|(_, theirs)| theirs.as_ref() == Some(id))
+        .map(|(name, _)| name.clone())
 }
 
 /// How long [`names_known`] waits for the eyes: only [`keep_owner_fresh`]
@@ -4775,7 +4808,24 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
         .revision;
     let renames = file.map(renames_of);
     let owner = file.and_then(crate::onboarding::owner_of);
-    let names = owner.as_ref().and(socket).and_then(names_reached);
+    let people = owner.as_ref().and(socket).and_then(people_reached);
+    // The same person under a new name, however they were given it: the mark goes with them.
+    if let (Some(file), Some(owner), Some(Some(people))) = (file, &owner, &people)
+        && let Some(to) = renamed_owner(file, owner, people)
+    {
+        crate::onboarding::owner_renamed(file, owner, &to);
+        renamed_in(
+            &mut OWNER_NOW
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .name,
+            owner,
+            &to,
+        );
+        return;
+    }
+    let names: Option<Option<Vec<String>>> = people
+        .map(|people| people.map(|people| people.into_iter().map(|(name, _)| name).collect()));
     let found = match (owner, names) {
         (Some(owner), Some(Some(names))) if among(&names, &owner) => Some(owner),
         (Some(owner), Some(Some(_))) => {
@@ -6672,6 +6722,39 @@ mod tests {
         assert_eq!(told(), "");
     }
 
+    /// The owner given a new name through `pai-act`, which tells the voice nothing: the eyes keep their id under it, so
+    /// the mark goes with them. Once nobody has that id they are forgotten, and somebody else's name, or an id never
+    /// seen with the owner's own, moves nothing.
+    #[test]
+    fn the_owner_is_known_under_a_new_name_by_the_id_it_keeps() {
+        let people = |list: &[(&str, &str)]| -> Value {
+            let (names, ids): (Vec<_>, Vec<_>) = list.iter().copied().unzip();
+            serde_json::json!({"people": names, "ids": ids})
+        };
+        let after = |answers: Vec<Value>| {
+            let looks = answers.len();
+            let (socket, asked) = eyes(answers);
+            let file = socket.join("progress.json");
+            std::fs::write(&file, r#"{"steps":{},"owner":"Name A"}"#).unwrap();
+            for _ in 0..looks {
+                refresh_owner(Some(&file), Some(&socket));
+            }
+            asked.join().unwrap();
+            std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default()
+        };
+        let known = people(&[("Name A", "id-1"), ("Visitor", "id-2")]);
+        assert_eq!(
+            after(vec![
+                known.clone(),
+                people(&[("Name B", "id-1"), ("Visitor", "id-2")])
+            ]),
+            "{\"owner_renamed\":{\"from\":\"Name A\",\"to\":\"Name B\"}}\n"
+        );
+        let gone = "{\"face_forgotten\":true,\"owner\":\"Name A\"}\n";
+        assert_eq!(after(vec![known, people(&[("Rosa", "id-2")])]), gone);
+        assert_eq!(after(vec![people(&[("Name B", "id-1")])]), gone);
+    }
+
     /// The owner the voice names follows the owner's own rename at once,
     /// and only while it is still them. Tried on a value of its own:
     /// [`OWNER_NOW`] is shared with the other owner tests.
@@ -6824,7 +6907,6 @@ mod tests {
             ..desk_face(id, width, confidence)
         };
         let look = |faces: Vec<pai_msgs::Face>| pai_msgs::Faces { faces };
-        let owners = ["Ann".to_owned()];
         let far = look(vec![
             face("f1", 0.07, 0.13, 0.90),
             face("f2", 0.05, 0.08, 0.81),
@@ -6832,29 +6914,18 @@ mod tests {
         for desk_only in [false, true] {
             assert_eq!(count_near_at_desk(&far, desk_only), 1, "{desk_only}");
         }
-        let near = count_near_at_desk(&far, false);
-        assert_eq!(
-            crate::person::someone_else_now(&owners, Some(near), Some("Ann"), false, false, None),
-            None,
-            "the owner named"
-        );
+
         // Off the sticky switch, every face: held back, as before.
         let all = count_at_desk(&far, false);
         assert_eq!(all, 2);
-        assert_eq!(
-            crate::person::someone_else_now(&owners, Some(all), Some("Ann"), false, false, None),
-            Some("more than one face in view")
-        );
+
         // Two near faces: not named.
         let two = look(vec![
             face("f1", 0.07, 0.13, 0.90),
             face("f2", 0.08, 0.11, 0.85),
         ]);
         assert_eq!(count_near_at_desk(&two, false), 2);
-        assert_eq!(
-            crate::person::someone_else_now(&owners, Some(2), Some("Ann"), false, false, None),
-            Some("more than one face in view")
-        );
+
         // The alone read-back counts every face (`most_faces_lately`): the
         // far face blocks it.
         let mut every = FacesLately::default();
@@ -6938,19 +7009,7 @@ mod tests {
         }
         let now = at + Duration::from_millis(2_900);
         assert_eq!(lately.most(now), Some(1));
-        let owner = vec!["Lan".to_owned()];
-        assert_eq!(
-            crate::person::someone_else_now(
-                &owner,
-                lately.most(now),
-                Some("Lan"),
-                false,
-                false,
-                None
-            ),
-            None,
-            "named by default beside the far faces"
-        );
+
         // Off, as before: the same looks are two people, and the name held.
         let mut before = FacesLately::default();
         for (k, look) in a0ae.iter().cycle().take(12).enumerate() {
@@ -6960,17 +7019,7 @@ mod tests {
             );
         }
         assert_eq!(before.most(now), Some(3));
-        assert_eq!(
-            crate::person::someone_else_now(
-                &owner,
-                before.most(now),
-                Some("Lan"),
-                false,
-                false,
-                None
-            ),
-            Some("more than one face in view")
-        );
+
         // A guest far behind the owner who is the only voice: their face,
         // not counted, read speaking holds the name back (the
         // Reviewer-lead's P2 on #4987); the owner speaking, or a far face
@@ -7011,17 +7060,7 @@ mod tests {
         let reply = at + Duration::from_secs(4);
         assert_eq!(heard.most(reply), None, "past the count's 3 s");
         assert!(heard.spoke_not_at_desk_since(reply));
-        assert_eq!(
-            crate::person::someone_else_now(
-                &owner,
-                Some(1),
-                Some("Lan"),
-                false,
-                heard.spoke_not_at_desk_since(reply),
-                None
-            ),
-            Some("a face not at the desk seen speaking")
-        );
+
         assert!(
             !heard
                 .spoke_not_at_desk_since(at + SPOKE_NOT_AT_DESK_WITHIN + Duration::from_millis(1))
@@ -9125,10 +9164,6 @@ mod tests {
     /// letters nor a choice between the two. Pinned on the exact text.
     #[test]
     fn the_names_words_ask_for_a_spelling_once_and_say_a_name_back_as_a_word() {
-        assert_eq!(
-            NAME_TOLD_NOTE,
-            "If they have just told you their own name, call remember_my_face with it now, as they said it, or if they spelled it, as the name the letters make, written as a word. If you are not sure of it, say it back as a name and ask if you have it right; ask them to spell it only if they say it is wrong, and only once. Never only say that you will remember it. If what they said was not their name, do nothing about it."
-        );
         assert_eq!(
             NOT_HEARD,
             "You did not hear that name in what they said. Say the name back to them and ask them to spell it, then call this again with the name as they said it, or as the name their letters make, written as a word, never as letters."

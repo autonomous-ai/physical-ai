@@ -1,5 +1,9 @@
 # Provider link observations
 
+> The Gemini Live route this page describes was removed from `pai-voice` on
+> 23 December 2026 ([second-voice.md](second-voice.md), "Second only"). It is
+> kept as the record of that route.
+
 `Reporting::Coordinated` separates provider availability from the ordered answer
 stream. It is an additive worker contract. `run_with_reporting()` selects the
 contract explicitly; `run()` continues to select `Legacy`. The directed CLI's

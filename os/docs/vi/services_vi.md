@@ -203,6 +203,8 @@ kế tiếp, và khi đó giọng nói không khai báo hàm nào của dịch v
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Nhận các kind của ứng dụng, lấy dữ liệu của một liên kết từ backend và chuyển tiếp; xoá khi đăng xuất |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Khai báo ba hàm cho mô hình và giữ cổng gửi |
 
+Trên bus `pai-services` trả lời đúng một việc, `services/linked`: những dịch vụ nào đã liên kết, chỉ bằng tên, do `pai-mind` hỏi cho câu của một người ([0.191](../contract/0.191.md)). Trong phòng riêng thì ai nói cũng được trả lời; ngoài ra thì không ai.
+
 `pai-services` có hai cửa dưới `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Mỗi cửa nhận một dòng JSON và trả
 lời một dòng, và mỗi cửa từ chối mọi peer khác trước khi đọc dòng của nó,
@@ -1755,8 +1757,8 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   ghi, và mô hình chuẩn bị lại. Lần gửi của chính yêu cầu đó, sau những lời
   như "Sure, sending it now.", vẫn đi. Một câu không có từ nào (một tiếng
   ồn), hoặc một câu mà câu trả lời chỉ từ chối nên những lời nó cắt ngang
-  được trả lời thay cho nó (`PAI_CUT_ASK_ANSWERED`), không phải là câu trả
-  lời như thế (`services::answered_in_place`, `Pending.in_place`, như lời
+  được trả lời thay cho nó, không phải là câu trả lời
+  như thế (`services::answered_in_place`, `Pending.in_place`, như lời
   đèn hỏi lại cũng không phải): trên đèn của một người thử ngày 11/11, một
   tiếng ồn 0 từ đã cắt câu trả lời của đèn cho câu đồng ý, được trả lời thay
   cho nó, và câu đồng ý kế tiếp đã bỏ lần ghi. Một câu không có từ nào được
@@ -2894,7 +2896,12 @@ qua một socket mở.
   (flow mapping, danh sách, anchor, thụt lề không đều) là của người dùng và
   được giữ nguyên từng byte, dù bật hay tắt (bật thì không thêm mục của
   đèn), và không bao giờ chặn phần còn lại của bước gộp, nên các dòng
-  provider vẫn được ghi. Đặt công tắc giống nhau trong pai-tasks,
+  provider vẫn được ghi. Dù bật hay tắt, mục `lamp-services` của chính OS
+  cũ (mục chạy chương trình services của OS cũ) bị bỏ khỏi một khối, cùng
+  khóa khi không còn gì khác: bước chuyển đổi tên nó (#11564), nhưng một
+  đèn đã chuyển trước bản sửa đó vẫn giữ nó bên cạnh `pai-services` (Kai,
+  21/12). Một `lamp-services` chạy thứ khác là của người dùng và được giữ.
+  Đặt công tắc giống nhau trong pai-tasks,
   pai-skills, pai-skills-manage@, pai-voice và pai-control: pai-voice
   làm kỹ năng kết nối thành một `do.task` ([skills_vi.md](skills_vi.md)),
   pai-skills và pai-skills-manage@ nhận quyền dịch vụ của nó khi nạp và

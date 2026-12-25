@@ -627,7 +627,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bus = pai_bus::Bus::new(dir.path()).unwrap();
         let places = crate::lamp::Places {
-            actions: crate::lamp::actions_client,
+            act: crate::lamp::act_client,
             proc: dir.path().join("proc"),
             sys: dir.path().join("sys"),
             etc: dir.path().join("etc"),
@@ -677,6 +677,8 @@ mod tests {
             says.publish_json(
                 pai_ipc::monotonic_us(),
                 &pai_msgs::UpdateStatus {
+                    updater: None,
+                    hardware: None,
                     running: Some(pai_msgs::UpdateBuild {
                         sequence: 813,
                         commit: "9f00aa11bb22cc33dd44".into(),
@@ -722,7 +724,7 @@ mod tests {
             )
             .boot_id(Some("boot-a"));
         let places = crate::lamp::Places {
-            actions: crate::lamp::actions_client,
+            act: crate::lamp::act_client,
             proc: dir.path().join("proc"),
             sys: dir.path().join("sys"),
             etc: dir.path().join("etc"),

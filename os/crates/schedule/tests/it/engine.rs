@@ -2557,3 +2557,143 @@ fn a_one_time_reminder_just_said_is_cancelled_for_good_and_only_by_its_own_line(
     assert_eq!(due_of(&e, &now(400_000)), None);
     open(disk, &now(400_000));
 }
+
+/// `schedule/next` (contract 0.189): what is still to come, the soonest first, each with whose it
+/// is. One that is due is no longer in it, and past what a list holds only how many more there are.
+#[test]
+fn what_is_still_to_come_is_said_soonest_first_with_whose_it_is() {
+    let mut e = open(Disk::default(), &now(0));
+    assert_eq!(e.next(), pai_msgs::ScheduleNext::default());
+    let ana = "p-0123456789abcdef";
+    let mut one = |seconds: u64, person: Option<&str>| {
+        let request = Request::Set {
+            person: person.map(str::to_owned),
+            guard: guard(&e),
+            text: format!("in {seconds}"),
+            when: When::After { seconds },
+        };
+        e.answer(request, &now(0)).unwrap();
+    };
+    one(600, Some(ana));
+    one(60, None);
+    let ahead = e.next();
+    ahead.check().unwrap();
+    let said: Vec<_> = (ahead.items.iter())
+        .map(|item| {
+            (
+                item.text.as_str(),
+                item.person.as_deref(),
+                item.due_unix_ms - WALL,
+            )
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [("in 60", None, 60_000), ("in 600", Some(ana), 600_000)]
+    );
+    assert_eq!(ahead.items[0].due_local, "2026-10-14T08:01");
+    assert!(!ahead.items[0].again);
+    e.tick(&now(60_001)).unwrap();
+    assert_eq!(e.next().items.len(), 1);
+    for n in 0..MAX_ITEMS.min(20) as u64 {
+        set(&mut e, &now(60_001), 700 + n);
+    }
+    let full = e.next();
+    full.check().unwrap();
+    assert_eq!((full.items.len(), full.more), (16, 5));
+}
+
+/// An agent sets and hears for the person it works for, and changes only what its own work set (contract
+/// 0.207): not that person's own, nor another work's, which it is told. The store keeps whose it is.
+#[test]
+fn an_agents_work_changes_only_what_it_set_itself() {
+    use pai_schedule::tools::Ask;
+    let at = now(0);
+    let disk = Disk::default();
+    let engine = std::cell::RefCell::new(open(disk.clone(), &at));
+    let person = "p-0123456789abcdef";
+    let ask = |work: Option<u64>, name: &str, args: Value, at: &ClockSample| {
+        let source = work.map(pai_msgs::ActRequest::agents);
+        let line = json!({"op": "call", "name": name, "args": args, "id": "a-1", "claim": {"source": source},
+            "caller": {"asker": {"person": person}, "setter": person}});
+        Ask::of(&line).unwrap().answer(&|request: &Request| {
+            let said = engine.borrow_mut().answer(request.clone(), at);
+            said.unwrap_or_else(|error| pai_schedule::protocol::refusal(error.code, error.message))
+        })
+    };
+    let set = |work, text: &str, seconds: u64| {
+        let set = ask(
+            work,
+            "set_timer",
+            json!({"text": text, "seconds": seconds}),
+            &at,
+        );
+        set["result"]["id"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("{set}"))
+    };
+    let own = set(None, "the person's", 600);
+    let sevens = set(Some(7), "work seven's", 60);
+    let other = set(Some(70), "work seventy's", 600);
+
+    let listed = ask(Some(7), "list_reminders", json!({}), &at);
+    let yours: Vec<_> = (listed["result"]["items"].as_array().unwrap().iter())
+        .map(|item| {
+            (
+                item["id"].as_u64().unwrap(),
+                item["yours"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(yours, [(own, false), (sevens, true), (other, false)]);
+    let persons = ask(None, "list_reminders", json!({}), &at);
+    assert!(persons["result"]["items"][0].get("yours").is_none());
+
+    for id in [own, other] {
+        for (name, args) in [
+            ("cancel_reminder", json!({"id": id})),
+            (
+                "cancel_reminder",
+                json!({"text": if id == own { "person's" } else { "seventy's" }}),
+            ),
+            ("snooze_reminder", json!({"id": id, "seconds": 60})),
+            ("move_reminder", json!({"id": id, "time": "10:00"})),
+        ] {
+            let said = ask(Some(7), name, args, &at);
+            assert_eq!(
+                (&said["ok"], &said["code"]),
+                (&json!(false), &json!("not_yours")),
+                "{name} {id}"
+            );
+        }
+    }
+    assert_eq!(
+        ask(Some(7), "cancel_reminder", json!({"id": 99}), &at)["code"],
+        "not_found"
+    );
+
+    // Kept over a restart, and in one just said, which may still be snoozed.
+    *engine.borrow_mut() = open(disk.clone(), &at);
+    let later = now(61_000);
+    engine.borrow_mut().tick(&later).unwrap();
+    ack(&mut engine.borrow_mut(), &later, sevens, 1);
+    let snooze = |work| {
+        ask(
+            Some(work),
+            "snooze_reminder",
+            json!({"id": sevens, "seconds": 300}),
+            &later,
+        )
+    };
+    assert_eq!(snooze(70)["code"], "not_yours");
+    assert_eq!(snooze(7)["result"]["snoozed"], true);
+    assert_eq!(
+        ask(Some(7), "cancel_reminder", json!({"id": sevens}), &later)["ok"],
+        true
+    );
+    // The person changes any of theirs, whoever set it for them.
+    assert_eq!(
+        ask(None, "cancel_reminder", json!({"id": other}), &later)["ok"],
+        true
+    );
+}

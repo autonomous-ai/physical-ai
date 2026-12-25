@@ -1,9 +1,8 @@
 //! The functions a product lamp's voice tells each session of, with every
 //! product skill installed. A session takes at most `pai_gemini::MAX_TOOLS`
 //! (32). Past it the bound cuts by a declared order, never a core skill's
-//! function (the owner's rule, on #2614): on the chat route the search's
-//! fetch, the time elsewhere, the skills' not a core skill's, then the
-//! search; with the lamp's own and core skills' alone over, the voice says
+//! function (the owner's rule, on #2614): on the chat route the time
+//! elsewhere, then the skills' not a core skill's; with the lamp's own and core skills' alone over, the voice says
 //! so on an error line (the coordinator, 19 Oct: lamp-4ace sat at exactly
 //! 32, and switching onboarding on there pushed one of the actions part's
 //! out). So the
@@ -29,7 +28,8 @@ const LEFT_OUT: &str = "left out: ";
 /// Each function Live's link refuses of a Live session's (a per-lamp
 /// drop-in, not the product's route), by name and why.
 const LIVE_REFUSED: &str = "live refused: ";
-/// Each function a chat request of the product's voice route is given.
+/// Each function the app's texts' chat is given (`messages`), the one chat
+/// the voice has.
 const CHAT: &str = "chat: ";
 /// Each skill a chat request reaches through `use_skill`
 /// (`PAI_USE_SKILL=on` in the product since #2826), by its own name.
@@ -59,14 +59,11 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
+/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 35 (the
 /// voice asked out loud's `change_voice` beside it, #10737, with
-/// `PAI_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
+/// `PAI_CHOSEN_VOICE` on in the product; before it 34: the language asked out loud's `change_language`
 /// since #10737, declared wherever root's change helper's socket is, a
-/// set-up lamp; before it 34:
-/// the desk
-/// time's `desk_time` since `PAI_DESK_TIME` is on in the product, #7694,
-/// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
+/// set-up lamp; before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
 /// `make_skill`'s parameters stay within
 /// `pai_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`; before
 /// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk`,
@@ -87,21 +84,17 @@ const SERVICES: &str = "services";
 /// the product, #5750, and Harness's `harness_status` since
 /// `PAI_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
 /// sleep's `go_to_sleep` since `PAI_SLEEP_ASKED` is on in the product,
-/// #6853, and `stop_agent_task` since stopping work by voice is always on
-/// with the tasks part, #8995), the
+/// #6853), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
-/// skill's function (`PAI_USE_SKILL=on` since #2826; Dance's `dance`,
+/// skill's function (`PAI_USE_SKILL=on` since #2826;
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
-/// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
-/// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 56, and 60 with the route's 4 (the
-/// search, its fetch, the weather and the look), within the bound of 64;
-/// 52 was past the bound of 48 it had until #7433, which left out the
-/// fetch, the time elsewhere, `reports_state` and the weather on every lamp. However many skills
+/// were 2 before it; the FAQ's `lamp_help` since #5790, Light scenes' `light_scene` and Point the
+/// light's `point_light` since #5744): 54, within the bound of 64.
+/// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 56;
+const PRODUCT_FUNCTIONS: usize = 54;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
@@ -183,23 +176,8 @@ fn the_product_voice_s_functions_in_a_process_of_their_own() {
     for why in refused {
         println!("{LIVE_REFUSED}{why}");
     }
-    // The product's route (PAI_VOICE_ROUTE=second): its chat requests add
-    // the web search's functions, PAI_SECOND_SEARCH=deepseek's two.
-    let mut search =
-        match std::env::var(pai_voice::second_provider::worker::SEARCH_ENVIRONMENT).as_deref() {
-            Ok("deepseek") => pai_voice::second_provider::net::search::Search::deepseek("test")
-                .unwrap()
-                .declarations(),
-            _ => Vec::new(),
-        };
-    // The weather's, beside the search's, as the worker always adds it
-    // (#7433).
-    search.push(pai_voice::second_provider::net::weather::declaration());
-    // A spoken turn's look, as the worker offers it: with a full look
-    // (#2905), which a voice given eyes takes from `camera/image` (#10152);
-    // the product gives it eyes (`PAI_EYES_WHO_SOCKET`).
-    let look = pai_voice::sight::looks();
-    let chat = pai_voice::second_provider::worker::chat_tools(&settings, &search, look);
+    // What the app's texts are told (`messages`), the one chat the voice has.
+    let chat = pai_voice::second_provider::worker::chat_tools(&settings);
     for (at, tool) in chat.iter().enumerate() {
         // Held to the product route's own description bound, not Live's
         // 1,024 (#8756): with the memory profile's switches (#9933)
@@ -275,9 +253,8 @@ struct Product {
 fn product_with(extra: &[(&str, &str)]) -> Product {
     let folder = tempfile::tempdir().unwrap();
     // The actions part's catalog with all it offers: sound and light, both
-    // there, and Schedule's (the product's PAI_SCHEDULE_TOOLS=on).
-    let mut executive = pai_actions::catalog(true, true);
-    executive.extend(pai_actions::schedule::catalog());
+    // there. The voice adds its own volume's and Schedule's (PAI_SCHEDULE_TOOLS=on).
+    let executive = pai_actions::catalog(true);
     std::fs::write(
         folder.path().join(pai_voice::tools::CATALOG_FILE),
         pai_actions::catalog_file(&executive),
@@ -435,27 +412,17 @@ fn a_product_lamp_declares_every_function_it_has_within_the_bound() {
     for name in &reached {
         assert!(!chat.contains(name), "{name} by its own name: {chat:?}");
     }
-    let routes_own = [
-        pai_voice::second_provider::net::search::NAME,
-        pai_voice::second_provider::net::search::FETCH,
-        pai_voice::second_provider::net::weather::NAME,
-        pai_voice::second_provider::LOOK_CALL,
-    ];
-    let lamps: Vec<&String> = chat
-        .iter()
-        .filter(|name| !routes_own.contains(&name.as_str()))
-        .collect();
     println!(
         "A product lamp's chat request offers {} of the lamp's own functions (of at most {} in all): the voice's own {}, the actions part's {}, the skills' 1 ({} reaching {})",
-        lamps.len(),
+        chat.len(),
         pai_voice::second_provider::MAX_TOOLS,
-        lamps.len() - executive.len() - 1,
+        chat.len() - executive.len() - 1,
         executive.len(),
         pai_voice::use_skill::NAME,
         reached.join(", ")
     );
     assert!(chat.len() <= pai_voice::second_provider::MAX_TOOLS);
-    assert_eq!(lamps.len(), PRODUCT_FUNCTIONS, "{chat:?}");
+    assert_eq!(chat.len(), PRODUCT_FUNCTIONS, "{chat:?}");
     // The product's voice has `PAI_REPORTS=on` (#2862): the person can stop
     // reports and ask about them on the product's route.
     for name in [
@@ -511,16 +478,13 @@ fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
     );
 }
 
-/// A product lamp's chat request (lamp-0c89, 21 Oct: "Lamp. Please dance
-/// for me." answered "I've no legs to dance with" with no call, 32 tools
-/// sent): the 31 above and the search, and Dance's `dance` among them.
+/// A product lamp's chat request holds every core skill's function.
 /// Within the second route's own bound
 /// (`pai_voice::second_provider::MAX_TOOLS`), not Live's, nothing is left
-/// out: the search's fetch is there too (lamp-4ace, 22 Oct, where Live's
-/// bound left out the search itself). Since #2826 `dance` is reached
+/// out. Since #2826 they are reached
 /// through `use_skill`.
 #[test]
-fn a_product_chat_request_offers_dance_at_the_bound() {
+fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
     let Product {
         declared,
         chat,
@@ -532,20 +496,13 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
         chat.len() <= pai_voice::second_provider::MAX_TOOLS,
         "{chat:?}"
     );
-    assert!(
-        chat.iter()
-            .any(|name| name == pai_voice::second_provider::net::search::FETCH),
-        "{chat:?}"
-    );
     assert_eq!(
         skill_tools,
         [
-            "dance",
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
             "move_lamp",
-            "light_show",
             "light_scene",
             "point_light"
         ]
@@ -554,26 +511,15 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
         chat.iter().any(|name| name == pai_voice::use_skill::NAME),
         "{chat:?}"
     );
-    assert!(reached.iter().any(|name| name == "dance"), "{reached:?}");
-    // A lamp's drop-in with the switch off: `dance` by its own name again.
+    assert!(reached.iter().any(|name| name == "set_pose"), "{reached:?}");
+    // A lamp's drop-in with the switch off: `set_pose` by its own name again.
     let off = product_with(&[(pai_voice::use_skill::ENVIRONMENT, "off")]);
     assert!(
-        off.chat.iter().any(|name| name == "dance"),
+        off.chat.iter().any(|name| name == "set_pose"),
         "{:?}",
         off.chat
     );
     assert!(off.reached.is_empty(), "{:?}", off.reached);
-    assert!(
-        chat.iter()
-            .any(|name| name == pai_voice::second_provider::net::search::NAME),
-        "{chat:?}"
-    );
-    // The product's full look (#2791's product half): a spoken turn's look.
-    assert!(
-        chat.iter()
-            .any(|name| name == pai_voice::second_provider::LOOK_CALL),
-        "{chat:?}"
-    );
     // A Live session's functions are all in the chat request too; the chat
     // request has the room Live's 32 doesn't (#3430).
     for name in &declared {
@@ -584,21 +530,19 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// The reviewer's P3 on #1906: with `PAI_REPORTS=on` the product voice
 /// declares its two reports functions too, `reports_stop` and
 /// `reports_state`, before the actions part's and the skills'. Then the
-/// voice's own 15, the actions part's 17 and Dance's are 33, and the chat
-/// request's search makes 35. By the owner's rule (on #2614) Dance's, a
+/// voice's own 15, the actions part's 17 and Pose's are 33. By the owner's rule (on #2614) Pose's, a
 /// core skill's function, is never the one cut, and by the first builder's
 /// on #2644 neither are the actions part's nor `reports_stop`: the chat
-/// request leaves out the search's fetch, the time elsewhere and
-/// `reports_state`, a Live session `reports_state` alone, with no error
-/// line, and `dance` stays in both. Since the second route's own bound
+/// request leaves out the time elsewhere and `reports_state`, a Live session `reports_state` alone, with no error
+/// line, and `set_pose` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
 /// link refuses `recall` too, since `PAI_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
 /// `remember` as well, and since `PAI_MAKE_STANDING_TOLD` (#10046)
-/// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
+/// `make_skill`, each with the product unit's whole environment. Since #2826 Pose's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
-fn with_reports_on_dance_stays_at_the_bound() {
+fn with_reports_on_a_core_skill_stays_at_the_bound() {
     let Product {
         executive,
         skill_tools,
@@ -612,12 +556,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
     assert_eq!(
         skill_tools,
         [
-            "dance",
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
             "move_lamp",
-            "light_show",
             "light_scene",
             "point_light"
         ]
@@ -630,16 +572,10 @@ fn with_reports_on_dance_stays_at_the_bound() {
         chat.iter().any(|told| told == pai_voice::use_skill::NAME),
         "{chat:?}"
     );
-    assert!(reached.iter().any(|told| told == "dance"), "{reached:?}");
-    for kept in [
-        pai_voice::second_provider::net::search::FETCH,
-        pai_voice::reports_stop::STATE_NAME,
-    ] {
-        assert!(chat.iter().any(|told| told == kept), "{kept}: {chat:?}");
-    }
+    assert!(reached.iter().any(|told| told == "set_pose"), "{reached:?}");
     for name in [
+        pai_voice::reports_stop::STATE_NAME,
         pai_voice::reports_stop::NAME,
-        pai_voice::second_provider::net::search::NAME,
     ]
     .into_iter()
     .chain(executive.iter().map(|function| function.name))
@@ -687,7 +623,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
             .any(|told| told == pai_voice::reports_stop::STATE_NAME),
         "{declared:?}"
     );
-    // On Live, a per-lamp drop-in, `reports_stop` and Dance's are never the
+    // On Live, a per-lamp drop-in, `reports_stop` and Pose's are never the
     // ones cut. Past 32 the actions part's last are taken out before the cut
     // there, and the error line names only what the cut took (here
     // `reports_state`): a Live limit, not the product's. The product's route
@@ -726,59 +662,4 @@ fn a_standing_ask_told_make_skill_is_past_live_alone() {
     assert!(!declared.iter().any(|told| told == make), "{declared:?}");
     assert!(chat.iter().any(|told| told == make), "{chat:?}");
     assert!(left_out.is_empty(), "left out by the route: {left_out:?}");
-}
-
-/// Read the actual generic unit through the voice's flag parser and
-/// declaration path, in a child so no test shares its environment.
-#[test]
-fn the_generic_voice_declares_the_clock_and_receives_time_and_session_context() {
-    const CHILD: &str = "PAI_TEST_GENERIC_CLOCK";
-    const TEST: &str = "the_generic_voice_declares_the_clock_and_receives_time_and_session_context";
-    if std::env::var_os(CHILD).is_some() {
-        let flags = pai_voice::tools::arguments_from_environment();
-        let (settings, rest) = pai_voice::tools::take(&flags).unwrap();
-        assert!(rest.is_empty(), "{rest:?}");
-        assert!(settings.decline && settings.clock && settings.places);
-        let declared = pai_voice::tools::declared(&settings);
-        let clock = declared
-            .iter()
-            .find(|tool| tool.name == pai_voice::tools::THE_TIME)
-            .expect("the generic voice offers no clock function");
-        assert!(clock.parameters.as_ref().unwrap()["properties"]["place"].is_object());
-        assert_eq!(
-            pai_voice::tools::route(&settings, pai_voice::tools::THE_TIME),
-            pai_voice::tools::Route::Clock
-        );
-        // The real opening-note path either names the local time or says
-        // the kernel clock is unset; neither needs a product-only file.
-        let note = pai_voice::local_time::told_here(settings.clock, settings.places)
-            .expect("the generic voice has no time context");
-        assert!(note.contains("The time"), "{note}");
-        let kernel = std::env::var(pai_voice::local_time::KERNEL_CLOCK_ENVIRONMENT).unwrap();
-        assert!(pai_voice::local_time::unset(Some(&kernel), Some(false)));
-        let session = pai_voice::session_fact::arguments_from_environment();
-        let (enabled, rest) = pai_voice::session_fact::take(&session);
-        assert!(enabled && rest.is_empty());
-        assert!(pai_gemini::wire::encode_context(pai_voice::session_fact::FACT).is_ok());
-        return;
-    }
-    let mut command = Command::new(std::env::current_exe().unwrap());
-    command.args([TEST, "--exact", "--nocapture", "--test-threads=1"]);
-    for (name, _) in std::env::vars_os() {
-        let key = name.to_string_lossy();
-        if key.starts_with("PAI_") || key.starts_with("LAMP_") {
-            command.env_remove(name);
-        }
-    }
-    for (name, value) in voice_environment(include_str!("../../../deploy/units/pai-voice.service"))
-    {
-        command.env(name, value);
-    }
-    let output = command.env(CHILD, "1").output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
-    );
 }

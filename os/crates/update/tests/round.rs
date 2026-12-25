@@ -41,6 +41,8 @@ pub(crate) mod process_cuts;
 #[path = "round/setup_lifecycle.rs"]
 mod setup_lifecycle;
 
+#[path = "round/speaker_unit.rs"]
+mod speaker_unit;
 #[path = "round/start_retry.rs"]
 mod start_retry;
 
@@ -477,6 +479,10 @@ impl Systemd for FakeSystemd {
         if matches!(unit, apply::UNIT | PRODUCT_APPLY) {
             return self.applier.as_mut().map_or(Ok(()), |applier| applier());
         }
+        // The image's one-shot: it runs amixer, no program of a release's.
+        if unit == pai_update::migration::speaker_unit::UNIT {
+            return Ok(());
+        }
         if let Some(at) = self.refused_restarts.iter().position(|name| name == unit) {
             self.refused_restarts.remove(at);
             // A failed systemd job is visible independently of its message.
@@ -800,6 +806,7 @@ impl Lamp {
             channel_url: CHANNEL.into(),
             key: key.public_key().as_ref().try_into().unwrap(),
             lamp: "lamp-4ace".into(),
+            lamp_from_host: false,
             apply: true,
             quiet_wait: Duration::from_secs(600),
             watch: Duration::from_secs(60),
@@ -1850,6 +1857,8 @@ fn a_disk_too_full_for_a_second_copy_is_refused_before_anything_is_written() {
         matches!(&outcome, Outcome::Refused(why) if why.starts_with("the disk has 256 MB free")),
         "{outcome:?}"
     );
+    let end = pai_update::status::last_in_records(&lamp.records()).unwrap();
+    assert_eq!(end.detail.as_deref(), Some("disk_full"));
     assert_eq!(lamp.lamp_files(), before);
     assert!(lamp.calls().is_empty());
 }
@@ -2684,7 +2693,7 @@ const NEW_SKILL: &str = "name = \"dance\"\n[permissions]\ntopics = [\"voice/hear
 fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     let mut lamp = Lamp::new().with_skills(
         SKILLS_BEFORE_CHECKS,
-        &[("dance", OLD_SKILL), ("reminders", OLD_SKILL)],
+        &[("dance", OLD_SKILL), ("head-pat", OLD_SKILL)],
     );
     let old = sha(SKILLS_BEFORE_CHECKS);
     let checks = skills_with_checks("2", "");
@@ -2699,7 +2708,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     assert!(
         matches!(&outcome, Outcome::Refused(why)
             if why.contains("dance (voice/heard is not in [permissions] topics)")
-                && why.contains("reminders")
+                && why.contains("head-pat")
                 && why.contains("/var/lib/pai/skills")),
         "{outcome:?}"
     );
@@ -2719,7 +2728,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     // The build's skills placed (as `lamp-update install` does): the next
     // round switches, and under the new lamp-skills both load.
     lamp.write_skill("dance", NEW_SKILL);
-    lamp.write_skill("reminders", NEW_SKILL);
+    lamp.write_skill("head-pat", NEW_SKILL);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.skills_link(), sha(&checks));
     assert_eq!(lamp.calls(), ["reload", "restart lamp-skills.service"]);
@@ -2734,7 +2743,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     let listed = String::from_utf8(listed.stdout).unwrap();
     assert!(!listed.contains("not loaded"), "{listed}");
     assert!(
-        listed.contains("dance") && listed.contains("reminders"),
+        listed.contains("dance") && listed.contains("head-pat"),
         "{listed}"
     );
 }
@@ -2901,14 +2910,14 @@ fn bundle(files: &[(&str, &str)]) -> String {
     .unwrap()
 }
 
-/// The build's dance and reminders, with #1698's `[permissions]`, and a new
+/// The build's dance and head-pat, with #1698's `[permissions]`, and a new
 /// product skill with a file in a folder of its own.
 fn product_skills_of_build() -> String {
     bundle(&[
         ("dance/skill.toml", NEW_SKILL),
         ("dance/SKILL.md", "Dance, the build's."),
-        ("reminders/skill.toml", NEW_SKILL),
-        ("reminders/SKILL.md", "Reminders, the build's."),
+        ("head-pat/skill.toml", NEW_SKILL),
+        ("head-pat/SKILL.md", "Head pat, the build's."),
         ("welcome-back/skill.toml", NEW_SKILL),
         ("welcome-back/lights/warm_glow.toml", "glow"),
     ])
@@ -2942,21 +2951,21 @@ fn lamp_before_permissions() -> Lamp {
         SKILLS_BEFORE_CHECKS,
         &[
             ("dance", OLD_SKILL),
-            ("reminders", OLD_SKILL),
+            ("head-pat", OLD_SKILL),
             ("mine", NEW_SKILL),
         ],
     );
     lamp.put_skill_file("dance/SKILL.md", "Dance, install's.");
     lamp.put_skill_file(
-        "reminders/SKILL.md",
-        "Reminders, as this lamp's person wrote them.",
+        "head-pat/SKILL.md",
+        "Head pat, as this lamp's person wrote them.",
     );
     lamp.put_skill_file("mine/SKILL.md", "Mine.");
     lamp.record_as_installs(&[
         ("dance/skill.toml", OLD_SKILL),
         ("dance/SKILL.md", "Dance, install's."),
-        ("reminders/skill.toml", OLD_SKILL),
-        ("reminders/SKILL.md", "Reminders, install's."),
+        ("head-pat/skill.toml", OLD_SKILL),
+        ("head-pat/SKILL.md", "Head pat, install's."),
     ]);
     lamp
 }
@@ -2977,7 +2986,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     fs::remove_file(lamp.root.join(format!("{PRODUCT_SKILLS}/dance/SKILL.md"))).unwrap();
     let state_dir = lamp.root.join("var/lib/pai-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
-    let off = "reminders\n";
+    let off = "head-pat\n";
     let daily = "{\"consumed\":[]}\n";
     fs::write(state_dir.join("off"), off).unwrap();
     fs::write(state_dir.join("daily.json"), daily).unwrap();
@@ -2995,7 +3004,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
         lamp.skill_file("dance/SKILL.md").unwrap(),
         "Dance, the build's."
     );
-    assert_eq!(lamp.skill_file("reminders/skill.toml").unwrap(), NEW_SKILL);
+    assert_eq!(lamp.skill_file("head-pat/skill.toml").unwrap(), NEW_SKILL);
     assert_eq!(
         lamp.skill_file("welcome-back/lights/warm_glow.toml")
             .unwrap(),
@@ -3003,12 +3012,12 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     );
     // A core skill's file changed by hand is the build's again.
     assert_eq!(
-        lamp.skill_file("reminders/SKILL.md").unwrap(),
-        "Reminders, the build's."
+        lamp.skill_file("head-pat/SKILL.md").unwrap(),
+        "Head pat, the build's."
     );
     for said in [
         "put back /var/lib/pai/skills/dance/SKILL.md: removed on this lamp",
-        "put back /var/lib/pai/skills/reminders/SKILL.md: changed on this lamp",
+        "put back /var/lib/pai/skills/head-pat/SKILL.md: changed on this lamp",
     ] {
         assert!(
             lamp.said.iter().any(|line| line.contains(said)),
@@ -3016,7 +3025,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
             lamp.said
         );
     }
-    // The person's: Reminders still off, its state, and their own skill.
+    // The person's: Head pat still off, its state, and their own skill.
     assert_eq!(fs::read_to_string(state_dir.join("off")).unwrap(), off);
     assert_eq!(
         fs::read_to_string(state_dir.join("daily.json")).unwrap(),
@@ -3031,7 +3040,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     );
     let listed = lamp.listed();
     assert!(!listed.contains("not loaded"), "{listed}");
-    for name in ["dance", "reminders", "welcome-back", "mine"] {
+    for name in ["dance", "head-pat", "welcome-back", "mine"] {
         assert!(listed.contains(name), "{name}: {listed}");
     }
     // Recorded as the build's: the next build's are written over them.
@@ -3060,8 +3069,8 @@ fn a_core_skill_turned_on_stays_on_through_a_round() {
     let product = bundle(&[
         ("dance/skill.toml", off.as_str()),
         ("dance/SKILL.md", "Dance, the build's."),
-        ("reminders/skill.toml", NEW_SKILL),
-        ("reminders/SKILL.md", "Reminders, the build's."),
+        ("head-pat/skill.toml", NEW_SKILL),
+        ("head-pat/SKILL.md", "Head pat, the build's."),
     ]);
     build_with_product_skills(&mut lamp, 2, "voice 1", &checks, &product);
 
@@ -3099,6 +3108,50 @@ fn a_skill_the_build_removes_leaves_the_turned_on_record_with_one_line() {
         "{lines:?}"
     );
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
+}
+
+/// A core skill a build before wrote and this one no longer brings goes with the switch, and leaves the
+/// record; one somebody changed stays, and so does the person's own. A build put back brings it back.
+#[test]
+fn a_core_skill_the_build_no_longer_brings_goes_with_the_switch() {
+    let old_skills = |voice: &str| {
+        let mut lamp = lamp_before_permissions();
+        for name in ["posture", "seen-drink"] {
+            lamp.put_skill_file(&format!("{name}/skill.toml"), NEW_SKILL);
+        }
+        lamp.put_skill_file("seen-drink/SKILL.md", "Changed on this lamp.");
+        lamp.record_as_installs(&[
+            ("posture/skill.toml", NEW_SKILL),
+            ("seen-drink/skill.toml", NEW_SKILL),
+            ("seen-drink/SKILL.md", "Seen drink, install's."),
+        ]);
+        let checks = skills_with_checks("2", "");
+        build_with_product_skills(&mut lamp, 2, voice, &checks, &product_skills_of_build());
+        lamp
+    };
+    let mut lamp = old_skills("voice 1");
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.exists(&format!("/{PRODUCT_SKILLS}/posture")));
+    assert_eq!(lamp.skill_file("seen-drink/skill.toml").unwrap(), NEW_SKILL);
+    assert_eq!(lamp.skill_file("mine/skill.toml").unwrap(), NEW_SKILL);
+    let record = |lamp: &Lamp, name: &str| {
+        lamp.state()["settings"][format!("/var/lib/pai/skills/{name}/skill.toml")].clone()
+    };
+    assert!(record(&lamp, "posture").is_null());
+    assert_eq!(record(&lamp, "seen-drink"), sha(NEW_SKILL));
+    let took: Vec<_> = (lamp.said.iter())
+        .filter(|line| line.contains("took away"))
+        .collect();
+    assert_eq!(took.len(), 1, "{:?}", lamp.said);
+
+    let mut lamp = old_skills("voice 2, which crashes");
+    let outcome = lamp.round();
+    assert!(
+        matches!(&outcome, Outcome::RolledBack { after: Ok(()), .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(lamp.skill_file("posture/skill.toml").unwrap(), NEW_SKILL);
+    assert_eq!(record(&lamp, "posture"), sha(NEW_SKILL));
 }
 
 /// The app's off or on for `name` (#2815), asked of the manage helper's own
@@ -3157,13 +3210,13 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
         )
         .unwrap()
     };
-    let dance_on = repo("dance/skill.toml");
-    let dance_off = format!("{}{dance_on}", pai_update::install::OFF_LINE);
+    let pose_on = repo("pose/skill.toml");
+    let pose_off = format!("{}{pose_on}", pai_update::install::OFF_LINE);
     let files = [
-        ("dance/skill.toml", dance_off.clone()),
-        ("dance/SKILL.md", repo("dance/SKILL.md")),
-        ("reminders/skill.toml", repo("reminders/skill.toml")),
-        ("reminders/SKILL.md", repo("reminders/SKILL.md")),
+        ("pose/skill.toml", pose_off.clone()),
+        ("pose/SKILL.md", repo("pose/SKILL.md")),
+        ("head-pat/skill.toml", repo("head-pat/skill.toml")),
+        ("head-pat/SKILL.md", repo("head-pat/SKILL.md")),
     ];
     let files: Vec<(&str, &str)> = files
         .iter()
@@ -3179,42 +3232,36 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
     let product = bundle(&files);
     let names = |text: &str| -> Vec<String> { text.lines().map(str::to_owned).collect() };
 
-    assert_eq!(app_turns(&lamp, "on", "dance"), "turned dance on");
-    assert_eq!(app_turns(&lamp, "off", "reminders"), "turned reminders off");
+    assert_eq!(app_turns(&lamp, "on", "pose"), "turned pose on");
+    assert_eq!(app_turns(&lamp, "off", "head-pat"), "turned head-pat off");
     let checks = skills_with_checks("2", "");
     build_with_product_skills(&mut lamp, 2, "voice 1", &checks, &product);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_on);
-    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_on);
+    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "pose\n");
     assert_eq!(
         fs::read_to_string(state_dir.join("off")).unwrap(),
-        "reminders\n"
+        "head-pat\n"
     );
     let (running, off) = restarted(&lamp);
-    assert_eq!(
-        (running, off),
-        (names("dance\nreminders"), names("reminders"))
-    );
+    assert_eq!((running, off), (names("head-pat\npose"), names("head-pat")));
 
     // On again and off again, the other way round.
-    assert_eq!(app_turns(&lamp, "on", "reminders"), "turned reminders on");
-    assert_eq!(app_turns(&lamp, "off", "dance"), "turned dance off");
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
+    assert_eq!(app_turns(&lamp, "on", "head-pat"), "turned head-pat on");
+    assert_eq!(app_turns(&lamp, "off", "pose"), "turned pose off");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
     let checks = skills_with_checks("3", "");
     build_with_product_skills(&mut lamp, 3, "voice 1", &checks, &product);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
-    // Reminders' turn-on is the person's too, kept though its file is on.
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
+    // Head pat's turn-on is the person's too, kept though its file is on.
     assert_eq!(
         fs::read_to_string(state_dir.join("on")).unwrap(),
-        "reminders\n"
+        "head-pat\n"
     );
-    assert_eq!(
-        fs::read_to_string(state_dir.join("off")).unwrap(),
-        "dance\n"
-    );
+    assert_eq!(fs::read_to_string(state_dir.join("off")).unwrap(), "pose\n");
     let (running, off) = restarted(&lamp);
-    assert_eq!((running, off), (names("reminders"), names("dance")));
+    assert_eq!((running, off), (names("head-pat"), names("pose")));
 }
 
 /// #5744's readers: the app's off then on of a core skill the build shipped
@@ -3232,14 +3279,14 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         .unwrap()
     };
     let off = |text: &str| format!("{}{text}", pai_update::install::OFF_LINE);
-    let (dance_on, reminders_on) = (repo("dance/skill.toml"), repo("reminders/skill.toml"));
-    let (dance_off, reminders_off) = (off(&dance_on), off(&reminders_on));
-    let (dance_md, reminders_md) = (repo("dance/SKILL.md"), repo("reminders/SKILL.md"));
+    let (pose_on, pat_on) = (repo("pose/skill.toml"), repo("head-pat/skill.toml"));
+    let (pose_off, pat_off) = (off(&pose_on), off(&pat_on));
+    let (pose_md, pat_md) = (repo("pose/SKILL.md"), repo("head-pat/SKILL.md"));
     let shipped_on = [
-        ("dance/skill.toml", dance_on.as_str()),
-        ("dance/SKILL.md", dance_md.as_str()),
-        ("reminders/skill.toml", reminders_on.as_str()),
-        ("reminders/SKILL.md", reminders_md.as_str()),
+        ("pose/skill.toml", pose_on.as_str()),
+        ("pose/SKILL.md", pose_md.as_str()),
+        ("head-pat/skill.toml", pat_on.as_str()),
+        ("head-pat/SKILL.md", pat_md.as_str()),
     ];
     let mut lamp = Lamp::new().with_skills(&skills_with_checks("1", ""), &[]);
     for (path, text) in &shipped_on {
@@ -3250,16 +3297,16 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
     fs::create_dir_all(&state_dir).unwrap();
     let names = |text: &str| -> Vec<String> { text.lines().map(str::to_owned).collect() };
 
-    assert_eq!(app_turns(&lamp, "off", "dance"), "turned dance off");
-    assert_eq!(app_turns(&lamp, "on", "dance"), "turned dance on");
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_on);
-    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
+    assert_eq!(app_turns(&lamp, "off", "pose"), "turned pose off");
+    assert_eq!(app_turns(&lamp, "on", "pose"), "turned pose on");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_on);
+    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "pose\n");
 
     let product = bundle(&[
-        ("dance/skill.toml", dance_off.as_str()),
-        ("dance/SKILL.md", dance_md.as_str()),
-        ("reminders/skill.toml", reminders_off.as_str()),
-        ("reminders/SKILL.md", reminders_md.as_str()),
+        ("pose/skill.toml", pose_off.as_str()),
+        ("pose/SKILL.md", pose_md.as_str()),
+        ("head-pat/skill.toml", pat_off.as_str()),
+        ("head-pat/SKILL.md", pat_md.as_str()),
     ]);
     build_with_product_skills(
         &mut lamp,
@@ -3269,17 +3316,14 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         &product,
     );
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_on);
-    assert_eq!(
-        lamp.skill_file("reminders/skill.toml").unwrap(),
-        reminders_off
-    );
-    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
-    assert_eq!(restarted(&lamp), (names("dance"), vec![]));
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_on);
+    assert_eq!(lamp.skill_file("head-pat/skill.toml").unwrap(), pat_off);
+    assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "pose\n");
+    assert_eq!(restarted(&lamp), (names("pose"), vec![]));
 
     // Off again in the app: off, out of `on`, and off through a round.
-    assert_eq!(app_turns(&lamp, "off", "dance"), "turned dance off");
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
+    assert_eq!(app_turns(&lamp, "off", "pose"), "turned pose off");
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "");
     build_with_product_skills(
         &mut lamp,
@@ -3289,12 +3333,9 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         &product,
     );
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
-    assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
+    assert_eq!(lamp.skill_file("pose/skill.toml").unwrap(), pose_off);
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "");
-    assert_eq!(
-        fs::read_to_string(state_dir.join("off")).unwrap(),
-        "dance\n"
-    );
+    assert_eq!(fs::read_to_string(state_dir.join("off")).unwrap(), "pose\n");
 }
 
 /// The guard stays the net: a skill of the person's that the new
@@ -3320,7 +3361,7 @@ fn the_guard_still_refuses_a_persons_skill_the_new_lamp_skills_will_not_load() {
         matches!(&outcome, Outcome::Refused(why)
             if why.contains("mine (voice/heard is not in [permissions] topics)")
                 && !why.contains("dance")
-                && !why.contains("reminders")),
+                && !why.contains("head-pat")),
         "{outcome:?}"
     );
     assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
@@ -3360,18 +3401,18 @@ fn a_build_put_back_puts_the_product_skills_back() {
         lamp.skill_file("dance/SKILL.md").unwrap(),
         "Dance, install's."
     );
-    assert_eq!(lamp.skill_file("reminders/skill.toml").unwrap(), OLD_SKILL);
+    assert_eq!(lamp.skill_file("head-pat/skill.toml").unwrap(), OLD_SKILL);
     // A file written over is put back as the lamp had it: it was written
     // (a lamp that kept it would say "kept"), then restored.
     assert!(
         lamp.said.iter().any(|line| line
-            .contains("put back /var/lib/pai/skills/reminders/SKILL.md: changed on this lamp")),
+            .contains("put back /var/lib/pai/skills/head-pat/SKILL.md: changed on this lamp")),
         "{:?}",
         lamp.said
     );
     assert_eq!(
-        lamp.skill_file("reminders/SKILL.md").unwrap(),
-        "Reminders, as this lamp's person wrote them."
+        lamp.skill_file("head-pat/SKILL.md").unwrap(),
+        "Head pat, as this lamp's person wrote them."
     );
     assert!(!lamp.exists(&format!("/{PRODUCT_SKILLS}/welcome-back")));
     assert_eq!(lamp.skills_link(), sha(SKILLS_BEFORE_CHECKS));
@@ -3662,6 +3703,19 @@ fn changing_a_staged_product_replaces_its_grant_for_the_new_envelope() {
     };
     assert!(admit(&previous).is_err());
     assert!(admit(&lamp.channel.files[&grant]).unwrap().allowed);
+}
+
+/// After the move a renamed release is an ordinary update for a lamp
+/// already renamed (the product owner, 22 Dec, #12192 c7932980096): no
+/// grant is fetched or needed.
+#[test]
+fn a_renamed_lamp_takes_a_renamed_release_with_no_grant() {
+    let mut lamp = Lamp::installed();
+    product_build(&mut lamp, 2);
+    let grant = format!("{CHANNEL}{}", pai_update::rollout::ASSET);
+    assert!(lamp.channel.files.remove(&grant).is_some());
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert!(!lamp.channel.fetched.contains(&grant));
 }
 
 impl Lamp {
@@ -4343,13 +4397,13 @@ fn a_level_16_climb_cannot_open_the_first_product_switch() {
     let installed = lamp.state()["installed"].clone();
     assert!(!installed.is_null());
     let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
-    assert_eq!(build.min_updater, Some(17));
+    assert_eq!(build.min_updater, Some(pai_update::rollout::LEVEL));
     let new = sha("lamp-update 2");
     assert_eq!(
         lamp.round(),
         Outcome::Climbs {
             sequence: 2,
-            needed: 17,
+            needed: pai_update::rollout::LEVEL,
             from: old,
             to: new.clone()
         },
@@ -4357,7 +4411,7 @@ fn a_level_16_climb_cannot_open_the_first_product_switch() {
         lamp.said
     );
     assert_eq!(parts_files(&lamp), parts);
-    lamp.config.updater = 17;
+    lamp.config.updater = pai_update::rollout::LEVEL;
     assert_eq!(lamp.confirm(&new), own::Confirm::Confirmed);
     for _ in 0..2 {
         assert_eq!(
@@ -4370,6 +4424,72 @@ fn a_level_16_climb_cannot_open_the_first_product_switch() {
         assert_eq!(parts_files(&lamp), parts);
         assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
     }
+}
+
+/// R12e (#12192, c7987985849): a lamp already on an older level's updater
+/// (lamp-bde1's case, on 23970's 17; 18 and 19 the same) climbs to a renamed
+/// build's own updater before anything else, as a level-16 lamp does, and
+/// switches no part on the way: so it takes that updater's fixes without
+/// waiting for a product switch. 20 is the hardware parts' level (#12862).
+#[test]
+fn a_level_17_to_19_lamp_climbs_to_the_renamed_builds_updater_first() {
+    for level in [17, 18, 19] {
+        let mut lamp = Lamp::installed_switching_itself();
+        let units = lamp.root.join("etc/systemd/system");
+        fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+        lamp.config.updater = level;
+        let old = lamp.own_build();
+        let parts = parts_files(&lamp);
+        let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+        assert_eq!(build.min_updater, Some(20));
+        let new = sha("lamp-update 2");
+        assert_eq!(
+            lamp.round(),
+            Outcome::Climbs {
+                sequence: 2,
+                needed: 20,
+                from: old,
+                to: new
+            },
+            "{:?}",
+            lamp.said
+        );
+        assert_eq!(parts_files(&lamp), parts);
+    }
+}
+
+/// Build 24132 on every 21233 start (#12192 c7950958280): a new updater
+/// confirms itself by a dry look at the newest build. A renamed release asks
+/// no grant since #12297, but the dry look still stops before its product,
+/// as for any staged release: planned beside a 21233 lamp's old units, one
+/// part under both names refused the confirmation.
+#[test]
+fn a_dry_look_at_a_renamed_release_stops_before_its_product() {
+    let mut lamp = Lamp::installed_switching_itself();
+    let units = lamp.root.join("etc/systemd/system");
+    fs::rename(units.join("pai.target"), units.join("lampos.target")).unwrap();
+    lamp.config.updater = 16;
+    let parts = parts_files(&lamp);
+    let build = product_build_with_updater(&mut lamp, 2, "lamp-update 2");
+    assert!(build.rollout_bps.is_some());
+    // Renamed, as `rollout::renamed` reads it: a part under its new name.
+    assert!(build.files.iter().any(|f| f.name.starts_with("pai-")));
+    assert!(
+        matches!(lamp.round(), Outcome::Climbs { .. }),
+        "{:?}",
+        lamp.said
+    );
+    lamp.config.updater = pai_update::rollout::LEVEL;
+    assert_eq!(lamp.confirm(&sha("lamp-update 2")), own::Confirm::Confirmed);
+    lamp.config.apply = false;
+    assert_eq!(
+        lamp.round(),
+        Outcome::Would(vec![pai_update::round::RENAMED_DRY.into()]),
+        "{:?}",
+        lamp.said
+    );
+    assert_eq!(parts_files(&lamp), parts);
+    assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
 }
 
 #[test]
@@ -4389,7 +4509,7 @@ fn damaged_legacy_state_blocks_confirmation_and_round_without_being_moved() {
     assert_eq!(fs::read(&state).unwrap(), b"{broken");
     fs::write(&state, original).unwrap();
     assert!(matches!(lamp.round(), Outcome::Climbs { .. }));
-    lamp.config.updater = 17;
+    lamp.config.updater = pai_update::rollout::LEVEL;
     let pending = lamp.records().join("self.json");
     let awaiting = fs::read(&pending).unwrap();
     fs::write(&state, b"{broken").unwrap();
@@ -4418,7 +4538,7 @@ fn a_21233_pending_record_uses_the_signed_bridge_and_tracks_identical_later_byte
     assert!(old.as_object_mut().unwrap().remove("sequence").is_some());
     assert_eq!(old.as_object().unwrap().len(), 4);
     fs::write(&pending, serde_json::to_vec(&old).unwrap()).unwrap();
-    lamp.config.updater = 17;
+    lamp.config.updater = pai_update::rollout::LEVEL;
     let hash = sha("lamp-update 2");
     product_build_with_updater(&mut lamp, 3, "lamp-update 3");
     assert!(matches!(lamp.confirm(&hash), own::Confirm::NotProven(_)));
@@ -4468,7 +4588,7 @@ fn a_confirmed_legacy_bridge_takes_only_a_later_updater_without_product_writes()
     lamp.config.updater = 16;
     product_build_with_updater(&mut lamp, 2, "lamp-update 2");
     assert!(matches!(lamp.round(), Outcome::Climbs { .. }));
-    lamp.config.updater = 17;
+    lamp.config.updater = pai_update::rollout::LEVEL;
     assert_eq!(lamp.confirm(&sha("lamp-update 2")), own::Confirm::Confirmed);
     product_build_with_updater(&mut lamp, 3, "lamp-update 3");
     assert!(
@@ -5679,6 +5799,7 @@ fn the_round_rejects_a_done_matching_a_rewritten_request_instead_of_its_own_requ
                 sequence,
                 image: false,
                 image_journal: false,
+                parts: Vec::new(),
             };
             let done = apply::Done {
                 version: apply::VERSION,
@@ -6098,7 +6219,16 @@ fn publish_image(lamp: &mut Lamp, sequence: u64, image: Vec<ImageFile>) {
         ],
         &[],
     );
-    manifest.min_updater = Some(manifest::IMAGE_UPDATER);
+    manifest.min_updater = Some(
+        if image
+            .iter()
+            .any(|file| pai_update::image::is_part(&file.variant))
+        {
+            manifest::PARTS_UPDATER
+        } else {
+            manifest::IMAGE_UPDATER
+        },
+    );
     manifest.image = image;
     let bytes = serde_json::to_vec(&manifest).unwrap();
     let envelope = manifest::seal(&bytes, &lamp.key).unwrap();
@@ -6206,6 +6336,220 @@ fn asound_waits_for_a_quiet_moment_within_the_bound_and_then_for_the_next_round(
             .iter()
             .any(|call| call == "restart lamp-voice.service")
     );
+}
+
+/// #12862: a build carrying a part's files reads which parts the lamp
+/// has, records them, and writes the part's file over the variant's. A part
+/// once recorded stays when a later read finds nothing; a lamp without one
+/// gets the variant's file and records none.
+#[test]
+fn a_part_the_lamp_has_is_recorded_its_file_written_and_it_stays() {
+    for hat in [false, true] {
+        let (mut lamp, _) = lamp_with_image();
+        let record = lamp.root.join("var/lib/lamp-test/factory.env");
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        if hat {
+            fs::write(&record, "HAT=v2 (PL4 wired, PL5 wired)\n").unwrap();
+        }
+        let build = |lamp: &mut Lamp, sequence: u64| {
+            let shipped = ["journal 1", "journal 2", "journal 3"];
+            publish_image(
+                lamp,
+                sequence,
+                vec![
+                    image_file(JOURNAL, &format!("journal {sequence}"), &shipped),
+                    ImageFile {
+                        variant: "hat-v2".into(),
+                        ..image_file(JOURNAL, &format!("journal hat {sequence}"), &["journal 1"])
+                    },
+                ],
+            )
+        };
+        let (want, parts) = if hat {
+            ("journal hat", serde_json::json!(["hat-v2"]))
+        } else {
+            ("journal", serde_json::Value::Null)
+        };
+        build(&mut lamp, 2);
+        assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+        assert_eq!(lamp.read(JOURNAL), format!("{want} 2"));
+        assert_eq!(lamp.state()["parts"], parts);
+        // The record gone: the part is kept, and its file still written.
+        fs::remove_file(&record).ok();
+        build(&mut lamp, 3);
+        assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
+        assert_eq!(lamp.read(JOURNAL), format!("{want} 3"));
+        assert_eq!(lamp.state()["parts"], parts);
+    }
+}
+
+/// #12862, R16b: with `LAMP_UPDATE_IMAGE` off a build carrying a part's
+/// files has a lamp with that part write them, and nothing else of the
+/// image; a v1 lamp writes none of them, records no part and says nothing
+/// of them.
+#[test]
+fn with_image_off_a_lamp_writes_its_parts_files_and_a_v1_lamp_none() {
+    for hat in [false, true] {
+        let (mut lamp, ran) = lamp_with_image();
+        lamp.config.image = false;
+        let record = lamp.root.join("var/lib/lamp-test/factory.env");
+        fs::create_dir_all(record.parent().unwrap()).unwrap();
+        if hat {
+            fs::write(&record, "HAT=v2 (PL4 wired, PL5 wired)\n").unwrap();
+        }
+        publish_image(
+            &mut lamp,
+            2,
+            vec![ImageFile {
+                variant: "hat-v2".into(),
+                ..image_file(SPEAKER, "speaker hat 2", &["speaker 1"])
+            }],
+        );
+        let outcome = lamp.round();
+        assert!(
+            matches!(outcome, Outcome::Switched(2) | Outcome::UpToDate(2)),
+            "{outcome:?} {:?}",
+            lamp.said
+        );
+        let speaker = if hat { "speaker hat 2" } else { "speaker 1" };
+        assert_eq!(lamp.read(SPEAKER), speaker);
+        assert_eq!(lamp.read(ASOUND), "asound 1");
+        assert_eq!(
+            lamp.state()["parts"],
+            if hat {
+                serde_json::json!(["hat-v2"])
+            } else {
+                serde_json::Value::Null
+            }
+        );
+        assert!(
+            !lamp.said.iter().any(|line| line.contains("image files")),
+            "{:?}",
+            lamp.said
+        );
+        assert!(
+            !lamp
+                .calls()
+                .iter()
+                .any(|call| call == "restart lamp-voice.service"),
+            "{:?}",
+            lamp.calls()
+        );
+        if !hat {
+            assert!(ran.borrow().is_empty(), "{:?}", ran.borrow());
+        }
+    }
+}
+
+/// #12192 R16b (25554): a lamp that already runs a build carrying its
+/// part's files, none of them written, as the migration job leaves a
+/// 21233 lamp (it writes no image file), writes and records them at its
+/// next round, and is up to date after.
+#[test]
+fn a_lamp_that_runs_a_build_without_its_parts_files_writes_them_at_its_next_round() {
+    let (mut lamp, _ran) = lamp_with_image();
+    lamp.config.image = false;
+    publish_image(
+        &mut lamp,
+        2,
+        vec![ImageFile {
+            variant: "hat-v2".into(),
+            ..image_file(SPEAKER, "speaker hat 2", &["speaker 1"])
+        }],
+    );
+    // Taken before the part is known: the build is the lamp's, its part's
+    // file not written.
+    let outcome = lamp.round();
+    assert!(
+        matches!(outcome, Outcome::Switched(2) | Outcome::UpToDate(2)),
+        "{outcome:?} {:?}",
+        lamp.said
+    );
+    assert_eq!(lamp.read(SPEAKER), "speaker 1");
+    let record = lamp.root.join("var/lib/lamp-test/factory.env");
+    fs::create_dir_all(record.parent().unwrap()).unwrap();
+    fs::write(&record, "HAT=v2 (PL4 wired, PL5 wired)\n").unwrap();
+    assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+    assert_eq!(lamp.read(SPEAKER), "speaker hat 2");
+    assert_eq!(lamp.state()["parts"], serde_json::json!(["hat-v2"]));
+    assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+    assert_eq!(lamp.read(SPEAKER), "speaker hat 2");
+}
+
+/// #12192 R16b end to end, without a lamp: the HAT v2 part's files as the
+/// publisher carries them (`manifest --parts-image robots/lamp`: the
+/// manifest named by `PAI_PUBLISHED_MANIFEST`, or `image::parts_from_tree`
+/// on this checkout, which that option calls) in a renamed release that a
+/// renamed lamp already runs with none of them written, as the migration
+/// job leaves a 21233 lamp. With factory.env reading HAT=v2 and ARM=v2 the
+/// next round writes `zz-hatv2.conf` as published and records both parts,
+/// and the round after keeps it, up to date; a v1 lamp writes nothing and
+/// records no part.
+#[test]
+fn the_published_hat_v2_file_reaches_a_lamp_moved_onto_its_build() {
+    const AMP: &str = "/etc/systemd/system/lamp-amp-auto.service.d/zz-hatv2.conf";
+    let image: Vec<ImageFile> = match std::env::var_os("PAI_PUBLISHED_MANIFEST") {
+        Some(path) => {
+            let manifest: serde_json::Value =
+                serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            serde_json::from_value(manifest["image"].clone()).unwrap()
+        }
+        None => pai_update::image::parts_from_tree(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../robots/lamp"),
+            &pai_update::image::parts_from(pai_update::image::PARTS_SHIPPED).unwrap(),
+        )
+        .unwrap(),
+    };
+    let amp = image
+        .iter()
+        .find(|file| file.path == AMP)
+        .expect("no zz-hatv2.conf");
+    assert_eq!(amp.variant, "hat-v2");
+    for v2 in [true, false] {
+        let mut lamp = Lamp::installed();
+        lamp.config.image = false;
+        // The real settings writer, run in process when its unit starts.
+        let (root, records, key) = (
+            lamp.root.clone(),
+            lamp.config.on(&lamp.config.records),
+            lamp.config.key,
+        );
+        lamp.systemd.applier = Some(Box::new(move || {
+            apply::run(&root, &records, &key, &mut |_| Ok(()), &mut |_| {})
+        }));
+        let mut build = product_build(&mut lamp, 2);
+        build.image = image.clone();
+        needing(&mut lamp, build, manifest::PARTS_UPDATER);
+        // Moved onto build 2 before its parts are known: no image file.
+        assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
+        assert!(!lamp.exists(AMP));
+        if v2 {
+            let record = lamp.root.join("var/lib/lamp-test/factory.env");
+            fs::create_dir_all(record.parent().unwrap()).unwrap();
+            fs::write(&record, "HAT=v2\nARM=v2\n").unwrap();
+        }
+        let next = lamp.round();
+        if v2 {
+            assert_eq!(next, Outcome::Switched(2), "{:?}", lamp.said);
+            assert_eq!(lamp.read(AMP), amp.text);
+            assert_eq!(
+                lamp.state()["parts"],
+                serde_json::json!(["hat-v2", "body-v2"])
+            );
+        } else {
+            assert_eq!(next, Outcome::UpToDate(2), "{:?}", lamp.said);
+            assert!(!lamp.exists(AMP));
+            assert_eq!(lamp.state()["parts"], serde_json::Value::Null);
+        }
+        assert_eq!(lamp.round(), Outcome::UpToDate(2), "{:?}", lamp.said);
+        assert_eq!(lamp.exists(AMP), v2);
+        if v2 {
+            assert_eq!(lamp.read(AMP), amp.text);
+        }
+        for line in &lamp.said {
+            eprintln!("{} round: {line}", if v2 { "v2" } else { "v1" });
+        }
+    }
 }
 
 #[test]

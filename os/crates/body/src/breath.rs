@@ -18,7 +18,7 @@
 //!
 //! Pure arithmetic: whether the lamp may breathe now belongs to the body.
 
-use pai_msgs::FeltKind;
+use pai_msgs::Dials;
 
 /// From the top of a breath to the bottom, as a share of the arm's way from
 /// its stand to its fold: about 60 counts of the shoulder's 465.
@@ -44,20 +44,79 @@ pub const CALM: Look = Look {
     under: 0.08,
     seconds: 5.2,
 };
+/// How far under a feeling that is wholly sunk stands.
+const LOWEST: f32 = 0.2;
+/// A breath with no energy, and one with all of it, in seconds.
+const SLOWEST: f32 = 9.0;
+const QUICKEST: f32 = 3.4;
 
-/// How `felt` breathes.
-pub fn look(felt: Option<FeltKind>) -> Look {
-    let (under, seconds) = match felt {
-        None | Some(FeltKind::Curious | FeltKind::Confused) => return CALM,
-        Some(FeltKind::Excited) => (0.0, 3.4),
-        Some(FeltKind::Surprised) => (0.0, 3.8),
-        Some(FeltKind::Happy | FeltKind::Amused | FeltKind::Playful) => (0.0, 4.4),
-        Some(FeltKind::Scared) => (0.16, 3.8),
-        Some(FeltKind::Shy) => (0.16, 6.0),
-        Some(FeltKind::Sad) => (0.18, 7.5),
-        Some(FeltKind::Sleepy) => (0.2, 9.0),
+/// How a feeling made of `felt` breathes: as low as it is sunk, as fast as it has energy.
+pub fn look(felt: Option<Dials>) -> Look {
+    let Some(felt) = felt else {
+        return CALM;
     };
-    Look { under, seconds }
+    Look {
+        under: Dials::along(felt.height(), [LOWEST, CALM.under, 0.0]),
+        seconds: Dials::along(felt.energy, [SLOWEST, CALM.seconds, QUICKEST]),
+    }
+}
+
+/// How far the breath, or a posture (`crate::rest`), has come in: 0 to 1, before easing.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Come {
+    by: f32,
+    /// As another height is gone to ([`Self::along`]): how much of it is left by the way there, eased.
+    way: Option<f32>,
+}
+
+impl Come {
+    #[cfg(test)]
+    pub(crate) const WHOLE: Self = Self { by: 1.0, way: None };
+
+    fn eased(by: f32) -> f32 {
+        by * by * (3.0 - 2.0 * by)
+    }
+
+    /// The other way round: how far in it is at `share`.
+    fn uneased(share: f32) -> f32 {
+        0.5 - ((1.0 - 2.0 * share).clamp(-1.0, 1.0).asin() / 3.0).sin()
+    }
+
+    /// How far in it is now, by its own time or by the way, whichever leaves more.
+    fn at(&self) -> f32 {
+        self.way
+            .map_or(self.by, |left| self.by.max(Self::uneased(left)))
+    }
+
+    /// How much of it is there `seconds` after something takes it out.
+    pub(crate) fn share_after(&self, seconds: f32) -> f32 {
+        Self::eased((self.at() - seconds / EASE_SECONDS).max(0.0))
+    }
+
+    /// In (`by` over 0) or out, from where it is.
+    pub(crate) fn step(&mut self, by: f32) {
+        *self = Self {
+            by: (self.at() + by).clamp(0.0, 1.0),
+            way: None,
+        };
+    }
+
+    /// It goes to another height, or folds: `left` of the way that was there a step before is there
+    /// now, and so much of it is left too, so that the arm goes straight to where it is asked to be.
+    /// By its own time alone it was gone before the height had begun to come down, and a lamp asked
+    /// lower first rose. Never quicker than that time, for a way that is short.
+    pub(crate) fn along(&mut self, left: f32, step: f32) {
+        self.way = Some(self.way.unwrap_or(Self::eased(self.by)) * left);
+        self.by = (self.by - step / EASE_SECONDS).max(0.0);
+    }
+
+    pub(crate) fn is_out(&self) -> bool {
+        self.by == 0.0 && self.way.is_none_or(|left| left <= 0.0)
+    }
+
+    pub(crate) fn is_in(&self) -> bool {
+        self.by == 1.0 && self.way.is_none()
+    }
 }
 
 /// What the body is asked of the breath this step.
@@ -75,8 +134,7 @@ pub struct Asked {
 /// The breath as it goes.
 #[derive(Clone, Copy, Debug)]
 pub struct Breath {
-    /// How far it has come in, 0 to 1, before easing.
-    come: f32,
+    come: Come,
     /// Where in a breath it is, 0 to 1: 0 is the top.
     phase: f32,
     look: Look,
@@ -85,7 +143,7 @@ pub struct Breath {
 impl Default for Breath {
     fn default() -> Self {
         Self {
-            come: 0.0,
+            come: Come::default(),
             phase: 0.0,
             look: CALM,
         }
@@ -99,27 +157,32 @@ impl Breath {
     pub fn step(&mut self, look: Option<Look>, sways: bool, step: f32) {
         let by = step / EASE_SECONDS;
         let Some(look) = look else {
-            self.come = (self.come - by).max(0.0);
+            self.come.step(-by);
             return;
         };
-        if self.come == 0.0 && !sways && look == CALM {
+        if self.come.is_out() && !sways && look == CALM {
             // A talk that began without it goes on so, until something is
             // felt: a calm lamp does not move because someone talks.
             return;
         }
-        if self.come == 0.0 {
+        if self.come.is_out() {
             *self = Self {
                 look,
                 ..Self::default()
             };
         }
-        self.come = (self.come + by).min(1.0);
+        self.come.step(by);
         let turn = (step / TURN_SECONDS).min(1.0);
         self.look.under += (look.under - self.look.under) * turn;
         self.look.seconds += (look.seconds - self.look.seconds) * turn;
         if sways {
             self.phase = (self.phase + step / self.look.seconds).fract();
         }
+    }
+
+    /// It goes to another height, or folds, `left` as [`Come::along`] has it.
+    pub fn along(&mut self, left: f32, step: f32) {
+        self.come.along(left, step);
     }
 
     /// How far under its asked height the arm is now, as a share of its way
@@ -130,21 +193,24 @@ impl Breath {
 
     /// The same `seconds` after something other than the breath has the arm.
     pub fn under_after(&self, seconds: f32) -> f32 {
-        let come = (self.come - seconds / EASE_SECONDS).max(0.0);
-        let eased = come * come * (3.0 - 2.0 * come);
         let down = 0.5 - 0.5 * (std::f32::consts::TAU * self.phase).cos();
-        eased * (self.look.under + SWING * down)
+        self.come.share_after(seconds) * (self.look.under + SWING * down)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::FeltKind;
+
+    fn of(kind: FeltKind) -> Look {
+        look(Some(kind.dials()))
+    }
 
     const STEP: f32 = 0.02;
 
-    fn felt() -> impl Iterator<Item = Option<FeltKind>> {
-        std::iter::once(None).chain(FeltKind::NAMED.iter().map(|(kind, _)| Some(*kind)))
+    fn felt() -> impl Iterator<Item = Option<Dials>> {
+        std::iter::once(None).chain(FeltKind::NAMED.iter().map(|(kind, _)| Some(kind.dials())))
     }
 
     /// The shoulder's way from stand to fold on the main test lamp.
@@ -177,14 +243,14 @@ mod tests {
     fn a_feeling_changes_the_height_and_the_speed_only() {
         let calm = look(None);
         for glad in [FeltKind::Happy, FeltKind::Excited] {
-            assert!(look(Some(glad)).under < calm.under, "{glad:?} is taller");
-            assert!(look(Some(glad)).seconds < calm.seconds, "{glad:?}");
+            assert!(of(glad).under < calm.under, "{glad:?} is taller");
+            assert!(of(glad).seconds < calm.seconds, "{glad:?}");
         }
         for low in [FeltKind::Sad, FeltKind::Sleepy, FeltKind::Shy] {
-            assert!(look(Some(low)).under > calm.under, "{low:?} is lower");
-            assert!(look(Some(low)).seconds > calm.seconds, "{low:?}");
+            assert!(of(low).under > calm.under, "{low:?} is lower");
+            assert!(of(low).seconds > calm.seconds, "{low:?}");
         }
-        assert!(look(Some(FeltKind::Excited)).seconds < look(Some(FeltKind::Happy)).seconds);
+        assert!(of(FeltKind::Excited).seconds < of(FeltKind::Happy).seconds);
     }
 
     /// Good news in a talk shows: it stands taller, once, and does not sway.
@@ -201,15 +267,16 @@ mod tests {
         assert!((breath.under() - calm).abs() < 1e-4, "it swayed");
         let mut last = calm;
         for _ in 0..500 {
-            breath.step(Some(look(Some(FeltKind::Happy))), false, STEP);
+            breath.step(Some(of(FeltKind::Happy)), false, STEP);
             assert!(breath.under() <= last, "taller, and only taller");
             last = breath.under();
         }
-        assert!((calm - last - CALM.under).abs() < 1e-3, "{calm} to {last}");
+        let taller = CALM.under - of(FeltKind::Happy).under;
+        assert!((calm - last - taller).abs() < 1e-3, "{calm} to {last}");
         let mut none = Breath::default();
         none.step(Some(CALM), false, STEP);
         assert_eq!(none.under(), 0.0, "a talk does not begin it");
-        let sad = look(Some(FeltKind::Sad));
+        let sad = of(FeltKind::Sad);
         for _ in 0..500 {
             none.step(Some(sad), false, STEP);
         }
@@ -222,8 +289,8 @@ mod tests {
         let mut last = 0.0;
         for step in 0..4_000 {
             let asked = match step {
-                0..1_000 => Some(look(Some(FeltKind::Sleepy))),
-                1_000..2_000 => Some(look(Some(FeltKind::Excited))),
+                0..1_000 => Some(of(FeltKind::Sleepy)),
+                1_000..2_000 => Some(of(FeltKind::Excited)),
                 2_000..3_000 => None,
                 _ => Some(CALM),
             };

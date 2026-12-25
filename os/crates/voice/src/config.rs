@@ -1,8 +1,6 @@
 //! Explicit private configuration. Neither the HAL nor os-server configuration
 //! is read by this runtime. Provisioning may migrate values once outside source.
-use pai_gemini::{
-    BarrierPolicy, Credential, RecoveryPolicy, Resumption, SessionConfig, ThinkingLevel, Timeouts,
-};
+use pai_gemini::{ThinkingLevel, Timeouts};
 use serde::Deserialize;
 use std::{
     collections::BTreeMap,
@@ -16,6 +14,10 @@ use std::{
 /// named once at start ([`unread_fields`]), so a roll back never stops the
 /// voice (#1505, #1680). A known field with a bad value is still refused.
 #[derive(Deserialize)]
+#[expect(
+    dead_code,
+    reason = "Gemini Live's own fields: every lamp's installed file has some, so they are read, checked and used by nothing"
+)]
 pub struct ProviderConfig {
     endpoint: String,
     model: String,
@@ -171,23 +173,6 @@ enum SilentResponse {
     /// never answered lost that question and, with it, the connection.
     AssumeOver,
 }
-impl From<SilentResponse> for BarrierPolicy {
-    fn from(choice: SilentResponse) -> Self {
-        match choice {
-            SilentResponse::Fail => Self::Require,
-            SilentResponse::AssumeOver => Self::AssumeAfterQuiet,
-        }
-    }
-}
-impl From<ReconnectContext> for Resumption {
-    fn from(context: ReconnectContext) -> Self {
-        match context {
-            ReconnectContext::Retain => Self::Retain,
-            ReconnectContext::Off => Self::Off,
-        }
-    }
-}
-
 /// Both built-in instructions say what the lamp's body is, and to call a
 /// function that moves it: lamp-0c89 (21 Oct) refused "Lamp. Please dance
 /// for me." with "I've no legs to dance with" while `dance` was among its
@@ -202,37 +187,6 @@ pub use pai_msgs::persona::CHAT_INSTRUCTION;
 
 /// Availability is not sight: only an attached frame supplies visual evidence.
 pub use pai_msgs::persona::CAMERA_CHAT_INSTRUCTION;
-
-/// Where the coordinator reads whether the provider file's unset waits
-/// are filled in ([`ProviderConfig::with_patience`]). Off unless `on`.
-pub const PATIENCE_ENVIRONMENT: &str = "PAI_PROVIDER_PATIENCE";
-/// The provider worker's flag for it.
-pub const PATIENCE_FLAG: &str = "--provider-patience";
-/// The no-reply wait it fills in, in milliseconds.
-pub const PATIENT_NO_REPLY_MS: u32 = 8_000;
-/// The first-output wait it fills in, in milliseconds.
-pub const PATIENT_RESPONSE_MS: u32 = 12_000;
-
-/// The provider worker's argument for it, from the environment.
-pub fn patience_arguments_from_environment() -> Vec<String> {
-    patience_arguments(pai_env::var(PATIENCE_ENVIRONMENT).ok().as_deref())
-}
-
-fn patience_arguments(value: Option<&str>) -> Vec<String> {
-    if value == Some("on") {
-        vec![PATIENCE_FLAG.to_owned()]
-    } else {
-        Vec::new()
-    }
-}
-
-/// Take a leading [`PATIENCE_FLAG`] off a worker's flags.
-pub fn take_patience(flags: &[String]) -> (bool, &[String]) {
-    match flags {
-        [flag, rest @ ..] if flag == PATIENCE_FLAG => (true, rest),
-        _ => (false, flags),
-    }
-}
 
 /// The shipped documents end in a pointer for readers with filesystem
 /// access. Voice expands it at startup, before either route sees the text.
@@ -349,96 +303,6 @@ impl ProviderConfig {
         }
         Ok(config)
     }
-    /// What the provider worker does about a response that goes silent.
-    pub fn barrier_policy(&self) -> BarrierPolicy {
-        self.silent_response.unwrap_or_default().into()
-    }
-    /// With `PAI_PROVIDER_PATIENCE=on`, what the private provider file
-    /// leaves unset is filled in so that a silent service costs no
-    /// connection (#705, 17 Oct: on lamp-cb94 every `barrier_timeout` and
-    /// `response_timeout` dropped the session and the line waiting on it):
-    /// a response asked to stop and silent is taken as over
-    /// (`assume_over`), a request with no output for 8 s ends as unanswered
-    /// on the same connection, and the first output is waited for 12 s, not
-    /// 30. On lamp-cb94, whose file has no no-reply wait to cut it short, all
-    /// 313 first outputs (260 audio, 47 tool calls, 6 transcripts) came
-    /// within 2.41 s of the line's end; the 45 that had none had none in
-    /// 30 s either. What the file sets is kept, and nothing is filled in that
-    /// would break it: a file's own no-reply wait of 12 s or more keeps the
-    /// 30 s response wait, and no no-reply wait is added unless it is under
-    /// the response wait (the reviewer and Jarvis on #1394). Returns the
-    /// configuration and one line for the journal saying what came from
-    /// where. The result is checked again by the file's own rules.
-    pub fn with_patience(mut self) -> io::Result<(Self, String)> {
-        let silent_filled = self.silent_response.is_none();
-        self.silent_response
-            .get_or_insert(SilentResponse::AssumeOver);
-        let response_filled = self.response_timeout_ms.is_none()
-            && self
-                .no_reply_after_ms
-                .is_none_or(|no_reply| no_reply < PATIENT_RESPONSE_MS);
-        if response_filled {
-            self.response_timeout_ms = Some(PATIENT_RESPONSE_MS);
-        }
-        let response = self
-            .response_timeout_ms
-            .map_or(Timeouts::default().response.as_millis(), u128::from);
-        let no_reply_filled =
-            self.no_reply_after_ms.is_none() && u128::from(PATIENT_NO_REPLY_MS) < response;
-        if no_reply_filled {
-            self.no_reply_after_ms = Some(PATIENT_NO_REPLY_MS);
-        }
-        let from = |filled: bool| if filled { "filled" } else { "file" };
-        let silent = match self.silent_response {
-            Some(SilentResponse::AssumeOver) => "assume_over",
-            _ => "fail",
-        };
-        let response_said = match self.response_timeout_ms {
-            Some(ms) => format!("response {ms} ms ({})", from(response_filled)),
-            None => format!("response {response} ms (default)"),
-        };
-        let no_reply_said = match self.no_reply_after_ms {
-            Some(ms) => format!("no-reply {ms} ms ({})", from(no_reply_filled)),
-            None => "no-reply none".to_owned(),
-        };
-        let line = format!(
-            "provider patience: silent_response {silent} ({}), {response_said}, {no_reply_said}",
-            from(silent_filled)
-        );
-        Ok((self.checked()?, line))
-    }
-    /// The private provider file, with [`Self::with_patience`] when
-    /// `patience` (the worker's `--provider-patience`), and its journal line.
-    pub fn load_with_patience(path: &Path, patience: bool) -> io::Result<(Self, Option<String>)> {
-        let config = Self::load(path)?;
-        if !patience {
-            return Ok((config, None));
-        }
-        let (config, line) = config.with_patience()?;
-        Ok((config, Some(line)))
-    }
-    /// What a lost connection is replaced with. A configuration that opens a
-    /// new conversation on every reconnect never holds a handle, so requiring
-    /// one would turn every loss, including the service's own periodic
-    /// close, into the end of the process.
-    pub fn recovery_policy(&self) -> RecoveryPolicy {
-        RecoveryPolicy {
-            require_context: self.resumption == ReconnectContext::Retain,
-            ..RecoveryPolicy::default()
-        }
-    }
-    /// The policy of a service that runs all day: its link is never given
-    /// up (`RecoveryPolicy::endless`). A handle is still presented when
-    /// there is one, but the lack of one does not end the service either:
-    /// the session that comes up is reported as fresh, and is told how the
-    /// conversation went by the thread ([`crate::thread`]).
-    pub fn serving_recovery_policy(&self) -> RecoveryPolicy {
-        RecoveryPolicy {
-            require_context: false,
-            endless: true,
-            ..RecoveryPolicy::default()
-        }
-    }
     /// Both routes use the installed robot's version of the live instruction.
     /// Stock Lamp keeps its private override or the original camera-specific text.
     ///
@@ -495,52 +359,6 @@ impl ProviderConfig {
             ));
         }
         Ok(text.trim().to_owned())
-    }
-    pub fn into_session(self) -> Result<SessionConfig, Box<dyn std::error::Error + Send + Sync>> {
-        self.into_session_with_camera(false)
-    }
-    pub fn into_session_with_camera(
-        self,
-        camera: bool,
-    ) -> Result<SessionConfig, Box<dyn std::error::Error + Send + Sync>> {
-        let value = read_credential(Path::new(&self.credential_file))?;
-        let credential = match self.authentication {
-            Authentication::ApiKey => Credential::api_key(&value)?,
-            Authentication::Bearer => Credential::bearer(&value)?,
-            Authentication::Ephemeral => Credential::ephemeral(&value)?,
-        };
-        let instruction = self.instruction(camera)?;
-        let mut session = SessionConfig::new(&self.endpoint, credential)?
-            .model(&self.model)?
-            .voice(&self.voice)?
-            .instruction(&instruction)?
-            .resumption(self.resumption.into());
-        if self.response_timeout_ms.is_some() || self.no_reply_after_ms.is_some() {
-            let standard = Timeouts::default();
-            let ms = |value: u32| std::time::Duration::from_millis(u64::from(value));
-            session = session.timeouts(Timeouts {
-                response: self.response_timeout_ms.map_or(standard.response, ms),
-                unanswered: self.no_reply_after_ms.map(ms),
-                ..standard
-            })?;
-        }
-        if let Some(level) = self.thinking_level {
-            session = session.thinking_level(level)?;
-        }
-        if let Some(tokens) = self.thinking_budget {
-            session = session.thinking_budget(tokens)?;
-        }
-        if let (Some(trigger), Some(target)) =
-            (self.context_trigger_tokens, self.context_target_tokens)
-        {
-            session = session.context_window(trigger, target)?;
-        }
-        if let Some(language) = self.language_code {
-            session = session.language_code(&language)?;
-        }
-        Ok(session
-            .small_pictures(self.small_pictures)
-            .search(self.search))
     }
 }
 
@@ -617,155 +435,12 @@ mod tests {
     }
 
     #[test]
-    fn a_reconnect_keeps_the_conversation_unless_the_configuration_says_otherwise() {
-        assert_eq!(parsed("").unwrap().resumption, ReconnectContext::Retain);
-        assert_eq!(
-            parsed(r#","resumption":"retain""#).unwrap().resumption,
-            ReconnectContext::Retain
-        );
-        assert_eq!(
-            parsed(r#","resumption":"off""#).unwrap().resumption,
-            ReconnectContext::Off
-        );
-        assert_eq!(
-            Resumption::from(ReconnectContext::Retain),
-            Resumption::Retain
-        );
-        assert_eq!(Resumption::from(ReconnectContext::Off), Resumption::Off);
-    }
-
-    #[test]
     fn an_unknown_reconnect_choice_is_refused_and_an_unknown_field_kept_by_name() {
         assert!(parsed(r#","resumption":"request""#).is_err());
         assert!(parsed(r#","resumption":true"#).is_err());
         let newer = parsed(r#","resume":"off""#).unwrap();
         assert_eq!(newer.resumption, ReconnectContext::Retain);
         assert_eq!(newer.unread.keys().collect::<Vec<_>>(), ["resume"]);
-    }
-
-    #[test]
-    fn a_silent_response_fails_the_connection_unless_the_configuration_says_otherwise() {
-        assert_eq!(parsed("").unwrap().barrier_policy(), BarrierPolicy::Require);
-        assert_eq!(
-            parsed(r#","silent_response":"fail""#)
-                .unwrap()
-                .barrier_policy(),
-            BarrierPolicy::Require
-        );
-        assert_eq!(
-            parsed(r#","silent_response":"assume_over""#)
-                .unwrap()
-                .barrier_policy(),
-            BarrierPolicy::AssumeAfterQuiet
-        );
-        assert!(parsed(r#","silent_response":"ignore""#).is_err());
-    }
-
-    /// #705 (17 Oct): `PAI_PROVIDER_PATIENCE=on` fills in what the file
-    /// leaves unset, keeps what it sets, and never makes a no-reply wait
-    /// the loader would refuse.
-    #[test]
-    fn patience_fills_in_only_what_the_file_leaves_unset() {
-        assert_eq!(patience_arguments(Some("on")), [PATIENCE_FLAG]);
-        for value in [None, Some(""), Some("1"), Some("ON"), Some("off")] {
-            assert!(patience_arguments(value).is_empty(), "{value:?}");
-        }
-        let flags: Vec<String> = [PATIENCE_FLAG, "--next"].map(str::to_owned).to_vec();
-        assert_eq!(take_patience(&flags), (true, &flags[1..]));
-        assert_eq!(take_patience(&flags[1..]), (false, &flags[1..]));
-
-        let patient = |extra: &str| {
-            ProviderConfig {
-                credential_file: "/run/credential".into(),
-                ..parsed(extra).unwrap()
-            }
-            .with_patience()
-        };
-        let (empty, line) = patient("").unwrap();
-        assert_eq!(empty.barrier_policy(), BarrierPolicy::AssumeAfterQuiet);
-        assert_eq!(empty.response_timeout_ms, Some(PATIENT_RESPONSE_MS));
-        assert_eq!(empty.no_reply_after_ms, Some(PATIENT_NO_REPLY_MS));
-        assert_eq!(
-            line,
-            "provider patience: silent_response assume_over (filled), response 12000 ms (filled), no-reply 8000 ms (filled)"
-        );
-        // Without it, as before.
-        let plain = parsed("").unwrap();
-        assert_eq!(plain.barrier_policy(), BarrierPolicy::Require);
-        assert_eq!(
-            (plain.response_timeout_ms, plain.no_reply_after_ms),
-            (None, None)
-        );
-        // What the file sets is kept.
-        let (set, line) = patient(
-            r#","silent_response":"fail","response_timeout_ms":20000,"no_reply_after_ms":5000"#,
-        )
-        .unwrap();
-        assert_eq!(set.barrier_policy(), BarrierPolicy::Require);
-        assert_eq!(
-            (set.response_timeout_ms, set.no_reply_after_ms),
-            (Some(20_000), Some(5_000))
-        );
-        assert_eq!(
-            line,
-            "provider patience: silent_response fail (file), response 20000 ms (file), no-reply 5000 ms (file)"
-        );
-        // lamp-4ace's own 4 s no-reply wait is kept under the filled 12 s.
-        let (four, _) = patient(r#","no_reply_after_ms":4000"#).unwrap();
-        assert_eq!(
-            (four.response_timeout_ms, four.no_reply_after_ms),
-            (Some(12_000), Some(4_000))
-        );
-        // A response wait at or under 8 s gets no no-reply wait.
-        let (short, _) = patient(r#","response_timeout_ms":6000"#).unwrap();
-        assert_eq!(
-            (short.response_timeout_ms, short.no_reply_after_ms),
-            (Some(6_000), None)
-        );
-        // The reviewer's and Jarvis's case: a file's own no-reply wait of
-        // 12 s or more keeps the 30 s response wait, so the file still works.
-        for no_reply in [12_000, 15_000, 29_999] {
-            let (kept, line) = patient(&format!(r#","no_reply_after_ms":{no_reply}"#)).unwrap();
-            assert_eq!(
-                (kept.response_timeout_ms, kept.no_reply_after_ms),
-                (None, Some(no_reply))
-            );
-            assert!(line.contains("response 30000 ms (default)"), "{line}");
-        }
-    }
-
-    /// The worker's own load: the switch reaches the file it reads.
-    #[test]
-    fn the_worker_loads_the_file_with_patience_only_when_asked() {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        let path = std::env::temp_dir().join(format!(
-            "lamp-voice-patience-{}-{:?}.json",
-            std::process::id(),
-            std::thread::current().id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&path)
-            .unwrap();
-        std::fs::write(
-            &path,
-            r#"{"endpoint":"wss://example.invalid/live","model":"m","voice":"v","credential_file":"/run/credential"}"#,
-        )
-        .unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
-        let (plain, none) = ProviderConfig::load_with_patience(&path, false).unwrap();
-        assert_eq!(
-            (plain.barrier_policy(), none),
-            (BarrierPolicy::Require, None)
-        );
-        let (patient, line) = ProviderConfig::load_with_patience(&path, true).unwrap();
-        assert_eq!(patient.barrier_policy(), BarrierPolicy::AssumeAfterQuiet);
-        assert_eq!(patient.no_reply_after_ms, Some(PATIENT_NO_REPLY_MS));
-        assert!(line.unwrap().starts_with("provider patience: "));
-        std::fs::remove_file(&path).unwrap();
     }
 
     /// #806: the name typed at setup reaches the model's instruction through
@@ -800,11 +475,7 @@ mod tests {
         );
         let instruction = |name: Option<&std::path::Path>| {
             crate::person::set_for_test(name.map(std::path::Path::to_path_buf));
-            let session = ProviderConfig::load(&provider)
-                .unwrap()
-                .into_session()
-                .unwrap();
-            let backup = ProviderConfig::load(&provider)
+            let told = ProviderConfig::load(&provider)
                 .unwrap()
                 .instruction(false)
                 .unwrap();
@@ -814,8 +485,7 @@ mod tests {
                 .unwrap();
             assert_eq!(after_forget, character);
             crate::person::set_for_test(None);
-            assert_eq!(session.instruction_text(), backup);
-            backup
+            told
         };
         let told = crate::person::told("Example Name");
         let name = private("name", "Example Name\n");
@@ -939,27 +609,6 @@ device = "/dev/test"
     }
 
     #[test]
-    fn a_reconnect_without_context_is_allowed_only_when_every_reconnect_is_a_new_conversation() {
-        assert!(parsed("").unwrap().recovery_policy().require_context);
-        assert!(
-            !parsed(r#","resumption":"off""#)
-                .unwrap()
-                .recovery_policy()
-                .require_context
-        );
-    }
-
-    #[test]
-    fn a_service_that_runs_all_day_keeps_its_link_whatever_the_reconnect_presents() {
-        for extra in ["", r#","resumption":"off""#] {
-            let policy = parsed(extra).unwrap().serving_recovery_policy();
-            assert!(policy.endless);
-            assert!(!policy.require_context);
-        }
-        assert!(!parsed("").unwrap().recovery_policy().endless);
-    }
-
-    #[test]
     fn search_is_off_unless_the_configuration_turns_it_on() {
         assert!(!parsed("").unwrap().search);
         assert!(parsed(r#","search":true"#).unwrap().search);
@@ -1025,5 +674,33 @@ device = "/dev/test"
             assert!(!instruction.contains("is recorded or kept"));
             assert!(!instruction.contains("voice chat only"));
         }
+    }
+
+    /// A credential is read only from a private, regular, short file of one
+    /// plain value; what is refused is never quoted.
+    #[test]
+    fn a_credential_file_is_guarded_and_a_refusal_never_quotes_it() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        const KEY: &str = "TEST-ONLY-CREDENTIAL";
+        let folder = std::env::temp_dir().join(format!("lamp-credential-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("credential");
+        let write = |text: &[u8], mode: u32| {
+            fs::write(&path, text).unwrap();
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+        };
+        write(format!("{KEY}\n").as_bytes(), 0o600);
+        assert_eq!(read_credential(&path).unwrap(), KEY);
+        write(KEY.as_bytes(), 0o644);
+        assert!(read_credential(&path).is_err());
+        write(&[b'x'; 4099], 0o600);
+        assert!(read_credential(&path).is_err());
+        write(KEY.as_bytes(), 0o600);
+        let link = folder.join("link");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(read_credential(&link).is_err());
+        assert!(read_credential(&folder).is_err());
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

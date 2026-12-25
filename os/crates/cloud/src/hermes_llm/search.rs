@@ -25,6 +25,12 @@
 //!   fallback, kept to its own budget.
 //! - Both failing: 502, no results, both named in `unresponsive_engines`.
 //!
+//! A search the lamp's own thinking asks for, that nobody waits for, comes
+//! with [`OWN`] (contract 0.180). A person's never waits behind it: it has
+//! one place of its own, its starts are not counted when a person's takes
+//! its turn (it keeps its distance from theirs, and to the same minute's
+//! budget), and it ends as soon as its asker is gone.
+//!
 //! A query is at most [`MOST_QUERY_CHARS`]; each engine has a deadline and
 //! a most answer read. The query, the token and the key are never logged:
 //! a search's journal line holds the engine, a count and the reasons only.
@@ -33,11 +39,14 @@ use serde_json::{Value, json};
 use std::io;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 /// The search's paths start with this, then the search token.
 pub const PREFIX: &str = "/v1/search/";
+/// The header, `1`, of a search that is the lamp's own thinking's.
+pub const OWN: &str = "x-lamp-own";
 /// The key-free fallback: DuckDuckGo's page without scripts.
 pub const DUCKDUCKGO: &str = "https://html.duckduckgo.com/html/";
 /// Results asked of DeepSeek and given from either engine.
@@ -76,7 +85,39 @@ const UNREADABLE: Why = "unreadable answer";
 /// [`AT_ONCE`].
 pub(super) struct Ask {
     query: String,
+    /// The thinking's ([`OWN`]).
+    own: bool,
     _running: OwnedSemaphorePermit,
+}
+
+/// One engine's starts: the asked searches', and the thinking's own beside
+/// them.
+struct Rate {
+    asked: Started,
+    own: Started,
+}
+
+impl Rate {
+    fn new() -> Self {
+        Self {
+            asked: Started::new(PER_MINUTE, SPACED),
+            own: Started::new(PER_MINUTE, SPACED),
+        }
+    }
+
+    /// As [`Started::take`]. An asked search's turn is by the asked ones
+    /// alone; the thinking's own by all of them.
+    fn take(&mut self, own: bool, now: Instant) -> Option<Duration> {
+        if !own {
+            return self.asked.take(now);
+        }
+        let mut all = Started::new(PER_MINUTE, SPACED);
+        all.at.extend(self.asked.at.iter().chain(&self.own.at));
+        let wait = all.take(now)?;
+        self.own.prune(now);
+        self.own.at.push(now + wait);
+        Some(wait)
+    }
 }
 
 /// Where a search's line goes: the journal, or a test's own list.
@@ -89,8 +130,10 @@ pub(super) struct Search {
     token: String,
     client: reqwest::Client,
     running: Arc<Semaphore>,
-    deepseek_rate: Mutex<Started>,
-    fallback_rate: Mutex<Started>,
+    /// The one place of the thinking's own.
+    own_running: Arc<Semaphore>,
+    deepseek_rate: Mutex<Rate>,
+    fallback_rate: Mutex<Rate>,
     within: (Duration, Duration),
     note: Note,
 }
@@ -114,22 +157,24 @@ impl Search {
             token: token.to_owned(),
             client,
             running: Arc::new(Semaphore::new(AT_ONCE)),
-            deepseek_rate: Mutex::new(Started::new(PER_MINUTE, SPACED)),
-            fallback_rate: Mutex::new(Started::new(PER_MINUTE, SPACED)),
+            own_running: Arc::new(Semaphore::new(1)),
+            deepseek_rate: Mutex::new(Rate::new()),
+            fallback_rate: Mutex::new(Rate::new()),
             within: (DEEPSEEK_WITHIN, FALLBACK_WITHIN),
             note: Arc::new(|line: &str| eprintln!("pai-cloud: the Hermes forwarder: {line}")),
         })
     }
 
     /// A search request's head read: `rest` is its path past [`PREFIX`],
-    /// `target` the whole request target, `bearer` its header's token. The
-    /// token first, so a wrong one learns nothing of the rest.
+    /// `target` the whole request target, `bearer` its header's token,
+    /// `own` whether it came with [`OWN`]. The token first, so a wrong one learns nothing of the rest.
     pub(super) fn ask(
         &self,
         method: &str,
         target: &str,
         rest: &str,
         bearer: Option<&str>,
+        own: bool,
     ) -> Result<Ask, Refusal> {
         let ours = |given: &str| plain(given) && same(given.as_bytes(), self.token.as_bytes());
         let under = match rest.split_once('/') {
@@ -168,21 +213,38 @@ impl Search {
             .chars()
             .take(MOST_QUERY_CHARS)
             .collect();
-        let running = self
-            .running
+        let places = if own {
+            &self.own_running
+        } else {
+            &self.running
+        };
+        let running = places
             .clone()
             .try_acquire_owned()
             .map_err(|_| Refusal::TooMany)?;
         Ok(Ask {
             query: query.trim().to_owned(),
+            own,
             _running: running,
         })
     }
 
-    /// The search's answer written whole, then the stream closed.
+    /// The search's answer written whole, then the stream closed. The
+    /// thinking's own ends as soon as its asker closes the stream: nobody
+    /// is left to tell.
     /// The search answered; the HTTP status written.
     pub(super) async fn answer(&self, stream: &mut TcpStream, ask: Ask) -> io::Result<u16> {
-        let (code, body) = self.find(&ask.query).await;
+        let (code, body) = if ask.own {
+            tokio::select! {
+                found = self.find(&ask.query, true) => found,
+                () = closed(stream) => {
+                    (self.note)("a search of its own: let go, its asker is gone");
+                    return Err(io::ErrorKind::ConnectionAborted.into());
+                }
+            }
+        } else {
+            self.find(&ask.query, false).await
+        };
         let body = body.to_string();
         let reason = if code == 200 { "OK" } else { "Bad Gateway" };
         let head = format!(
@@ -196,13 +258,13 @@ impl Search {
     }
 
     /// DeepSeek, then DuckDuckGo: the status and the SearXNG answer.
-    async fn find(&self, query: &str) -> (u16, Value) {
+    async fn find(&self, query: &str, own: bool) -> (u16, Value) {
         let mut down = Vec::new();
-        let found = match self.deepseek(query).await {
+        let found = match self.deepseek(query, own).await {
             Ok(results) => Some(("deepseek", results)),
             Err(why) => {
                 down.push(json!(["deepseek", why]));
-                match self.duckduckgo(query).await {
+                match self.duckduckgo(query, own).await {
                     Ok(results) => Some(("duckduckgo", results)),
                     Err(why) => {
                         down.push(json!(["duckduckgo", why]));
@@ -247,18 +309,18 @@ impl Search {
     }
 
     /// The wait for `rate`'s next turn, or [`LIMITED`].
-    async fn turn(rate: &Mutex<Started>) -> Result<(), Why> {
+    async fn turn(rate: &Mutex<Rate>, own: bool) -> Result<(), Why> {
         let wait = rate
             .lock()
             .ok()
-            .and_then(|mut rate| rate.take(Instant::now()))
+            .and_then(|mut rate| rate.take(own, Instant::now()))
             .ok_or(LIMITED)?;
         tokio::time::sleep(wait).await;
         Ok(())
     }
 
-    async fn deepseek(&self, query: &str) -> Result<Vec<Value>, Why> {
-        Self::turn(&self.deepseek_rate).await?;
+    async fn deepseek(&self, query: &str, own: bool) -> Result<Vec<Value>, Why> {
+        Self::turn(&self.deepseek_rate, own).await?;
         let call = async {
             let answer = self
                 .client
@@ -278,8 +340,8 @@ impl Search {
             .map_err(|_| TIMEOUT)?
     }
 
-    async fn duckduckgo(&self, query: &str) -> Result<Vec<Value>, Why> {
-        Self::turn(&self.fallback_rate).await?;
+    async fn duckduckgo(&self, query: &str, own: bool) -> Result<Vec<Value>, Why> {
+        Self::turn(&self.fallback_rate, own).await?;
         let call = async {
             let url = reqwest::Url::parse_with_params(&self.fallback, [("q", query)])
                 .map_err(|_| UNREACHABLE)?;
@@ -306,6 +368,13 @@ impl Search {
             .await
             .map_err(|_| TIMEOUT)?
     }
+}
+
+/// Ends once the other side has closed `stream`. A search has no body, so
+/// whatever else comes is passed over.
+async fn closed(stream: &mut TcpStream) {
+    let mut passed = [0u8; 256];
+    while matches!(stream.read(&mut passed).await, Ok(read) if read > 0) {}
 }
 
 /// A failed call's reason, without its error (which may hold the URL).

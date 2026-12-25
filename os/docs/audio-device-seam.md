@@ -195,6 +195,20 @@ primes the clock again through the barrier.
   the coordinator "the speaker was held up (its authority lapsed, or it
   underran); its answer is cut, the voice goes on".
 
+**The ReSpeaker Lite's speaker leads by two blocks** (#12233). Where the
+ReSpeaker Lite (USB `2886:0019`, HAT v2's ReSpeaker variant) is on the
+lamp's USB, the voice's speaker is written two blocks ahead (20–30 ms) from
+its open, and from every reopen, where its buffer holds three, as a
+software queue always is, and a late pass may write two blocks to catch up
+(`audio_workers.rs` `lead_for_this_board`, `Speaker::lead_by_two_blocks`).
+The journal says "the ReSpeaker Lite is present; written two blocks ahead".
+The Lite plays through a 24-to-16 kHz `plug` onto a 40 ms USB ring that its
+own capture clocks too. On lamp-9e5f on 22 December, one block ahead came
+within 1 ms of running that ring dry, and answers stuttered. Every other
+speaker, V1's C-Media and HAT v2's basic DAC among them, keeps one block,
+as ever, underrun or not. Render accepted 1 to 6 blocks ahead leaves the
+canceller within 2 points of steady acceptance (`echo-evidence.md`).
+
 Still faults, as before:
 - a retiring tail, or an underrun before the last one's receipt is reported;
 - `ENODEV`, `EBADFD` and `ESTRPIPE`: a disconnect, a bad state or a
@@ -438,3 +452,24 @@ microphone on a Mac waits for the Mac privacy rule (#6811).
   device says so, not when or how a real codec says it.
 - Restart remains a new worker incarnation, which is the integrator's. The
   boundary's own `reset` then `start` is tested above and gives a new epoch.
+
+**The ReSpeaker Lite's stream, on the bench** (#12192, the hearing fix
+(b)). On lamp-9e5f the owner's asks at 1 m reached the microphone at -18 to
+-27 dBFS and the speech stream at -35 to -46, and none were written. The
+Lite's own chip already cancels the lamp's voice, so ours may take the
+person out a second time. `pai-voice serve` or `directed` with
+`--respeaker-stream linear` sends the stream the canceller's linear stage;
+`chip` sends the block as the chip gave it; `cancelled` keeps our
+canceller's output. Any value writes a journal line for each burst of
+speech: "the ReSpeaker Lite heard speech for N ms: microphone rms … dBFS,
+our canceller …, sent …". The flag counts only where the Lite (USB
+`2886:0019`) is on the lamp; every other lamp keeps its stream, with no
+line. What is sent is what the whole lamp hears: the provider, the stop
+words, the end-of-turn classifier, the face's level and `micN/audio`, as a
+default in code would be. Only the local detector's score and the echo
+evidence read our canceller's output either way (`respeaker_stream.rs`).
+The stop words leave out the lamp's own words, so a residual echo in
+`linear` doesn't stop the lamp by its own story. A `directed`
+session with `--diagnostics` records the microphone, the reference and our
+canceller's output beside it, and `pai-audio replay-aec` gives the linear
+stage from those.

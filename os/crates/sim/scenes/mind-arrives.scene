@@ -1,0 +1,9 @@
+# Somebody comes in while the lamp answers him (the PM's c8033189712 on #12831: one mind with one attention, as a person has). The
+# answer is long and is said to its end; the thinking half goes on meanwhile and is told who came, and its word to them waits until
+# the answer is over: one mouth. Run it with
+# `pai-sim run DIR --brain --mind-script mind-arrives.model.json --thought-script mind-arrives.thought.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:21 another arrives
+1:00 end

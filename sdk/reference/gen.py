@@ -310,14 +310,15 @@ def split_top(text: str, sep: str = ",") -> list[str]:
     return [p for p in (p.strip() for p in parts) if p]
 
 
-def parse_fields(body: str, public: bool = True) -> list[tuple[str, str, str, list[str]]]:
+def parse_fields(body: str, public: bool = True, private: bool = False) -> list[tuple[str, str, str, list[str]]]:
     """Each `pub name: Type` of a struct body (each `name: Type` of an enum
-    variant's, with `public` false), with its doc and attributes."""
+    variant's, with `public` false; both kinds with `private`), with its doc
+    and attributes."""
     out = []
     lines = body.split("\n")
     i = 0
     while i < len(lines):
-        m = re.match(r"\s*pub(?:\([^)]*\))?\s+(?:r#)?(\w+)\s*:\s*(.*)$", lines[i]) if public else \
+        m = re.match(r"\s*(?:pub(?:\([^)]*\))?\s+)" + ("?" if private else "") + r"(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i]) if public else \
             re.match(r"\s*(?:r#)?([a-z_]\w*)\s*:\s*(.*)$", lines[i])
         if not m:
             i += 1
@@ -469,7 +470,9 @@ class Rust:
             close = matching_brace(text, mask, m.end() - 1)
             body = text[m.end():close]
             fields = []
-            for fname, rust, fdoc, fattrs in parse_fields(body):
+            # A struct that serde writes puts its private fields on the wire too (`Hardware`).
+            written = any(a.startswith("#[derive") and re.search(r"\bSerialize\b", a) for a in attrs)
+            for fname, rust, fdoc, fattrs in parse_fields(body, private=written):
                 if any("skip" in a and "serde" in a and "skip_serializing_if" not in a for a in fattrs if re.search(r"\bskip\b", a)):
                     continue
                 wire = serde_attr(fattrs, "rename") or field_renamed(fname, rule)
@@ -757,11 +760,13 @@ def lamp_only(rust: Rust, found: list[dict]) -> None:
                 asks.append(call)
     lines = ["fn main() {", "    let mut private: Vec<&str> = Vec::new();"]
     lines += [f"    if {call}::PRIVATE {{ private.push({call}::SERVICE); }}" for call in asks]
-    lines += ['    println!("{}", serde_json::json!({"stays": pai_msgs::STAYS_ON_THE_LAMP, "private": private}));', "}"]
+    lines += ['    println!("{}", serde_json::json!({"stays": pai_msgs::STAYS_ON_THE_LAMP, "people": pai_msgs::PEOPLE_TOPICS, "private": private}));', "}"]
     out = json.loads(rust_program("lamp_only", lines))
     need(out["stays"], "pai_msgs::STAYS_ON_THE_LAMP is empty")
     types = {each["topic"]: each["declaration"].get("type", "") for each in found}
-    for topic in out["stays"]:
+    # A person's own topic is below `people`, by memory's id for them: each that the sources name.
+    people = [topic for topic in types if topic == out["people"] or topic.startswith(out["people"] + "/")]
+    for topic in [*out["stays"], out["people"], *people]:
         STAYS_HOME.extend(name for name in (topic, types.get(topic, "").split("/")[-1]) if name and name not in STAYS_HOME)
     TWO_PROGRAM_ONLY[:] = sorted(f"{service}/{end}" for service in out["private"] for end in ("request", "reply"))
 
@@ -819,6 +824,66 @@ def declarations(rust: Rust) -> list[dict]:
     found = json.loads(rust_program("declarations", lines))
     need(found, "pai-msgs declares no topic")
     return found
+
+
+def robot_tools() -> list[dict]:
+    """The one list of the robot's tools (contract 0.188), as `pai-msgs` has it."""
+    found = json.loads(rust_program("robot_tools", ["fn main() {", '    println!("{}", pai_msgs::RobotTool::catalogue());', "}"]))
+    need(found, "pai-msgs has no tool of the robot's")
+    return found
+
+
+CALLERS = {"talk": "talk", "thinking": "thinking", "agent": "agent"}
+
+
+def tool_input(name: str, schema: dict, needed: bool) -> str:
+    """One input of a tool, in a table's cell: its name, what it may be, and what it is for."""
+    items = schema.get("items", {})
+    values = schema.get("enum") or items.get("enum") or items.get("properties", {}).get("name", {}).get("enum")
+    kind = items.get("type", schema["type"])
+    said = " or ".join(kind) if isinstance(kind, list) else kind
+    said = ", ".join(f"`{value}`" for value in values) if values else said
+    listed = "a list of " if schema["type"] == "array" else ""
+    more = f". {schema['description']}" if "description" in schema else ""
+    others = [tool_input(each, inner, False) for each, inner in items.get("properties", {}).items() if each != "name"]
+    more += "".join(f". Each with {other}" for other in others)
+    return f"`{name}`{'' if needed else ' (may be left out)'}: {listed}{said}{more}".rstrip(".")
+
+
+def render_tools(tools: list[dict]) -> str:
+    """The page of the robot's tools: what a model is told, and who may call each."""
+    lines = [
+        "# The robot's tools",
+        "",
+        "One list, for the robot's talk, for its thinking and for an agent at work for it. It is written once, in "
+        "`os/crates/msgs/src/robot_tools.rs`, and this page and `catalog.json`'s `tools` are made from it by `gen.py`. "
+        "A robot's skills and a running app's own tools come after it and aren't here.",
+        "",
+        "| Tool | Who may call it | The talk is answered |",
+        "|---|---|---|",
+    ]
+    when = {"begins": "as it begins", "result": "with what came of it"}
+    for tool in tools:
+        lines.append(f"| [`{tool['name']}`](#{tool['name']}) | {', '.join(CALLERS[each] for each in CALLERS if each in tool['inputs'])} | {when[tool['answers']]} |")
+    lines += ["", "An agent is always answered at the end.", ""]
+    for tool in tools:
+        lines += [f"## `{tool['name']}`", "", f"Done by {', '.join(f'`{part}`' for part in tool['parts'])}.", ""]
+        # The same line and inputs told once, for all who have them.
+        told: list[tuple[list[str], str, dict]] = []
+        for caller in CALLERS:
+            if caller in tool["inputs"]:
+                same = next((who for who, *rest in told if rest == [tool["lines"][caller], tool["inputs"][caller]]), None)
+                if same is None:
+                    told.append(([caller], tool["lines"][caller], tool["inputs"][caller]))
+                else:
+                    same.append(caller)
+        for who, line, inputs in told:
+            if len(told) > 1:
+                lines += [f"For {' and '.join(CALLERS[each] for each in who)}:", ""]
+            lines += [line, ""]
+            given = [f"- {tool_input(name, schema, name in inputs['required'])}." for name, schema in inputs["properties"].items()]
+            lines += (given or ["It takes nothing."]) + [""]
+    return "\n".join(lines).rstrip() + "\n"
 
 
 # ---------------------------------------------------------------------------
@@ -1476,6 +1541,9 @@ class Page:
 # values their own code checks (a light's level, a colour's name). Each is
 # read back as its type with the rest, so one gone wrong stops the run.
 EXAMPLES_OF_TYPES: dict[str, object] = {
+    # What an act's asker drew, told apart by its frames alone (brain_thought.rs): here a light's.
+    "Drawn": {"step_ms": 100, "frames": [[[0, 0, 255]], [[255, 0, 0]]]},
+    "ActWhen": {"of": "line-7", "mark": "m1"},
     # A colour by its name and a level the ring has (arbitration.rs).
     "LightRequest": {
         "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1},
@@ -1633,7 +1701,7 @@ UNPLUG_TOPICS: dict[str, dict] = {
         "who": ("the voice's ring writer", "the unplug skill")},
 }
 
-# About how many topics a lamp lists (`pai ls`): 131 on the rc1 run, 3 Dec. It
+# About how many topics a lamp lists (`pai topic ls`): 131 on the rc1 run, 3 Dec. It
 # changes with what runs on the lamp (a program's own topics, a part that is
 # off), so it is said as "about".
 ROBOT_LISTS_ABOUT = 130
@@ -1751,7 +1819,7 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
         "and for each deployed program `apps/<name>/log` (`{stream, line, ts}`, see [services.md](services.md#"
         + anchor("apps/deploy") + ")).",
         "",
-        "**Made by programs**, not by the lamp: `pai ls` on a lamp can also list topics a program made, such as "
+        "**Made by programs**, not by the lamp: `pai topic ls` on a lamp can also list topics a program made, such as "
         "the kit's tutorials and examples (`tutorial/hello/run_…`, `demo/…`) or a showcase app's (`focus/state`). "
         "They belong to that program and are not in this reference.",
         "",
@@ -1894,14 +1962,16 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     services_md = render_services(services, catalog["services"])  # fills the catalog's services
     for entry in catalog["topics"].values():
         entry["type"] = public_type(entry["type"])
+    tools = robot_tools()
     catalog_json = json.dumps(
-        {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME]),
+        {**catalog, "tools": tools, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME]),
          "two_program_only": len([t for t in topics if t in TWO_PROGRAM_ONLY])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
     ) + "\n"
     return {
         "topics.md": topics_md,
         "services.md": services_md,
+        "tools.md": render_tools(tools),
         "README.md": render_readme(examples, len(topics), services),
         TEST: reference_test(page.checks),
         CATALOG: catalog_json,
@@ -1957,7 +2027,7 @@ SERVICES = {
     },
     "actions/call": {
         "socket": "actions",
-        "does": "Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.",
+        "does": "Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. `actions/tools` lists them.",
         "request": [("name", "string", "The function's name."), ("args", "object", "Its arguments, as its `parameters` say; `{}` unless given.")],
         "response": "The executive's own answer, commonly `{\"ok\":true,\"result\":{\"result\":…}}` or `{\"ok\":false,\"error\":\"…\"}`. Some functions have their own fields, such as `{\"ok\":true,\"level\":…}` for volume. With `PAI_SHORT_DONE=on`, a short-done tool result also has `next` and `say`.",
         "example": ({"name": "light_colour", "args": {"colour": "blue"}}, {"ok": True, "result": {"result": "My light is blue now."}}),
@@ -1986,8 +2056,8 @@ SERVICES = {
     },
     "schedule/call": {
         "socket": "schedule",
-        "does": "Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not.",
-        "request": [("op", "string", "`status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack` or `noticed`."), ("…", "", "The op's own fields ([schedule contract](../../os/docs/schedule.md)).")],
+        "does": "Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not. `call` does one of the voice's own reminder functions, with no guard.",
+        "request": [("op", "string", "`status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack`, `noticed` or `call`."), ("name", "string", "With `call`: `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`, `cancel_reminder`, `snooze_reminder` or `move_reminder`."), ("args", "object", "With `call`: its arguments, such as `{\"text\": \"tea\", \"seconds\": 60}`."), ("…", "", "The op's own fields ([schedule contract](../../os/docs/schedule.md)).")],
         "response": "The schedule's answer as it gives it.",
         "example": ({"op": "status"}, {"ok": True, "store_id": "…", "revision": 7, "pending": 0}),
         "excerpt": True,
@@ -2460,14 +2530,16 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
     return "\n".join([
         "# The lamp developer reference",
         "",
+        "- [CLI and SDK names](commands.md) compares Python and JavaScript calls with their commands.",
         f"- [topics.md](topics.md): every topic the lamp's sources name ({count}; a lamp lists about "
-        f"{ROBOT_LISTS_ABOUT}, `pai ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
+        f"{ROBOT_LISTS_ABOUT}, `pai topic ls`, as what runs on it adds its own and some are off on a product lamp), grouped "
         "by body, senses, people and the room, voice, light, "
         "brain, privacy and system, each with its type, kind, rate, fields (type, unit, meaning), who publishes and "
         "who listens, and an example: what a lamp really sent for its machine topics, a made-up one that says so "
         "for every other (below).",
         f"- [services.md](services.md): every service of the bridge ({len(services['names'])}), its request and "
         "response, with an example each.",
+        "- [tools.md](tools.md): the robot's tools, one list for its talk, its thinking and an agent.",
         "",
         "**Most programs need only these:**",
         "",

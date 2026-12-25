@@ -158,6 +158,15 @@ leftover and manually launched voice writers. PID identities and bounded
 manager/process observations are checked for change. Ambiguity, missing
 visibility, a changed unit, unknown output arguments or an unavailable manager
 refuses the entire root. No producer or service process is signaled or frozen.
+A unit that changes while its processes are scanned, as a move's round
+restarts the voice, is looked at again once it has settled: up to four looks,
+0.75 s apart, within the run's 10 s budget. Only a look whose unit was the same
+before and after its scan is complete. Every invocation and session any look
+saw stays protected, and a unit still changing after its last look refuses the
+root as before. Before this, one restart during the check failed the run with
+exit 2 ("voice unit changed during protection check", R11a on #12192:
+lamp-9e5f's 21233 to 24160 move); see
+`a_restart_during_the_check_is_looked_at_again_and_protects_both`.
 The loaded command's binary is resolved through its links before it is
 compared with each process's `exe`, which the kernel gives resolved. A
 product unit names `/opt/pai/voice/current/pai-voice`, and its main
@@ -784,7 +793,8 @@ Nothing was removed in that time; the sessions stood at 1.52 GB, under the
 2 GB bound. The guard now reads `schedule-consumer`, with no other
 argument, as naming no output, and its open files are still protected
 like any voice process's (a test for each, and one that an extra argument
-is still refused). On lamp-4ace (ARM64 build `2fb1eb99…`, the previous
+is still refused). (Since contract 0.177 the voice starts no such process,
+and the word is off the list.) On lamp-4ace (ARM64 build `2fb1eb99…`, the previous
 binary kept beside it as `pai-records.before-20261015`), the dry run and a
 real run of the service at 20:05 both passed: 1.52 GB, nothing planned,
 nothing removed, no error. Under emulation the guard's 34 tests pass, and 22
@@ -803,9 +813,9 @@ went the same way, each noticed only in the journal.
 The voice's processes are now named once, in
 [`pai-voice-processes`](../crates/voice-processes/src/lib.rs): its
 commands (`serve`, `directed`, `directed-fixture`, `camera-inspect`,
-`provider-check`, `schedule-consumer`, `worker`, and the read-only reports
+`worker`, and the read-only reports
 run by hand, `short-turns`, `stt-check`, `marked`, `turn-times`, `stalls`,
-`probe-cascade`, `probe-cache`, `probe-tools`, `probe-reminders`), its worker
+`probe-cascade`, `probe-tools`), its worker
 roles
 (`capture`, `speaker`, `provider`, `second`, `camera`, `ring`, `privacy`,
 and `probe`) and its helpers
@@ -824,7 +834,7 @@ worker starts). Both crates use that list:
   in `crates/voice/tests/it/process.rs`), never first a cleanup on a lamp.
 - **The guard** knows exactly the listed commands and roles. Its
   role-specific reading stays in the guard: `capture` and `speaker` name a
-  `--diagnostics` folder, `schedule-consumer` takes no other argument, and
+  `--diagnostics` folder, and
   each command's output argument is where it was. A test runs every listed
   role and command through it, and one runs `worker second` with the
   arguments lamp-4ace ran it with.

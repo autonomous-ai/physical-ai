@@ -1,5 +1,5 @@
 [Unit]
-Description=Private search for the mind and the voice (pai-search)
+Description=Private search for the mind, its thinking and the voice (pai-search)
 PartOf=pai.target
 ConditionPathExists=/var/lib/pai-setup/done
 After=pai-cloud.service

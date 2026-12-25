@@ -2227,6 +2227,8 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-robot-file",
+ "pai-schedule",
+ "pai-volume",
  "rustix",
  "serde",
  "serde_json",
@@ -2926,6 +2928,7 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "serde",
@@ -2947,7 +2950,6 @@ dependencies = [
  "rustix",
  "serde",
  "serde_json",
- "sha2",
  "tempfile",
 ]
 
@@ -3052,18 +3054,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-call"
-version = "0.1.0"
-dependencies = [
- "pai-bus",
- "pai-env",
- "pai-msgs",
- "serde",
- "serde_json",
- "signal-hook",
-]
-
-[[package]]
 name = "pai-camera"
 version = "0.1.0"
 dependencies = [
@@ -3093,7 +3083,6 @@ dependencies = [
  "curve25519-dalek",
  "futures-util",
  "jiff-tzdb",
- "pai-actions",
  "pai-apps",
  "pai-bus",
  "pai-env",
@@ -3261,16 +3250,9 @@ dependencies = [
 name = "pai-gemini"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
- "futures-util",
- "log",
- "pai-env",
- "rustls",
+ "http",
  "serde",
  "serde_json",
- "sha2",
- "tokio",
- "tokio-tungstenite",
 ]
 
 [[package]]
@@ -3347,7 +3329,9 @@ dependencies = [
  "nix 0.29.0",
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-msgs",
+ "serde_json",
  "signal-hook",
  "tempfile",
 ]
@@ -3430,14 +3414,18 @@ dependencies = [
  "pai-bus",
  "pai-env",
  "pai-ipc",
+ "pai-light",
  "pai-local-time",
  "pai-model-standin",
  "pai-msgs",
+ "pai-schedule",
+ "pai-volume",
  "reqwest",
  "rustix",
  "rustls",
  "serde",
  "serde_json",
+ "signal-hook",
  "tempfile",
  "tokio",
  "webpki-roots 1.0.9",
@@ -3732,8 +3720,10 @@ dependencies = [
  "flate2",
  "futures-util",
  "jiff",
+ "pai-bus",
  "pai-env",
  "pai-local-time",
+ "pai-msgs",
  "pdf-extract",
  "reqwest",
  "ring",
@@ -3803,6 +3793,7 @@ dependencies = [
  "objc2",
  "objc2-avf-audio",
  "objc2-foundation",
+ "pai-act",
  "pai-bus",
  "pai-env",
  "pai-eyes",
@@ -3811,8 +3802,11 @@ dependencies = [
  "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-ring",
+ "pai-ring-loop",
  "pai-tasks",
  "pai-voice",
+ "pai-volume",
  "rustix",
  "serde",
  "serde_json",
@@ -4004,6 +3998,7 @@ name = "pai-update"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "gpiocdev",
  "httparse",
  "libc",
  "pai-actions",
@@ -4018,6 +4013,7 @@ dependencies = [
  "pai-schedule",
  "pai-skills",
  "pai-voice",
+ "pai-volume",
  "ring",
  "rusqlite",
  "rustix",
@@ -4049,7 +4045,7 @@ dependencies = [
  "gpiocdev",
  "hound",
  "hyper-util",
- "jpeg-encoder",
+ "log",
  "nix 0.29.0",
  "pai-actions",
  "pai-audio",
@@ -4062,12 +4058,10 @@ dependencies = [
  "pai-expression",
  "pai-eyes",
  "pai-gemini",
- "pai-health",
  "pai-ipc",
  "pai-local-time",
  "pai-memory",
  "pai-mind",
- "pai-model-standin",
  "pai-msgs",
  "pai-near-call",
  "pai-ring",
@@ -4079,7 +4073,7 @@ dependencies = [
  "pai-turn-end-wire",
  "pai-turn-owner",
  "pai-voice-processes",
- "pai-weather-skill",
+ "pai-volume",
  "reqwest",
  "rtrb",
  "rustix",
@@ -4098,7 +4092,6 @@ dependencies = [
  "tower-service",
  "unicode-normalization",
  "webpki-roots 1.0.9",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -4132,11 +4125,17 @@ name = "pai-voice-processes"
 version = "0.1.0"
 
 [[package]]
-name = "pai-weather-skill"
+name = "pai-volume"
 version = "0.1.0"
 dependencies = [
- "pai-local-time",
+ "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-msgs",
+ "pai-schedule",
+ "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -4145,6 +4144,7 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
+ "pai-ipc",
  "pai-local-time",
  "pai-msgs",
  "serde",

@@ -39,20 +39,6 @@ pub enum Control {
     ProviderOutputCapacity {
         through: u64,
     },
-    /// A ring is due soon with `PAI_OFFLINE_RINGS=on` (#8632): the second
-    /// route, as the lamp's only voice, runs its link's check once
-    /// (`second_provider::link::Watch::ask`). Every other provider takes
-    /// nothing from it. Never sent with the switch off.
-    CheckLink,
-    /// The Stuffy air skill's own line about the air was said whole at
-    /// `at_us` (`PAI_AIR_FACTS=on` with `PAI_SKILL_SAY_WAITS=on`, #8773): a
-    /// provider worker counts the air's note as told then
-    /// (`air_told::AirTold::told`), so the model is not told for three hours
-    /// that it may suggest a window. Sent to the provider workers alone;
-    /// never with either switch off.
-    AirSaid {
-        at_us: u64,
-    },
     Stop,
 }
 
@@ -76,8 +62,6 @@ impl<'de> Deserialize<'de> for Control {
             ConnectReference { peer: BootId },
             StartCapture {},
             ProviderOutputCapacity { through: u64 },
-            CheckLink {},
-            AirSaid { at_us: u64 },
             Stop {},
         }
         Ok(match StrictControl::deserialize(deserializer)? {
@@ -88,8 +72,6 @@ impl<'de> Deserialize<'de> for Control {
             StrictControl::ProviderOutputCapacity { through } => {
                 Self::ProviderOutputCapacity { through }
             }
-            StrictControl::CheckLink {} => Self::CheckLink,
-            StrictControl::AirSaid { at_us } => Self::AirSaid { at_us },
             StrictControl::Stop {} => Self::Stop,
         })
     }

@@ -1,5 +1,5 @@
 //! The actions part as this program asks it (#10709): a run's light and its
-//! level steps, a skill's reminders and its output caps go on pai-actions'
+//! level steps go on pai-actions'
 //! private service `actions/call` (`pai_ipc::actions_call`) where pai-actions
 //! can name this program as its caller ([`crate::named_on_bus`]), else, as before,
 //! as a line on its socket. The body is the same either way, and so is the
@@ -53,7 +53,7 @@ impl Actions {
                 pai_ipc::actions_call::SERVICE
             ),
             None => {
-                let writer = pai_body::targets::SKILLS;
+                let writer = crate::UNIT;
                 format!(
                     "pai-skills: the actions part is asked on {} (not run as {} as {})",
                     self.socket.display(),

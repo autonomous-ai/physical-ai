@@ -43,8 +43,7 @@ pai-voice = { path = "../voice" }
 # said, from pai-services' own catalogue (`pai_services::spoken`).
 pai-services = { path = "../services" }
 # The startle's `[startle]` (#2822), held to Expression's own check, so that
-# what loads is what Expression plays. Night sleep's replay
-# (`tests/it/night_sleep.rs`, #940) tests against its planner too.
+# what loads is what Expression plays.
 pai-expression = { path = "../expression" }
 toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 # A skill's package for the Skills Store (src/package.rs): a tar of its
@@ -69,6 +68,8 @@ base64 = "0.22"
 rustix = { version = "=1.1.5", features = ["pipe", "fs", "event", "net", "process"] }
 
 [dev-dependencies]
+# A stand-in Schedule behind the door its tools ask at.
+pai-schedule = { path = "../schedule", features = ["test-seam"] }
 # Release-pair fixtures write their bus as the installed one (`compat`), and
 # pai-body's writer-checked look is named by the test seam (main.rs,
 # `the_body_takes_a_look_sent_as_pai_skills_and_no_other`), as is a test's

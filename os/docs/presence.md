@@ -172,11 +172,11 @@ who came and went while the eyes were shut is not known. A gap of under 5 s
 - Messages (#1673) reads none: "nobody for 5 minutes" (`someone` false
   and `nobody_s` at least 300) was its plan, and it was built without it
   ([messages.md](messages.md); the table below).
-- The body (#7301, presence, `crates/body/src/presence_in.rs`):
-  with `pai-act` there, no time folds a standing lamp; without it, it stays
-  up while someone is there (`HeldPresence`), on a value that has not run
-  out, never once an arm joint is warm. A value run out is nobody, so
-  with the camera closed the lamp folds 90 s after talk, as before. It
+- The body (#7301, presence, `crates/body/src/presence_in.rs`) goes by `world/state`'s `here`, and no longer reads this
+  topic (since 24 December):
+  with `pai-act` there, no time folds a standing lamp; without it, it stays up while someone is there, on a value that
+  has not run out, never once an arm joint is warm. A value run out is nobody, so
+  with no `pai-world` the lamp folds 90 s after talk, as before. It
   never stands a folded lamp, nor stands again one folded for a load or
   heat retreat or its seat ([body.md](body.md), "Someone at the lamp").
 
@@ -192,7 +192,7 @@ yet, so none acts sooner than before:
 
 | Reader | Reads | What it does on nobody | Grace before it acts | Since 16 Dec |
 |---|---|---|---|---|
-| The body (`presence_in.rs`) | `someone`, through `HeldPresence` | A standing lamp may fold, with no `pai-act` to ask it down | 20 s | Its own 120 s until 24 Dec |
+| The body (`presence_in.rs`) | `world/state`'s `here`, not this topic | A standing lamp may fold, with no `pai-act` to ask it down | 80 s, `pai-world`'s | Its own 120 s until 24 Dec |
 | `pai-act` (`fold.rs`) | `someone`, through `HeldPresence`, only while no fresh `world/state` is there | Asks a standing lamp down when nobody can think for it | 20 s | New, 24 Dec (0.136) |
 | Light out (`skills/light-out`) | `nobody_s`, through pai-skills | Fades the light out | 600 s | Unchanged (`HeldPresence`) |
 | Messages (#1673) | none: its news goes to the phone a minute after the texts' reader has it unless the voice told it aloud ([messages.md](messages.md)) | | | No reader of this topic; listed here before by mistake |
@@ -437,8 +437,7 @@ the light falling as a share of itself, which the eye reads as an even
 dimming. A turn's face over it comes as quickly as ever. When the request
 ends the face settles back into the person's light as after a tap (about
 half a second), waking rather than snapping on. A ring older than the field
-ignores it and eases at its own 70 ms. Through the actions part (without
-`PAI_LIGHT_REQUESTS=on`) the step is left alone and the run says so: the
+ignores it and eases at its own 70 ms. The
 person's light is never turned off as theirs.
 
 **Sleep owns the night.** The lamp sleeps two ways. Put to sleep from the
@@ -484,8 +483,8 @@ heard, so `someone` comes back and the skill's ask ends with it.
    builder's yes on #4710), with `PAI_PRESENCE_VOICE=addressed`: a skill
    made on the lamp on `room/presence` ("when I come back to my desk") ran
    only with it (lamp-9adf, 18:21). Light out stays off until its own check.
-2. `PAI_LIGHT_REQUESTS=on` in the voice's and `pai-skills`' units (the
-   product's have both), and `PAI_LIGHT_KEEP=on` for the person's light
+2. `PAI_LIGHT_REQUESTS=on` in the voice's unit (the
+   product's has it), and `PAI_LIGHT_KEEP=on` for the person's light
    across a restart.
 3. `skills/light-out/` in `/var/lib/pai/skills`, enabled. Install puts
    it there disabled until its lamp check (`install::PRODUCT_SKILLS_OFF`,

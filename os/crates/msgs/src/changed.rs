@@ -10,7 +10,7 @@ use std::time::Duration;
 /// only what is said while it listens (`docs/bus.md`, "Writers checked").
 const EVERY: Duration = Duration::from_secs(1);
 
-fn run_ok(run: &str) -> Result<(), Invalid> {
+pub(crate) fn run_ok(run: &str) -> Result<(), Invalid> {
     let fits = !run.is_empty() && run.len() <= 32 && run.bytes().all(|b| b.is_ascii_alphanumeric());
     fits.then_some(())
         .ok_or_else(|| Invalid("run is 1 to 32 letters and digits".into()))

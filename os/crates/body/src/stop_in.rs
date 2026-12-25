@@ -1,12 +1,12 @@
-//! A person's stop (`gate/stop`, contract 0.57, `docs/body.md`), straight
-//! from `pai-gate`: the motors stop on it without waiting on any other part.
+//! A person's stop (on `act/request` since contract 0.151, `docs/body.md`), straight
+//! from `pai-gate` and not by `pai-act`: the motors stop on it without waiting on any other part.
 //! Looked at once a step and never waited for. Taken from `pai-gate.service`
 //! alone (`GateStop::WRITERS`), by datagram only: a writer-checked subscriber
 //! never reads the kept value, so a stop said before the body started is
 //! never acted on.
 
 use pai_bus::{Bus, Subscriber};
-use pai_msgs::GateStop;
+use pai_msgs::{ActRequest, GateStop};
 use std::{io, time::Duration};
 
 /// What the body keeps of the stops it was told: the last one acted on, and
@@ -15,8 +15,8 @@ use std::{io, time::Duration};
 pub struct Stops {
     acted: Option<String>,
     at_us: Option<u64>,
-    /// When the gate took it, as it says (`GateStop::at_us`).
-    said_at_us: Option<u64>,
+    /// The newest one's times.
+    newest: Option<When>,
 }
 
 impl Stops {
@@ -28,13 +28,18 @@ impl Stops {
         }
         self.acted = Some(stop.id.clone());
         self.at_us = Some(now_us);
-        self.said_at_us = self.said_at_us.max(Some(stop.at_us));
+        let was = self.newest.unwrap_or_default();
+        self.newest = Some(When {
+            at_us: was.at_us.max(stop.at_us),
+            said_us: was.said_us.max(stop.said()),
+        });
         true
     }
 
-    /// When the newest stop acted on was made, on the lamp's one clock: a move asked before it isn't played.
-    pub fn said_at_us(&self) -> Option<u64> {
-        self.said_at_us
+    /// The times of the newest stop acted on: it ends the moves asked before it, and one of them on
+    /// its way isn't played (contract 0.122).
+    pub fn newest(&self) -> Option<When> {
+        self.newest
     }
 
     /// Whether `now_us` is within [`GateStop::HOLDS`] of the newest stop
@@ -46,7 +51,17 @@ impl Stops {
     }
 }
 
-/// The body's end of `gate/stop`.
+/// A stop's two times, on the lamp's one clock.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct When {
+    /// When the gate took it (`GateStop::at_us`).
+    pub at_us: u64,
+    /// When the person asked it (`GateStop::said`): a second or more earlier for one a model found
+    /// in their words.
+    pub said_us: u64,
+}
+
+/// The body's end of a person's stop.
 pub struct StopIn {
     stops: Subscriber,
     kept: Stops,
@@ -56,27 +71,28 @@ impl StopIn {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             stops: bus.subscribe_from(
-                GateStop::TOPIC,
+                ActRequest::TOPIC,
                 crate::bus_out::SOURCE,
-                GateStop::TYPE,
+                ActRequest::TYPE,
                 GateStop::WRITERS,
             )?,
             kept: Stops::default(),
         })
     }
 
-    /// Whether a new stop came since the last look. Never waits.
-    pub fn stopped(&mut self, now_us: u64) -> bool {
+    /// Whether a new stop came since the last look, and if so when the person
+    /// asked it. Never waits.
+    pub fn stopped(&mut self, now_us: u64) -> Option<u64> {
         let mut stopped = false;
         for _ in 0..8 {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
                 break;
             };
-            if let Ok(stop) = message.parse::<GateStop>() {
+            if let Some(stop) = GateStop::read(&message) {
                 stopped |= self.kept.take(&stop, now_us);
             }
         }
-        stopped
+        self.newest().filter(|_| stopped).map(|stop| stop.said_us)
     }
 
     /// [`Stops::holding`].
@@ -84,9 +100,9 @@ impl StopIn {
         self.kept.holding(now_us)
     }
 
-    /// [`Stops::said_at_us`].
-    pub fn said_at_us(&self) -> Option<u64> {
-        self.kept.said_at_us()
+    /// [`Stops::newest`].
+    pub fn newest(&self) -> Option<When> {
+        self.kept.newest()
     }
 }
 
@@ -101,6 +117,7 @@ mod tests {
             id: id.into(),
             by: StopBy::Said,
             at_us: 7,
+            said_us: None,
         }
     }
 
@@ -118,11 +135,19 @@ mod tests {
         assert!(stops.take(&stop("touch-1"), 10_000_000));
         assert!(stops.holding(10_000_000));
         // The newest one's own time, which an older one read late doesn't take back.
-        assert_eq!(stops.said_at_us(), Some(7));
+        let newest = |stops: &Stops| stops.newest().map(|stop| (stop.at_us, stop.said_us));
+        assert_eq!(newest(&stops), Some((7, 7)));
         let at = |id: &str, at_us| GateStop { at_us, ..stop(id) };
         assert!(stops.take(&at("line-2", 90), 10_000_001));
         assert!(stops.take(&at("line-3", 80), 10_000_002));
-        assert_eq!(stops.said_at_us(), Some(90));
+        assert_eq!(newest(&stops), Some((90, 90)));
+        // Asked at its line's end, and taken a second later: by when it was asked.
+        let late = GateStop {
+            said_us: Some(95),
+            ..at("line-4", 1_000)
+        };
+        assert!(stops.take(&late, 10_000_003));
+        assert_eq!(newest(&stops), Some((1_000, 95)));
         // One that doesn't check is none.
         assert!(!stops.take(&stop("a line"), 11_000_000));
     }
@@ -145,9 +170,9 @@ mod tests {
         let on = |bus: &Bus, name: &str| StopIn {
             stops: bus
                 .subscribe_from_naming(
-                    GateStop::TOPIC,
+                    ActRequest::TOPIC,
                     name,
-                    GateStop::TYPE,
+                    ActRequest::TYPE,
                     GATE_AS_ROOT,
                     Box::new(|_| {
                         Some(Caller {
@@ -162,13 +187,19 @@ mod tests {
         };
         let (mut by_host, mut by_scene) = (on(&host, "by_host"), on(&scene, "by_scene"));
         let mut gate = scene
-            .publisher_declared(GateStop::TOPIC, &GateStop::declaration(), "gate")
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
             .unwrap();
         assert!(gate.stamp_monotonic_clock());
-        gate.publish_json(2_000_000, &stop("line-1")).unwrap();
-        assert!(!by_host.stopped(9_000_000));
-        assert!(by_scene.stopped(9_000_000));
-        assert!(!by_scene.stopped(9_020_000));
+        // The gate asks nothing else today; if it did, that is no stop.
+        let mut other = stop("line-0").asks();
+        other.action.what = "nod".into();
+        gate.publish_json(2_000_000, &other).unwrap();
+        assert!(by_scene.stopped(8_000_000).is_none());
+        gate.publish_json(2_000_000, &stop("line-1").asks())
+            .unwrap();
+        assert!(by_host.stopped(9_000_000).is_none());
+        assert!(by_scene.stopped(9_000_000).is_some());
+        assert!(by_scene.stopped(9_020_000).is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

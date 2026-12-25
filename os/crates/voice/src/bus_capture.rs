@@ -248,8 +248,8 @@ mod tests {
         assert!(
             files
                 .iter()
-                .any(|(path, _)| path.ends_with("units/pai-voice.service")),
-            "the walk did not find deploy/units/pai-voice.service ({} files)",
+                .any(|(path, _)| path.ends_with("product/pai-voice.service")),
+            "the walk did not find deploy/product/pai-voice.service ({} files)",
             files.len()
         );
         for (path, text) in &files {

@@ -262,8 +262,10 @@ def test_lights_held_at_once_keep_their_places_at_each_renewal(bridge, conn, tic
     shown = ringed(conn)
     first, second = conn.light("warm", 3), conn.light("red", 5)
     seen = set()
-    deadline = time.monotonic() + 0.5
-    while time.monotonic() < deadline:
+    # At least 0.5 s, and until 8 renewals have gone out: a slow runner (macOS kit jobs) sent 7 in
+    # the first 0.5 s. The newest light must be the one shown the whole time.
+    began = time.monotonic()
+    while time.monotonic() - began < 0.5 or (len(shown.sent) < 8 and time.monotonic() - began < 3):
         seen.add(shown())
         time.sleep(0.01)
     assert seen == {"red"} and len(shown.sent) >= 8  # renewed, and the newest shown throughout
@@ -698,6 +700,40 @@ def test_two_programs_never_share_a_claim_on_the_ring(bridge):
                     except subprocess.TimeoutExpired:
                         run.kill()
                         run.communicate()
+
+
+@pytest.mark.parametrize("last, topic, count", [
+    ("glow = pai.light('warm', 3, wait=False); lamp.flush(); glow.release()", "light/request", 2),
+    ("pai.publish('my/topic', {'x': 1})", "my/topic", 1),
+    # An error's end is an end too.
+    ("glow = pai.light('warm', 3, wait=False); lamp.flush(); glow.release(); raise SystemExit(3)", "light/request", 2),
+])
+def test_what_a_program_said_last_goes_out_though_it_only_ends(bridge, conn, last, topic, count):
+    # Builder #2 on #12831: a light given back as its program ended stayed up to ten seconds.
+    FakeBody(bridge).known_to(conn)
+    env = {**os.environ, "PYTHONPATH": str(Path(pai.__file__).resolve().parents[1])}
+    program = f"import pai\nlamp = pai.connect('127.0.0.1', {bridge.port})\n{last}\n"
+    ended = subprocess.run([sys.executable, "-c", program], env=env, capture_output=True, text=True, timeout=20)
+    assert ended.returncode in (0, 3) and ended.stderr == "", ended.stderr
+    until(lambda: len([each for each, _ in bridge.published if each == topic]) == count)
+
+
+@pytest.mark.skipif(not hasattr(os, "fork"), reason="forks")
+def test_a_forked_programs_end_waits_for_nothing_of_the_others(bridge, conn):
+    # The child has a copy of the queue and no writer: waiting for it to empty would hold its end.
+    env = {**os.environ, "PYTHONPATH": str(Path(pai.__file__).resolve().parents[1])}
+    program = (
+        "import os, sys, time, pai\n"
+        f"lamp = pai.connect('127.0.0.1', {bridge.port})\n"
+        "lamp._outbox._sending = True\n"  # a frame on its way as it forks
+        "began = time.monotonic()\n"
+        "child = os.fork()\n"
+        "if not child: sys.exit()\n"
+        "os.waitpid(child, 0); lamp._outbox._sending = False\n"
+        "print(time.monotonic() - began)\n"
+    )
+    ended = subprocess.run([sys.executable, "-W", "ignore", "-c", program], env=env, capture_output=True, text=True, timeout=20)
+    assert ended.returncode == 0 and float(ended.stdout) < pai.client._FLUSH / 2, ended
 
 
 def test_a_claims_name_keeps_within_the_bodys_source_bounds(monkeypatch):

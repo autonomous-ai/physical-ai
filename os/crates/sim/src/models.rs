@@ -15,7 +15,6 @@ const PINS: &str = include_str!("../../../deploy/product/models.json");
 /// What `--faces` can read, by the file name the product places.
 pub const DETECTOR: &str = "face_detection_yunet_2023mar.onnx";
 pub const MESH: &str = "face_mesh_v2.onnx";
-pub const BLENDSHAPES: &str = "face_blendshapes.onnx";
 pub const SFACE: &str = pai_eyes::who::MODEL_FILE;
 /// The voice's same-voice model (CAM++, 3D-Speaker).
 pub const SAME_VOICE: &str = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx";
@@ -160,11 +159,6 @@ mod tests {
                 MESH,
                 pai_eyes::mesh::MODEL_BYTES,
                 pai_eyes::mesh::MODEL_SHA256,
-            ),
-            (
-                BLENDSHAPES,
-                pai_eyes::blendshapes::MODEL_BYTES,
-                pai_eyes::blendshapes::MODEL_SHA256,
             ),
             (
                 SFACE,

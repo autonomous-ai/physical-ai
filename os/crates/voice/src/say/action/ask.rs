@@ -28,7 +28,9 @@ use std::{
 
 /// The mind may claim up to `conversation`, or `person` with a cause, as
 /// `pai-body` takes its claims (`crates/body/src/claims.rs`, `admitted`).
-const MIND: &str = "pai-mind.service";
+pub(super) const MIND: &str = "pai-mind.service";
+/// Asks for the lamp's minds, and claims as the mind does.
+pub(super) const ACT: &str = "pai-act.service";
 /// A skill may claim up to `skill`, as `pai-body` takes its claims.
 const SKILLS: &str = "pai-skills.service";
 /// The touch controls speak for a person: any priority.
@@ -78,14 +80,14 @@ pub(super) fn split(body: &Value) -> Result<(Value, Option<String>, Option<Claim
 /// bridge", is not named by a unit yet, so none is taken for it.
 pub(super) fn permitted(unit: &str, priority: Priority, caused: bool) -> Result<(), &'static str> {
     let most = match unit {
-        MIND if priority == Priority::Person && !caused => return Err("person_needs_cause"),
-        MIND if priority == Priority::Person => Priority::Person,
-        MIND => Priority::Conversation,
+        MIND | ACT if priority == Priority::Person && !caused => return Err("person_needs_cause"),
+        MIND | ACT if priority == Priority::Person => Priority::Person,
+        MIND | ACT => Priority::Conversation,
         SKILLS => Priority::Skill,
         CONTROLS => Priority::Person,
         _ => Priority::Idle,
     };
-    let named = [MIND, SKILLS, CONTROLS].contains(&unit);
+    let named = [MIND, ACT, SKILLS, CONTROLS].contains(&unit);
     if named && priority <= most {
         Ok(())
     } else if priority == Priority::Person {
@@ -186,6 +188,7 @@ impl Ask {
             at_us,
             took_ms: at_us.saturating_sub(asked_us) / 1_000,
             undone: Vec::new(),
+            heard: None,
         }
     }
 }
@@ -299,13 +302,9 @@ impl Teller {
     /// Declared on `bus` as the voice's source. One that cannot be declared
     /// is said once, and the say action goes on without telling.
     pub(super) fn start(bus: &Bus) -> Self {
-        match bus.publisher_declared(
-            RobotOutcome::TOPIC,
-            &RobotOutcome::declaration(),
-            crate::bus_out::SOURCE,
-        ) {
-            Ok(mut publisher) => Self::with(move |outcome: &RobotOutcome| {
-                if publisher.publish_json(outcome.at_us, outcome).is_err() {
+        match pai_ipc::act_ends::ActEnds::on(bus, crate::bus_out::SOURCE) {
+            Ok(mut ends) => Self::with(move |outcome: &RobotOutcome| {
+                if ends.tell(outcome.at_us, outcome).is_err() {
                     eprintln!("pai-voice: a say's robot/outcome was not published");
                 }
             }),

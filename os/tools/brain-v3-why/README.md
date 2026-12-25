@@ -1,20 +1,19 @@
 # The why tool
 
-Part of [Brain v3](../../docs/brain-v3.md)'s test rig. From a bus recording (`pai-bus record-all`), it prints one act's chain by id, in order, with the time between each step. The chain runs from the impulse or the line that began it, through the choice's verdicts and reasons and the mind's decision, to the ask, the outcome and what `pai-learn` noted after it.
+Part of [Brain v3](../../docs/brain-v3.md)'s test rig. From a bus recording (`pai-bus record-all`), it prints one act's chain by id, in order, with the time between each step. The chain runs from the impulse or the line that began it, through the choice's verdicts and reasons and the mind's decision, to the ask and the outcome.
 
     python3 -I os/tools/brain-v3-why/why.py REC.jsonl ID
     python3 -I os/tools/brain-v3-why/why.py REC.jsonl --list
 
 `ID` is any id on the chain: an impulse's, a line's, a mind decision's or an outcome's ask. Each gives the same chain. `--list` names the impulses and lines in the recording. A reminder said at an opening, from [the test's recorded scene](fixtures/reminder-at-an-opening.jsonl):
 
-    the chain of impulse i-skills-7f3a-1, 7 steps
+    the chain of impulse i-skills-7f3a-1, 6 steps
           10.000 s             impulse  i-skills-7f3a-1 from reminders: owed, for words, its skill can say it plain  (n 1)
           10.250 s    +250 ms  choice   wait, why: speaking, opening: to_me  (n 3)
           13.400 s   +3150 ms  choice   go, why: opening, to the mind, opening: settled, within 1500 ms  (n 10)
           13.460 s     +60 ms  mind     d-mind-91b0-2 on the moment i-skills-7f3a-1: said  (n 11)
           13.600 s    +140 ms  ask      d-mind-91b0-2-s1 to voice: say (begun; read from its outcome)  (n 13)
           15.900 s   +2300 ms  outcome  voice say: did, took 2300 ms  (n 13)
-          25.900 s  +10000 ms  learned  went_on, 10000 ms after  (n 14)
 
 `n` is the recording's line number, so each step can be found in the file.
 

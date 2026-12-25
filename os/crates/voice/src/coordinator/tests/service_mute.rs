@@ -11,7 +11,6 @@ fn cleanup_failure_cannot_leave_a_restartable_physical_mute() {
     let (privacy, _privacy_peer) = Worker::sleeping_fixture(&directory.path, "privacy");
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -220,7 +219,6 @@ fn active_mute(trace: &mut SessionState, invalid: bool) -> Result<()> {
         .unwrap();
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -500,7 +498,6 @@ fn shutdown_after_unreadable_exit(
     }
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -665,14 +662,12 @@ fn the_persons_light_is_said_and_taken_while_the_switch_is_closed() {
         level: 2,
     };
     let controls = RefCell::new(None);
-    let reminders = RefCell::new(None);
     let mut trace = SessionState::default();
     let mut said = Vec::new();
     let outcome = muted_wait_pulsing(
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         None::<crate::ring_asleep::SleepFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         None,

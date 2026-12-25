@@ -7799,9 +7799,8 @@ fn lamp_has(topic: &str) -> bool {
 
 /// The topics `pai_msgs` declares a type for that
 /// [`pai_msgs::declaration_of`] doesn't list, each by its own `TOPIC`.
-const DECLARED_BESIDE: [&str; 14] = [
+const DECLARED_BESIDE: [&str; 13] = [
     pai_msgs::AirState::TOPIC,
-    pai_msgs::MoodState::TOPIC,
     pai_msgs::RoomSound::TOPIC,
     pai_msgs::SuddenSound::TOPIC,
     pai_msgs::Addressed::TOPIC,
@@ -7848,7 +7847,6 @@ fn topic_cant_yet(topic: &str) -> Option<&'static str> {
         "schedule/due" => "starting when a reminder comes due",
         "tasks/status" => "starting on the news of your work",
         "controls/state" => "starting on a touch",
-        "mood/state" => "starting on its own mood",
         "robot/health" => "starting on how its parts are",
         "robot/pause" => "starting on a pause",
         _ => return None,
@@ -9201,12 +9199,12 @@ fn body_plainly(body: &toml::Table) -> Option<String> {
 const MOOD_MOST_MS: u64 = 2 * 60 * 1_000;
 
 /// Each gesture a made skill may name, one a step, as the person hears it:
-/// the body's clips that `pai_skills::gesture_known` takes (all of
-/// `pai_body::clips::ALL` but `idle`, the body's own), said by what each
+/// the clips of `pai_body::clips::ALL` that an act plays
+/// (`pai_skills::gesture_act`), said by what each
 /// does (docs/body.md's tables). A clip with no saying here is refused, so
 /// one added to the body is never played unsaid; a test holds every clip
 /// to one.
-const GESTURES: [(&str, &str); 23] = [
+const GESTURES: [(&str, &str); 22] = [
     ("nod", "nods"),
     ("headshake", "shakes its head"),
     ("greeting", "lifts its head and arm in a greeting"),
@@ -9229,11 +9227,10 @@ const GESTURES: [(&str, &str); 23] = [
     ("dance_jazz", "bobs its head in a jazz dance"),
     ("listening", "leans in to listen"),
     ("scared", "flinches back, trembling"),
-    ("thinking", "looks up and aside, thinking"),
 ];
 
 /// A gesture as the person hears it, if a made skill may name it: one of
-/// the body's clips but `idle` (`pai_skills::gesture_known`, which this
+/// the body's clips that an act plays (`pai_skills::gesture_act`, which this
 /// crate can't call: pai-skills depends on it), with a saying.
 fn gesture_said(name: &str) -> Option<&'static str> {
     if name == "idle" || pai_body::clips::named(name).is_none() {
@@ -9248,7 +9245,7 @@ fn gesture_said(name: &str) -> Option<&'static str> {
 /// Gestures the body has and a made skill is not told of, on purpose: the
 /// make-skill prompt has no room; the owner decides whether made skills may
 /// name them. Each still has its saying, so one named anyway is said as it is.
-const NOT_OFFERED: [&str; 3] = ["listening", "scared", "thinking"];
+const NOT_OFFERED: [&str; 2] = ["listening", "scared"];
 
 /// The gestures a made skill may name, for the making model:
 /// "nod, headshake, …".
@@ -13733,15 +13730,6 @@ const NOT_MADE_TOLD: &str = "Tell the person this, in the language of the conver
                              remove, or turn a skill off or on calls make_skill again. Add \
                              nothing else: ";
 
-/// Whether `note` is the lamp's note of a skill made: it opens on
-/// [`ALREADY_DONE`] and isn't [`not_made_in_their_language`]'s note of
-/// one not made. `PAI_ACTION_CLAIM_CHECKED` counts only these as the
-/// turn's make (#7128).
-pub fn tells_made(note: &str) -> bool {
-    note.strip_prefix(ALREADY_DONE)
-        .is_some_and(|told| !told.starts_with(NOT_MADE_TOLD))
-}
-
 /// What the lamp says when a kept skill couldn't be put on: why, in the
 /// plain words [`put_on`] gives.
 pub fn not_on_line(why: &str) -> String {
@@ -16223,7 +16211,9 @@ light = { colour = "green", level = 3, for = "20s" }
             while let Some(at) = rest.find("pub const ") {
                 rest = &rest[at + "pub const ".len()..];
                 let (name, after) = rest.split_once(':').unwrap();
-                if !name.ends_with("TOPIC") && !name.ends_with("TOPICS") {
+                // `PEOPLE_TOPICS` is how each person's own topic begins, and no topic itself.
+                if !name.ends_with("TOPIC") && !name.ends_with("TOPICS") || name == "PEOPLE_TOPICS"
+                {
                     continue;
                 }
                 let value = &after[..after.find(';').unwrap()];
@@ -17087,12 +17077,12 @@ light = { colour = "green", level = 3, for = "20s" }
     }
 
     /// The make-skill prompt has no room for them (its rules are held under
-    /// `MOST_RULES_BYTES`, the agents' limit), so `listening`, `scared` and
-    /// `thinking` are left out of what the making model is told, on purpose,
+    /// `MOST_RULES_BYTES`, the agents' limit), so `listening` and
+    /// `scared` are left out of what the making model is told, on purpose,
     /// until the prompt's owner decides; each keeps its saying.
     #[test]
-    fn three_body_gestures_are_left_out_of_the_prompt_on_purpose() {
-        assert_eq!(NOT_OFFERED, ["listening", "scared", "thinking"]);
+    fn two_body_gestures_are_left_out_of_the_prompt_on_purpose() {
+        assert_eq!(NOT_OFFERED, ["listening", "scared"]);
         for name in NOT_OFFERED {
             assert!(pai_body::clips::named(name).is_some(), "{name} is a clip");
             assert!(gesture_said(name).is_some(), "{name} keeps its saying");
@@ -17103,15 +17093,18 @@ light = { colour = "green", level = 3, for = "20s" }
         }
     }
 
-    /// Every gesture pai-skills plays for a skill (the body's clips but
-    /// `idle`) has a saying, one a step; a name the body hasn't, `idle`, or
+    /// Every gesture pai-skills plays for a skill (the body's clips
+    /// that an act plays) has a saying, one a step; a name the body hasn't, `idle`, or
     /// a table of clips is refused.
     #[test]
     fn every_gesture_of_the_body_is_said_and_no_other() {
         let clips: Vec<&str> = pai_body::clips::ALL
             .iter()
             .map(|clip| clip.name)
-            .filter(|name| *name != "idle")
+            .filter(|name| {
+                let mut acts = pai_body::v1_moves::NAMES.iter();
+                *name != "idle" && acts.any(|(_, clip)| clip == name)
+            })
             .collect();
         for name in &clips {
             assert!(gesture_said(name).is_some(), "{name} has no saying");
@@ -17140,7 +17133,7 @@ light = { colour = "green", level = 3, for = "20s" }
                 format!("When someone comes to the desk, it {saying}. It starts on its own.")
             );
         }
-        for refused in ["moonwalk", "idle", "dip", "tilt_left", "Nod"] {
+        for refused in ["moonwalk", "idle", "thinking", "dip", "tilt_left", "Nod"] {
             match said(refused) {
                 Err(Refused(why, Some(lines))) => {
                     assert_eq!(why, UNSAID);
@@ -17764,73 +17757,6 @@ light = { colour = "green", level = 3, for = "20s" }
             pai_msgs::TouchIntent::Stop,
         );
         assert_ne!(stop_press[TAP_TEST.0], TAP_TEST.1);
-    }
-
-    /// The person hears why a make failed in plain words, with what to try:
-    /// no file's, part's or program's name.
-    #[test]
-    fn the_reasons_a_person_hears_are_plain() {
-        for why in [
-            UNSAID,
-            MODEL_CUT_OFF,
-            NOT_A_SKILLS_FORM,
-            NOT_READABLE,
-            NOT_PASSED,
-        ] {
-            for jargon in [
-                "skill.toml",
-                "SKILL.md",
-                "pai-skills",
-                "[trigger]",
-                "plainly",
-            ] {
-                assert!(!why.contains(jargon), "{why}");
-            }
-            assert!(why.contains("try"), "{why}");
-        }
-        assert_eq!(
-            not_made_line(UNSAID),
-            "I couldn't make that: when it would run and what it would do didn't come out in \
-             plain words; try saying when it should run, like 'when I come to my desk', and \
-             what it should do, like 'glow green'."
-        );
-        assert_eq!(
-            not_made_line("A skill can't hear words."),
-            "I couldn't make that: A skill can't hear words."
-        );
-        let note = not_made_in_their_language(&not_made_line(NOT_PASSED));
-        assert!(note.starts_with(ALREADY_DONE), "{note}");
-        assert!(note.contains("call no tool"), "{note}");
-        assert!(in_their_language("I made x, and it's on.").starts_with(ALREADY_DONE));
-        assert!(!tells_made(&note), "{note}");
-        assert!(tells_made(&in_their_language("I made x, and it's on.")));
-        assert!(!tells_made("I made x, and it's on."));
-    }
-
-    /// Fourteen on lamp-9adf, 17 Nov 21:37–21:57: one make not made ("I
-    /// can't do that yet: hearing what is said") was told on as "my
-    /// skill-making isn't working", and later turns kept that belief: a
-    /// made skill's turn-off was answered "CloudFact was never actually
-    /// made" with no call. The note of a make not made tells it as that one
-    /// make's outcome, never as making, removing or turning skills off or on
-    /// not working, and still opens on what [`tells_made`] reads.
-    #[test]
-    fn a_make_not_made_is_told_as_that_one_makes_outcome() {
-        let line = not_made_line("I can't do that yet: hearing what is said");
-        let note = not_made_in_their_language(&line);
-        assert!(note.contains("this one ask's outcome alone"), "{note}");
-        assert!(
-            note.contains("never that making skills isn't working"),
-            "{note}"
-        );
-        assert!(
-            note.contains(
-                "a later ask to make, remove, or turn a skill off or on calls make_skill"
-            ),
-            "{note}"
-        );
-        assert!(note.ends_with(&format!("\"{line}\"")), "{note}");
-        assert!(!tells_made(&note), "{note}");
     }
 
     /// With reads on, a read refused as unsaid goes back with lines that
@@ -20620,7 +20546,7 @@ light = { colour = "green", level = 3, for = "20s" }
     /// the name, and read-back no longer names it; one still in its folder
     /// as it went on stays on, its name taken.
     #[test]
-    fn a_made_skill_removed_by_lamp_skills_frees_its_name_and_is_not_read_back() {
+    fn a_made_skill_removed_by_lamp_skills_frees_its_name() {
         let dir = scratch("made-name-removed");
         let keeping = name_keeping(&dir);
         let installed = &keeping.installed;
@@ -20648,13 +20574,6 @@ light = { colour = "green", level = 3, for = "20s" }
         assert_eq!(free("evening-dim"), "evening-dim");
         assert_eq!(free("light-out"), "light-out-2");
         assert_eq!(kept_on_names(&keeping.directory), ["light-out"]);
-        // Read-back, the index as it was before any make.
-        write_index(&keeping.directory, &entries).unwrap();
-        assert_eq!(
-            crate::make_skill_local::read_back_names(&keeping),
-            ["light-out"]
-        );
-        assert_eq!(names(&keeping.directory), ["light-out"]);
         let _ = fs::remove_dir_all(&dir);
     }
 

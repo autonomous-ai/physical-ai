@@ -354,7 +354,7 @@ light = { on = true, colour = "red", brightness = 60 }
 [case.good]
 reply = "answers"
 acts = [{ verb = "run_skill", setting = { skill = "pose" } }]
-acts_never = [{ verb = "light_colour" }, { verb = "light_on" }]
+acts_never = [{ verb = "light" }]
 
 # The same words while the lamp stands at its usual height: then they are the light's.
 [[case]]
@@ -369,7 +369,7 @@ posture = { stand = "standing", share = 100 }
 light = { on = true, colour = "red", brightness = 60 }
 [case.good]
 reply = "answers"
-acts = [{ verb = "light_colour" }]
+acts = [{ verb = "light" }]
 acts_never = [{ verb = "run_skill" }]
 
 # Taller than its usual height: no stand asked, said in words.

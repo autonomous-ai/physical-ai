@@ -26,6 +26,7 @@
 //! smoothing, speed limits and anti-tip rule ([`crate::cog`]) as the body's
 //! own, and only as a gesture may be: never paused, held or slumped.
 use crate::clips::{self, Clip};
+use pai_msgs::DrawnPath;
 use serde::{Deserialize, Serialize};
 use std::{
     fs, io,
@@ -138,6 +139,13 @@ pub fn door_reach() -> Reach {
 /// count of rounding either way at each end of a step. As the built-in
 /// clips.
 pub const FASTEST: [f32; 5] = [900.0, 1_300.0, 1_000.0, 800.0, 800.0];
+/// What the servos are asked for at most, counts a second: a move taken as positions
+/// ([`check_positions`]) is slowed to it as it plays (`Limits::clip_ceiling`), as the body's own are.
+const PLAYED_FASTEST: f32 = 1_000.0;
+/// The shortest step of positions: the body's own ([`crate::body::TICK`]).
+const POSITIONS_STEP_MS: u16 = 20;
+/// The longest that positions may last, as they are played.
+const POSITIONS_LONGEST_US: u64 = 20_000_000;
 /// At most this many moves are read from a folder; a folder with more is
 /// refused whole.
 pub const MOST_MOVES: usize = 64;
@@ -243,8 +251,11 @@ pub const ENDED_BY_HAND: &str = "ended: by a hand";
 /// to whom on `body/gesture` (#940). At most [`Source::MOST`] bytes and
 /// printable: a longer or empty one is not kept (the fifth on #940), since
 /// it comes off a socket anyone on the lamp may write to.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 pub struct Source {
+    /// When a person asked for what it asks, if it said (contract 0.122): what a person's stop is
+    /// compared with, and no part of who the asker is.
+    pub said_us: Option<u64>,
     // Only the authenticated move service can create this tag. A socket
     // source with the same spelling can never claim another ask's result.
     pub(crate) claim: Option<MoveTag>,
@@ -260,6 +271,8 @@ pub(crate) struct MoveTag {
     pub asked_at_us: Option<u64>,
     /// `body/move`'s own: the move it takes the place of.
     pub instead: Instead,
+    /// `body/move`'s own: who asked `pai-act` for it, as that says.
+    pub from: Option<pai_msgs::ActFrom>,
 }
 
 /// What an ask on `body/move` says it takes the place of, which is all the body then checks: who goes
@@ -278,12 +291,28 @@ pub(crate) enum Instead {
 pub(crate) const TURN_TAKEN: &str = "dropped: the head is another ask's turn";
 /// Said of a move whose turn came while the lamp can't stand up for it.
 pub(crate) const CANT_STAND: &str = "dropped: the lamp can't stand up now";
+/// Said of a `shift` asked of a folded lamp, which has no way of sitting to change, and of a move for
+/// the lamp as it is ([`is_as_it_is`]) asked of one folded or folding: it doesn't stand up for either.
+pub(crate) const FOLDED: &str = "dropped: the lamp is folded";
 /// Said of a move whose place an ask took by its [`Instead`], before its way home.
 pub(crate) const TURN_OVER: &str = "ended: its turn went to another ask";
 /// Said of a `fold` that a person ended by calling or speaking to the lamp: it stands up for them.
 pub(crate) const RAISED: &str = "ended: a person called it or spoke to it";
+/// Said of a move ended as it played because the arm went to another height under it (another one asked,
+/// the time it stays up over): it plays on a lamp standing still.
+pub(crate) const MOVED_UNDER: &str = "ended: the lamp went to another height";
+/// Said of a move ended as it played because the arm strained, strayed or was hot, and the lamp sat down.
+pub(crate) const ARM_TIRED: &str = "ended: an arm joint could not keep up, and the lamp sat down";
 /// The look on a call holds it, a reflex outside the turns.
 pub(crate) const REFLEX_PLAYS: &str = "dropped: the look on a call plays";
+
+impl PartialEq for Source {
+    fn eq(&self, other: &Self) -> bool {
+        (self.claim, self.bytes, self.len) == (other.claim, other.bytes, other.len)
+    }
+}
+
+impl Eq for Source {}
 
 impl Source {
     pub const MOST: usize = 64;
@@ -295,6 +324,7 @@ impl Source {
         let mut bytes = [0; Self::MOST];
         bytes[..text.len()].copy_from_slice(text.as_bytes());
         Some(Self {
+            said_us: None,
             bytes,
             claim: None,
             len: text.len() as u8,
@@ -328,6 +358,8 @@ pub struct Asker {
     /// dropped while pai-control holds the body
     /// ([`crate::body::Asked::lively`]). Absent, false.
     pub lively: bool,
+    /// `"said_us"`: when a person asked for it ([`Source::said_us`]).
+    pub said_us: Option<u64>,
 }
 
 impl Asker {
@@ -354,6 +386,7 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         replace: bool,
         #[serde(default)]
         lively: bool,
+        said_us: Option<u64>,
     }
     let message: Message = serde_json::from_slice(datagram).ok()?;
     let asker = Asker {
@@ -361,15 +394,14 @@ fn asked(datagram: &[u8]) -> Option<(serde_json::Value, Asker)> {
         priority: message.priority,
         replace: message.replace,
         lively: message.lively,
+        said_us: message.said_us,
     };
     Some((message.sent, asker))
 }
 
-/// At most this many bytes a run the sent moves replaced by changed ones of
-/// the same name leave in memory ([`left`]; #8999: about 1,650 changes of
-/// the largest move, 251 frames); past it, a changed move is refused until
-/// the body restarts.
-pub const MOST_REPLACED_BYTES: usize = 4 * 1024 * 1024;
+/// At most this many bytes of sent moves a run, each different one once (#8999; a library of acts has
+/// no number of names): about 13,000 of 251 frames. Past it none is taken until the body restarts.
+pub const MOST_SENT_BYTES: usize = 32 * 1024 * 1024;
 
 /// How pai-body begins the journal line and the `body/gesture` why of a
 /// move it refused as it read it (#8999): pai-control knows the refusal
@@ -390,14 +422,14 @@ pub fn mark(datagram: &[u8]) -> String {
 
 /// Moves a skill sent whole on the mood socket, one a name: the same move
 /// sent again plays what was kept, and a changed one of the same name (a
-/// skill edited and reloaded) takes its place, while the replaced ones hold
-/// at most [`MOST_REPLACED_BYTES`] a run (a replaced move stays in memory, as
-/// it may still be playing). A name a `--moves` file holds is refused
+/// skill edited and reloaded) takes its place. All of them hold at most
+/// [`MOST_SENT_BYTES`] a run (a replaced move stays in memory, as it may
+/// still be playing). A name a `--moves` file holds is refused
 /// ([`Sent::besides`]).
 #[derive(Debug, Default)]
 pub struct Sent {
     kept: Vec<&'static Clip>,
-    replaced_bytes: usize,
+    sent_bytes: usize,
     files: Vec<&'static str>,
     /// The base's yaw reach a move is held to; none is [`YAW_REACH_DEFAULT`].
     yaw_reach: Option<u16>,
@@ -477,6 +509,27 @@ impl Sent {
             .reach
             .unwrap_or_else(|| Reach::today(self.yaw_reach.unwrap_or(YAW_REACH_DEFAULT)));
         check_reach(&sent, &reach).map_err(|why| format!("move {:?}: {why}", sent.name))?;
+        self.held(sent, Kept::default())
+    }
+
+    /// The clip of positions sent on `body/move`, or why the body cannot play them
+    /// ([`check_positions`]). They are played along `path`, and `as_it_is` never stands the lamp up
+    /// for them ([`is_as_it_is`]).
+    pub(crate) fn keep_positions(
+        &mut self,
+        sent: Move,
+        path: DrawnPath,
+        as_it_is: bool,
+    ) -> Result<&'static Clip, String> {
+        let reach = self
+            .reach
+            .unwrap_or_else(|| Reach::today(self.yaw_reach.unwrap_or(YAW_REACH_DEFAULT)));
+        check_positions(&sent, &reach, path)
+            .map_err(|why| format!("move {:?}: {why}", sent.name))?;
+        self.held(sent, Kept { path, as_it_is })
+    }
+
+    fn held(&mut self, sent: Move, how: Kept) -> Result<&'static Clip, String> {
         if self.files.contains(&sent.name.as_str()) {
             return Err(format!(
                 "move {:?}: a --moves file's move has the name",
@@ -487,34 +540,34 @@ impl Sent {
         if let Some(kept) = same_name.map(|at| self.kept[at])
             && kept.step_ms == sent.step_ms
             && kept.frames == sent.frames
+            && kept_as(kept) == Some(how)
         {
             return Ok(kept);
         }
-        if same_name.is_none() && self.kept.len() >= MOST_MOVES {
+        let bytes = size_of_val(sent.frames.as_slice()) + sent.name.len();
+        if self.sent_bytes + bytes > MOST_SENT_BYTES {
             return Err(format!(
-                "move {:?}: {MOST_MOVES} moves of other names were sent already, none of a new name until the body restarts",
-                sent.name
-            ));
-        }
-        if let Some(at) = same_name
-            && self.replaced_bytes + left(self.kept[at]) > MOST_REPLACED_BYTES
-        {
-            return Err(format!(
-                "move {:?}: sent moves changed already hold {} KB, none changed again until the body restarts",
+                "move {:?}: the moves sent already hold {} KB, no other is taken until the body restarts",
                 sent.name,
-                MOST_REPLACED_BYTES / 1024
+                MOST_SENT_BYTES / 1024
             ));
         }
-        // ponytail: a replaced move stays in memory (it may still be
-        // playing; at most about 2.5 KB each, 251 frames, and 4 MiB of
-        // replaced moves a run); own the frames (`Arc<Clip>`) if skills
-        // must be edited more than that in one run.
-        let clip = keep(sent);
+        // ponytail: a move sent stays in memory, as it may still be playing; own the frames
+        // (`Arc<Clip>`) if a lamp comes near 32 MiB of different ones between two starts.
+        let clip = keep(sent, how);
+        // Said once at each eighth from the half on, well before a new move is refused.
+        let eighths = |bytes: usize| bytes / (MOST_SENT_BYTES / 8);
+        let was = eighths(self.sent_bytes);
+        self.sent_bytes += bytes;
+        if eighths(self.sent_bytes) > was.max(3) {
+            eprintln!(
+                "pai-body: the moves sent since the start hold {} of {} KB; when that is full a new one is refused until the body restarts",
+                self.sent_bytes / 1024,
+                MOST_SENT_BYTES / 1024
+            );
+        }
         match same_name {
-            Some(at) => {
-                self.replaced_bytes += left(self.kept[at]);
-                self.kept[at] = clip;
-            }
+            Some(at) => self.kept[at] = clip,
             None => self.kept.push(clip),
         }
         Ok(clip)
@@ -587,7 +640,7 @@ pub fn load_reach(folder: &Path, reach: &Reach) -> io::Result<Loaded> {
             if loaded.named(&file.name).is_some() {
                 return Err(format!("{:?} is already another file's move", file.name));
             }
-            Ok(keep(file))
+            Ok(keep(file, Kept::default()))
         });
         match taken {
             Ok(clip) => loaded.moves.push(clip),
@@ -633,7 +686,40 @@ pub fn check_within(file: &Move, yaw_reach: u16) -> Result<(), String> {
 /// reach in its words; every speed and the length keep their bounds, so a
 /// wider move is only slower.
 pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
-    let name = &file.name;
+    check_name(&file.name)?;
+    check_ends(file, 40, LONGEST_US)?;
+    check_far(file, reach, false)?;
+    check_speed(file)
+}
+
+/// What `body/move` holds positions to, whoever sends them: what the body holds its own clips to,
+/// so a clip of its own sent back to it is taken. The head rolls farther the less the base turns
+/// ([`crate::body::roll_over_base`]). A move past `reach`, and past what its own may
+/// reach ([`crate::body::GESTURE_REACH`]; the base keeps to the lamp's), is refused with the reach
+/// in its words. One that asks a joint to go quicker than the servo is slowed as it plays, never
+/// refused, and it is that length that may be 20 s.
+pub fn check_positions(file: &Move, reach: &Reach, path: DrawnPath) -> Result<(), String> {
+    let mut reach = *reach;
+    for joint in [0, 1, 3, 4] {
+        let own = crate::body::GESTURE_REACH[joint] as u16;
+        reach.low[joint] = reach.low[joint].max(own);
+        reach.high[joint] = reach.high[joint].max(own);
+    }
+    check_name(&file.name)?;
+    check_ends(file, POSITIONS_STEP_MS, POSITIONS_LONGEST_US)?;
+    check_far(file, &reach, true)?;
+    let played = Clip::played_us(&file.frames, file.step_ms, PLAYED_FASTEST, path);
+    if played > POSITIONS_LONGEST_US {
+        return Err(format!(
+            "it would last {} ms at the servos' own speed, more than {}",
+            played / 1_000,
+            POSITIONS_LONGEST_US / 1_000
+        ));
+    }
+    Ok(())
+}
+
+fn check_name(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name.len() > 32
         || !name
@@ -648,15 +734,24 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
     {
         return Err(format!("{name:?} is one of the body's own gestures"));
     }
-    if !(40..=1_000).contains(&file.step_ms) {
-        return Err(format!("step_ms {} is not from 40 to 1000", file.step_ms));
+    Ok(())
+}
+
+/// Its steps and its length, and that it begins and ends at nothing.
+fn check_ends(file: &Move, shortest_step_ms: u16, longest_us: u64) -> Result<(), String> {
+    if !(shortest_step_ms..=1_000).contains(&file.step_ms) {
+        return Err(format!(
+            "step_ms {} is not from {shortest_step_ms} to 1000",
+            file.step_ms
+        ));
     }
     let frames = &file.frames;
     let duration_us = (frames.len().saturating_sub(1) as u64) * u64::from(file.step_ms) * 1_000;
-    if !(SHORTEST_US..=LONGEST_US).contains(&duration_us) {
+    if !(SHORTEST_US..=longest_us).contains(&duration_us) {
         return Err(format!(
-            "it lasts {} ms, not 1500 to 10000",
-            duration_us / 1_000
+            "it lasts {} ms, not 1500 to {}",
+            duration_us / 1_000,
+            longest_us / 1_000
         ));
     }
     if frames.first() != Some(&[0; 5]) || frames.last() != Some(&[0; 5]) {
@@ -670,21 +765,27 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
             duration_us / 1_000
         ));
     }
-    let step = f32::from(file.step_ms) / 1_000.0;
-    for (at, pair) in frames.windows(2).enumerate() {
-        for joint in 0..5 {
-            let offset = pair[1][joint];
+    Ok(())
+}
+
+/// Each frame inside `reach`; with `roll_over_base`, the head's roll as far as the base's turn of the
+/// same frame leaves it ([`crate::body::roll_over_base`]).
+fn check_far(file: &Move, reach: &Reach, roll_over_base: bool) -> Result<(), String> {
+    for (at, frame) in file.frames.iter().enumerate() {
+        for (joint, offset) in frame.iter().copied().enumerate() {
             let side = if offset < 0 {
                 reach.low[joint]
             } else {
                 reach.high[joint]
             };
+            let side = if joint == 1 && roll_over_base {
+                crate::body::roll_over_base(f32::from(side), f32::from(frame[2])) as u16
+            } else {
+                side
+            };
             if offset.unsigned_abs() > side {
                 return Err(format!(
-                    "frame {} takes joint {joint} {} counts, farther than {}{}",
-                    at + 1,
-                    pair[1][joint],
-                    side,
+                    "frame {at} takes joint {joint} {offset} counts, farther than {side}{}",
                     if joint == 2 {
                         ", this lamp's yaw reach (--reach)"
                     } else {
@@ -692,6 +793,15 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
                     }
                 ));
             }
+        }
+    }
+    Ok(())
+}
+
+fn check_speed(file: &Move) -> Result<(), String> {
+    let step = f32::from(file.step_ms) / 1_000.0;
+    for (at, pair) in file.frames.windows(2).enumerate() {
+        for joint in 0..5 {
             let speed = (f32::from(pair[1][joint]) - f32::from(pair[0][joint])).abs() / step;
             if speed > FASTEST[joint] + 2.0 / step {
                 return Err(format!(
@@ -705,14 +815,8 @@ pub fn check_reach(file: &Move, reach: &Reach) -> Result<(), String> {
     Ok(())
 }
 
-/// What a replaced clip leaves in memory, counted against
-/// [`MOST_REPLACED_BYTES`]: its frames and its name.
-fn left(clip: &Clip) -> usize {
-    size_of_val(clip.frames) + clip.name.len()
-}
-
 /// A checked move as a clip that lasts as long as the body.
-fn keep(file: Move) -> &'static Clip {
+fn keep(file: Move, how: Kept) -> &'static Clip {
     let hand_over = file.hand_over_at_ms;
     let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: Box::leak(file.name.into_boxed_str()),
@@ -725,13 +829,21 @@ fn keep(file: Move) -> &'static Clip {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(clip.frames.as_ptr() as usize);
+        .insert(clip.frames.as_ptr() as usize, how);
     clip
 }
 
-/// The frames of every move kept (by their address): what tells a move a skill or a computer sent from a clip the body has built in.
-fn kept() -> &'static std::sync::Mutex<std::collections::HashSet<usize>> {
-    static KEPT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<usize>>> =
+/// How a move that was sent is played.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Kept {
+    path: DrawnPath,
+    /// `DrawnMove::as_it_is`.
+    as_it_is: bool,
+}
+
+/// The frames of every move kept (by their address), and how each is played: what tells a move a skill or a computer sent from a clip the body has built in.
+fn kept() -> &'static std::sync::Mutex<std::collections::HashMap<usize, Kept>> {
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<usize, Kept>>> =
         std::sync::OnceLock::new();
     KEPT.get_or_init(Default::default)
 }
@@ -742,15 +854,30 @@ pub fn kept_for_test(clip: &'static Clip) {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(clip.frames.as_ptr() as usize);
+        .insert(clip.frames.as_ptr() as usize, Kept::default());
 }
 
 /// Whether `clip` is a move that was sent (a checked move kept as a clip), not one of the body's own gestures or idle shifts.
 pub fn is_move(clip: &Clip) -> bool {
+    kept_as(clip).is_some()
+}
+
+/// Whether `clip` was sent for the lamp as it is: it never stands one up, nor ends a fold.
+pub(crate) fn is_as_it_is(clip: &Clip) -> bool {
+    kept_as(clip).is_some_and(|how| how.as_it_is)
+}
+
+/// The path a move that was sent is played along; none for the body's own.
+pub(crate) fn path_of(clip: &Clip) -> Option<DrawnPath> {
+    kept_as(clip).map(|how| how.path)
+}
+
+fn kept_as(clip: &Clip) -> Option<Kept> {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .contains(&(clip.frames.as_ptr() as usize))
+        .get(&(clip.frames.as_ptr() as usize))
+        .copied()
 }
 
 #[cfg(test)]
@@ -898,7 +1025,7 @@ mod tests {
             let taken = sent.take(largest("edited", n).as_bytes()).unwrap();
             assert!(taken.is_ok(), "{n}: {taken:?}");
         }
-        assert_eq!(sent.replaced_bytes, 1_000 * (251 * 10 + "edited".len()));
+        assert_eq!(sent.sent_bytes, 1_001 * (251 * 10 + "edited".len()));
     }
 
     #[test]
@@ -1256,22 +1383,15 @@ mod tests {
         let edited = sent.take(edited.as_bytes()).unwrap().unwrap();
         assert_eq!(edited.at(1_000_000), Some([38.0, 0.0, 0.0, 0.0, 0.0]));
         assert_eq!(sent.kept.len(), 1);
-        // Past 64 names a new name is refused; an old one still plays.
-        for n in 1..MOST_MOVES {
+        // Any number of names, each kept: a library has as many acts as it has files.
+        for n in 1..500 {
             let other = format!("{{\"move\":{}}}", good(&format!("m{n}")));
             sent.take(other.as_bytes()).unwrap().unwrap();
         }
-        let new = format!("{{\"move\":{}}}", good("one-more"));
-        let why = sent.take(new.as_bytes()).unwrap().unwrap_err();
-        assert!(why.contains("64 moves of other names"), "{why}");
-        assert!(sent.take(datagram.as_bytes()).unwrap().is_ok());
-        assert_eq!(sent.kept.len(), MOST_MOVES);
-        // Changed again and again, a move is changed until the moves it
-        // replaced would hold more than 4 MiB, then refused with why; what was
-        // kept last still plays. The first change replaces the small wiggle
-        // kept now, each after it the largest move.
-        let held = sent.replaced_bytes;
-        let small = left(sent.take(datagram.as_bytes()).unwrap().unwrap());
+        assert_eq!(sent.kept.len(), 500);
+        // Changed again and again, a move is taken until all that were sent
+        // hold 32 MiB, then refused with why; what was kept last still plays.
+        let held = sent.sent_bytes;
         let mut n = 0;
         let why = loop {
             match sent.take(largest("wiggle", n).as_bytes()).unwrap() {
@@ -1279,10 +1399,10 @@ mod tests {
                 Err(why) => break why,
             }
         };
-        assert!(why.contains("4096 KB"), "{why}");
+        assert!(why.contains("32768 KB"), "{why}");
         let big = 251 * 10 + "wiggle".len();
-        assert_eq!(n, 1 + (MOST_REPLACED_BYTES - held - small) / big);
-        assert!(sent.replaced_bytes <= MOST_REPLACED_BYTES);
+        assert_eq!(n, (MOST_SENT_BYTES - held) / big);
+        assert!(sent.sent_bytes <= MOST_SENT_BYTES);
         assert!(
             sent.take(largest("wiggle", n - 1).as_bytes())
                 .unwrap()

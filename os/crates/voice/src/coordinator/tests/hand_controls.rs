@@ -674,7 +674,6 @@ fn conversation_sends_hand_stop_before_a_provider_fault_queued_in_the_same_tick(
         .unwrap();
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         faint_level: None,
@@ -764,7 +763,6 @@ fn conversation_sends_hand_stop_before_a_provider_fault_queued_in_the_same_tick(
         &Termination::inactive(),
         &FailureNotices::none(),
         &mut controls,
-        &mut None,
     )
     .unwrap_err();
     assert!(error.to_string().contains("same-tick provider fault"));
@@ -951,10 +949,6 @@ fn cancelled_request_tails_are_filtered_without_swallowing_new_requests_or_link_
     use crate::provider_worker::{FailedStage, Fault};
     for request in [3, 4, 5] {
         let events = [
-            ProviderOutput::HoldingAnswer {
-                request,
-                session: 1,
-            },
             ProviderOutput::Started {
                 request,
                 session: 1,
@@ -1705,7 +1699,6 @@ fn run_loop_ringed(
     });
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         faint_level: None,
@@ -1919,7 +1912,6 @@ fn run_loop_ringed(
         &Termination::inactive(),
         &FailureNotices::none(),
         &mut controls,
-        &mut None,
     )
     .unwrap_err();
     let ended_us = monotonic_us();
@@ -2227,7 +2219,6 @@ fn the_muted_waits_own_closures_count_the_slide_for_a_taps_face() {
     use crate::service_privacy::WaitOutcome;
     let faces_for = |said: PrivacyState| {
         let controls = RefCell::new(Some(head_tap()));
-        let reminders = RefCell::new(None);
         let face = TapFace::new(|| {
             Some(Asleep::tapped_with(
                 || pai_ring::asleep::AsleepRing::new(DiscardFrames),
@@ -2239,7 +2230,6 @@ fn the_muted_waits_own_closures_count_the_slide_for_a_taps_face() {
             &mut trace,
             &mut None,
             &controls,
-            &reminders,
             Some(face),
             None,
             |on_state, gate| {
@@ -2308,7 +2298,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
     let controls = RefCell::new(Some(
         HandControls::with_test_asleep("test-hand-clock", monotonic_us(), &record).unwrap(),
     ));
-    let reminders = RefCell::new(None);
     let open = Arc::new(AtomicBool::new(false));
     let starts = std::cell::Cell::new(0);
     // A face that opens the ring at once, so the test sees it open.
@@ -2333,7 +2322,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<TapFace<fn() -> Option<Asleep>>>,
         Some(face),
         None,
@@ -2394,7 +2382,6 @@ fn the_muted_wait_shows_a_hands_sleep_and_gives_the_ring_to_the_closed_slide() {
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<TapFace<fn() -> Option<Asleep>>>,
         Some(face),
         None,
@@ -2454,13 +2441,11 @@ fn the_muted_wait_says_the_switch_cannot_be_read_while_workers_end_at_start() {
         .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
         .unwrap();
     let controls = RefCell::new(None);
-    let reminders = RefCell::new(None);
     let mut trace = SessionState::default();
     let outcome = muted_wait(
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         Some(crate::bus_out::WaitHealth::on(&bus).unwrap()),
         |on_state, gate| {
@@ -2536,13 +2521,11 @@ fn a_voice_started_in_the_privacy_wait_reports_voice_and_its_state_within_120_s(
         )
         .unwrap();
     let controls = RefCell::new(None);
-    let reminders = RefCell::new(None);
     let mut trace = SessionState::default();
     let outcome = muted_wait(
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         Some(crate::bus_out::WaitHealth::on(&bus).unwrap()),
         |on_state, gate| {
@@ -3412,13 +3395,11 @@ fn the_muted_wait_says_the_microphones_are_off_by_the_switch() {
         Arc::new(AtomicBool::new(false)),
     );
     let controls = RefCell::new(None);
-    let reminders = RefCell::new(None);
     let mut trace = SessionState::default();
     let outcome = muted_wait(
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<crate::ring_asleep::TapFace<fn() -> Option<crate::ring_asleep::Asleep>>>,
         Some(crate::bus_out::WaitHealth::on(&bus).unwrap()),
         |on_state, gate| {
@@ -4675,13 +4656,11 @@ fn a_computers_mute_keeps_the_muted_wait_closed_until_it_is_lifted() {
     .unwrap();
     let mut hold = Some(controls.control_mutes().hold().unwrap());
     let controls = RefCell::new(Some(controls));
-    let reminders = RefCell::new(None);
     let mut trace = SessionState::default();
     let outcome = muted_wait(
         &mut trace,
         &mut None,
         &controls,
-        &reminders,
         None::<TapFace<fn() -> Option<Asleep>>>,
         None,
         |on_state, gate| {

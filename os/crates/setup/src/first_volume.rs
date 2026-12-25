@@ -1,5 +1,5 @@
 //! A new lamp's first volume (#5551):
-//! the speaker's "Speaker" softvol control, the one `pai-actions` changes
+//! the speaker's "Speaker" softvol control, the one `pai-voice` changes
 //! for "louder" and "quieter", set to [`LEVEL`] once, as setup finishes and
 //! before its marker starts the lamp, so the voice's first line is never at
 //! the full 100 % a fresh control starts at.
@@ -22,8 +22,8 @@ use std::{io, time::Duration};
 /// The level, in points of 100: about 9 dB below full on the control's
 /// -30 to 0 dB (`/etc/asound.conf`, `device_speaker`).
 pub const LEVEL: u8 = 70;
-/// The card and control the product's `pai-actions` is given
-/// (`--mixer-card`, `--mixer-control`); a test holds them equal.
+/// The card and control the product's `pai-voice` is given
+/// (`PAI_MIXER_CARD`, `PAI_MIXER_CONTROL`); a test holds them equal.
 pub const CARD: &str = "allwinnerhdmi";
 pub const CONTROL: &str = "Speaker";
 /// How long the level's write may take before it is given up.
@@ -137,19 +137,16 @@ mod tests {
         assert!(lines[0].contains("70%, not stored"), "{lines:?}");
     }
 
-    /// The control is the product `pai-actions`' own, so "louder" and
+    /// The control is the product voice's own, so "louder" and
     /// "quieter" start from this level and nothing else is changed.
     #[test]
-    fn the_card_and_control_are_the_product_lamp_actions_ones() {
-        let unit = include_str!("../../../deploy/product/pai-actions.service");
-        let start = unit
-            .lines()
-            .find(|line| line.starts_with("ExecStart="))
-            .unwrap();
-        assert!(start.contains(&format!("--mixer-card {CARD} ")), "{start}");
-        assert!(
-            start.contains(&format!("--mixer-control {CONTROL} ")),
-            "{start}"
-        );
+    fn the_card_and_control_are_the_product_voices_ones() {
+        let unit = include_str!("../../../deploy/product/pai-voice.service");
+        for line in [
+            format!("Environment=PAI_MIXER_CARD={CARD}"),
+            format!("Environment=PAI_MIXER_CONTROL={CONTROL}"),
+        ] {
+            assert!(unit.lines().any(|said| said == line), "{line}");
+        }
     }
 }

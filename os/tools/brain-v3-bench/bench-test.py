@@ -418,6 +418,13 @@ class CarriedReminder(unittest.TestCase):
                         (1070000, "robot/outcome", {"ask": "s-2", "cause": "i-skills-1", "who": "voice", "what": "say.reminders", "outcome": "did", "took_ms": 1000}))
         self.assertEqual((r["result"], r["said_by"]["robot/outcome"], r["said_by"]["robot/outcome alone"]), ("said 2 times", 2, 1))
 
+    def test_the_mind_s_own_ask_is_a_saying(self):
+        due = {"ask": "due-0a1b2c3d-4-1-9", "cause": "due-0a1b2c3d-4-1-9", "who": "voice", "what": "talk", "outcome": "did", "took_ms": 2000}
+        r = side.analyze(rec((1048000, "schedule/due", {"pending": 0}), (1049000, "schedule/due", {"pending": 1}),
+                             (1052000, "voice/said", {"text": "Time to drink some water.", "finished": True}),
+                             (1053000, "robot/outcome", due)), [], [self.due], self.spec)["lines"][0]
+        self.assertEqual((r["result"], r["outcomes"], r["said_by"]["robot/outcome alone"]), ("said once", {"voice.talk:did": 1}, 0))
+
     def test_an_outcome_of_another_cause_or_not_did_is_not_counted(self):
         r = self.double((1052600, "robot/outcome", {"cause": "i-other", "what": "say", "outcome": "did"}),
                         (1070000, "robot/outcome", {"cause": "i-skills-1", "what": "say", "outcome": "cut"}))
@@ -560,7 +567,7 @@ class LivePass(unittest.TestCase):
             self.assertFalse(self.task_pass(self.OFFER, o)["act_done"], o)
 
     def test_a_task_is_tied_by_the_yes_s_own_line_once_the_mind_hears_hearing_line(self):
-        # mind/hear gives the mind hearing/line's id: the yes is another line than the one that asked.
+        # The mind has hearing/line's id: the yes is another line than the one that asked.
         lines = [(1004200, "hearing/line", {"line": "w-line-1", "final": True}), (1020200, "hearing/line", {"line": "w-line-2", "final": True})]
         offer = (1006000, "mind/decision", dict(self.OFFER[2], cause_id="w-line-1"))
         run = (1022000, "mind/decision", dict(self.RUN[2], cause_id="w-line-2"))

@@ -131,7 +131,6 @@ class Attention:
         self.seen = self.voice_at = self.mood_at = self.heard = -math.inf
         self.voice = "resting"
         self.energy = 0.5
-        self.sleeping = False
 
     def read(self, topic, msg, now):
         if not isinstance(msg, dict):
@@ -145,9 +144,13 @@ class Attention:
             self.voice, self.voice_at = msg["state"], now
         elif topic == "name/heard" and fraction(msg.get("score")):
             self.heard = now
-        elif topic == "mood/state" and fraction(msg.get("energy")):
-            self.energy, self.mood_at = msg["energy"], now
-            self.sleeping = msg.get("asleep") is True
+        elif topic == "world/state":
+            for part in ("self", "mood"):
+                msg = msg.get(part)
+                if not isinstance(msg, dict):
+                    return
+            if fraction(msg.get("energy")):
+                self.energy, self.mood_at = msg["energy"], now
         elif topic == "humans/faces/tracked" and isinstance(msg.get("faces"), list):
             self.track(msg["faces"], now)
 
@@ -182,15 +185,10 @@ class Attention:
             if abs(dy) > 0.08:
                 self.pitch = max(-13, min(13, self.pitch + dy * 7))
 
-    def asleep(self, now):
-        return self.sleeping and now - self.mood_at < 2.5
-
     def target(self, now):
-        if self.asleep(now) or now - self.seen > 1.2:
+        if now - self.seen > 1.2:
             self.face = None
             self.yaw = self.pitch = 0
-        if self.asleep(now):
-            return Pose()
         gain = (
             0.5 + min(1, max(0, (self.energy - 0.3) / 0.4))
             if now - self.mood_at < 2.5

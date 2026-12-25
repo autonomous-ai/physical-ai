@@ -1190,7 +1190,8 @@ pub struct WaitHealth {
     /// fresh voice timing through dbda's whole move). None if the topic
     /// could not be declared, said once.
     state: Option<Publisher>,
-    reported: Option<(u64, Waiting, bool)>,
+    reported: Option<(u64, Waiting)>,
+    bus: Bus,
 }
 
 impl WaitHealth {
@@ -1223,8 +1224,16 @@ impl WaitHealth {
                 SOURCE,
             )?,
             state,
+            bus: bus.clone(),
             reported: None,
         })
+    }
+
+    fn a_reminder_is_due(&self) -> bool {
+        let due = self.bus.latest(pai_msgs::ScheduleDue::TOPIC).ok().flatten();
+        due.filter(|due| !due.expired)
+            .and_then(|due| due.parse::<pai_msgs::ScheduleDue>().ok())
+            .is_some_and(|due| due.oldest.is_some())
     }
 
     /// Resting, as a voice with its microphones closed is.
@@ -1257,15 +1266,17 @@ impl WaitHealth {
         self.say_resting(now_us);
     }
 
-    /// Call on every look of the wait, with whether a due reminder is owed
-    /// ([`waiting_health`]): at once when either changes.
-    pub fn report(&mut self, now_us: u64, waiting: Waiting, owed: bool) {
-        if self.reported.is_some_and(|(at, said, was_owed)| {
-            said == waiting && was_owed == owed && now_us.saturating_sub(at) < 950_000
-        }) {
+    /// Call on every look of the wait: at once when `waiting` changes, and each second with whether
+    /// a reminder is due (`schedule/due`), which waits for the microphones as the wait does.
+    pub fn report(&mut self, now_us: u64, waiting: Waiting) {
+        if self
+            .reported
+            .is_some_and(|(at, said)| said == waiting && now_us.saturating_sub(at) < 950_000)
+        {
             return;
         }
-        self.reported = Some((now_us, waiting, owed));
+        self.reported = Some((now_us, waiting));
+        let owed = waiting.closed() && self.a_reminder_is_due();
         crate::bus_out::loud(
             self.health
                 .publish_json(now_us, &waiting_health(waiting, owed)),
@@ -1343,6 +1354,8 @@ pub struct BusOut {
     reply_alone: bool,
     /// Keep the agent’s exact spacing on the assembled line.
     reply_verbatim: bool,
+    /// Which ask said the answer to a line.
+    phrases: std::sync::Arc<crate::phrases::Phrases>,
     /// When the latest input began, for the owner scope: the owner's face
     /// must have been seen speaking since ([`crate::said_scope`]).
     input_at: Option<(u64, std::time::Instant)>,
@@ -1447,6 +1460,7 @@ impl BusOut {
             answering: None,
             reply_alone: false,
             reply_verbatim: false,
+            phrases: crate::phrases::shared(),
             input_at: None,
             owner_alone: crate::said_scope::owner_alone_now,
             health: bus.publisher_declared(
@@ -1861,6 +1875,10 @@ impl BusOut {
         if self.input_at.is_some_and(|(held, _)| held == request) {
             self.input_at = None;
         }
+        let ask = answers
+            .as_deref()
+            .and_then(|line| self.phrases.ask_of(line));
+        let answers = answers.filter(|line| !self.phrases.is_remark(line));
         let line = SaidLine {
             text: words.to_owned(),
             by: LineBy::Lamp,
@@ -1869,7 +1887,7 @@ impl BusOut {
             request: Some(request),
             cut,
             scope: self.reply_alone.then_some(pai_msgs::LineScope::Owner),
-            ask: None,
+            ask,
             own: own.map(|(_, own)| own),
             answers: answers.clone(),
         };
@@ -1893,39 +1911,18 @@ impl BusOut {
     }
 
     /// A line played without the model: a computer's or a skill's exact
-    /// words, a cached phrase, a recording (#4209). `app` is the computer's
-    /// or the skill's name, and `ask` the Brain v3 ask it says, if any
-    /// (`voice/say`'s call id). Told as it begins to play; an empty one is
-    /// none.
-    pub fn line_played(
-        &mut self,
-        text: &str,
-        by: LineBy,
-        source: LineSource,
-        app: Option<&str>,
-        ask: Option<&str>,
-        now_us: u64,
-    ) {
+    /// words, a cached phrase, a recording (#4209), with who asked it, the
+    /// Brain v3 ask it says and the heard line it answers, if any. Told as
+    /// it begins to play; an empty one is none.
+    pub fn line_played(&mut self, mut line: SaidLine, now_us: u64) {
         self.flush_reply(true, now_us);
-        let text = text.trim();
-        if text.is_empty() {
+        line.text = line.text.trim().to_owned();
+        if line.text.is_empty() {
             return;
         }
-        if let Some(told) = say_told(app, ask) {
+        if let Some(told) = say_told(line.app.as_deref(), line.ask.as_deref()) {
             eprintln!("{told}");
         }
-        let line = SaidLine {
-            text: text.to_owned(),
-            by,
-            source,
-            app: app.map(str::to_owned),
-            request: None,
-            cut: false,
-            scope: None,
-            ask: ask.map(str::to_owned),
-            own: None,
-            answers: None,
-        };
         crate::bus_out::loud(self.line.publish_json(now_us, &line), self.line.topic());
     }
 }
@@ -2402,7 +2399,7 @@ mod tests {
             .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
             .unwrap();
         let mut health = WaitHealth::on(&bus).unwrap();
-        health.report(5, Waiting::Reading, false);
+        health.report(5, Waiting::Reading);
         let said = hears.recv(WAIT).unwrap().unwrap();
         assert_eq!(said.parse::<VoiceState>().unwrap().state, Voice::Resting);
         let _ = std::fs::remove_dir_all(root);
@@ -2512,21 +2509,64 @@ mod tests {
         );
     }
 
-    /// #1545: a reminder coming due, or said, in the wait is told at once,
-    /// not a second later.
+    /// #1545: a reminder that comes due in the wait is told within a second,
+    /// read from Schedule's own `schedule/due`, and no longer told once
+    /// nothing is due.
     #[test]
-    fn a_reminder_owed_in_the_wait_is_said_at_once() {
+    fn a_reminder_due_in_the_wait_is_told_within_a_second() {
+        use pai_msgs::{ClockStamp, Diagnostic, ScheduleDue, ScheduleNotice};
         let (bus, root) = bus("owed");
+        let mut schedule = bus
+            .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+            .unwrap();
+        let mut say = |sequence: u64, pending: u32| {
+            let at_us = pai_bus::monotonic_us();
+            schedule
+                .publish_json(
+                    at_us,
+                    &ScheduleDue {
+                        stamp: ClockStamp {
+                            clock_id: "schedule".into(),
+                            at_us,
+                            sequence,
+                        },
+                        store_id: "0123456789abcdef0123456789abcdef".into(),
+                        revision: sequence,
+                        enabled: true,
+                        ready: true,
+                        pending,
+                        waiting_for_clock: 0,
+                        oldest: (pending > 0).then_some(ScheduleNotice {
+                            id: 1,
+                            delivery: 1,
+                            due_unix_ms: 1_792_130_400_000,
+                            late_by_ms: None,
+                            late: false,
+                        }),
+                    },
+                )
+                .unwrap();
+        };
+        let mut hears = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut told = || {
+            let said = hears.recv(WAIT).unwrap().unwrap();
+            let report = said.parse::<Diagnostic>().unwrap();
+            report
+                .values
+                .iter()
+                .any(|fact| fact.key == "reminder" && fact.value == "owed")
+        };
         let mut health = WaitHealth::on(&bus).unwrap();
-        health.report(0, Waiting::Switch, false);
-        let first = health.reported;
-        health.report(2_000, Waiting::Switch, true);
-        assert_ne!(health.reported, first);
-        assert_eq!(health.reported, Some((2_000, Waiting::Switch, true)));
-        health.report(4_000, Waiting::Switch, true);
-        assert_eq!(health.reported, Some((2_000, Waiting::Switch, true)));
-        health.report(6_000, Waiting::Switch, false);
-        assert_eq!(health.reported, Some((6_000, Waiting::Switch, false)));
+        health.report(0, Waiting::Switch);
+        assert!(!told());
+        say(1, 1);
+        health.report(1_000_000, Waiting::Switch);
+        assert!(told());
+        say(2, 0);
+        health.report(2_000_000, Waiting::Switch);
+        assert!(!told());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -2543,7 +2583,7 @@ mod tests {
         let mut now = 0;
         while now <= hour_us {
             let before = health.reported;
-            health.report(now, Waiting::Switch, false);
+            health.report(now, Waiting::Switch);
             if health.reported != before {
                 said.push(now);
             }
@@ -2562,9 +2602,9 @@ mod tests {
             )
             .unwrap();
         let mut health = WaitHealth::on(&bus).unwrap();
-        health.report(0, Waiting::Switch, false);
-        health.report(2_000, Waiting::Switch, false);
-        health.report(4_000, Waiting::Opening, false);
+        health.report(0, Waiting::Switch);
+        health.report(2_000, Waiting::Switch);
+        health.report(4_000, Waiting::Opening);
         let mut heard = Vec::new();
         while let Some(message) = hears.recv(Duration::from_millis(50)).unwrap() {
             heard.push(message.parse::<pai_msgs::Diagnostic>().unwrap().message);
@@ -3370,78 +3410,53 @@ mod tests {
         let mut lines = bus
             .subscribe_typed("voice/line", "l", pai_msgs::SaidLine::TYPE)
             .unwrap();
-        out.line_played(
-            "Build passed.",
-            LineBy::Computer,
-            LineSource::Exact,
-            Some("desk-wave"),
-            None,
-            1,
-        );
-        out.line_played(
-            "Time to stand up.",
-            LineBy::Skill,
-            LineSource::Exact,
-            Some("stand-up"),
-            // A Brain v3 ask's line names it (#11909, #11928).
-            Some("skills.3.say-2"),
-            2,
-        );
-        out.line_played(
-            "Going to sleep now.",
-            LineBy::Lamp,
-            LineSource::Cached,
-            None,
-            None,
-            3,
-        );
-        out.line_played("", LineBy::Lamp, LineSource::Cached, None, None, 4);
-        let mut got = Vec::new();
-        while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
-            let line: pai_msgs::SaidLine = message.parse().unwrap();
-            got.push((
-                line.text,
-                line.by,
-                line.source,
-                line.app,
-                line.request,
-                line.cut,
-                line.ask,
-            ));
-        }
-        assert_eq!(
-            got,
-            [
-                (
-                    "Build passed.".to_owned(),
-                    LineBy::Computer,
-                    LineSource::Exact,
-                    Some("desk-wave".to_owned()),
-                    None,
-                    false,
-                    None
-                ),
-                (
-                    "Time to stand up.".to_owned(),
+        let line = |text: &str, by, source, app: Option<&str>| SaidLine {
+            text: text.to_owned(),
+            by,
+            source,
+            app: app.map(str::to_owned),
+            request: None,
+            cut: false,
+            scope: None,
+            ask: None,
+            own: None,
+            answers: None,
+        };
+        let told = [
+            line(
+                "Build passed.",
+                LineBy::Computer,
+                LineSource::Exact,
+                Some("desk-wave"),
+            ),
+            SaidLine {
+                // A Brain v3 ask's line names it (#11909, #11928), and the
+                // heard line it answers (contract 0.146).
+                ask: Some("skills.3.say-2".into()),
+                answers: Some("line-9".into()),
+                ..line(
+                    "Time to stand up.",
                     LineBy::Skill,
                     LineSource::Exact,
-                    Some("stand-up".to_owned()),
-                    None,
-                    false,
-                    Some("skills.3.say-2".to_owned())
-                ),
-                (
-                    "Going to sleep now.".to_owned(),
-                    LineBy::Lamp,
-                    LineSource::Cached,
-                    None,
-                    None,
-                    false,
-                    None
-                ),
-            ],
-            "an empty line is none"
-        );
+                    Some("stand-up"),
+                )
+            },
+            line(
+                "Going to sleep now.",
+                LineBy::Lamp,
+                LineSource::Cached,
+                None,
+            ),
+        ];
+        for (line, at_us) in told.iter().zip(1..) {
+            out.line_played(line.clone(), at_us);
+        }
+        out.line_played(line(" ", LineBy::Lamp, LineSource::Cached, None), 4);
+        let mut got = Vec::new();
+        while let Some(message) = lines.recv(Duration::from_millis(100)).unwrap() {
+            got.push(message.parse::<SaidLine>().unwrap());
+        }
+        assert_eq!(got, told, "an empty line is none");
         std::fs::remove_dir_all(root).unwrap();
     }
 

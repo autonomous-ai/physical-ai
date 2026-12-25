@@ -44,80 +44,11 @@ const EXPRESSION_CLOCK: &str = "second-route-boot";
 enum Live {
     /// `packets` of audio at End, then completion.
     Answer(usize),
-    /// TurnFailed(AwaitingResponse, fault) at End, before any audio.
-    Fail(Fault),
-    /// As `Fail`, then `packets` of audio for the same request: too late.
-    FailThenLate(Fault, usize),
-    /// The link becomes unavailable during the line, at capture frame 50.
-    DropLink,
-    /// As `DropLink` (at `link_drops_at` if set), and the line given to it
-    /// again on its new session is answered with `packets`: a reconnect.
-    Reconnect(usize),
-    /// A skill's tool answered with a look (#941) in this session, then
-    /// `packets` of audio.
-    Look(usize, u64),
-    /// A skill's tool answered with a look, then the answer opens with "...".
-    LookSilent,
-    /// A skill's tool answered with a look, then the turn is unclear.
-    LookUnclear,
     /// The turn is unclear (heard as another language, #1417): no audio,
     /// then completion.
     Unclear,
     /// As `Unclear`, said of a cut-in over the lamp's answer (#828).
     UnclearCutIn,
-    /// A skill's tool answered with a look, then as `FailThenLate`: the
-    /// second route takes the turn.
-    LookFail(Fault, usize),
-    /// `packets` of a holding phrase ("One moment."), then `HoldingAnswer`
-    /// for session 1 before completion (`PAI_HOLDING_ANSWER`).
-    Holding(usize),
-    /// Alone: the line carried the still of the look asked in turn `look`
-    /// (`LookCarried`, `PAI_LOOK_CARRIES_STILL`), then completes with no
-    /// audio, as a stop heeded does.
-    Carried(u64),
-    /// As `Carried`, but said of a request not in hand (this one's + 1000).
-    CarriedOther(u64),
-    /// Alone: the line carried the still of the look asked in turn `look`
-    /// (`LookCarried`, before its audio, as the route tells it), then
-    /// answers with `packets` of audio: a worded line answered from it.
-    CarriedAnswer(u64, usize),
-    /// Alone: the line carried the look asked in turn `look` and is cut by
-    /// the next line before its answer: its `LookCarried` reaches the
-    /// coordinator only once that next line has begun (the race in the
-    /// independent re-review's P3 on #9756).
-    CarriedLate(u64),
-    /// Alone: the line carried the look asked in turn `look`, played
-    /// `packets` of a wait sound while its chat had not begun, then gave up
-    /// with no answer and put the look back (`LookPutBack`), as "22." did in
-    /// the look run of 9 Dec (#9756).
-    PlayedThenPutBack(usize, u64),
-    /// Alone, a line whose look phrase the route says at once
-    /// (`PAI_LOOK_SAYS_AT_ONCE`): told so (`LookAtOnce`) when `told`, else
-    /// the model's own phrase; its words `text` with `packets` of audio; then
-    /// as `then` says.
-    LookPhrase {
-        told: bool,
-        text: &'static str,
-        packets: usize,
-        then: PhraseThen,
-    },
-}
-
-/// What a [`Live::LookPhrase`] line does after its phrase.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum PhraseThen {
-    /// Its round's look call comes this many capture frames later
-    /// (`LookAsked`), then its end: a slow round 1.
-    AskAfter(u64),
-    /// Its round refused: the look told taken back, then the turn fails.
-    TakenBackFailed,
-    /// Its round refused and a due timer rung in its place: the look told
-    /// taken back, the timer's line with `packets` of audio, then its end.
-    TakenBackRung(usize),
-    /// The turn fails after the phrase, nothing told.
-    Fails,
-    /// Nothing more: its round is still under way when the next line begins.
-    Waits,
 }
 
 /// How the Live route answers a turn the lamp wrote itself (a "Sorry?").
@@ -129,16 +60,6 @@ enum Written {
     Said(usize),
 }
 
-/// How the second route, alone, answers a look's turn.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum LookAnswer {
-    /// Calls `look_for` for the next place: `LookAsked`, before its audio,
-    /// dropped as the engine drops it in a turn that is no search's.
-    Next,
-    /// Calls something else (a found place, another tool): neither.
-    Other,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum When {
     /// This many turns have been settled by the coordinator.
@@ -147,20 +68,15 @@ enum When {
     Ended(usize),
     /// The speaker has accepted this many chunks.
     Accepted(usize),
-    /// Alone, the second route has been sent this many look turns: the
-    /// coordinator has committed them, whatever the host's pace.
-    LookTurns(usize),
-    /// This many capture frames into the line `speak_again` began, which
-    /// lasts 60 (while it is still being said).
-    SpokeAgain(u64),
     /// This many capture frames after the speaker accepted its `.0`th chunk.
     AfterAccepted(usize, u64),
+    /// This many capture frames into the line `speak_again` began.
+    SpokeAgain(u64),
 }
 
 #[derive(Clone)]
 struct Script {
     recording: Option<Arc<[i16]>>,
-    second: bool,
     /// `PAI_VOICE_ROUTE=second`: the second route alone, in `rig.provider`,
     /// with no Gemini worker (`second` is then not read).
     only: bool,
@@ -169,10 +85,6 @@ struct Script {
     second_packets: usize,
     /// The second route's answers open with these words.
     second_says: Option<&'static str>,
-    /// The second route's first answer comes after a skill's look step
-    /// (`PAI_SECOND_SKILL_LOOK`, #941): `LookAsked` for the session that
-    /// began it, before its audio.
-    second_looks: bool,
     /// The second route tells one voice make under way as its first line
     /// starts (`MakesUnderWay`, #7418), and never that it ended.
     second_makes: bool,
@@ -180,16 +92,6 @@ struct Script {
     /// 500 ms, a gap that cuts what is in hand (#784, #7418), then frames
     /// again on the grid, the stalled ones never read.
     capture_stall: Option<When>,
-    /// `second_looks`' look is the route's own `take_a_look`, no skill's
-    /// search.
-    own_look: bool,
-    /// The second route tells `ServiceCalled` for that request before its
-    /// `LookAsked`: the turn read a linked service, then called the look
-    /// (#9612).
-    second_service: bool,
-    /// Alone, how the second route answers each look's turn in order, then
-    /// `Other`.
-    look_answers: &'static [LookAnswer],
     /// Packets of a wait cue the second route plays before its words.
     second_cue: usize,
     /// What the second route heard the person say, as its recogniser
@@ -213,47 +115,16 @@ struct Script {
     /// A hand Stop (the button's tap) comes through Controls this many
     /// capture frames after the murmur.
     hand_stop: Option<u64>,
-    /// The body says it is pushed (`body/hand`, #2904), from then on, on
-    /// the bus `TEST_HAND_IN` reads.
-    push: Option<When>,
     /// `pai-call` says a line is a pause then, or `pai-gate` a stop, on the
     /// bus `TEST_PAUSES` reads.
     pause: Option<When>,
-    /// Alone, the first look's turn is answered only this many capture
-    /// frames after the push, as a model thinks over a picture: the push
-    /// lands while the answer is awaited.
-    answer_after_push: Option<u64>,
-    /// Alone, the first look's turn is started and never answered: its chat
-    /// is still under way when the next line begins, as on lamp-6baf on
-    /// 8 Dec (`PAI_LOOK_ANSWER_OUTLASTS`).
-    first_look_waits: bool,
-    /// With `first_look_waits`, the first look's turn first sends this many
-    /// packets of audio that is not its answer (`spoken: false`): a look's
-    /// holding line from its clip, "Still looking." (`PAI_LOOK_WAITS_LONGER`).
-    first_look_holds: usize,
     /// Privacy reports muted once this many turns are settled.
     turns: usize,
-    /// The Live link is Ready again, with a new session, once this many
-    /// turns are settled.
-    live_back_after: Option<usize>,
-    /// Gemini's link is not Ready at startup: it is Ready at this capture
-    /// frame (10 ms each), or never.
-    live_late: Option<Option<u64>>,
+    /// The worker's link is never Ready.
+    link_never_ready: bool,
     /// The second route's worker exits as this many of its inputs arrive
     /// (1: on its Start) (#960).
     second_dies: Option<usize>,
-    /// The standby's worker exits at this capture frame (#960).
-    standby_dies_at: Option<u64>,
-    /// Privacy reports muted a second after the second route's worker
-    /// exited, instead of after `turns`.
-    mute_after_second_dies: bool,
-    /// The Live link is Ready again, with a new session, at this capture
-    /// frame, whatever turn is in hand.
-    live_back_at_frame: Option<u64>,
-    /// The Live worker exits at this capture frame, with no report.
-    live_dies_at: Option<u64>,
-    /// The capture frame a `DropLink` or `Reconnect` link drops at (50).
-    link_drops_at: Option<u64>,
     turn_taking: TurnTaking,
     /// How a written turn is answered.
     written: Written,
@@ -278,6 +149,9 @@ struct Script {
     /// a sound with no words and its answer can be said, and at the second
     /// frame, if any, that it had words after all.
     answer_ready: Option<(u64, Option<u64>)>,
+    /// Speech to text had listened to none of the line's newer speech when
+    /// `answer_ready` said so.
+    listened_behind: bool,
     /// The rig's `open_name` (#2135): always on a lamp, off unless a test
     /// asks.
     open_name: bool,
@@ -363,17 +237,12 @@ impl Script {
     fn question(live: Live) -> Self {
         Self {
             recording: None,
-            second: true,
             only: false,
             live: vec![live],
             second_packets: 12,
             second_says: None,
-            second_looks: false,
             second_makes: false,
             capture_stall: None,
-            own_look: false,
-            second_service: false,
-            look_answers: &[],
             second_cue: 0,
             second_hears: None,
             hears_in_pieces: false,
@@ -382,20 +251,10 @@ impl Script {
             speak_again_bursts: None,
             murmur: None,
             hand_stop: None,
-            push: None,
             pause: None,
-            answer_after_push: None,
-            first_look_waits: false,
-            first_look_holds: 0,
             turns: 1,
-            live_back_after: None,
-            live_late: None,
+            link_never_ready: false,
             second_dies: None,
-            standby_dies_at: None,
-            mute_after_second_dies: false,
-            live_back_at_frame: None,
-            live_dies_at: None,
-            link_drops_at: None,
             turn_taking: TurnTaking::V1Baseline,
             written: Written::Ignore,
             mute_at_frame: None,
@@ -404,6 +263,7 @@ impl Script {
             second_holds: false,
             second_waits_first: false,
             answer_ready: None,
+            listened_behind: false,
             open_name: false,
             call_takes_next: false,
             second_fails: None,
@@ -455,10 +315,6 @@ struct Seen {
     installs: Vec<(Option<u64>, bool, bool)>,
     phases: Vec<RingPhase>,
     stopped: Vec<&'static str>,
-    /// Actual body/hand publications, including the held push refreshes.
-    hand_publishes: usize,
-    /// Each `Control::AirSaid` a worker was sent (#8773): its role and time.
-    air_said: Vec<(&'static str, u64)>,
 }
 
 struct Run {
@@ -506,12 +362,11 @@ impl Run {
             .map(|e| e["kind"].as_str().unwrap_or("?"))
             .collect();
         format!(
-            "result {:?}\nkinds {:?}\nphases {:?}\ninstalls {:?}\nhand publications {}",
+            "result {:?}\nkinds {:?}\nphases {:?}\ninstalls {:?}",
             self.result.as_ref().map_err(|e| e.to_string()),
             dedup(&kinds),
             dedup(&self.seen.phases),
             dedup(&self.seen.installs),
-            self.seen.hand_publishes,
         )
     }
     /// What every run keeps: it ended by the scripted mute, every child saw
@@ -534,19 +389,11 @@ impl Run {
     }
 }
 
-/// Start, Audio 1..=n in order, End: one whole line. The look held as it
-/// began (`LookHeld`, `PAI_LOOK_CARRIES_STILL`) is told beside it, not
-/// part of it.
+/// Start, Audio 1..=n in order, End: one whole line.
 fn whole_line(inputs: &[ProviderInput], request: u64) -> usize {
     let mine: Vec<_> = inputs
         .iter()
         .filter(|input| request_of(input) == request)
-        .filter(|input| {
-            !matches!(
-                input,
-                ProviderInput::LookHeld { .. } | ProviderInput::LookLetGo { .. }
-            )
-        })
         .collect();
     assert!(
         matches!(mine.first(), Some(ProviderInput::Start { .. })),
@@ -580,20 +427,11 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Onboarding { request, .. }
         | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
-        | ProviderInput::LookHeld { request, .. }
-        | ProviderInput::LookLetGo { request, .. }
         | ProviderInput::WalkUnderWay { request, .. }
         | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
-        | ProviderInput::Reminder { request, .. } => *request,
+        | ProviderInput::Talk { request, .. } => *request,
     }
-}
-
-fn audio_count(inputs: &[ProviderInput], request: u64) -> usize {
-    inputs
-        .iter()
-        .filter(|input| matches!(input, ProviderInput::Audio { request: r, .. } if *r == request))
-        .count()
 }
 
 struct Peer {
@@ -623,13 +461,6 @@ impl Peer {
     }
 }
 
-thread_local! {
-    /// The body, saying `body/hand` on the bus `TEST_HAND_IN` reads
-    /// (`Script::push`), and whether it is pushed yet.
-    static TEST_BODY_HAND: std::cell::RefCell<Option<(bool, pai_bus::Publisher)>> =
-        const { std::cell::RefCell::new(None) };
-}
-
 /// Says a verdict or a stop at that time.
 type Says = Box<dyn FnMut(u64)>;
 
@@ -657,40 +488,19 @@ struct Peers {
     speech_offset: Option<u64>,
     /// Requests by Live Start order.
     live_requests: Vec<u64>,
-    /// A `Live::CarriedLate` line's tell, held for the next line's start.
-    late_carry: Option<(u64, u64)>,
     ended: BTreeSet<u64>,
     settled: usize,
     audio_sequence: u64,
-    link_dropped: bool,
-    link_back: bool,
-    live_ready_sent: bool,
-    /// The capture frame at which the second route's worker exited.
-    second_died_at: Option<u64>,
     /// The session of the second route's last Start.
     second_session: u64,
-    /// The second route has asked its look (`Script::second_looks`).
-    second_looked: bool,
     /// The second route has told its make under way (`Script::second_makes`).
     second_made: bool,
-    /// Look's turns the second route has answered (`Script::look_answers`).
-    look_turns: usize,
     /// Written notes refused (`Script::second_refuses_notes`).
     notes_refused: usize,
     /// The capture frame the murmur began at (`Script::murmur`).
     murmur_at: Option<u64>,
-    /// The capture frame the push began at (`Script::push`).
-    pushed_at: Option<u64>,
     /// Capture sends nothing until then (`Script::capture_stall`).
     capture_stalled_until: Option<Instant>,
-    /// Last body/hand publication on this run's scenario clock.
-    last_hand_publish_us: Option<u64>,
-    /// A look's answer held for `Script::answer_after_push`: its peer and
-    /// what it says.
-    held_answer: Option<(usize, Vec<ProviderOutput>)>,
-    /// What a [`Live::LookPhrase`] line tells at a capture frame: the frame,
-    /// its peer and what it says.
-    phrase_tail: Option<(u64, usize, Vec<ProviderOutput>)>,
     /// Controls' queue into the voice's hand controls (`Script::hand_stop`).
     hand: Option<crate::hand_controls::TestControls>,
     /// The step's try window, opened at this time (`Script::near_opens_ms`).
@@ -775,21 +585,28 @@ impl Peers {
                 .map(|not_ready| (not_ready, Some(not_ready)));
             self.peers[index]
                 .queued
-                .push_back(ProviderOutput::AnswerReady { request: 1, ready });
+                .push_back(ProviderOutput::AnswerReady {
+                    request: 1,
+                    ready,
+                    listened_us: if self.script.listened_behind {
+                        0
+                    } else {
+                        u64::MAX
+                    },
+                });
         }
         if let Some(when) = self.script.speak_again {
             let due = match when {
                 When::Settled(count) => self.settled >= count,
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
-                When::LookTurns(count) => self.look_turns >= count,
-                When::SpokeAgain(frames) => self
-                    .speech_offset
-                    .is_some_and(|offset| self.frames >= offset + frames),
                 When::AfterAccepted(count, frames) => count
                     .checked_sub(1)
                     .and_then(|index| self.accepted_at.get(index))
                     .is_some_and(|at| self.frames >= at + frames),
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.speak_again = None;
@@ -801,14 +618,13 @@ impl Peers {
                 When::Settled(count) => self.settled >= count,
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
-                When::LookTurns(count) => self.look_turns >= count,
-                When::SpokeAgain(frames) => self
-                    .speech_offset
-                    .is_some_and(|offset| self.frames >= offset + frames),
                 When::AfterAccepted(count, frames) => count
                     .checked_sub(1)
                     .and_then(|index| self.accepted_at.get(index))
                     .is_some_and(|at| self.frames >= at + frames),
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.murmur = None;
@@ -820,14 +636,13 @@ impl Peers {
                 When::Settled(count) => self.settled >= count,
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
-                When::LookTurns(count) => self.look_turns >= count,
-                When::SpokeAgain(frames) => self
-                    .speech_offset
-                    .is_some_and(|offset| self.frames >= offset + frames),
                 When::AfterAccepted(count, frames) => count
                     .checked_sub(1)
                     .and_then(|index| self.accepted_at.get(index))
                     .is_some_and(|at| self.frames >= at + frames),
+                When::SpokeAgain(frames) => self
+                    .speech_offset
+                    .is_some_and(|offset| self.frames >= offset + frames),
             };
             if due {
                 self.script.capture_stall = None;
@@ -835,72 +650,17 @@ impl Peers {
                     Some(crate::scenario_clock::instant() + Duration::from_millis(500));
             }
         }
-        if let Some(when) = self.script.push {
-            let due = match when {
-                When::Settled(count) => self.settled >= count,
-                When::Ended(count) => self.ended.len() >= count,
-                When::Accepted(count) => self.accepted >= count,
-                When::LookTurns(count) => self.look_turns >= count,
-                When::SpokeAgain(frames) => self
-                    .speech_offset
-                    .is_some_and(|offset| self.frames >= offset + frames),
-                When::AfterAccepted(count, frames) => count
-                    .checked_sub(1)
-                    .and_then(|index| self.accepted_at.get(index))
-                    .is_some_and(|at| self.frames >= at + frames),
-            };
-            if due {
-                self.script.push = None;
-                self.pushed_at = Some(self.frames);
-                TEST_BODY_HAND.with(|slot| {
-                    if let Some((pushed, _)) = slot.borrow_mut().as_mut() {
-                        *pushed = true;
-                    }
-                });
-            }
-        }
-        if let Some(When::Accepted(count)) = self.script.pause
-            && self.accepted >= count
-        {
+        let pauses = match self.script.pause {
+            Some(When::Accepted(count)) => self.accepted >= count,
+            Some(When::SpokeAgain(frames)) => self
+                .speech_offset
+                .is_some_and(|offset| self.frames >= offset + frames),
+            _ => false,
+        };
+        if pauses {
             self.script.pause = None;
             TEST_CALL.with(|slot| slot.borrow_mut().as_mut().unwrap()(monotonic_us()));
         }
-        if let (Some(after), Some(at)) = (self.script.answer_after_push, self.pushed_at)
-            && self.frames >= at + after
-            && let Some((index, answer)) = self.held_answer.take()
-        {
-            self.peers[index].queued.extend(answer);
-        }
-        if self
-            .phrase_tail
-            .as_ref()
-            .is_some_and(|(at, ..)| self.frames >= *at)
-            && let Some((_, index, tail)) = self.phrase_tail.take()
-        {
-            self.peers[index].queued.extend(tail);
-        }
-        // Say the first push immediately, then refresh at the topic's
-        // promised 100 ms cadence. Every publication writes the latest file;
-        // a 2 ms scenario step is not a new body observation.
-        let hand_at_us = monotonic_us();
-        TEST_BODY_HAND.with(|slot| {
-            if let Some((true, body)) = slot.borrow_mut().as_mut()
-                && self
-                    .last_hand_publish_us
-                    .is_none_or(|at| hand_at_us.saturating_sub(at) >= 100_000)
-            {
-                body.publish_json(
-                    hand_at_us,
-                    &pai_msgs::Hand {
-                        pushed: true,
-                        since_us: 1,
-                    },
-                )
-                .unwrap();
-                self.last_hand_publish_us = Some(hand_at_us);
-                self.seen.lock().unwrap().hand_publishes += 1;
-            }
-        });
         if let (Some(after), Some(at)) = (self.script.hand_stop, self.murmur_at)
             && self.frames >= at + after
             && let Some(hand) = self.hand.as_ref()
@@ -908,8 +668,6 @@ impl Peers {
             self.script.hand_stop = None;
             hand.send(hand_stop_state(monotonic_us()));
         }
-        // A voice still serving a second after its second route died can
-        // be muted then, which ends the run cleanly.
         if self
             .script
             .mute_at_frame
@@ -917,69 +675,8 @@ impl Peers {
         {
             self.muted.store(true, Ordering::SeqCst);
         }
-        if self.script.mute_at_frame.is_none() && self.settled >= self.script.turns
-            || (self.script.mute_after_second_dies
-                && self
-                    .second_died_at
-                    .is_some_and(|frame| self.frames >= frame + 100))
-        {
+        if self.script.mute_at_frame.is_none() && self.settled >= self.script.turns {
             self.muted.store(true, Ordering::SeqCst);
-        }
-        let live_back_due = self
-            .script
-            .live_back_after
-            .is_some_and(|after| self.settled >= after)
-            || self
-                .script
-                .live_back_at_frame
-                .is_some_and(|frame| self.frames >= frame);
-        if live_back_due
-            && self.link_dropped
-            && !self.link_back
-            && let Some(index) = self.index("provider")
-        {
-            self.link_back = true;
-            let _ = self.peers[index]
-                .channels
-                .control
-                .send(WorkerEvent::ProviderLink {
-                    link: ready_link(3, 2),
-                });
-        }
-        if let Some(Some(frame)) = self.script.live_late
-            && self.frames >= frame
-            && !self.live_ready_sent
-            && let Some(index) = self.index("provider")
-        {
-            self.live_ready_sent = true;
-            let _ = self.peers[index]
-                .channels
-                .control
-                .send(WorkerEvent::ProviderLink {
-                    link: ready_link(1, 1),
-                });
-        }
-        if self
-            .script
-            .live_dies_at
-            .is_some_and(|frame| self.frames >= frame)
-            && let Some(index) = self.index("provider")
-            && !self.peers[index].stopped
-        {
-            let peer = &mut self.peers[index];
-            peer.stopped = true;
-            peer.input.take();
-        }
-        if self
-            .script
-            .standby_dies_at
-            .is_some_and(|frame| self.frames >= frame)
-            && let Some(index) = self.index("second")
-            && !self.peers[index].stopped
-        {
-            let peer = &mut self.peers[index];
-            peer.stopped = true;
-            peer.input.take();
         }
         for index in 0..self.peers.len() {
             self.tick_peer(index, deadline)?;
@@ -1053,9 +750,6 @@ impl Peers {
                     self.seen.lock().unwrap().stopped.push(role);
                     return Ok(());
                 }
-                Ok(Some(Control::AirSaid { at_us })) => {
-                    self.seen.lock().unwrap().air_said.push((role, at_us));
-                }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
             }
@@ -1096,29 +790,6 @@ impl Peers {
         while crate::scenario_clock::instant() >= self.next_capture {
             self.frames += 1;
             let frame = self.frames;
-            if frame == self.script.link_drops_at.unwrap_or(50)
-                && !self.link_dropped
-                && matches!(
-                    self.script.live.first(),
-                    Some(Live::DropLink | Live::Reconnect(_))
-                )
-                && let Some(live) = self.index("provider")
-            {
-                self.link_dropped = true;
-                let link = ProviderLink {
-                    revision: 2,
-                    session: 1,
-                    observed_at_us: monotonic_us(),
-                    source_clock: None,
-                    state: ProviderLinkState::Unavailable {
-                        reason: Fault::Transport,
-                    },
-                };
-                let _ = self.peers[live]
-                    .channels
-                    .control
-                    .send(WorkerEvent::ProviderLink { link });
-            }
             let at = monotonic_us();
             let speech = self.speech(frame);
             let peer = &mut self.peers[index];
@@ -1189,23 +860,6 @@ impl Peers {
         }
     }
 
-    /// `packets` of audio that is not the answer (`spoken: false`), as the
-    /// route sends a wait sound or a look's holding line.
-    fn unspoken(&mut self, index: usize, request: u64, packets: usize, value: i16) {
-        for _ in 0..packets {
-            self.audio_sequence += 1;
-            self.peers[index].queued.push_back(ProviderOutput::Audio {
-                spoken: false,
-                request,
-                sequence: self.audio_sequence,
-                provider_event_at_us: monotonic_us(),
-                source_frames: PACKET,
-                source_offset: 0,
-                samples: vec![value; PACKET],
-            });
-        }
-    }
-
     fn finish(&mut self, index: usize, request: u64) {
         let queued = &mut self.peers[index].queued;
         queued.push_back(ProviderOutput::GenerationComplete { request });
@@ -1250,7 +904,6 @@ impl Peers {
                     .is_some_and(|after| self.seen.lock().unwrap().second.len() + 1 >= after)
             {
                 // Its process exits; it reads and says nothing more.
-                self.second_died_at.get_or_insert(self.frames);
                 let peer = &mut self.peers[index];
                 peer.stopped = true;
                 peer.input.take();
@@ -1281,16 +934,6 @@ impl Peers {
                         session,
                         waiting_for_barrier: false,
                     });
-                    // A cut line's carry, told only now, a newer line in hand.
-                    if let Some((of, look)) = self.late_carry.take() {
-                        self.peers[index]
-                            .queued
-                            .push_back(ProviderOutput::LookCarried {
-                                request: of,
-                                session: self.second_session,
-                                look,
-                            });
-                    }
                     if !live
                         && self.script.second_makes
                         && !std::mem::replace(&mut self.second_made, true)
@@ -1329,8 +972,6 @@ impl Peers {
                     request,
                     session,
                     text,
-                    look,
-                    search,
                     ..
                 } if live || self.script.only => {
                     let queued = &mut self.peers[index].queued;
@@ -1358,57 +999,8 @@ impl Peers {
                                 });
                                 continue;
                             }
-                            let before = self.peers[index].queued.len();
-                            // Alone, a look's turn is
-                            // answered as the script says.
-                            let answer = if live {
-                                None
-                            } else if look {
-                                self.look_turns += 1;
-                                Some(
-                                    self.script
-                                        .look_answers
-                                        .get(self.look_turns - 1)
-                                        .copied()
-                                        .unwrap_or(LookAnswer::Other),
-                                )
-                            } else {
-                                None
-                            };
-                            // Alone, the first look's answer never comes
-                            // (`Script::first_look_waits`).
-                            if look && self.look_turns == 1 && self.script.first_look_waits {
-                                self.unspoken(index, request, self.script.first_look_holds, SECOND);
-                                continue;
-                            }
-                            // As the engine: the skill's next look is taken
-                            // only in a search's own turn, and dropped in any
-                            // other the lamp wrote (#1146).
-                            if answer == Some(LookAnswer::Next) {
-                                self.peers[index]
-                                    .queued
-                                    .push_back(ProviderOutput::LookAsked {
-                                        request,
-                                        session,
-                                        dropped: (!search).then(|| {
-                                            "the turn is one the lamp wrote itself".to_owned()
-                                        }),
-                                        search: true,
-                                        // A place these tests do not read.
-                                        call: None,
-                                    });
-                            }
                             self.audio(index, request, packets, if live { LIVE } else { SECOND });
                             self.finish(index, request);
-                            // Alone, the first look's answer waits for the
-                            // push (`Script::answer_after_push`).
-                            if look
-                                && self.look_turns == 1
-                                && self.script.answer_after_push.is_some()
-                            {
-                                let answer = self.peers[index].queued.split_off(before);
-                                self.held_answer = Some((index, answer.into()));
-                            }
                         }
                     }
                 }
@@ -1484,26 +1076,6 @@ impl Peers {
                             });
                         continue;
                     }
-                    // Alone, a holding phrase is answered as the second worker
-                    // answers one (the holding answers, #1722).
-                    if !live
-                        && self.script.only
-                        && let Some(Live::Holding(packets)) = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                    {
-                        self.audio(index, request, packets, SECOND);
-                        self.peers[index]
-                            .queued
-                            .push_back(ProviderOutput::HoldingAnswer {
-                                request,
-                                session: 1,
-                            });
-                        self.finish(index, request);
-                        continue;
-                    }
                     if !live {
                         // Alone, a line the script makes unclear is held
                         // as the second worker holds one (the hums, #828).
@@ -1524,180 +1096,6 @@ impl Peers {
                             });
                             self.finish(index, request);
                             continue;
-                        }
-                        // Alone, a line that carried the parked look's
-                        // still and is cut before its answer: its tell waits
-                        // for the next line.
-                        let late = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                            .and_then(|answer| match answer {
-                                Live::CarriedLate(look) if self.script.only => Some(look),
-                                _ => None,
-                            });
-                        if let Some(look) = late {
-                            self.late_carry = Some((request, look));
-                            continue;
-                        }
-                        // Alone, a line that carried the look, played a wait
-                        // sound, and put the look back with no answer.
-                        let put_back = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                            .and_then(|answer| match answer {
-                                Live::PlayedThenPutBack(packets, look) if self.script.only => {
-                                    Some((packets, look))
-                                }
-                                _ => None,
-                            });
-                        if let Some((packets, look)) = put_back {
-                            self.audio(index, request, packets, SECOND);
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::LookPutBack {
-                                    request,
-                                    session: self.second_session,
-                                    look,
-                                });
-                            self.finish(index, request);
-                            continue;
-                        }
-                        // Alone, a line that carried the parked look's
-                        // still and then plays nothing (a stop heeded).
-                        let carried = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                            .and_then(|answer| match answer {
-                                Live::Carried(look) if self.script.only => Some((request, look, 0)),
-                                Live::CarriedOther(look) if self.script.only => {
-                                    Some((request + 1000, look, 0))
-                                }
-                                Live::CarriedAnswer(look, packets) if self.script.only => {
-                                    Some((request, look, packets))
-                                }
-                                _ => None,
-                            });
-                        if let Some((said_of, look, packets)) = carried {
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::LookCarried {
-                                    request: said_of,
-                                    session: self.second_session,
-                                    look,
-                                });
-                            self.audio(index, request, packets, SECOND);
-                            self.finish(index, request);
-                            continue;
-                        }
-                        // Alone, a line whose look phrase is said at once.
-                        let phrase = self
-                            .live_requests
-                            .iter()
-                            .position(|&r| r == request)
-                            .and_then(|p| self.script.live.get(p).copied())
-                            .and_then(|answer| match answer {
-                                Live::LookPhrase {
-                                    told,
-                                    text,
-                                    packets,
-                                    then,
-                                } if self.script.only => Some((told, text, packets, then)),
-                                _ => None,
-                            });
-                        if let Some((told, text, packets, then)) = phrase {
-                            let taken_back = ProviderOutput::LookAtOnce {
-                                request,
-                                taken_back: true,
-                            };
-                            if told {
-                                self.peers[index]
-                                    .queued
-                                    .push_back(ProviderOutput::LookAtOnce {
-                                        request,
-                                        taken_back: false,
-                                    });
-                            }
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::Transcript {
-                                    request: Some(request),
-                                    text: text.into(),
-                                    finished: true,
-                                });
-                            self.audio(index, request, packets, SECOND);
-                            let failed = ProviderOutput::TurnFailed {
-                                request,
-                                stage: FailedStage::AwaitingResponse,
-                                reason: Fault::RateLimited,
-                            };
-                            match then {
-                                PhraseThen::AskAfter(frames) => {
-                                    let tail = vec![
-                                        ProviderOutput::LookAsked {
-                                            request,
-                                            session: self.second_session,
-                                            dropped: None,
-                                            search: false,
-                                            call: None,
-                                        },
-                                        ProviderOutput::GenerationComplete { request },
-                                        ProviderOutput::TurnComplete {
-                                            request,
-                                            idle: true,
-                                        },
-                                    ];
-                                    self.phrase_tail = Some((self.frames + frames, index, tail));
-                                }
-                                PhraseThen::TakenBackFailed => {
-                                    let queued = &mut self.peers[index].queued;
-                                    queued.push_back(taken_back);
-                                    queued.push_back(failed);
-                                }
-                                PhraseThen::TakenBackRung(packets) => {
-                                    let queued = &mut self.peers[index].queued;
-                                    queued.push_back(taken_back);
-                                    queued.push_back(ProviderOutput::Transcript {
-                                        request: Some(request),
-                                        text: " Your timer is done.".into(),
-                                        finished: true,
-                                    });
-                                    self.audio(index, request, packets, SECOND);
-                                    self.finish(index, request);
-                                }
-                                PhraseThen::Fails => self.peers[index].queued.push_back(failed),
-                                PhraseThen::Waits => {}
-                            }
-                            continue;
-                        }
-                        if self.script.second_looks
-                            && !std::mem::replace(&mut self.second_looked, true)
-                        {
-                            if self.script.second_service {
-                                self.peers[index]
-                                    .queued
-                                    .push_back(ProviderOutput::ServiceCalled { request });
-                            }
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::LookAsked {
-                                    request,
-                                    session: self.second_session,
-                                    dropped: None,
-                                    search: !self.script.own_look,
-                                    // The skill's call without a named place.
-                                    call: (!self.script.own_look).then(|| {
-                                        crate::provider_worker::SearchCall {
-                                            name: "look_for".into(),
-                                            args: json!({}),
-                                        }
-                                    }),
-                                });
                         }
                         // A wait cue first: audio with no words.
                         if self.script.second_cue > 0 {
@@ -1749,48 +1147,9 @@ impl Peers {
                     let answer = position
                         .and_then(|p| self.script.live.get(p).copied())
                         .unwrap_or(Live::Answer(12));
-                    let fail = |reason| ProviderOutput::TurnFailed {
-                        request,
-                        stage: FailedStage::AwaitingResponse,
-                        reason,
-                    };
                     match answer {
                         Live::Answer(packets) => {
                             self.audio(index, request, packets, LIVE);
-                            self.finish(index, request);
-                        }
-                        Live::Fail(reason) => self.peers[index].queued.push_back(fail(reason)),
-                        Live::FailThenLate(reason, packets) => {
-                            self.peers[index].queued.push_back(fail(reason));
-                            self.audio(index, request, packets, LIVE);
-                            self.finish(index, request);
-                        }
-                        Live::DropLink => {}
-                        Live::Reconnect(packets) => {
-                            self.audio(index, request, packets, LIVE);
-                            self.finish(index, request);
-                        }
-                        Live::Look(packets, session) => {
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::LookAsked {
-                                    request,
-                                    session,
-                                    dropped: None,
-                                    search: false,
-                                    call: None,
-                                });
-                            self.audio(index, request, packets, LIVE);
-                            self.finish(index, request);
-                        }
-                        Live::Holding(packets) => {
-                            self.audio(index, request, packets, LIVE);
-                            self.peers[index]
-                                .queued
-                                .push_back(ProviderOutput::HoldingAnswer {
-                                    request,
-                                    session: 1,
-                                });
                             self.finish(index, request);
                         }
                         Live::Unclear | Live::UnclearCutIn => {
@@ -1800,47 +1159,6 @@ impl Peers {
                                 cut_in: answer == Live::UnclearCutIn,
                             });
                             self.finish(index, request);
-                        }
-                        // Only the second route carries a look's still.
-                        Live::Carried(_)
-                        | Live::CarriedOther(_)
-                        | Live::CarriedLate(_)
-                        | Live::CarriedAnswer(..)
-                        | Live::PlayedThenPutBack(..)
-                        | Live::LookPhrase { .. } => self.finish(index, request),
-                        Live::LookSilent | Live::LookUnclear | Live::LookFail(..) => {
-                            let queued = &mut self.peers[index].queued;
-                            queued.push_back(ProviderOutput::LookAsked {
-                                request,
-                                session: 1,
-                                dropped: None,
-                                search: false,
-                                call: None,
-                            });
-                            match answer {
-                                Live::LookSilent => {
-                                    queued.push_back(ProviderOutput::Transcript {
-                                        request: Some(request),
-                                        text: "...".into(),
-                                        finished: true,
-                                    });
-                                    self.finish(index, request);
-                                }
-                                Live::LookUnclear => {
-                                    queued.push_back(ProviderOutput::Unclear {
-                                        request,
-                                        why: "fixture".into(),
-                                        cut_in: false,
-                                    });
-                                    self.finish(index, request);
-                                }
-                                Live::LookFail(reason, packets) => {
-                                    queued.push_back(fail(reason));
-                                    self.audio(index, request, packets, LIVE);
-                                    self.finish(index, request);
-                                }
-                                _ => unreachable!(),
-                            }
                         }
                     }
                 }
@@ -2044,28 +1362,25 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         });
         worker
     };
-    // The workers are the ones the service's routes start (`spawn_rig`).
-    let routes = if script.only {
-        second::Routes::SecondOnly(PathBuf::from("/etc/second.json"))
-    } else {
-        second::Routes::Live {
-            standby: script.second.then(|| PathBuf::from("/etc/second.json")),
-        }
-    };
-    let workers = routes
-        .workers(
-            vec!["/etc/provider.json".to_owned()],
+    // The second route's worker is the one the service starts (`spawn_rig`).
+    let role = if script.only {
+        second::workers(
+            &["/etc/provider.json".to_owned()],
+            Path::new("/etc/second.json"),
             second::RouteFlags::default(),
         )
-        .unwrap();
+        .unwrap()
+        .role
+    } else {
+        "provider"
+    };
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         call_wait_blocks: None,
         cut_keeps_name: false,
         asker_first: crate::asker_first::Mode::Off,
         follows_on: false,
-        paused: Box::new(|| false),
+        paused: Box::new(paused_12837),
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: script.early_end_blocks,
@@ -2076,7 +1391,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         faint_level: script.faint_level,
         speaker: spawn("speaker"),
         capture: spawn("capture"),
-        provider: spawn(workers.role),
+        provider: spawn(role),
         privacy: spawn("privacy"),
         privacy_controls: false,
         capture_held: false,
@@ -2092,10 +1407,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         fixture_at_ms: None,
         endpoint: None,
     };
-    if workers.standby.is_some() {
-        let worker = spawn("second");
-        rig.second = Some(second::Route::standing_by(worker, ready_link(1, 1)));
-    }
     // What the voice says for Expression, on a bus of the run's own, kept by
     // a thread as it comes so that no subscriber's queue fills.
     let expression = script.expression.then(|| {
@@ -2201,7 +1512,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
             &mut startup,
         )
     });
-    if talk.is_none() && script.live_late.is_none() {
+    if talk.is_none() && !script.link_never_ready {
         startup
             .cloud
             .observe(ready_link(1, 1), monotonic_us())
@@ -2239,25 +1550,14 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         accepted_at: Vec::new(),
         speech_offset: None,
         live_requests: Vec::new(),
-        late_carry: None,
         ended: BTreeSet::new(),
         settled: 0,
         audio_sequence: 0,
-        link_dropped: false,
-        link_back: false,
-        live_ready_sent: false,
-        second_died_at: None,
         second_session: 0,
-        second_looked: false,
         second_made: false,
-        look_turns: 0,
         notes_refused: 0,
         murmur_at: None,
-        pushed_at: None,
         capture_stalled_until: None,
-        last_hand_publish_us: None,
-        held_answer: None,
-        phrase_tail: None,
         hand,
         near_opens,
         call_words_held: None,
@@ -2303,7 +1603,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         &Termination::inactive(),
         &notices,
         &mut controls,
-        &mut None,
     );
     let result = finish_active_run(
         &mut rig, &mut owner, &mut reply, &mut trace, &mut None, result,
@@ -2318,17 +1617,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     for ring in rig.ring.iter_mut() {
         exits.push(("ring", matches!(ring.try_exit(), Ok(Some(_)))));
     }
-    // After a switch either route's worker may be `rig.provider`.
-    let mut routes = vec![&mut rig.provider];
-    routes.extend(rig.second.as_mut().map(second::Route::worker_mut));
-    for worker in routes {
-        let role = if worker.role == "second" {
-            "second"
-        } else {
-            "provider"
-        };
-        exits.push((role, matches!(worker.try_exit(), Ok(Some(_)))));
-    }
+    exits.push((role, matches!(rig.provider.try_exit(), Ok(Some(_)))));
     drop(clock_scope);
     let expression = expression.map_or_else(Vec::new, |(root, done, keeper)| {
         done.store(true, Ordering::Release);
@@ -2354,7 +1643,7 @@ fn shape(run: &Run) -> BTreeSet<(String, Vec<String>)> {
     // (`the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it`).
     run.trace
         .iter()
-        .filter(|e| e["kind"] != "voice_route_switched" && e["kind"] != "answer_first_audio")
+        .filter(|e| e["kind"] != "answer_first_audio")
         .map(|e| {
             let mut keys: Vec<String> = e.as_object().unwrap().keys().cloned().collect();
             keys.sort();
@@ -2380,689 +1669,44 @@ fn timeless(inputs: &[ProviderInput]) -> Vec<String> {
         .collect()
 }
 
-/// (a) Without a second route nothing of the switch is seen, and a route
-/// standing by changes nothing while Gemini is well: the Live packets and
-/// the kinds and fields of every record are the same.
-/// #941, the reviewer's 22:23 P2 and P3 on #1146: a skill call with a look,
-/// through the loop, asks the eyes for one still, and only once the turn's
-/// first audio is played, as the head pai-skills sent down is on its way;
-/// a plain call asks for none.
-#[test]
-fn a_tool_s_look_asks_the_eyes_once_its_first_audio_plays_and_a_plain_call_asks_none() {
-    let still =
-        std::env::temp_dir().join(format!("lamp-voice-loop-look-{}.jpg", std::process::id()));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still));
-    let looked = run(Script {
-        second: false,
-        ..Script::question(Live::Look(12, 1))
-    });
-    let plain = run(Script {
-        second: false,
-        ..Script::question(Live::Answer(12))
-    });
-    // The first builder's 22:32 P2: a call from a session that is no
-    // longer the one ready is dropped, and says so.
-    let elsewhere = run(Script {
-        second: false,
-        ..Script::question(Live::Look(12, 99))
-    });
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let at = |run: &Run, kind: &str| {
-        run.trace
-            .iter()
-            .position(|e| e["kind"] == kind)
-            .unwrap_or_else(|| panic!("no {kind}"))
-    };
-    let asks = |run: &Run| {
-        run.trace
-            .iter()
-            .filter(|e| e["kind"] == "look_full_asked")
-            .count()
-    };
-    assert_eq!(asks(&looked), 1);
-    assert!(
-        looked
-            .trace
-            .iter()
-            .any(|e| e["kind"] == "look_asked" && e["by"] == "tool")
-    );
-    assert!(at(&looked, "speaker_first_write") < at(&looked, "look_full_asked"));
-    assert_eq!(asks(&plain), 0);
-    assert!(!plain.trace.iter().any(|e| e["kind"] == "look_asked"));
-    let dropped = |run: &Run| {
-        run.trace
-            .iter()
-            .filter(|e| e["kind"] == "look_dropped")
-            .map(|e| e["why"].as_str().unwrap().to_owned())
-            .collect::<Vec<_>>()
-    };
-    assert!(dropped(&looked).is_empty(), "{:?}", dropped(&looked));
-    assert_eq!(
-        dropped(&elsewhere),
-        ["the session that made the call has gone"]
-    );
-    assert!(
-        !elsewhere
-            .trace
-            .iter()
-            .any(|e| e["kind"] == "look_full_still")
-    );
-    // The reviewer's 23:47 P2 on #1172: dropped before the eyes are asked.
-    assert_eq!(asks(&elsewhere), 0);
-}
-
-/// The reviewer's 23:47 P3 on #1172: a tool's look whose turn says nothing,
-/// is unclear, or is taken by the second route asks the eyes for nothing,
-/// and says why.
-#[test]
-fn a_tool_s_look_on_an_unsaid_unclear_or_handed_over_turn_asks_the_eyes_nothing() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-dropped-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still));
-    let cases = [
-        (Live::LookSilent, false, "its answer said nothing"),
-        (Live::LookUnclear, false, "its turn is asked again"),
-        (
-            Live::LookFail(Fault::RateLimited, 6),
-            true,
-            "the session that made the call has gone",
-        ),
-    ];
-    let runs: Vec<_> = cases
-        .iter()
-        .map(|(live, second, _)| {
-            run(Script {
-                second: *second,
-                ..Script::question(*live)
-            })
-        })
-        .collect();
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    for ((live, _, why), run) in cases.iter().zip(&runs) {
-        let kinds = |kind: &str| run.trace.iter().filter(|e| e["kind"] == kind).count();
-        assert_eq!(kinds("look_asked"), 1, "{live:?}");
-        assert_eq!(kinds("look_full_asked"), 0, "{live:?}");
-        let dropped: Vec<_> = run
-            .trace
-            .iter()
-            .filter(|e| e["kind"] == "look_dropped")
-            .map(|e| e["why"].as_str().unwrap().to_owned())
-            .collect();
-        assert_eq!(dropped, [*why], "{live:?}");
-    }
-}
-
-/// The reviewer's 01:57 P3 on #1172: once a tool's look is dropped because
-/// the second route took its turn, the second route's own "Let me take a
-/// look." on that turn asks for its own look.
-#[test]
-fn the_second_route_s_own_phrase_asks_its_look_after_the_tool_s_is_dropped() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-second-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still));
-    let run = run(Script {
-        second_says: Some("Let me take a look."),
-        ..Script::question(Live::LookFail(Fault::RateLimited, 6))
-    });
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let asked: Vec<_> = run
-        .trace
-        .iter()
-        .filter(|e| e["kind"] == "look_asked")
-        .map(|e| (e["turn"].as_u64(), e["by"].as_str()))
-        .collect();
-    assert_eq!(asked, [(Some(1), Some("tool")), (Some(1), None)]);
-    let dropped: Vec<_> = run
-        .trace
-        .iter()
-        .filter(|e| e["kind"] == "look_dropped")
-        .map(|e| e["by"].as_str().unwrap())
-        .collect();
-    assert_eq!(dropped, ["tool"]);
-    assert_eq!(
-        run.trace
-            .iter()
-            .filter(|e| e["kind"] == "look_full_asked")
-            .count(),
-        1
-    );
-}
-
-/// The look phrase's run through the loop (`PAI_LOOK_SAYS_AT_ONCE`): alone,
-/// a line that says "Let me look." and then `then`, told said at once by the
-/// route when `told`; its look turn answered, and the run's time for a slow
-/// round.
-fn look_phrase(told: bool, then: PhraseThen) -> Run {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-at-once-{}-{told}-{then:?}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    let run = run(Script {
-        only: true,
-        second: false,
-        written: Written::Said(6),
-        mute_at_frame: Some(2_600),
-        limit: Duration::from_secs(60),
-        ..Script::question(Live::LookPhrase {
-            told,
-            text: "Let me look.",
-            packets: 6,
-            then,
-        })
-    });
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    run
-}
-
-fn dropped_why(run: &Run) -> Vec<String> {
-    run.events("look_dropped")
-        .iter()
-        .map(|e| e["why"].as_str().unwrap().to_owned())
-        .collect()
-}
-
-/// `PAI_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: the route
-/// says "Let me look." at once and its round's call comes 16 s later. Told the phrase was said at once, the
-/// coordinator takes the call's ask as the phrase's look, its wait counted
-/// from the call: the look goes, with a still asked again so it is fresh.
-/// A phrase of the model's own (not told) is counted from the phrase, as
-/// before, and dropped.
-#[test]
-fn a_look_said_at_once_goes_after_a_slow_round_with_a_fresh_still() {
-    let at_once = look_phrase(true, PhraseThen::AskAfter(1_600));
-    let own = look_phrase(false, PhraseThen::AskAfter(1_600));
-    // The look's turn is the next request, 2.
-    assert_eq!(look_turns(&at_once), [2], "{}", at_once.summary());
-    assert!(
-        dropped_why(&at_once).is_empty(),
-        "{:?}",
-        dropped_why(&at_once)
-    );
-    assert_eq!(
-        at_once.events("look_full_asked").len(),
-        2,
-        "its still asked again: {}",
-        at_once.summary()
-    );
-    let still = at_once.events("look_full_still");
-    assert_eq!(still.len(), 1);
-    assert_eq!(still[0]["still"], true);
-    assert!(look_turns(&own).is_empty(), "{}", own.summary());
-    assert_eq!(dropped_why(&own), ["it could not begin in time"]);
-}
-
-/// `PAI_LOOK_SAYS_AT_ONCE` (the reviews' P3s), through the loop: a round
-/// refused after the phrase said at once, told taken back, sends no still,
-/// whether the turn then fails or ends with a timer rung at the limit (whose
-/// line, after the phrase, asks no look either). A phrase of the model's own
-/// and a turn that then fails, nothing told, is not dropped: its look goes
-/// as before.
-#[test]
-fn a_look_said_at_once_and_taken_back_sends_no_still() {
-    for then in [PhraseThen::TakenBackFailed, PhraseThen::TakenBackRung(6)] {
-        let run = look_phrase(true, then);
-        assert!(look_turns(&run).is_empty(), "{then:?}: {}", run.summary());
-        assert_eq!(
-            dropped_why(&run),
-            ["its round was refused before its look was asked"],
-            "{then:?}"
-        );
-        assert!(run.events("look_full_still").is_empty(), "{then:?}");
-    }
-    let own = look_phrase(false, PhraseThen::Fails);
-    assert_eq!(look_turns(&own), [2], "{}", own.summary());
-    assert!(dropped_why(&own).is_empty(), "{:?}", dropped_why(&own));
-}
-
-/// `PAI_LOOK_SAYS_AT_ONCE` (the third review's P3), through the loop: the
-/// phrase said at once in another language ("Để tôi xem."), and a line
-/// that comes to nothing (room sound) begun over it before the round's
-/// call. Told the phrase is the line's (`LookAtOnce`), the coordinator wants
-/// its look whatever the language, so the wordless line parks it
-/// (`PAI_LOOK_OUTLASTS_WORDLESS`) and it goes on after it. Untold, the
-/// words alone ask no look outside English: nothing is parked, and nothing
-/// follows the phrase.
-#[test]
-fn a_look_said_at_once_in_another_language_is_parked_and_goes_on() {
-    let _one = super::pilot_faults::one_session();
-    let run_with = |told: bool| {
-        let still = std::env::temp_dir().join(format!(
-            "lamp-voice-loop-look-at-once-vi-{}-{told}.jpg",
-            std::process::id()
-        ));
-        TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-        TEST_EYES_ANSWER.set(true);
-        TEST_LOOK_OUTLASTS.set(true);
-        let run = run(Script {
-            only: true,
-            second: false,
-            speak_again: Some(When::Accepted(8)),
-            live: vec![
-                Live::LookPhrase {
-                    told,
-                    text: "Để tôi xem.",
-                    packets: 60,
-                    then: PhraseThen::Waits,
-                },
-                Live::Unclear,
-            ],
-            turns: 3,
-            turn_taking: TurnTaking::VadOnly,
-            mute_at_frame: Some(1_100),
-            written: Written::Said(6),
-            ..Script::question(Live::Answer(60))
-        });
-        TEST_LOOK_OUTLASTS.set(false);
-        TEST_EYES_ANSWER.set(false);
-        TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-        let _ = std::fs::remove_file(&still);
-        run
-    };
-    let told = run_with(true);
-    let parked = told.events("look_parked");
-    assert_eq!(parked.len(), 1, "{}", told.summary());
-    assert_eq!(parked[0]["turn"], 1);
-    assert_eq!(told.events("look_resumed").len(), 1, "{}", told.summary());
-    assert!(
-        looks_dropped(&told).is_empty(),
-        "{:?}",
-        looks_dropped(&told)
-    );
-    assert_eq!(look_turns(&told).len(), 1, "{}", told.summary());
-    assert_eq!(look_ofs(&told), [Some(1)], "{}", told.summary());
-    let untold = run_with(false);
-    assert!(
-        untold.events("look_asked").is_empty(),
-        "{}",
-        untold.summary()
-    );
-    assert!(untold.events("look_parked").is_empty());
-    assert!(look_turns(&untold).is_empty(), "{}", untold.summary());
-}
-
-/// A skill's look step on the second route (`PAI_SECOND_SKILL_LOOK`,
-/// #941): the look its worker asks for its own session is taken once the
-/// answer's first audio plays, never before it, and its still goes to that
-/// session as the `lamp_looks` written turn with the picture. Standing by
-/// with Gemini's link gone, and as the only route. Its answer plain, no
-/// look is asked.
-#[test]
-fn a_skills_look_on_the_second_route_takes_the_still_for_its_own_session() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-skill-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    let script = |only: bool, looks: bool| Script {
-        only,
-        second: !only,
-        second_looks: looks,
-        // The look's turn has time to go before the run ends.
-        mute_at_frame: Some(500),
-        written: Written::Said(6),
-        ..Script::question(if only {
-            Live::Answer(12)
-        } else {
-            Live::DropLink
-        })
-    };
-    let standing_by = run(script(false, true));
-    let alone = run(script(true, true));
-    let plain = run(script(false, false));
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    for (case, run) in [("standing by", &standing_by), ("alone", &alone)] {
-        let at = |kind: &str| {
-            run.trace
-                .iter()
-                .position(|e| e["kind"] == kind)
-                .unwrap_or_else(|| panic!("{case}: no {kind}: {}", run.summary()))
-        };
-        assert!(
-            run.trace
-                .iter()
-                .any(|e| e["kind"] == "look_asked" && e["by"] == "tool" && e["turn"] == 1),
-            "{case}"
-        );
-        let dropped: Vec<_> = run.events("look_dropped");
-        assert!(dropped.is_empty(), "{case}: {dropped:?}");
-        // Asked of the eyes once the answer is heard, not before.
-        assert!(at("speaker_first_write") < at("look_full_asked"), "{case}");
-        let still: Vec<_> = run.events("look_full_still");
-        assert_eq!(still.len(), 1, "{case}");
-        assert_eq!(still[0]["still"], true, "{case}");
-        // The look's written turn, on the second route's own session.
-        let session = run.seen.second.iter().find_map(|input| match input {
-            ProviderInput::Start { session, .. } => Some(*session),
-            _ => None,
-        });
-        let looks: Vec<_> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Written {
-                    session,
-                    text,
-                    look,
-                    ..
-                } => Some((Some(*session), text.as_str(), *look)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            looks,
-            [(session, crate::speak_up::LOOK_FULL_NOTE, true)],
-            "{case}"
-        );
-        assert!(
-            run.trace
-                .iter()
-                .any(|e| e["kind"] == "input_admitted" && e["admission_basis"] == "lamp_looks"),
-            "{case}"
-        );
-    }
-    assert!(plain.events("look_asked").is_empty());
-    assert!(plain.events("look_full_asked").is_empty());
-    assert!(
-        !plain
-            .seen
-            .second
-            .iter()
-            .any(|input| matches!(input, ProviderInput::Written { .. }))
-    );
-}
-
-/// The first builder on this change's plan (20 Oct): a skill's look on
-/// the second route is dropped the moment the person speaks, as every look
-/// is when someone speaking first takes the turn; no look's turn goes.
-#[test]
-fn a_skills_look_on_the_second_route_is_dropped_when_the_person_speaks() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-skill-cut-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        second_packets: 60,
-        speak_again: Some(When::Accepted(8)),
-        turns: 2,
-        turn_taking: TurnTaking::VadOnly,
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(60))
-    });
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    assert_eq!(run.finished(1)["outcome"], "user_interrupted");
-    let dropped: Vec<_> = run
-        .events("look_dropped")
-        .into_iter()
-        .map(|e| (e["turn"].clone(), e["by"].clone()))
-        .collect();
-    assert_eq!(dropped, [(json!(1), json!("tool"))], "{}", run.summary());
-    assert!(run.events("look_full_still").is_empty());
-    assert!(
-        !run.seen
-            .second
-            .iter()
-            .any(|input| matches!(input, ProviderInput::Written { look: true, .. }))
-    );
-}
-
-/// The written turns sent to the second route as a search's own.
-fn search_turns(run: &Run) -> Vec<u64> {
-    run.seen
-        .second
-        .iter()
-        .filter_map(|input| match input {
-            ProviderInput::Written {
-                request,
-                search: true,
-                ..
-            } => Some(*request),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The look's turns (`lamp_looks`) the second route was sent, by request.
-fn look_turns(run: &Run) -> Vec<u64> {
-    run.trace
-        .iter()
-        .filter(|e| e["kind"] == "input_admitted" && e["admission_basis"] == "lamp_looks")
-        .map(|e| e["turn"].as_u64().unwrap())
-        .collect()
-}
-
-/// The voice's own bound on a search (`look_note::SEARCH_LOOKS_AT_MOST`,
-/// pai-skills' 8): every look's answer calls the next place, the search's
-/// looks are taken in its own turns up to the 8th, and the 9th, asked in
-/// the 8th look's turn, is dropped as in any turn the lamp wrote (#1146),
-/// saying the search took its looks.
-#[test]
-fn a_searchs_ninth_chained_look_is_dropped() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-cap-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        look_answers: &[LookAnswer::Next; 8],
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(3_000),
-        written: Written::Said(6),
-        limit: Duration::from_secs(40),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    run.assert_clean();
-    let at_most = super::look_note::SEARCH_LOOKS_AT_MOST as usize;
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), at_most, "{}", run.summary());
-    assert_eq!(run.events("look_full_still").len(), at_most);
-    // Every look's turn but the last is the search's own.
-    assert_eq!(search_turns(&run), looks[..at_most - 1]);
-    let dropped: Vec<_> = run
-        .events("look_dropped")
-        .into_iter()
-        .map(|e| (e["turn"].clone(), e["why"].clone()))
-        .collect();
-    assert_eq!(
-        dropped,
-        [(
-            json!(looks[at_most - 1]),
-            json!("the search took its looks")
-        )]
-    );
-}
-
-/// #1146 kept: a look's turn that is no skill's search (the route's own
-/// `take_a_look`) is a turn the lamp wrote itself like any other: a skill's
-/// look its answer asks for is dropped, and no second still goes.
-#[test]
-fn a_look_asked_in_a_turn_that_is_no_searchs_is_still_dropped() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-own-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        own_look: true,
-        look_answers: &[LookAnswer::Next],
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    run.assert_clean();
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), 1, "{}", run.summary());
-    assert!(search_turns(&run).is_empty());
-    let dropped: Vec<_> = run
-        .events("look_dropped")
-        .into_iter()
-        .map(|e| (e["turn"].clone(), e["why"].clone()))
-        .collect();
-    assert_eq!(
-        dropped,
-        [(
-            json!(looks[0]),
-            json!("the turn is one the lamp wrote itself")
-        )]
-    );
-    assert_eq!(run.events("look_full_still").len(), 1);
-}
-
-/// #9612's re-check P3: a look the model calls in a turn that also read a
-/// linked service stands ("what's on my calendar, and what's this I'm
-/// holding?"): `ServiceCalled` then `LookAsked` with nothing dropped, and
-/// the eyes are asked. At 1e0319e10b the coordinator dropped it as "its
-/// turn called a linked service".
-#[test]
-fn a_look_called_after_a_linked_service_read_is_taken() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-service-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        own_look: true,
-        second_service: true,
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    run.assert_clean();
-    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
-    assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
-    assert!(
-        run.events("look_dropped")
-            .iter()
-            .all(|event| event["why"] != "its turn called a linked service"),
-        "{}",
-        run.summary()
-    );
-}
-
-/// A skill's search on the second route alone, with the
-/// body's `body/hand` on a bus of the run's own: pushed from `push` on.
-fn pushed_search(push: Option<When>) -> Run {
-    pushed_search_answering(push, &[LookAnswer::Other], None)
-}
-
-/// [`pushed_search`], its look's turns answered as `look_answers` says,
-/// the first only `answer_after_push` frames after the push if given.
-fn pushed_search_answering(
-    push: Option<When>,
-    look_answers: &'static [LookAnswer],
-    answer_after_push: Option<u64>,
-) -> Run {
-    let root = PathBuf::from(format!("/tmp/lv-hand-loop-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    let bus = pai_bus::Bus::new(&root).unwrap();
-    let body = bus
-        .publisher_declared(
-            pai_msgs::Hand::TOPIC,
-            &pai_msgs::Hand::declaration(),
-            "body",
-        )
-        .unwrap();
-    TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
-    TEST_HAND_IN.with(|slot| {
-        *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
-            pai_bus::Bus::new(&root).unwrap(),
-        ));
-    });
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-pushed-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        look_answers,
-        push,
-        answer_after_push,
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
-    TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    let _ = std::fs::remove_dir_all(&root);
-    run
-}
-
 /// `pai-call` judges a line a pause while the lamp answers (#12464), or
-/// `pai-gate` says a stop: the speech is cut at once, each with its own
-/// reason, and the conversation stays open. Without one the answer is played
-/// whole.
+/// `pai-gate` says a stop, or `pai-act` goes, so that nobody else could end
+/// it: the speech is cut at once, each with its own reason. A pause and a
+/// lost `pai-act` leave the conversation open. Without one the answer is
+/// played whole, with `pai-act` there or never there.
 #[test]
-fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
-    use crate::receipt_history::{SPOKEN_PAUSE, SPOKEN_STOP};
+fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
+    use crate::receipt_history::{ACT_GONE, SPOKEN_PAUSE, SPOKEN_STOP};
     let _one = super::pilot_faults::one_session();
-    let session = |stop: bool, when: Option<When>| {
+    let session = |by: &str, when: Option<When>| {
         let root = PathBuf::from(format!("/tmp/lv-pause-loop-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = pai_bus::Bus::new(&root).unwrap();
-        let says: Says = if stop {
+        let says: Says = if by == "act" {
+            let mut act = bus
+                .publisher_declared(
+                    pai_msgs::ActNow::TOPIC,
+                    &pai_msgs::ActNow::declaration(),
+                    "act",
+                )
+                .unwrap();
+            let now = pai_msgs::ActNow::default();
+            act.publish_json(pai_bus::monotonic_us(), &now).unwrap();
+            // As it is found once it has said nothing for that long.
+            let old = pai_msgs::ActNow::LASTS.as_micros() as u64 + 1;
+            Box::new(move |_| {
+                act.publish_json(pai_bus::monotonic_us() - old, &now)
+                    .unwrap();
+                // It is looked at ten times a second by the host's clock, and the answer plays
+                // faster than that here: the next look comes before it is over.
+                std::thread::sleep(Duration::from_millis(100));
+            })
+        } else if by == "stop" {
             let mut gate = bus
                 .publisher_declared(
-                    pai_msgs::GateStop::TOPIC,
-                    &pai_msgs::GateStop::declaration(),
+                    pai_msgs::ActRequest::TOPIC,
+                    &pai_msgs::ActRequest::declaration(),
                     "gate",
                 )
                 .unwrap();
@@ -3071,8 +1715,9 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     id: "line-2".into(),
                     by: pai_msgs::StopBy::Said,
                     at_us,
+                    said_us: None,
                 };
-                gate.publish_json(at_us, &stop).unwrap();
+                gate.publish_json(at_us, &stop.asks()).unwrap();
             })
         } else {
             let mut call = bus
@@ -3095,6 +1740,9 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
                     kind: Some(pai_msgs::CallKind::Pause),
                     unsure: false,
                     settled: false,
+                    over: Vec::new(),
+                    stop_sound: false,
+                    ended_us: None,
                 };
                 call.publish_json(at_us, &verdict).unwrap();
             })
@@ -3105,7 +1753,6 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         });
         let run = run(Script {
             only: true,
-            second: false,
             pause: when,
             mute_at_frame: Some(1_100),
             written: Written::Said(6),
@@ -3117,18 +1764,22 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         run
     };
     let cuts = |run: &Run| {
-        [SPOKEN_PAUSE, SPOKEN_STOP].map(|reason| {
+        [SPOKEN_PAUSE, SPOKEN_STOP, ACT_GONE].map(|reason| {
             run.events("hand_control_cancel")
                 .iter()
                 .filter(|event| event["reason"] == reason)
                 .count()
         })
     };
-    let whole = session(false, None);
+    let whole = session("pause", None);
     whole.assert_clean();
-    assert_eq!(cuts(&whole), [0, 0], "{}", whole.summary());
-    for (stop, told) in [(false, [1, 0]), (true, [0, 1])] {
-        let cut = session(stop, Some(When::Accepted(3)));
+    assert_eq!(cuts(&whole), [0, 0, 0], "{}", whole.summary());
+    for (by, told) in [
+        ("pause", [1, 0, 0]),
+        ("stop", [0, 1, 0]),
+        ("act", [0, 0, 1]),
+    ] {
+        let cut = session(by, Some(When::Accepted(3)));
         cut.assert_clean();
         assert_eq!(cuts(&cut), told, "{}", cut.summary());
         assert!(
@@ -3138,265 +1789,114 @@ fn a_pause_or_a_stop_off_the_bus_cuts_the_answer_at_once() {
         );
     }
     assert!(!super::super::closes_conversation(SPOKEN_PAUSE, false));
+    assert!(!super::super::closes_conversation(ACT_GONE, false));
 }
 
-/// #2904: a push on the body while the lamp says it will look ends the
-/// search for the voice, as pai-skills ends it for the body: the held
-/// look's picture never goes to the model. With the
-/// body read and no push, the search is as before.
+/// In a busy room nothing said over the start of an answer makes a line. A
+/// stop that `pai-stop` hears then cuts the answer, and its verdict names no
+/// line: the voice makes one of the word, so that its words are judged. A
+/// pause that is a line's own makes no second one.
 #[test]
-fn a_push_mid_search_drops_its_looks_picture() {
+fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
+    use crate::receipt_history::SPOKEN_PAUSE;
     let _one = super::pilot_faults::one_session();
-    let run = pushed_search(Some(When::Accepted(1)));
-    run.assert_clean();
-    // Eleven logical seconds allow at most 111 publications, with refreshes.
-    assert!(
-        (2..=111).contains(&run.seen.hand_publishes),
-        "{}",
-        run.summary()
-    );
-    assert!(look_turns(&run).is_empty(), "{}", run.summary());
-    assert!(run.events("look_full_still").is_empty());
-    let dropped: Vec<_> = run
-        .events("look_dropped")
-        .into_iter()
-        .map(|e| (e["turn"].clone(), e["why"].clone()))
-        .collect();
-    assert_eq!(
-        dropped,
-        [(json!(1), json!(crate::search_pushed::WHY))],
-        "{}",
-        run.summary()
-    );
-    let pushed = run.events("search_pushed");
-    assert_eq!(pushed.len(), 1, "{}", run.summary());
-    assert_eq!(pushed[0]["look_dropped"], 1);
-
-    // The turn saying it will look was the search's: it is cut, as a spoken
-    // stop cuts it.
-    assert_eq!(pushed[0]["turn_cut"], true, "{}", run.summary());
-    assert!(
-        run.events("hand_control_cancel")
-            .iter()
-            .any(|e| e["reason"] == crate::receipt_history::BODY_PUSHED),
-        "{}",
-        run.summary()
-    );
-
-    let unpushed = pushed_search(None);
-    unpushed.assert_clean();
-    assert_eq!(unpushed.seen.hand_publishes, 0);
-    assert_eq!(look_turns(&unpushed).len(), 1, "{}", unpushed.summary());
-    assert!(unpushed.events("search_pushed").is_empty());
-    assert!(unpushed.events("hand_control_cancel").is_empty());
-}
-
-/// El's P2 on #2990: a push as the look's picture has gone to the model,
-/// while the head holds its pose, cuts that look's turn as a spoken stop
-/// cuts it: the model's answer to the pushed look's picture is never
-/// played, and its `look_for` for the next place is not taken, so no
-/// second round speaks. Unpushed, the same answers look again.
-#[test]
-fn a_push_once_the_looks_picture_went_cuts_its_answer() {
-    let _one = super::pilot_faults::one_session();
-    let answers = &[LookAnswer::Next, LookAnswer::Next];
-    let run = pushed_search_answering(Some(When::LookTurns(1)), answers, Some(30));
-    run.assert_clean();
-    // Eleven logical seconds allow at most 111 publications, with refreshes.
-    assert!(
-        (2..=111).contains(&run.seen.hand_publishes),
-        "{}",
-        run.summary()
-    );
-    let looks = look_turns(&run);
-    assert_eq!(looks.len(), 1, "{}", run.summary());
-    let look = looks[0];
-    let pushed = run.events("search_pushed");
-    assert_eq!(pushed.len(), 1, "{}", run.summary());
-    assert_eq!(pushed[0]["turn_cut"], true, "{}", run.summary());
-    assert_eq!(
-        run.finished(look)["outcome"],
-        crate::receipt_history::BODY_PUSHED,
-        "{}",
-        run.summary()
-    );
-    assert!(run.played(look).is_empty(), "{}", run.summary());
-    // Nothing after it: no look asked, no turn written, no audio.
-    assert!(
-        !run.events("look_asked")
-            .iter()
-            .any(|e| e["turn"].as_u64() >= Some(look)),
-        "{}",
-        run.summary()
-    );
-    assert!(
-        run.seen.chunks.iter().all(|c| c.turn <= look),
-        "{}",
-        run.summary()
-    );
-
-    let unpushed = pushed_search_answering(None, answers, None);
-    unpushed.assert_clean();
-    assert_eq!(unpushed.seen.hand_publishes, 0);
-    assert!(look_turns(&unpushed).len() >= 2, "{}", unpushed.summary());
-}
-
-#[test]
-fn without_a_second_route_the_packets_and_records_are_as_before() {
-    let _one = super::pilot_faults::one_session();
-    let plain = run(Script {
-        second: false,
-        ..Script::question(Live::Answer(12))
-    });
-    plain.assert_clean();
-    assert!(plain.events("voice_route_switched").is_empty());
-    assert!(
-        plain
-            .trace
-            .iter()
-            .all(|e| e.get("standby").is_none() && e.get("route").is_none())
-    );
-    let standing_by = run(Script::question(Live::Answer(12)));
-    standing_by.assert_clean();
-    assert!(standing_by.events("voice_route_switched").is_empty());
-    assert!(standing_by.seen.second.is_empty());
-    assert_eq!(timeless(&plain.seen.live), timeless(&standing_by.seen.live));
-    assert_eq!(shape(&plain), shape(&standing_by));
-    assert_eq!(plain.played(1), standing_by.played(1));
-    assert!(plain.played(1).iter().all(|&v| v == LIVE));
-}
-
-/// (b) A spent quota before any audio: the second route is given the whole
-/// line and answers it, and the rest of the lamp sees the turn it would
-/// have seen had Gemini answered: the same authority at the speaker, the
-/// same ring phases, the same record of the finished turn.
-#[test]
-fn a_spent_quota_moves_the_line_to_the_second_route_and_nothing_else_changes() {
-    let _one = super::pilot_faults::one_session();
-    let live = run(Script::question(Live::Answer(12)));
-    live.assert_clean();
-    let switched = run(Script::question(Live::Fail(Fault::QuotaExceeded)));
-    switched.assert_clean();
-    let blocks = whole_line(&switched.seen.live, 1);
-    assert_eq!(whole_line(&switched.seen.second, 1), blocks);
-    // Over, and back to Gemini at rest if the run lasts long enough: its
-    // link never went. On the ARM64 runner the run once ended before the
-    // idle tick that goes back; going back has its own test below.
-    let switch = switched.events("voice_route_switched");
-    assert!(matches!(switch.len(), 1 | 2), "{switch:?}");
-    assert_eq!(switch[0]["why"], "live_turn_failed");
-    if let Some(back) = switch.get(1) {
-        assert_eq!(back["why"], "live_link_ready");
-    }
-    assert_eq!(switch[0]["reason"], json!(Fault::QuotaExceeded));
-    assert_eq!(switch[0]["replayed_commands"], blocks + 2);
-    assert_eq!(switched.played(1), vec![SECOND; 48]);
-    assert!(switched.events("provider_turn_failed").is_empty());
-    for run in [&live, &switched] {
-        assert_eq!(run.finished(1)["outcome"], "audio_written_unscored");
-    }
-    let keys = |run: &Run| {
-        let mut keys: Vec<_> = run
-            .finished(1)
-            .as_object()
+    for (line, lines) in [("", 2), ("line-1", 1)] {
+        let root = PathBuf::from(format!("/tmp/lv-kept-stop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let mut call = pai_bus::Bus::new(&root)
             .unwrap()
-            .keys()
-            .cloned()
-            .collect();
-        keys.sort();
-        keys
-    };
-    assert_eq!(keys(&live), keys(&switched));
-    assert_eq!(dedup(&live.seen.installs), dedup(&switched.seen.installs));
-    assert_eq!(dedup(&live.seen.phases), dedup(&switched.seen.phases));
-    assert!(dedup(&switched.seen.phases).contains(&RingPhase::Speaking));
-}
-
-/// (c) The link drops while the person is still speaking: the line is not
-/// abandoned but replayed to the second route, which hears all of it.
-#[test]
-fn a_link_dropped_mid_line_loses_nothing_of_the_question() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script::question(Live::DropLink));
-    run.assert_clean();
-    let sent_live = audio_count(&run.seen.live, 1);
-    assert!(sent_live > 0, "the drop came before any audio");
-    assert!(
-        !run.seen
-            .live
+            .publisher_declared(
+                pai_msgs::CallVerdict::TOPIC,
+                &pai_msgs::CallVerdict::declaration(),
+                "call",
+            )
+            .unwrap();
+        let says: Says = Box::new(move |at_us| {
+            let verdict = pai_msgs::CallVerdict {
+                line: line.into(),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Window),
+                },
+                score: None,
+                waited_ms: 0,
+                at_us,
+                kind: Some(pai_msgs::CallKind::Pause),
+                unsure: true,
+                settled: false,
+                over: Vec::new(),
+                stop_sound: false,
+                ended_us: None,
+            };
+            call.publish_json(at_us, &verdict).unwrap();
+        });
+        TEST_CALL.with(|slot| *slot.borrow_mut() = Some(says));
+        TEST_PAUSES.with(|slot| {
+            *slot.borrow_mut() = Some(crate::pause_in::PauseIn::on(&root).unwrap());
+        });
+        TEST_ANSWER_KEPT.with(|kept| kept.set(true));
+        // A word of 400 ms over the answer, heard as a stop 100 ms later.
+        let run = run(Script {
+            only: true,
+            turn_taking: TurnTaking::Duplex,
+            echo_evidence: true,
+            second_packets: 100,
+            speak_again: Some(When::Accepted(5)),
+            speak_again_bursts: Some((40, 40, 40)),
+            pause: Some(When::SpokeAgain(50)),
+            mute_at_frame: Some(2_000),
+            limit: Duration::from_secs(40),
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_ANSWER_KEPT.with(|kept| kept.set(false));
+        TEST_PAUSES.with(|slot| *slot.borrow_mut() = None);
+        TEST_CALL.with(|slot| *slot.borrow_mut() = None);
+        let _ = std::fs::remove_dir_all(&root);
+        run.assert_clean();
+        let summary = run.summary();
+        let cuts = run
+            .events("hand_control_cancel")
             .iter()
-            .any(|i| matches!(i, ProviderInput::End { .. }))
-    );
-    let heard = whole_line(&run.seen.second, 1);
-    assert!(heard > sent_live, "{heard} <= {sent_live}");
-    assert!(run.events("provider_input_abandoned").is_empty());
-    assert_eq!(
-        run.events("voice_route_switched")[0]["why"],
-        "live_link_changed"
-    );
-    assert_eq!(run.finished(1)["outcome"], "audio_written_unscored");
-    assert_eq!(run.played(1), vec![SECOND; 48]);
+            .filter(|event| event["reason"] == SPOKEN_PAUSE)
+            .count();
+        assert_eq!(cuts, 1, "the word stops the lamp: {summary}");
+        let begun: Vec<u64> = dedup(
+            &run.seen
+                .second
+                .iter()
+                .filter(|input| matches!(input, ProviderInput::Start { .. }))
+                .map(request_of)
+                .collect::<Vec<_>>(),
+        );
+        assert_eq!(begun.len(), lines, "{line:?} {begun:?}\n{summary}");
+        // What was said is in it, though it was over before the line began.
+        let word = run.seen.second.iter().any(|input| {
+            matches!(input, ProviderInput::Audio { request, samples, .. }
+                if *request != begun[0] && samples.contains(&2_000))
+        });
+        assert_eq!(word, lines == 2, "{line:?}\n{summary}");
+    }
 }
 
-/// (d) Gemini's answer that comes after its failure is never heard.
+/// Spoken over while the second route answers, the answer stops, and the
+/// speaker takes the authorities it takes with a plain voice worker.
 #[test]
-fn gemini_audio_after_its_failure_is_dropped() {
+fn spoken_over_the_answer_stops_on_the_second_route_as_on_a_plain_worker() {
     let _one = super::pilot_faults::one_session();
-    let run = run(Script::question(Live::FailThenLate(Fault::RateLimited, 6)));
-    run.assert_clean();
-    assert_eq!(run.played(1), vec![SECOND; 48]);
-    assert!(run.seen.chunks.iter().all(|c| c.value != LIVE));
-}
-
-/// (e) Once Gemini's link is Ready again, the next turn at rest is its.
-#[test]
-fn the_next_turn_goes_back_to_gemini_once_it_is_ready() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        speak_again: Some(When::Settled(1)),
-        turns: 2,
-        live_back_after: Some(1),
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    let whys: Vec<_> = run
-        .events("voice_route_switched")
-        .iter()
-        .map(|e| e["why"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(whys, ["live_link_changed", "live_link_ready"]);
-    assert_eq!(run.played(1), vec![SECOND; 48]);
-    let second_turn = run.seen.live.iter().rev().find_map(|i| match i {
-        ProviderInput::Start {
-            request, session, ..
-        } => Some((*request, *session)),
-        _ => None,
-    });
-    let (turn, session) = second_turn.unwrap();
-    assert!(turn > 1);
-    assert_eq!(session, 2);
-    whole_line(&run.seen.live, turn);
-    assert!(!run.seen.second.iter().any(|i| request_of(i) == turn));
-    assert_eq!(run.played(turn), vec![LIVE; 48]);
-}
-
-/// (g) Spoken over while the second route answers, the answer stops as
-/// one of Gemini's does.
-#[test]
-fn spoken_over_the_second_routes_answer_stops_as_gemini_does() {
-    let _one = super::pilot_faults::one_session();
-    let script = |live| Script {
+    let script = |only| Script {
+        only,
         second_packets: 60,
         speak_again: Some(When::Accepted(8)),
         turns: 2,
         turn_taking: TurnTaking::VadOnly,
-        ..Script::question(live)
+        ..Script::question(Live::Answer(60))
     };
-    let live = run(script(Live::Answer(60)));
-    live.assert_clean();
-    let switched = run(script(Live::Fail(Fault::ServerRejected)));
-    switched.assert_clean();
-    for run in [&live, &switched] {
+    let plain = run(script(false));
+    plain.assert_clean();
+    let second = run(script(true));
+    second.assert_clean();
+    for run in [&plain, &second] {
         assert_eq!(run.finished(1)["outcome"], "user_interrupted");
         assert!(run.played(1).len() < 240, "{}", run.played(1).len());
         // The speaker took an authority without turn 1 once it was over.
@@ -3404,188 +1904,8 @@ fn spoken_over_the_second_routes_answer_stops_as_gemini_does() {
         let owned = installs.iter().position(|i| i.0 == Some(1)).unwrap();
         assert!(installs[owned..].iter().any(|i| i.0 != Some(1)));
     }
-    assert!(switched.played(1).iter().all(|&v| v == SECOND));
-    assert_eq!(dedup(&live.seen.installs), dedup(&switched.seen.installs));
-}
-
-/// (h) Gemini is Ready 1 s after the voice starts and the question began
-/// before that: it is held, then Gemini's, and the second route hears none
-/// of it (lampOS#779).
-#[test]
-fn a_question_before_geminis_first_ready_waits_for_it() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        live_late: Some(Some(100)),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    assert!(run.events("voice_route_switched").is_empty());
-    let held = run.events("voice_route_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    assert_eq!(held[0]["to"], "live");
-    assert!(held[0]["held_ms"].as_u64().unwrap() < 3_000);
-    assert!(run.seen.second.is_empty());
-    whole_line(&run.seen.live, 1);
-    assert_eq!(run.played(1), vec![LIVE; 48]);
-}
-
-/// (i) Gemini is never Ready: after the hold the second route is given the
-/// whole line and answers it.
-#[test]
-fn a_question_goes_to_the_second_route_once_the_startup_hold_is_over() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        live_late: Some(None),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let held = run.events("voice_route_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    assert_eq!(held[0]["to"], "second");
-    assert!(
-        held[0]["held_ms"].as_u64().unwrap() >= crate::coordinator::second::STARTUP_HOLD_US / 1_000
-    );
-    let switch = run.events("voice_route_switched");
-    assert_eq!(switch.len(), 1, "{switch:?}");
-    assert_eq!(switch[0]["why"], "live_link_not_ready");
-    assert_eq!(switch[0]["turn"], 1);
-    let blocks = whole_line(&run.seen.second, 1);
-    assert_eq!(switch[0]["replayed_commands"], blocks + 2);
-    assert!(run.seen.live.is_empty());
-    assert_eq!(run.played(1), vec![SECOND; 48]);
-}
-
-/// lampOS#892: Gemini's worker is told to wait for room in its input queue
-/// only when a second route is configured, right after `--keep-link`.
-#[test]
-fn the_live_worker_waits_for_room_only_with_a_second_route() {
-    let options = DirectedOptions::parse(&[]).unwrap();
-    let config = std::path::Path::new("/private/provider.json");
-    let without = provider_arguments(
-        ProviderSource::Gemini(config),
-        &options,
-        Lifetime::Serve,
-        None,
-        false,
-    )
-    .unwrap();
-    assert!(
-        !without
-            .iter()
-            .any(|flag| flag == crate::provider_worker::WAIT_FOR_ROOM_FLAG)
-    );
-    let with = provider_arguments(
-        ProviderSource::Gemini(config),
-        &options,
-        Lifetime::Serve,
-        None,
-        true,
-    )
-    .unwrap();
-    let keep = with
-        .iter()
-        .position(|flag| flag == crate::provider_worker::KEEP_LINK_FLAG)
-        .unwrap();
-    assert_eq!(with[keep + 1], crate::provider_worker::WAIT_FOR_ROOM_FLAG);
-    let mut stripped = with.clone();
-    stripped.remove(keep + 1);
-    assert_eq!(stripped, without);
-}
-
-/// (j) #960: the second route's worker exits while it holds the turn. The
-/// route is dropped and that turn ends, and the voice goes on: the next
-/// turn is Gemini's, and the run ends by its scripted mute, not by the
-/// worker's exit.
-#[test]
-fn a_second_worker_that_exits_is_dropped_and_the_voice_goes_on() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_dies: Some(1),
-        speak_again: Some(When::Settled(1)),
-        turns: 2,
-        ..Script::question(Live::Fail(Fault::QuotaExceeded))
-    });
-    run.assert_clean();
-    assert_eq!(
-        run.events("voice_route_switched")[0]["why"],
-        "live_turn_failed"
-    );
-    let dropped = run.events("voice_route_dropped");
-    assert_eq!(dropped.len(), 1, "{}", run.summary());
-    assert_eq!(dropped[0]["active"], true);
-    assert_eq!(run.finished(1)["outcome"], "second_route_failed");
-    assert!(run.played(1).is_empty());
-    let turn = run
-        .seen
-        .live
-        .iter()
-        .rev()
-        .find_map(|i| match i {
-            ProviderInput::Start { request, .. } => Some(*request),
-            _ => None,
-        })
-        .unwrap();
-    assert!(turn > 1);
-    whole_line(&run.seen.live, turn);
-    assert_eq!(run.played(turn), vec![LIVE; 48]);
-}
-
-/// (k) #960: the standby's worker exits while Gemini is well: it is
-/// dropped, and Gemini's answer is untouched.
-#[test]
-fn a_standby_that_exits_is_dropped_and_gemini_answers() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        standby_dies_at: Some(5),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let dropped = run.events("voice_route_dropped");
-    assert_eq!(dropped.len(), 1, "{}", run.summary());
-    assert_eq!(dropped[0]["active"], false);
-    assert!(run.events("voice_route_switched").is_empty());
-    whole_line(&run.seen.live, 1);
-    assert_eq!(run.played(1), vec![LIVE; 48]);
-}
-
-/// (l) #960, the reviewer's P2: the active second worker exits mid-line
-/// while the question is still being said, with input queued for it that
-/// it never took. That input goes with the turn, and the voice goes on.
-#[test]
-fn a_second_worker_that_exits_mid_line_leaves_no_queued_input_behind() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_dies: Some(40),
-        mute_after_second_dies: true,
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    let dropped = run.events("voice_route_dropped");
-    assert_eq!(dropped.len(), 1, "{}", run.summary());
-    assert_eq!(dropped[0]["active"], true);
-    assert_eq!(run.finished(1)["outcome"], "second_route_failed");
-    assert!(run.played(1).is_empty());
-}
-
-/// #7418, Heron's P2 on #8432: the second route's worker exits while a
-/// make of its own is thought on. Its makes went with it: the thinking
-/// ends as the route is dropped, not at the bound, nor at the mute.
-#[test]
-fn a_second_worker_that_exits_mid_make_rests_at_once() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_makes: true,
-        second_dies: Some(40),
-        mute_after_second_dies: true,
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
-    let ended = run.events("make_held_ended");
-    assert_eq!(ended.len(), 1, "{}", run.summary());
-    assert_eq!(ended[0]["why"], "second_route_dropped");
-    let at = |kind: &str| run.trace.iter().position(|e| e["kind"] == kind).unwrap();
-    assert!(at("voice_route_dropped") < at("make_held_ended"));
+    assert!(second.played(1).iter().all(|&v| v == SECOND));
+    assert_eq!(dedup(&plain.seen.installs), dedup(&second.seen.installs));
 }
 
 /// #7418, Heron's P2 on #8432, through the loop: a hand Stop with no turn
@@ -3596,7 +1916,6 @@ fn a_hand_stop_ends_a_makes_thinking_with_no_turn() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         second_makes: true,
         murmur: Some(When::Settled(1)),
         hand_stop: Some(20),
@@ -3626,7 +1945,6 @@ fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         second_makes: true,
         capture_stall: Some(When::Settled(1)),
         turn_taking: TurnTaking::VadOnly,
@@ -3643,72 +1961,6 @@ fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
     );
 }
 
-/// (m) #960, lamp-4ace 09:03-09:06: on the second route in a busy room the
-/// lamp is never between turns. Gemini's link is Ready again while the
-/// second route still answers, and someone speaks over it: that new turn
-/// is Gemini's, not the second route's.
-#[test]
-fn a_turn_begun_while_the_second_route_answers_goes_to_gemini_once_ready() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        second_packets: 60,
-        speak_again: Some(When::Accepted(8)),
-        turns: 2,
-        live_back_at_frame: Some(85),
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::DropLink)
-    });
-    run.assert_clean();
-    let switches = run.events("voice_route_switched");
-    let whys: Vec<_> = switches
-        .iter()
-        .map(|e| e["why"].as_str().unwrap().to_owned())
-        .collect();
-    assert_eq!(
-        whys,
-        ["live_link_changed", "live_link_ready"],
-        "{switches:?}"
-    );
-    let (turn, session) = run
-        .seen
-        .live
-        .iter()
-        .rev()
-        .find_map(|i| match i {
-            ProviderInput::Start {
-                request, session, ..
-            } => Some((*request, *session)),
-            _ => None,
-        })
-        .unwrap();
-    assert!(turn > 1);
-    assert_eq!(session, 2);
-    assert_eq!(switches[1]["turn"], turn);
-    whole_line(&run.seen.live, turn);
-    assert!(!run.seen.second.iter().any(|i| request_of(i) == turn));
-    assert!(run.played(1).iter().all(|&v| v == SECOND));
-    assert_eq!(run.played(turn), vec![LIVE; 48]);
-}
-
-/// (n) The reviewer's P2 on #962: Gemini's worker, waiting while the second
-/// route is active, exits with no report. It is still a mandatory worker:
-/// the voice ends on it (and is restarted), rather than staying on the
-/// second route for good.
-#[test]
-fn geminis_worker_exiting_while_the_second_route_is_active_still_ends_the_voice() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        live_dies_at: Some(60),
-        ..Script::question(Live::DropLink)
-    });
-    let error = run.result.as_ref().unwrap_err().to_string();
-    assert!(
-        error.contains("provider worker exited"),
-        "{}",
-        run.summary()
-    );
-}
-
 /// `PAI_VOICE_ROUTE=second` (the owner, 19 Oct: Gemini Live against the
 /// cheaper second route, an A/B on lamp-4ace): the second route is the only
 /// voice from the first turn. No Gemini worker is started and nothing is
@@ -3720,12 +1972,10 @@ fn geminis_worker_exiting_while_the_second_route_is_active_still_ends_the_voice(
 fn the_second_route_alone_answers_a_spoken_request_and_no_gemini_worker_starts() {
     let _one = super::pilot_faults::one_session();
     let gemini = run(Script {
-        second: false,
         ..Script::question(Live::Answer(12))
     });
     gemini.assert_clean();
     let alone = run(Script {
-        second: false,
         only: true,
         ..Script::question(Live::Answer(12))
     });
@@ -3775,7 +2025,6 @@ fn the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it() {
             .collect()
     };
     let alone = run(Script {
-        second: false,
         only: true,
         second_cue: 4,
         second_says: Some("Sure."),
@@ -3790,7 +2039,6 @@ fn the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it() {
     );
     assert_eq!(alone.events("answer_first_audio").len(), 1);
     let gemini = run(Script {
-        second: false,
         ..Script::question(Live::Answer(12))
     });
     gemini.assert_clean();
@@ -3810,7 +2058,6 @@ fn the_answers_first_audio_is_recorded_after_a_wait_cue_never_at_it() {
 fn the_second_route_alone_exiting_ends_the_voice_as_gemini_does() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         second_dies: Some(1),
         ..Script::question(Live::Answer(12))
@@ -3846,7 +2093,6 @@ fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
         TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         let run = run(Script {
-            second: false,
             only,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -3933,7 +2179,6 @@ fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one(
         TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         TEST_ROOM_BUSY.with(|room| room.set(busy));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4008,7 +2253,6 @@ fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Scrip
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
     TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         limit: script.limit.max(Duration::from_secs(40)),
@@ -4301,7 +2545,6 @@ fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
         );
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4352,7 +2595,6 @@ fn settled_news_at_pause_is_said_once_after_the_answer() {
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
     TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         mute_at_frame: Some(800),
@@ -4401,7 +2643,6 @@ fn with_the_switch_on_a_sign_ins_news_goes_ahead_of_a_tasks() {
     TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
     TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         mute_at_frame: Some(800),
@@ -4447,7 +2688,6 @@ fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_doe
         TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
         TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
         let run = run(Script {
-            second: false,
             live_hears: hears,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4503,7 +2743,6 @@ fn a_skills_say_is_said_and_answered_spoken_on_the_second_route_as_on_live() {
             crate::say::Says::note_for_test("stretch", NOTE, crate::say::URGENT_FROM);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4556,7 +2795,6 @@ fn a_marked_note_reaches_the_route_marked_and_an_unmarked_one_does_not() {
         let says = if marked { says.marked_for_test() } else { says };
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             mute_at_frame: Some(800),
@@ -4600,7 +2838,6 @@ fn stuffy_airs_line_with_its_default_life_is_said_a_minute_after_the_talk_throug
         // Capture frames are 10 ms: the answer's turn finishes near 2.4 s,
         // the line is read near 7.4 s.
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             say_at_frame: Some((740, line)),
@@ -4694,7 +2931,6 @@ fn a_held_note_ended_unsaid_is_journaled_with_why_through_the_loop() {
         // the note is read near 7.4 s, and the line at 40 s is heard as no
         // words, told idle, unanswered.
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             say_at_frame: Some((740, line)),
@@ -4772,7 +3008,6 @@ fn a_skills_say_waits_a_minute_after_the_talk_ends_through_the_loop() {
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
-            second: false,
             only: true,
             written: Written::Said(12),
             speak_at,
@@ -4893,7 +3128,6 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
         let run = run(Script {
-            second: false,
             only: true,
             silent: true,
             written: Written::Said(12),
@@ -4957,122 +3191,6 @@ fn the_lamps_own_worded_say_holds_no_skills_say_after_it_through_the_loop() {
     }
 }
 
-/// #8773 (`PAI_AIR_FACTS` with `PAI_SKILL_SAY_WAITS`), through the loop:
-/// with both switches on, the Stuffy air skill's line said whole is told to
-/// the provider worker (`Control::AirSaid`), once, as its turn ends; another
-/// skill's line is told to none. With `PAI_AIR_FACTS` alone, as in the
-/// product today, or with neither, the line is told to none: as today.
-#[test]
-fn the_stuffy_air_skills_line_said_whole_is_told_to_the_provider_worker() {
-    use crate::say::{Answer, Outcome};
-    let _one = super::pilot_faults::one_session();
-    let told = |skill: &str, air_facts: bool, waits: bool| {
-        let (says, answered) =
-            crate::say::Says::note_for_test(skill, "Suggest a window.", crate::say::URGENT_FROM);
-        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
-        TEST_AIR_FACTS.with(|on| on.set(air_facts));
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(waits));
-        let run = run(Script {
-            second: false,
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(800),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_SKILL_SAY_WAITS.with(|on| on.set(false));
-        TEST_AIR_FACTS.with(|on| on.set(false));
-        TEST_SAYS.with(|given| given.borrow_mut().take());
-        (run, answered.try_iter().collect::<Vec<_>>())
-    };
-    for (skill, air_facts, waits, tells) in [
-        (crate::air_told::SKILL, true, true, 1),
-        ("stretch", true, true, 0),
-        (crate::air_told::SKILL, true, false, 0),
-        (crate::air_told::SKILL, false, true, 0),
-        (crate::air_told::SKILL, false, false, 0),
-    ] {
-        let (run, answered) = told(skill, air_facts, waits);
-        run.assert_clean();
-        assert!(
-            matches!(
-                answered.as_slice(),
-                [Answer::Begun(_), Answer::Done(Outcome::Spoken)]
-            ),
-            "{skill} {air_facts} {waits}: {answered:?}: {}",
-            run.summary()
-        );
-        assert_eq!(
-            run.seen.air_said.len(),
-            tells,
-            "{skill} {air_facts} {waits}: {:?}: {}",
-            run.seen.air_said,
-            run.summary()
-        );
-    }
-}
-
-/// The holding answers on the second route (the first builder's 22:54 on
-/// #1722), as on Live: with `PAI_HOLDING_ANSWER=on`, an answer that only
-/// asked the person to wait is followed, once the room is quiet, by one
-/// written turn of `holding_answer::NOTE` to the same voice, which says it.
-/// Without the switch, nothing follows.
-#[test]
-fn a_holding_answer_is_asked_to_go_on_once_on_the_second_route_as_on_live() {
-    let _one = super::pilot_faults::one_session();
-    let with = |on: bool, only: bool| {
-        TEST_HOLDING_ANSWER.with(|holding| holding.set(on));
-        let run = run(Script {
-            second: false,
-            only,
-            written: Written::Said(12),
-            mute_at_frame: Some(900),
-            ..Script::question(Live::Holding(12))
-        });
-        TEST_HOLDING_ANSWER.with(|holding| holding.set(false));
-        run
-    };
-    for (only, voice) in [(false, LIVE), (true, SECOND)] {
-        let run = with(true, only);
-        run.assert_clean();
-        let sent = if only {
-            &run.seen.second
-        } else {
-            &run.seen.live
-        };
-        let notes: Vec<u64> = sent
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Written { request, text, .. }
-                    if text == crate::holding_answer::NOTE =>
-                {
-                    Some(*request)
-                }
-                _ => None,
-            })
-            .collect();
-        assert_eq!(notes.len(), 1, "only {only}: {}", run.summary());
-        assert_eq!(run.events("holding_answer_nudged").len(), 1, "only {only}");
-        assert_eq!(run.played(1), vec![voice; 48], "only {only}");
-        assert_eq!(run.played(notes[0]), vec![voice; 48], "only {only}");
-        assert_eq!(run.seen.live.is_empty(), only, "only {only}");
-
-        let off = with(false, only);
-        off.assert_clean();
-        let sent = if only {
-            &off.seen.second
-        } else {
-            &off.seen.live
-        };
-        assert!(
-            !sent
-                .iter()
-                .any(|input| matches!(input, ProviderInput::Written { .. })),
-            "only {only}: nothing follows without the switch"
-        );
-        assert!(off.events("holding_answer_nudged").is_empty());
-    }
-}
-
 /// Supply a real Say protocol line to the production loop at a quiet moment.
 /// The sender stands in for Skills; no Skills process or provider service runs.
 fn second_only_skill_line(
@@ -5083,7 +3201,6 @@ fn second_only_skill_line(
     let (says, line, answered) = crate::say::Says::line_for_test(line);
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((at_frame, line)),
@@ -5117,7 +3234,6 @@ fn the_shutdowns_last_words_over_a_person_speaking_play_and_the_voice_goes_on() 
             crate::say::Says::skill_line_for_test(crate::say::SHUTDOWN_SKILL, words);
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             speech_frames: 500,
             say_at_frame: Some((100, line)),
@@ -5243,7 +3359,6 @@ fn a_computers_turn_plays_the_cue_opens_the_reply_window_and_ends_on_nobody_or_a
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             silent: true,
             say_at_frame: Some((1_600, line)),
@@ -5314,7 +3429,6 @@ fn computers_turn_started_with(
     };
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         speech_frames: 0,
         speak_at: &[1_750],
@@ -5451,7 +3565,6 @@ fn computers_second_turn(
     };
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         speech_frames: 0,
         speak_at: &[1_750],
@@ -5525,14 +3638,12 @@ fn a_computers_start_naming_its_own_turn_going_on_opens_and_others_are_refused()
 #[test]
 fn a_computers_end_and_the_persons_stop_close_the_conversation() {
     use super::super::closes_conversation;
-    use crate::receipt_history::{
-        BODY_PUSHED, CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_STOP, SPOKEN_STOP,
-    };
+    use crate::receipt_history::{CAPTURE_GAP, CONTROL_ENDED, HAND_STOP, HEAD_STOP, SPOKEN_STOP};
     for reason in [CONTROL_ENDED, HAND_STOP, SPOKEN_STOP] {
         assert!(closes_conversation(reason, false), "{reason}");
         assert!(!closes_conversation(reason, true), "{reason} muted");
     }
-    for reason in [HEAD_STOP, BODY_PUSHED, CAPTURE_GAP, "new_owner"] {
+    for reason in [HEAD_STOP, CAPTURE_GAP, "new_owner"] {
         assert!(!closes_conversation(reason, false), "{reason}");
     }
 }
@@ -5549,12 +3660,8 @@ fn only_the_lamps_own_words_queued_count_as_it_speaking() {
         session: 1,
         privacy_generation: 1,
         text: "Time to stretch.".into(),
-        look: false,
-        search: false,
         quoted: false,
         news: false,
-        look_of: None,
-        typed: false,
     };
     let persons_end = ProviderInput::End {
         request: 2,
@@ -5585,7 +3692,6 @@ fn a_computers_turn_opens_at_once_after_a_line_that_drew_no_answer() {
     );
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         second_hears: Some(""),
         say_at_frame: Some((300, line)),
@@ -5621,7 +3727,6 @@ fn a_line_after_the_lamps_own_line_tells_the_route_when_it_was_last_heard() {
         );
         TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
         let run = run(Script {
-            second: false,
             only: true,
             speech_frames: 0,
             say_at_frame: Some((100, line)),
@@ -5686,7 +3791,6 @@ fn a_computers_turn_opens_over_room_speech_with_no_conversation() {
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     TEST_ROOM_BUSY.with(|busy| busy.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_hears: Some("so we went to the shop after work"),
         say_at_frame: Some((700, line)),
@@ -5736,7 +3840,6 @@ fn a_computers_turn_opens_after_the_lamps_own_words_alone_have_gone_quiet() {
     );
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((1_600, line)),
@@ -5777,7 +3880,6 @@ fn a_computers_turn_is_refused_while_a_conversation_with_the_lamp_goes_on() {
         assert!(thread.going_on(std::time::Instant::now()));
     }
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((100, line)),
@@ -5888,30 +3990,6 @@ fn an_expired_scheduled_say_or_an_early_hum_sends_nothing_on_second_only() {
     assert_eq!(run.events("skill_sound")[0]["plays"], false);
 }
 
-/// (p) #960, lamp-4ace (`server_go_away`): Gemini's link drops with no turn
-/// in hand and is Ready again 500 ms later; the question asked meanwhile
-/// waits for it, not for the second route.
-#[test]
-fn a_question_during_a_reconnect_at_rest_waits_for_gemini() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        link_drops_at: Some(10),
-        live_back_at_frame: Some(60),
-        ..Script::question(Live::Reconnect(12))
-    });
-    run.assert_clean();
-    assert!(
-        run.events("voice_route_switched").is_empty(),
-        "{}",
-        run.summary()
-    );
-    let held = run.events("voice_route_held");
-    assert_eq!(held.len(), 1, "{held:?}");
-    assert_eq!(held[0]["to"], "live");
-    assert!(run.seen.second.is_empty());
-    assert_eq!(run.played(1), vec![LIVE; 48]);
-}
-
 /// #828, the first builder at 05:07 on 19 October: with
 /// `PAI_MISHEARD_HUM=on`, a cut-in the worker held as misheard gets the
 /// lamp's "hm?" as a sound turn of its own, with the listening face, and no
@@ -5926,7 +4004,6 @@ fn with_the_switch_a_misheard_cut_in_hums_and_sends_no_model_turn() {
         let with = |on: bool, live: Live| {
             TEST_MISHEARD_HUM.with(|hum| hum.set(on));
             let run = run(Script {
-                second: false,
                 only,
                 written: Written::Said(6),
                 mute_at_frame: Some(900),
@@ -6028,7 +4105,6 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
         }
     }
     let run = run(Script {
-        second: false,
         only: true,
         second_packets: 200,
         second_shape: Some(shape),
@@ -6129,7 +4205,6 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
 fn a_stop_while_the_second_route_alone_is_mid_request_is_clean() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         second_holds: true,
         mute_at_frame: Some(300),
@@ -6154,7 +4229,6 @@ fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
     let _one = super::pilot_faults::one_session();
     for had_words in [false, true] {
         let run = run(Script {
-            second: false,
             only: true,
             second_holds: true,
             // Heard from frame 20 to 130, and ended for the answer at 110.
@@ -6193,6 +4267,70 @@ fn a_sound_held_for_a_ready_answer_begins_the_next_line_if_it_had_words() {
     }
 }
 
+/// A sound with no words that ended by itself, and then the answer to the line
+/// before it can be said (hear-m2's room, 25 Dec 10:12: one answer cut three
+/// times in 4 s, before a sound of it, by one faint noise after another): the
+/// next sound takes no turn until that answer begins. Told nothing, it does.
+#[test]
+fn a_sound_after_one_that_ended_by_itself_does_not_cut_a_ready_answer() {
+    let _one = super::pilot_faults::one_session();
+    // Begun just before the answer is ready, too, and taken for a sound only after it (the main test
+    // lamp, 25 Dec 13:50: three of four silent cuts, each by a sound begun about 260 ms before).
+    for (told, begins) in [(true, 210), (true, 198), (false, 210), (false, 198)] {
+        let run = run(Script {
+            only: true,
+            second_holds: true,
+            speech_frames: 40,
+            answer_ready: told.then_some((200, None)),
+            speak_at: if begins == 210 { &[210] } else { &[198] },
+            mute_at_frame: Some(330),
+            turn_taking: TurnTaking::VadOnly,
+            ..Script::question(Live::Answer(12))
+        });
+        run.assert_clean();
+        let second = run
+            .seen
+            .second
+            .iter()
+            .any(|input| matches!(input, ProviderInput::Audio { request: 2, .. }));
+        assert_eq!(second, !told, "at {begins}: {}", run.summary());
+        let held = run.events("floor_held").len();
+        assert_eq!(held, usize::from(told), "at {begins}: {}", run.summary());
+    }
+}
+
+/// The same, said while a person is in the middle of a request that speech to
+/// text has not listened to yet (the main test lamp, 24 Dec 17:58 to 18:40: 5
+/// of 30 requests became two lines): the line goes on to its own end, whole.
+#[test]
+fn a_request_still_being_said_is_not_ended_for_a_ready_answer() {
+    let _one = super::pilot_faults::one_session();
+    let run = run(Script {
+        only: true,
+        second_holds: true,
+        speech_frames: 110,
+        answer_ready: Some((110, None)),
+        listened_behind: true,
+        mute_at_frame: Some(320),
+        turn_taking: TurnTaking::VadOnly,
+        ..Script::question(Live::Answer(12))
+    });
+    run.assert_clean();
+    whole_line(&run.seen.second, 1);
+    let heard = |request: u64| {
+        run.seen
+            .second
+            .iter()
+            .filter(
+                |input| matches!(input, ProviderInput::Audio { request: of, .. } if *of == request),
+            )
+            .count()
+    };
+    assert!(heard(1) >= 110, "{}: {}", heard(1), run.summary());
+    assert_eq!(heard(2), 0, "{}", run.summary());
+    assert!(run.events("floor_held").is_empty(), "{}", run.summary());
+}
+
 /// #1620 on the second route: Gemini's worker that reads Stop and goes on
 /// running is killed at the shared deadline, reaped, and named as the
 /// cleanup's cause (`ForcedStop`, its own role). The rest of the rig still
@@ -6204,7 +4342,6 @@ fn a_provider_worker_that_ignores_stop_is_killed_and_named() {
     let _one = super::pilot_faults::one_session();
     let (only, role) = (false, "provider");
     let run = run(Script {
-        second: false,
         only,
         ignores_stop: Some(role),
         ..Script::question(Live::Answer(12))
@@ -6248,7 +4385,6 @@ fn a_second_worker_that_ignores_stop_is_killed_and_the_mute_stays_a_mute() {
     let _one = super::pilot_faults::one_session();
     let role = "second";
     let run = run(Script {
-        second: false,
         only: true,
         ignores_stop: Some(role),
         ..Script::question(Live::Answer(12))
@@ -6297,7 +4433,6 @@ fn the_second_route_alone_with_its_services_refused_stays_up_past_the_startup_bu
     for start_offline in [true, false] {
         crate::session_lifetime::set_start_offline_for_test(Some(start_offline));
         let run = run(Script {
-            second: false,
             only: true,
             second_fails: Some(Fault::Transport),
             mute_at_frame: Some(past.as_millis() as u64 / 10),
@@ -6348,9 +4483,9 @@ impl crate::second_provider::Services for Refusing {
             ))
         })
     }
-    fn chat(
+    fn agent_chat(
         &self,
-        _: Vec<crate::second_provider::net::Message>,
+        _: crate::second_provider::AgentLine,
     ) -> futures_util::stream::BoxStream<
         'static,
         crate::second_provider::net::Result<crate::second_provider::net::ChatEvent>,
@@ -6395,11 +4530,7 @@ fn the_second_workers_link_is_ready_before_any_service_is_asked() {
     let engine_services = services.clone();
     runtime
         .block_on(async move {
-            let engine = crate::second_provider::Engine::new(
-                engine_services,
-                || crate::second_provider::Told::from(String::new()),
-                Arc::new(|_, _, _, _| Box::pin(async { serde_json::json!({}) })),
-            );
+            let engine = crate::second_provider::Engine::new(engine_services);
             crate::second_provider::worker::run(worker, new_boot().unwrap(), engine, None, None)
                 .await
         })
@@ -6425,10 +4556,10 @@ fn the_second_workers_link_is_ready_before_any_service_is_asked() {
     assert_eq!(services.asked.load(Ordering::SeqCst), 0);
 }
 
-/// #3755 part 3, the Reviewer-lead's P3 on #3790: with the wait sounds and
-/// the down line on, as the product runs, the worker still says Ready and
-/// its link Ready before any service is asked; then it renders those lines
-/// at once, before any turn, and a Stop while they're in flight still ends
+/// #3755 part 3, the Reviewer-lead's P3 on #3790: with the usage limit's
+/// line on, as the product runs, the worker still says Ready and its link
+/// Ready before any service is asked; then it renders its fixed lines at
+/// once, before any turn, and a Stop while they're in flight still ends
 /// it inside the budget.
 #[test]
 fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
@@ -6442,13 +4573,7 @@ fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
     let engine_services = services.clone();
     let worker_thread = std::thread::spawn(move || {
         runtime.block_on(async move {
-            let engine = crate::second_provider::Engine::new(
-                engine_services,
-                || crate::second_provider::Told::from(String::new()),
-                Arc::new(|_, _, _, _| Box::pin(async { serde_json::json!({}) })),
-            )
-            .waiting_with_a_sound(true)
-            .saying_when_down(true);
+            let engine = crate::second_provider::Engine::new(engine_services).saying_the_limit();
             crate::second_provider::worker::run(worker, new_boot().unwrap(), engine, None, None)
                 .await
         })
@@ -6466,10 +4591,10 @@ fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
     };
     assert!(matches!(first(), WorkerEvent::Ready));
     assert!(matches!(first(), WorkerEvent::ProviderLink { .. }));
-    // No turn: only the start's renders ask the voice, once for each clip,
-    // the wait sounds and the down lines both (the Reviewer-lead's P3
-    // on #3814: one render dropped must fail this).
-    let clips = crate::second_provider::CUE_WORDS.len() + crate::second_provider::DOWN_LINES.len();
+    // No turn: only the start's render asks the voice, for the one fixed
+    // line switched on (the Reviewer-lead's P3 on #3814: one render dropped
+    // must fail this).
+    let clips = 1;
     let started = Instant::now();
     while services.asked.load(Ordering::SeqCst) < clips
         && started.elapsed() < Duration::from_secs(2)
@@ -6493,76 +4618,6 @@ fn the_second_worker_renders_its_lines_at_the_start_after_its_link_is_ready() {
     );
 }
 
-/// #1620 on the second route, the gap this closes: the second worker's
-/// process (`worker::serve`) runs on a current-thread tokio runtime, ended
-/// when `run` returns on Stop. Its async network I/O (the
-/// chat's stream, the voice's download, speech to text's socket) is
-/// dropped with it at once, but tokio's drop waits, with no bound, for
-/// every `spawn_blocking` still running (a plain drop): each tool call (`run_call`, up to
-/// `tools::ASK_DEADLINE`, 1.5 s, for the executive and the skills, longer
-/// for the tasks part), a text's tool call (`texts_ends`), and a DNS lookup
-/// (hyper-util's and tokio's resolvers both use the blocking pool). A stop
-/// during one holds the worker past the shared 300 ms (750 ms with
-/// diagnostics), so it is killed and the run's cleanup fails, which keeps
-/// the restart guard's mute, #1620's symptom. The Live worker runs its
-/// calls on detached threads, which never hold its exit.
-///
-/// Built as `serve` builds its runtime and ended by `serve`'s own
-/// `worker::finish`, with the real `tool_runner` asking an executive that
-/// takes the call and does not answer. With a plain drop it took 1.50 s.
-#[test]
-fn a_stop_during_a_slow_tool_call_lets_the_second_worker_exit_within_its_deadline() {
-    use std::os::unix::net::UnixListener;
-    let directory = SessionDirectory::create().unwrap();
-    let executive = UnixListener::bind(directory.path.join(crate::tools::CALL_SOCKET)).unwrap();
-    // A chat stream that has said nothing yet, as DeepSeek thinking.
-    let chat = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let chat_at = chat.local_addr().unwrap();
-    let settings = crate::tools::Settings {
-        exec: Some(directory.path.clone()),
-        ..Default::default()
-    };
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let (taken, held) = std::sync::mpsc::channel();
-    let (release, released) = std::sync::mpsc::channel::<()>();
-    let holder = std::thread::spawn(move || {
-        let (call, _) = executive.accept().unwrap();
-        let (stream, _) = chat.accept().unwrap();
-        taken.send(()).unwrap();
-        // Held open, unanswered, until the test has timed the stop, not a
-        // fixed 3 s the test then waited out (#1806).
-        let _ = released.recv_timeout(Duration::from_secs(10));
-        drop((call, stream));
-    });
-    runtime.block_on(async move {
-        let runner = crate::second_provider::worker::tool_runner(settings, None, None);
-        tokio::spawn(runner(1, false, "light_on".into(), serde_json::json!({})));
-        tokio::spawn(async move {
-            use tokio::io::AsyncReadExt;
-            let mut stream = tokio::net::TcpStream::connect(chat_at).await.unwrap();
-            let _ = stream.read(&mut [0; 16]).await;
-        });
-        // Both are in flight: the call in the blocking pool, the stream
-        // waiting for its first byte. Then `run` returns on Stop.
-        tokio::task::spawn_blocking(move || held.recv_timeout(Duration::from_secs(5)))
-            .await
-            .unwrap()
-            .unwrap();
-    });
-    let stopped = Instant::now();
-    crate::second_provider::worker::finish(runtime);
-    let took = stopped.elapsed();
-    release.send(()).unwrap();
-    holder.join().unwrap();
-    assert!(
-        took < Duration::from_millis(300),
-        "the second worker's runtime took {took:?} to end after Stop"
-    );
-}
-
 /// #1670, the owner's rule of 19 Oct (a voice feature works on the second
 /// route): the inner state reads two of the voice's topics, `voice/state`
 /// and `voice/heard`. With the second route alone, what it heard the person
@@ -6573,7 +4628,6 @@ fn a_stop_during_a_slow_tool_call_lets_the_second_worker_exit_within_its_deadlin
 fn the_second_route_alone_gives_mood_what_was_heard_and_the_voices_phases() {
     let _one = super::pilot_faults::one_session();
     let alone = run(Script {
-        second: false,
         only: true,
         second_hears: Some("what time is it"),
         ..Script::question(Live::Answer(12))
@@ -6642,7 +4696,6 @@ fn a_line_in_the_near_call_window_is_answered_on_either_route() {
     for only in [false, true] {
         for (name, speech_frames) in [(None, 60), (Some(200), 60), (Some(200), 180)] {
             let answered = run(Script {
-                second: false,
                 only,
                 near_window_ms: Some(0),
                 near_name_ms: name,
@@ -6674,7 +4727,6 @@ fn a_line_begun_while_the_step_waits_for_a_call_is_told_the_second_route() {
     let _one = super::pilot_faults::one_session();
     for window in [Some(0), None] {
         let run = run(Script {
-            second: false,
             only: true,
             near_window_ms: window,
             second_hears: Some("Lamp."),
@@ -6716,7 +4768,6 @@ fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
     // call's, leave its place to it (the Reviewer-lead on #4006).
     for (window, late_words_first) in [(Some(0), false), (Some(0), true), (None, false)] {
         let run = run(Script {
-            second: false,
             only: true,
             near_window_ms: window,
             second_hears: Some("Lamp."),
@@ -6748,7 +4799,6 @@ fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
 fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_step_by_text() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         near_name_ms: Some(800),
@@ -6784,7 +4834,6 @@ fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_ste
 fn a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(500),
         near_opens_ms: Some(500),
@@ -6808,7 +4857,6 @@ fn a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does() {
 fn a_call_whose_words_come_back_after_the_next_line_began_still_reaches_the_step() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         second_hears: Some("Hey, Lamp."),
@@ -6835,7 +4883,6 @@ fn a_calls_start_is_its_own_lines_not_a_sound_before_it() {
     let _one = super::pilot_faults::one_session();
     const UNIX: u64 = 1_760_000_000_000;
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         murmur: Some(When::Settled(0)),
@@ -6861,7 +4908,6 @@ fn a_slow_call_whose_pause_ended_early_keeps_its_start() {
     let _one = super::pilot_faults::one_session();
     const UNIX: u64 = 1_760_000_000_000;
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         early_end_blocks: Some(20),
@@ -6905,7 +4951,6 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
     let _one = super::pilot_faults::one_session();
     TEST_LINE_ENDS.with(|ends| ends.set(0));
     let run = run(Script {
-        second: false,
         only: true,
         near_window_ms: Some(0),
         early_end_blocks: Some(20),
@@ -6940,7 +4985,6 @@ fn a_call_line_ended_early_tells_the_step_its_end_once() {
 fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
-        second: false,
         only: true,
         open_name: true,
         second_hears: Some("Hey Lamp, my name is"),
@@ -6988,7 +5032,6 @@ fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
     let _one = super::pilot_faults::one_session();
     for on in [false, true] {
         let run = run(Script {
-            second: false,
             only: true,
             call_takes_next: on,
             second_hears: Some("Lamp."),
@@ -7038,7 +5081,6 @@ fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_befo
     let _one = super::pilot_faults::one_session();
     TEST_ROOM_BUSY.with(|busy| busy.set(true));
     let run = run(Script {
-        second: false,
         only: true,
         open_name: true,
         second_hears: Some("Hey Lamp, my name is"),
@@ -7083,7 +5125,6 @@ fn a_sentence_in_its_window_is_counted_and_not_answered_on_either_route() {
     let _one = super::pilot_faults::one_session();
     for only in [false, true] {
         let held = run(Script {
-            second: false,
             only,
             sentence_window_ms: Some((0, 15_000)),
             second_hears: Some("I usually sit at the desk by the window"),
@@ -7112,7 +5153,6 @@ fn a_sentence_in_its_window_is_counted_and_not_answered_on_either_route() {
             "{only}"
         );
         let after = run(Script {
-            second: false,
             only,
             sentence_window_ms: Some((0, 1)),
             second_hears: Some("I usually sit at the desk by the window"),
@@ -7141,7 +5181,6 @@ fn the_sentences_words_and_its_answer_are_counted_only_on_either_route() {
     let _one = super::pilot_faults::one_session();
     for only in [false, true] {
         let held = run(Script {
-            second: false,
             only,
             sentence_window_ms: Some((0, 15_000)),
             second_hears: Some("I usually sit at the zebrafinch desk by the window"),
@@ -7193,7 +5232,6 @@ fn a_real_coordinator_transcript_is_projected_before_shared_storage() {
     let _one = super::pilot_faults::one_session();
     const SECRET: &str = "COORDINATOR_PRIVATE_CANARY";
     let run = run(Script {
-        second: false,
         only: true,
         second_hears: Some(SECRET),
         ..Script::question(Live::Answer(12))
@@ -7290,8 +5328,7 @@ fn a_line_with_no_call_heard_offline_gets_the_outage_line() {
         // The line begins at 30 s, past the startup budget and the link's
         // grace, with nothing before it.
         let run = run(Script {
-            second: false,
-            live_late: Some(None),
+            link_never_ready: true,
             notices: true,
             speech_from: 3_000,
             mute_at_frame: Some(4_500),
@@ -7335,8 +5372,7 @@ fn a_short_offline_retry_after_an_outage_notice_gets_its_own_notice() {
     TEST_SIMPLE_CALL.with(|on| on.set(true));
     TEST_NAMED_LINES.with(|named| named.set(1));
     let run = run(Script {
-        second: false,
-        live_late: Some(None),
+        link_never_ready: true,
         notices: true,
         speech_from: 3_000,
         repeat_outage: true,
@@ -7376,7 +5412,6 @@ fn a_failed_line_with_no_call_gets_a_turn_lost_notice() {
         TEST_SIMPLE_CALL.with(|on| on.set(simple_call));
         TEST_NAMED_LINES.with(|lines| lines.set(named));
         let run = run(Script {
-            second: false,
             only: true,
             notices: true,
             second_fails: Some(Fault::Transport),
@@ -7420,7 +5455,6 @@ fn a_refusal_holds_lines_for_its_minute_then_a_line_is_sent_and_its_answer_ends_
     let _one = super::pilot_faults::one_session();
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_fails: Some(Fault::QuotaExceeded),
         second_fails_first: Some(1),
@@ -7489,7 +5523,6 @@ fn a_refusal_on_refused_connections_whose_line_is_spoken_over_still_sends_the_li
         let run = run(Script {
             turn_taking,
             echo_evidence,
-            second: false,
             only: true,
             second_fails: Some(Fault::Transport),
             second_fails_first: Some(2),
@@ -7563,7 +5596,6 @@ fn a_refusals_try_spent_on_a_line_with_no_words_still_sends_the_ask_after_it() {
     let _one = super::pilot_faults::one_session();
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_fails: Some(Fault::QuotaExceeded),
         second_fails_first: Some(1),
@@ -7610,7 +5642,6 @@ fn a_refusals_line_past_its_minute_that_fails_only_slow_holds_nothing_and_the_ne
     let _one = super::pilot_faults::one_session();
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         second_fails: Some(Fault::QuotaExceeded),
         second_fails_first: Some(1),
@@ -7663,7 +5694,6 @@ fn a_say_while_refused(
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     super::super::model_refusing::set_for_test(Some(true));
     let run = run(Script {
-        second: false,
         only: true,
         written: Written::Said(12),
         second_fails: Some(Fault::QuotaExceeded),
@@ -7753,7 +5783,6 @@ fn a_quiet_opening_is_admitted_with_or_without_a_diagnostic_level() {
     for faint_level in [Some(210), None] {
         let run = run(Script {
             only: true,
-            second: false,
             turn_taking: TurnTaking::VadOnly,
             faint_level,
             ..Script::question(Live::Answer(12))
@@ -7826,7 +5855,6 @@ fn a_long_line_splits_without_a_gap_and_the_next_call_is_answered() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         turn_taking: TurnTaking::VadOnly,
         speech_frames: 15_000,
         speak_at: &[20 + 15_000 + 200],
@@ -7861,7 +5889,6 @@ fn a_capture_gap_after_a_segment_boundary_is_still_cut() {
     let _one = super::pilot_faults::one_session();
     let run = run(Script {
         only: true,
-        second: false,
         turn_taking: TurnTaking::VadOnly,
         speech_frames: 12_200,
         speak_at: &[20 + 12_200 + 300],
@@ -7878,942 +5905,183 @@ fn a_capture_gap_after_a_segment_boundary_is_still_cut() {
     assert_eq!(run.events("capture_gap").len(), 1, "{}", run.summary());
 }
 
-/// The route's own look on the second route alone, a line spoken over
-/// "Let me look." (the speaker has taken 8 of its 60 chunks) and answered
-/// as `second_line`, with `PAI_LOOK_OUTLASTS_WORDLESS` on or off; a push
-/// on the body from `push` on, if given.
-fn parked_look(outlasts: bool, second_line: Live, push: Option<When>) -> Run {
-    parked_look_with(outlasts, second_line, push, |_| {})
-}
-
-/// [`parked_look`], its script changed by `change` before the run.
-fn parked_look_with(
-    outlasts: bool,
-    second_line: Live,
-    push: Option<When>,
-    change: impl FnOnce(&mut Script),
-) -> Run {
-    let root = PathBuf::from(format!("/tmp/lv-park-loop-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    if push.is_some() {
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let body = bus
-            .publisher_declared(
-                pai_msgs::Hand::TOPIC,
-                &pai_msgs::Hand::declaration(),
-                "body",
-            )
-            .unwrap();
-        TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
-        TEST_HAND_IN.with(|slot| {
-            *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
-                pai_bus::Bus::new(&root).unwrap(),
-            ));
-        });
-    }
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-parked-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_OUTLASTS.set(outlasts);
-    let mut script = Script {
+/// #12837's coordinator runs: the second route alone, the person's
+/// question held unanswered (its chat still streaming, the lamp quiet),
+/// then a line of 2 s begun after its end; with `veto`, the ReSpeaker
+/// Lite's, as the coordinator's start would make it there.
+fn quiet_line_after_a_question_12837(veto: Option<crate::coordinator::lite_veto::LiteVeto>) -> Run {
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = veto);
+    let run = run(Script {
         only: true,
-        second: false,
-        second_looks: true,
-        // A push ends a skill's search; the route's own look is no search.
-        own_look: push.is_none(),
-        look_answers: &[LookAnswer::Other],
-        second_packets: 60,
-        speak_again: Some(When::Accepted(8)),
-        push,
-        live: vec![Live::Answer(60), second_line],
-        turns: 3,
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(60))
-    };
-    change(&mut script);
-    let run = run(script);
-    TEST_LOOK_OUTLASTS.set(false);
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
-    TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    let _ = std::fs::remove_dir_all(&root);
+        second_holds: true,
+        speak_again: Some(When::Ended(1)),
+        speak_again_bursts: Some((200, 200, 200)),
+        mute_at_frame: Some(800),
+        ..Script::question(Live::Answer(12))
+    });
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
     run
 }
 
-/// The `look_of` of each look's turn the route was sent (`Written` with a
-/// picture), in order.
-fn look_ofs(run: &Run) -> Vec<Option<u64>> {
+/// A veto whose stream hears a word in the question's line at once, and
+/// `then` in the line after it; and how many lines it has begun to hear.
+fn lite_veto_12837(
+    then: crate::coordinator::lite_veto::Heard,
+) -> (
+    crate::coordinator::lite_veto::LiteVeto,
+    Arc<std::sync::atomic::AtomicUsize>,
+) {
+    use crate::coordinator::lite_veto::{Heard, LiteVeto, Scripted};
+    let ears = Scripted::hearing([Heard::WordAfter(1), then]);
+    let begun = ears.begun.clone();
+    (LiteVeto::new(Box::new(ears)), begun)
+}
+
+thread_local! {
+    /// #12837: the scripted stream's count of lines begun; with it set,
+    /// the keeper pauses the lamp from the second line's first block on,
+    /// while that line is held. Unset, the keeper never pauses, as before.
+    static PAUSE_FROM_12837: std::cell::RefCell<Option<Arc<std::sync::atomic::AtomicUsize>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn paused_12837() -> bool {
+    PAUSE_FROM_12837.with(|begun| {
+        begun
+            .borrow()
+            .as_ref()
+            .is_some_and(|begun| begun.load(Ordering::SeqCst) >= 2)
+    })
+}
+
+fn started_12837(run: &Run) -> Vec<u64> {
     run.seen
-        .live
+        .second
         .iter()
-        .chain(run.seen.second.iter())
         .filter_map(|input| match input {
-            ProviderInput::Written {
-                look: true,
-                look_of,
-                ..
-            } => Some(*look_of),
+            ProviderInput::Start { request, .. } => Some(*request),
             _ => None,
         })
         .collect()
 }
 
-/// The look's drops, as (turn, by, why).
-fn looks_dropped(run: &Run) -> Vec<(Value, Value, Value)> {
-    run.events("look_dropped")
-        .into_iter()
-        .map(|e| (e["turn"].clone(), e["by"].clone(), e["why"].clone()))
-        .collect()
+fn interrupted_12837(run: &Run) -> bool {
+    run.trace
+        .iter()
+        .any(|event| event.to_string().contains("user_interrupted"))
 }
 
-/// `PAI_LOOK_OUTLASTS_WORDLESS` through the coordinator's loop (the
-/// Reviewer-lead's P3 on #9684): a line over "Let me look." that comes to
-/// nothing parks the look, and once it is over the look goes on: its still
-/// is asked and its look turn goes. A line that plays an answer drops the
-/// parked look; off, the line drops it at once, as before.
+/// #12837 off the ReSpeaker Lite: the quiet line is admitted at once, as
+/// ever, and cuts the question before it short.
 #[test]
-fn a_look_parked_by_a_wordless_line_goes_on_after_it() {
+fn off_the_lite_a_quiet_line_is_admitted_as_before_and_cuts_the_question_short() {
     let _one = super::pilot_faults::one_session();
-    let run = parked_look(true, Live::Unclear, None);
+    let run = quiet_line_after_a_question_12837(None);
     run.assert_clean();
-    let parked = run.events("look_parked");
-    assert_eq!(parked.len(), 1, "{}", run.summary());
-    assert_eq!(parked[0]["turn"], 1);
-    let resumed = run.events("look_resumed");
-    assert_eq!(resumed.len(), 1, "{}", run.summary());
-    assert_eq!(resumed[0]["turn"], 1);
-    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
-    assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
-    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
-    // The resumed look's turn names the look it goes on (`look_of`): the
-    // route takes only that look's parked ask for it (the independent
-    // review's P3 on #9756).
-    assert_eq!(look_ofs(&run), [Some(1)], "{}", run.summary());
-
-    // A line that plays an answer drops the parked look.
-    let played = parked_look(true, Live::Answer(12), None);
-    played.assert_clean();
-    assert_eq!(
-        played.events("look_parked").len(),
-        1,
-        "{}",
-        played.summary()
-    );
-    assert!(played.events("look_resumed").is_empty());
-    assert_eq!(
-        looks_dropped(&played),
-        [(
-            json!(1),
-            json!("parked"),
-            json!("a line begun before it was answered")
-        )],
-        "{}",
-        played.summary()
-    );
-    assert!(played.events("look_full_still").is_empty());
-    assert!(look_turns(&played).is_empty());
-
-    // Off: dropped as the line begins, as before.
-    let off = parked_look(false, Live::Unclear, None);
-    off.assert_clean();
-    assert!(off.events("look_parked").is_empty());
-    assert_eq!(
-        looks_dropped(&off),
-        [(json!(1), json!("tool"), json!("another turn began first"))],
-        "{}",
-        off.summary()
-    );
-    assert!(look_turns(&off).is_empty());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
+    assert!(whole_line(&run.seen.second, 2) > 0);
 }
 
-/// The Reviewer-lead's P2 on #9684 (9 Dec): a skill's search look a
-/// wordless line begins over is never parked, with the switch on. The route
-/// keeps no ask for it and lets the skill's note for its picture go as the
-/// line begins, so going on it would be answered without the skill's words.
-/// It is dropped as the line begins, as before, so a push on the body 300 ms
-/// into that line finds no look to end, and no look turn goes. (A parked
-/// look is the route's own, never the search's held one, so `pushed_looks`
-/// keeps its parked half only as a guard, tested alone.)
+/// #12837 on the Lite: a quiet line in which speech to text heard no word
+/// by its end, and said none, is the room's and never admitted: no Start,
+/// nothing cancelled, the question before it still in hand.
 #[test]
-fn a_skills_search_look_is_dropped_by_a_wordless_line_never_parked() {
+fn on_the_lite_a_quiet_line_with_no_word_is_never_admitted_and_cancels_nothing() {
     let _one = super::pilot_faults::one_session();
-    let run = parked_look(true, Live::Unclear, Some(When::SpokeAgain(30)));
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
+    let run = quiet_line_after_a_question_12837(Some(veto));
     run.assert_clean();
-    assert!(run.events("look_parked").is_empty(), "{}", run.summary());
-    assert_eq!(
-        looks_dropped(&run).first(),
-        Some(&(json!(1), json!("tool"), json!("another turn began first"))),
-        "{}",
-        run.summary()
-    );
-    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
-    assert!(run.events("look_full_still").is_empty());
-    assert!(look_turns(&run).is_empty(), "{}", run.summary());
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
+    whole_line(&run.seen.second, 1);
 }
 
-/// [`parked_look`] with `PAI_LOOK_CARRIES_STILL` on or off (`carries`).
-fn carried_look(carries: bool, second_line: Live) -> Run {
-    TEST_LOOK_CARRIES.set(carries);
-    let run = parked_look(true, second_line, None);
-    TEST_LOOK_CARRIES.set(false);
-    run
-}
-
-/// `PAI_LOOK_CARRIES_STILL` through the coordinator's loop. The look held
-/// as the line over "Let me look." begins is told the route with it
-/// (`LookHeld`, `look_held_told`), with its still's id. That line carried
-/// its still (`LookCarried`) and played nothing, as a heeded "Stop, forget
-/// it." does, so the look ends there: said carried, never resumed after
-/// the line, no still asked again and no look turn. A carry of another look,
-/// from a line not in hand (the review's P3 on #9756), or with the switch
-/// off, changes nothing and is said (`look_carry_unheld`): the parked look
-/// goes on once the line is over, as `PAI_LOOK_OUTLASTS_WORDLESS` alone
-/// does. Off, no look is told held.
+/// #12837 on the Lite: a keeper's pause begun while a quiet line was held
+/// for its words stops it, though they were a person's: no Start, nothing
+/// cancelled, and the journal says a sound was not taken while paused (the
+/// Reviewer-lead's P2 on #12843).
 #[test]
-fn a_look_carried_by_a_line_never_goes_on_after_it() {
+fn on_the_lite_a_pause_begun_while_a_line_is_held_stops_it_though_a_person_spoke() {
     let _one = super::pilot_faults::one_session();
-    let run = carried_look(true, Live::Carried(1));
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(
+        "what time is it",
+    ));
+    PAUSE_FROM_12837.with(|pause| *pause.borrow_mut() = Some(begun.clone()));
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    PAUSE_FROM_12837.with(|pause| pause.borrow_mut().take());
     run.assert_clean();
-    let told = run.events("look_held_told");
-    assert_eq!(told.len(), 1, "{}", run.summary());
-    assert_eq!(told[0]["turn"], 1, "{}", run.summary());
-    let carried = run.events("look_carried");
-    assert_eq!(carried.len(), 1, "{}", run.summary());
-    assert_eq!(carried[0]["turn"], 1, "{}", run.summary());
-    assert_eq!(
-        carried[0]["by_turn"],
-        told[0]["by_turn"],
-        "{}",
-        run.summary()
-    );
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1], "{}", run.summary());
+    assert!(!interrupted_12837(&run), "{}", run.summary());
     assert!(
-        run.events("look_carry_unheld").is_empty(),
-        "{}",
-        run.summary()
-    );
-    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
-    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
-    assert!(
-        run.events("look_full_still").is_empty(),
-        "{}",
-        run.summary()
-    );
-    assert!(look_turns(&run).is_empty(), "{}", run.summary());
-
-    for (carries, line, in_hand) in [
-        (true, Live::Carried(99), true),
-        (true, Live::CarriedOther(1), false),
-        (false, Live::Carried(1), true),
-    ] {
-        let other = carried_look(carries, line);
-        let label = format!("{carries} {line:?}\n{}", other.summary());
-        other.assert_clean();
-        assert!(other.events("look_carried").is_empty(), "{label}");
-        let unheld = other.events("look_carry_unheld");
-        assert_eq!(unheld.len(), 1, "{label}");
-        assert_eq!(unheld[0]["in_hand"], in_hand, "{label}");
-        assert_eq!(other.events("look_resumed").len(), 1, "{label}");
-        assert_eq!(look_turns(&other).len(), 1, "{label}");
-        assert_eq!(
-            other.events("look_held_told").is_empty(),
-            !carries,
-            "{label}"
-        );
-    }
-}
-
-/// The re-review's P3 on #9756, through the coordinator's loop with
-/// `PAI_LOOK_CARRIES_STILL` on. A look told held with the line over "Let me
-/// look." (`look_held_told`) that the coordinator drops before that line
-/// answers it is told the route let go (`LookLetGo`, `look_let_go_told`):
-/// the line outlasting the park ("did not end in time"; a push meets only a
-/// skill's search look, never parked, #9684). A mute
-/// or a hand Stop over the line cancels it in the loop: the look is never
-/// resumed after, no look turn goes, and a carry the line still tells is
-/// said unheld; the route lets the carried look go by the stop or the mute
-/// itself (`stop_through`, `privacy`).
-#[test]
-fn a_look_the_coordinator_drops_is_let_go_by_the_route_too() {
-    let _one = super::pilot_faults::one_session();
-    TEST_LOOK_CARRIES.set(true);
-    // The line over "Let me look." lasts 17 s: the park is dropped at 15 s.
-    let timed_out = parked_look_with(true, Live::Unclear, None, |script| {
-        script.speak_again_bursts = Some((1, 1, 1_700));
-        script.mute_at_frame = Some(2_600);
-        script.limit = Duration::from_secs(60);
-    });
-    // Muted 7 s in, during a 9-s line over it, and a hand Stop 300 ms into
-    // the line; either line would carry the look.
-    let muted = parked_look_with(true, Live::Carried(1), None, |script| {
-        script.speak_again_bursts = Some((1, 1, 900));
-        script.mute_at_frame = Some(700);
-    });
-    let stopped = parked_look_with(true, Live::Carried(1), None, |script| {
-        script.speak_again_bursts = Some((1, 1, 200));
-        script.murmur = Some(When::SpokeAgain(25));
-        script.hand_stop = Some(5);
-    });
-    TEST_LOOK_CARRIES.set(false);
-
-    let label = format!("timed out\n{}", timed_out.summary());
-    timed_out.assert_clean();
-    let told = timed_out.events("look_held_told");
-    assert!(!told.is_empty(), "{label}");
-    let dropped = looks_dropped(&timed_out);
-    assert_eq!(dropped.len(), 1, "{label}");
-    assert_eq!(
-        (&dropped[0].0, &dropped[0].2),
-        (
-            &json!(1),
-            &json!("the lines that parked it did not end in time")
-        ),
-        "{label}"
-    );
-    let let_go = timed_out.events("look_let_go_told");
-    assert_eq!(let_go.len(), 1, "{label}");
-    assert_eq!(let_go[0]["turn"], 1, "{label}");
-    assert_eq!(
-        let_go[0]["by_turn"],
-        told.last().unwrap()["by_turn"],
-        "{label}"
-    );
-    assert!(timed_out.events("look_resumed").is_empty(), "{label}");
-    assert!(look_turns(&timed_out).is_empty(), "{label}");
-
-    for (label, run) in [("muted", &muted), ("stopped", &stopped)] {
-        let label = format!("{label}\n{}", run.summary());
-        assert!(!run.events("look_parked").is_empty(), "{label}");
-        assert!(!run.events("look_held_told").is_empty(), "{label}");
-        assert!(run.events("look_carried").is_empty(), "{label}");
-        assert!(run.events("look_resumed").is_empty(), "{label}");
-        assert!(look_turns(run).is_empty(), "{label}");
-        assert!(run.events("look_full_still").is_empty(), "{label}");
-    }
-}
-
-/// The re-review's P2 on #9756, through the loop with
-/// `PAI_LOOK_CARRIES_STILL` on: a look dropped once its told line is no
-/// longer taking input is never told into it, and the voice keeps running
-/// (the run ends at its mute, no flush error such as "provider input lost
-/// its owner" or "stale ownership", #7219): dropped as the line played its
-/// answer after its End (`look_let_go_untold`, the re-review's P3: the
-/// route lets that parked ask go itself as the line ends). (A push after
-/// the line settled met a skill's search look, which #9684 no longer
-/// parks.) The gate itself, for a line not in hand
-/// or none: `a_dropped_look_is_told_only_into_its_lines_open_input`.
-#[test]
-fn a_dropped_look_is_never_told_to_a_line_no_longer_taking_input() {
-    let _one = super::pilot_faults::one_session();
-    TEST_LOOK_CARRIES.set(true);
-    let played = parked_look(true, Live::Answer(12), None);
-    TEST_LOOK_CARRIES.set(false);
-    played.assert_clean();
-    assert!(
-        !played.events("look_held_told").is_empty(),
-        "{}",
-        played.summary()
-    );
-    assert!(
-        played.events("look_let_go_told").is_empty(),
-        "{}",
-        played.summary()
-    );
-    assert_eq!(
-        looks_dropped(&played),
-        [(
-            json!(1),
-            json!("parked"),
-            json!("a line begun before it was answered")
-        )],
-        "{}",
-        played.summary()
-    );
-    // The line told the look held played its answer: the look is dropped
-    // only once that line has left the hand (`ParkedLook`'s carrying line,
-    // the look run on #9756), after it settled, when its tell had been
-    // forgotten with it (`look_held_told`): so no tell is even considered,
-    // and nothing is queued for a line not taking input. Before, the drop
-    // came while the line was in hand after its End, and the tell was
-    // considered and left untold.
-    assert!(
-        played.events("look_let_go_untold").is_empty(),
-        "{}",
-        played.summary()
-    );
-}
-
-/// The independent re-review's P3 on #9756, the race: a line told the look
-/// held carries it (`LookCarried`), but room sound has begun a newer line,
-/// which has the hand, by the time that tell comes. The coordinator takes
-/// it from the told line all the same (`look_told_lines`), so the look ends
-/// there and never goes on after the newer line ends with nothing played,
-/// as it would if the tell were dropped for a line not in hand: the still
-/// sent after a "Stop", without its ask.
-#[test]
-fn a_carry_told_once_a_newer_line_has_the_hand_still_ends_the_look() {
-    let _one = super::pilot_faults::one_session();
-    TEST_LOOK_CARRIES.set(true);
-    let run = parked_look_with(true, Live::CarriedLate(1), None, |script| {
-        script.live.push(Live::Unclear);
-        script.speak_at = &[500];
-    });
-    TEST_LOOK_CARRIES.set(false);
-    run.assert_clean();
-    let carried = run.events("look_carried");
-    assert_eq!(carried.len(), 1, "{}", run.summary());
-    assert_eq!(carried[0]["turn"], 1, "{}", run.summary());
-    assert_eq!(carried[0]["in_hand"], false, "{}", run.summary());
-    assert!(
-        run.events("look_held_told")
+        run.trace
             .iter()
-            .any(|told| told["by_turn"] == carried[0]["by_turn"]),
-        "{}",
-        run.summary()
-    );
-    assert!(
-        run.events("look_carry_unheld").is_empty(),
-        "{}",
-        run.summary()
-    );
-    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
-    assert!(look_turns(&run).is_empty(), "{}", run.summary());
-    assert!(
-        run.events("look_full_still").len() <= 1,
+            .any(|event| event["kind"] == "input_not_taken_paused"),
         "{}",
         run.summary()
     );
 }
 
-/// The independent re-review's P3 on #9756: a look's turn names the look it
-/// goes on (`look_of`) only with `PAI_LOOK_OUTLASTS_WORDLESS`; off, the
-/// wire is as before. A look that goes with no line over it, either way.
+/// #12837 on the Lite: a quiet line is admitted as soon as speech to text
+/// hears a word in it, with every block an ordinary admission carries, in
+/// order.
 #[test]
-fn a_look_turn_names_its_look_only_with_the_switch() {
+fn on_the_lite_a_quiet_line_is_admitted_whole_at_its_first_word() {
     let _one = super::pilot_faults::one_session();
-    for (outlasts, expected) in [(false, None), (true, Some(1))] {
-        let run = parked_look_with(outlasts, Live::Unclear, None, |script| {
-            script.speak_again = None;
-        });
-        run.assert_clean();
-        assert_eq!(look_turns(&run).len(), 1, "{outlasts}\n{}", run.summary());
-        assert_eq!(look_ofs(&run), [expected], "{outlasts}\n{}", run.summary());
-    }
-}
-
-/// The look run on #9756 (lamp-6baf, 9 Dec, cc-12 and three more): a line
-/// over "Let me look." that carries the look plays a wait sound while its
-/// chat has not begun, gives up with nothing said, and puts the look back
-/// (`LookPutBack`). Through the coordinator's loop with
-/// `PAI_LOOK_CARRIES_STILL` on, the look is never dropped for that sound
-/// ("a line begun before it was answered", which came before the put-back
-/// on the lamp): once the line is over it goes on as its own look turn,
-/// its still asked again, naming its look. A line that plays and puts
-/// nothing back still drops it, as before.
-#[test]
-fn a_look_a_carrying_line_put_back_goes_on_though_the_line_played_a_wait_sound() {
-    let _one = super::pilot_faults::one_session();
-    TEST_LOOK_CARRIES.set(true);
-    let run = parked_look(true, Live::PlayedThenPutBack(12, 1), None);
-    let played = parked_look(true, Live::Answer(12), None);
-    TEST_LOOK_CARRIES.set(false);
+    let before = quiet_line_after_a_question_12837(None);
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::WordAfter(80));
+    let run = quiet_line_after_a_question_12837(Some(veto));
     run.assert_clean();
-    let put_back = run.events("look_put_back");
-    assert_eq!(put_back.len(), 1, "{}", run.summary());
-    assert_eq!(put_back[0]["turn"], 1, "{}", run.summary());
-    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
-    assert_eq!(run.events("look_resumed").len(), 1, "{}", run.summary());
-    assert_eq!(run.events("look_full_still").len(), 1, "{}", run.summary());
-    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
-    assert_eq!(look_ofs(&run), [Some(1)], "{}", run.summary());
-    // A line that answers without the look still drops it.
-    played.assert_clean();
+    assert_eq!(begun.load(Ordering::SeqCst), 2, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(interrupted_12837(&run), "{}", run.summary());
     assert_eq!(
-        looks_dropped(&played),
-        [(
-            json!(1),
-            json!("parked"),
-            json!("a line begun before it was answered")
-        )],
+        whole_line(&run.seen.second, 2),
+        whole_line(&before.seen.second, 2),
         "{}",
-        played.summary()
+        run.summary()
     );
-    assert!(look_turns(&played).is_empty(), "{}", played.summary());
 }
 
-/// [`super::super::ParkedLook`] with a line told it held: what that line
-/// plays waits for what it does with the look. Put back (`LookPutBack`), the
-/// look goes on once the line is over; gone with neither tell, what it
-/// played drops the look, as any line's does; another line's sound drops it
-/// at once, as before.
+/// #12837 on the Lite: a line whose words speech to text cannot give is
+/// admitted, whole, at its end. Held to its end, it carries its quiet tail
+/// before the End too: never less than an admission at once sends.
 #[test]
-fn a_parked_looks_carrying_line_drops_it_only_once_it_answered_without_it() {
-    use super::super::{Parked, ParkedLook};
-    let dropped = Parked::Dropped("a line begun before it was answered");
-    // Put back: the line's wait sound never drops it.
-    let mut parked = ParkedLook::new(1, 2, 0);
-    parked.told_held(2);
-    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
-    assert!(parked.put_back_by(2));
-    assert_eq!(parked.step(Some((2, true)), 2_000), Parked::Waits);
-    assert_eq!(parked.step(None, 3_000), Parked::GoesOn);
-    // Gone with neither tell: what it played counts.
-    let mut parked = ParkedLook::new(1, 2, 0);
-    parked.told_held(2);
-    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
-    assert_eq!(parked.step(None, 2_000), dropped);
-    // Another line's sound drops it at once; a put-back by another line is
-    // no put-back.
-    let mut parked = ParkedLook::new(1, 2, 0);
-    parked.told_held(2);
-    assert!(!parked.put_back_by(3));
-    assert_eq!(parked.step(Some((3, true)), 1_000), dropped);
-    // Told nothing (the switch off): as before.
-    let mut parked = ParkedLook::new(1, 2, 0);
-    assert_eq!(parked.step(Some((2, true)), 1_000), dropped);
-    // The review's P2 on #9756: a line told the look that played its answer
-    // without it, then a newer line told it too. The earlier line's sound is
-    // kept aside, never wiped: with no put-back from it by the newer line's
-    // first output (`Started`), it drops the look.
-    let mut parked = ParkedLook::new(1, 2, 0);
-    parked.told_held(2);
-    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
-    parked.told_held(3);
-    parked.started(3);
-    assert_eq!(parked.step(Some((3, false)), 2_000), dropped);
-    // Its put-back before that, though the newer line holds the tell, is
-    // taken (the review's P3: no "unheld"), and its sound never counts.
-    let mut parked = ParkedLook::new(1, 2, 0);
-    parked.told_held(2);
-    assert_eq!(parked.step(Some((2, true)), 1_000), Parked::Waits);
-    parked.told_held(3);
-    assert!(parked.put_back_by(2));
-    parked.started(3);
-    assert_eq!(parked.step(Some((3, false)), 2_000), Parked::Waits);
-    assert_eq!(parked.step(None, 3_000), Parked::GoesOn);
+fn on_the_lite_a_line_with_no_answer_from_speech_to_text_is_admitted_whole() {
+    let _one = super::pilot_faults::one_session();
+    let before = quiet_line_after_a_question_12837(None);
+    let (veto, _) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Lost);
+    let run = quiet_line_after_a_question_12837(Some(veto));
+    run.assert_clean();
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
+    assert!(
+        whole_line(&run.seen.second, 2) >= whole_line(&before.seen.second, 2),
+        "{}",
+        run.summary()
+    );
 }
 
-/// [`super::super::held_look`]: the look held as a line begins is told only
-/// with the switch on and its still asked, never a skill's search look about
-/// to go; with nothing held (a stop, a
-/// head touch, a gap, a stop word, a mute, a privacy close, a push or a
-/// line that played clears both in the loop), nothing is told.
+/// #12837 on the Lite: a line begun over the lamp's voice (a cut-in) is
+/// admitted at once, never held for its words.
 #[test]
-fn only_a_look_still_held_with_its_still_is_told_with_a_line() {
-    let still =
-        std::env::temp_dir().join(format!("lamp-voice-held-look-{}.jpg", std::process::id()));
-    let mut look = crate::sight::Look::new(Some(still));
-    let parked = |turn| Some(crate::coordinator::ParkedLook::new(turn, turn + 1, 0));
-    // Nothing asked of the eyes yet.
-    assert_eq!(
-        super::super::held_look(true, Some((1, 0)), None, None, &look),
-        None
-    );
-    let (id, _) = look.ask(1).unwrap();
-    assert_eq!(
-        super::super::held_look(true, Some((1, 0)), None, None, &look),
-        Some((1, id))
-    );
-    assert_eq!(
-        super::super::held_look(true, None, parked(1), None, &look),
-        Some((1, id))
-    );
-    // Off, or nothing held: nothing told.
-    assert_eq!(
-        super::super::held_look(false, None, parked(1), None, &look),
-        None
-    );
-    assert_eq!(super::super::held_look(true, None, None, None, &look), None);
-    // Held, but the still asked last is another look's.
-    assert_eq!(
-        super::super::held_look(true, None, parked(2), None, &look),
-        None
-    );
-    // A skill's search look about to go is never parked, so never told.
-    assert_eq!(
-        super::super::held_look(true, Some((1, 0)), None, Some(1), &look),
-        None
-    );
-}
-
-/// The route's own look on the second route alone, its look turn's answer
-/// still under way when a line begins (`Script::first_look_waits`), answered
-/// as `second_line`, with `PAI_LOOK_ANSWER_OUTLASTS` on or off
-/// (`PAI_LOOK_OUTLASTS_WORDLESS` on).
-fn cut_look_answer(on: bool, second_line: Live) -> Run {
-    cut_look_answer_of(on, second_line, true, &[LookAnswer::Other], 3, None)
-}
-
-/// As [`cut_look_answer`], for the route's own look (`own_look`) or a
-/// skill's search's, its look turns answered as `look_answers`, muted once
-/// `turns` are settled, pushed on the body from `push` on, if given.
-fn cut_look_answer_of(
-    on: bool,
-    second_line: Live,
-    own_look: bool,
-    look_answers: &'static [LookAnswer],
-    turns: usize,
-    push: Option<When>,
-) -> Run {
-    let root = PathBuf::from(format!("/tmp/lv-cut-loop-{}", std::process::id()));
-    if push.is_some() {
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        let bus = pai_bus::Bus::new(&root).unwrap();
-        let body = bus
-            .publisher_declared(
-                pai_msgs::Hand::TOPIC,
-                &pai_msgs::Hand::declaration(),
-                "body",
-            )
-            .unwrap();
-        TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = Some((false, body)));
-        TEST_HAND_IN.with(|slot| {
-            *slot.borrow_mut() = Some(crate::search_pushed::HandIn::on(
-                pai_bus::Bus::new(&root).unwrap(),
-            ));
-        });
-    }
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-answer-cut-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_OUTLASTS.set(true);
-    TEST_LOOK_ANSWER_OUTLASTS.set(on);
+fn on_the_lite_a_line_over_the_lamps_voice_is_admitted_at_once() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Said(""));
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = Some(veto));
     let run = run(Script {
         only: true,
-        second: false,
-        second_looks: true,
-        own_look,
-        look_answers,
-        first_look_waits: true,
         second_packets: 60,
-        speak_again: Some(When::LookTurns(1)),
-        push,
-        live: vec![Live::Answer(60), second_line],
-        // The question, the line and the look's answer that goes on: the
-        // cut answer is cancelled, never settled.
-        turns,
+        speak_again: Some(When::Accepted(8)),
+        speak_again_bursts: Some((200, 200, 200)),
+        turns: 2,
         turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
         ..Script::question(Live::Answer(60))
     });
-    TEST_LOOK_ANSWER_OUTLASTS.set(false);
-    TEST_LOOK_OUTLASTS.set(false);
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    TEST_HAND_IN.with(|slot| *slot.borrow_mut() = None);
-    TEST_BODY_HAND.with(|slot| *slot.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    let _ = std::fs::remove_dir_all(&root);
-    run
-}
-
-/// `PAI_LOOK_ANSWER_OUTLASTS` through the coordinator's loop (lamp-6baf,
-/// 8 Dec, the look set's cc-11: "Let me look.", the still went with the
-/// look's turn, and a line of room sound with no words began while that
-/// turn's chat was asked; the turn was ended and nothing more was said).
-/// With it, the cut answer's look is parked, and once that line is over
-/// having played nothing its turn goes again, from the still it took, and
-/// its answer plays. A line that plays an answer drops it, as a parked
-/// look is dropped; off, the look is lost, as before.
-#[test]
-fn a_look_answer_cut_by_a_wordless_line_goes_on_after_it() {
-    let _one = super::pilot_faults::one_session();
-    let run = cut_look_answer(true, Live::Unclear);
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
     run.assert_clean();
-    let parked = run.events("look_answer_parked");
-    assert_eq!(parked.len(), 1, "{}", run.summary());
-    assert_eq!(parked[0]["turn"], 1, "{}", run.summary());
-    let resumed = run.events("look_resumed");
-    assert_eq!(resumed.len(), 1, "{}", run.summary());
-    assert_eq!(resumed[0]["turn"], 1);
-    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
-    // Its still was asked once: the look goes on from it.
-    assert_eq!(run.events("look_full_asked").len(), 1, "{}", run.summary());
-    let turns = look_turns(&run);
-    assert_eq!(turns.len(), 2, "{}", run.summary());
-    assert!(run.played(turns[0]).is_empty(), "{}", run.summary());
-    assert!(
-        run.played(turns[1]).contains(&SECOND),
-        "the look's answer played: {}",
-        run.summary()
-    );
-
-    // A line that plays an answer drops the parked look.
-    let played = cut_look_answer(true, Live::Answer(12));
-    played.assert_clean();
-    assert_eq!(
-        played.events("look_answer_parked").len(),
-        1,
-        "{}",
-        played.summary()
-    );
-    assert!(played.events("look_resumed").is_empty());
-    assert_eq!(
-        looks_dropped(&played),
-        [(
-            json!(1),
-            json!("parked"),
-            json!("a line begun before it was answered")
-        )],
-        "{}",
-        played.summary()
-    );
-    assert_eq!(look_turns(&played).len(), 1, "{}", played.summary());
-
-    // Off: the cut answer's look is lost, as before.
-    let off = cut_look_answer(false, Live::Unclear);
-    off.assert_clean();
-    assert!(off.events("look_answer_parked").is_empty());
-    assert!(off.events("look_resumed").is_empty());
-    assert_eq!(look_turns(&off).len(), 1, "{}", off.summary());
-}
-
-/// The Reviewer-lead's P2 on #9930, through the coordinator's loop: with
-/// `PAI_LOOK_WAITS_LONGER`, a look's turn whose chat is slow says "Still
-/// looking." from its clip, which the route sends as audio that is not the
-/// answer (`spoken: false`). A wordless line admitted while only that line
-/// has played finds none of the look's answer played, so the look is parked
-/// and goes on once the line has played nothing, as for a cut before any
-/// sound (`a_look_answer_cut_by_a_wordless_line_goes_on_after_it`). Before
-/// the fix, the holding line counted as the answer played and the look was
-/// dropped with nothing more said.
-#[test]
-fn a_look_answer_cut_after_its_holding_line_alone_goes_on() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-holding-cut-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_EYES_ANSWER.set(true);
-    TEST_LOOK_OUTLASTS.set(true);
-    TEST_LOOK_ANSWER_OUTLASTS.set(true);
-    // "Let me look." is 60 packets, 240 of the speaker's chunks; the line
-    // begins once 8 chunks of the holding line's 40 have been accepted.
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_looks: true,
-        own_look: true,
-        look_answers: &[LookAnswer::Other],
-        first_look_waits: true,
-        first_look_holds: 10,
-        second_packets: 60,
-        speak_again: Some(When::Accepted(60 * PACKET / 240 + 8)),
-        live: vec![Live::Answer(60), Live::Unclear],
-        turns: 3,
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(60))
-    });
-    TEST_LOOK_ANSWER_OUTLASTS.set(false);
-    TEST_LOOK_OUTLASTS.set(false);
-    TEST_EYES_ANSWER.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    run.assert_clean();
-    let turns = look_turns(&run);
-    assert!(!turns.is_empty(), "{}", run.summary());
-    assert!(
-        !run.played(turns[0]).is_empty(),
-        "the holding line played before the line: {}",
-        run.summary()
-    );
-    let parked = run.events("look_answer_parked");
-    assert_eq!(parked.len(), 1, "{}", run.summary());
-    assert_eq!(parked[0]["turn"], 1, "{}", run.summary());
-    assert_eq!(run.events("look_resumed").len(), 1, "{}", run.summary());
-    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
-    assert_eq!(turns.len(), 2, "{}", run.summary());
-    assert!(
-        run.played(turns[1]).contains(&SECOND),
-        "the look's answer played: {}",
-        run.summary()
-    );
-}
-
-/// `PAI_LOOK_CARRIES_STILL` with `PAI_LOOK_ANSWER_OUTLASTS`, through the
-/// coordinator's loop (the integration of #9756 and #9896). A line that cuts
-/// a look's answer turn before any of it played parks that look
-/// (`park_cut_answer`) before the line is told the look held
-/// (`held_look`), so the line is told it and may carry its still. A worded
-/// line that carries it gives the one answer: the look is said carried,
-/// never resumed or sent again, and its still is asked once. A stop line
-/// carries it with no answer, and no look turn or still follows it.
-#[test]
-fn a_line_that_cuts_a_look_s_answer_carries_its_still_once() {
-    let _one = super::pilot_faults::one_session();
-    for (line, answers) in [
-        (Live::CarriedAnswer(1, 12), true),
-        (Live::Carried(1), false),
-    ] {
-        TEST_LOOK_CARRIES.set(true);
-        let run = cut_look_answer(true, line);
-        TEST_LOOK_CARRIES.set(false);
-        let label = format!("{line:?}\n{}", run.summary());
-        run.assert_clean();
-        // Parked as its answer was cut, then told held with that line.
-        let parked = run.events("look_answer_parked");
-        assert_eq!(parked.len(), 1, "{label}");
-        assert_eq!(parked[0]["turn"], 1, "{label}");
-        let told = run.events("look_held_told");
-        assert_eq!(told.len(), 1, "{label}");
-        assert_eq!(told[0]["turn"], 1, "{label}");
-        assert_eq!(told[0]["by_turn"], parked[0]["by_turn"], "{label}");
-        // Carried by that line, once.
-        let carried = run.events("look_carried");
-        assert_eq!(carried.len(), 1, "{label}");
-        assert_eq!(carried[0]["turn"], 1, "{label}");
-        assert_eq!(carried[0]["by_turn"], told[0]["by_turn"], "{label}");
-        assert!(run.events("look_carry_unheld").is_empty(), "{label}");
-        // No double look: never resumed or dropped, its still asked and sent
-        // once, with the cut look turn only, which played nothing.
-        assert!(run.events("look_resumed").is_empty(), "{label}");
-        assert!(looks_dropped(&run).is_empty(), "{label}");
-        assert_eq!(run.events("look_full_asked").len(), 1, "{label}");
-        assert_eq!(run.events("look_full_still").len(), 1, "{label}");
-        let turns = look_turns(&run);
-        assert_eq!(turns.len(), 1, "{label}");
-        assert!(run.played(turns[0]).is_empty(), "{label}");
-        // One answer, the line's own; a stop plays none.
-        let line_turn = carried[0]["by_turn"].as_u64().unwrap();
-        assert_eq!(run.played(line_turn).contains(&SECOND), answers, "{label}");
-    }
-}
-
-/// The Reviewer-lead's P2 on #9896 through the coordinator's loop: a
-/// skill's search's look (`look_for`), its look turn cut by a wordless line
-/// before any of its answer played, goes on in a turn that is the search's
-/// own in the cut one's place, so the next place its answer calls for is
-/// looked at there, not dropped as in a turn the lamp wrote.
-#[test]
-fn a_cut_search_look_goes_on_as_the_search_s_turn() {
-    let _one = super::pilot_faults::one_session();
-    let run = cut_look_answer_of(
-        true,
-        Live::Unclear,
-        false,
-        &[LookAnswer::Other, LookAnswer::Next, LookAnswer::Other],
-        4,
-        None,
-    );
-    run.assert_clean();
-    assert_eq!(
-        run.events("look_answer_parked").len(),
-        1,
-        "{}",
-        run.summary()
-    );
-    assert_eq!(run.events("look_resumed").len(), 1, "{}", run.summary());
-    assert!(looks_dropped(&run).is_empty(), "{:?}", looks_dropped(&run));
-    // The cut turn, the one sent again for it, and the next place's.
-    let turns = look_turns(&run);
-    assert_eq!(turns.len(), 3, "{}", run.summary());
-    assert_eq!(search_turns(&run), turns, "{}", run.summary());
-    // A still for the first look, kept for the turn sent again, and one
-    // for the next place.
-    assert_eq!(run.events("look_full_asked").len(), 2, "{}", run.summary());
-    assert!(run.played(turns[0]).is_empty(), "{}", run.summary());
-    assert!(run.played(turns[2]).contains(&SECOND), "{}", run.summary());
-}
-
-/// The re-review's P2 on #9896: a push on the body ends a skill's search,
-/// and with it its look parked for a cut answer, though that look is held
-/// no longer (`LookNote::looked` took it as it first went): pushed while the
-/// wordless line runs, the look is dropped and said so, and never goes
-/// again once the line is over.
-#[test]
-fn a_push_ends_a_cut_search_look_s_park() {
-    let _one = super::pilot_faults::one_session();
-    // Pushed 300 ms into the line that cut the look's answer.
-    let run = cut_look_answer_of(
-        true,
-        Live::Unclear,
-        false,
-        &[LookAnswer::Other, LookAnswer::Other],
-        3,
-        Some(When::SpokeAgain(30)),
-    );
-    run.assert_clean();
-    assert_eq!(
-        run.events("look_answer_parked").len(),
-        1,
-        "{}",
-        run.summary()
-    );
-    let pushed = run.events("search_pushed");
-    assert_eq!(pushed.len(), 1, "{}", run.summary());
-    assert_eq!(pushed[0]["look_dropped"], 1, "{}", run.summary());
-    assert_eq!(
-        looks_dropped(&run),
-        [(json!(1), json!("tool"), json!(crate::search_pushed::WHY))],
-        "{}",
-        run.summary()
-    );
-    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
-    assert_eq!(look_turns(&run).len(), 1, "{}", run.summary());
-}
-
-/// The re-review's P3 on #9896: `PAI_LOOK_ANSWER_OUTLASTS` parks nothing
-/// without a full look, whose look's turn would take the eyes' newest frame,
-/// which may no longer show what was asked about. The lamp's "Let me take a
-/// look." asks a look that is no full one; its turn, cut by a line before
-/// any of its answer played, is lost as before, with both switches on.
-#[test]
-fn a_look_answer_cut_without_a_full_look_is_not_parked() {
-    let _one = super::pilot_faults::one_session();
-    let still = std::env::temp_dir().join(format!(
-        "lamp-voice-loop-look-answer-not-full-{}.jpg",
-        std::process::id()
-    ));
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = Some(still.clone()));
-    TEST_LOOK_NOT_FULL.set(true);
-    TEST_LOOK_OUTLASTS.set(true);
-    TEST_LOOK_ANSWER_OUTLASTS.set(true);
-    let run = run(Script {
-        only: true,
-        second: false,
-        second_says: Some("Let me take a look."),
-        first_look_waits: true,
-        second_packets: 60,
-        speak_again: Some(When::LookTurns(1)),
-        live: vec![Live::Answer(60), Live::Unclear],
-        turns: 3,
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(1_100),
-        written: Written::Said(6),
-        ..Script::question(Live::Answer(60))
-    });
-    TEST_LOOK_ANSWER_OUTLASTS.set(false);
-    TEST_LOOK_OUTLASTS.set(false);
-    TEST_LOOK_NOT_FULL.set(false);
-    TEST_FULL_LOOK.with(|look| *look.borrow_mut() = None);
-    let _ = std::fs::remove_file(&still);
-    run.assert_clean();
-    // The look went, with no still asked: its turn was cut.
-    assert!(!look_turns(&run).is_empty(), "{}", run.summary());
-    assert!(
-        run.events("look_full_asked").is_empty(),
-        "{}",
-        run.summary()
-    );
-    assert!(
-        run.events("look_answer_parked").is_empty(),
-        "{}",
-        run.summary()
-    );
-    assert!(run.events("look_resumed").is_empty(), "{}", run.summary());
+    // The question's line alone was held.
+    assert!(begun.load(Ordering::SeqCst) <= 1, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
 }

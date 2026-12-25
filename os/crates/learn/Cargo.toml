@@ -9,6 +9,7 @@ publish.workspace = true
 pai-env = { path = "../pai-env" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }
+serde.workspace = true
 serde_json.workspace = true
 signal-hook = "0.4"
 # The list engine's model (`pai-learn list`, docs/learn.md "The list"): asked as pai-mind and
@@ -17,7 +18,6 @@ pai-mind = { path = "../mind" }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
-serde.workspace = true
 tempfile = "3"
 # A scripted OpenAI-compatible model for `pai-learn list`'s program test, as pai-thought's uses.
 pai-model-standin = { path = "../model-standin" }

@@ -14,6 +14,7 @@
 //! ([`kit_dev_drop_in`]): that drop-in copies the kit's pins
 //! ([`KIT_PINS`]) over Controls' before each start, so those gain the
 //! section too, or the next start would undo it.
+use pai_msgs::SoundCard;
 use serde_json::{Map, Value, json};
 use std::{fs, path::Path};
 
@@ -35,9 +36,97 @@ const KIT_DROP_INS: [&str; 2] = [
 /// The stand-in's command, as the kit's unit runs it.
 const STAND_IN_COMMAND: &str = "ExecStart=/usr/bin/python3 /usr/local/libexec/lamp-hatv2-reset.py";
 
+/// The kit's older dev drop-in on the early HAT v2 lamps, at the old
+/// unit's folder, where `hatv2-setup.sh` wrote it (#11461).
+pub const KIT_DROP_IN: &str = "/etc/systemd/system/lamp-controls.service.d/zz-hatv2-dev.conf";
+/// That drop-in's bytes as the kit wrote them on every early lamp
+/// (`head_touch`'s `KIT_DROP_IN`, comments included).
+pub const KIT_DROP_IN_SHA256: &str =
+    "314ae6d58e2c0e919d54d30a46e245a07ecaf4adfd334a8c780a829046629cec";
+/// The kit's privacy reader beside that drop-in: it reads the slide for
+/// the old Controls (`--privacy-from /run/lamp-dev/privacy`).
+pub const DEV_PRIVACY: &str = "lamp-dev-privacy.service";
+/// Its unit's SHA-256 as the kit wrote it: `hatv2-setup.sh` installs
+/// `robots/lamp/hardware/test/tools/hatv2/lamp-dev-privacy.service` byte for
+/// byte, and that file had one version only (`fd156920dc`, 9 Dec, removed
+/// since). hw-first read `e27f8290…` on the lamps (#12192). Any other unit
+/// at [`DEV_PRIVACY_PATH`] keeps the lamp's product.
+const DEV_PRIVACY_SHA256: &str = "e27f829094f4474d9dc0dc99d59ed461701ac4a2c93bf5123df95ed2571893a9";
+
+/// The hardware profile every HAT v2 lamp set up lampOS's own way carries
+/// (`crate::image::PROFILE`), so its image files are ReSpeaker's. The kit's
+/// dev setup never wrote one; an early lamp the switch moves is given it
+/// where it has none (#11461).
+pub const PROFILE_TEXT: &str = "pro-respeaker-lite\n";
+
+/// HAT v2's sound board, by the lamp's ALSA cards, as the kit's
+/// `hatv2-setup.sh` tells its two variants apart, and the Basic board by its
+/// DAC's USB ID too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sound {
+    /// The ReSpeaker Lite: its card `Lite`. Lamps set up lampOS's own way
+    /// carry [`PROFILE_TEXT`].
+    ReSpeaker,
+    /// The Basic variant: a USB DAC (an AB17X), with a separate
+    /// microphone. It has no image variant of its own yet, so the kit
+    /// writes no profile and its `asound.conf` stays the lamp's own.
+    Basic,
+    /// Neither: the switch cannot tell which sound files the lamp needs, so
+    /// an early lamp keeps its product. A card it does not know is never
+    /// taken for Basic: a lamp whose sound board is missing stays too.
+    Unknown,
+}
+
+/// The sound board of the lamp under `root`, read from `/proc/asound`:
+/// the card `Lite` first, as the kit does, then the Basic board's DAC, an
+/// AB17X, by its card `lamp_dac` or by its USB ID ([`hardware`]'s list), the
+/// same on every Basic board built whatever its card is named. The kit names
+/// it `lamp_dac`, four shipped lamps set up with an early copy of the kit
+/// still call it `Audio`, and a lamp that never had the kit has the maker's
+/// own name (hw-first, c8027860617 on #12862).
+///
+/// [`hardware`]: crate::hardware
+pub fn sound(root: &Path) -> Sound {
+    if has_card(root, "Lite") {
+        Sound::ReSpeaker
+    } else if crate::hardware::has_sound_card(root, SoundCard::BasicDac) {
+        Sound::Basic
+    } else {
+        Sound::Unknown
+    }
+}
+
+/// Whether the lamp under `root` has the ALSA card with id `name`.
+pub(crate) fn has_card(root: &Path, name: &str) -> bool {
+    root.join("proc/asound").join(name).is_dir()
+}
+
+/// Whether `sha256` is the kit's privacy reader's unit.
+pub fn is_dev_privacy(sha256: &str) -> bool {
+    sha256 == DEV_PRIVACY_SHA256
+}
+
+/// An early lamp's pins as the renamed Controls reads them, with no kit
+/// drop-in before it: v2's slide section in place of the kit's, and
+/// [`button_chip`] given. `None` when `text` is no JSON object or would not
+/// take the buttons (a button or a reset already, or its hand inputs on
+/// the buttons' chip).
+pub fn early_pins(text: &str) -> Option<String> {
+    let Ok(Value::Object(mut pins)) = serde_json::from_str::<Value>(text) else {
+        return None;
+    };
+    if !give(&mut pins, true) {
+        return None;
+    }
+    pins.insert("privacy".into(), v2_privacy());
+    let mut text = serde_json::to_string_pretty(&Value::Object(pins)).ok()?;
+    text.push('\n');
+    Some(text)
+}
+
 /// The slide as HAT v2's pins name it, and no other board's: v1's slide on
 /// the same line is active-low (`docs/privacy-switch.md`, #9865).
-fn v2_privacy() -> Value {
+pub fn v2_privacy() -> Value {
     json!({"chip": "/dev/gpiochip1", "line": 9, "active_low": false, "pull": "up"})
 }
 
@@ -113,6 +202,21 @@ pub fn stand_in_allows(root: &Path) -> bool {
     }
 }
 
+/// The kit's privacy reader: it holds chip 1 line 9 (the slide) for the old
+/// Controls' `--privacy-from`. The switch sets it aside only on an early
+/// lamp it moves ([`is_dev_privacy`]); anywhere else it holds the lamp.
+pub const DEV_PRIVACY_PATH: &str = "/etc/systemd/system/lamp-dev-privacy.service";
+
+/// Whether the pins file `text` reads HAT v2's slide the right way round:
+/// chip 1 line 9, high is private (`active_low: false`). A file that isn't
+/// JSON, or has no such section, reads it not: Controls would read v1's.
+pub fn reads_v2_slide(text: &str) -> bool {
+    serde_json::from_str::<Value>(text).is_ok_and(|pins| {
+        let slide = &pins["privacy"];
+        slide["chip"] == "/dev/gpiochip1" && slide["line"] == 9 && slide["active_low"] == false
+    })
+}
+
 /// Whether the pins file `text` has Controls read BT_3 as its reset: a
 /// `button_chip` whose `reset` is chip 1 line 5. A file that isn't JSON
 /// reads it not.
@@ -159,7 +263,61 @@ pub fn is_stand_in(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// The fixture is the kit's privacy reader's unit byte for byte, so the
+    /// switch's tests set aside and give back the very unit the lamps have.
+    #[test]
+    fn the_kit_privacy_reader_fixture_is_the_kits_bytes() {
+        let unit = include_str!("../tests/fixtures/lamp-dev-privacy.service");
+        assert!(super::is_dev_privacy(&crate::manifest::sha256_hex(
+            unit.as_bytes()
+        )));
+        assert!(!super::is_dev_privacy(&crate::manifest::sha256_hex(
+            format!("{unit}# mine\n").as_bytes()
+        )));
+    }
+
     use super::*;
+
+    /// The Basic board is told by its DAC's USB ID whatever its card's name,
+    /// and an unknown card is never Basic (hw-first, c8027860617).
+    #[test]
+    fn the_basic_board_is_told_by_its_usb_id() {
+        let at = |cards: &[(&str, Option<&str>)]| {
+            let tmp = tempfile::tempdir().unwrap();
+            for (name, usbid) in cards {
+                let dir = tmp.path().join("proc/asound").join(name);
+                fs::create_dir_all(&dir).unwrap();
+                if let Some(id) = usbid {
+                    fs::write(dir.join("usbid"), format!("{id}\n")).unwrap();
+                }
+            }
+            sound(tmp.path())
+        };
+        // lamp-bde1's cards: the kit's name and the DAC's ID.
+        let bde1 = [
+            ("card0", Some("")),
+            ("card2", Some("001f:0b23")),
+            ("lamp_dac", None),
+            ("card3", Some("01da:5875")),
+        ];
+        assert_eq!(at(&bde1), Sound::Basic);
+        // An early kit's `Audio`, or the maker's name: the ID alone.
+        assert_eq!(
+            at(&[("card1", Some("001f:0b23")), ("Audio", None)]),
+            Sound::Basic
+        );
+        // The kit's name alone, as before.
+        assert_eq!(at(&[("lamp_dac", None)]), Sound::Basic);
+        // Another USB card, the ID outside a card folder, or none at all.
+        assert_eq!(at(&[("card1", Some("01da:5875"))]), Sound::Unknown);
+        assert_eq!(at(&[("Audio", Some("001f:0b23"))]), Sound::Unknown);
+        assert_eq!(at(&[]), Sound::Unknown);
+        // The ReSpeaker Lite first, as the kit reads them.
+        assert_eq!(
+            at(&[("Lite", None), ("card2", Some("001f:0b23"))]),
+            Sound::ReSpeaker
+        );
+    }
 
     fn v2_pins() -> Map<String, Value> {
         json!({

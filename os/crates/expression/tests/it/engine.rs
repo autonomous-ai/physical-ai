@@ -1,8 +1,7 @@
 use pai_expression::{Catalogue, Engine, Input, LEASE_US, MAX_PLAYOUT_FRAMES, Output, Trigger};
 use pai_msgs::{
-    BodyOffsets, ClockStamp, ExpressionFace, Face, Faces, JointState, Light, NameHeard,
-    PersonActivity, Room, RoomState, Speech, Voice, VoiceEvent, VoicePlayout, VoiceState,
-    VoiceTiming,
+    BodyOffsets, ClockStamp, ExpressionFace, JointState, Light, NameHeard, PersonActivity, Room,
+    RoomState, Voice, VoiceEvent, VoicePlayout, VoiceState, VoiceTiming,
 };
 
 const CLOCK: &str = "test-boot";
@@ -127,28 +126,14 @@ fn shadow_runs_the_same_clips_but_emits_no_actuator_commands() {
 }
 
 #[test]
-fn words_a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
+fn a_name_and_legacy_state_cannot_establish_timing_or_readiness() {
     let mut engine = Engine::new(Catalogue::builtin(), true, CLOCK).unwrap();
-    let speech = Speech {
-        text: "yes, Lamp".into(),
-        finished: true,
-        locale: None,
-        request: Some(7),
-    };
     for input in [
         Input::VoiceState {
             stamp: stamp(0, 1),
             value: VoiceState {
                 state: Voice::Listening,
             },
-        },
-        Input::Heard {
-            stamp: stamp(0, 1),
-            value: speech.clone(),
-        },
-        Input::Said {
-            stamp: stamp(0, 1),
-            value: speech,
         },
         Input::Name {
             stamp: stamp(0, 1),
@@ -617,7 +602,7 @@ fn a_fresh_head_down_holds_the_actual_pose_and_lets_go_when_it_goes_stale_or_lif
     assert!(has(&still, "stay still for work"));
     assert!(!has(&still, "follow played sound"));
     let body = still.body.unwrap();
-    assert!(body.hold && body.gaze.is_none());
+    assert!(body.hold);
     assert_eq!(body.offsets, BodyOffsets::ZERO);
     near(
         f64::from(still.light.unwrap().brightness),
@@ -762,41 +747,6 @@ fn busy_room_restrains_unsolicited_motion_but_never_infers_concentration() {
     let out = engine.tick(150_000);
     assert!(!has(&out, "nod in a pause") && !has(&out, "stay still for work"));
     assert!(!out.body.unwrap().hold);
-}
-
-#[test]
-fn largest_fresh_face_is_a_normalized_target_without_invented_geometry() {
-    let mut engine = engine();
-    let face = |id: &str, min: f32, max: f32| Face {
-        pitch: None,
-        looking: None,
-        speaking: None,
-        id: id.into(),
-        xmin: min,
-        ymin: 0.1,
-        xmax: max,
-        ymax: 0.7,
-        confidence: 0.9,
-        yaw: None,
-        facing: None,
-        follows: None,
-    };
-    send(
-        &mut engine,
-        Input::Faces {
-            stamp: stamp(10_000, 1),
-            value: Faces {
-                faces: vec![face("small", 0.3, 0.4), face("large", 0.5, 0.9)],
-            },
-        },
-    );
-    let body = engine.tick(10_000).body.unwrap();
-    let gaze = body.gaze.unwrap();
-    assert_eq!(gaze.face_id, "large");
-    assert!((gaze.x - 0.4).abs() < 1e-6 && (gaze.y + 0.2).abs() < 1e-6);
-    assert_eq!(body.offsets, Catalogue::builtin().postures.listening);
-    heartbeat(&mut engine, 400_000, Voice::Listening);
-    assert!(engine.tick(510_000).body.unwrap().gaze.is_none());
 }
 
 #[test]

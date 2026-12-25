@@ -1030,7 +1030,7 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
 /// Every store of the person's that a part keeps, as lamp-4ace's units set
 /// it or as the part's own default has it. A part that adds a store adds it
 /// here and to the plan.
-const PERSON_STORES: [&str; 57] = [
+const PERSON_STORES: [&str; 58] = [
     // lamp-4ace's units.
     "/var/lib/pai-memory",
     "/var/lib/pai-eyes/people.json",
@@ -1089,6 +1089,8 @@ const PERSON_STORES: [&str; 57] = [
     // sees the picture, kept beside them (piece B, Reviewer-three's P2 on
     // #4514): the next owner's lamp has neither.
     "/var/lib/pai/skills-dev",
+    // The acts added on the lamp (contract 0.197): a person's own, as those skills are.
+    "/var/lib/pai-acts",
     "/var/lib/pai-output-caps",
     "/var/lib/pai-policy",
     // The person's linked services' tokens (Queue #4710), pai-services'
@@ -1107,9 +1109,9 @@ const PERSON_STORES: [&str; 57] = [
     // from a clock far ahead would refuse every app yes after the reset.
     "/var/lib/pai/consent/seen-activity-mark.json",
     "/var/lib/pai/voice/schedule-delivery",
-    // Each reminder's offline clip, its words as sound (`PAI_OFFLINE_RINGS`,
-    // #8708): `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside
-    // the delivery folder above, which the plan wipes (#7771).
+    // Each reminder's words rendered ahead, as sound (#8708):
+    // `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside the
+    // folder above, which the plan wipes (#7771).
     "/var/lib/pai/voice/schedule-delivery/ring-clips",
     "/var/lib/pai/voice/first-output",
     "/run/pai-voice/thread.json",

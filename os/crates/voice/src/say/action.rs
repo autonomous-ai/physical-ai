@@ -26,12 +26,13 @@ use pai_bus::{
     action::{Outcome as ResultKind, Server},
     service::Writer,
 };
+use pai_msgs::Priority;
 use serde_json::{Value, json};
 use std::{
     io,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
         mpsc,
     },
     thread,
@@ -58,6 +59,7 @@ pub(super) const TOO_LATE: &str = "too_late";
 
 mod ask;
 mod gate;
+mod talk;
 
 #[derive(Clone)]
 pub(super) struct Lines {
@@ -65,6 +67,8 @@ pub(super) struct Lines {
     pub open: Arc<AtomicUsize>,
     pub recordings: Arc<Recordings>,
     pub folders: Arc<Folders>,
+    /// What the speaker played of each answer.
+    pub phrases: Arc<crate::phrases::Phrases>,
 }
 
 pub(super) struct Endpoint {
@@ -89,6 +93,8 @@ impl Endpoint {
                 Writer::new("pai-voice.service", "root"),
                 // Brain v3: the mind says its moments (the hello, the lamp's own line) here (#11867).
                 Writer::new("pai-mind.service", "pai"),
+                // The talks of either mind, a piece at a time ([`talk`]).
+                Writer::new("pai-act.service", "pai"),
             ],
         )?;
         Self::serve(&bus, server, lines)
@@ -99,6 +105,7 @@ impl Endpoint {
         let stopping = stop.clone();
         let teller = Teller::start(bus);
         let gate = Gate::new(bus);
+        let mut talks = talk::Talks::on(bus, lines.phrases.clone());
         let worker = thread::Builder::new()
             .name("voice-say-action".into())
             .spawn(move || {
@@ -112,6 +119,7 @@ impl Endpoint {
                         pending.cancel.store(true, Ordering::Release);
                     }
                     active.retain_mut(|pending| !pending.finished(&mut server, &teller));
+                    talks.read_verdicts();
                     let wait = if active.is_empty() {
                         Duration::from_millis(100)
                     } else {
@@ -122,9 +130,12 @@ impl Endpoint {
                             // A line that ended during the wait holds no
                             // claim the goal must give way to.
                             active.retain_mut(|pending| !pending.finished(&mut server, &teller));
-                            if let Some(pending) =
+                            let taken = if talk::is_piece(&goal.body) {
+                                talks.accept(&lines, &mut server, goal, &active, &teller, &gate)
+                            } else {
                                 lines.accept(&mut server, goal, &active, &teller, &gate)
-                            {
+                            };
+                            if let Some(pending) = taken {
                                 active.push(pending);
                             }
                         }
@@ -215,6 +226,21 @@ fn marks(body: &mut Value) -> Option<Box<[pai_msgs::WordMark]>> {
     Some(read.collect())
 }
 
+/// The `answers_line` taken out of a goal's `body`: the heard line its words
+/// answer (contract 0.146). One that is no id is left out, as a mark is.
+fn answers_line(body: &mut Value) -> Option<Box<str>> {
+    match body.as_object_mut()?.remove("answers_line")? {
+        Value::String(line) if pai_msgs::is_id(&line) => Some(line.into()),
+        _ => None,
+    }
+}
+
+/// The rank `ask` was asked at, if it holds a claim.
+fn priority_of(ask: Option<&Ask>) -> Option<Priority> {
+    ask.and_then(|ask| ask.claim.as_ref())
+        .map(|claim| claim.priority)
+}
+
 impl Lines {
     /// Take `goal` or refuse it, with `held` the says taken and not ended;
     /// a Brain v3 ask refused for a claim held above it, or for what `gate`
@@ -239,18 +265,14 @@ impl Lines {
             .ok_or("not allowed")
             .and_then(|unit| {
                 let (mut body, cause, claim) = ask::split(&goal.body)?;
-                let marks = marks(&mut body);
+                let (marks, answers) = (marks(&mut body), answers_line(&mut body));
                 let mut request = line(&body, unit)?;
-                request.line.marks = marks;
+                (request.line.marks, request.line.answers) = (marks, answers);
                 let ask = Ask::admit(&goal.call_id, cause, claim, unit, read_at_us)?;
                 // Brain v3: the lamp's own say is not taken while the gate
                 // holds its speech (`gate`). Read here, on the action's own
                 // thread, never on the speaking path.
-                let priority = ask
-                    .as_ref()
-                    .and_then(|ask| ask.claim.as_ref())
-                    .map(|claim| claim.priority);
-                let kept = gate.keeps(unit, priority);
+                let kept = gate.keeps(unit, priority_of(ask.as_ref()));
                 Ok((request, ask, kept))
             });
         let (mut request, ask, kept) = match taken {
@@ -265,6 +287,7 @@ impl Lines {
         if let Some(ask) = &ask {
             request.line.ask = Some(ask.id.as_str().into());
         }
+        request.line.for_person = priority_of(ask.as_ref()) == Some(Priority::Person);
         // A claim lapses at its `until_us`: its line may start no later,
         // as an asker's own start deadline only shortens the expiry.
         if let Some(until_us) = ask
@@ -334,6 +357,7 @@ impl Lines {
             ask,
             asked_us: read_at_us,
             begun: false,
+            heard: None,
         })
     }
 
@@ -396,6 +420,8 @@ struct Pending {
     asked_us: u64,
     /// Whether its turn has begun, as its feedback said.
     begun: bool,
+    /// Of a talk: how many of its characters were heard, told before its end.
+    heard: Option<Arc<AtomicU32>>,
 }
 
 impl Pending {
@@ -435,7 +461,13 @@ impl Pending {
     /// today's asks.
     fn tell(&self, teller: &Teller, end: End) {
         if let Some(ask) = &self.ask {
-            teller.tell(ask.ended(end, self.asked_us, pai_ipc::monotonic_us()));
+            teller.tell(pai_msgs::RobotOutcome {
+                heard: self
+                    .heard
+                    .as_ref()
+                    .map(|heard| heard.load(Ordering::Acquire)),
+                ..ask.ended(end, self.asked_us, pai_ipc::monotonic_us())
+            });
         }
     }
 }

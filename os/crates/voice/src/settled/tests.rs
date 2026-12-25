@@ -15,6 +15,9 @@ pub(crate) fn verdict(line: &str, why: Option<CalledWhy>, kind: Option<CallKind>
         kind,
         unsure: false,
         settled: true,
+        over: Vec::new(),
+        stop_sound: false,
+        ended_us: None,
     }
 }
 
@@ -97,7 +100,7 @@ fn a_line_left_to_the_stream_is_let_go_before_it_is_settled() {
     settled.take(early("settled-4", None));
     let said = settled.now(9_304).expect("the voice's part is known");
     assert_eq!(answered(&said), Verdict::Hold(NOT_CALLED));
-    // The stream's yes is then its own talk's to answer.
+    // The stream's yes is then the mind's own to answer.
     settled.take(verdict("settled-4", Some(CalledWhy::ForMe), None));
     let said = settled.now(9_304).expect("settled");
     assert_eq!(answered(&said), Verdict::Hold(THE_STREAMS));

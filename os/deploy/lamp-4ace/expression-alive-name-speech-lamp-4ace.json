@@ -57,8 +57,7 @@
     "interrupt_us": 350000
   },
   "gaze": {
-    "minimum_confidence": 0.6,
-    "quiet_only": true
+    "minimum_confidence": 0.6
   },
   "behaviours": [
     {

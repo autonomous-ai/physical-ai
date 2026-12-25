@@ -35,6 +35,9 @@
 //! - **Forgotten** with the person's everything ([`forgot`]): the ledger's
 //!   records and every waiting change of theirs go; the send receipts stay,
 //!   outcome only, so a cut-in turn still never sends twice.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use serde_json::{Map, Value, json};
 use std::{
     collections::VecDeque,

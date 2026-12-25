@@ -69,7 +69,7 @@ def script(path, text):
 class Bench(unittest.TestCase):
     def setUp(self):
         # dir="/tmp": tempfile's own default root is long on a Mac (/var/folders/.../T/), long enough on
-        # its own to make the 44-byte folder cap (LONGEST_FOLDER) fail every test here, not just a real
+        # its own to make the 39-byte folder cap (LONGEST_FOLDER) fail every test here, not just a real
         # socket's.
         self.temp = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(self.temp.cleanup)
@@ -128,7 +128,7 @@ class Table(unittest.TestCase):
     def test_no_scene_plays_past_ten_times_and_the_timed_ones_at_one(self):
         for name, spec in runner.SCENES.items():
             self.assertTrue(0 < spec["speed"] <= 10, name)
-        for name in ("line", "posture", "reminder", "reminder-stalled", "task"):
+        for name in ("line", "posture", "reminder", "reminder-stalled", "reminder-asked", "task"):
             self.assertEqual(runner.SCENES[name]["speed"], 1, name)
 
     def test_only_the_sleep_scenes_are_made_at_night(self):
@@ -150,7 +150,7 @@ class Table(unittest.TestCase):
         build, skills = runner.build_commands("/x/target/release")
         self.assertEqual(build[build.index("--features") + 1], "pai-bus/sim-paths,pai-sim/sim-paths")
         self.assertIn("--locked", build)
-        for program in ("pai-sim", "pai-call", "pai-schedule", "pai-update"):
+        for program in ("pai-sim", "pai-mind", "pai-schedule", "pai-update"):
             self.assertIn(program, build)
         self.assertEqual(skills[1], "product-skills")
         self.assertTrue(skills[-1].endswith("builtin-skills"))
@@ -160,7 +160,7 @@ class Table(unittest.TestCase):
         # a list copied here to go stale: read it, rather than guess at it again.
         kit_parts = slurp(os.path.join(runner.OS, "crates", "sim", "src", "kit_parts.rs"))
         started = set(re.findall(r'_PROGRAM: &str = "(pai-[a-z-]+)"', kit_parts))
-        self.assertIn("pai-learn", started)  # the source stays the ground truth; this just says it was read
+        self.assertIn("pai-act", started)  # the source stays the ground truth; this just says it was read
         started |= {"pai-sim", "pai-bus", "pai-body", "pai-control", "pai-skills", "lamp-bridge",
                     "pai-actions", "pai-update"}
         build, _ = runner.build_commands("/x/target/release")

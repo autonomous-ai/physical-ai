@@ -56,12 +56,14 @@ COPY os/deploy ./deploy
 COPY skills /src/skills
 COPY os/docs/lamp.model.json os/docs/skill-format.md ./docs/
 COPY os/crates ./crates
+COPY os/acts ./acts
 # The developer kit's bridge (sdk/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
 # programs deployed to the lamp (without the library a deploy is refused).
 COPY sdk/bridge /src/sdk/bridge
 COPY sdk/apps/mirror/dist /src/sdk/apps/mirror/dist
 COPY sdk/python/pyproject.toml /src/sdk/python/pyproject.toml
 COPY sdk/python/src/pai /src/sdk/python/src/pai
+COPY sdk/python/src/pai_act /src/sdk/python/src/pai_act
 COPY sdk/python/vendor/websockets /src/sdk/python/vendor/websockets
 # lamp-update's lib includes sdk/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
 COPY sdk/product /src/sdk/product
@@ -95,8 +97,8 @@ USER node
 ENTRYPOINT ["node", "/opt/robot.mjs"]
 
 FROM sources AS builder
-# pai-voice with `sim-paths`: take a look's still and the eyes' camera/image frame are under the lamp's own /run in its folder (PAI_SIM_RUN_DIR, pai-sim's
-# eyes.rs): the voice runs as `lamp` here, which can't make /run/pai-voice. A product build never has it.
+# pai-voice with `sim-paths`: what a lamp keeps in /var/lib/pai/voice is under the simulated lamp's state (crates/voice/src/sim_state.rs). A product build
+# never has it.
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale pai-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every
@@ -114,12 +116,12 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     else \
       find crates ../sdk deploy ../skills docs ../models vendor third_party .cargo -type f -exec touch {} +; \
     fi \
- && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-call -p pai-learn -p pai-act --features pai-voice/sim-paths,pai-bus/sim-paths \
+ && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-sim -p pai-body -p pai-control -p pai-skills -p pai-voice -p pai-controls -p pai-memory -p pai-tasks -p lamp-bridge -p pai-actions -p pai-schedule -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought -p pai-act --features pai-voice/sim-paths,pai-bus/sim-paths \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-cloud --example forwarder \
  && CARGO_BUILD_JOBS="$JOBS" cargo build --release --locked -p pai-phonon -p pai-same-voice --features pai-bus/sim-paths \
  && cp /tmp/src.sum target/.src.sum \
  && mkdir -p /out \
- && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-call pai-learn pai-act; do install -m 0755 "target/release/$part" /out/; done \
+ && for part in pai-sim pai-body pai-control pai-skills pai-voice pai-controls pai-memory pai-tasks pai-actions pai-schedule pai-bridge pai-expression pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act; do install -m 0755 "target/release/$part" /out/; done \
  && install -m 0755 target/release/examples/forwarder /out/lamp-forwarder \
  && install -m 0755 target/release/pai-phonon /out/pai-phonon \
  && install -m 0755 target/release/pai-same-voice /out/pai-same-voice \

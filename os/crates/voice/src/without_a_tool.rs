@@ -339,7 +339,7 @@ mod tests {
             assert!(!told.contains("three seconds"), "{told}");
         }
         for line in [HEAD_SLEEPS, HEAD_TOUCH, HEAD_NONE] {
-            assert!(pai_gemini::wire::encode_context(line).is_ok());
+            assert!(pai_gemini::wire::note_fits(line));
         }
     }
 

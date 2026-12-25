@@ -1,5 +1,7 @@
 # The early end taken back
 
+> **History.** The Gemini Live client this page describes, with its tests and probes in `crates/gemini`, was removed on 24 Dec 2026. The commands below no longer run.
+
 `second-P1` (#723): can the service be made to forget, or set aside, a
 request that was ended too early, so that an early end can be sent and
 taken back when the person goes on?

@@ -378,10 +378,6 @@ pub(super) enum SpeechOrigin {
     /// local PCM that comes as it is sent, no answer. Shown as an exact line
     /// is: unshown to the head, the room and the voice's state, on the ring.
     ComputerStream,
-    /// A due timer's or reminder's clip from the speech cache, rung with no
-    /// link (`PAI_OFFLINE_RINGS`, #8632): the lamp's own words, shown
-    /// speaking. Played whole, it completes the item as said.
-    OfflineRing,
 }
 impl SpeechOrigin {
     /// Played from a recording held here, not from the provider.
@@ -420,7 +416,6 @@ impl SpeechOrigin {
             Self::ExactLine => "exact_line",
             Self::RequestedAudio => "requested_audio",
             Self::ComputerStream => "computer_stream",
-            Self::OfflineRing => "offline_ring",
         }
     }
 }
@@ -799,11 +794,6 @@ pub(super) fn select_failure_notice_in(
     let Some(current) = reply.as_mut() else {
         return Ok(());
     };
-    // An autonomous reminder that cannot be delivered stays pending silently.
-    // A local failure recording cannot stand in for the intended reminder.
-    if current.reminder.is_some() {
-        return Ok(());
-    }
     if !matches!(current.notice, NoticeDelivery::Unselected)
         || !matches!(current.cloud.outcome, Some(RequestOutcome::Failed { .. }))
         || !current.local_input_ended
@@ -820,9 +810,8 @@ pub(super) fn select_failure_notice_in(
     // #8235. A model refusal always acknowledges each directed speech turn;
     // any other try gets no words, only the ring's offline breath.
     let (selected, stands_in, kind) = match current.local_only {
-        // The second route's down line already told the person it broke
-        // (#4332, lamp-e82d: "thoughts are slow", then `turn_lost` 1.8 s
-        // later). Only that line: an answer cut off mid-sentence still owes
+        // The route already said its model is at its usage limit (#4332).
+        // Only that line: an answer cut off mid-sentence still owes
         // `turn_lost`, so `had_audio` is not the key.
         None if current.down_line_said => return Ok(()),
         None => (&catalog.selected, true, NoticeKind::TurnLost),

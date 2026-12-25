@@ -207,7 +207,6 @@ impl SpeakerControlIo for Speaker {
 enum Route {
     Spoken,
     Written,
-    Reminder,
     Say,
     Offline,
 }
@@ -259,7 +258,7 @@ impl Test {
         let skills = Skills::new(&directory.path, lease_us, hold_start, clock.clone());
         let bus = Bus::new(directory.path.join("bus")).unwrap();
         let mut publisher = bus
-            .publisher_declared(SpeakerState::TOPIC, &SpeakerState::declaration(), "actions")
+            .publisher_declared(SpeakerState::TOPIC, &SpeakerState::declaration(), "volume")
             .unwrap();
         publish_state(&mut publisher, 0, false);
         let service =
@@ -406,12 +405,11 @@ impl Test {
                 &mut self.trace,
                 |state| self.speaker.publish_speaker_snapshot(state),
             ),
-            Route::Written | Route::Reminder | Route::Say => commit_written_turn(
+            Route::Written | Route::Say => commit_written_turn(
                 &mut self.owner,
                 &mut self.reply,
                 &mut queue,
                 "A written request to play a recording.",
-                false,
                 "requested_audio_fixture",
                 1,
                 PlayoutStart::default(),
@@ -421,19 +419,8 @@ impl Test {
         }
         .unwrap();
         let current = self.reply.as_mut().unwrap();
-        match route {
-            Route::Reminder => {
-                current.reminder = Some(
-                    crate::reminders::receipt_for_test(
-                        current.owner,
-                        self.snapshot.microphone_generation(),
-                        1,
-                    )
-                    .0,
-                );
-            }
-            Route::Say => current.say = Some(crate::say::ticket_for_test("recording").0),
-            _ => {}
+        if matches!(route, Route::Say) {
+            current.say = Some(crate::say::ticket_for_test("recording").0);
         }
         let request = current.owner.turn();
         if matches!(route, Route::Offline) {
@@ -1569,7 +1556,7 @@ fn requested_audio_boundary_journals_one_refusal_and_no_acceptance() {
 #[test]
 fn written_reminder_say_and_offline_turns_never_authorize_requested_recordings() {
     let _clock = fixture_clock();
-    for route in [Route::Written, Route::Reminder, Route::Say, Route::Offline] {
+    for route in [Route::Written, Route::Say, Route::Offline] {
         let mut test = Test::new(route, REQUESTED_AUDIO_LEASE_US, false);
         let offer = test.offer(1);
         assert!(!test.accept_offer(offer), "{route:?}");
@@ -1898,36 +1885,8 @@ fn an_accepted_offer_stays_bound_to_its_original_worker_session_and_privacy() {
     let offer = test.load(1);
     let current = test.reply.as_ref().unwrap();
     assert!(current.requested_audio_bound());
-    assert!(!current.cloud.movable);
-    assert!(!current.cloud.same_session_only);
     assert!(!current.requested_audio_invalid(test.worker, test.snapshot, monotonic_us()));
     assert!(current.requested_audio_invalid(new_boot().unwrap(), test.snapshot, monotonic_us()));
-    let mut replacement = CloudAvailability::default();
-    replacement
-        .observe(ready_link(1, 2), monotonic_us())
-        .unwrap();
-    let mut replay = VecDeque::from([ProviderInput::Start {
-        request: offer.context.request,
-        session: offer.context.provider_session,
-        privacy_generation: offer.context.privacy_generation,
-        continues: false,
-        continues_cut_off: false,
-        over_the_lamp: false,
-        after_stop: false,
-        follows_on: false,
-        over_the_lamps_voice: false,
-        heard_of_cut: None,
-        soft_lead_us: 0,
-    }]);
-    assert!(second::rebind(&replacement, test.reply.as_mut().unwrap(), &mut replay,).is_err());
-    assert_eq!(
-        test.reply.as_ref().unwrap().cloud.session,
-        offer.context.provider_session
-    );
-    assert!(
-        matches!(replay.front(), Some(ProviderInput::Start { session, .. })
-        if *session == offer.context.provider_session)
-    );
     test.reply.as_mut().unwrap().cloud.session += 1;
     assert!(test.reply.as_ref().unwrap().requested_audio_invalid(
         test.worker,

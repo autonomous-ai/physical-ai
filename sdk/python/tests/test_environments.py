@@ -7,7 +7,14 @@ from urllib.request import urlopen
 
 import pytest
 
-from pai import cli, environments, sim_background, sim_files
+from pai import __version__, cli, environments, sim_background, sim_files
+
+
+def test_environment_help_identifies_the_running_sdk(capsys):
+    with pytest.raises(SystemExit) as done:
+        cli.main(["env", "--help"])
+    assert done.value.code == 0
+    assert f"physical-ai-sdk {__version__}" in capsys.readouterr().out
 
 
 def test_wheel_download_is_pinned_verified_and_cached(tmp_path, monkeypatch):
@@ -41,17 +48,20 @@ def test_open_reopen_test_and_failed_program(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"))
     monkeypatch.setenv("ROBOT", "not-a-real-lamp.invalid")
     monkeypatch.chdir(tmp_path)
+    from pai import env_new
+    monkeypatch.setattr(env_new, "bundled", lambda name: name == "sample")
     root = tmp_path / "fixture"
     (root / "starter").mkdir(parents=True)
     (root / "room").mkdir()
     (root / "room/test.webp").write_bytes(b"texture")
     (root / "picture.jpg").write_bytes(b"picture")
+    (root / "environment.json").write_text('{"name":"sample"}')
     scene = dict(sim_files.catalog()["open-office"], name="sample", moments=[])
     (root / "scene.json").write_text(json.dumps(scene))
     practice = dict(name="hello", title="Hello", lasts=1, steps=[], variants=[{"lasts": 0.5}])
     (root / "challenge.json").write_text(json.dumps({"practice": [practice]}))
     (root / "starter/main.py").write_text("import os, pai\npai.connect().close()\nassert os.environ['ROBOT'].startswith('127.0.0.1:')\n")
-    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", version="1", name=name), root))
+    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", teaser="A sample", version="1", name=name), root))
     try:
         assert cli.main(["env", "open", "sample", "--json"]) == 0
         url = json.loads(capsys.readouterr().out)["viewer"].split("?")[0]
@@ -80,16 +90,20 @@ def test_guide_uses_only_public_criteria():
                                goals=[dict(say="fallback")])])
     assert "Get everyone in frame." in text and "Wait for smiles" in text
     assert "internal" not in text and "fallback" not in text
-    assert all(command in text for command in ("pai env test", "pai login --site", "pai env submit"))
+    assert all(command in text for command in ("pai env test", "pai login", "pai env submit"))
 
 
 def test_practice_output_and_repeat(tmp_path, monkeypatch, capfd):
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1] / "src"))
     monkeypatch.chdir(tmp_path)
+    from pai import env_new
+    monkeypatch.setattr(env_new, "bundled", lambda name: name == "sample")
     root = tmp_path / "fixture"
     (root / "starter").mkdir(parents=True)
+    (root / "room").mkdir()
     (root / "picture.jpg").write_bytes(b"picture")
+    (root / "environment.json").write_text('{"name":"sample"}')
     scene = dict(sim_files.catalog()["open-office"], name="sample", moments=[])
     (root / "scene.json").write_text(json.dumps(scene))
     practice = dict(name="a", title="First", problem="A", lasts=2, steps=[],
@@ -117,7 +131,7 @@ with pai.connect():
         pai.move([[0]*5, [0,0,5,0,0], [0]*5], step_ms=800, name="turn", wait=False)
         pai.sleep(30)
 ''')
-    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", version="1", name=name), root))
+    monkeypatch.setattr(environments, "resolve", lambda name: (dict(title="Sample", teaser="A sample", version="1", name=name), root))
     try:
         assert cli.main(["env", "open", "sample", "--no-open"]) == 0
         assert "Practice only" in capfd.readouterr().out
@@ -178,6 +192,22 @@ def test_notes_refresh_without_overwriting_user_edits(tmp_path):
     assert brief.read_text() == "My own notes"
 
 
+def test_default_list_keeps_local_projects_and_all_restores_hidden_rooms(monkeypatch, capsys):
+    from pai import env_cli
+
+    monkeypatch.setattr(env_cli, "HIDDEN_ENVIRONMENTS", {"photo-booth"})
+    names = ["dj-club", "photo-booth", "my-club"]
+    entries = {name: {"info": dict(name=name, title=name, teaser="Try it", scored_by="goals")}
+               for name in names}
+    monkeypatch.setattr(environments, "catalog", lambda: {"entries": entries})
+    assert cli.main(["env", "ls"]) == 0
+    assert [row.split()[0] for row in capsys.readouterr().out.splitlines()] == ["dj-club", "my-club"]
+    for flags, expected in [([], ["dj-club", "my-club"]), (["--all"], names)]:
+        assert cli.main(["env", "ls", "--json", "--robot", "lamp", *flags]) == 0
+        assert [row["name"] for row in json.loads(capsys.readouterr().out)] == expected
+    assert "photo-booth" in environments.catalog()["entries"]
+
+
 def test_scoring_labels(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("PAI_ENVIRONMENTS", str(tmp_path))
     for name, practice in [("desk", [{"goals": []}]), ("booth", [{"rubric": ["photo"]}])]:
@@ -200,7 +230,7 @@ def test_installed_catalog_and_developer_override(tmp_path, monkeypatch, capsys)
     monkeypatch.delenv("PAI_ENVIRONMENTS", raising=False)
     monkeypatch.setattr(environments, "urlopen", lambda *_a, **_kw: pytest.fail("listing must be offline"))
     assert cli.main(["env", "ls", "--json"]) == 0
-    assert json.loads(capsys.readouterr().out) == [dict(info, robot="lamp", scored_by="judge")]
+    assert json.loads(capsys.readouterr().out) == [dict(info, robot="lamp", robots=["lamp"], scored_by="judge")]
     monkeypatch.setenv("PAI_ENVIRONMENTS", str(tmp_path))
     assert environments.catalog()["entries"] == {}
     monkeypatch.setenv("PAI_ENVIRONMENTS", "relative")
@@ -254,11 +284,80 @@ def test_robot_filter_and_unsupported_simulator(tmp_path, monkeypatch, capsys):
         room.mkdir()
         (room / "environment.json").write_text(json.dumps(
             dict(name=name, title=name, teaser="Try", robot=robot, scored_by=rule)))
-    assert cli.main(["env", "ls", "--kind", "lamp"]) == 0
+    assert cli.main(["env", "ls", "--robot", "lamp"]) == 0
     output = capsys.readouterr().out
     assert "lamp" in output and "race" not in output
-    assert cli.main(["env", "ls", "--kind", "unitree-go2w", "--json"]) == 0
-    row, = json.loads(capsys.readouterr().out)
+    assert cli.main(["env", "ls", "--json"]) == 0
+    row, = (x for x in json.loads(capsys.readouterr().out) if x["name"] == "race")
     assert row["robot"] == "unitree-go2w" and row["scored_by"] == "time"
     assert cli.main(["env", "open", "race", "--no-open"]) != 0
     assert "cannot simulate unitree-go2w yet" in capsys.readouterr().err
+
+
+def test_built_index_fetches_metadata_for_cold_practice(tmp_path, monkeypatch):
+    import runpy
+    import shutil
+    import subprocess
+    import tarfile
+    import setuptools
+
+    revision = "b" * 40
+    raw = tmp_path / "raw"
+    repo = raw / revision
+    source = repo / "environments" / "sample"
+    (source / "starter").mkdir(parents=True)
+    files = {
+        "environment.json": b'{"name":"sample","music":"club","physics":"mujoco"}',
+        "scene.json": b'{"name":"sample","scene":1}',
+        "challenge.json": b'{"practice":[{"name":"set","lasts":8}]}',
+        "physics.json": b'{"solids":[],"loose":[]}',
+        "starter/main.py": b"pass",
+        "picture.jpg": b"cover",
+    }
+    for path, body in files.items():
+        (source / path).write_bytes(body)
+    archive = io.BytesIO()
+    with tarfile.open(fileobj=archive, mode="w") as bundle:
+        bundle.add(source, arcname="environments/sample")
+    sdk = repo / "sdk/python"
+    sdk.mkdir(parents=True)
+    setup = shutil.copy(Path(__file__).resolve().parents[1] / "setup.py", sdk)
+    # Editable builds can skip copying package files into build_lib.
+    index = tmp_path / "build-lib" / "pai" / "environments.json"
+    with monkeypatch.context() as build:
+        build.setattr(setuptools, "setup", lambda **kwargs: None)
+        build.setattr(subprocess, "check_output", lambda args, **kw:
+                      revision if args[1] == "rev-parse" else archive.getvalue())
+        runpy.run_path(setup)["environment_index"](index)
+    monkeypatch.setattr(environments, "INDEX", index)
+    monkeypatch.setattr(environments, "RAW", raw.as_uri())
+    monkeypatch.delenv("PAI_ENVIRONMENTS", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    _, folder = environments.resolve("sample")
+    assert (folder / "environment.json").read_bytes() == files["environment.json"]
+    scene, *_ = environments.practice(folder, "sample", 0)
+    assert scene["music"] == "club" and scene["physics"] == {"solids": [], "loose": []}
+
+
+@pytest.mark.parametrize("online", [True, False])
+def test_misspelled_club_suggests_known_id_before_trust(monkeypatch, capsys, tmp_path, online):
+    from pai import env_publish
+
+    def get(path, most):
+        if not online:
+            raise env_publish.Unreachable("no connection")
+
+    monkeypatch.setattr(env_publish, "_get", get)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(environments, "catalog", lambda: {"entries": {"dj-club": {}}})
+    assert cli.main(["env", "open", "dj-clb", "--json"]) == 2
+    message = json.loads(capsys.readouterr().out)["error"]
+    assert "dj-club" in message and "--trust" not in message
+
+
+def test_only_variation_suggests_omitting_flag(tmp_path):
+    (tmp_path / "scene.json").write_text('{"name":"solo","scene":1}')
+    (tmp_path / "environment.json").write_text('{"name":"solo","robot":"lamp"}')
+    (tmp_path / "challenge.json").write_text('{"practice":[{"name":"set"}]}')
+    with pytest.raises(ValueError, match="Omit --variation"):
+        environments.practice(tmp_path, "solo", 25)

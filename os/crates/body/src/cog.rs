@@ -171,6 +171,91 @@ pub fn worst_frame_from(frames: &[[i16; 5]], pose: impl Fn(usize) -> [f32; 5]) -
     worst
 }
 
+/// A clip's frame with `share` of its shoulder and its elbow; the head and the base as they are.
+pub fn with_arm<T: Into<f32>>(frame: [T; 5], share: f32) -> [f32; 5] {
+    let [pitch, roll, yaw, shoulder, elbow] = frame.map(Into::into);
+    [pitch, roll, yaw, shoulder * share, elbow * share]
+}
+
+/// The most of its arm that `clip` can play with and stay within `ceiling_mm` all along the way it is
+/// played, and the worst of that way (both as [`worst_on_path`] has them): 1.0 when it fits as it is,
+/// 0.0 when it doesn't fit even with the arm left still.
+pub fn arm_share(
+    clip: &crate::clips::Clip,
+    ceiling: Option<f32>,
+    tick: std::time::Duration,
+    pose: impl Fn(f32) -> [f32; 5],
+    ceiling_mm: f64,
+) -> (f32, (usize, f64)) {
+    let worst = |share: f32| worst_with_arm(clip, share, ceiling, tick, &pose);
+    let whole = worst(1.0);
+    if whole.1 <= ceiling_mm {
+        return (1.0, whole);
+    }
+    let (mut low, mut high) = ((0.0f32, worst(0.0)), 1.0f32);
+    for _ in 0..10 {
+        let middle = (low.0 + high) / 2.0;
+        let at = worst(middle);
+        if at.1 <= ceiling_mm {
+            low = (middle, at);
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
+/// [`worst_frame_from`] over the way `clip` is played, not only its frames:
+/// the pose at each of the body's steps (`tick`) along its path, stretched
+/// to `ceiling` as it plays, with `pose` the pose under it that many seconds
+/// after it began. The frame named is the one the worst step began at.
+///
+/// A drawn move goes along a smooth path ([`crate::clips::Path::Smooth`]):
+/// each joint stays between its two frames, but at its own pace, so between
+/// them the lamp takes poses no frame has and no straight line between the
+/// frames has either (Reviewer 4 on #12831, 8055352943: of 14,204 made-up
+/// moves with every frame inside 22 mm, 208 went past it between frames).
+pub fn worst_on_path(
+    clip: &crate::clips::Clip,
+    ceiling: Option<f32>,
+    tick: std::time::Duration,
+    pose: impl Fn(f32) -> [f32; 5],
+) -> (usize, f64) {
+    worst_with_arm(clip, 1.0, ceiling, tick, pose)
+}
+
+/// [`worst_on_path`] with `share` of the clip's arm.
+fn worst_with_arm(
+    clip: &crate::clips::Clip,
+    share: f32,
+    ceiling: Option<f32>,
+    tick: std::time::Duration,
+    pose: impl Fn(f32) -> [f32; 5],
+) -> (usize, f64) {
+    let path = clip.path();
+    let tick_us = u64::try_from(tick.as_micros()).unwrap_or(u64::MAX).max(1);
+    let (mut worst, mut began, mut next) = ((0, 0.0), 0u64, 0u64);
+    for frame in 0..clip.frames.len().saturating_sub(1) {
+        let step_us = match ceiling {
+            Some(ceiling) => clip.step_within_us(frame, ceiling, path),
+            None => u64::from(clip.step_ms) * 1_000,
+        };
+        while next < began + step_us {
+            let offsets = clip.between(frame, (next - began) as f32 / step_us as f32, path);
+            let offsets = with_arm(offsets, share);
+            let under = pose(next as f32 / 1e6);
+            let at = |slot: usize| under[slot] + offsets[slot];
+            let mm = off_axis_mm([at(2), at(3), at(4), at(1), at(0)]);
+            if mm > worst.1 {
+                worst = (frame, mm);
+            }
+            next += tick_us;
+        }
+        began += step_us;
+    }
+    worst
+}
+
 /// The joint of a pose standing farthest past its stop, and by how many
 /// degrees. Counts by servo ID 1..5. None if every joint is inside, or a
 /// count is outside 0..=4,095 (`in_range` refuses that pose already).
@@ -353,7 +438,7 @@ mod tests {
                 for level in 1..=5 {
                     let played = crate::energy::livelier(clip, level);
                     let moving = worst_moving(stand, played.frames, |frame| {
-                        played.step_within_us(frame, SERVO_SPEED)
+                        played.step_within_us(frame, SERVO_SPEED, played.path())
                     })
                     .unwrap();
                     let still = worst_moving(stand, played.frames, |_| 10_000_000).unwrap();

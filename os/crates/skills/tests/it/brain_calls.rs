@@ -51,7 +51,6 @@ fn a_brains_skill_call_is_said_on_brain_calls_without_its_words() {
     // No PAI_SKILLS_ANY_ASKER: this test is another program, not the voice.
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env_remove("PAI_SKILLS_ANY_ASKER");
-    command.env_remove("PAI_LIGHT_REQUESTS");
     command.args([
         "--boot-id".as_ref(),
         "brain-calls-test".as_ref(),
@@ -61,8 +60,6 @@ fn a_brains_skill_call_is_said_on_brain_calls_without_its_words() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--tools-dir".as_ref(),
         tools.as_os_str(),
     ]);

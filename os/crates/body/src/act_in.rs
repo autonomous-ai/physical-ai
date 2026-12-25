@@ -1,8 +1,10 @@
-//! Whether `pai-act` is there to choose how the lamp stands (`act/now`,
+//! Whether `pai-act` is there to choose what the lamp does (`act/now`,
 //! `pai_msgs::ActNow`, contract 0.119): said each second, and good for three
 //! ([`ActNow::LASTS`]). One gone stale, or never said, is a `pai-act` that is
 //! gone: a `stand` or a `fold` asked before that holds no longer, and the body
-//! goes by its own clocks. What `act/now` says is not read here.
+//! goes by its own clocks. As it goes, what is under way ends ([`ActIn::left`]):
+//! nobody is left to end it. The voice reads it here too. What `act/now` says is
+//! not read.
 
 use pai_bus::{Bus, Message};
 use pai_msgs::ActNow;
@@ -27,6 +29,8 @@ pub struct ActIn {
     scene: Option<Bus>,
     looked: Option<Instant>,
     gone: bool,
+    /// It was there when [`Self::left`] last looked.
+    there: bool,
 }
 
 impl ActIn {
@@ -36,6 +40,7 @@ impl ActIn {
             scene,
             looked: None,
             gone: true,
+            there: false,
         }
     }
 
@@ -59,6 +64,13 @@ impl ActIn {
             self.gone = !said.is_some_and(|message| fresh(&message, now_us));
         }
         self.gone
+    }
+
+    /// Whether `pai-act` went since the last look: it was there, and is gone.
+    /// Said once each time, and never for one that wasn't there yet.
+    pub fn left(&mut self) -> bool {
+        let there = !self.gone();
+        std::mem::replace(&mut self.there, there) && !there
     }
 }
 
@@ -85,6 +97,30 @@ mod tests {
         assert!(fresh(&message, at + lasts));
         assert!(!fresh(&message, at + lasts + 1));
         assert!(!fresh(&message, at - 1), "from the future");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// It goes once each time it goes, however it went: one that hangs says no more either.
+    #[test]
+    fn act_leaves_once_each_time_it_goes() {
+        let root = std::env::temp_dir().join(format!("body-act-left-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = ActIn::on(bus.clone(), None);
+        assert!(!act.left(), "not there yet");
+        let mut out = bus
+            .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+            .unwrap();
+        let old = ActNow::LASTS.as_micros() as u64 + 1;
+        for _ in 0..2 {
+            for (at_us, left) in [(0, false), (old, true), (old, false)] {
+                let at = pai_ipc::monotonic_us() - at_us;
+                out.publish_json(at, &serde_json::json!({})).unwrap();
+                std::thread::sleep(LOOK_EVERY);
+                assert_eq!(act.left(), left);
+            }
+        }
         let _ = std::fs::remove_dir_all(root);
     }
 }

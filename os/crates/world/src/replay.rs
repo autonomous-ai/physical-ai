@@ -16,7 +16,7 @@
 //! reading is taken, where pai-world takes only a look's newest: the same,
 //! as each reading replaces the one before. At each `world/state` pai-world said, the moment is taken at that
 //! message's own stamp, with the quiet hours it said, and the two are set
-//! side by side. `seq` is the publisher's count and is left out of both, and so is `news`: a
+//! side by side. `seq` is the publisher's count and is left out of both, and so are `people[].person`, which the eyes are asked for, and `news`: a
 //! change is news once it has held a moment, counted from pai-world's own looks, which a
 //! recording doesn't have, so the replay tells it a moment later. A
 //! `world/state` stamped before the recording began (the value the topic
@@ -120,13 +120,27 @@ fn unbase64(text: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// `state` as JSON, without what a replay can't give: the publisher's count, the news, and since
-/// when it watched.
+/// `state` as JSON, without what a replay can't give: the publisher's count, the news, since when
+/// it watched, whose face it was (asked of the eyes, not on the bus's topics), what had happened by the recording's first line, and a mind that is gone, as one
+/// never heard is so by when pai-world began.
 fn comparable(mut state: Value) -> Value {
     if let Value::Object(fields) = &mut state {
         fields.remove("seq");
         fields.remove("news");
         fields.remove("watching_s");
+        fields.remove("happened");
+        if let Some(Value::Array(people)) = fields.get_mut("people") {
+            for person in people.iter_mut().filter_map(Value::as_object_mut) {
+                person.remove("person");
+            }
+        }
+        if let Some(Value::Object(signals)) = fields.get_mut("signals")
+            && signals
+                .get("mind")
+                .is_some_and(|mind| mind["why"] == pai_msgs::MindState::GONE)
+        {
+            signals.remove("mind");
+        }
     }
     state
 }
@@ -245,7 +259,10 @@ pub fn replay(lines: impl BufRead) -> io::Result<Replay> {
                 serde_json::from_slice(&payload).map_err(|error| invalid(number, error))?;
             quiet = live["quiet_hours"].as_bool().unwrap_or(quiet);
             let view = world.view(header.at_us, quiet);
-            let replayed = serde_json::to_value(view).map_err(io::Error::other)?;
+            // By way of its bytes, as the live one came: a number reads back as it was written.
+            let replayed = serde_json::to_vec(&view)
+                .and_then(|bytes| serde_json::from_slice(&bytes))
+                .map_err(io::Error::other)?;
             done.moments.push(Moment {
                 n,
                 at_us: header.at_us,

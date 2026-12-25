@@ -1,6 +1,6 @@
 //! A stand-in pai-npu for the eyes' tests (#10152): a bus root of its own
 //! and a private server for one of its calls (`npu/look`, `npu/asd`,
-//! `npu/body`, `npu/expression`, `npu/activity`), the eyes as its
+//! `npu/body`, `npu/activity`), the eyes as its
 //! caller and pai-npu as the answers' sender named in the kernel's place (a
 //! Mac names nobody, and `pai` has no uid there).
 use super::Link;
@@ -8,7 +8,7 @@ use pai_bus::{
     Bus,
     service::{Caller, Calls, Server, Writer},
 };
-use pai_msgs::{NpuActivity, NpuAsd, NpuBody, NpuExpression, NpuLook};
+use pai_msgs::{NpuActivity, NpuAsd, NpuBody, NpuLook};
 use serde_json::Value;
 use std::{
     path::PathBuf,
@@ -61,7 +61,6 @@ fn type_of(name: &str) -> &'static str {
     match name {
         n if n == NpuAsd::NAME => NpuAsd::STEM,
         n if n == NpuBody::NAME => NpuBody::STEM,
-        n if n == NpuExpression::NAME => NpuExpression::STEM,
         n if n == NpuActivity::NAME => NpuActivity::STEM,
         _ => NpuLook::STEM,
     }

@@ -39,9 +39,15 @@ pub enum Source {
     Bus,
     Camera,
     Made(crate::feeds::Made),
+    /// [`MOOD_STATE_TOPIC`], told by the bridge out of `expression/state`.
+    Mood,
     /// A deployed app's lines, `apps/<name>/log`.
     AppLog,
 }
+
+/// The lamp's mood as released programs read it. The bridge tells it itself
+/// where the lamp says `expression/state` and no longer this.
+pub const MOOD_STATE_TOPIC: &str = "mood/state";
 
 /// The channels the bridge makes, whose names a bus topic cannot have here.
 pub const MADE_TOPICS: [&str; 2] = [CAMERA_TOPIC, crate::slow::EVENTS_TOPIC];
@@ -142,6 +148,25 @@ impl Table {
                 })
         });
         let mut changed = self.by_id.len() != before;
+        let listed = |topic: &str| wanted.contains_key(topic);
+        let tell_mood = listed(crate::feeds::EXPRESSION_STATE) && !listed(MOOD_STATE_TOPIC);
+        let telling = self
+            .by_id
+            .values()
+            .any(|channel| channel.source == Source::Mood);
+        if tell_mood != telling {
+            if tell_mood {
+                self.add(
+                    &Found::new(MOOD_STATE_TOPIC, "pai_msgs/MoodState", LATEST),
+                    PERMISSIVE,
+                    Source::Mood,
+                );
+            } else {
+                self.by_id
+                    .retain(|_, channel| channel.source != Source::Mood);
+            }
+            changed = true;
+        }
         let present: BTreeSet<String> = self
             .by_id
             .values()
@@ -271,7 +296,7 @@ impl ClientTopics {
 /// `None` when the root could not be read, so a passing fault does not take
 /// every channel away. A bus topic named as one of the bridge's own
 /// channels ([`MADE_TOPICS`]) is left out: the name is the bridge's. So is
-/// each that stays on the lamp (`pai_msgs::STAYS_ON_THE_LAMP`).
+/// each that stays on the lamp (`pai_msgs::stays_on_the_lamp`).
 pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
     let topics = bus.topics().ok()?;
     Some(
@@ -282,7 +307,7 @@ pub fn scan(bus: &Bus) -> Option<Vec<Found>> {
             .filter(|topic| !MADE_TOPICS.contains(&topic.name.as_str()))
             // What stays on the lamp is never a channel, so no client reads
             // it, switched on or not (#7685, #7757).
-            .filter(|topic| !pai_msgs::STAYS_ON_THE_LAMP.contains(&topic.name.as_str()))
+            .filter(|topic| !pai_msgs::stays_on_the_lamp(&topic.name))
             .map(|topic| match bus.declaration(&topic.name).ok().flatten() {
                 Some(declared) => Found {
                     kind: match declared.kind {

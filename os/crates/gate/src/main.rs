@@ -1,14 +1,15 @@
-//! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
+//! pai-gate: reads `controls/state` and `call/verdict` and says
 //! `gate/senses` and `gate/hold`, on change and once a second, and
-//! `gate/stop` once for each person's stop (`docs/brain-v3.md`,
+//! `act/request` once for each person's stop, those a model found in the words
+//! among them (it serves `gate/ask_stop`; `docs/brain-v3.md`,
 //! `docs/brain-v3-contract.md`). It only closes: it has no camera,
 //! microphone, speaker or motor of its own. It runs until SIGTERM or
 //! SIGINT, and then says that it stops on purpose.
-use pai_bus::{Bus, Message, Subscriber, monotonic_us};
+use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
-    CallVerdict, ControlsState, Diagnostic, GateHold, GateSenses, GateStop, Level, MoodState,
-    TouchEvent, VoiceMute,
+    ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
+    GateHold, GateSenses, GateStop, Level, TouchEvent, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -104,8 +105,29 @@ impl Reading {
     }
 }
 
+/// Who may ask for a stop: the talker, whose model answers a line
+/// ([`GateAskStopRequest::CALLERS`]), and off a lamp, where no kernel or no
+/// unit names a caller (a Mac, the virtual lamp's container), this process's
+/// own user, as `act/ask` takes its own.
+fn callers() -> Vec<Writer> {
+    let mut callers = GateAskStopRequest::CALLERS.to_vec();
+    let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
+    if service::GUESSES_SAME_USER_CALLERS || container {
+        callers.push(Writer::same_user());
+    }
+    callers
+}
+
 fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::Result<()> {
     let mut bus = Bus::new(root)?;
+    // On the host's clock, as every ask is, also where the scene has another.
+    let mut asks = service::Server::bind_private(
+        &bus,
+        GateAskStopRequest::SERVICE,
+        GateAskStopRequest::STEM,
+        NAME,
+        &callers(),
+    )?;
     // This process's time: the host's monotonic clock, or the file's.
     let clock_now: Box<dyn Fn() -> u64> = match &clock {
         None => Box::new(monotonic_us),
@@ -134,7 +156,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
-    let mut rest = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
     // A stop said acts on every motor: taken from `pai-call` alone.
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
@@ -147,7 +168,8 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let mut senses_out =
         bus.publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), NAME)?;
     let mut hold_out = bus.publisher_declared(GateHold::TOPIC, &GateHold::declaration(), NAME)?;
-    let mut stop_out = bus.publisher_declared(GateStop::TOPIC, &GateStop::declaration(), NAME)?;
+    let mut stop_out =
+        bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), NAME)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
     if clock.is_some() {
@@ -200,13 +222,13 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     let mut said: Option<(GateSenses, GateHold, u64)> = None;
     let mut trouble_said = 0;
     eprintln!(
-        "pai-gate: started, gate/senses and gate/hold said on change and once a second, gate/stop on each stop"
+        "pai-gate: started, gate/senses and gate/hold said on change and once a second, a person's stop on act/request"
     );
     // A stop is said the moment it is read, before anything else this pass.
     let mut say_stop = |stop: Option<GateStop>, now: u64| {
         if let Some(stop) = stop.filter(|stop| stop.check().is_ok()) {
             eprintln!("pai-gate: a person's stop ({:?}, {})", stop.by, stop.id);
-            let _ = stop_out.publish_json(now, &stop);
+            let _ = stop_out.publish_json(now, &stop.asks());
         }
     };
     while !stop.load(Ordering::Relaxed) {
@@ -224,17 +246,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
-        any |= take(&mut rest, &mut counts, |message| {
-            match message.parse::<MoodState>() {
-                Ok(state)
-                    if state.check().is_ok() && message.header.source == MoodState::SOURCE =>
-                {
-                    gate.rest(&state, clock_now());
-                    true
-                }
-                _ => false,
-            }
-        });
         any |= take(&mut verdicts, &mut counts, |message| {
             match message.parse::<CallVerdict>() {
                 Ok(verdict) if verdict.check().is_ok() => {
@@ -245,6 +256,25 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 _ => false,
             }
         });
+        while let Ok(Some(call)) = asks.recv(Duration::ZERO) {
+            any = true;
+            let now = clock_now();
+            let ask = serde_json::from_value::<GateAskStopRequest>(call.body.clone())
+                .ok()
+                .filter(|ask| ask.check().is_ok() && ask.said_us <= now);
+            let answer = match ask {
+                Some(ask) => {
+                    let stop = gate.ask_stop(&ask, now);
+                    let said = stop.is_some();
+                    say_stop(stop, now);
+                    serde_json::to_value(GateAskStopReply { said }).map_err(|_| "failed".into())
+                }
+                None => Err("bad_request".into()),
+            };
+            if let Err(error) = asks.reply(call, answer) {
+                eprintln!("pai-gate: an ask to stop not answered: {error}");
+            }
+        }
         any |= take(&mut touches, &mut counts, |message| {
             match message.parse::<TouchEvent>() {
                 Ok(touch) => {

@@ -157,11 +157,8 @@ AwaitingResponse failures before Started. The 16-byte scripted transport in the
 last case blocks an actual protocol write; no failure event is synthesized.
 These tests do not run the OS process supervisor or real audio/GPIO devices.
 
-Run the paired cases with:
-
-```sh
-cargo test --locked --offline -p pai-voice --lib coordinator::tests::provider_pair -- --test-threads=1
-```
+The paired cases (`coordinator::tests::provider_pair`) were removed with the
+Gemini Live worker on 23 December 2026.
 
 Unix datagram access is required even though no network service is contacted.
 Clock correlation records conservative source intervals, not exact latency;

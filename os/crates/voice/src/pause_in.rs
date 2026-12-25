@@ -3,7 +3,7 @@
 //! 0.56) and the coordinator cuts the speech at once ([`PauseIn`]). That is all
 //! the voice does: `pai-mind` holds what it was saying, and decides at the
 //! next line whether to go on with it. A stop said is cut in the same place,
-//! from `pai-gate` (`gate/stop`, contract 0.57), so one that only `pai-call`
+//! from `pai-gate` (`act/request`, contract 0.151), so one that only `pai-call`
 //! hears ends the speech too; a press the voice reads itself.
 use std::{
     io,
@@ -13,7 +13,7 @@ use std::{
 };
 
 use pai_bus::Bus;
-use pai_msgs::{CallKind, CallVerdict, GateStop, StopBy};
+use pai_msgs::{ActRequest, CallKind, CallVerdict, GateStop, StopBy};
 
 /// A verdict older than this when read is not acted on: `call/verdict` is
 /// kept, so a voice that starts late reads an old one.
@@ -56,14 +56,28 @@ pub fn just_judged(now_us: u64) -> bool {
 }
 
 /// What was asked of the lamp's speech since the last look.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Asked {
     pub pause: bool,
-    pub stop: bool,
+    /// The pause was heard by its sound (`pai-stop`) and is no line's: the
+    /// voice had none open. Its words say whether it was a stop, or neither.
+    pub no_line: bool,
+    pub stop: Option<GateStop>,
+    /// `pai-act` is gone, and nobody else can end what the lamp is saying.
+    pub act_left: bool,
 }
 
-/// `call/verdict`, read for a pause, and `gate/stop`, for a stop said.
+/// Whether `stop` ends the answer to `line`, begun at `began_us` when that is
+/// known: all of them but the answer to the line it was asked in ("Stop, what
+/// time is it?" is answered), and to one said after it (contract 0.122).
+pub fn ends_answer(stop: &GateStop, line: Option<&str>, began_us: Option<u64>) -> bool {
+    line != Some(stop.id.as_str()) && began_us.is_none_or(|began| began < stop.said())
+}
+
+/// `call/verdict`, read for a pause, a person's stop on `act/request`, and
+/// whether `pai-act` is there.
 pub struct PauseIn {
+    act: pai_body::act_in::ActIn,
     verdicts: pai_bus::Subscriber,
     stops: pai_bus::Subscriber,
     /// The stop last taken: each is acted on once.
@@ -85,9 +99,9 @@ impl PauseIn {
         )?;
         #[cfg(all(target_os = "linux", not(test)))]
         let stops = bus.subscribe_from(
-            GateStop::TOPIC,
+            ActRequest::TOPIC,
             SUBSCRIBER,
-            GateStop::TYPE,
+            ActRequest::TYPE,
             GateStop::WRITERS,
         )?;
         // Off Linux no sender is named, and a test on Linux is neither
@@ -95,8 +109,9 @@ impl PauseIn {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
         #[cfg(not(all(target_os = "linux", not(test))))]
-        let stops = bus.subscribe_typed(GateStop::TOPIC, SUBSCRIBER, GateStop::TYPE)?;
+        let stops = bus.subscribe_typed(ActRequest::TOPIC, SUBSCRIBER, ActRequest::TYPE)?;
         Ok(Self {
+            act: pai_body::act_in::ActIn::on(bus, None),
             verdicts,
             stops,
             stopped: String::new(),
@@ -124,8 +139,8 @@ impl PauseIn {
     }
 
     /// Whether a new pause came, said within [`FRESH_US`] of `now_us`, and
-    /// whether a new stop did. Never waits, and looks at the bus at most
-    /// every 20 ms.
+    /// whether a new stop did, and whether `pai-act` went. Never waits, and
+    /// looks at the bus at most every 20 ms.
     pub fn asked(&mut self, now_us: u64) -> Asked {
         if self
             .looked_at_us
@@ -134,7 +149,10 @@ impl PauseIn {
             return Asked::default();
         }
         self.looked_at_us = Some(now_us);
-        let mut asked = Asked::default();
+        let mut asked = Asked {
+            act_left: self.act.left(),
+            ..Asked::default()
+        };
         for _ in 0..8 {
             let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) else {
                 break;
@@ -147,21 +165,20 @@ impl PauseIn {
             {
                 self.taken_at_us = verdict.at_us;
                 asked.pause = true;
-                crate::typed_line::settled(&verdict.line);
+                asked.no_line = verdict.line.is_empty();
             }
         }
         for _ in 0..8 {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
                 break;
             };
-            if let Ok(stop) = message.parse::<GateStop>()
+            if let Some(stop) = GateStop::read(&message)
                 && stop.by == StopBy::Said
                 && stop.id != self.stopped
                 && stop.fresh(now_us)
             {
-                crate::typed_line::settled(&stop.id);
-                self.stopped = stop.id;
-                asked.stop = true;
+                self.stopped.clone_from(&stop.id);
+                asked.stop = Some(stop);
             }
         }
         asked
@@ -196,6 +213,9 @@ mod tests {
                 kind,
                 unsure: false,
                 settled: false,
+                over: Vec::new(),
+                stop_sound: false,
+                ended_us: None,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };
@@ -205,31 +225,70 @@ mod tests {
         said(2_000_002, None);
         assert!(!pauses.asked(2_100_000).pause, "no pause among them");
         said(3_000_000, Some(CallKind::Pause));
-        assert!(pauses.asked(3_050_000).pause);
+        let asked = pauses.asked(3_050_000);
+        assert!(asked.pause && !asked.no_line);
         said(3_000_000, Some(CallKind::Pause));
         assert!(!pauses.asked(3_100_000).pause, "the same one said again");
         said(4_000_000, Some(CallKind::Pause));
         assert!(!pauses.asked(5_000_000).pause, "a second old");
+        // One heard with no line open names none.
+        let verdict = CallVerdict {
+            line: String::new(),
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(pai_msgs::CalledWhy::Window),
+            },
+            score: None,
+            waited_ms: 0,
+            at_us: 6_000_000,
+            kind: Some(CallKind::Pause),
+            unsure: true,
+            settled: false,
+            over: Vec::new(),
+            stop_sound: false,
+            ended_us: None,
+        };
+        call.publish_json(6_000_000, &verdict).unwrap();
+        let asked = pauses.asked(6_050_000);
+        assert!(asked.pause && asked.no_line);
         // A stop said is taken once while fresh; a press is not taken here.
         let mut gate = bus
-            .publisher_declared(GateStop::TOPIC, &GateStop::declaration(), "gate")
+            .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
             .unwrap();
         let mut stopped = |id: &str, by: StopBy, at_us: u64| {
             let stop = GateStop {
                 id: id.into(),
                 by,
                 at_us,
+                said_us: None,
             };
-            gate.publish_json(at_us, &stop).unwrap();
+            gate.publish_json(at_us, &stop.asks()).unwrap();
         };
         stopped("touch-1", StopBy::Touch, 20_000_000);
         assert_eq!(pauses.asked(20_050_000), Asked::default());
         stopped("line-9", StopBy::Said, 21_000_000);
-        assert!(pauses.asked(21_050_000).stop);
+        assert!(pauses.asked(21_050_000).stop.is_some());
         stopped("line-9", StopBy::Said, 21_100_000);
-        assert!(!pauses.asked(21_150_000).stop, "the same one");
+        assert!(pauses.asked(21_150_000).stop.is_none(), "the same one");
         stopped("line-10", StopBy::Said, 22_000_000);
-        assert!(!pauses.asked(23_000_000).stop, "an old one");
+        assert!(pauses.asked(23_000_000).stop.is_none(), "an old one");
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The answer that asked for the stop goes on, as does one to a line said
+    /// after it; what was being said to an earlier line ends.
+    #[test]
+    fn a_stop_ends_every_answer_but_its_own_lines_and_later_ones() {
+        let stop = GateStop {
+            id: "line-2".into(),
+            by: StopBy::Said,
+            at_us: 12_000_000,
+            said_us: Some(10_000_000),
+        };
+        assert!(!ends_answer(&stop, Some("line-2"), Some(9_000_000)));
+        assert!(!ends_answer(&stop, Some("line-3"), Some(11_000_000)));
+        assert!(ends_answer(&stop, Some("line-1"), Some(1_000_000)));
+        // The lamp's own words answer no line.
+        assert!(ends_answer(&stop, None, None));
     }
 }

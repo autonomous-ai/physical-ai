@@ -164,14 +164,6 @@ check. Commands in this document assume Bash with `set -euo pipefail`.
    migration. Runtime checks reject unexpected fields, non-private/wrong-owner
    files, symlinks and files over 16,384/4,098 bytes respectively.
 
-   Using the existing cloud authorization, the validator can also check setup:
-
-   ```sh
-   timeout 30s "$RELEASE/lamp-live" provider-check /etc/lampOS/pilot-4ace/provider.json
-   ```
-
-   It contacts the provider but opens no mic and sends no audio. A successful
-   setup is not conversational readiness. Retain only its bounded setup receipt.
 6. Create `/var/lib/lampOS/pilot-4ace/sessions` as root:root 0700. Keep the
    completed manifest root:root 0600 outside the session leaf. From the standalone
    lampOS source root, install and verify the template:

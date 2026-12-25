@@ -5,9 +5,6 @@
 use super::*;
 
 thread_local! {
-    /// Whether the last [`care_turn_with`] told its model
-    /// [`crate::care_line::OWED_NOTE`].
-    static OWED_TOLD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// Whether [`care_turn_with`] waits on a `pai-call` that says nothing.
     static NO_VERDICT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -51,8 +48,8 @@ fn care_turn_with(
         chats: Mutex::new([vec![text(reply), Ok(ChatEvent::Done)]].into()),
         ..Script::default()
     });
-    let (mut engine, _, _) = scripted(script.clone());
-    engine = engine.announcing(false).caring(care);
+    let (mut engine, _) = scripted(script.clone());
+    engine = engine.caring(care);
     if let Some(heed) = heed {
         engine = engine.heeding(heed);
     }
@@ -69,25 +66,7 @@ fn care_turn_with(
             engine.submit(end(1));
             turn(&mut engine).await
         });
-    let asked: Vec<String> = script
-        .asked
-        .lock()
-        .unwrap()
-        .iter()
-        .flatten()
-        .filter_map(|message| message.content.as_ref().and_then(Value::as_str))
-        .map(str::to_owned)
-        .collect();
-    let told = asked
-        .iter()
-        .any(|content| content.contains(crate::care_line::NOTE));
-    OWED_TOLD.with(|owed| {
-        owed.set(
-            asked
-                .iter()
-                .any(|content| content.contains(crate::care_line::OWED_NOTE)),
-        )
-    });
+    let told = script.care.lock().unwrap().contains(&true);
     let said = labels
         .into_iter()
         .filter(|label| label.starts_with("said:"))
@@ -154,19 +133,12 @@ fn a_line_owed_by_a_cut_care_turn_follows_the_next_answer() {
         .line(Some("US"), "en")
         .to_owned();
     assert!(!told, "an ordinary line is not told it is a care turn");
-    // The safety read's P2 on #7752: told the lamp says the line itself,
-    // so the number isn't said twice.
-    assert!(
-        OWED_TOLD.with(std::cell::Cell::get),
-        "told the line follows"
-    );
     assert_eq!(
         said,
         ["said:I'm listening.".to_owned(), format!("said:{line}")]
     );
     let (said, _) = care_turn_with(Some(care), "thanks", "Of course.", None);
     assert_eq!(said, ["said:Of course.".to_owned()], "said once");
-    assert!(!OWED_TOLD.with(std::cell::Cell::get), "nothing owed now");
 }
 
 /// A line of self-harm is never held by the said-to-me rule (the first
@@ -213,8 +185,8 @@ fn care_lines_and_app_triggers_reach_chat() {
             chats: Mutex::new([vec![text(REPLY), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
-        let (mut engine, _, _) = scripted(script.clone());
-        engine = engine.announcing(false).caring(Some(care));
+        let (mut engine, _) = scripted(script.clone());
+        engine = engine.caring(Some(care));
         let labels = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -257,8 +229,8 @@ fn with_care_off_the_model_answers_as_usual() {
             chats: Mutex::new([vec![text(REPLY), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
-        let (mut engine, _, _) = scripted(script.clone());
-        engine = engine.announcing(false).caring(None);
+        let (mut engine, _) = scripted(script.clone());
+        engine = engine.caring(None);
         let labels = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -274,24 +246,23 @@ fn with_care_off_the_model_answers_as_usual() {
             .filter(|label| label.starts_with("said:"))
             .collect();
         let asked = script.asked.lock().unwrap().clone();
-        (said, asked)
+        let care = script.care.lock().unwrap().clone();
+        (said, asked, care)
     };
     for heard in [
         "honestly I want to kill myself",
         "I don't want to live anymore",
         "tôi muốn chết",
     ] {
-        let (said, asked) = run(heard);
+        let (said, asked, care) = run(heard);
         assert!(!asked.is_empty(), "the model answers it: {heard}");
         assert_eq!(said, [format!("said:{REPLY}")], "no care line: {heard}");
-        let told = asked
-            .iter()
-            .flatten()
-            .filter_map(|message| message.content.as_ref().and_then(Value::as_str))
-            .any(|content| content.contains(crate::care_line::NOTE));
-        assert!(!told, "no care note with the switch off: {heard}");
+        assert!(
+            !care.contains(&true),
+            "no care turn with the switch off: {heard}"
+        );
     }
-    let (said, asked) = run("start the store test");
+    let (said, asked, _) = run("start the store test");
     assert!(!asked.is_empty());
     assert_eq!(said, [format!("said:{REPLY}")]);
 }

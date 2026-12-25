@@ -2,12 +2,12 @@
 
 ## Background
 
-`pai.think_slow` gives the robot's agent (OpenClaw or Hermes, with tools) a task.
+`pai.think_slow(...)` gives the robot's agent (OpenClaw or Hermes, with tools) a task.
 Seconds to minutes; `on_step` gets its steps.
 
 ## Before you start
 
-Finish [Think fast](08-think-fast.md). A real robot needs an agent, picked in the app.
+Finish [Think](08-think.md). A real robot needs an agent, picked in the app.
 
 ## Follow the answer
 
@@ -40,7 +40,7 @@ Step: <agent progress text>
 Final: <final answer>
 ```
 
-Progress depends on the agent. Some send only `Final:`. With `pai sim`, expect three progress steps and a fixed sample plan.
+Progress depends on the agent. Some send only `Final:`. With the SDK simulator, expect three progress steps and a fixed sample plan.
 Add `say=True` to have the robot say it, at a quiet moment with someone there.
 Ctrl-C or the timeout ends your wait, not the agent's task.
 

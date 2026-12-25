@@ -1271,6 +1271,7 @@ impl Peers {
                 Ok(Some(
                     ProviderInput::Audio { .. }
                     | ProviderInput::Written { .. }
+                    | ProviderInput::Talk { .. }
                     | ProviderInput::Called { .. }
                     | ProviderInput::Voiced { .. }
                     | ProviderInput::Paused { .. }
@@ -1282,13 +1283,8 @@ impl Peers {
                     | ProviderInput::LongMakeHeard { .. }
                     | ProviderInput::WalkUnderWay { .. }
                     | ProviderInput::LampSaid { .. }
-                    | ProviderInput::TurnOpened { .. }
-                    | ProviderInput::LookHeld { .. }
-                    | ProviderInput::LookLetGo { .. },
+                    | ProviderInput::TurnOpened { .. },
                 )) => {}
-                Ok(Some(ProviderInput::Reminder { .. })) => {
-                    panic!("reminders are disabled in this fixture")
-                }
                 Ok(None) | Err(_) => break,
             }
         }
@@ -1692,7 +1688,6 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
     let paused = Arc::new(AtomicBool::new(script.paused));
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,

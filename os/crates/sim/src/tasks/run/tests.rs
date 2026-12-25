@@ -1,42 +1,45 @@
-//! The stand-in's mind ops played against Brain v3's mind's own client
-//! (`pai_mind::tasks::BusTasks`, its replies named as pai-tasks' by the bus's
-//! test seam, so Linux runs the lamp's path): offered, run on a yes, and the
-//! run told on `robot/outcome` as pai-tasks tells it.
+//! The stand-in's ops played against the action layer's own client
+//! (`pai_act::tasks::Work`): offered, run on a yes, and the run told on
+//! `robot/outcome` as pai-tasks tells it.
 use super::super::{Doors, RUN, RUN_TYPE, Store};
+use pai_act::tasks::{TaskAsk, Work};
+use pai_act::turns::Which;
 use pai_bus::service::Caller;
 use pai_bus::{Bus, action, service};
-use pai_mind::tasks::{BusTasks, Prepared, TaskAsk, Tasks};
 use pai_msgs::{Actor, Claim, Priority, RobotOutcome, TaskStatus, TaskStep, Went};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 /// The caller each door is told it has, in the kernel's place.
-fn mind() -> Caller {
+fn act() -> Caller {
     Caller {
         pid: std::process::id(),
         uid: 0,
-        unit: Some("pai-mind.service".into()),
+        unit: Some("pai-act.service".into()),
     }
 }
 
-/// `callers` with the mind as root, as [`mind`] names it: a host that builds
+/// `callers` with the action layer as root, as [`act`] names it: a host that builds
 /// this has no `pai`.
 fn rooted(callers: &[pai_bus::Writer]) -> Vec<pai_bus::Writer> {
-    let root = |writer: &pai_bus::Writer| match writer.unit == "pai-mind.service" {
-        true => pai_bus::Writer::new("pai-mind.service", "root"),
+    let root = |writer: &pai_bus::Writer| match writer.unit == "pai-act.service" {
+        true => pai_bus::Writer::new("pai-act.service", "root"),
         false => *writer,
     };
     callers.iter().map(root).collect()
 }
 
-/// One of the mind's asks: its id, the line it answers, a claim at the
+/// One ask about work by one known person: its id, the line it answers, a claim at the
 /// person's priority.
 fn ask(id: &str, line: &str) -> TaskAsk {
     TaskAsk {
         id: id.to_owned(),
         cause: Some(line.to_owned()),
+        line_us: Some(pai_bus::monotonic_us()),
+        person: Some("p-00000000000000aa".to_owned()),
+        on: None,
         claim: Claim {
-            source: "pai-mind".to_owned(),
+            source: "pai-act".to_owned(),
             priority: Priority::Person,
             clock_id: "boot".to_owned(),
             until_us: pai_bus::monotonic_us() + 3_000_000,
@@ -45,7 +48,7 @@ fn ask(id: &str, line: &str) -> TaskAsk {
 }
 
 #[test]
-fn the_minds_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
+fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     // A short root of its own under /tmp: a bus socket's path must fit a Unix socket name.
     let dir = std::path::Path::new("/tmp").join(format!("strun-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -62,7 +65,7 @@ fn the_minds_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it(
                 type_name,
                 "tasks",
                 &rooted(callers),
-                mind(),
+                act(),
             )
         },
         |callers| {
@@ -72,11 +75,11 @@ fn the_minds_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it(
                 RUN_TYPE,
                 "tasks",
                 &rooted(callers),
-                mind(),
+                act(),
             )
         },
     );
-    assert_eq!((doors.reads.len(), doors.runs.is_some()), (3, true));
+    assert_eq!((doors.reads.len(), doors.runs.is_some()), (8, true));
     let store = Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -90,28 +93,52 @@ fn the_minds_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it(
     let steps = publisher(TaskStep::TOPIC, TaskStep::declaration());
     let status = publisher(TaskStatus::TOPIC, TaskStatus::declaration());
     let asking = bus.clone();
-    let mind = std::thread::spawn(move || {
-        let tasks = BusTasks::named_for_test(asking);
-        // The offer: prepared, nothing started.
-        let prepared = tasks.prepare(&ask("d-1-a1", "l-1"), "tidy my notes")?;
-        // The yes: run, and the same work again refused, as its digest is spent.
-        let ran = tasks.run(&ask("d-2-a1", "l-2"), &prepared);
-        let again = tasks.run(&ask("d-3-a1", "l-3"), &prepared);
-        let unknown = Prepared {
-            id: 99,
-            digest: "other".to_owned(),
+    let asker = std::thread::spawn(move || {
+        let mut work = Work::new(asking);
+        // The offer: prepared, nothing started, where the person's work goes.
+        let to = work.goes_to("d-0-a1", "claude on office")?;
+        assert_eq!(to["value"], "claude on office");
+        let on = work.offer(&ask("d-1-a1", "l-1"), "tidy my notes")?;
+        assert_eq!(on, "office");
+        assert_eq!(work.goes_to("d-0-a2", "robot")?["value"], "robot");
+        let nobody_known = TaskAsk {
+            person: None,
+            ..ask("d-1-a2", "l-1")
         };
-        let stale = tasks.run(&ask("d-4-a1", "l-4"), &unknown);
-        Ok::<_, String>((ran, again, stale))
+        work.offer(&nobody_known, "water the plants")?;
+        // The yes: run, and the same work again is never asked, as its offer is spent.
+        let ran = work.start(&ask("d-2-a1", "l-2"), "d-1-a1");
+        let again = work.start(&ask("d-3-a1", "l-3"), "d-1-a1");
+        // Two going and none named: neither is stopped. Named, that one is.
+        work.start(&ask("d-4-a1", "l-4"), "d-1-a2")
+            .map_err(|not| not.why)?;
+        let which = work.stop(&ask("d-5-a1", "l-5"), Which::Only).unwrap_err();
+        let going = which.going.ok_or(which.why)?;
+        // Its words only to the person who asked for it.
+        assert_eq!(going[0]["work"], "tidy my notes");
+        assert_eq!(going[1]["asked_by"], "somebody");
+        assert!(going[1]["work"].is_null());
+        let named = Which::Task(going[1]["task"].as_u64().unwrap());
+        let stopped = work.stop(&ask("d-6-a1", "l-6"), named).unwrap();
+        assert_eq!(stopped["stop"], "stopped");
+        assert!(stopped["work"].is_null());
+        // A skill asked for by name starts with no offer before it, and a stop ends it. It is the third work here.
+        work.skill(&ask("d-7-a1", "l-7"), "act-it-out", "be a cat waking up")
+            .map_err(|not| not.why)?;
+        let stopped = work
+            .stop(&ask("d-8-a1", "l-8"), Which::Task(3))
+            .map_err(|not| not.why)?;
+        assert_eq!(stopped["work"], "be a cat waking up");
+        Ok::<_, String>((ran, again))
     });
-    while !mind.is_finished() {
+    while !asker.is_finished() {
         doors.tick(&store, &steps, &status);
         std::thread::sleep(Duration::from_millis(2));
     }
-    let (ran, again, stale) = mind.join().unwrap().expect("prepared");
+    let (ran, again) = asker.join().unwrap().expect("prepared");
     assert_eq!(ran, Ok(()));
-    assert_eq!(again, Err("stale_confirmation".to_owned()));
-    assert_eq!(stale, Err("stale_confirmation".to_owned()));
+    let again = again.unwrap_err();
+    assert_eq!((again.why.as_str(), again.sent), ("not_offered", false));
     // Each run ask ends once; the run that was taken once its news has ended.
     let mut told = Vec::new();
     let until = Instant::now() + Duration::from_secs(8);
@@ -136,24 +163,28 @@ fn the_minds_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it(
             )
         })
         .collect();
-    let dropped = |ask, line| {
-        (
-            ask,
-            Some(line),
-            Actor::Tasks,
-            "run",
-            Went::Dropped,
-            Some("stale_confirmation"),
-        )
-    };
     assert_eq!(
         ends,
         vec![
-            dropped("d-3-a1", "l-3"),
-            dropped("d-4-a1", "l-4"),
+            (
+                "d-4-a1",
+                Some("l-4"),
+                Actor::Tasks,
+                "run",
+                Went::Cut,
+                Some("cancelled")
+            ),
+            (
+                "d-7-a1",
+                Some("l-7"),
+                Actor::Tasks,
+                "run",
+                Went::Cut,
+                Some("cancelled")
+            ),
             ("d-2-a1", Some("l-2"), Actor::Tasks, "run", Went::Did, None),
         ],
-        "the offer is no act: only the runs end, each once"
+        "what was started ends once: the two stopped at once, the other by itself"
     );
     assert!(outcomes.recv(Duration::from_millis(100)).unwrap().is_none());
     drop((doors, outcomes, bus));
@@ -177,7 +208,7 @@ fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() 
                 type_name,
                 "tasks",
                 &rooted(callers),
-                mind(),
+                act(),
             )
         },
         |callers| {
@@ -187,7 +218,7 @@ fn a_goal_that_is_no_confirm_is_dropped_naming_no_cause_as_pai_tasks_drops_it() 
                 RUN_TYPE,
                 "tasks",
                 &rooted(callers),
-                mind(),
+                act(),
             )
         },
     );

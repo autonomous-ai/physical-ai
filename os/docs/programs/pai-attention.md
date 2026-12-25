@@ -2,17 +2,17 @@
 
 ## What it owns
 
-One focus: which face the lamp attends to, and why (`called`, `speaking`, `facing` or `arrived`, in that order).
+One focus: which face the lamp attends to, and why (`called`, `heard`, `speaking`, `facing` or `arrived`, in that order).
 
 - **When the focus moves.** It stays on a face until another has a better reason, or until the face has been out of view for 1 s. While the lamp speaks, only a call by name moves it off a face still in view.
-- **Where the head should aim:** `body/gaze_command` after each look of the eyes. With no face in the picture, it works out where the head of a person near must be from their body.
-- **When to ask for a turn to someone:** one `look` on `act/request` when the focus moves to a person who called, came or speaks.
+- **Where the head should aim:** `body/gaze_command` after each look of the eyes. With no face in the picture, it works out where the head of a person near must be from their body. While the stream attends to a thing or to nothing (`world/state`'s `signals.mind`), it says too that the head isn't to follow them, unless they call, speak or are in a talk.
+- **When to ask for a turn to someone:** one `look` on `act/request` when the focus moves to a person who called, came or speaks, and one as each line the lamp hears begins, so they see it heard them.
 
 ## What it never does
 
 - It does not move the servos. That is `pai-body`.
 - It does not decide who gets the head when two programs want it. That is `pai-act`.
-- It does not judge whether the lamp was called. That is `pai-call`; the name's first sign comes from `pai-name`.
+- It does not judge whether the lamp was called. That is `pai-mind`; the name's first sign comes from `pai-name`.
 - It does not know who a face is. `pai-eyes` recognises people; the focus carries only a passing face id, never a name.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -21,18 +21,13 @@ One focus: which face the lamp attends to, and why (`called`, `speaking`, `facin
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-call` |
-| `humans/bodies/tracked` | – | `pai-eyes` |
-| `humans/faces/tracked` | – | `pai-eyes` |
-| `name/heard` (not yet) | – | `pai-name` |
-| `name/rising` | – | `pai-name` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/request` | event | `pai-act` |
+| `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-voice` |
 | `attention/focus` | kept | `pai-world` |
 | `body/gaze_command` | kept | `pai-body` |
 
@@ -42,7 +37,7 @@ One focus: which face the lamp attends to, and why (`called`, `speaking`, `facin
 - **On a lamp:** `os/deploy/product/pai-attention.service`
 - **Tests:** beside the code and in `os/crates/attention/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-attention`
-- **Scenes that check a topic it writes:** `act-rank`, `act-turns`, `first-arrival`, `first-joke`, `first-two-talking`, `seam-answer-waits`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-rank`, `act-turns`, `first-arrival`, `first-arrival-awake`, `first-joke`, `first-two-talking`, `idle-shift`, `living-heard`, `mind-quiet-talk`, `seam-answer-waits`, `seam-asked-stop`, `seam-looks-line`, `seam-record`, `seam-same-ask`, `thought-feeling-acts`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

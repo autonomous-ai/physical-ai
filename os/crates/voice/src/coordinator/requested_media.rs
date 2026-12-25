@@ -60,7 +60,6 @@ impl Reply {
                 "the turn's speech is not the provider's",
             ),
             (self.local_only.is_some(), "a local-only turn"),
-            (self.reminder.is_some(), "a reminder turn"),
             (self.say.is_some(), "a Say cue holds the speaker"),
             (
                 snapshot.owner() != Some(self.owner),
@@ -113,12 +112,10 @@ impl Reply {
         // said with the call (#5764). Later provider audio clears it
         // (`append_provider_audio`), so newer words must retire again.
         self.media.ticket = service.offer(offer);
-        if self.media.ticket.is_some() {
-            self.cloud.movable = false;
-        }
         self.media.ticket.is_some()
     }
 
+    #[cfg(test)]
     pub(super) fn requested_audio_bound(&self) -> bool {
         self.media.ticket.is_some()
     }

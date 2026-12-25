@@ -1,13 +1,19 @@
 //! The lamp the answers read from, through the parts that own each thing:
-//! the volume through `pai-actions`' `actions/call` on the bus (its only
-//! writer), the
-//! microphones and health from the bus, the person's light asked of the
-//! ring on the bus as anyone asks it, the build from `lamp-update`'s
+//! the volume read of the voice (`volume/call`), its only writer, and changed
+//! through `pai-act` (`act/ask`), the
+//! microphones and health from the bus, the person's light asked of
+//! `pai-act` as every act is, the build from `lamp-update`'s
 //! state and status, the network and the host from `/proc` and `/sys`. Nothing here
 //! needs root.
 use crate::answer::{Lamp, Mic, PREVIEW_HOLDS, Volume};
 use pai_bus::{Bus, Publisher, Subscriber};
-use pai_msgs::{ChatIn, ChatOut, Claim, Light, LightRequest, MessageOut, Priority};
+use pai_ipc::{
+    act_ask::{self, NotDone},
+    volume_call,
+};
+use pai_msgs::{
+    ActAskReply, ActFrom, ActRequest, ActionKind, ChatIn, ChatOut, Light, MessageOut, StepAction,
+};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, UdpSocket};
@@ -16,35 +22,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// How long `pai-actions` has to answer: its own callers get a second.
-const ACTIONS_WAIT: Duration = Duration::from_secs(2);
-/// `pai-actions`' private service on the bus, which admits
-/// `pai-cloud.service`: the same call and answer as its socket's line.
-pub const ACTIONS_SERVICE: &str = "actions/call";
-pub const ACTIONS_TYPE: &str = "pai_msgs/ActionsCall";
-/// The only server `actions/call`'s answers are taken from: pai-actions'
-/// unit, which runs as `pai`. Its socket lived in its own folder; on the bus
-/// any part of the bus's group could answer otherwise.
-pub const ACTIONS_SERVER: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-actions.service", "pai")];
-
-/// The product's `actions/call` caller on `bus`: private, sending only to
-/// a service socket pai-actions' user owns and taking answers only from
-/// [`ACTIONS_SERVER`] (`PermissionDenied`, nothing sent, otherwise).
-pub fn actions_client(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
-    pai_bus::service::Client::new_private_from(
-        bus,
-        ACTIONS_SERVICE,
-        ACTIONS_TYPE,
-        SOURCE,
-        ACTIONS_SERVER,
-    )
-}
-
+/// How long the volume may take, asked and answered.
+const VOLUME_WAIT: Duration = Duration::from_secs(2);
+const NO_VOICE: &str = "the lamp's voice is not running";
 /// A call id no other call has, this process's or an earlier one's with
-/// the same pid: pai-actions keeps its last answers by caller and id, and a
+/// the same pid: a part keeps its last answers by caller and id, and a
 /// reused id would be given the old answer.
-fn actions_call_id() -> String {
+fn call_id() -> String {
     use std::sync::atomic::{AtomicU64, Ordering};
     static CALLS: AtomicU64 = AtomicU64::new(0);
     static STARTED: std::sync::OnceLock<u128> = std::sync::OnceLock::new();
@@ -59,18 +43,20 @@ fn actions_call_id() -> String {
         CALLS.fetch_add(1, Ordering::Relaxed)
     )
 }
-/// The name `pai-cloud` asks for the light under (`light/command`'s
-/// publishers, a preview's `claim.source`).
+/// The name `pai-cloud` asks under.
 pub const SOURCE: &str = "cloud";
-/// A preview's priority: over a skill's glow, under the person's own light,
-/// so "make your light blue" said at the lamp ends a preview at once and it
-/// stays given way while the drag goes on (the reviewer on #1464; the ring
-/// gives way every request below `person` to the person's light).
-pub const PREVIEW_PRIORITY: Priority = Priority::Conversation;
-/// How long the ring has to show the light asked for: it looks every
-/// 50 ms (`ring_light`), and the runtime that waits also drives the
-/// broker's keepalive.
-pub const SHOWN_WITHIN: Duration = Duration::from_secs(1);
+/// The only server `act/ask`'s answers are taken from.
+const ACT_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "pai")];
+
+/// The product's `act/ask` caller on `bus`, sending only to and taking answers only from [`ACT_SERVER`].
+pub fn act_client(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+    let (name, stem) = (ActAskReply::SERVICE, ActAskReply::STEM);
+    pai_bus::service::Client::new_private_from(bus, name, stem, SOURCE, ACT_SERVER)
+}
+
+/// How long an act asked has to be answered. `pai-light` waits 600 ms for the ring; the runtime
+/// that waits also drives the broker's keepalive.
+pub const ANSWERED_WITHIN: Duration = Duration::from_secs(1);
 const NO_RING: &str = "the lamp's light is not running";
 
 /// Kept while `pai-setup recover` runs with its switch on (#3020): the
@@ -80,9 +66,9 @@ pub const RECOVERY_ON: &str = "/run/pai-setup-recover/on";
 /// Where each part is read.
 #[derive(Clone, Debug)]
 pub struct Places {
-    /// How `pai-actions`' `actions/call` is asked: [`actions_client`]; a
-    /// test's own names the server in the kernel's place.
-    pub actions: fn(&Bus) -> std::io::Result<pai_bus::service::Client>,
+    /// How `pai-act`'s `act/ask` is asked for the light: [`act_client`]; a test's own names the
+    /// server in the kernel's place.
+    pub act: fn(&Bus) -> std::io::Result<pai_bus::service::Client>,
     /// `/proc`, `/sys` and `/etc`, as the host has them; a test's own.
     pub proc: PathBuf,
     pub sys: PathBuf,
@@ -94,7 +80,7 @@ pub struct Places {
 impl Default for Places {
     fn default() -> Self {
         Self {
-            actions: actions_client,
+            act: act_client,
             proc: "/proc".into(),
             sys: "/sys".into(),
             etc: "/etc".into(),
@@ -133,7 +119,7 @@ pub struct Real {
     pub faces: Option<crate::faces::Eyes>,
     /// The lamp's timers and reminders for the app (#2195,
     /// `crate::schedule`).
-    pub schedule: Option<pai_actions::schedule::Adapter>,
+    pub schedule: Option<pai_schedule::door::Door>,
     /// The lamp's software update for the app
     /// (#2194, `crate::update`).
     pub update_page: bool,
@@ -280,13 +266,11 @@ impl Texts {
     }
 }
 
-/// What `pai-cloud` has asked of the ring: its publishers, made at first
-/// use, and the preview it shows until given back.
+/// The preview the app shows: its ask's id, the same while a finger drags, and when it was last
+/// asked. One id is one ask, so a light the person asks for at the lamp ends the whole drag.
 #[derive(Default)]
 pub struct Ring {
-    command: Option<Publisher>,
-    request: Option<Publisher>,
-    previewing: Option<Light>,
+    previewing: Option<(String, Instant)>,
 }
 
 /// How long `iw` has to say the Wi-Fi's name: the runtime that asks also
@@ -637,30 +621,6 @@ impl Real {
             .unwrap_or_default()
     }
 
-    /// One call on `pai-actions`' `actions/call`: its answer, `ok` or not.
-    /// A client of its own each time: the app asks the volume at a
-    /// person's pace.
-    fn actions(&self, name: &str, args: Value) -> Result<Value, String> {
-        let gone = || "the lamp's actions are not running".to_owned();
-        let bus = self.bus.as_ref().ok_or_else(gone)?;
-        let mut client = (self.places.actions)(bus).map_err(|_| gone())?;
-        let call = json!({"op": "call", "name": name, "args": args});
-        let answer = client
-            .call(&actions_call_id(), &call, ACTIONS_WAIT)
-            .map_err(|error| match error.kind() {
-                std::io::ErrorKind::NotConnected
-                | std::io::ErrorKind::NotFound
-                | std::io::ErrorKind::ConnectionRefused
-                | std::io::ErrorKind::PermissionDenied => gone(),
-                _ => "the lamp's actions did not answer".to_owned(),
-            })?;
-        if answer["ok"] == true {
-            Ok(answer)
-        } else {
-            Err(answer["error"].as_str().unwrap_or("not done").to_owned())
-        }
-    }
-
     fn level(answer: &Value) -> Result<Volume, String> {
         serde_json::from_value::<Level>(answer["level"].clone())
             .map(|level| Volume {
@@ -668,49 +628,61 @@ impl Real {
                 raw: level.raw,
                 max_volume: level.max_volume,
             })
-            .map_err(|_| "the lamp's actions said nonsense".to_owned())
+            .map_err(|_| "the lamp's volume can't be read".to_owned())
     }
 
     fn latest(&self, topic: &str) -> Option<pai_bus::Message> {
         self.bus.as_ref()?.latest(topic).ok().flatten()
     }
 
-    /// The host's boot, the clock a preview's claim is on (the ring's own).
-    fn boot(&self) -> Result<String, String> {
-        Some(read(&self.places.proc.join("sys/kernel/random/boot_id")))
-            .filter(|boot| !boot.is_empty())
-            .ok_or("the host's boot cannot be read".to_owned())
-    }
-
-    /// Asks the ring for `light` over the person's until `until_us` on the
-    /// host's monotonic clock; a time already passed gives it back.
-    fn request(&mut self, light: &Light, until_us: u64) -> Result<(), String> {
-        let clock_id = self.boot()?;
-        let bus = self.bus.as_ref().ok_or(NO_RING)?;
-        let out = match &mut self.ring.request {
-            Some(out) => out,
-            empty => empty.insert(
-                bus.publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), SOURCE)
-                    .map_err(|_| "the light cannot be asked for here".to_owned())?,
-            ),
-        };
-        let request = LightRequest {
-            claim: Claim {
-                source: SOURCE.into(),
-                priority: PREVIEW_PRIORITY,
-                clock_id,
-                until_us,
-            },
-            light: light.clone(),
-            pattern: None,
-            fade_ms: None,
-            pixels: None,
-            id: None,
+    /// Asks `pai-act` for one act of the person's, as `id`: its part's own answer.
+    fn act(
+        &self,
+        id: &str,
+        kind: ActionKind,
+        what: &str,
+        args: Value,
+    ) -> Result<Option<Value>, String> {
+        let args = args.as_object().cloned().unwrap_or_default();
+        let request = ActRequest {
+            id: id.to_owned(),
+            at_us: pai_ipc::monotonic_us(),
             cause: None,
+            asked_by: None,
+            from: ActFrom::App,
+            action: StepAction {
+                kind,
+                what: what.to_owned(),
+                answers: None,
+                args: args.into_iter().collect(),
+            },
+            when: None,
+            drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
         };
-        out.publish_json(pai_ipc::monotonic_us(), &request)
-            .map(|_| ())
-            .map_err(|_| "the light could not be asked for".to_owned())
+        let bus = self.bus.as_ref().ok_or(NO_RING)?;
+        let reply = (self.places.act)(bus)
+            // A call of its own each time: a drag asks again under the one ask's id, and the bus
+            // answers a call id it has seen by itself.
+            .and_then(|mut act| act.call(&call_id(), &json!(request), ANSWERED_WITHIN))
+            .map_err(|_| NO_RING)?;
+        let reply: ActAskReply =
+            serde_json::from_value(reply).map_err(|_| "the lamp's light said nonsense")?;
+        match reply.why {
+            None => Ok(reply.result),
+            // Its part's own words, where it gave any.
+            Some(why) => {
+                let said = reply
+                    .result
+                    .as_ref()
+                    .and_then(|said| said["error"].as_str());
+                Err(said.map_or(why, str::to_owned))
+            }
+        }
     }
 }
 
@@ -787,11 +759,43 @@ impl Lamp for Real {
     }
 
     fn volume(&mut self) -> Result<Volume, String> {
-        Self::level(&self.actions("volume_level", json!({}))?)
+        let bus = self.bus.as_ref().ok_or(NO_VOICE)?;
+        let answer = pai_ipc::private_call::ask(
+            bus.root(),
+            volume_call::VOLUME_CALL,
+            volume_call::TYPE,
+            volume_call::SERVER,
+            SOURCE,
+            &json!({"op": "call", "name": volume_call::LEVEL, "args": {}}),
+            VOLUME_WAIT,
+        )
+        .map_err(|error| match error.kind() {
+            std::io::ErrorKind::TimedOut => "the lamp's voice did not answer",
+            _ => NO_VOICE,
+        })?;
+        match answer["ok"] == true {
+            true => Self::level(&answer["result"]),
+            false => Err(answer["error"].as_str().unwrap_or("not done").to_owned()),
+        }
     }
 
     fn set_volume(&mut self, volume: u8) -> Result<Volume, String> {
-        Self::level(&self.actions("volume_to", json!({"volume": volume}))?)
+        let bus = self.bus.as_ref().ok_or(NO_VOICE)?;
+        let args = json!({"volume": volume});
+        act_ask::call(
+            bus.root(),
+            SOURCE,
+            pai_msgs::ActFrom::App,
+            None,
+            ("volume_to", &args),
+            VOLUME_WAIT,
+        )
+        .map_err(|not| match not {
+            NotDone::Said(why) => why,
+            NotDone::NotAsked(why) => format!("the lamp can't change its volume now: {why}"),
+            NotDone::Unknown => "the lamp did not say whether its volume changed".to_owned(),
+        })
+        .and_then(|result| Self::level(&result))
     }
 
     /// The voice's say socket (`PAI_SAY_SOCKET`, else pai-voice's
@@ -858,48 +862,27 @@ impl Lamp for Real {
             .map_err(|_| "the lamp's light said something unreadable".to_owned())
     }
 
-    /// A preview still shown is given back first, so the light saved is the
-    /// one seen (V1's save cancels its preview).
+    /// The light whole, as the model's `light` is asked with one word of it. It ends a preview
+    /// still shown, as any light of the person's does.
     fn set_light(&mut self, light: &Light) -> Result<Light, String> {
-        if let Some(shown) = self.ring.previewing.take() {
-            let _ = self.request(&shown, pai_ipc::monotonic_us().saturating_sub(1));
-        }
-        let bus = self.bus.as_ref().ok_or(NO_RING)?;
-        let out = match &mut self.ring.command {
-            Some(out) => out,
-            empty => empty.insert(
-                bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), SOURCE)
-                    .map_err(|_| "the light cannot be asked for here".to_owned())?,
-            ),
-        };
-        out.publish_json(pai_ipc::monotonic_us(), light)
-            .map_err(|_| "the light could not be asked for".to_owned())?;
-        let asked = Instant::now();
-        loop {
-            if self.light().as_ref() == Ok(light) {
-                return Ok(light.clone());
-            }
-            if asked.elapsed() >= SHOWN_WITHIN {
-                return Err("the light was asked for, but the ring did not show it".into());
-            }
-            std::thread::sleep(Duration::from_millis(20));
-        }
+        self.ring.previewing = None;
+        let args = json!({ "light": light });
+        self.act(&call_id(), ActionKind::Call, "light", args)?;
+        Ok(light.clone())
     }
 
-    /// Only where the ring takes lights that lapse (`PAI_LIGHT_REQUESTS=on`,
-    /// the product's): elsewhere a preview would show nothing, and is
-    /// refused.
+    /// A light with a claim, renewed as the finger drags.
     fn preview_light(&mut self, light: &Light) -> Result<(), String> {
-        let bus = self.bus.as_ref().ok_or(NO_RING)?;
-        let taken = bus
-            .subscribers(LightRequest::TOPIC)
-            .is_ok_and(|listeners| listeners.iter().any(|listener| listener.listening));
-        if !taken {
-            return Err("this lamp's light takes no previews".into());
-        }
-        let until_us = pai_ipc::monotonic_us() + PREVIEW_HOLDS.as_micros() as u64;
-        self.request(light, until_us)?;
-        self.ring.previewing = Some(light.clone());
+        let going = (self.ring.previewing.take()).filter(|(_, at)| at.elapsed() < PREVIEW_HOLDS);
+        let id = going.map_or_else(call_id, |(id, _)| id);
+        let what = if light.on {
+            light.colour.as_str()
+        } else {
+            "off"
+        };
+        let args = json!({"level": light.level, "lasts_ms": PREVIEW_HOLDS.as_millis() as u64});
+        self.act(&id, ActionKind::Light, what, args)?;
+        self.ring.previewing = Some((id, Instant::now()));
         Ok(())
     }
 
@@ -1000,7 +983,7 @@ impl Lamp for Real {
         self.faces.clone()
     }
 
-    fn schedule(&self) -> Option<&pai_actions::schedule::Adapter> {
+    fn schedule(&self) -> Option<&pai_schedule::door::Door> {
         self.schedule.as_ref()
     }
 
@@ -1409,7 +1392,7 @@ mod tests {
         std::fs::write(root.join("etc/timezone"), "Asia/Ho_Chi_Minh\n").unwrap();
         (
             Places {
-                actions: named_actions,
+                act: named_act,
                 proc: root.join("proc"),
                 sys: root.join("sys"),
                 etc: root.join("etc"),
@@ -1488,42 +1471,50 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// The caller on `actions/call` with each answer named as pai-actions'
-    /// own in the kernel's place, pai-actions as root here (`pai` is no
-    /// user on a test machine).
-    fn named_actions(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
-        const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "root")];
+    /// The caller on `act/ask` with each answer named as `pai-act`'s own in the kernel's place,
+    /// `pai-act` as root here (`pai` is no user on a test machine).
+    fn named_act(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+        const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "root")];
+        named(bus, ActAskReply::SERVICE, ActAskReply::STEM, SERVER)
+    }
+
+    fn named(
+        bus: &Bus,
+        service: &str,
+        stem: &str,
+        server: &'static [pai_bus::Writer],
+    ) -> std::io::Result<pai_bus::service::Client> {
+        let named = move |_: Option<&pai_bus::service::Caller>| {
+            Some(pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some(server[0].unit.into()),
+            })
+        };
         pai_bus::service::Client::new_private_from_naming(
             bus,
-            ACTIONS_SERVICE,
-            ACTIONS_TYPE,
+            service,
+            stem,
             SOURCE,
-            SERVER,
-            Box::new(|_| {
-                Some(pai_bus::service::Caller {
-                    pid: 1,
-                    uid: 0,
-                    unit: Some("pai-actions.service".into()),
-                })
-            }),
+            server,
+            Box::new(named),
         )
     }
 
-    /// A stand-in `pai-actions` on `root`'s bus: `calls` calls on
-    /// `actions/call` from `pai-cloud.service`, each answered with `level`;
-    /// the calls' bodies, and the service gone once they are answered.
-    fn fake_actions(
+    /// A stand-in for the part that serves `(service, stem)` as `name`: a call for each of
+    /// `answers`, its body kept.
+    fn fake(
         root: &Path,
-        calls: usize,
-        level: Value,
+        (service, stem, name): (&str, &str, &str),
+        answers: Vec<Value>,
     ) -> std::thread::JoinHandle<Vec<Value>> {
         use pai_bus::service::{Caller, Server, Writer};
         let bus = Bus::new(root).unwrap();
-        let mut actions = Server::bind_private_for_test(
+        let mut part = Server::bind_private_for_test(
             &bus,
-            ACTIONS_SERVICE,
-            ACTIONS_TYPE,
-            "actions",
+            service,
+            stem,
+            name,
             &[Writer::new("pai-cloud.service", "root")],
             Caller {
                 pid: 1,
@@ -1534,32 +1525,42 @@ mod tests {
         .unwrap();
         std::thread::spawn(move || {
             let mut asked = Vec::new();
-            for _ in 0..calls {
-                let call = actions
+            for answer in answers {
+                let call = part
                     .recv(Duration::from_secs(20))
                     .unwrap()
                     .expect("a call within 20 s");
                 asked.push(call.body.clone());
-                actions
-                    .reply(call, Ok(json!({"ok": true, "level": level})))
-                    .unwrap();
+                part.reply(call, Ok(answer)).unwrap();
             }
             asked
         })
     }
 
-    /// The volume goes through `pai-actions`' `actions/call` on the bus,
-    /// the same call as its socket's line, and its answer is the app's
-    /// numbers; with no executive serving, a plain reason.
+    /// The level is read of the voice, and a change asked of the action layer as the person's
+    /// own; with neither there, a plain reason.
     #[test]
-    fn the_volume_is_asked_of_lamp_actions_and_the_host_read_from_proc() {
+    fn the_volume_is_read_of_the_voice_changed_through_the_action_layer_and_the_host_read_from_proc()
+     {
         let (places, root) = places("vol");
         let bus_root = root.join("bus");
         std::fs::create_dir_all(&bus_root).unwrap();
-        let serving = fake_actions(
+        let level = json!({"volume": 35, "raw": 35, "max_volume": 100});
+        let answer = json!({"ok": true, "result": {"level": level}});
+        let voice = pai_ipc::private_call::fake_server(
             &bus_root,
-            2,
-            json!({"volume": 35, "raw": 35, "max_volume": 100}),
+            (volume_call::VOLUME_CALL, volume_call::TYPE),
+            "pai-cloud.service",
+            1,
+            move |_| Some(answer.clone()),
+        );
+        let given = json!({"turn": "given", "result": {"level": level}});
+        let act = pai_ipc::private_call::fake_server(
+            &bus_root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-cloud.service",
+            1,
+            move |_| Some(given.clone()),
         );
         let mut lamp = Real {
             places: places.clone(),
@@ -1600,19 +1601,15 @@ mod tests {
         };
         assert_eq!(lamp.volume(), Ok(level));
         assert_eq!(lamp.set_volume(35), Ok(level));
-        let asked = serving.join().unwrap();
+        assert_eq!(voice.join().unwrap()[0]["name"], "volume_level");
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["from"], "app");
         assert_eq!(
-            asked[0],
-            json!({"op": "call", "name": "volume_level", "args": {}})
+            asked[0]["action"],
+            json!({"kind": "call", "what": "volume_to", "args": {"volume": 35}})
         );
-        assert_eq!(
-            asked[1],
-            json!({"op": "call", "name": "volume_to", "args": {"volume": 35}})
-        );
-        assert_eq!(
-            lamp.volume(),
-            Err("the lamp's actions are not running".into())
-        );
+        assert_eq!(lamp.volume(), Err(NO_VOICE.into()));
+        assert!(lamp.set_volume(35).is_err());
         let host = lamp.host();
         assert_eq!(
             host,
@@ -1739,58 +1736,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
-    /// A stand-in ring on a bus of its own: it shows each light asked for on
-    /// `light/command` (saying it on `light/state`, as the ring does, every
-    /// 100 ms) and keeps each `light/request`, until `stop` is set.
-    fn ring(
-        bus: &Bus,
-        stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    ) -> std::thread::JoinHandle<Vec<LightRequest>> {
-        let mut asked = bus
-            .subscribe_typed(Light::TOPICS[0], "ring", Light::TYPE)
-            .unwrap();
-        let mut requests = bus
-            .subscribe_typed(LightRequest::TOPIC, "ring", LightRequest::TYPE)
-            .unwrap();
-        let mut state = bus
-            .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
-            .unwrap();
-        std::thread::spawn(move || {
-            let mut shown = crate::light::first();
-            let mut kept = Vec::new();
-            let mut said = Instant::now() - Duration::from_secs(1);
-            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                while let Ok(Some(message)) = requests.recv(Duration::ZERO) {
-                    kept.push(message.parse::<LightRequest>().unwrap());
-                }
-                if let Ok(Some(message)) = asked.recv(Duration::from_millis(5)) {
-                    shown = message.parse::<Light>().unwrap();
-                    said = Instant::now() - Duration::from_secs(1);
-                }
-                if said.elapsed() >= Duration::from_millis(100) {
-                    state.publish_json(pai_ipc::monotonic_us(), &shown).unwrap();
-                    said = Instant::now();
-                }
-            }
-            // One asked just before the light it went with, read together.
-            while let Ok(Some(message)) = requests.recv(Duration::ZERO) {
-                kept.push(message.parse::<LightRequest>().unwrap());
-            }
-            kept
-        })
-    }
-
-    /// The first builder's 10:2x on #705: the app's Light row on the
-    /// person's light. Saved, it is asked on `light/command` and read back
-    /// from `light/state`; previewed, it is asked on `light/request` under
-    /// the person's priority for ten seconds on the host's boot clock, and
-    /// given back before a save. A lamp whose ring takes no previews says
-    /// so, and a ring that does not show a light in time is said.
+    /// The app's Light row on the person's light (the first builder's 10:2x on #705), asked of
+    /// `pai-act` as every act is. Saved, it is the light whole, and stays. Previewed, it is a light
+    /// with a claim, one ask while the finger drags and another after a save. What `pai-act`
+    /// refuses is said, and so is a `pai-act` that isn't there.
     #[test]
-    fn the_persons_light_is_asked_of_the_ring_and_a_preview_lapses_or_is_given_back() {
+    fn the_persons_light_and_its_preview_are_asked_of_pai_act() {
         let (places, root) = places("light");
-        std::fs::create_dir_all(places.proc.join("sys/kernel/random")).unwrap();
-        std::fs::write(places.proc.join("sys/kernel/random/boot_id"), "boot-test\n").unwrap();
         let bus_root = root.join("bus");
         std::fs::create_dir_all(&bus_root).unwrap();
         let mut lamp = Real {
@@ -1826,44 +1778,40 @@ mod tests {
             shutdown: None,
         };
         let blue = Light::new(true, "blue", 3).unwrap();
-        // No ring yet.
-        assert_eq!(lamp.light(), Err(NO_RING.to_owned()));
-        assert_eq!(
-            lamp.preview_light(&blue),
-            Err("this lamp's light takes no previews".to_owned())
-        );
-        let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let ringing = ring(&Bus::new(&bus_root).unwrap(), stop.clone());
-        let began = Instant::now();
-        while lamp.light().is_err() && began.elapsed() < Duration::from_secs(5) {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert_eq!(lamp.light(), Ok(crate::light::first()));
         let pink = Light::new(true, "pink", 1).unwrap();
-        let before = pai_ipc::monotonic_us();
+        let dark = Light::new(false, "pink", 1).unwrap();
+        // Nobody there to ask.
+        assert_eq!(lamp.light(), Err(NO_RING.to_owned()));
+        assert_eq!(lamp.preview_light(&blue), Err(NO_RING.to_owned()));
+        assert_eq!(lamp.set_light(&blue), Err(NO_RING.to_owned()));
+        let given = json!({"turn": "given"});
+        let refused = json!({"turn": "refused", "why": "refused",
+            "result": {"error": "not confirmed"}});
+        let act = (ActAskReply::SERVICE, ActAskReply::STEM, "act");
+        let answers = vec![given.clone(), given.clone(), given.clone(), given, refused];
+        let serving = fake(&bus_root, act, answers);
         assert_eq!(lamp.preview_light(&pink), Ok(()));
-        let after = pai_ipc::monotonic_us();
+        assert_eq!(lamp.preview_light(&dark), Ok(()));
         assert_eq!(lamp.set_light(&blue), Ok(blue.clone()));
-        assert_eq!(lamp.light(), Ok(blue.clone()));
-        let saved = Instant::now();
-        let dropped = Light::new(true, "red", 2).unwrap();
-        stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        let requests = ringing.join().unwrap();
-        // A ring that has stopped shows nothing asked of it: said in time.
-        assert!(lamp.set_light(&dropped).is_err());
-        assert!(saved.elapsed() < SHOWN_WITHIN + Duration::from_millis(500));
-        assert_eq!(requests.len(), 2, "{requests:?}");
-        let (shown, given_back) = (&requests[0], &requests[1]);
-        assert_eq!(shown.light, pink);
-        assert_eq!(given_back.light, pink);
-        for request in &requests {
-            assert_eq!(request.claim.source, "cloud");
-            assert_eq!(request.claim.priority, PREVIEW_PRIORITY);
-            assert_eq!(request.claim.clock_id, "boot-test");
+        assert_eq!(lamp.preview_light(&pink), Ok(()));
+        assert_eq!(lamp.set_light(&blue), Err("not confirmed".to_owned()));
+        let asked: Vec<ActRequest> = (serving.join().unwrap().into_iter())
+            .map(|body| serde_json::from_value(body).unwrap())
+            .collect();
+        for request in &asked {
+            request.check().unwrap();
+            assert_eq!(request.from, ActFrom::App);
         }
-        let holds = PREVIEW_HOLDS.as_micros() as u64;
-        assert!((before + holds..=after + holds).contains(&shown.claim.until_us));
-        assert!(given_back.claim.until_us < pai_ipc::monotonic_us());
+        let of = |n: usize| {
+            let action = &asked[n].action;
+            (action.kind, action.what.as_str(), json!(action.args))
+        };
+        let lapses = json!({"level": 1, "lasts_ms": 10_000});
+        assert_eq!(of(0), (ActionKind::Light, "pink", lapses.clone()));
+        assert_eq!(of(1), (ActionKind::Light, "off", lapses));
+        assert_eq!(of(2), (ActionKind::Call, "light", json!({ "light": blue })));
+        assert_eq!(asked[0].id, asked[1].id, "one drag");
+        assert_ne!(asked[1].id, asked[3].id, "a new one after a save");
         let _ = std::fs::remove_dir_all(root);
     }
 

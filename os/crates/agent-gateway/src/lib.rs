@@ -46,6 +46,9 @@ pub enum Engine {
 pub struct Turn {
     /// pai-tasks' own id for this task (its record, its spoken news).
     pub task_id: String,
+    /// The task's number in pai-tasks' store, as the robot's door and
+    /// `tasks/progress` name it. None for a skill's run or a make.
+    pub work: Option<u64>,
     /// The words the agent is given, already in pai-tasks' shape
     /// ("New task <id>: ...", the reply-language line).
     pub message: String,

@@ -1,6 +1,6 @@
 # Habits: what a person asks often, offered once as a routine
 
-**State: a design for reading, 21 Dec 2026. No code yet.** Brain v3's habits, the basal
+**State: a design for reading, 21 Dec 2026. No code yet.** `learn/notes`, which it counts by, is gone (contract 0.181): what followed an act is read from `world/state`'s `happened` when this is built. Brain v3's habits, the basal
 ganglia's other half ([brain.md](brain.md), design 7: "Asked three times: offered as a
 routine"; [brain-v3.md](brain-v3.md), piece 8). The contract rows at the end go into
 [the contract](brain-v3-contract.md) with the first code PR, once this note has its reads.
@@ -31,7 +31,7 @@ never a list of habits read out. A routine that isn't wanted fades on its own.
 
 | Counts | Never counts |
 |---|---|
-| `pai-actions`' light (`light_on`, `light_off`, `light_colour` with its colour, `light_brighter`, `light_dimmer`, `light_warmer`, `light_cooler`) and volume (`volume_up`, `volume_down`, `volume_mute`, `volume_unmute`) | reminders and timers (they carry words: `set_timer`, `set_reminder` and the rest) |
+| `pai-actions`' light (`light_on`, `light_off`, `light_colour` with its colour, `light_brighter`, `light_dimmer`, `light_warmer`, `light_cooler`) and `pai-voice`'s volume (`volume_up`, `volume_down`, `volume_mute`, `volume_unmute`) | reminders and timers (they carry words: `set_timer`, `set_reminder` and the rest) |
 | a skill run by name (`run_skill`, no arguments or closed ones) | `remember` and anything `pai-memory` keeps |
 | the stand (`set_pose`: `normal`, `lower`, `sit`) | agent tasks (`tasks/run`), apps, and a body move (`nod`, a look) |
 

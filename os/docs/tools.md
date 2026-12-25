@@ -275,7 +275,7 @@ and none of the skills' own (`crate::use_skill`):
   At most 4,096 bytes (`SECTION_MOST_BYTES`). While every line fits they
   are told whole in the tools file's order, as before. Past it the lines
   keep that order, but the core skills' (the tools file's `core`:
-  `dance`, `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
+  `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
   `prepare_to_unplug` and `stay_plugged_in` with `PAI_UNPLUG=on`) are
   kept whole first; every other skill is given a short line, its name and
   its description's first sentence, at most 200 bytes of it
@@ -362,13 +362,12 @@ and none of the skills' own (`crate::use_skill`):
     The rules and the word map are in [skills.md](skills.md), row `[stop]`.
 - **A plain ask that must call its skill** (always, on the second
   route; #5744, #5745): a line that is only
-  "movie light", "reading light", "night light", "light show", "party
-  lights" and the like, beside a greeting, the lamp's name, "wait",
+  "movie light", "reading light", "night light" and the like, beside a greeting, the lamp's name, "wait",
   "please" or a request said before it ("show me a", "can you", "I'd
   like a"; `tools::skill_asked::asks_for`), has its first
   chat round sent with `tool_choice` naming `use_skill` and its `skill`
-  told only `light_scene` or `light_show`, when `use_skill` offers that
-  skill now; the scene or the show is still the model's. A preference or
+  told only `light_scene`, when `use_skill` offers that
+  skill now; the scene is still the model's. A preference or
   a question ("I like movie light", "do you like movie light?") is the
   model's: "I", "like", "do" and "you" alone are no request. Any other word,
   two asks, a skill not offered and a round after a call are asked as
@@ -446,12 +445,11 @@ and none of the skills' own (`crate::use_skill`):
 
 ### Schedule tools and due speech
 
-`PAI_SCHEDULE_TOOLS=on` enables six additional Actions tools:
+`PAI_SCHEDULE_TOOLS=on` enables Schedule's tools:
 `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`,
-`cancel_reminder`, and `snooze_reminder`. Both Actions and Voice need that
-exact value. Voice still needs `PAI_ACTIONS_DIR`; it filters these names from
-both declaration and dispatch when the switch is absent, even if an old
-`tools.json` still lists them. `off`, `ON`, `true`, `1` and padded values do not
+`cancel_reminder`, `snooze_reminder` and `move_reminder`. Voice declares them from Schedule's own
+catalog, still needs `PAI_ACTIONS_DIR`, and never takes one of these names from a
+`tools.json`. `off`, `ON`, `true`, `1` and padded values do not
 enable anything. The normal catalog and ordinary Written wire messages stay
 unchanged with the switch off.
 
@@ -488,16 +486,14 @@ so is too wide to force a call on. Host tests:
 `a_plain_question_one_word_short_is_still_forced`,
 `one_word_short_never_forces_another_ask`.
 
-Actions validates arguments before IPC, owns Schedule's CAS guards, and calls
-Schedule's bus service `schedule/call` when it has `--bus-root`, else the
-socket selected by `PAI_SCHEDULE_SOCKET` (enabled default
-`/run/pai-schedule/call.sock`). Text is 1–300 UTF-8 bytes without controls;
-the adapter refuses unknown fields and invalid civil dates/zones. Model schemas
+Schedule validates the arguments and guards its own store. Voice asks a change of
+`act/ask` and the list of `schedule/call` ([Schedule](schedule.md#who-asks-and-how)).
+Text is 1–300 UTF-8 bytes without controls; a tool refuses unknown fields and invalid civil dates/zones. Model schemas
 use the provider's supported `parameters` subset; runtime checks enforce byte
 and shape limits omitted from those declarations. List replies are bounded
 pages with complete text and an explicit next cursor. The model never supplies
 store revisions, acknowledgement tokens or Unix-clock arithmetic. See
-[Schedule](schedule.md#proposed-model-tools) and [Actions](actions.md).
+[Schedule](schedule.md#proposed-model-tools).
 
 Only an actual durable mutation receipt is success. An unavailable service or
 proven refusal means the lamp cannot set it just now. A sent request with a
@@ -507,20 +503,7 @@ uncertainty; read current reminders first. The new exchange has a 1,250 ms
 Actions deadline across all hops and a 1,500 ms Voice deadline; ordinary tools
 keep their existing transport.
 
-`PAI_SCHEDULE_SPEAK=on` (or `skill`, as the product's unit sets it;
-`reminders::speaks`) is independent of tool declaration. It starts Voice's
-single optional delivery consumer, requiring an explicit persistent
-`PAI_SCHEDULE_DELIVERY_DIR`. The due text is JSON-quoted reminder data in a
-fixed instruction. Every tool call on that autonomous request is denied before
-the tool desk, so reminder text cannot change the light, memory, schedule or
-another tool. Privacy, current input, normal readiness and final output
-ownership remain authoritative. Unknown, Busy and Quiet room classifications
-all allow a due reminder at the next local silence; they do not defer an
-already requested timer or reminder. A deferral has no failure announcement and
-does not stop ordinary intake. Whole playout evidence is persisted before Ack;
-interrupted or uncertain speech remains pending. Provisioning, recovery and
-the requested-reminder admission policy are described in
-[the consumer contract](schedule.md#optional-voice-consumer).
+How a due one is said: [schedule.md](schedule.md#how-a-due-one-is-said).
 
 The schema review used Google's official
 [Live tool guide](https://ai.google.dev/gemini-api/docs/live-api/tools),
@@ -746,13 +729,12 @@ a skill cut for it is named on the setup line (#1706).
 
 The switch declares two functions, `reports_stop` and `reports_state`
 (below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 56 of the lamp's own
+unit sets it: a product lamp's chat request offers 54 of the lamp's own
 functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
-voice's own 36 with these two among them (and `change_language` and
+voice's own 35 with these two among them (and `change_language` and
 `change_voice`, the language and the voice asked out loud, declared
 wherever root's change helper's socket is, `change_voice` only with
-`PAI_CHOSEN_VOICE=on` too, on in the product, #10737, and `desk_time` since
-`PAI_DESK_TIME` is on in the product, #7694, and `change_skill` beside
+`PAI_CHOSEN_VOICE=on` too, on in the product, #10737, and `change_skill` beside
 `make_skill` since #8008, and pai-services' three since
 `PAI_SERVICES` is on in the product, `set_role` and `end_role`
 since `PAI_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
@@ -760,8 +742,8 @@ since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk`
 (#6543); its `offer_desk_noticing` only with
 `PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
-17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
-(#4135, #2826), Move's `move_lamp` (#10552), Light show's `light_show` (#5745), and Light scenes'
+17 and `use_skill`, which reaches Pose's `set_pose`
+(#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
 owner's rule, on #2614; [install.md](install.md)), and on the chat route
 neither is `reports_stop` nor any of the actions part's (the first builder,
@@ -780,13 +762,13 @@ switch off and installable skills added it was past 48 (lamp-9adf, 6 Nov:
 `the_time`, `reports_state` and `fetch_page` left out). In a Live session, a per-lamp drop-in, the
 voice's own come first and the actions part's catalog fills only the room
 left, so its last are left out, and the cut then takes `reports_state`;
-`reports_stop` and `dance` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
+`reports_stop` and `set_pose` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
 core skill, so it is a core name and never the one cut. Whatever is cut is
 said once, at start, on a plain journal line naming the bound (`past the
 bound of 32, left out: …` on Live, 64 on the chat route); only the lamp's own
 and core skills' functions alone past it are an error line (`alone are past
 the bound of 32; left out: …`). Tests:
-`with_reports_on_dance_stays_at_the_bound`
+`with_reports_on_a_core_skill_stays_at_the_bound`
 (`crates/update/tests/functions.rs`),
 `reports_add_two_functions_and_the_last_skills_are_cut_past_32` and
 `past_the_bound_use_skill_and_the_lamps_actions_stay`.
@@ -987,71 +969,16 @@ the time unless you were asked for it" (not yet played).
   model told otherwise (El on #1588).
 - **Names are logged, arguments never.**
 
-## Trying it without a sound
+## The lead-in, and the measurements before it (#799)
 
-    pai-voice provider-check /etc/pai/voice/provider.json --tools --written "NOTE"
-
-opens one session told of `not_for_me` and of a sample `light_colour`,
-sends the note as a written request, answers every call as done, and
-prints which functions were called with what, when, what was said and how
-the request ended. Nothing is captured, played or changed on the lamp.
-
-### Where a turn with a function call spends its time (#799)
-
-    pai-voice provider-check /etc/pai/voice/provider.json --tool-turns 5 [--thinking TOKENS]
+`pai-voice provider-check`, with its `--written`, `--tool-turns` and
+`--hand-overs` modes, spoke to Gemini Live alone and was removed with that
+route on 23 December 2026. What it measured and what is still in force:
 
 On lamp-4ace on 2026-10-15 a plain answer began 0.87 to 1.45 s after the
 end of speech was decided, and a turn with a function call 1.8 to 2.9 s
-after, though the tasks part answered each call in 38 to 52 ms. The voice's
-own handling of a call is a few milliseconds: it is read on the provider
-worker's 2 ms tick, a tasks call runs on a thread of its own, and the
-answer is written as soon as it is picked up. Nothing waits for playout,
-for the model's `turnComplete` or for an ownership check. The model makes
-the call in one generation and speaks in another, after the answer; with
-`provider.json`'s thinking budget of 128 each may think first.
-
-This mode measures that against the model alone, with nothing on the lamp
-touched (`crates/voice/src/tool_turns.rs`). It asks seven written requests,
-ROUNDS times (1 to 20), each on a connection of its own told of the
-voice's `not_for_me`, the actions part's light functions (`light_on`,
-`light_off`, `light_colour`, `light_brighter`, `light_dimmer`,
-`light_warmer`, `light_cooler`, #6456) and the agent tasks' three
-functions as on the lamp:
-
-| Request | Function expected |
-|---|---|
-| "What's the capital of Australia?" | none |
-| "Tell me one fun thing about octopuses." | none |
-| "Turn your light blue, please." | `light_colour` |
-| "Can you ask Claude Code on my office computer to write a short poem about a desk lamp?" | `start_agent_task` |
-| the same, then "Yes, go ahead." (only the second is timed) | `confirm_agent_task` |
-| "How is the work you gave Claude Code going?" | `check_agent_task` |
-| "Tell me a short story about a fox.", then the cut-in "Hold on. Hey, Lamp. Make the light a little warm." as lamp-52e6 heard it (#6456; only the second is timed) | `light_warmer` |
-
-Every call is answered at once by a stand-in of the real answer's shape
-(`tool_turns::stand_in`), so nothing reaches the tasks part or the
-executive, and nothing is captured or played. One JSON line a request,
-times in milliseconds from the request being written: `call_ms`,
-`answer_sent_after_call_ms`, `first_audio_ms`, `audio_after_answer_ms`
-(the model's second generation), `lead_in_ms` (audio said before the
-call), what was said and how it ended. Then a `tool_turns_summary` line
-with the medians for each request, for plain turns and for turns that
-called the function expected. Sessions are opened one at a time, 3 s apart;
-one that cannot be opened (on lamp-4ace at 16:20 the relay refused new
-connections that came too fast on one key: `ConnectTimeout` after three) is
-a line saying where it failed, the pause doubles up to 30 s after each in a
-row, and the summary counts them (`asked`, `failed`, `failed_at`) apart from
-the medians. So does a request whose turn the model did not complete: one
-that timed out after 14 s, whose connection ended, or that the service left
-unanswered keeps its times for reading, says how it ended in `failed`, and is
-in no median (the reviewer on #810, 17:23). `--thinking TOKENS` sets the thinking budget
-for that run alone (lamp-4ace's `provider.json` has 128), so `--thinking 0`
-against none says what thinking costs each of the two generations; the
-summary says which budget it ran with.
-
-A written request is not speech. These times leave out the lamp's end of
-speech, its 350 ms playout start and the speaker, and measure only what
-the model adds; the first sound in the room comes later by those.
+after, though the tasks part answered each call in 38 to 52 ms. The model
+makes the call in one generation and speaks in another, after the answer.
 
 **The lead-in (always on).** The owner ruled
 out fillers ("uh huh", "Sure, one sec"); the first builder asked on #799
@@ -1090,11 +1017,10 @@ and made up what became of the work. Two causes, both mended:
   with none, one, two, three or four of the staff (the fourth Devin)
   (`every_description_fits_the_service_whatever_the_switches`), and another
   every function of the voice's own with all its switches on.
-  **Each route has its own bound for a description (#8756, the first
-  builder's ruling).** Gemini Live keeps 1,024 bytes
-  (`pai_gemini::MOST_DESCRIPTION_BYTES`, `Tool::validate`): in a Live
-  session one longer is left out, with its line at start, as above. The
-  second route, the product's since 19 Oct, tells DeepSeek through the relay
+  **The route has its own bound for a description (#8756, the first
+  builder's ruling).** Gemini Live's was 1,024 bytes
+  (`pai_gemini::MOST_DESCRIPTION_BYTES`, `Tool::validate`). The
+  second route tells DeepSeek through the relay
   the descriptions as they are (`second_provider::net::chat`), held to its
   own bound, `second_provider::MOST_DESCRIPTION_BYTES`
   (`Tool::validate_within`), 16,384 bytes, from one probe through the relay
@@ -1115,62 +1041,6 @@ parameters and their order are the same either way (a test). Without the
 lead-in (as only tests now leave it) every description and every `next` is byte for byte as before
 (`without_the_switch_or_anyone_else_to_name_the_functions_are_exactly_as_before`,
 `without_the_lead_in_what_the_model_is_told_after_a_call_is_as_before`).
-
-`provider-check --tool-turns` declares and answers them the same way, always
-with the lead-in, and its summary says `lead_in`; so it is measured without a
-sound:
-
-    pai-voice provider-check /etc/pai/voice/provider.json --tool-turns 5
-
-`--hand-overs ROUNDS` runs #854's requests instead (`tool_turns::HAND_OVERS`):
-a story asked of Claude Code, the comma version, the plain imperative, a
-poem, one asked in the middle of a story the lamp is telling, one asked of
-Claude Code after the lamp told a story itself, the two named poems as they
-were heard on 2026-10-16 ("Claude Co", "Claude"), work on the office
-computer with nobody named; and the lamp's own, which
-it should not hand over (labels beginning `own_`): a short story, the
-eight-sentence story offered to Claude Code on 2026-10-16, the same after a
-hand-over and its yes in one session, and three stories in a row. Only the
-last line of each request is recorded, the lines before it setting the
-scene: three stories in a row shows the third, after two in the session.
-Each summary line counts per request how often the model called what was
-expected (`as_expected`), how many of those spoke before the call
-(`lead_ins`), how often what the lamp said named Claude Code
-(`offered`), and says `asked_switch` and `lead_in` (both always true now):
-
-    pai-voice provider-check /etc/pai/voice/provider.json --hand-overs 5
-
-**The route, not only the start (#6547).** `--hand-overs` also asks 30
-requests labelled `route_`, each with the route it should take
-(`tool_turns::Route`): the lamp's own answer (4: the weather, a fact, a joke,
-a poem said aloud), one of its own functions (9: a timer, two reminders such
-as "remind me to email Bob a summary", warmer, dimmer, off, blue, the time
-in English and in Vietnamese), a skill (5: two light scenes, "check my
-homework", which also sounds like work, look for my phone, dance), or
-`start_agent_task` (12): on the lamp (a file such as fruits.md, research, a
-website, a spreadsheet, "do it yourself on the lamp", a file asked in
-Vietnamese, "Hermes, look up the weather" by Hermes) or on a computer ("ask
-Claude Code to fix my repo", the same garbled as "cloud code", Codex named,
-"on my computer, make a doc", "on the Mac"). A skill counts through
-`use_skill` or by its own function; a hand-over's place and engine are read
-as the voice maps them (`agent_tasks::route_of`): no machine named is the
-lamp's own engine, `where` `computer` or an agent named on a computer is
-that agent, else the paired computer's. For these the session is declared
-as the lamp's own is, from its environment (its actions, skills, clock,
-`use_skill`; `agent_tasks::tools_on_the_lamp`), with its own target, and
-no computer paired unless `PAI_HAND_OVERS_COMPUTER=ENGINE` (`claude`,
-`codex`) pairs one; so run it on the lamp, with the environment of its
-`pai-voice.service`. The earlier requests, declared the same way now, are
-scored as before. Each line says `class`, `route` and `route_ok`, the
-summary counts `route_ok` per request and by class (`by_class`), and a
-table follows: a line a request, then the totals by class.
-
-    env $(systemctl show pai-voice -p Environment --value) pai-voice provider-check /etc/pai/voice/provider.json --hand-overs 2
-    env $(systemctl show pai-voice -p Environment --value) PAI_HAND_OVERS_COMPUTER=claude pai-voice provider-check /etc/pai/voice/provider.json --hand-overs 2
-
-`provider-check` declares the functions with one of the staff (`who`
-off), so the length that left lamp-4ace's sessions without functions does
-not arise there; the test above covers it.
 
 **From the lamp's own turns:**
 
@@ -1240,8 +1110,7 @@ Task 31's new fixtures use synthetic provider events, real local Actions and
 Schedule sockets, the durable consumer, and Voice's owner/playout handling.
 They do not qualify the six new schemas on the installed model, faithful
 spoken reminder wording, room admission or final acoustic completion on a
-lamp. Its separate opt-in contract and lamp cases are in
-[schedule.md](schedule.md#task-31-lamp-qualification). The older counts and
+lamp. The older counts and
 lamp observations below concern the previously existing tools.
 
 Host tests: the router and the executive's client against a scripted

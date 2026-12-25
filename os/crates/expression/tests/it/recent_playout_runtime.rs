@@ -3,8 +3,8 @@
 use pai_bus::{Bus, Header, Kind, Message};
 use pai_expression::{Catalogue, Engine, Input, replay::Record, runtime};
 use pai_msgs::{
-    ClockStamp, ExpressionBody, ExpressionLight, JointState, Light, RoomState, Voice, VoiceEvent,
-    VoicePlayout, VoiceTiming,
+    ClockStamp, ExpressionBody, ExpressionLight, JointState, Voice, VoiceEvent, VoicePlayout,
+    VoiceTiming, WorldState,
 };
 use std::{
     fs,
@@ -98,6 +98,7 @@ fn message(frame: &VoicePlayout) -> Message {
 }
 
 fn populate(bus: &Bus, at_us: u64) {
+    let mut view = crate::world_view::view(0, 1);
     for line in include_str!("../../fixtures/recent-playout.jsonl")
         .lines()
         .take(3)
@@ -111,20 +112,23 @@ fn populate(bus: &Bus, at_us: u64) {
                     .unwrap();
             }
             Input::Light { value, .. } => {
-                bus.publisher_declared(Light::TOPICS[0], &Light::declaration(), "actions")
-                    .unwrap()
-                    .publish_json(900_000_000, &value)
-                    .unwrap();
+                view.signals = Some(pai_msgs::WorldSignals {
+                    own_light: Some(value),
+                    ..Default::default()
+                });
             }
-            Input::Room { value, .. } => {
-                bus.publisher_declared(RoomState::TOPIC, &RoomState::declaration(), "eyes")
-                    .unwrap()
-                    .publish_json(0, &value)
-                    .unwrap();
-            }
+            Input::Room { value, .. } => view.state.room = value.state,
             _ => panic!("fixture context must remain joints, light and room"),
         }
     }
+    bus.publisher_declared(
+        WorldState::TOPIC,
+        &WorldState::declaration(),
+        WorldState::SOURCE,
+    )
+    .unwrap()
+    .publish_json(0, &view)
+    .unwrap();
     bus.publisher_declared(VoiceTiming::TOPIC, &VoiceTiming::declaration(), "voice")
         .unwrap()
         .publish_json(2, &voice(at_us))
@@ -212,7 +216,8 @@ fn real_bus_tracks_successive_ended_levels_and_shadow_never_publishes_actuators(
                 // Planned, and never published (Brain v3): nothing reads it.
                 assert!(bus.latest(ExpressionLight::TOPIC).unwrap().is_none());
             }
-            assert_eq!(service.counts.accepted, if recent { 7 } else { 4 });
+            // The person's light comes in the world's picture, not on its own.
+            assert_eq!(service.counts.accepted, if recent { 6 } else { 3 });
             assert_eq!(service.counts.refused, if recent { 0 } else { 3 });
         }
     }
@@ -225,7 +230,7 @@ fn real_bus_expired_header_is_refused_even_when_the_recent_window_would_accept_p
     let mut service = runtime::Service::new(&bus, catalogue(true), true, CLOCK).unwrap();
     populate(&bus, 100_000);
     service.step(|| 100_000, runtime::unix_ms());
-    assert_eq!(service.counts.accepted, 4);
+    assert_eq!(service.counts.accepted, 3);
     let frame = frame(100_000, 1.0);
     bus.publisher_declared(VoicePlayout::TOPIC, &VoicePlayout::declaration(), "voice")
         .unwrap()
@@ -234,7 +239,7 @@ fn real_bus_expired_header_is_refused_even_when_the_recent_window_would_accept_p
     // Inject wall age beyond 200 ms + the existing 50 ms bus grace. The
     // monotonic payload itself is only 38.3 ms old and ended 20 ms ago.
     let output = service.step(|| 140_000, runtime::unix_ms() + 251);
-    assert_eq!(service.counts.accepted, 4);
+    assert_eq!(service.counts.accepted, 3);
     assert_eq!(service.counts.refused, 1);
     assert_eq!(service.counts.input_errors, 0);
     assert!((output.light.unwrap().brightness - 0.3).abs() < 0.000_002);

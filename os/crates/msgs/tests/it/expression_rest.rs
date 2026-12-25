@@ -192,7 +192,7 @@ fn the_voices_level_is_a_number_that_lapses_and_never_leaves_the_lamp() {
         (declared.period_ms, declared.lifespan_ms),
         (Some(20), Some(250))
     );
-    assert!(STAYS_ON_THE_LAMP.contains(&"voice/level"));
+    assert!(stays_on_the_lamp("voice/level"));
 }
 
 #[test]

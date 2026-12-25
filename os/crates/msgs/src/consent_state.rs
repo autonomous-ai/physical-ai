@@ -6,7 +6,7 @@
 //! root's one-shot helper (`pai-setup change`, the app's `consent.set`) is
 //! seen by the voice's watch on the folder and said the same way.
 //!
-//! The readers (the eyes' seems read and activity read, pai-ears' room
+//! The readers (the eyes' activity read, pai-ears' room
 //! sounds, pai-seen's opt-in and pai-skills' faces and desk cover) take it
 //! from that writer alone ([`ConsentState::WRITERS`], as the kernel names each
 //! datagram's sender) and never read the folder: it is the voice's and the
@@ -116,8 +116,8 @@ impl Consent {
 /// [`Self::WRITERS`].
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ConsentState {
-    /// The face expressions yes ([`consent::FACE_EXPRESSIONS`]): the eyes'
-    /// seems read, and where a face looks and what Mood felt for pai-skills.
+    /// The face expressions yes ([`consent::FACE_EXPRESSIONS`]): where
+    /// a face looks and what Mood felt, for pai-skills.
     pub face_expressions: Consent,
     /// The room sounds yes ([`consent::ROOM_SOUNDS`]): pai-ears' sound
     /// classes on a lamp with no slide.

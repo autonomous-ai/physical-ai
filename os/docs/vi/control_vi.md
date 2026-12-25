@@ -20,6 +20,9 @@ token của pai-tasks, và `{"notes_forget_skills": true}` → `{"forgot": N}`:
 xoá ghi chú của mọi kỹ năng tự tạo khi chủ đèn nói "quên hết", #7245) và
 socket cho skill run. Cả hai đều tắt thì nó báo vậy
 và thoát với mã 0.
+Trước khi việc tắt được trả lời, mọi thứ mỗi máy tính đang giữ hay đã yêu cầu
+(lease, luồng âm thanh) đều được buông, và không yêu cầu nào nó đã gửi còn được
+thực hiện sau đó, kể cả với máy không đọc gì.
 
 Trong giai đoạn đổi tên, cả hai trình chạy tập lệnh đều truyền cùng một
 socket và mã dùng một lần qua `PAI_CONTROL_SOCKET`, `PAI_CONTROL_TOKEN`
@@ -131,6 +134,26 @@ chối và không token nào được cấp. Lời đồng ý được giữ mà
 lời đồng ý: token của nó không nêu quyền nào (`"grants": []`), nên lần chạy
 chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `no_grant`.
 
+### Agent của chính robot trên socket này
+
+(hợp đồng 0.188, #12831) Việc một người nói ra thành lời chạy trong gateway thường trực của Hermes. Gateway này không giữ token của lượt chạy nào, vì việc đó không cần hỏi chủ đèn. pai-control nhận ra nó qua unit `pai-hermes-gateway.service`, đọc từ cgroup ngay sau khi nhận kết nối (`robot_agent.rs`), như cách nhận ra một ứng dụng đã cài. Mọi thứ trong unit đó đều là agent, kể cả lệnh shell nó chạy.
+
+- **`hello` của nó không cần token**, và trả về `"agent": true` cùng `"grants": []`. Nếu có token của một lượt chạy thì nó là lượt chạy đó, như mọi bên khác.
+- **Nó chỉ được dùng các công cụ của robot dành cho agent.** Mọi op khác bị từ chối `no_grant` "the robot's own agent asks by its tools alone", kể cả các op không cần quyền (`stop`, `get`, `subscribe`).
+- **Gọi công cụ bằng `tool.call`:** `{"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}]}}`. Chỉ agent của chính robot được gọi; máy tính, ứng dụng và lượt chạy của skill bị từ chối `no_grant`, vì mỗi bên có op riêng trong quyền mà người dùng đã cho.
+- **`hello` nêu việc đang làm** (`task`, số của việc trong `pai-tasks`): mỗi việc một phiên. Số này không cho thêm quyền nào. Phiên không nêu việc thì không gọi được công cụ.
+- **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`, còn nếu `pai-act` không còn giữ hành động đó mà một giây sau vẫn không có báo kết thúc thì là `uncertain`. Đèn phải có `seconds` (đèn không có hạn là đèn của chính người dùng) và được trả lời ngay khi đèn nhận lệnh; nếu bị từ chối, lý do bằng lời nằm trong `result.error`.
+- **`stop` kết thúc các lời gọi chưa được trả lời của chính việc này,** cả một chuỗi động tác, và tắt ánh đèn mà việc này bật gần nhất nếu còn sáng, không đụng đến của ai khác. `ended` là số việc đã dừng. Việc vẫn tiếp tục và có thể yêu cầu lại.
+- **`web_search` đi tới `pai-search`** (`search/ask`), chỉ là đọc nên không chờ lượt. Tìm kiếm của cuộc trò chuyện được ưu tiên, khi đó agent nhận `busy`.
+- **`see` là ảnh mới nhất của camera,** do mắt đèn đưa (`camera/glimpse`), cạnh dài 800 điểm ảnh: `{"ok": true, "result": {"seen_ms_ago": N, "head_points": "44 degrees left, 2 degrees up"}, "pictures": [JPEG base64]}`. `head_points` là hướng camera đang nhìn, tính từ phía thẳng trước mặt đèn và từ phương ngang, theo cả năm khớp như thân đèn báo gần nhất (`body/joint_states`); ảnh chụp khi đầu đang quay có thể là chỗ trước đó một chút. Trường này không có khi thân đèn chưa báo các khớp. Nó không chờ lượt và không làm đèn cử động. Mắt đèn xét mỗi lần hỏi như với suy nghĩ của chính đèn: camera đóng hay chưa có lời đồng ý cho nhìn thì là `no_picture`. Ảnh chỉ đến agent đó, không bao giờ được giữ hay ghi nhật ký ở đây.
+- **`look` quay về hướng đó trước,** bằng các hướng nhìn cả cánh tay của thân đèn (`aim_left`, `aim_desk`...; `look_at_face` cho `person`), hỏi qua `pai-act` như mọi động tác. Thân đèn báo xong khi đã tới nơi và giữ nguyên, nên câu trả lời là ảnh đầu tiên chụp sau đó, như `see`. Nếu không quay được thì nói lý do, không có ảnh.
+- **`status` là đúng những gì phần nói chuyện kể cho người dùng** (`pai_msgs::status`), do cửa này tự đọc: báo cáo và cài đặt lấy từ giá trị các chương trình giữ trên bus, máy tính lấy từ `pai-tasks` (`tasks/targets`), không bao giờ nêu tên riêng của máy. Tài khoản đã liên kết chỉ dành cho chủ của chúng: `pai-services` (`services/linked`) xét theo câu nói đã giao việc, còn việc không ai giao bằng câu nói thì nhận `not_the_owner`. Chương trình không trả lời là `away`.
+- **Việc đã xong thì không dùng robot được nữa,** kể cả mắt: mọi lời gọi nhận `why: stopped`, từ khi `pai-tasks` báo việc đã xong, hỏng hoặc bị dừng (`tasks/progress`). Ảnh chụp đúng lúc việc kết thúc cũng không được đưa ra. Kết nối vẫn giữ, vì việc có thể chạy tiếp, như khi người dùng nhắn cho agent của nó.
+- **`timer` là các hàm của chính lịch hẹn** (`pai_msgs::timer_tool` nói hàm nào): một thay đổi đi tới `pai-act` (`act/ask`) và được trả lời đúng như `pai-schedule` đã nhận; `list` đọc từ `schedule/call`, gộp mọi trang làm một, không chờ lượt. Nó dành cho người đã giao việc (`person` trong `tasks/progress`): hẹn giờ nó đặt được giữ là của người đó, và nó liệt kê những gì người đó được nghe; khi không biết ai giao thì là của căn phòng. **Nó chỉ thay đổi những gì chính việc của nó đã đặt,** có ghi `yours: true` trong danh sách; cái khác là `not_yours`. Trường mà dạng yêu cầu không nhận sẽ bị từ chối bằng lời. Thay đổi không có câu trả lời là `uncertain`: có thể đã được thực hiện, nên agent đọc danh sách trước khi yêu cầu lại. Việc mà `pai-tasks` chưa báo tới là `away`. `stop` của việc không đụng đến hẹn giờ của nó.
+- **Hiện có:** `move`, `light`, `stop`, `web_search`, `see`, `look`, `status` và `timer`: toàn bộ danh sách của một agent.
+- **Tắt Connect SDK không đóng đường này:** đây là socket cục bộ.
+- Bản ghi chỉ nằm trong bộ nhớ, không bao giờ có trong danh sách máy tính của chủ đèn. Lượt chạy của một skill không ở trong unit đó (pai-tasks chạy nó) và vẫn cần token.
+
 ### Lần chạy thử của một lần tạo
 
 (#8157, #8180) `{"mint": {"try": [QUYỀN...], "run": RUN_ID}}` cấp token cho bản nháp trước khi được giữ, dưới tên skill `make-try`, đánh dấu là chạy thử. Quyền là của chính bản nháp, mỗi quyền một lần, trong đó có camera và microphone (#8180: lượt thử có các quyền đã khai báo, như lần chạy thật); `net` bị bỏ (không phải quyền của token: pai-tasks cho lượt thử đường ra ngoài riêng), còn `skills` làm việc cấp token bị từ chối (`task_yes::try_grants_of`). Mỗi thao tác của lượt thử được làm thật trong phạm vi quyền của nó, đúng như lần chạy của một skill, trừ `say`: không thao tác nào bị trả lời từ bản giả hay bị từ chối vì là lượt thử, `service.write` được gửi tới pai-services (tắt khi dịch vụ liên kết tắt, như mọi lần chạy), và ghi chú nó giữ vẫn còn sau khi nó kết thúc. `say` của nó (nguyên văn hay diễn đạt lại) là thao tác duy nhất không được gửi đi: giọng giữ lượt của một lần tạo bằng giọng nói cho tới khi lần tạo trả lời, và lần tạo chờ lượt thử, nên một câu gửi tới giọng sẽ tự chờ chính nó cho tới khi lượt thử bị dừng sau 30 s. Lời của câu được kiểm như mọi `say` (có chữ, không ký tự điều khiển, tối đa `SAY_MAX_BYTES`, bằng `MOST_WORDS_BYTES` của giọng), nên câu giọng sẽ từ chối thì bị từ chối và không được đếm; câu được nhận thì được trả lời ngay, `{"to": "make"}`, với `done` là `finished`, và được đếm kèm lời của nó (`Parts::say_tried`), để người dùng nghe lời đó sau lần tạo, trong câu báo đã thử. Vì không bao giờ được nói trực tiếp, nó không bị giữ bởi giờ yên lặng của đèn (#9899); `sound` và `turn.start` của lượt thử thì có. Khi lần chạy kết thúc, `{"end": {"run": RUN_ID}}` trả lời `{"ended": BOOL, "said": N, "said_first": TEXT}`: `said_first` là lời của câu `say` đầu tiên được nói trọn của client lần chạy, trên một dòng, tối đa 120 ký tự (`parts::SAID_FIRST_CHARS`, `Parts::said_take_first`, #8180: điều lượt thử báo cho người dùng là nó đã làm), bỏ đi khi không có câu nào.
@@ -189,9 +212,8 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
   đa 100 ms (ở 25 khung một giây, lần đọc có thể rơi vào giữa lúc mắt đổi tên
   tệp và lúc nó báo), rồi mới bị từ chối "the frame was being written; ask
   again". Không có khung, khung đã hết hạn hoặc quá 1 s, hay không phải của
-  mắt: "the camera is closed". Trước khi vòng đèn nháy dấu, chỉ tin nhắn được
-  bus giữ được xem; tệp khung chỉ được mở sau khi vòng đèn báo đã
-  vẽ dấu, nên một snapshot bị từ chối vì dấu không đọc khung nào.
+  mắt: "the camera is closed". Đèn đang riêng tư hoặc đang tắt tiếng thì từ
+  chối trước khi mở tệp khung nào.
 - `camera.stream` chỉ đăng ký `camera/image` khi đang chạy. Với kênh nhị phân
   của server (sản phẩm luôn có), đó là luồng nhanh: mọi khung hình camera tạo
   ra, dưới dạng tin nhắn WebSocket nhị phân (câu trả lời có `fast: true`).
@@ -206,6 +228,23 @@ công tắc `PAI_EYES_FAST_STREAM` cũng đã bị bỏ.
   sản phẩm: pai-control không giải mã hay mã hoá lại ảnh nào. Phần đầu mỗi
   khung hình cho biết `width`, `height` thật và `age_ms` (từ lúc chụp đến
   lúc gửi).
+- **Công tắc riêng tư và tắt tiếng đều chặn camera.** Không thấy gì khi công
+  tắc riêng tư đang bật (`private`, theo `voice/privacy`, hoặc khi lease của
+  nó ngừng đến) hay khi đèn đang tắt tiếng (`refused: the lamp is muted`,
+  `voice/mute` vì bất kỳ lý do nào): được hỏi trước khi một luồng bắt đầu,
+  trước mỗi ảnh và hỏi lại sau khi đã đọc khung, nên luồng đang chạy kết thúc
+  ngay bằng `camera.ended`. **Chưa nghe được thì coi là đóng:** sau khi
+  `pai-control` khởi động, không thấy gì cho đến khi đã nghe cả hai, và tắt
+  tiếng không được nói lại trong 3 s, hay lease trong 1 s, thì đóng lại. Cả
+  hai chỉ được nhận từ service của voice, theo tên kernel gán cho từng bên
+  gửi (`server::watch_bus`, bus.md "Writers checked"; trình mô phỏng, truyền
+  `--kit-flag`, không có service đó và nhận theo tên trong phần đầu,
+  `voice`). Điều này đi kèm quyền `camera` của máy, vẫn cần có. Vòng đèn cũng
+  được xin dấu của nó, một chấm đỏ nhỏ cố định (`light/mark`,
+  ring-choreography.md, "A computer's mark"), nháy một lần cho snapshot;
+  **không ảnh nào chờ vòng đèn báo đã vẽ dấu**. Khung nhị phân chỉ được gửi
+  khi luồng của máy đó còn chạy và máy còn giữ `camera`. Nơi pai-control
+  không xin được dấu (không có bus) thì không có camera.
 - Camera mở khi được hỏi (`--camera-opens-on-demand`, đèn bàn ảo của
   pai-sim): khi chưa có khung nào, pai-control vẫn báo là cần camera (ghi
   tệp mà `PAI_CONTROL_CAMERA_WANTED_FILE` chỉ tới, do pai-sim đặt) để camera mở, ở
@@ -243,6 +282,19 @@ Giới hạn an toàn của thân đèn, rồi người (tay trên đầu, công
 "stop", tạm dừng), rồi cuộc trò chuyện, rồi ứng dụng của chủ, rồi máy khách,
 rồi đời sống riêng của đèn. Máy khách vẫn giữ mọi lease trong lúc có người trò chuyện
 (SDK đứng trên lời nói). Một bàn tay hay "stop" chấm dứt nó.
+
+Cử động và ánh sáng của máy đã ghép đôi (`gesture`, `move`, `play`, `express`,
+`light`) được hỏi qua `pai-act` (`act/ask`, hợp đồng 0.194), nơi chia lượt cho
+mọi bên. Cử động mới của một máy thay cử động trước của chính nó, của máy khác,
+của skill hay của chính đèn; cái bị thay nhận `cut_short`, `replaced`. Điều một
+người đã yêu cầu, lượt quay về phía người gọi và cuộc trò chuyện vẫn giữ thân
+đèn (`busy`). Khi có người đang nói chuyện với đèn, cử động của máy tính chỉ bắt
+đầu nếu máy đó đang giữ thân đèn. `look` và `joints` vẫn đi qua socket của lease.
+
+`done` của một cử động nói `finished`, `dropped` hoặc `cut_short`; `why` là mã
+ngắn (`busy`, `unknown_move`, `replaced`, `away`, `uncertain`...), không còn là
+câu của thân đèn. Không có thời hạn nào: cửa chờ chừng nào `pai-act` còn nói nó
+đang giữ cử động đó.
 
 ## Giới hạn
 

@@ -34,6 +34,7 @@ impl Client {
             Words::Recording(_) => "recording",
             Words::Cached(_) => "cached",
             Words::Exact(_) | Words::ExactSound { .. } => "exact",
+            Words::Talk(_) => "talk",
             Words::ClipAt(_) => "clip",
             Words::TurnStart { .. } => "turn_start",
             Words::TurnEnd(_) => "turn_end",

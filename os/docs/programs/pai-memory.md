@@ -5,7 +5,7 @@
 Everything the lamp remembers from one day to the next, on its own disk. No other program opens these files.
 
 - **The store:** the talk the lamp took part in, and what people asked it to keep, for each person apart. What nobody known said belongs to the room (`everyone`).
-- **The pages:** plain text for each day, each person, the place and the lamp itself, written from the notes in `thought/step`, and the `learned` list from `pai-learn`.
+- **The pages:** plain text for each day, each person, the place and the lamp itself, written from the notes in `thought/step`, and the `learned` lists from `pai-learn`, one for each person and one for the room.
 - **Forgetting:** it removes what a person asks it to, then tells the others on `memory/forgot`.
 - **Recall ahead of the turn:** when a known person begins a line, it looks up what it knows of them at once. `memory/ahead` says only that it is ready, never the words.
 - **Who may ask what:** each of its services takes named programs only.
@@ -24,8 +24,9 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | Topic | Kind | Written by |
 |---|---|---|
 | `hearing/line` | event | `pai-voice` |
+| `memory/today` | kept | – |
+| `memory/week` | kept | – |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
-| `thought/step` | event | `pai-thought` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
@@ -33,15 +34,18 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | Topic | Kind | Read by |
 |---|---|---|
 | `memory/ahead` | kept | `pai-mind`, `pai-thought` |
-| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-thought`, `pai-voice` |
-| `memory/forgot_one` | – | `pai-mind`, `pai-thought` |
+| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-thought`, `pai-voice`, `pai-world` |
+| `memory/forgot_one` | – | `pai-mind`, `pai-thought`, `pai-world` |
+| `memory/pages` | kept | `pai-thought` |
+| `memory/today` | kept | by the design, not seen in the code: `pai-thought` |
+| `memory/week` | kept | by the design, not seen in the code: `pai-thought` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
 | `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind` |
-| `memory/note` | by the design, not seen in the code: `pai-act` |
+| `memory/note` | `pai-act` |
 | `memory/page` | `pai-thought` |
 | `memory/person` | `pai-skills` |
 | `memory/recall` | `pai-learn`, `pai-mind`; by the design, not seen in the code: `pai-thought`, `pai-voice` |
@@ -58,7 +62,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 - **On a lamp:** `os/deploy/product/pai-memory.service`
 - **Tests:** beside the code and in `os/crates/memory/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-memory`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `seam-forget`
 
 <!-- /facts -->
 

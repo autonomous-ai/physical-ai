@@ -1572,8 +1572,8 @@ pub mod tests {
         let places = places("remove");
         skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "made: here\n",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -1589,7 +1589,7 @@ pub mod tests {
         // A core skill that says it was made here is still core.
         assert_eq!(
             (&rows[0]["name"], &rows[0]["group"], &rows[0]["can_remove"]),
-            (&json!("dance"), &json!("core"), &json!(false))
+            (&json!("curtsy"), &json!("core"), &json!(false))
         );
         assert_eq!(
             (&rows[1]["name"], &rows[1]["group"], &rows[1]["can_remove"]),
@@ -2085,23 +2085,23 @@ pub mod tests {
     #[test]
     fn a_skills_folder_that_cannot_be_read_is_said_plainly() {
         let mut places = places("none");
-        skill(&places, "dance", "Dance", "", "kind = \"core\"");
-        assert_eq!(names(&list(&places).unwrap()), ["dance"]);
+        skill(&places, "curtsy", "Curtsy", "", "kind = \"core\"");
+        assert_eq!(names(&list(&places).unwrap()), ["curtsy"]);
         fs::remove_dir_all(&places.folder).unwrap();
         assert_eq!(list(&places), Err(UNREAD.to_owned()));
         // A bus with no `skills/catalog` served: the folder is there, and
         // still never read here.
-        skill(&places, "dance", "Dance", "", "kind = \"core\"");
+        skill(&places, "curtsy", "Curtsy", "", "kind = \"core\"");
         let unserved = places.folder.with_file_name("unserved-bus");
         fs::create_dir_all(&unserved).unwrap();
         places.state = Some(unserved);
         assert_eq!(list(&places), Err(UNREAD.to_owned()));
         assert_eq!(
-            remove(&places, &json!({"name": "dance"})),
+            remove(&places, &json!({"name": "curtsy"})),
             Err(UNREAD.to_owned())
         );
         assert_eq!(
-            crate::skill_files::files(&places, &json!({"name": "dance"})),
+            crate::skill_files::files(&places, &json!({"name": "curtsy"})),
             Err(UNREAD.to_owned())
         );
     }
@@ -2113,8 +2113,8 @@ pub mod tests {
         helper(&places);
         skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -2160,11 +2160,13 @@ pub mod tests {
     fn a_core_skill_is_never_removed() {
         let places = three("rm-core");
         assert_eq!(
-            remove(&places, &json!({"name": "dance"})),
-            Err("dance is a core skill: it comes with the lamp, so it can't be removed".to_owned())
+            remove(&places, &json!({"name": "curtsy"})),
+            Err(
+                "curtsy is a core skill: it comes with the lamp, so it can't be removed".to_owned()
+            )
         );
-        assert!(places.folder.join("dance/skill.toml").exists());
-        assert_eq!(folder_holds(&places), ["dance", "plant-water", "tutor"]);
+        assert!(places.folder.join("curtsy/skill.toml").exists());
+        assert_eq!(folder_holds(&places), ["curtsy", "plant-water", "tutor"]);
     }
 
     #[test]
@@ -2172,10 +2174,10 @@ pub mod tests {
         let places = three("rm-made");
         let reply = remove(&places, &json!({"name": "plant-water"})).unwrap();
         assert_eq!(reply, list(&places).unwrap());
-        assert_eq!(names(&reply), ["dance", "tutor"]);
+        assert_eq!(names(&reply), ["curtsy", "tutor"]);
         assert_eq!(reply["version"], VERSION);
         assert!(!places.folder.join("plant-water").exists());
-        assert_eq!(folder_holds(&places), ["dance", "tutor"]);
+        assert_eq!(folder_holds(&places), ["curtsy", "tutor"]);
         // Asked again, it is not there.
         assert_eq!(
             remove(&places, &json!({"name": "plant-water"})),
@@ -2190,12 +2192,12 @@ pub mod tests {
     #[test]
     fn a_skill_is_turned_off_and_on_and_one_of_the_lamp_itself_is_refused() {
         let places = three("turn");
-        // lampOS's own night sleep, granted the core `sleep`.
-        let sleep = places.folder.join("night-sleep");
-        fs::create_dir_all(&sleep).unwrap();
-        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/night-sleep");
+        // lampOS's own startle, granted the core `startle`.
+        let startle = places.folder.join("startle");
+        fs::create_dir_all(&startle).unwrap();
+        let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../skills/startle");
         for file in ["skill.toml", "SKILL.md"] {
-            fs::copy(repo.join(file), sleep.join(file)).unwrap();
+            fs::copy(repo.join(file), startle.join(file)).unwrap();
         }
         let row = |reply: &Value, name: &str| {
             let row = reply["skills"]
@@ -2210,15 +2212,15 @@ pub mod tests {
         let reply = turn(&places, &json!({"name": "tutor"}), true).unwrap();
         assert_eq!(reply, list(&places).unwrap());
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(true)));
-        assert_eq!(row(&reply, "dance"), (json!(true), json!(false)));
+        assert_eq!(row(&reply, "curtsy"), (json!(true), json!(false)));
         assert_eq!(fs::read_to_string(off_file(&places)).unwrap(), "tutor\n");
         let reply = turn(&places, &json!({"name": "tutor"}), false).unwrap();
         assert_eq!(row(&reply, "tutor"), (json!(true), json!(false)));
-        assert_eq!(row(&reply, "night-sleep"), (json!(false), Value::Null));
+        assert_eq!(row(&reply, "startle"), (json!(false), Value::Null));
         assert_eq!(
-            turn(&places, &json!({"name": "night-sleep"}), true),
+            turn(&places, &json!({"name": "startle"}), true),
             Err(
-                "night-sleep is part of how the lamp itself works, so it can't be turned off"
+                "startle is part of how the lamp itself works, so it can't be turned off"
                     .to_owned()
             )
         );
@@ -2309,8 +2311,8 @@ pub mod tests {
     fn an_installed_skill_is_removed() {
         let places = three("rm-installed");
         let reply = remove(&places, &json!({"name": "tutor"})).unwrap();
-        assert_eq!(names(&reply), ["dance", "plant-water"]);
-        assert_eq!(folder_holds(&places), ["dance", "plant-water"]);
+        assert_eq!(names(&reply), ["curtsy", "plant-water"]);
+        assert_eq!(folder_holds(&places), ["curtsy", "plant-water"]);
     }
 
     /// One that does not load is still the person's to take off.
@@ -2320,7 +2322,7 @@ pub mod tests {
         fs::write(places.folder.join("tutor/skill.toml"), "not toml [").unwrap();
         assert_eq!(list(&places).unwrap()["skills"][1]["loads"], false);
         let reply = remove(&places, &json!({"name": "tutor"})).unwrap();
-        assert_eq!(names(&reply), ["dance", "plant-water"]);
+        assert_eq!(names(&reply), ["curtsy", "plant-water"]);
     }
 
     #[test]
@@ -2338,7 +2340,7 @@ pub mod tests {
             json!({"name": ".."}),
             json!({"name": "."}),
             json!({"name": "../victim"}),
-            json!({"name": "tutor/../dance"}),
+            json!({"name": "tutor/../curtsy"}),
             json!({"name": "/var/lib/pai/skills/tutor"}),
             json!({"name": "tutor\0"}),
             json!({"name": "\0"}),
@@ -2358,7 +2360,7 @@ pub mod tests {
             assert_eq!(remove(&places, &data), Err(NOT_A_NAME.to_owned()), "{data}");
         }
         assert!(victim.exists());
-        assert_eq!(folder_holds(&places), ["dance", "plant-water", "tutor"]);
+        assert_eq!(folder_holds(&places), ["curtsy", "plant-water", "tutor"]);
         // 64 bytes is a name, which this lamp does not have.
         let most = "a".repeat(64);
         assert_eq!(
@@ -2396,7 +2398,7 @@ pub mod tests {
         assert!(why.starts_with("not removed: "), "{why}");
         assert!(why.len() <= WHY_MOST);
         assert!(places.folder.join("tutor/skill.toml").exists());
-        assert_eq!(folder_holds(&places), ["dance", "plant-water", "tutor"]);
+        assert_eq!(folder_holds(&places), ["curtsy", "plant-water", "tutor"]);
     }
 
     /// Without the helper, nothing is removed and the app is told so in
@@ -2421,7 +2423,7 @@ pub mod tests {
             remove(&places, &json!({"name": "tutor"})),
             Err(NOT_CHANGED.to_owned())
         );
-        assert_eq!(folder_holds(&places), ["dance", "plant-water", "tutor"]);
+        assert_eq!(folder_holds(&places), ["curtsy", "plant-water", "tutor"]);
     }
 
     /// While another run holds the skills folder past the helper's wait (an
@@ -2445,10 +2447,10 @@ pub mod tests {
         assert!(waited >= wait && waited < ASK_TIMEOUT, "{waited:?}");
         held.unlock().unwrap();
         std::thread::sleep(std::time::Duration::from_millis(300));
-        assert_eq!(folder_holds(&places), ["dance", "plant-water", "tutor"]);
+        assert_eq!(folder_holds(&places), ["curtsy", "plant-water", "tutor"]);
         // Given back, the next ask removes it.
         let page = remove(&places, &json!({"name": "tutor"})).unwrap();
-        assert_eq!(folder_holds(&places), ["dance", "plant-water"]);
+        assert_eq!(folder_holds(&places), ["curtsy", "plant-water"]);
         assert_eq!(page, list(&places).unwrap());
     }
 
@@ -2652,8 +2654,8 @@ pub mod tests {
         let places = places("install");
         skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -2672,7 +2674,7 @@ pub mod tests {
             why.starts_with("not installed: it carries no lamp-skill.sig"),
             "{why}"
         );
-        assert_eq!(names(&list(&places).unwrap()), ["dance"]);
+        assert_eq!(names(&list(&places).unwrap()), ["curtsy"]);
         let reply = install(
             &places,
             &json!({
@@ -2683,7 +2685,7 @@ pub mod tests {
             }),
         )
         .unwrap();
-        assert_eq!(names(&reply), ["dance", "desk-tutor"]);
+        assert_eq!(names(&reply), ["curtsy", "desk-tutor"]);
         assert_eq!(reply, list(&places).unwrap());
         let row = &reply["skills"][1];
         assert_eq!(
@@ -2722,7 +2724,7 @@ pub mod tests {
                 "sha256 must be a string".to_owned(),
             ),
             (
-                json!({"url": URL, "name": "../dance"}),
+                json!({"url": URL, "name": "../curtsy"}),
                 pai_skills::package::NOT_A_NAME.to_owned(),
             ),
             (
@@ -2787,8 +2789,8 @@ pub mod tests {
         let mut places = places("link-list");
         skill(
             &places,
-            "dance",
-            "Dance",
+            "curtsy",
+            "Curtsy",
             "",
             "kind = \"core\"\n[permissions]\nbody = true",
         );
@@ -2809,7 +2811,7 @@ pub mod tests {
             Some(&json!([{"code": "gmail", "name": "Gmail"}])),
             "{reply}"
         );
-        assert_eq!(needs_link_of(&reply, "dance"), None, "{reply}");
+        assert_eq!(needs_link_of(&reply, "curtsy"), None, "{reply}");
         assert_eq!(calendar.lines.lock().unwrap().len(), 1, "asked once a list");
         let both =
             admin(r#"{"ok":true,"connected":[{"code":"gmail-app"},{"code":"google_calendar"}]}"#);
@@ -2826,7 +2828,7 @@ pub mod tests {
             gone, reply_off,
             "pai-services away: the page as with the switch off"
         );
-        assert_eq!(names(&gone), ["dance", "mail-morning"]);
+        assert_eq!(names(&gone), ["curtsy", "mail-morning"]);
     }
 
     /// #6059: an install of a skill that reads Gmail, Gmail not linked,

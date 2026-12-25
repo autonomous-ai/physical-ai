@@ -134,11 +134,12 @@ it; `tools/vision-session.sh`, #9325), tasks
 `/var/lib/pai-tasks/store` and their targets (`targets.json` beside it), the
 skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
+acts added on the lamp `/var/lib/pai-acts`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
-`/var/lib/pai/voice/sessions`, reminder delivery
-`/var/lib/pai/voice/schedule-delivery`, with each reminder's offline clip,
-its words as sound, inside it at `schedule-delivery/ring-clips`
-(`PAI_OFFLINE_RINGS`, #8708; no plan path of its own, #7771), the
+`/var/lib/pai/voice/sessions`, each reminder's clip,
+its words as sound, in
+`/var/lib/pai/voice/schedule-delivery/ring-clips` (#8708; the plan wipes
+`schedule-delivery`, #7771), the
 conversation thread
 `/run/pai-voice/thread.json`, the voice's first-output log
 `/var/lib/pai/voice/first-output`, what the voice has told of tasks
@@ -897,7 +898,7 @@ setup the app changes them through root's keys helper,
 
 The speaker's volume is the softvol control "Speaker" on the HDMI card
 (`allwinnerhdmi`, `device_speaker` in `/etc/asound.conf`, -30 to 0 dB over
-0 to 100), the one `pai-actions` changes for "louder", "quieter" and the
+0 to 100), the one `pai-voice` changes for "louder", "quieter" and the
 app's slider. Read from the code on 6 Nov, before this switch:
 
 - Nothing in lampOS sets or stores it. alsa-lib makes the control at the
@@ -1006,7 +1007,8 @@ or a setting included, gets the same refusal with nothing changed. The
 third is `pai-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
 language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
 from now on", "use Brian's voice": the voice's `change_language` and
-`change_voice`, `crates/voice/src/language_asked.rs`): its line is read, and
+`change_voice`, and `voice/set` for `pai-act` (contract 0.167), all in
+`crates/voice/src/language_asked.rs`): its line is read, and
 only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
 (`change::voice_asker_may`), the value then checked again by `parse` as the
 app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
@@ -1042,6 +1044,18 @@ restart waits. `pai-setup-language.service`, a one-shot in `pai.target`,
 publishes it again at each start of the lamp, because `/run/pai-bus` starts
 empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
 --enable`; without `--enable` it only prints the value).
+
+The time zone a person gave goes the same way, as `setup/zone`
+(`pai_msgs::SetupZone`, contract 0.190): at the same times, and after each new
+zone. It is `null` for the zone install wrote from the image's, which `zone.env`
+tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
+
+The voice the lamp speaks in goes with them, as `setup/voice`
+(`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
+or the person's own with its service in `own`. The change helper publishes it
+after each new language and each new voice, and the keys helper after each change of
+a person's own keys. `pai-mind` reads it for `status`, and the voice before it
+takes another, which would never be heard over a person's own.
 
 The value has no lifespan and nothing renews it, since setup has no resident
 program. It stays until the next publish. `pai-skills` reads it for the
@@ -1270,19 +1284,19 @@ by the voice:
   refuses anything that does not match. `pai-voice.service` passes
   `--failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US`.
   It is read once at start; `failure_notice_capability` reports `wifi_lost`.
-- **Rendered** by `tools/render-wifi-line.sh PROVIDER.json NEW_FOLDER [production|test] [lost|recovering]`
+- **Rendered** by `tools/render-wifi-line.sh SECOND.json NEW_FOLDER [production|test] [lost|recovering]`
   (`lost` by default; `recovering` is the recovery hotspot's line, below):
-  the voice's own route, model and voice (`gemini-3.8-live`, `Kore`), the line
-  as one written turn, as the say service's `text` is
-  (`crates/gemini/examples/render_line.rs`), kept as 24 kHz mono 16-bit with
-  the silence at either end cut. The example itself hashes it and writes the
-  manifest beside it (the kind, the words, the provider file's voice and
-  model, the approval, the SHA-256 and the frames); the script only calls it
-  and then checks the folder with `pai-audio notices`. It needs the voice's key in its credential file; it
+  the voice's own route, model and voice, the line as one request to that
+  voice (`crates/voice/examples/render_line_second.rs`), kept as 24 kHz mono
+  16-bit with the silence at either end cut. The example itself hashes it and
+  writes the manifest beside it (the kind, the words, the voice and model, the
+  approval, the SHA-256 and the frames); the script only calls it and then
+  checks the folder with `pai-audio notices`. Until 24 Dec 2026 it rendered in
+  Gemini Live's voice. It needs the voice's key in its credential file; it
   never prints it. `test` unless `production` is given, after a person has
   listened to it.
   **The product's copy** of `wifi_lost` and `wifi_recovering` is this tool's
-  `production` render in Kore, retimed to 1.25x after a person's listen
+  earlier `production` render in Live's Kore, retimed to 1.25x after a person's listen
   (#3743), and comes with the other three lines from the
   `notices-2026-11-03` release ([failure-notices.md](failure-notices.md),
   "The product's recordings", #1844).
@@ -1388,17 +1402,19 @@ folder, the lock folders' modes).
 
 ## A lamp moved from V1 (the generic package, #2937)
 
+**No longer offered.** The package's unit templates (`deploy/units/`) were
+removed on 24 December 2026, and no package is made from this repository now.
+This section is kept for a lamp already moved.
+
 A V1 lamp moved to V2's generic lamp-os package (#2163, #2396) gets setup
 as a product lamp has it, so a person who changes router can join the new
 Wi-Fi without a put-back to V1:
 
 - **The units** (`deploy/units/`): `pai-setup.service` and
   `pai-setup-recover.service`, the product's twins with the same commands,
-  conditions and hardening; no reset unit (below). A test
-  (`the_generic_package_sets_up_and_resets_as_the_product_does`,
-  `crates/update/src/unit.rs`) holds them to the product's, and names
-  setup's product units a moved lamp does not get yet (the app's Wi-Fi,
-  settings and own-key changes after setup, and the marker's path unit).
+  conditions and hardening; no reset unit (below). A moved lamp does not get
+  the app's Wi-Fi, settings and own-key changes after setup, nor the marker's
+  path unit.
 - **The settings** (`pai-keeper prepare`, [keeper.md](keeper.md)): where
   missing, `serve-own-page.json` and `reset-plan-product.json`, the pair
   `install --setup on` writes, and, with the plan, setup's marker. A moved

@@ -110,7 +110,6 @@ fn exercise(cut: bool, from: Answers) -> (Run, Vec<pai_msgs::VoicePhrase>) {
             recording: Some(pcm.clone()),
             speech_frames: (pcm.len() / CAPTURE_SAMPLES) as u64,
             only: true,
-            second: false,
             turn_taking: TurnTaking::VadOnly,
             speak_again: cut.then_some(When::Accepted(8)),
             mute_at_frame: Some(1_100),
@@ -275,7 +274,6 @@ fn a_said_lines_marked_phrases_are_told_as_they_play() {
     TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, Arc::default())));
     TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
     let run = run(Script {
-        second: false,
         only: true,
         silent: true,
         say_at_frame: Some((200, line)),

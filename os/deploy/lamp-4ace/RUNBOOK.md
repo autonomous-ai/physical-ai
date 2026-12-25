@@ -1,5 +1,8 @@
 # lamp-4ace (office prototype): how to run it
 
+> **How this lamp ran in October 2026.** It runs the product's units now, and the unit files this page
+> names in this folder were removed on 24 December 2026.
+
 A copy of the runbook kept beside the deploy scripts, with the lamp's address, user and key file left out.
 
 Everything below is run from this iMac. The lamp is `USER@LAMP_ADDRESS`; the key is `~/.ssh/LAMP_KEY`.
@@ -88,7 +91,7 @@ To go back: `./deploy.sh releases/<older sha>/pai-voice <label>`; older unit fil
 - Do not reboot or power-cycle the lamp without a hand on it: what the servos do at power-up has not been checked on this unit.
 - Do not send goals to the servos from anything but `pai-body`. It is what keeps the head off the base, sits the lamp down when a joint strains, and leaves a folded arm resting. (The elbow's overload flag from 2026-10-12 is gone: it cleared once the elbow was told to stop pushing.)
 - Do not run two things that open `/dev/ttyACM0` at once, or two that open `/dev/video0`.
-- Do not run played tests while people are working in the office: they are loud, and on 2026-10-13 a day of them was a nuisance to everyone. Silent checks: `pai-voice provider-check CONFIG --written "NOTE"` on the lamp prints what the model would say and plays nothing.
+- Do not run played tests while people are working in the office: they are loud, and on 2026-10-13 a day of them was a nuisance to everyone.
 - Do not leave long test runs going unwatched: on 2026-10-13 a night of them spent the Gemini Live quota and the lamp was silent for 100 minutes. After any long run check `NRestarts` and that it still answers.
 
 ## Test tools on this iMac

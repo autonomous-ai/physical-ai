@@ -46,13 +46,6 @@ impl CloudAvailability {
             .map(|link| link.session)
     }
 
-    /// The last session the link had, ready or not: a ring played from its
-    /// clip with no link is proved under it (`PAI_OFFLINE_RINGS`, #8632).
-    /// None before any link was seen.
-    pub(super) fn last_session(&self) -> Option<u64> {
-        self.latest.map(|link| link.session)
-    }
-
     pub(super) fn available(&self) -> bool {
         self.ready_session().is_some()
     }
@@ -70,15 +63,6 @@ impl CloudAvailability {
 
     pub(super) fn output_ended(&self) -> bool {
         self.output_ended
-    }
-
-    /// The link has ended for good (`second.rs` does not switch away from
-    /// a route whose end stops the service).
-    pub(super) fn terminal(&self) -> bool {
-        matches!(
-            self.latest.map(|link| link.state),
-            Some(ProviderLinkState::Terminal { .. })
-        )
     }
 
     /// The link ended on a refusal that asking again at once does not
@@ -122,12 +106,6 @@ pub(super) struct CloudRequest {
     pub(super) input_end_submitted: bool,
     pub(super) input_abandoned: bool,
     pub(super) outcome: Option<RequestOutcome>,
-    /// A second voice route can take this input over (`second.rs`): a link
-    /// change leaves it for the switch instead of abandoning it.
-    pub(super) movable: bool,
-    /// A continuation of this connection's answer cannot move to another
-    /// provider route, even before it has been submitted or answered.
-    pub(super) same_session_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -153,8 +131,6 @@ impl CloudRequest {
             input_end_submitted: false,
             input_abandoned: false,
             outcome: None,
-            movable: false,
-            same_session_only: false,
         })
     }
 
@@ -172,8 +148,6 @@ impl CloudRequest {
                 reason: Fault::Local,
                 local_not_submitted: true,
             }),
-            movable: false,
-            same_session_only: false,
         }
     }
 
@@ -200,8 +174,6 @@ impl CloudRequest {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::LookHeld { .. }
-            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::End { .. }
                 if self.start_submitted && !self.input_end_submitted =>
@@ -209,7 +181,7 @@ impl CloudRequest {
                 Ok(())
             }
             // A whole request in writing is its own start and end.
-            ProviderInput::Written { session, .. } | ProviderInput::Reminder { session, .. }
+            ProviderInput::Written { session, .. } | ProviderInput::Talk { session, .. }
                 if !self.start_submitted && *session == self.session =>
             {
                 Ok(())
@@ -220,7 +192,7 @@ impl CloudRequest {
 
     pub(super) fn submitted(&mut self, command: &ProviderInput) -> io::Result<()> {
         self.validate_submission(command)?;
-        // A line handed on stops the memory's nightly pass
+        // A line handed on: its asker has a day for the nightly pass
         // (`PAI_MEMORY_NIGHTLY`); off, one load.
         crate::nightly::stir();
         // A line handed on stops the memory's night (`PAI_MEMORY_TIERS`).
@@ -239,11 +211,9 @@ impl CloudRequest {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::LookHeld { .. }
-            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
-            ProviderInput::Written { .. } | ProviderInput::Reminder { .. } => {
+            ProviderInput::Written { .. } | ProviderInput::Talk { .. } => {
                 self.start_submitted = true;
                 self.input_end_submitted = true;
             }
@@ -279,7 +249,6 @@ impl CloudRequest {
         if self.input_end_submitted
             || self.input_abandoned
             || self.outcome.is_some()
-            || self.movable
             || cloud.ready_session() == Some(self.session)
         {
             return false;
@@ -592,12 +561,10 @@ mod tests {
             .plan_output(at, turn, OutputKind::Speech, None)
             .unwrap();
         let reply = super::super::Reply {
-            reminder: None,
             say: None,
             news: Vec::new(),
             news_not_heard: None,
             down_line_said: false,
-            make_waiting: false,
             stayed_quiet: false,
             owner: turn,
             cloud: CloudRequest::new(1).unwrap(),
@@ -610,7 +577,6 @@ mod tests {
             input_sequence: 0,
             setup_input: None,
             had_audio: false,
-            unspoken_lead: 0,
             voice_level: 0,
             told_stop: None,
             final_chunk: None,

@@ -1,11 +1,11 @@
 # Developer kit product lifecycle
 
-On macOS and Linux, `sdk/start.sh` installs the CLI and lists nearby robots by name. It leaves selection, gestures and simulator startup to you. Run `pai use lamp-1a2b` with the name on your label, or try `pai sim --background` and `pai mirror`. If the current terminal cannot find the installed CLI or finds another copy first, the installer prints a PATH command on its own line. When discovery finds no robots, the simulator commands follow the empty result directly.
+On macOS and Linux, `sdk/start.sh` installs the CLI and lists nearby robots by name. It leaves selection, gestures and simulator startup to you. Run `pai robot use lamp-1a2b` with the name on your label, or try `pai robot new lamp my-lamp` and `pai env open dj-club --robot my-lamp`. If the current terminal cannot find the installed CLI or finds another copy first, the installer prints a PATH command on its own line. When discovery finds no robots, the simulator commands follow the empty result directly.
 
 After setup the robot serves the public SDK on port 8765 on its own network.
 Any computer on that network can use the SDK and deploy programs without a
-pairing code, approval or an app step. Use a trusted network. Run `pai robots`
-and `pai doctor` from a computer on it. The separate TLS listener on port 7731
+pairing code, approval or an app step. Use a trusted network. Run `pai robot ls`
+and `pai robot doctor` from a computer on it. The separate TLS listener on port 7731
 also starts by default and still requires pairing and grants.
 
 Bridge checks the same local routes as Control before serving HTTP or
@@ -35,8 +35,13 @@ same check. Neither `/etc/pai/kit/on` nor an environment variable overrides it.
 
 With the kit installed, the app and organiser command enter the same
 updater-locked transition before reporting success. It stops Bridge first,
-atomically saves the choice in `developer.conf`, reloads systemd, restores previously
-active Eyes/Tasks, restarts Control, and starts Bridge last for On. Off also
+atomically saves the choice in `developer.conf`, reloads systemd, has the running
+Control read the choice again (`systemctl reload pai-control`, which ends well
+only once its network door is open or shut as the choice says), and starts
+Bridge last for On. No part of the robot is restarted, so its own agent keeps
+its body and its work. Only with something left from before (a pending record,
+an old link, the local-agent drop-in), or when a step of this fails, does it
+restart: it restores previously active Eyes/Tasks and restarts Control. Off also
 removes the local-agent drop-in, as Connect SDK did before. Control keeps its
 product-local sockets with the network door shut. Repeated On makes no changes
 when Bridge is already running; a stopped Bridge is brought back. Off always
@@ -172,8 +177,8 @@ closures, and retain recovery debt. The next updater round attempts recovery
 before fetching. If recovery fails, or before the normal rollback the record
 cannot be read or a state query fails, the round closes only the kit: it
 records Off, removes the local-agent choice and stops Bridge. Control reads
-these choices at startup. A change on disk alone cannot close a running
-listener. Unless Control already restarted with the new settings in this
+these choices at startup and at a reload. A change on disk alone cannot close a
+running listener. Unless Control already restarted with the new settings in this
 round, the updater reloads systemd and restarts Control without its network
 listener, keeping local product sockets. Control stops only when closure
 cannot be confirmed (for example, a reload failure),

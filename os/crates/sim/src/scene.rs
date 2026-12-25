@@ -25,6 +25,8 @@
 //!   who sits down there, so a lamp that has to rise first still has somewhere to turn. `arrive left there` and
 //!   `arrive right there`: it has a place in the room, so its place in the picture moves as the real `pai-body` turns the
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
+//! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
+//!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -39,6 +41,11 @@
 //!   eyes say it (`Face::speaking`), and the room's sound scores speech with
 //!   each look, as the ears say it (`ears/classes`, what `pai-world` takes
 //!   for someone talking, its `someone_talking`).
+//! - `speak UNTIL TEXT`: they say `TEXT` over that span: their face speaks from now on, and the line has begun
+//!   (`voice/heard`, not `finished` and with no words yet, which the stand-in voice says on `hearing/turn`); its words
+//!   come at the scene time `UNTIL`, as a `say` does. A `say` is a line whose beginning and words are one moment.
+//! - `sound UNTIL`: a voice from now until then of which no word can be made out: their face speaks, and a line
+//!   begins, as a `speak`'s does, and is over with no words. Over the lamp's words it cuts them.
 //! - `laugh UNTIL`: they laugh from now until the scene time `UNTIL`: the
 //!   room's sound scores laughter with each look, as the ears say it
 //!   (`ears/classes`, clear of the lamp's own voice), what `pai-world` takes
@@ -76,14 +83,9 @@
 //!   time (`--speed 1`, never faster).
 //! - `end`: the scene ends here (else at its last event).
 //!
-//! **The mind (`--mind`).** In a fast scene the real voice can't hear a line:
-//! its microphone and its capture go at real time. With `--mind` each `say`
-//! is also asked of `pai-mind` as the voice's hand-over asks it (`mind/hear`,
-//! the contract's `MindHearRequest`: the line's id, its words, called by the
-//! name when it starts "Hey Lamp", and when it began), and the mind's answer
-//! (taken or busy) is counted. `voice/heard` is said all the same: in a fast
-//! scene the real voice hears only silence, so nothing says it twice, and the
-//! acceptance checker finds the line there.
+//! In a fast scene the real voice can't hear a line: its microphone and its
+//! capture go at real time. The lines reach the mind on a `--brain` lamp with
+//! the stand-in voice (`brain.rs`).
 //!
 //! **The cadence**, as the programs publish on a lamp: a look every
 //! [`LOOK_EVERY`] (faces and, while someone is in view, `eyes/near`),
@@ -91,8 +93,7 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, FacesAged,
-    JointLimits, JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest,
+    Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
     MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
     SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
     SuddenSound, VoiceMute,
@@ -114,6 +115,9 @@ const SIDE: f32 = 0.25;
 /// How far to the side one with a place in the room comes in (`arrive left there`): about 137 counts of the base, 12 degrees,
 /// so inside the 250 the gaze may take it, with room to go past them.
 const THERE: f32 = 0.09;
+/// The second face, `another arrives`: its left edge, its top and its size, as shares of the picture. Beside the first one's
+/// place in the middle, and half its size.
+const ANOTHER: [f32; 3] = [0.75, 0.25, 0.2];
 /// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
 /// so it is in the middle after.
 const COMES_IN_US: u64 = 1_000_000;
@@ -294,12 +298,20 @@ impl ComesIn {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Act {
     Arrive(ComesIn),
+    /// A second face in the picture (true), or gone from it.
+    Another(bool),
     Sit,
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
     StopSound(Option<CallKind>),
     /// Talking until this scene time.
     Talk(Duration),
+    /// Saying a line from now until this scene time, when its words are heard.
+    Speak(Duration, String),
+    /// A voice until this scene time of which no word can be made out.
+    Sound(Duration),
+    /// That voice is over ([`spoken_out`]).
+    SoundOver,
     /// Laughing until this scene time.
     Laugh(Duration),
     /// A short sudden sound in the room.
@@ -330,6 +342,32 @@ pub struct Event {
     pub act: Act,
 }
 
+/// Each `speak`'s words, as the `say` they are at its end, and each `sound`'s end, put among the events there.
+fn spoken_out(mut events: Vec<Event>) -> Result<Vec<Event>, String> {
+    let spoken: Vec<Event> = events
+        .iter()
+        .filter_map(|event| match &event.act {
+            Act::Speak(until, text) => Some(Event {
+                at: *until,
+                act: Act::Say(text.clone()),
+            }),
+            Act::Sound(until) => Some(Event {
+                at: *until,
+                act: Act::SoundOver,
+            }),
+            _ => None,
+        })
+        .collect();
+    for words in spoken {
+        let place = events.partition_point(|event| event.at <= words.at);
+        if events[..place].iter().any(|event| event.act == Act::End) {
+            return Err("a speak or a sound ends after the scene does".to_owned());
+        }
+        events.insert(place, words);
+    }
+    Ok(events)
+}
+
 /// A scene's events from its text, in order; `Err` names the line.
 pub fn parse(text: &str) -> Result<Vec<Event>, String> {
     let mut events: Vec<Event> = Vec::new();
@@ -351,6 +389,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right stays") => Act::Arrive(ComesIn::StaysRight),
             ("arrive", "left there") => Act::Arrive(ComesIn::ThereLeft),
             ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
+            ("another", "arrives") => Act::Another(true),
+            ("another", "leaves") => Act::Another(false),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
@@ -359,6 +399,23 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("talk", until) => match time_of(until) {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
+            },
+            ("speak", rest) => {
+                let (until, text) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                match (time_of(until), text.trim()) {
+                    (Some(until), text) if until > at && !text.is_empty() => {
+                        Act::Speak(until, text.to_owned())
+                    }
+                    _ => {
+                        return Err(bad(
+                            "speak takes the time the line ends, after its own, and its words",
+                        ));
+                    }
+                }
+            }
+            ("sound", until) => match time_of(until) {
+                Some(until) if until > at => Act::Sound(until),
+                _ => return Err(bad("sound takes the time the sound ends, after its own")),
             },
             ("knock", "") => Act::Knock,
             ("camera", "open") => Act::Camera(true),
@@ -394,7 +451,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -406,7 +463,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
     if events.is_empty() {
         return Err("a scene has at least one event".to_owned());
     }
-    Ok(events)
+    spoken_out(events)
 }
 
 /// `90`, `2.5` or `1:30`, as a time from the scene's start.
@@ -455,6 +512,8 @@ struct Person {
     yaw_at_arrival: Option<f64>,
     /// Which id the eyes have for the face: one more at each `face new`.
     face: u32,
+    /// A second face is in the picture too (`another arrives`).
+    another: bool,
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -474,9 +533,6 @@ struct Out {
     activity: Publisher,
     stood: Publisher,
     heard: Publisher,
-    /// `hearing/line`, only from a scene that hands its lines to the mind itself: else the stand-in voice says it
-    /// (`brain.rs`, `hand_over`).
-    hearing: Option<Publisher>,
     name: Publisher,
     /// The body's, made at the first `lamp` word: `body/joint_states`, `body/limits`.
     body: Option<(Publisher, Publisher)>,
@@ -523,7 +579,6 @@ impl Out {
                 &Speech::declaration(),
                 "voice",
             ))?,
-            hearing: None,
             stop: None,
             sudden: None,
             camera: None,
@@ -723,10 +778,6 @@ pub struct Played {
     pub laughing: u64,
     /// Reminders set in the schedule.
     pub reminders: u64,
-    /// Lines asked of the mind (`--mind`): taken, busy, or not answered.
-    pub mind_taken: u64,
-    pub mind_busy: u64,
-    pub mind_unanswered: u64,
 }
 
 /// Plays `events` on `bus`, moving `clock` a look at a time. `after_tick`
@@ -851,9 +902,6 @@ impl Camera {
 pub struct Options {
     /// Real time between declaring every topic and the first look.
     pub warmup: Duration,
-    /// Each `say` also asked of `pai-mind` (`mind/hear`), on this bus: the
-    /// host's clock, where every ask stays. None, and the mind isn't asked.
-    pub mind: Option<Bus>,
     /// The bus root `pai-schedule` serves on, asked on real time for a
     /// `remind`; none, and a `remind` fails the scene.
     pub schedule_root: Option<PathBuf>,
@@ -862,53 +910,6 @@ pub struct Options {
     pub real_body: Option<Bus>,
     /// The lamp's bus on the host's clock, for a `camera` word: `camera/glimpse` is answered there. None, and one fails the scene.
     pub camera: Option<Bus>,
-}
-
-/// How long the mind has to take or refuse a line, in real time: the
-/// contract's 100 ms, with room for a loaded host.
-const MIND_ANSWERS_WITHIN: Duration = Duration::from_secs(1);
-
-/// A line asked of the mind as the voice's hand-over asks it: taken (true),
-/// busy (false), or no answer (an error).
-fn ask_mind(client: &mut pai_bus::service::Client, request: &MindHearRequest) -> io::Result<bool> {
-    request
-        .check()
-        .map_err(|why| io::Error::other(why.to_string()))?;
-    let body = serde_json::to_value(request).map_err(io::Error::other)?;
-    let reply = client.call(&request.line, &body, MIND_ANSWERS_WITHIN)?;
-    let reply: MindHearReply = serde_json::from_value(reply).map_err(io::Error::other)?;
-    Ok(reply.accepted)
-}
-
-/// Asks for the answer's words until it ends, as the voice does, and leaves
-/// them: an answer nobody asks about is one the mind stops.
-fn hear_out(bus: Bus, line: String) {
-    std::thread::spawn(move || -> io::Result<()> {
-        let mut client = pai_bus::service::Client::new_private(
-            &bus,
-            MindWordsRequest::SERVICE,
-            MindWordsRequest::STEM,
-            "voice",
-        )?;
-        let mut from = 0;
-        loop {
-            let ask = serde_json::to_value(MindWordsRequest {
-                line: line.clone(),
-                from,
-                stop: false,
-            })?;
-            let reply = client.call(
-                &format!("{line}-{from}-{}", pai_bus::monotonic_us()),
-                &ask,
-                MIND_ANSWERS_WITHIN,
-            )?;
-            let reply: MindWordsReply = serde_json::from_value(reply)?;
-            from += u32::try_from(reply.words.len()).unwrap_or(u32::MAX);
-            if reply.ended.is_some() {
-                return Ok(());
-            }
-        }
-    });
 }
 
 /// How long the schedule has to answer, in real time.
@@ -959,16 +960,6 @@ pub fn play_with(
     let warmup = options.warmup;
     // Each scene starts with no slide, whatever the one before left.
     clock.leave_slide(Slide::NotWired)?;
-    let mut mind = if let Some(asks) = &options.mind {
-        Some(pai_bus::service::Client::new_private(
-            asks,
-            MindHearRequest::SERVICE,
-            MindHearRequest::STEM,
-            "voice",
-        )?)
-    } else {
-        None
-    };
     let mut out = Out::on(bus)?;
     // Before the warm-up, as every event topic: its readers have found it by the first one.
     if events
@@ -993,13 +984,6 @@ pub fn play_with(
             io::Error::other("camera needs the lamp's bus: run the scene with `pai-sim scene`")
         })?;
         out.camera = Some(Camera::on(bus, host)?);
-    }
-    if options.mind.is_some() {
-        out.hearing = Some(stamped(bus.publisher_declared(
-            pai_msgs::HearingLine::TOPIC,
-            &pai_msgs::HearingLine::declaration(),
-            "voice",
-        ))?);
     }
     if events
         .iter()
@@ -1047,9 +1031,40 @@ pub fn play_with(
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
+                Act::Another(here) => person.another = *here,
                 Act::Sit => person.sat_us = Some(now_us),
                 // As the voice: a muted lamp hears no line.
-                Act::Say(_) | Act::StopSound(_) if muted == Some(true) => {}
+                Act::Say(_)
+                | Act::StopSound(_)
+                | Act::Speak(..)
+                | Act::Sound(_)
+                | Act::SoundOver
+                    if muted == Some(true) => {}
+                // The line begins here; its words are a `say` of their own at its end ([`spoken_out`]).
+                Act::Speak(until, _) => {
+                    person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                    let begun = Speech {
+                        text: String::new(),
+                        finished: false,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &begun)?;
+                }
+                // Its beginning and its end, with no words at either.
+                Act::Sound(_) | Act::SoundOver => {
+                    // Their mouth is seen to move for as long, as a speaker's is.
+                    if let Act::Sound(until) = &event.act {
+                        person.talking_until_us = Some(start_us + until.as_micros() as u64);
+                    }
+                    let heard = Speech {
+                        text: String::new(),
+                        finished: event.act == Act::SoundOver,
+                        locale: None,
+                        request: None,
+                    };
+                    out.heard.publish_json(now_us, &heard)?;
+                }
                 Act::StopSound(kind) => {
                     if let Some(stop) = &mut out.stop {
                         let heard = StopHeard {
@@ -1058,7 +1073,7 @@ pub fn play_with(
                             word: None,
                         };
                         let mut heard = serde_json::to_value(heard)?;
-                        // Which one, when the model can tell: `pai-call` reads it beside the score.
+                        // Which one, when the model can tell: `pai-mind` reads it beside the score.
                         if let Some(kind) = kind {
                             heard["word"] = serde_json::to_value(kind)?;
                         }
@@ -1083,51 +1098,6 @@ pub fn play_with(
                     out.heard.publish_json(now_us, &line)?;
                     played.lines += 1;
                     person.last_us = Some(now_us);
-                    // As the voice: with the privacy slide closed no line is heard, so it's on no `hearing/line`
-                    // and the mind isn't asked.
-                    if let (Some(client), Some(asks)) = (mind.as_mut(), &options.mind)
-                        && !matches!(clock.slide(), Slide::Closed)
-                    {
-                        // This scene is the voice, so the line is on `hearing/line` too, under the same id.
-                        let id = format!("scene-{}-{}", std::process::id(), played.lines);
-                        let named = calls_the_lamp(text);
-                        let called = Called {
-                            open: named,
-                            why: named.then_some(CalledWhy::Name),
-                        };
-                        let line = crate::brain::heard_line(
-                            id,
-                            text,
-                            called,
-                            person.faced.during(now_us, now_us),
-                            now_us,
-                        );
-                        if let Some(hearing) = &mut out.hearing {
-                            hearing.publish_json(now_us, &line)?;
-                        }
-                        let request = MindHearRequest {
-                            line: line.line,
-                            words: text.clone(),
-                            who: None,
-                            called: line.called,
-                            start_us: line.start_us,
-                            cut: None,
-                            earlier: Vec::new(),
-                            care: false,
-                            early: false,
-                        };
-                        match ask_mind(client, &request) {
-                            Ok(true) => {
-                                played.mind_taken += 1;
-                                hear_out(asks.clone(), request.line.clone());
-                            }
-                            Ok(false) => played.mind_busy += 1,
-                            Err(error) => {
-                                eprintln!("pai-sim: scene: the mind did not take a line: {error}");
-                                played.mind_unanswered += 1;
-                            }
-                        }
-                    }
                 }
                 Act::Stand => {
                     let sitting_s = person
@@ -1243,7 +1213,7 @@ pub fn play_with(
             }
             _ => side,
         };
-        let faces = if person.in_view {
+        let mut faces = if person.in_view {
             vec![Face {
                 pitch: None,
                 looking: None,
@@ -1278,6 +1248,27 @@ pub fn play_with(
         } else {
             Vec::new()
         };
+        if person.another {
+            let [left, top, size] = ANOTHER;
+            faces.push(Face {
+                pitch: None,
+                looking: None,
+                id: "another0".to_owned(),
+                xmin: left,
+                ymin: top,
+                xmax: left + size,
+                ymax: top + size,
+                confidence: 0.99,
+                yaw: Some(0.0),
+                facing: Some(true),
+                speaking: Some(Speaking {
+                    state: SpeakingState::No,
+                    score: 0.0,
+                    from: Some(SpeakingFrom::Mesh),
+                }),
+                follows: None,
+            });
+        }
         // The place is where the face is as this is said: a picture taken now.
         let seen = FacesAged {
             faces: Faces { faces },
@@ -1481,18 +1472,12 @@ fn uses_the_camera(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Camera(_)))
 }
 
-/// Whether the scene player is the voice for this scene: it hands lines to the mind as the voice does (`--mind`), or sets a
-/// reminder in the schedule as the voice does. Each of those doors takes only `pai-voice`.
-fn stands_for_the_voice(events: &[Event], mind: bool) -> bool {
-    mind || sets_a_reminder(events)
-}
-
 /// `pai-sim scene FILE DIR`: plays the scene in `file` on the bus of the lamp
 /// in `dir`, on its scene clock (`DIR/scene-clock`): the one `scene-clock`
 /// made, which it goes on from, or else a new one at the real time now. The
 /// clock moves a look at a time, as fast as it can go. A process of the
 /// virtual lamp that attaches to that clock reads the scene's time.
-pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Result<Played> {
+pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     let text = fs::read_to_string(file)?;
     let events = parse(&text).map_err(io::Error::other)?;
     let root = crate::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
@@ -1502,11 +1487,10 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
-    // The mind takes a line only from pai-voice, and the schedule takes a
-    // reminder only from it: with `--mind`, or a scene that sets a reminder,
-    // this process goes in the parts' table as that part (units.rs), as it must
-    // on Linux, where a process pai-sim did not start is in no row and is refused.
-    if stands_for_the_voice(&events, mind) {
+    // The schedule takes a reminder only from pai-voice: a scene that sets one
+    // goes in the parts' table as that part (units.rs), as it must on Linux,
+    // where a process pai-sim did not start is in no row and is refused.
+    if sets_a_reminder(&events) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
     }
     // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
@@ -1548,7 +1532,6 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>, mind: bool) -> io::Resul
     };
     let options = Options {
         warmup: WARMUP,
-        mind: mind.then(|| Bus::new(&root)).transpose()?,
         schedule_root: Some(root.clone()),
         real_body: Some(Bus::new(&root)?),
         camera: Some(Bus::new(&root)?),
@@ -1659,112 +1642,10 @@ mod tests {
         fs::write(&file, "0 arrive\n0:10 end\n").unwrap();
         // The recorder's own view of the clock, attached before the scene.
         let recorder = Clock::attach(&clock_path(&dir)).unwrap();
-        run(&file, &dir, None, false).unwrap();
+        run(&file, &dir, None).unwrap();
         let after = recorder.read().unwrap();
         assert_eq!(after.monotonic_us - start.monotonic_us, 10_000_000);
         assert_eq!(after.wall_ms - start.wall_ms, 10_000);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    /// `--mind`: each line is asked of the mind as the voice's hand-over asks
-    /// it, the contract's shape, called by the name only when it starts so;
-    /// `voice/heard` is said all the same.
-    #[test]
-    fn with_the_mind_each_line_is_asked_of_it() {
-        use pai_bus::service::{Caller, Server, Writer};
-        let dir = folder("mind");
-        let events =
-            parse("0 arrive\n0:02 say Hey Lamp, what time is it?\n0:04 say thanks\n0:05 slide closed\n0:06 say Hey Lamp, a secret\n0:07 end\n")
-                .unwrap();
-        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
-        let bus = clock.bus(&dir.join("bus")).unwrap();
-        // The mind's asks are on the host's clock, on a scene too.
-        let real = Bus::new(dir.join("bus")).unwrap();
-        let mut mind = Server::bind_private_for_test(
-            &real,
-            MindHearRequest::SERVICE,
-            MindHearRequest::STEM,
-            "mind",
-            // The product's caller is `pai-voice.service`; `root` is a user
-            // every test machine has.
-            &[Writer::new("pai-voice.service", "root")],
-            Caller {
-                pid: 1,
-                uid: 0,
-                unit: Some("pai-voice.service".into()),
-            },
-        )
-        .unwrap();
-        let mut heard = bus
-            .subscribe_typed(Speech::TOPICS[0], "scene_test", Speech::TYPE)
-            .unwrap();
-        let mut hearing = bus.subscribe("hearing/line", "scene_test").unwrap();
-        let played = std::thread::scope(|scope| {
-            let server = scope.spawn(move || {
-                let mut asked = Vec::new();
-                for reply in [true, false] {
-                    let request = mind.recv(Duration::from_secs(10)).unwrap().expect("a line");
-                    asked.push(
-                        serde_json::from_value::<MindHearRequest>(request.body.clone()).unwrap(),
-                    );
-                    let answer = if reply {
-                        MindHearReply {
-                            accepted: true,
-                            why: None,
-                        }
-                    } else {
-                        MindHearReply {
-                            accepted: false,
-                            why: Some(MindHearReply::BUSY.to_owned()),
-                        }
-                    };
-                    mind.reply(request, Ok(serde_json::to_value(answer).unwrap()))
-                        .unwrap();
-                }
-                asked
-            });
-            let options = Options {
-                mind: Some(real),
-                ..Options::default()
-            };
-            let played = play_with(&events, &clock, &bus, &options, |_| true).unwrap();
-            let asked = server.join().unwrap();
-            assert_eq!(asked[0].words, "Hey Lamp, what time is it?");
-            assert_eq!(
-                asked[0].called,
-                Called {
-                    open: true,
-                    why: Some(CalledWhy::Name)
-                }
-            );
-            assert_eq!(
-                asked[1].called,
-                Called {
-                    open: false,
-                    why: None
-                }
-            );
-            assert!(asked[0].start_us < asked[1].start_us);
-            assert!(asked.iter().all(|line| line.check().is_ok()));
-            played
-        });
-        assert_eq!(
-            (played.mind_taken, played.mind_busy, played.mind_unanswered),
-            (1, 1, 0)
-        );
-        let mut lines = 0;
-        while heard.recv(Duration::ZERO).unwrap().is_some() {
-            lines += 1;
-        }
-        assert_eq!(lines, 3, "voice/heard said all the same");
-        for (words, called) in [("Hey Lamp, what time is it?", true), ("thanks", false)] {
-            let line = hearing.recv(Duration::ZERO).unwrap().expect("a line");
-            let line: pai_msgs::HearingLine = line.parse().unwrap();
-            assert_eq!(line.words.as_deref(), Some(words));
-            assert_eq!(line.called.open, called);
-        }
-        // Said with the slide closed: on no `hearing/line`, and the mind was asked the two alone.
-        assert!(hearing.recv(Duration::ZERO).unwrap().is_none());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1812,19 +1693,6 @@ mod tests {
         );
         assert_eq!(lines, ["thanks"]);
         let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_scene_that_sets_a_reminder_or_hands_lines_to_the_mind_is_the_voice() {
-        let reminder = parse("0:00 remind 0:30 Time for the call.\n1:00 end\n").unwrap();
-        let plain = parse("0:05 arrive\n0:10 end\n").unwrap();
-        // The schedule's door takes only pai-voice, so a reminder scene is it, whatever `--mind` says.
-        assert!(stands_for_the_voice(&reminder, false));
-        assert!(stands_for_the_voice(&reminder, true));
-        // The mind's door too.
-        assert!(stands_for_the_voice(&plain, true));
-        // A scene that asks neither door is no part of the lamp: no row.
-        assert!(!stands_for_the_voice(&plain, false));
     }
 
     /// `remind AT TEXT`: the real schedule is asked on real time, its status
@@ -1923,6 +1791,37 @@ mod tests {
     }
 
     #[test]
+    fn a_line_spoken_begins_then_its_words_come() {
+        let events = parse("0 arrive\n5 speak 8 the kettle is on\n6 look away\n10 end\n").unwrap();
+        let words = "the kettle is on".to_owned();
+        assert_eq!(
+            events[1].act,
+            Act::Speak(Duration::from_secs(8), words.clone())
+        );
+        assert_eq!(events[2].act, Act::LookAway(true));
+        assert_eq!(
+            events[3],
+            Event {
+                at: Duration::from_secs(8),
+                act: Act::Say(words)
+            }
+        );
+        assert!(parse("5 speak 4 too early").unwrap_err().contains("line 1"));
+        let events = parse("5 sound 5.8\n10 end\n").unwrap();
+        assert_eq!(events[0].act, Act::Sound(Duration::from_millis(5_800)));
+        assert_eq!(
+            events[1],
+            Event {
+                at: Duration::from_millis(5_800),
+                act: Act::SoundOver
+            }
+        );
+        assert!(parse("5 sound").is_err());
+        assert!(parse("5 speak 8").is_err());
+        assert!(parse("5 speak 12 cut off\n10 end").is_err());
+    }
+
+    #[test]
     fn talk_and_the_lamps_pose_read_as_words() {
         let events =
             parse("0 arrive\n0:10 talk 0:20\n0:30 lamp stands\n0:40 lamp folds\n").unwrap();
@@ -1983,6 +1882,31 @@ mod tests {
         for (is, want) in seen.iter().zip([THERE, 0.0, -THERE / 2.0]) {
             assert!((is - want).abs() < 0.001, "{seen:?}");
         }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `another arrives` puts a second face beside the first, and `another leaves` takes it away.
+    #[test]
+    fn another_face_comes_in_beside_the_first_and_leaves() {
+        let dir = folder("another");
+        let events =
+            parse("0 arrive\n0:05 another arrives\n0:10 another leaves\n0:15 end\n").unwrap();
+        assert_eq!(events[1].act, Act::Another(true));
+        assert!(parse("0:05 another").is_err());
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if [3, 7, 12].contains(&at.as_secs()) && at.subsec_millis() == 0 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let faces = faces.parse::<Faces>().unwrap().faces;
+                let ids: Vec<String> = faces.iter().map(|face| face.id.clone()).collect();
+                seen.push(ids.join(" "));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, ["scene0", "scene0 another0", "scene0"]);
         let _ = fs::remove_dir_all(&dir);
     }
 

@@ -654,6 +654,26 @@ def test_close_interrupted_still_ends_the_connection_and_again_does_nothing_more
     bridge.wait_for(lambda: not bridge.clients)
 
 
+def test_close_joins_connection_workers(conn, monkeypatch):
+    # Even a thread that has dropped out of enumerate() may still be finishing.
+    # Check the join itself so this test does not depend on the OS scheduler.
+    workers = [conn._reader, conn._writer, conn._ws.recv_events_thread, conn._ws.keepalive_thread]
+    joined = set()
+    join = threading.Thread.join
+    caller = threading.current_thread()
+
+    def track(worker, timeout=None):
+        if threading.current_thread() is caller and worker in workers:
+            assert timeout is not None
+            joined.add(worker)
+        return join(worker, timeout)
+
+    monkeypatch.setattr(threading.Thread, "join", track)
+    conn.close()
+    assert joined == set(workers)
+    assert not any(worker.is_alive() for worker in workers)
+
+
 class StallingRelay:
     """A TCP relay between a client and the fake bridge that, once ``stall`` is set, stops reading
     what the client sends, as a robot whose Wi-Fi dropped: the client's big send fills the
@@ -859,8 +879,7 @@ def test_a_local_name_that_doesnt_resolve_is_said_so_though_its_lookup_took_all_
     assert str(raised.value) == (
         "could not connect to the robot's bridge at ws://lamp-zzzz.local:8765: "
         "[Errno 8] nodename nor servname provided, or not known; "
-        "check ROBOT, then run pai doctor with the same address; "
-        "for pai sim, keep it running and copy its export ROBOT line"
+        "run pai robot ls, then pai robot doctor NAME for the selected robot"
     )
 
 
@@ -1087,3 +1106,27 @@ def test_a_flush_never_counts_what_a_lost_connection_dropped_as_gone_out():
 
 def test_a_flush_whose_snapshot_came_first_says_the_connection_went_too():
     assert flush_as_the_peer_goes(before_its_snapshot=False) == ["NotConnected"]
+
+
+@pytest.mark.parametrize("handle", [None, 123])
+def test_windows_310_close_waits_for_native_exit_within_deadline(monkeypatch, handle):
+    import ctypes
+    from types import SimpleNamespace
+    from pai import client
+
+    kernel = mock.Mock()
+    kernel.OpenThread.return_value = handle
+    monkeypatch.setattr(ctypes, "WinDLL", lambda name: kernel, raising=False)
+    monkeypatch.setattr(client, "sys", SimpleNamespace(platform="win32", version_info=(3, 10, 11)))
+    worker = mock.Mock(native_id=321)
+    worker.is_alive.return_value = False
+    client._join_worker(worker, time.monotonic() + 1)
+    worker.join.assert_called_once()
+    kernel.OpenThread.assert_called_once_with(0x00100000, False, 321)
+    if handle:
+        native_handle, timeout = kernel.WaitForSingleObject.call_args.args
+        assert native_handle == handle and 0 <= timeout <= 1000
+        kernel.CloseHandle.assert_called_once_with(handle)
+    else:
+        kernel.WaitForSingleObject.assert_not_called()
+        kernel.CloseHandle.assert_not_called()

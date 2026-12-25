@@ -15,7 +15,7 @@ After each build, put the built-in skills beside `pai-sim`, from `os`: `cargo bu
 2. Start the recorder on that clock and that lamp's bus: `pai-bus --root DIR/bus --clock-file DIR/scene-clock --boot-id pai-sim-scene record-all REC.jsonl`. The three flags are global, so they go before `record-all`. Without `--root`, the recorder reads the bus at `/run/pai-bus`, not the virtual lamp's, and the recording holds only its own header line (Brain World, 21 Dec). Scenes 6 and 7 also need `--max-mb 700` (at 300 the file filled at about minute 181 of scene 7's 225, as its line was said): the recorder stops at 64 MiB by default, about 1.7 h into them, and says so only in its own log, so the want looks as if it never came (the whole of scene 6 is about 140 MiB). Without them, the bus passes the scene's messages over as another boot's, and the recording has none of the scene.
 3. Play the scene on the clock already there, at ten times real time at most: `pai-sim scene FILE DIR --speed 10` (a scene with `remind`, and scenes 1 and 2, whose answer is timed, play at 1: 3 s on the scene's clock is 300 ms of real time at ten). **Don't leave `--speed` out of a run you check:** the scene then plays as fast as it can, and messages run out before the programs read them. A message's life is on the scene's clock, but a program looks at the bus in real time, every 5 to 50 ms. At 120 times, a face's 2 s life in `pai-mood` is 17 ms: it refused 49,109 of the 55,649 messages it received, slept beside the person, and company stopped at 0.25 (Bench M2 (b), 20 Dec). At 30 it refused 267 of 86,246, and company reached 0.75 on time, at 3:00. The steps after the want are tighter: the 30 s the choice waits for an outcome is 1 s at thirty and 3 s at ten, so keep to ten until a scene has passed whole at more. At ten times, the shortest life `pai-mood` gives a scene's message, 1.5 s for a line or the name, is 150 ms. When `pai-mood` ends, it prints how many messages it `received` and `rejected`: when most were rejected, the run was too fast and its result doesn't count.
 4. Check it: `python3 -I os/tools/brain-v3-acceptance/check.py SCENE REC.jsonl --speed N [--asked DIR/model.asked.jsonl]`, with the `--speed` it played at (1 when left out). A bound the contract gives in real time is that many times longer on the scene's clock, which moves a look's 200 ms at a time. At ten times, 2 s of the scene's clock is the aim's 200 ms. Checked at 1, scenes 5 to 8 at ten failed `aim-each-look` on 0.6% to 1.1% of looks: `pai-attention` rests 20 ms between reads, so a look read late was aimed two steps after it, 40 ms of real time (Bench M2 (b)'s run 7, 21 Dec).
-5. When a check fails, the why tool shows one act's chain: `python3 -I os/tools/brain-v3-why/why.py REC.jsonl ID`, with the id from the check's line or from `--list`. It runs from the impulse or the line, through the choice and the mind, to the ask, its outcome and what `pai-learn` noted ([its page](../tools/brain-v3-why/README.md)).
+5. When a check fails, the why tool shows one act's chain: `python3 -I os/tools/brain-v3-why/why.py REC.jsonl ID`, with the id from the check's line or from `--list`. It runs from the impulse or the line, through the choice and the mind, to the ask and its outcome ([its page](../tools/brain-v3-why/README.md)).
 
 Steps 0, 2 and 3 were run on Mac 3 by Hear 2 (#11806, `98edf69403`): `hello.scene` (since removed) recorded 3,555 messages with none missed, every header on `pai-sim-scene`.
 
@@ -25,7 +25,7 @@ Each check prints PASS, FAIL or WARN with the recording's line numbers (`n`) it 
 
 | Check | What must hold |
 |---|---|
-| `no-words` | No contract topic carries a person's words, but a final `hearing/line` in its `words` (contract 0.42): none of the lines heard in the scene appears in `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
+| `no-words` | No contract topic carries a person's words, but a final `hearing/line` in its `words` (contract 0.42) and `world/state`'s `happened` (0.149): none of the lines heard in the scene appears in the rest of `world/state`, `mind/decision`, `robot/outcome`, `skills/impulses`, `policy/decisions`, `world/doing`, `memory/ahead` or the others. |
 | `one-clock` | Every timed topic, `voice/heard` and `voice/state` among them, is stamped on one clock (the header's `clock`): the scene's, when every program of the loop is attached to it. Times on two clocks can't be compared, so the scene fails rather than pass by accident. |
 | `one-outcome-per-ask` | Each ask ends with exactly one `robot/outcome` (the contract's "an ask, a claim, an outcome"). |
 | `go-fits-the-opening` | Every `go` on `policy/decisions` came at an opening the contract's table allows for its impulse's kind (contract 0.10, "When the choice gives a go"), read from the `opening` the choice says it saw. A hello or the lamp's own idea goes only at `arrived` or `settled`. Something owed goes at any opening but `to_me`, at `busy` only once it has waited 120 s from its `since_us`, and with no world view (the choice then says `away`). A go with no opening, or for an impulse on neither `skills/impulses` nor `mood/impulses`, fails. Run only when the scene has a go. |
@@ -62,19 +62,21 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
-A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for their pause, then be said once. A due reminder is said straight from the schedule by its skill (the Dec 22 design, piece 12): no impulse, no choice and no model picks its moment, so the checks read the schedule, the voice and the outcome. A schedule on the scene's clock is judged by its own stamps; one on the computer's clock is set beside the talk by the recording's order.
+A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for their pause, then be said once. A due reminder is a talk the mind asks `pai-act` for ([0.177](contract/0.177.md)), so the checks read the schedule, the voice and the outcome. A schedule on the scene's clock is judged by its own stamps; one on the computer's clock is set beside the talk by the recording's order.
 
 | Check | Passes when |
 |---|---|
 | `due` and `due-while-speaking` | `schedule/due` has a reminder pending, first while the person speaks. If not, the scene didn't make the case. |
-| `said-once` | One ask's `did` for `say.reminders` on `robot/outcome`. |
+| `said-once` | One `did` on `robot/outcome` whose ask begins `due-`. |
 | `words-seen` and `not-over-the-person` | `voice/state` shows its words begin, and not while the person speaks. |
 | `at-the-pause` | They begin at most 3 s after the talk ends. |
 | `done-in-the-schedule` | `schedule/due` goes back to nothing pending once it is said, and stays there to the end. |
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, with the same checks, but the scripted model never answers (every turn silent). A reminder asks no model, so nothing changes.
+As scene 3, with the same checks, but the scripted model never answers (every turn silent). The reminder is then said in plain words, as soon.
+
+**Asked of as it falls due (`reminder-asked`):** due at 0:20, while the person says "Hey Lamp, is it time for the call?" from 0:19 to 0:22. The line is answered first, and that answer tells it. Its checks: `due-in-the-line` (else the scene didn't make the case); `answered-first` (the lamp's first words after that answer the line); `told-once` (it says nothing more); `done-in-the-schedule`. The model is scripted, its yes to "do they know by now?" too, so what the real model answers is another test's.
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
@@ -132,6 +134,10 @@ Long work goes to the lamp's agent only on the person's yes (R12, [the mind's ch
 | `news-running`, `news-settled` | The agents' news comes back (the System 2 arrows, #11876). After the yes, and before the run's end, `world/state` says a task running (`tasks_running` 1 or more). pai-world reads that from `tasks/status`, where the tasks say the run's task working. A later `world/state` says none running again, once the task settles. |
 
 On the first run (Brain Mind, Mac 2, debug builds with `sim-paths`, `first/brain-v3` at `89dd62897e` with this scene), every one of these passed, and `one-clock` failed: `mind/decision` was on the host's clock until pai-mind takes the scene's (#11992).
+
+**Stopped again: `task-stop`.** "Hey Lamp, stop that task." 11 s after the yes, with `--tasks-for 60`, so the work is still going. No yes is asked for a stop. `under-way`: one run began before the line. `stopped`: the line's decision has an act of the tasks `stop`, `accepted`. `run-cut`: the run ends once, `cut`, after the line; it says how long that took.
+
+**Stopped, and confirmed late: `task-stop-late`.** The same, with an agent that confirms the stop 10 s later (`--tasks-stop-after 10`), past what a talk can wait. `stopped`: the act says `unconfirmed`, never `accepted`. `run-cut` as above.
 
 ## What the scenes need
 

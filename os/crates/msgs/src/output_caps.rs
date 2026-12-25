@@ -81,7 +81,7 @@ impl OutputCaps {
     pub const TYPE: &str = "pai_msgs/OutputCaps";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "output/caps";
-    pub const SOURCE: &str = "actions";
+    pub const SOURCE: &str = "volume";
 
     /// Freshness controls admission of a snapshot, not the lifetime of its
     /// restrictions. Consumers retain admitted caps after a missing heartbeat.

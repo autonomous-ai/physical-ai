@@ -1576,24 +1576,15 @@ fn controls_runs_at_real_time_priority_above_the_voice() {
             .parse()
             .unwrap()
     }
-    for (controls, voice) in [
-        (
-            include_str!("../../../../deploy/product/pai-controls.service"),
-            include_str!("../../../../deploy/product/pai-voice.service"),
-        ),
-        (
-            include_str!("../../../../deploy/lamp-4ace/pai-controls.service"),
-            include_str!("../../../../deploy/lamp-4ace/pai-voice.service"),
-        ),
-    ] {
-        assert_eq!(setting(controls, "CPUSchedulingPolicy="), Some("rr"));
-        assert_eq!(priority(controls), 30);
-        // The hand's strip worker must not fall below the voice's priority.
-        assert_eq!(setting(controls, "CPUSchedulingResetOnFork="), None);
-        assert!(priority(controls) > priority(voice));
-        // Niceness means nothing at real-time priority.
-        assert_eq!(setting(controls, "Nice="), None);
-    }
+    let controls = include_str!("../../../../deploy/product/pai-controls.service");
+    let voice = include_str!("../../../../deploy/product/pai-voice.service");
+    assert_eq!(setting(controls, "CPUSchedulingPolicy="), Some("rr"));
+    assert_eq!(priority(controls), 30);
+    // The hand's strip worker must not fall below the voice's priority.
+    assert_eq!(setting(controls, "CPUSchedulingResetOnFork="), None);
+    assert!(priority(controls) > priority(voice));
+    // Niceness means nothing at real-time priority.
+    assert_eq!(setting(controls, "Nice="), None);
 }
 
 /// The first strip Touch from a hand laid on three pads at 40 ms, read every

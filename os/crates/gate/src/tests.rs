@@ -56,22 +56,6 @@ fn controls(privacy: Option<PrivacySwitch>, no_privacy_slide: bool) -> ControlsS
     }
 }
 
-fn rest(asleep: bool) -> MoodState {
-    MoodState {
-        stamp: stamp(1, 10),
-        session_id: "mood".into(),
-        awake: if asleep { 0.0 } else { 1.0 },
-        energy: 0.3,
-        warmth: 0.6,
-        asleep,
-        attention: None,
-        familiarity: pai_msgs::Familiarity::Unknown,
-        familiar: None,
-        breath: None,
-        felt: None,
-    }
-}
-
 const S: u64 = 1_000_000;
 
 fn shut_why(gate: &Gate, now_us: u64) -> Option<String> {
@@ -142,25 +126,9 @@ fn a_slide_the_voice_reads_keeps_the_senses_shut() {
 }
 
 #[test]
-fn asleep_holds_only_the_lamps_own_acts() {
-    let mut gate = read_unmuted();
-    let hold = gate.hold(0);
+fn a_lamp_nobody_stopped_holds_nothing() {
+    let hold = read_unmuted().hold(0);
     assert!(hold.scopes.is_empty() && hold.check().is_ok());
-    gate.rest(&rest(true), S);
-    let hold = gate.hold(S);
-    assert_eq!(hold.scopes, vec![OWN.to_owned()]);
-    assert_eq!(hold.why.as_deref(), Some("asleep"));
-    assert!(hold.check().is_ok());
-    gate.rest(&rest(false), 2 * S);
-    assert!(gate.hold(2 * S).scopes.is_empty());
-}
-
-#[test]
-fn a_silent_sleep_rule_holds_nothing() {
-    let mut gate = read_unmuted();
-    gate.rest(&rest(true), S);
-    assert_eq!(gate.hold(S + REST_GONE_US - 1).scopes.len(), 1);
-    assert!(gate.hold(S + REST_GONE_US).scopes.is_empty());
 }
 
 /// Contract 0.19: until the mute is read, the senses stay shut (`unknown`),
@@ -460,6 +428,9 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         kind,
         unsure: false,
         settled: false,
+        over: Vec::new(),
+        stop_sound: false,
+        ended_us: None,
     }
 }
 
@@ -504,6 +475,8 @@ fn a_line_judged_a_stop_is_said_once_and_holds_everything() {
             id: "line-1".into(),
             by: StopBy::Said,
             at_us: 10 * S + 1_000,
+            // As it was heard, not as it was read here.
+            said_us: Some(10 * S),
         }
     );
     assert!(stop.check().is_ok() && stop.fresh(10 * S + 1_000));
@@ -587,23 +560,25 @@ fn a_stop_holds_until_the_lamp_is_spoken_to() {
     assert_eq!(held(&gate, 60 * S), all);
 }
 
+/// A tap on the head, its hand there from `began_us`.
+fn touch(began_us: u64, observed_us: u64, enabled: bool) -> TouchEvent {
+    serde_json::from_value(serde_json::json!({
+        "stamp": stamp(7, observed_us), "session_id": "controls",
+        "reader_session_id": "reader", "enabled": enabled, "source": "head",
+        "name": "head", "contact_id": 3, "gesture": "tap", "when_speaking": "stop",
+        "when_quiet": "attend", "when_asleep": null, "began_us": began_us,
+        "observed_us": observed_us, "released_us": observed_us, "active_mask": 0,
+        "active_names": [], "position": null, "toward_pad": null, "distance": 0.0,
+        "speed": 0.0,
+    }))
+    .unwrap()
+}
+
 /// A hand on the lamp ends the quiet too, but never the press that made the
 /// stop, whichever of its two topics is read first.
 #[test]
 fn a_touch_after_a_stop_ends_its_hold_and_the_stops_own_press_does_not() {
     let all = (vec!["all".to_owned()], Some("stop".to_owned()));
-    let touch = |began_us: u64, observed_us: u64, enabled: bool| -> TouchEvent {
-        serde_json::from_value(serde_json::json!({
-            "stamp": stamp(7, observed_us), "session_id": "controls",
-            "reader_session_id": "reader", "enabled": enabled, "source": "head",
-            "name": "head", "contact_id": 3, "gesture": "tap", "when_speaking": "stop",
-            "when_quiet": "attend", "when_asleep": null, "began_us": began_us,
-            "observed_us": observed_us, "released_us": observed_us, "active_mask": 0,
-            "active_names": [], "position": null, "toward_pad": null, "distance": 0.0,
-            "speed": 0.0,
-        }))
-        .unwrap()
-    };
     let pressed_to_stop = || {
         let mut gate = read_unmuted();
         gate.controls(&pressed(1, true), 9 * S);
@@ -715,16 +690,14 @@ fn a_hearing_unsure_of_its_word_holds_the_body_until_the_words_tell() {
 }
 
 #[test]
-fn after_a_stop_the_asleep_hold_comes_back() {
+fn a_stop_holds_until_the_lamp_is_spoken_to_and_a_maybe_the_body_alone() {
     let mut gate = read_unmuted();
-    gate.rest(&rest(true), 10 * S);
     assert!(
         gate.verdict(&judged("line-1", Some(CallKind::Stop), 10 * S), 10 * S)
             .is_some()
     );
     assert_eq!(held(&gate, 11 * S).0, vec!["all".to_owned()]);
     // Past the stop's 3 s it still holds, until someone speaks to the lamp.
-    gate.rest(&rest(true), 13 * S);
     assert_eq!(held(&gate, 13 * S).0, vec!["all".to_owned()]);
     let called = CallVerdict {
         called: Called {
@@ -734,11 +707,8 @@ fn after_a_stop_the_asleep_hold_comes_back() {
         ..judged("line-3", Some(CallKind::Start), 13 * S)
     };
     assert_eq!(gate.verdict(&called, 13 * S), None);
-    assert_eq!(
-        held(&gate, 13 * S),
-        (vec!["own".to_owned()], Some("asleep".to_owned()))
-    );
-    // One that may be a stop holds the body beside it, not in its place.
+    assert_eq!(held(&gate, 13 * S), (vec![], None));
+    // One that may be a stop holds the body.
     let maybe = CallVerdict {
         unsure: true,
         ..judged("line-2", Some(CallKind::Pause), 14 * S)
@@ -746,10 +716,7 @@ fn after_a_stop_the_asleep_hold_comes_back() {
     assert_eq!(gate.verdict(&maybe, 14 * S), None);
     assert_eq!(
         held(&gate, 14 * S),
-        (
-            vec!["own".to_owned(), "move".to_owned()],
-            Some("maybe_stop".to_owned())
-        )
+        (vec!["move".to_owned()], Some("maybe_stop".to_owned()))
     );
 }
 
@@ -762,7 +729,7 @@ fn a_new_press_read_as_a_stop_stops_but_the_one_kept_at_start_never() {
     let stop = gate.controls(&pressed(5, true), 3 * S).unwrap();
     assert_eq!(
         (stop.id.as_str(), stop.by, stop.at_us),
-        ("touch-1", StopBy::Touch, 3 * S)
+        ("touch-3000000", StopBy::Touch, 3 * S)
     );
     assert_eq!(held(&gate, 3 * S).1.as_deref(), Some("stop"));
     // Said again ten times a second, it is the same press.
@@ -771,17 +738,23 @@ fn a_new_press_read_as_a_stop_stops_but_the_one_kept_at_start_never() {
     assert_eq!(gate.controls(&pressed(6, false), 4 * S), None);
     assert_eq!(
         gate.controls(&pressed(7, true), 5 * S).map(|stop| stop.id),
-        Some("touch-2".to_owned())
+        Some("touch-5000000".to_owned())
+    );
+    // The first press after `pai-gate` begins again is no stop somebody already took.
+    let mut again = read_unmuted();
+    assert_eq!(again.controls(&pressed(7, true), 6 * S), None);
+    assert_eq!(
+        again.controls(&pressed(8, true), 7 * S).map(|stop| stop.id),
+        Some("touch-7000000".to_owned())
     );
 }
 
 #[test]
-fn a_press_on_a_lamp_asleep_or_muted_wakes_it_and_stops_nothing() {
+fn a_press_on_a_lamp_put_to_sleep_or_muted_wakes_it_and_stops_nothing() {
     let mut gate = read_unmuted();
     assert_eq!(gate.controls(&pressed(1, true), S), None);
-    gate.rest(&rest(true), S);
+    gate.muted(Mute::PutToSleep);
     assert_eq!(gate.controls(&pressed(2, true), 2 * S), None);
-    gate.rest(&rest(false), 3 * S);
     gate.muted(Mute::Muted);
     assert_eq!(gate.controls(&pressed(3, true), 3 * S), None);
     gate.muted(Mute::Open);
@@ -847,4 +820,172 @@ fn a_settled_pause_ends_the_hold_of_an_unsure_one() {
     settled.settled = true;
     assert_eq!(gate.verdict(&settled, 10 * S + 1_000), None);
     assert!(held(&gate, 10 * S + 1_000).0.is_empty());
+}
+
+fn asked(line: &str, said_us: u64) -> GateAskStopRequest {
+    GateAskStopRequest {
+        line: line.into(),
+        said_us,
+    }
+}
+
+/// Contract 0.122: the model answers a second or more after the words. Its
+/// stop is the line's, at the line's time, and is said once however often it
+/// is asked; nobody passes over it as an old one.
+#[test]
+fn a_stop_a_model_finds_in_the_words_is_said_once_at_the_lines_time() {
+    let mut gate = read_unmuted();
+    let stop = gate.ask_stop(&asked("line-1", 10 * S), 12 * S).unwrap();
+    assert_eq!((stop.id.as_str(), stop.by), ("line-1", StopBy::Said));
+    assert_eq!((stop.at_us, stop.said()), (12 * S, 10 * S));
+    assert!(stop.check().is_ok() && stop.fresh(12 * S));
+    let all = (vec!["all".to_owned()], Some("stop".to_owned()));
+    assert_eq!(held(&gate, 12 * S), all);
+    assert_eq!(gate.ask_stop(&asked("line-1", 10 * S), 13 * S), None);
+    // The line's own verdict, a stop too, is no second one.
+    assert_eq!(
+        gate.verdict(&judged("line-1", Some(CallKind::Stop), 13 * S), 13 * S),
+        None
+    );
+    // Nor is an ask for a line already a stop by its sound, before it ended.
+    let mut heard = read_unmuted();
+    let by_sound = judged("line-1", Some(CallKind::Stop), 9 * S);
+    assert!(heard.verdict(&by_sound, 9 * S).is_some());
+    assert_eq!(heard.ask_stop(&asked("line-1", 10 * S), 12 * S), None);
+    // A newer stop has ended all an older line's would.
+    assert!(gate.controls(&pressed(1, true), 19 * S).is_none());
+    assert!(gate.controls(&pressed(2, true), 20 * S).is_some());
+    assert_eq!(gate.ask_stop(&asked("line-2", 18 * S), 21 * S), None);
+    assert!(gate.ask_stop(&asked("line-3", 22 * S), 23 * S).is_some());
+}
+
+/// Who called the lamp, or touched it, after the line and before the model
+/// found it a stop has ended its quiet already. The line's own call has not.
+#[test]
+fn a_call_or_a_touch_since_the_line_has_ended_its_quiet() {
+    let called = |line: &str, at_us| CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        ..judged(line, Some(CallKind::Start), at_us)
+    };
+    let quiet = |gate: &Gate, at_us| held(gate, at_us).0 == ["all"];
+
+    let mut gate = read_unmuted();
+    gate.verdict(&called("line-1", 9 * S), 9 * S);
+    gate.ask_stop(&asked("line-1", 10 * S), 12 * S).unwrap();
+    assert!(quiet(&gate, 60 * S));
+
+    let mut gate = read_unmuted();
+    gate.verdict(&called("line-2", 11 * S), 11 * S);
+    gate.ask_stop(&asked("line-1", 10 * S), 12 * S).unwrap();
+    assert!(quiet(&gate, 12 * S));
+    assert!(!quiet(&gate, 10 * S + HOLDS_US));
+
+    // The stop's own line, called once more after it, hides nobody's call.
+    let mut gate = read_unmuted();
+    gate.verdict(&called("line-2", 11 * S), 11 * S);
+    gate.verdict(&called("line-1", 11 * S + 1), 11 * S + 1);
+    gate.verdict(&called("line-1", 11 * S + 2), 11 * S + 2);
+    gate.ask_stop(&asked("line-1", 10 * S), 12 * S).unwrap();
+    assert!(!quiet(&gate, 10 * S + HOLDS_US));
+
+    let mut gate = read_unmuted();
+    gate.touched(&touch(11 * S, 11 * S, true), 11 * S);
+    gate.ask_stop(&asked("line-1", 10 * S), 12 * S).unwrap();
+    assert!(!quiet(&gate, 10 * S + HOLDS_US));
+}
+
+/// A stop heard in a line still open is as old as its verdict, not as the line's start: a line open for
+/// two seconds as a story began still ends that story, and the quiet after it counts from then.
+#[test]
+fn a_judged_stop_is_as_old_as_it_was_heard() {
+    let mut gate = Gate::new();
+    let late = CallVerdict {
+        waited_ms: 2_000,
+        ..judged("line-1", Some(CallKind::Stop), 10 * S)
+    };
+    let story_asked_us = 9 * S;
+    let stop = gate.verdict(&late, 10 * S + 5_000).unwrap();
+    assert_eq!((stop.at_us, stop.said()), (10 * S + 5_000, 10 * S));
+    assert!(story_asked_us < stop.said());
+    assert_eq!(stop.check(), Ok(()));
+    assert_eq!(held(&gate, 9 * S + HOLDS_US).0, ["all"]);
+}
+
+/// "Stop.", and at once "Hey Lamp, what's the time?", called by its name before the first one's words
+/// are read: somebody spoke to the lamp since, so no quiet begins (Reviewer 1 on #12831).
+#[test]
+fn a_stop_read_after_the_next_line_was_called_holds_nothing() {
+    let next = CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        ..judged("line-2", None, 9 * S + 500_000)
+    };
+    let read = CallVerdict {
+        waited_ms: 2_000,
+        ended_us: Some(9 * S),
+        ..judged("line-1", Some(CallKind::Stop), 10 * S)
+    };
+    for (called, quiet) in [(false, true), (true, false)] {
+        let mut gate = Gate::new();
+        if called {
+            assert!(gate.verdict(&next, 9 * S + 500_000).is_none());
+        }
+        assert!(gate.verdict(&read, 10 * S).is_some());
+        assert_eq!(
+            held(&gate, 9 * S + HOLDS_US + S).0 == ["all"],
+            quiet,
+            "{called}"
+        );
+    }
+}
+
+/// One known only once its words were read is as old as its line's end, so a line said meanwhile is
+/// no part of what it ends.
+#[test]
+fn a_stop_judged_late_is_as_old_as_its_lines_end() {
+    let mut gate = Gate::new();
+    let read_late = CallVerdict {
+        waited_ms: 2_000,
+        ended_us: Some(9 * S),
+        ..judged("line-1", Some(CallKind::Stop), 10 * S)
+    };
+    assert_eq!(read_late.check(), Ok(()));
+    let stop = gate.verdict(&read_late, 10 * S + 5_000).unwrap();
+    assert_eq!((stop.at_us, stop.said()), (10 * S + 5_000, 9 * S));
+}
+
+/// "And tomorrow?", "Stop.", and only then the model's yes to the first (Reviewer 1 on #12831): nobody
+/// has spoken to the lamp since the stop. Whoever does ends its quiet.
+#[test]
+fn a_late_yes_to_a_line_from_before_the_stop_ends_no_quiet() {
+    let yes = |line: &str, at_us, waited_ms| CallVerdict {
+        called: Called {
+            open: true,
+            why: Some(CalledWhy::Name),
+        },
+        waited_ms,
+        ..judged(line, None, at_us)
+    };
+    let quiet = |gate: &Gate| held(gate, 10 * S + HOLDS_US).0 == ["all"];
+    // Read after the stop.
+    let mut gate = read_unmuted();
+    let stop = judged("line-2", Some(CallKind::Stop), 10 * S);
+    assert!(gate.verdict(&stop, 10 * S).is_some());
+    gate.verdict(&yes("line-1", 11 * S, 4_000), 11 * S);
+    assert!(quiet(&gate));
+    // The stop's own words ask more, though it began before the stop was heard.
+    gate.verdict(&yes("line-2", 11 * S, 4_000), 11 * S);
+    assert!(!quiet(&gate));
+    // Read before the stop itself was, which was said earlier.
+    let mut gate = read_unmuted();
+    gate.verdict(&yes("line-1", 11 * S, 4_000), 11 * S);
+    assert!(gate.ask_stop(&asked("line-2", 10 * S), 12 * S).is_some());
+    assert!(quiet(&gate));
+    gate.verdict(&yes("line-3", 12 * S, 300), 12 * S);
+    assert!(!quiet(&gate));
 }

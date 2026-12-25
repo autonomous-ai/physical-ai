@@ -170,6 +170,11 @@ class Change(unittest.TestCase):
         self.git("branch", "-f", "base")
         self.assertEqual(self.run_check({"os/deploy/robots/lamp/thought/record.md": "Write one short note. Never\nsay you're back.\n"})[0], 0)
 
+    def test_it_finds_the_same_from_a_folder_inside(self):
+        self.commit({"os/crates/thought/src/lib.rs": self.lib + "const QUIET_US: u64 = 15_000_000;\n"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(check.main(["--base", "base", "--repo", self.dir.name + "/os"]), 1)
+
     def test_a_bad_register_is_an_error(self):
         for text in ("thought/lib.rs EVERY\tplumbing\n", "thought/lib.rs EVERY\tmaybe\tx\n", "mind/lib.rs A\tsafety\tx\n",
                      "thought/lib.rs B\tsafety\tx\nthought/lib.rs A\tsafety\tx\n"):

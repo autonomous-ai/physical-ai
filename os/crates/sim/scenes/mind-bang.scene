@@ -1,0 +1,9 @@
+# A bang in the room while the lamp answers him (the PM's c8033189712 on #12831: something big gets through after the sentence). The
+# answer is long and is said to its end; the thinking half is told of the bang at once, still knows of it when the answer is over
+# (core-loop-m2's c8034538347: it was forgotten by then), and its word about it comes after: one mouth. Run it with
+# `pai-sim run DIR --brain --mind-script mind-bang.model.json --thought-script mind-bang.thought.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me about the history of lamps.
+0:21 knock
+1:00 end

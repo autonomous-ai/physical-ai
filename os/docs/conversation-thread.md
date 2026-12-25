@@ -7,6 +7,10 @@ lamp yet.
 
 ## Why
 
+This page was written for Gemini Live's sessions. That route was removed on
+23 December 2026; the thread itself is kept, and the second route tells it
+to its text model ([second-voice.md](second-voice.md)).
+
 A session with the provider does not last. Gemini Live announces its own
 close and a lost connection is replaced by a new one. On lamp-4ace the close
 has been announced 3 minutes 20 seconds, 15 minutes and about 39 minutes

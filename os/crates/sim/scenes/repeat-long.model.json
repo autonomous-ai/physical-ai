@@ -1,0 +1,20 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "nora is visiting",
+      "first_ms": 400,
+      "say": "Nice, I'll remember Nora is coming."
+    },
+    {
+      "when": "who is visiting me",
+      "first_ms": 400,
+      "say": "Your sister Nora."
+    },
+    {
+      "again": true,
+      "first_ms": 400,
+      "say": "Sure."
+    }
+  ]
+}

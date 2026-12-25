@@ -1,4 +1,4 @@
-"""The simulated robot, on this computer, for programs, tests and pai sim: no robot needed.
+"""The simulated robot, on this computer, for programs, tests and the simulator: no robot needed.
 
 FakeBridge is the server side of Foxglove's WebSocket protocol v1 with JSON payloads, as
 dev's DESIGN gives the robot's bridge, in-process on a local port. It is written from the
@@ -18,7 +18,7 @@ its parts follow) is the quick one, for unit tests.
     bridge = lamp_bridge()
     FakeBody(bridge)
     FakeRing(bridge)
-    pai.connect(f"127.0.0.1:{bridge.port}")   # or pai sim, and export ROBOT as it says
+    pai.connect(f"127.0.0.1:{bridge.port}")   # or the simulator, and export ROBOT as it says
 
 Moved from the library's tests (tests/fake_bridge.py and tests/conftest.py), which import it
 from here, so what a program runs against is what the library is tested against.
@@ -109,7 +109,7 @@ NO_ANSWER = object()  # a service handler's return for a call it never answers
 
 
 class _NotAWebSocket(logging.Filter):
-    """A plain TCP probe (pai doctor's, pai mirror's, a browser's spare connection: opened, then
+    """A plain TCP probe (pai robot doctor's, pai env open live's, a browser's spare connection: opened, then
     closed with nothing said) is no WebSocket: websockets said its handshake failed, with a
     traceback, in the fake's terminal (the first Mac 3 team's run, 3 Dec). Not said: it is no
     fault. A request that was sent and is broken is still said."""
@@ -133,7 +133,7 @@ _SERVER_LOG.addFilter(_NotAWebSocket())
 
 def _html(connection: ServerConnection, page: str) -> Response:
     """A page, sent with one Content-Type: respond() gives it text/plain, and setting the header
-    adds a second (websockets' Headers keeps each value set), which pai sim's page was sent with
+    adds a second (websockets' Headers keeps each value set), which the simulator's page was sent with
     (curl -si, 3 Dec)."""
     response = connection.respond(200, page)
     del response.headers["Content-Type"]
@@ -310,7 +310,7 @@ class FakeBridge:
         self.services: dict[int, dict[str, Any]] = {}
         self.camera: Camera | None = None
         self.clients: list[Client] = []
-        # What the clients did, for a test to read: kept only while ``record`` (pai sim runs
+        # What the clients did, for a test to read: kept only while ``record`` (the simulator runs
         # without, as it may run for days: Builder #4's P2 on #9506, every payload kept for ever).
         self.record = record
         self.playback_speed: Callable[[], float] = lambda: 1.0
@@ -350,10 +350,20 @@ class FakeBridge:
             **({"family": socket.AF_INET6} if ":" in host else {}),
         )
         self.port: int = self._server.socket.getsockname()[1]
-        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread = threading.Thread(target=self._serve, daemon=True)
         self._thread.start()
         threading.Thread(target=self._rescanning, name="fake bridge rescan", daemon=True).start()
         threading.Thread(target=self._watching, name="fake bridge watchdog", daemon=True).start()
+
+    def _serve(self) -> None:
+        try:
+            self._server.serve_forever()
+        except OSError as error:
+            # On Windows closing the listening socket can wake select() with
+            # WSAENOTSOCK before websockets reaches its accept() exception handler.
+            if not (self._closed.is_set() and getattr(error, "winerror", None) == 10038
+                    and self._server.socket.fileno() == -1):
+                raise
 
     # The robot's side: what a test makes happen.
 
@@ -527,6 +537,10 @@ class FakeBridge:
         if request.path == "/pip/" and self.pip_page is not None:
             return _html(connection, self.pip_page)
         path = request.path.split("?", 1)[0]
+        if path == "/reachy-mini.bin" and self.pages is not None and hasattr(self, "viewer_kind"):
+            from .env_model import response
+            status, headers, body = response(request.headers, self.port, self.viewer_kind())
+            return Response(status, "OK" if status == 200 else "Not Found", Headers(headers), body)
         if self.pages is not None:
             file = (self.pages / (path.lstrip("/") or "index.html")).resolve()
             if file.is_file() and file.is_relative_to(self.pages.resolve()):
@@ -895,7 +909,7 @@ def lamp_bridge(**options: Any) -> FakeBridge:
 
 
 def mirror_pages() -> Path | None:
-    """Mirror's built pages for pai sim: the wheel's pai/mirror, else a PhysicalAI checkout's
+    """Mirror's built pages for the simulator: the wheel's pai/mirror, else a PhysicalAI checkout's
     sdk/apps/mirror/dist; None when neither is here."""
     here = Path(__file__).resolve().parent
     for pages in (here / "mirror", here.parents[2] / "apps" / "mirror" / "dist"):
@@ -954,7 +968,7 @@ def _say(bridge: FakeBridge, request: dict[str, Any], *, wait: bool = True) -> d
 def _think_fast(request: dict[str, Any]) -> dict[str, Any]:
     """think/fast as pai-tasks' think socket answers it, the bridge passing the request on as it
     came: one without a prompt that says something, or with a field it hasn't, is refused before
-    any model is asked ({"error": "invalid_request"}), as pai doctor's probe, {}, is."""
+    any model is asked ({"error": "invalid_request"}), as pai robot doctor's probe, {}, is."""
     prompt, system, persona = request.get("prompt"), request.get("system"), request.get("persona", True)
     if (
         not isinstance(prompt, str)
@@ -1073,8 +1087,10 @@ class FakeBody:
     unless ``limits`` does (LIMITS_WITH_REACH, LIMITS_APP_REACH). A move with a frame past a
     joint's reach (body/limits' where it says one, else the product's, PRODUCT_REACH) is dropped as
     it is read, as a robot's body drops it: no began, and why in the body's words (a dry run, 3 Dec:
-    pai sim played a yaw of 341 counts that a robot refuses past 250). So is a gesture it hasn't:
+    the simulator played a yaw of 341 counts that a robot refuses past 250). So is a gesture it hasn't:
     body/limits' names, else the product's six (GESTURES)."""
+
+    physics: Any = None
 
     def __init__(
         self,
@@ -1155,12 +1171,12 @@ class FakeBody:
 
     def mood_now(self, now: float) -> str:
         mood, until = self._mood_now
-        return mood if now < until else "resting"
+        return mood if (self.physics.time if self.physics else now) < until else "resting"
 
     def looks(self, face: dict[str, Any] | None) -> bool:
         """A face seen (body/gaze), or none: whether the robot turns to it, as it does only while it
         listens or speaks."""
-        now = time.monotonic()
+        now = self.physics.time if self.physics else time.monotonic()
         if face is None or self.mood_now(now) not in ("listening", "speaking") or self.folded:
             if face is None:
                 self._face = (0.0, 0.0, 0.0)
@@ -1197,7 +1213,9 @@ class FakeBody:
         due = time.monotonic() + JOINT_STATES_EVERY
         # By the clock, not wait after wait: where timers wake late (macOS), the rate holds.
         while not self.bridge._closed.wait(max(0.0, due - time.monotonic())):
-            self.bridge.emit("body/joint_states", self._joint_state(time.monotonic()), keep=True)
+            with self.bridge.lock:
+                if self.physics is None:
+                    self.bridge.emit("body/joint_states", self._joint_state(time.monotonic()), keep=True)
             due = max(due + JOINT_STATES_EVERY, time.monotonic())
 
     def _clock(self) -> None:
@@ -1235,11 +1253,11 @@ class FakeBody:
         if wrong:
             raise ValueError(f"{_IGNORED}{wrong}")
         if "mood" in request:
-            self._mood_now = (request["mood"], time.monotonic() + _MOOD_SECONDS)
+            self._mood_now = (request["mood"], (self.physics.time if self.physics else time.monotonic()) + _MOOD_SECONDS)
         move = request.get("move")
         name = request.get("gesture") or (move.get("name") if isinstance(move, dict) else None)
         # The body's gestures: body/limits' names (#9484), else the product's six. A Mac 3 run (3 Dec):
-        # pai sim played "moonwalk". A name the body hasn't is dropped as it is read, with the
+        # the simulator played "moonwalk". A name the body hasn't is dropped as it is read, with the
         # body's reason (first/kit-drop-why at 9582b16a8f).
         if request.get("gesture") is not None and name not in known:
             said = {"name": name, "state": "dropped", "reason": "not a gesture this body has"}
@@ -1315,7 +1333,9 @@ class FakeBody:
             seconds = GESTURE_SECONDS.get(name, 3.0)
             what = name
         stand = STAND_UP_SECONDS if self.folded else 0.0
-        self._motion = (time.monotonic(), stand, what, seconds)
+        if self.physics is not None:
+            self._motion_speed = 1.0
+        self._motion = (self.physics.time if self.physics else time.monotonic(), stand, what, seconds)
         self.folded = False
         return stand + seconds
 
@@ -1341,6 +1361,11 @@ class FakeBody:
             self.told.set()
             return
         self.bridge.emit("body/gesture", {"name": name, "state": "began"})
+        if self.physics:
+            with self.bridge.lock:
+                if self.physics:
+                    self.physics.begin(name, request)
+                    return
         duration = (self.after + self._takes(name, request)) / self._motion_speed
         if background:
             threading.Thread(target=self._finish, args=(name, duration), daemon=True).start()
@@ -1561,7 +1586,7 @@ class FakeRing:
         return source, light
 
     def _set_own(self, light: Any) -> None:
-        """light/command, the person's own light set (the app's Light row, pai pub): light/state
+        """light/command, the person's own light set (the app's Light row, pai topic pub): light/state
         says it, and the ring draws it unless a program's light covers it."""
         if not (isinstance(light, dict) and isinstance(light.get("on"), bool) and light.get("colour") in COLOURS
                 and type(light.get("level")) is int and 1 <= light["level"] <= 5):
@@ -1663,7 +1688,7 @@ class FakeAgent:
         ask: Callable[[str], str] | None = None,
     ) -> None:
         self.bridge = bridge
-        # A model to ask in place of ``answer`` (pai sim on a relay key): the task's text in, the
+        # A model to ask in place of ``answer`` (the simulator on a relay key): the task's text in, the
         # answer out, a RuntimeError the task's failure.
         self.ask = ask
         self._asked = itertools.count(42)
@@ -1740,7 +1765,7 @@ class FakeAgent:
             emit("failed", error=str(error))
             return
         emit("finished", answer=answer, untrusted=True)
-        if say:  # the words on Mirror and in pai sim's lines
+        if say:  # the words on Mirror and in the simulator's lines
             self.bridge.emit("voice/said", {"text": answer, "finished": True})
 
     def _event(self, state: str, *, store: str = STORE, task_id: str = "42", **more: Any) -> dict[str, Any]:
@@ -2019,7 +2044,7 @@ class SimApps:
         """Run it, under the lock: its own process group, ROBOT the simulated robot's."""
         library = str(self._library())
         folder = self.root / app["name"]
-        from .sim_relay import SECRET_NAMES  # a program is not given pai sim's relay key
+        from .sim_relay import SECRET_NAMES  # a program is not given the simulator's relay key
 
         env = {key: value for key, value in os.environ.items()
                if not key.startswith("PYTHON") and key not in SECRET_NAMES}
@@ -2030,6 +2055,10 @@ class SimApps:
                 from .sim_programs import HostedProcess
 
                 process = HostedProcess(self.programs_by, argv, str(folder), env)
+            elif os.name == "nt":
+                from ._windows_program import WindowsProgram
+
+                process = WindowsProgram(argv, cwd=folder, env=env)
             else:
                 process = subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                            stderr=subprocess.PIPE, start_new_session=True)
@@ -2106,7 +2135,8 @@ class SimApps:
         """Under the lock: some of its group outlived SIGKILL, as a process stuck in the kernel
         would. It stays stopping, the group still its own, and the next stop, start, redeploy,
         removal or end tries again. Why, said."""
-        why = f"pid {process.pid}'s process group is not all ended after SIGKILL"
+        action = "forced termination" if os.name == "nt" else "SIGKILL"
+        why = f"pid {process.pid}'s process group is not all ended after {action}"
         app.update(process=process, pid=process.pid, state="stopping", stuck=why)
         self._say(app, why, "bridge")
         return why
@@ -2171,7 +2201,7 @@ def _end_group(process: subprocess.Popen) -> bool:
     SIGTERM, and SIGKILL to what is left after APP_END_WITHIN; then wait, at most
     APP_GONE_WITHIN, until none of it is left. Its leader is reaped meanwhile, or it would stay
     the group's last member. Whether none of it is left."""
-    if hasattr(process, "end_group"):  # a program host's (sim_programs.HostedProcess): it ends the group, its user's
+    if hasattr(process, "end_group"):  # HostedProcess or a local Windows job
         return process.end_group(APP_END_WITHIN + APP_GONE_WITHIN + 1)
     group = process.pid  # started in a session of its own, its group's id is its pid
     if _gone_within(group, process, 0):
@@ -2211,7 +2241,7 @@ def _plain_path(path: str) -> bool:
     return bool(path) and not path.startswith("/") and all(part not in ("", ".", "..") for part in parts) and "\\" not in path
 
 
-# Where the reference's made-up example would say something is wrong with the robot (pai doctor
+# Where the reference's made-up example would say something is wrong with the robot (pai robot doctor
 # warned of a hand holding it and of a 1% stand), the simulated robot is at rest instead.
 _AT_REST = {"body/hand": {"pushed": False, "since_us": 0}, "body/stand_asked": {"share": 100}}
 

@@ -1,4 +1,4 @@
-"""``pai sim``'s voice: what the simulated robot says is heard once, one line after another. The
+"""``the simulator``'s voice: what the simulated robot says is heard once, one line after another. The
 sound is made here, once (the relay's voice with a key; this computer's own without one or when
 the relay fails), and played by Mirror's page if one takes it, else on this computer. ``PAI_SIM_SPEAKER=silent`` is silent and asks the relay for nothing, and so is a CI job and
 a run with nobody at a terminal. pai.testing's bridge on its own, which programs' tests use, never
@@ -28,7 +28,7 @@ MOST_SECONDS = 180
 
 
 def in_background(environ: Mapping[str, str]) -> bool:
-    """A simulator started by `pai sim --background`, which sets `PAI_SIM_BACKGROUND` for its own child."""
+    """A simulator started by `python -m pai.sim_worker --background`, which sets `PAI_SIM_BACKGROUND` for its own child."""
     return bool(environ.get("PAI_SIM_BACKGROUND"))
 
 
@@ -42,7 +42,7 @@ def unattended(environ: Mapping[str, str], terminal: bool) -> bool:
 
 def at_a_terminal() -> bool:
     """Whether a person ran this command: its stdin or its stdout is a terminal (with
-    ``eval "$(pai sim --background)"`` only stdin is)."""
+    ``eval "$(python -m pai.sim_worker --background)"`` only stdin is)."""
     for stream in (sys.stdin, sys.stdout):
         with contextlib.suppress(AttributeError, ValueError):
             if stream.isatty():
@@ -162,13 +162,22 @@ def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, page: Any = None
         with contextlib.suppress(OSError, ValueError):
             print(f"sim: {line}", file=out, flush=True)
 
-    # Silent is silent everywhere: nothing is made, asked of the relay or offered to a page.
-    if silent(os.environ):
-        note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only shown on Mirror")
-        return
-    # A background sim's starter has decided already (child_environ).
-    if unattended(os.environ, at_a_terminal() or in_background(os.environ)):
-        note("speaker silent (CI, or nobody at a terminal): what it says is only shown on Mirror. Run pai sim in a terminal to hear it")
+    # Keep voice identity in silent practice recordings without requesting audio.
+    quiet = silent(os.environ)
+    if quiet or unattended(os.environ, at_a_terminal() or in_background(os.environ)):
+        note("speaker silent (PAI_SIM_SPEAKER=silent): what it says is only shown on Mirror"
+             if quiet else "Audio is off in this session. Read the robot’s speech in the viewer.")
+        stage = getattr(page, "comedy", None)
+        if stage is not None:
+            stage.renderer = None
+            forward = bridge.emit
+
+            def recorded(topic, payload, *args, **kwargs):
+                if topic == "voice/said" and isinstance(payload, dict):
+                    payload = stage.tag(payload) or payload
+                return forward(topic, payload, *args, **kwargs)
+
+            bridge.emit = recorded
         return
     waiting: queue.Queue[tuple[str, Any, Callable[[], bool]]] = queue.Queue(LINES)
 
@@ -184,6 +193,12 @@ def speak(bridge: FakeBridge, relay: Relay | None, out: TextIO, page: Any = None
 
     def emitted(topic: str, payload: Any, *args: Any, **kwargs: Any) -> Any:
         if topic == "voice/said" and isinstance(payload, dict):
+            stage = getattr(page, "comedy", None)
+            if stage is not None:
+                tagged = stage.tag(payload)
+                if tagged is not None:
+                    # The viewer owns playback. Never synthesize a second host copy.
+                    return emit(topic, tagged, *args, **kwargs)
             text = payload.get("text")
             if isinstance(text, str) and text.strip() and not (page is not None and page.muted()):
                 cancelled = page.ticket() if page is not None else lambda: False

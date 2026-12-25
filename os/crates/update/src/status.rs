@@ -10,14 +10,15 @@
 //! mid-round is not taken as still fetching.
 use crate::{
     engines::Engines,
+    hardware,
     records::{Build, Records},
     round::Outcome,
 };
 use pai_bus::{Bus, Publisher};
-use pai_msgs::{UpdateBuild, UpdateResult, UpdateRound, UpdateStatus};
+use pai_msgs::{UpdateBuild, UpdateResult, UpdateRound, UpdateStatus, UpdaterBuild};
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -59,6 +60,33 @@ pub fn status(
         harness: crate::harness_install::record(records),
         round,
         engines: None,
+        updater: Some(this_updater()),
+        // Said by [`Telling::with_hardware`].
+        hardware: None,
+    }
+}
+
+/// This program: its level and its own file's hash, read once. The running
+/// file, not `update/current`, which names the next one from the moment it
+/// moves until that one runs.
+fn this_updater() -> UpdaterBuild {
+    static THIS: OnceLock<UpdaterBuild> = OnceLock::new();
+    THIS.get_or_init(|| UpdaterBuild {
+        level: crate::manifest::UPDATER,
+        sha12: own_file()
+            .and_then(|path| crate::round::file_sha256(&path).ok())
+            .map(|sha| sha[..12].to_owned()),
+    })
+    .clone()
+}
+
+/// The file this program runs from: on Linux the running file itself, even
+/// if another has since been put at its path.
+fn own_file() -> Option<PathBuf> {
+    if cfg!(target_os = "linux") {
+        Some(PathBuf::from("/proc/self/exe"))
+    } else {
+        std::env::current_exe().ok()
     }
 }
 
@@ -111,6 +139,7 @@ pub fn result(outcome: &Outcome, at_unix_ms: u64) -> UpdateResult {
         sequence: outcome.sequence(),
         at_unix_ms,
         reason: None,
+        detail: crate::refusal::detail(outcome).map(str::to_owned),
         started_at_unix_ms: None,
     }
 }
@@ -144,10 +173,83 @@ pub fn ended(
     }
 }
 
+/// A deferred move whose step up to build 21233 was put back because a part
+/// is unwell, as the records hold it: said as `part_unwell`, about 21233 and
+/// not the build the feed offers. Anything else stays as it was.
+pub fn step_up_held(records: &Path, result: &mut UpdateResult) {
+    if !matches!(
+        result.detail.as_deref(),
+        Some("stepup_failed" | "stepup_refused")
+    ) {
+        return;
+    }
+    let held = Records::new(records.to_owned())
+        .legacy_state()
+        .is_ok_and(|state| {
+            state
+                .refusal(21233)
+                .is_some_and(|refusal| refusal.kind.as_deref() == Some("part_unwell"))
+        });
+    if held {
+        result.detail = Some("part_unwell".into());
+        result.sequence = Some(21233);
+    }
+}
+
+/// `reason` as an updater beside the old product says it: the step first,
+/// as every reader knows it, then `;name=value` for each fact it has. Only
+/// fixed names, the product's own unit names and this updater's hash, never
+/// the refusal's text (`docs/updates.md`, "The signed
+/// 21233 product transaction").
+fn beside_old(
+    step: &str,
+    detail: Option<&str>,
+    why: &str,
+    before: Option<&str>,
+    updater: &UpdaterBuild,
+    hardware: Option<&pai_msgs::Hardware>,
+) -> String {
+    let mut said = step.to_owned();
+    let mut add = |name: &str, value: Option<&str>| {
+        if let Some(value) = value {
+            said.push_str(&format!(";{name}={value}"));
+        }
+    };
+    add("detail", detail);
+    add("unit", crate::refusal::unit(why));
+    add("run", crate::refusal::run_entry(why));
+    add("before", before);
+    let level = updater.level.to_string();
+    let program = match &updater.sha12 {
+        Some(sha12) => format!("{level}/{sha12}"),
+        None => level,
+    };
+    add("updater", Some(&program));
+    // As `hardware` itself names them on the bus.
+    if let Some(Ok(hardware)) = hardware.map(serde_json::to_value) {
+        if let (Some(hat), Some(from)) = (hardware["hat"].as_str(), hardware["hat_from"].as_str()) {
+            add("hat", Some(&format!("{hat}/{from}")));
+        }
+        add("body", hardware["body"].as_str());
+        if let Some(cards) = hardware["sound_cards"].as_array() {
+            let cards: Vec<_> = cards.iter().filter_map(|card| card.as_str()).collect();
+            add("sound", Some(&cards.join("+")));
+        }
+    }
+    said
+}
+
 /// The last round's end, as the records' log has it.
 pub fn last_in_records(records: &Path) -> Option<UpdateResult> {
     Records::new(records.to_owned()).last_result()
 }
+
+/// The bus's writer, the status last said, and what reads the hardware.
+type Said = (
+    Publisher,
+    UpdateStatus,
+    Option<Arc<Mutex<hardware::Reader>>>,
+);
 
 /// What `lamp-update serve` and `once` say on `update/status`: `idle` with
 /// the records' last result when it starts, each phase of a round, and
@@ -157,7 +259,7 @@ pub fn last_in_records(records: &Path) -> Option<UpdateResult> {
 pub struct Telling {
     records: PathBuf,
     last: Option<UpdateResult>,
-    said: Option<Arc<Mutex<(Publisher, UpdateStatus)>>>,
+    said: Option<Arc<Mutex<Said>>>,
     /// The round under way: the last phase it said, when it began, when
     /// that phase began, and the build it goes to once read (#5473).
     phase: Option<&'static str>,
@@ -172,6 +274,12 @@ pub struct Telling {
     asked_auto: bool,
     /// The lamp's agents (#6240).
     engines: Option<Engines>,
+    /// Which hardware the lamp is, said with every status.
+    hardware: Option<Arc<Mutex<hardware::Reader>>>,
+}
+
+fn found(reader: Option<&Arc<Mutex<hardware::Reader>>>) -> Option<pai_msgs::Hardware> {
+    reader?.lock().ok()?.found()
 }
 
 impl Telling {
@@ -218,7 +326,7 @@ impl Telling {
         let said = match publisher {
             Ok(mut publisher) => {
                 let _ = publisher.publish_json(0, &first);
-                let said = Arc::new(Mutex::new((publisher, first)));
+                let said = Arc::new(Mutex::new((publisher, first, None)));
                 let again = Arc::downgrade(&said);
                 let folder = records.to_owned();
                 let looked = engines.clone();
@@ -234,7 +342,7 @@ impl Telling {
                                 return;
                             };
                             if let Ok(mut said) = said.lock() {
-                                let (publisher, status) = &mut *said;
+                                let (publisher, status, hardware) = &mut *said;
                                 // Harness's one-shot writes its record
                                 // between rounds (#5197): said as soon as
                                 // it changes, and with the rest each `every`.
@@ -253,6 +361,8 @@ impl Telling {
                                 }
                                 if changed || waited >= every {
                                     waited = Duration::ZERO;
+                                    // The sound cards there now.
+                                    status.hardware = found(hardware.as_ref());
                                     let _ = publisher.publish_json(0, &*status);
                                 }
                             }
@@ -277,7 +387,30 @@ impl Telling {
             asked_now: false,
             asked_auto: false,
             engines,
+            hardware: None,
         }
+    }
+
+    /// Say which hardware the lamp is too, from `reader`: looked at now and
+    /// as each round starts, never as the status is said again.
+    pub fn with_hardware(mut self, reader: Arc<Mutex<hardware::Reader>>) -> Self {
+        if let Ok(mut reader) = reader.lock() {
+            reader.look();
+        }
+        if let Some(said) = &self.said
+            && let Ok(mut said) = said.lock()
+        {
+            said.2 = Some(reader.clone());
+        }
+        self.hardware = Some(reader);
+        let now = self
+            .said
+            .as_ref()
+            .and_then(|said| said.lock().ok().map(|said| said.1.clone()));
+        if let Some(status) = now {
+            self.tell(status);
+        }
+        self
     }
 
     /// A phase of a round begins; the first is when the round began.
@@ -291,6 +424,12 @@ impl Telling {
             self.waiting = None;
         }
         self.phase = Some(now);
+        if self.began_unix_ms.is_none()
+            && let Some(reader) = &self.hardware
+            && let Ok(mut reader) = reader.lock()
+        {
+            reader.look();
+        }
         self.began_unix_ms.get_or_insert(at_unix_ms);
         self.step_began_unix_ms = at_unix_ms;
         self.tell_round();
@@ -402,6 +541,28 @@ impl Telling {
         self.tell(status);
     }
 
+    /// [`Telling::finish`] for a try of the automatic migration, said while
+    /// the old product runs. Its cloud part was built before `detail`,
+    /// `updater` and `hardware`: it drops all three and passes `reason` on
+    /// as it comes, so `reason` carries them too, after the step.
+    pub fn finish_beside_old(&mut self, outcome: &Outcome, mut result: UpdateResult) {
+        let why = match outcome {
+            Outcome::Refused(why) => why.as_str(),
+            _ => "",
+        };
+        result.reason = result.reason.map(|step| {
+            beside_old(
+                &step,
+                result.detail.as_deref(),
+                why,
+                crate::migration::job::put_back(&Records::new(self.records.clone())),
+                &this_updater(),
+                found(self.hardware.as_ref()).as_ref(),
+            )
+        });
+        self.finish(outcome, result);
+    }
+
     /// The round under way ends with nothing kept: `idle` again with the
     /// last end as it was (#6284, a round before setup that couldn't reach
     /// the channel, [`crate::first_update::kept`]).
@@ -416,7 +577,8 @@ impl Telling {
         self.tell(status);
     }
 
-    fn tell(&mut self, status: UpdateStatus) {
+    fn tell(&mut self, mut status: UpdateStatus) {
+        status.hardware = found(self.hardware.as_ref());
         if let Some(said) = &self.said
             && let Ok(mut said) = said.lock()
         {
@@ -437,6 +599,59 @@ mod tests {
     use super::*;
     use crate::records::{Build, State};
 
+    /// All a lamp on the old product can send of why it stays there. The
+    /// step comes first, so a reader that looks at how `reason` starts
+    /// reads it as before.
+    #[test]
+    fn beside_the_old_product_the_reason_carries_what_its_cloud_part_drops() {
+        use pai_msgs::{Hardware, HardwareVersion, HatFrom, SoundCard};
+        let updater = UpdaterBuild {
+            level: 20,
+            sha12: Some("e8c98f392f77".into()),
+        };
+        let hardware = Hardware::new(Some((HardwareVersion::V1, HatFrom::Board)), None)
+            .with_sound_cards(Some(vec![SoundCard::UsbMic, SoundCard::CMedia]));
+        assert_eq!(
+            beside_old(
+                "switching",
+                Some("unit_snapshot"),
+                "unknown, duplicate or unloaded unit: lamp-voice.service",
+                None,
+                &updater,
+                Some(&hardware),
+            ),
+            "switching;detail=unit_snapshot;unit=lamp-voice.service;updater=20/e8c98f392f77;\
+             hat=v1/board;body=unknown;sound=c-media+usb-mic"
+        );
+        assert_eq!(
+            beside_old(
+                "switching",
+                Some("runtime_path"),
+                "unverified product runtime path /run/pai-bus",
+                None,
+                &updater,
+                None,
+            ),
+            "switching;detail=runtime_path;run=pai-bus;updater=20/e8c98f392f77"
+        );
+        // Nothing of an unknown text gets out, whatever it names.
+        let unnamed = UpdaterBuild {
+            level: 20,
+            sha12: None,
+        };
+        assert_eq!(
+            beside_old(
+                "checking",
+                Some("migration_blocked"),
+                "/home/somebody/lamp-app@diary.service;unit=x did something new",
+                Some("health_missing"),
+                &unnamed,
+                None,
+            ),
+            "checking;detail=migration_blocked;before=health_missing;updater=20"
+        );
+    }
+
     #[test]
     fn the_status_is_the_records_build_the_phase_and_the_last_end_without_its_reason() {
         let folder = tempfile::tempdir().unwrap();
@@ -453,7 +668,18 @@ mod tests {
                 retry: None,
                 refused: None,
                 engines: None,
+                updater: Some(this_updater()),
+                hardware: None,
             }
+        );
+        // The test program says itself: its level and its own file's hash.
+        let own = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        assert_eq!(
+            empty.updater,
+            Some(UpdaterBuild {
+                level: crate::manifest::UPDATER,
+                sha12: Some(crate::manifest::sha256_hex(&own)[..12].to_owned()),
+            })
         );
         records
             .save_state(&State {
@@ -560,6 +786,30 @@ mod tests {
             serde_json::from_str::<Older>(&newer).unwrap().outcome,
             "refused"
         );
+    }
+
+    /// A refusal's check is named on `update/status` as a fixed code, read
+    /// back from the log, and absent from what an older lamp-update wrote.
+    #[test]
+    fn a_refusals_detail_round_trips_and_an_older_end_still_parses() {
+        let records = tempfile::tempdir().unwrap();
+        let log = Records::new(records.path().to_owned());
+        let refused = Outcome::Refused("/etc/lampOS/x cannot be read".into());
+        let mut end = ended(&refused, 9_000, Some("switching"), None);
+        assert_eq!(end.detail.as_deref(), Some("other"));
+        end.detail = Some("disk_full".into());
+        let text = serde_json::to_string(&end).unwrap();
+        assert!(text.contains(r#""detail":"disk_full""#), "{text}");
+        assert_eq!(serde_json::from_str::<UpdateResult>(&text).unwrap(), end);
+        let older: UpdateResult =
+            serde_json::from_str(r#"{"outcome":"refused","sequence":1,"at_unix_ms":2}"#).unwrap();
+        assert_eq!(older.detail, None);
+        log.log_result(&end, &refused.kept());
+        assert_eq!(super::last_in_records(records.path()).unwrap(), end);
+        // A name this build does not know is not said again.
+        end.detail = Some("/home/x".into());
+        log.log_result(&end, &refused.kept());
+        assert_eq!(super::last_in_records(records.path()).unwrap().detail, None);
     }
 
     /// The reviewers on #2271: the last result survives a restart (read

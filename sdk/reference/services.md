@@ -16,7 +16,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 | [`voice/say`](#topic-voice-say) | Say something. | `/run/pai-say/say.sock` |
 | [`body/mood`](#topic-body-mood) | Ask the body for a gesture, a mood or a move, as one datagram. | `/run/pai-body/mood.sock` |
 | [`body/gaze`](#topic-body-gaze) | Tell the body where a face is, as the eyes do: the body looks there while it may. | `/run/pai-body/gaze.sock` |
-| [`actions/call`](#topic-actions-call) | Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. | `/run/pai-actions` |
+| [`actions/call`](#topic-actions-call) | Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. | `/run/pai-actions` |
 | [`actions/tools`](#topic-actions-tools) | The executive's functions now, from its `tools.json`. | `/run/pai-actions` |
 | [`skills/call`](#topic-skills-call) | Call an installed skill's tool, as the voice does. | `/run/pai-skills` |
 | [`skills/tools`](#topic-skills-tools) | The installed skills' tools now, from their `tools.json`. | `/run/pai-skills` |
@@ -110,7 +110,7 @@ pai.call("body/gaze", {"face": {"x": 0.0, "y": -0.2, "size": 0.2, "turned": 0.0}
 
 ## `actions/call`
 
-Call one of the executive's functions (the light, the volume, timers…): the same calls the voice's model makes. `actions/tools` lists them.
+Call one of the executive's functions (the light, the volume…): the same calls the voice's model makes. `actions/tools` lists them.
 
 Socket: `/run/pai-actions` (with `call.sock` and `tools.json` in it)
 
@@ -184,13 +184,15 @@ pai.call("skills/tools", {})
 
 ## `schedule/call`
 
-Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not.
+Ask the schedule (timers and reminders), one line and its answer. Reads need no guard: `status`, `get`, `list`, `list_set`. `set`, `cancel`, `snooze`, `forget` and `ack` need the store's guard from `status`; `noticed` does not. `call` does one of the voice's own reminder functions, with no guard.
 
 Socket: `/run/pai-schedule/call.sock`
 
 | Request field | Type | Meaning |
 |---|---|---|
-| `op` | string | `status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack` or `noticed`. |
+| `op` | string | `status`, `get`, `list`, `list_set`, `set`, `cancel`, `snooze`, `forget`, `ack`, `noticed` or `call`. |
+| `name` | string | With `call`: `set_timer`, `set_reminder`, `repeat_reminder`, `list_reminders`, `cancel_reminder`, `snooze_reminder` or `move_reminder`. |
+| `args` | object | With `call`: its arguments, such as `{"text": "tea", "seconds": 60}`. |
 | `…` | — | The op's own fields ([schedule contract](../../os/docs/schedule.md)). |
 
 Response: The schedule's answer as it gives it.

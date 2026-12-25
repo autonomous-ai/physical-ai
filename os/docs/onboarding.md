@@ -834,7 +834,7 @@ rule that data between programs goes over topics:
   desk cover and the app's skills list's (pai-cloud, #10709) follow
   `seen_activity`; where a face looks, for pai-skills'
   faces, follows `face_expressions`.
-- **Taken by the readers** (the eyes' seems read and activity read,
+- **Taken by the readers** (the eyes' activity read,
   pai-ears' classes, pai-seen's opt-in and pai-skills' faces, Mood's
   `felt` and desk noticing, and pai-cloud's skills list's desk cover with
   `PAI_SEEN_MORE_DOINGS=on`, #10709) from
@@ -873,9 +873,7 @@ rule that data between programs goes over topics:
   (`ConsentFollow::container_uid`), and says so once at start.
 - **Kept out of the folder**: the four readers' product units hide it
   (`InaccessiblePaths=-/var/lib/pai/consent`), so "never read" holds by
-  the unit, not only by the code. The product units only: a lamp's own
-  unit folder (`deploy/lamp-4ace`, `deploy/lamp-52e6`) and the templates in
-  `deploy/units` pin older builds whose readers still read the folder.
+  the unit, not only by the code.
 - **Still read from the folder** only by its writers, and by pai-cloud to
   answer the app (`consent.get` with each key's revision for the
   compare-and-set, and `desk_noticing.get`), which is why it stays 0750
@@ -2073,20 +2071,6 @@ how_you_sound prompt N played whole (call)`, or `cut`, or `with a gap`, or
 moment its playback is known whole or cut. A test driven from outside times
 its answer by it.
 
-**A slow provider is not the person's miss** (#5563, lamp-3e83, 7 Nov: a
-call's line went to the chat as a turn, its first round had not begun in
-time, the lamp said "Sorry, my thoughts are slow just now." and then "I
-didn't catch that."). When the second route says its down line
-(`ProviderOutput::DownLineSaid`, always on) for a call's
-line (one told `StepCall`, its start known) begun from 1.5 s before the
-prompt's end to the window's end, a refused try is given back at its
-judgement as a prompt never said: none of the five is spent, the next
-prompt is not `near_missed`, it counts under `MOST_UNSAID` like any prompt
-given back, and its record says `"why": "the provider was slow"`
-(`NearFlow::provider_slow`, coordinator `near_provider_slow`). An accepted
-try stands. Test:
-`near_flow_tests::a_try_whose_line_the_slow_provider_answered_is_not_a_miss`.
-
 **A heard call is asked for again twice at most** (#5563). A try whose call
 was heard surely and still refused, answered over the prompt's last word or
 refused as the lamp speaking, the name heard twice or no level known,
@@ -2121,7 +2105,7 @@ window, its End goes on, so the words come back, and its answer is held: the
 turn ends `onboarding_sentence` as its finished words arrive, or as the first
 of an answer shows, its words or its audio. The second route
 (`PAI_VOICE_ROUTE=second`) never asks its model for a count-only line, so
-there is no answer; Gemini Live may begin one first. Nothing of it is played. It is done only on the voice's own
+there is no answer. It is done only on the voice's own
 evidence (`near.rs`, `sentence_judge`):
 
 - **heard with words**: its finished transcript has at least one word that

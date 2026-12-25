@@ -1,0 +1,3 @@
+{"name": "sway",
+ "line": "A slow turn from side to side.",
+ "swings": [{"joint": "turn", "degrees": 14, "a_beat": 0.5}, {"joint": "nod", "degrees": 5, "a_beat": 0.5}]}

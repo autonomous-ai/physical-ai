@@ -11,6 +11,64 @@ pub const SCHEDULE_MAX_ITEMS: u32 = 128;
 /// Last millisecond of 9999-12-31 UTC.
 pub const SCHEDULE_MAX_UNIX_MS: i64 = 253_402_300_799_999;
 
+/// Who a voice line is, for whose reminders it hears and may change
+/// (Reviewer-three's after-merge P2 on #4527, the first builder's (a)): a
+/// reminder set by a person is theirs alone; one set with nobody sure (before
+/// this, or by an unknown face or the room) is the room's, heard and changed
+/// on every line (the first builder on #4710, 3 Nov 10:09: a guest, or an
+/// owner whose face never matches, set one and could not stop it). A request
+/// without one, the app's and the due reminder's own reads, sees every item,
+/// as before.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleAsker {
+    /// The line's memory person id (`p-` and 16 hex digits), when its
+    /// reads are a person's: `None` is the room's.
+    #[serde(default)]
+    pub person: Option<String>,
+    /// The line is the owner's own.
+    #[serde(default)]
+    pub owner: bool,
+}
+
+impl ScheduleAsker {
+    /// Whether this line hears of, and may change, a reminder `set_by`: a
+    /// person's only on their own line, the room's (set by no one) on all.
+    pub fn may_see(&self, set_by: Option<&str>) -> bool {
+        set_by.is_none_or(|person| self.person.as_deref() == Some(person))
+    }
+}
+
+/// Whose timers and reminders an ask hears and changes, and who one it sets is kept as: beside a call
+/// on `schedule/call`, and beside an ask of `act/ask` ([`crate::ActRequest::caller`]). An ask without
+/// one is nobody's: it hears and changes only the room's (set by no one, the first builder on #4710,
+/// 3 Nov 10:09), and what it sets is the room's.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleCaller {
+    #[serde(default)]
+    pub asker: ScheduleAsker,
+    /// The memory person id a keep in this line would be written for; none
+    /// when nobody is sure.
+    #[serde(default)]
+    pub setter: Option<String>,
+    /// It sees and changes every item, and what it sets is everyone's: the owner's app, and the
+    /// voice's private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
+    #[serde(default)]
+    pub everyone: bool,
+}
+
+impl ScheduleCaller {
+    pub fn check(&self) -> Result<(), Invalid> {
+        for person in [&self.asker.person, &self.setter].into_iter().flatten() {
+            if !crate::known::is_person_id(person) {
+                return Err(Invalid("a caller is one of memory's person ids".into()));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// One pending occurrence, without the person's reminder text. The store keeps
 /// this identity until an explicit durable acknowledgement, cancellation, or
 /// snooze. Renewing a bus heartbeat does not create another delivery.
@@ -110,7 +168,83 @@ impl ScheduleDue {
     }
 }
 
+/// What a kept item is: a time from now, or a time of day.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduledKind {
+    Timer,
+    Reminder,
+}
+
+/// A timer or reminder still to come (contract 0.189).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduledItem {
+    /// The number a change or a cancel names it by.
+    pub id: u64,
+    pub kind: ScheduledKind,
+    /// The person's own words for it.
+    pub text: String,
+    /// Memory's id of who set it ([`crate::known::is_person_id`]). Absent when nobody could tell:
+    /// it is everyone's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    pub set_unix_ms: i64,
+    /// When it comes next, a snooze counted.
+    pub due_unix_ms: i64,
+    /// The same on the lamp's own wall clock and calendar: `2026-12-25T15:00`.
+    pub due_local: String,
+    /// It comes again after that.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub again: bool,
+}
+
+/// The timers and reminders still to come, the soonest first. One that is due is
+/// [`ScheduleDue`]'s. It holds people's words, so it stays on the lamp
+/// ([`crate::STAYS_ON_THE_LAMP`]) and no skill reads it. An empty list says that none is set.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ScheduleNext {
+    pub items: Vec<ScheduledItem>,
+    /// How many more there are, later than these.
+    pub more: u32,
+}
+
+impl ScheduleNext {
+    pub const TYPE: &str = "pai_msgs/ScheduleNext";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "schedule/next";
+    /// As many as any list of the view holds.
+    pub const MOST: usize = crate::WorldSelf::LIST_MOST;
+    /// How often it is said, and how long each is good for, as [`ScheduleDue`]'s.
+    pub const EVERY: Duration = Duration::from_secs(1);
+    pub const LASTS: Duration = Duration::from_secs(3);
+
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+            .every(Self::EVERY)
+            .lasting(Self::LASTS)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.items.len() > Self::MOST {
+            return crate::invalid(format!("schedule/next: at most {} items", Self::MOST));
+        }
+        for item in &self.items {
+            let person = item.person.as_deref();
+            if item.id == 0
+                || !(0..=SCHEDULE_MAX_UNIX_MS).contains(&item.due_unix_ms)
+                || !person.is_none_or(crate::known::is_person_id)
+            {
+                return crate::invalid("schedule/next: an item's id, time or person".into());
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Optional Schedule topics, separate from the original seventeen topics.
 pub fn schedule_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(ScheduleDue::TOPIC, ScheduleDue::declaration())]
+    vec![
+        (ScheduleDue::TOPIC, ScheduleDue::declaration()),
+        (ScheduleNext::TOPIC, ScheduleNext::declaration()),
+    ]
 }

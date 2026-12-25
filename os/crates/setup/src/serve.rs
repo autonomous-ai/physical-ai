@@ -904,12 +904,16 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     put_in_place(&temporary, path)
 }
 
+/// The end of `zone.env`'s line that says a person gave the zone: install writes the image's without
+/// it. A lamp set up before the programs were renamed has setup's old name before it.
+pub const ZONE_BY_A_PERSON: &str = "from the zone the person's phone gave.";
+
 /// `zone.env` for `zone`, `offset_minutes` east of UTC now: the two lines
 /// install writes (`crates/update`), which schedule and skills read.
 pub fn zone_env(zone: &str, offset_minutes: i32) -> String {
     format!(
         "# The lamp's zone, for schedule and skills (docs/install.md).\n\
-         # Written by pai-setup from the zone the person's phone gave.\n\
+         # Written by pai-setup {ZONE_BY_A_PERSON}\n\
          PAI_ZONE={zone}\nPAI_UTC_OFFSET_MINUTES={offset_minutes}\n"
     )
 }

@@ -40,6 +40,10 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
     },
+    "page": {
+      "type": "boolean",
+      "description": "The lamp's agent does the skill by its page, SKILL.md, with the robot's own tools. Beside it only format, enabled, needs, kind, version and permissions."
+    },
     "permissions": {
       "$ref": "#/$defs/permissions"
     },
@@ -721,10 +725,6 @@
       "$ref": "#/$defs/core_table",
       "description": "The words of a say from tasks; checked by lamp-voice. Used by the lamp's own skills."
     },
-    "reminder": {
-      "$ref": "#/$defs/core_table",
-      "description": "The words of a say from schedule; checked by lamp-voice. Used by the lamp's own skills."
-    },
     "onboarding": {
       "$ref": "#/$defs/core_table",
       "description": "The onboarding walk; needs the onboarding core grant; checked by lamp-voice."
@@ -867,7 +867,6 @@
               "onboarding",
               "own_move",
               "prepare_unplug",
-              "sleep",
               "startle"
             ]
           }
@@ -1158,15 +1157,6 @@
             "holds_stale"
           ]
         },
-        "through": {
-          "type": "array"
-        },
-        "broken_by": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "drops_kept": {
           "description": "When a message of its topic does not hold, every chance the skill's triggers keep for their `wait` is dropped at once and a `rise` forgets the readings before it (#6543, the seen reactions' privacy slide); a chance it holds back is never kept. Only on `voice/privacy`, which lamp-skills then tells on a change instead of subscribing (#7668); with a field's test, without `for` or `unknown`.",
           "type": "boolean"
@@ -1346,7 +1336,6 @@
           "properties": {
             "from": {
               "enum": [
-                "schedule",
                 "tasks",
                 "onboarding"
               ]

@@ -5,9 +5,10 @@
 use pai_bus::{Bus, kernel_boot_id, monotonic_us};
 use pai_local_time::{LocalTime, quiet_hours};
 use pai_msgs::{Diagnostic, Level, WorldDoing, WorldState};
-use pai_world::contract::{RobotOutcome, WorldEvent};
+use pai_world::contract::WorldEvent;
+use pai_world::known::Eyes;
 use pai_world::read::{Counts, Input, look_on, unix_ms};
-use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World};
+use pai_world::{DoingCadence, OUTCOMES, PUBLISHER, SUBSCRIBER, ViewCadence, World, wire};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -27,11 +28,9 @@ const USAGE: &str = "usage: pai-world [--bus-root ABSOLUTE_DIR] [--zone system|Z
   a recording of the bus (pai-bus record-all) taken through the world view again:\n\
   one line for each world/state pai-world said in it, with what the replay gives\n\
   then; with --check, only those that differ, and status 1 if any does";
-/// Nothing waiting on any topic: rest this long before looking again.
-const REST: Duration = Duration::from_millis(50);
-/// The same on the desk's clock (`--clock-file`), which can run many times
-/// faster than real time: at 30 times, 50 ms is 1.5 s of the desk's time, and
-/// the voice's slide reading (a 50 ms lease) would be over before each look.
+/// The longest wait on the desk's clock (`--clock-file`), which can run many times
+/// faster than real time, and moves with no message to wake on: at 30 times, 50 ms is 1.5 s of
+/// the desk's time, and the voice's slide reading (a 50 ms lease) would be over before each look.
 const DESK_REST: Duration = Duration::from_millis(1);
 /// How often pai-world says how it is on `diagnostics`: once a second, as
 /// the topic asks. pai-health takes a part not heard from for 5 s as stale.
@@ -68,6 +67,7 @@ impl FileClock {
 }
 
 fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::Result<()> {
+    let asked = root.clone();
     let mut bus = Bus::new(root)?;
     // This process's clocks, `(monotonic_us, unix_ms)`: the host's, or the
     // file's, under its boot id (Brain v3's rig, "the loop on the scene
@@ -120,8 +120,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         .collect::<std::io::Result<Vec<_>>>()?;
     let mut out =
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
-    let mut outcomes =
-        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), OUTCOMES)?;
+    let mut outcomes = pai_ipc::act_ends::ActEnds::on(&bus, OUTCOMES)?;
     // What the person at the desk is doing, for pai-mind alone (contract
     // 0.5): it stays on the lamp and no skill reads it.
     let mut doing_out =
@@ -136,17 +135,16 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // the desk's own (the acceptance check's one clock). On a lamp, the
     // headers stay as they are.
     if on_desk {
-        for publisher in [
-            &mut out,
-            &mut outcomes,
-            &mut doing_out,
-            &mut events,
-            &mut diagnostics,
-        ] {
+        for publisher in [&mut out, &mut doing_out, &mut events, &mut diagnostics] {
             publisher.stamp_monotonic_clock();
         }
+        outcomes.stamp_monotonic_clock();
     }
     let mut world = World::new();
+    // What happened is told from this start on: a forget may have come since an earlier one. Its
+    // numbers go on from the clock: past any an earlier start gave, since entries come slower
+    // than microseconds. The kept view can't say it: the bus sends one before it keeps it.
+    world.happened_after(pai_bus::monotonic_us());
     let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
@@ -163,15 +161,18 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         "pai-world: started, {} topics read, world/state said on change and once a second; world/events and robot/outcome as they come",
         ears.len()
     );
+    // Whose a face is, by memory's id: asked of the eyes, never on a topic.
+    let mut eyes = Eyes::ask(asked, bus.looks_every())?;
     while !stop.load(Ordering::Relaxed) {
         let any = look_on(&mut world, &mut ears, boot, &mut counts, &*now);
+        eyes.tell(&mut world);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));
         // How each act went, then the moment, then the news in it: a
         // reader the news wakes (the stream steps at once) finds it in the
         // state already kept.
         for outcome in world.take_outcomes() {
-            let _ = outcomes.publish_json(now, &outcome);
+            let _ = outcomes.tell(now, &outcome);
         }
         let view = world.view(now, quiet);
         if let Some(doing) = doing_cadence.take(world.doing_view(now), now)
@@ -182,8 +183,9 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         let news = world.take_events();
         if let Some(view) = cadence.take(view, now, !news.is_empty())
             && view.check().is_ok()
+            && let Ok(bytes) = wire(view)
         {
-            let _ = out.publish_json(now, &view);
+            let _ = out.publish_bytes(now, pai_bus::JSON, &bytes);
         }
         for event in news {
             let _ = events.publish_json(now, &event);
@@ -211,8 +213,17 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
             let _ = diagnostics.publish_json(now, &diagnostic);
             said_at = Some(now);
         }
-        if !any {
-            thread::sleep(if on_desk { DESK_REST } else { REST });
+        // A message wakes it. With none it looks again as often as the bus asks of a reader, which
+        // is also when what is over by the clock alone (someone gone, a window shut) is told.
+        let most = if on_desk {
+            DESK_REST
+        } else {
+            bus.looks_every()
+        };
+        if !any
+            && pai_bus::wait_or(ears.iter().map(|(_, ear)| ear), Some(eyes.news()), most).is_err()
+        {
+            thread::sleep(DESK_REST);
         }
     }
     // Stopped on purpose: pai-health forgets the part rather than count

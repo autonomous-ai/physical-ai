@@ -1,0 +1,34 @@
+{
+ "model": "lamp-mind",
+ "turns": [
+  {
+   "when": "sit still",
+   "first_ms": 600,
+   "calls": [
+    {
+     "name": "stop",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "when": "stay where you are",
+   "first_ms": 600,
+   "calls": [
+    {
+     "name": "stop",
+     "arguments": {}
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "say": "[quiet]",
+   "again": true
+  },
+  {
+   "again": true,
+   "say": "It looks like a mug."
+  }
+ ]
+}

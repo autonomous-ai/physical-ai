@@ -42,7 +42,7 @@ Nothing is built to a shape that isn't written down.
   - **The server lists its callers,** each a unit and its user (`Writer::new("pai-mind.service", "pai")`). An actor knows its sender by its unit, never by what a message says about itself.
   - **Every actor takes `pai-mind.service` as a caller,** beside its own callers.
 - **A service is private** (`Server::bind_private`, `Client::new_private_from`) when either side carries a person's words, who they are, or what the lamp remembers. A private caller also names the server it takes answers from. Requests and answers then go only between the two; observers see a receipt with no content. See [bus.md](bus.md), "Private calls".
-- **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by private calls: `mind/hear`, `voice/say`, `memory/recall`.
+- **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by `hearing/line`, which stays on the lamp, and by private calls: `mind/hear`, `voice/say`, `memory/recall`.
 - **`Writer::same_user()` is for a developer's stand-in only.** It is compiled off Linux, and no product service lists it.
 
 ## 3. No orphans, and the lanes
@@ -107,7 +107,7 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
   - A program that takes `pai-mind.service` as a caller must be in B's set, or today's binary refuses the mind.
 - **B is built from the branch's tip.** It goes on the main test lamp from a script whose SHA-256 a reviewer has read.
 - **The live test** (`os/tools/brain-v3-bench`, `live`) plays real lines aloud every 20 minutes. It records whether each was answered, cut or held, and whether its act was done. It also compares the design's links with the lamp's.
-- **To watch your program think on your own lamp,** run [`os/tools/brain-dash`](../tools/brain-dash/README.md) (`serve.py --lamp lamp-XXXX`). It installs nothing on the lamp, and it listens on the lamp's bus as `pai-bus tap` does, so it waits while another holds the lamp under `lamp-lock.sh`. Its first view, Brain, is this design's diagram live: a box lights while its programs publish, and each arrow is green, amber or red by whether its topics and asks flow. Its Turns view shows one row per line the lamp heard: the wake score, why it was called, the mind's decision, the first word and each act's outcome. A second table shows the lamp's own starts. It shows no words.
+- **To watch your program think on your own lamp,** run `pai monitor lamp-XXXX` in a checkout: Robot Monitor ([`monitor/`](../../monitor/README.md)). The last 10 minutes are a strip across the top, a cell for each step of its thought. One of them is open below, whole: what it had, what it made of it, and what came of it. It installs nothing on the lamp, and it listens on the lamp's bus as `pai-bus tap` does, so it waits while another holds the lamp under `lamp-lock.sh`. It shows the camera's pictures and the words heard and said, on your own computer alone, for at most 10 minutes.
 - **You don't install on a lamp yourself.** A test on a real lamp goes through the PM.
 - **"It works" means the three proofs** in [brain-v3-first-program.md](brain-v3-first-program.md): the scenes on the virtual lamp, the voice's old rules accounted for, and the A/B bench on the main test lamp.
 

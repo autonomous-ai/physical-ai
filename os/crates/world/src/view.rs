@@ -6,8 +6,8 @@
 //! not said here.
 use crate::changes::Changes;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen, MoodSeen,
-    RobotOutcome, SelfMood, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
+    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
@@ -16,7 +16,8 @@ use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
     HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
-    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldLight, WorldState, consent,
+    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
+    WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -26,11 +27,13 @@ pub const ARRIVED_US: u64 = 10_000_000;
 /// presence says nobody (which itself holds 20 s): a face lost while they
 /// look down or the head turns is not a leaving, and coming back into view
 /// is not coming back (the product owner was told "you're back" at his desk,
-/// 23 Dec). A lone face found again within it is the same person's.
+/// 23 Dec). A face found again within it is the same person's, when only one was lost.
 pub const STAY_US: u64 = 60_000_000;
 /// `light/show` and `light/drawn` are said each second, and each holds this
 /// long.
 pub const LIGHT_US: u64 = pai_msgs::LightShow::LASTS_MS * 1_000;
+/// `schedule/next`'s own life on the bus.
+pub const TIMERS_US: u64 = pai_msgs::ScheduleNext::LASTS.as_micros() as u64;
 /// `body/motors` is said each second: three periods old, `self.motors` is null.
 const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 /// The body says `body/hand` at least every 100 ms: ten periods old, a hand
@@ -38,8 +41,6 @@ const MOTORS_US: u64 = BodyMotors::LASTS.as_micros() as u64;
 pub const HAND_US: u64 = 1_000_000;
 /// The air is said every 5 s: three periods old, it is not known.
 pub const AIR_US: u64 = 15_000_000;
-/// `world/state` is said at most 10 times a second.
-pub const MOST_OFTEN_US: u64 = 100_000;
 /// At most this many events wait to be said.
 const EVENTS_KEPT: usize = 64;
 /// A change is in `news` this long after it.
@@ -92,10 +93,31 @@ pub const HAND_APART_US: u64 = 3_000_000;
 /// One face in view, as the world keeps it: no box, no picture.
 #[derive(Clone, Debug)]
 struct FaceSeen {
+    /// The eyes' passing id for it now.
+    id: String,
     track: String,
     height: f32,
     facing: bool,
     speaking: Option<SpeakingState>,
+}
+
+/// A face's passing id, as it is kept.
+#[derive(Clone, Debug)]
+struct FaceKept {
+    /// Empty once the eyes have started again: an id from before is nobody's.
+    id: String,
+    /// Whose face it is, as the eyes tell it: its own id, or the first one of those it follows.
+    face: String,
+    /// The one it is told as: `face`'s, or a lost one's it was taken for.
+    track: String,
+    /// Since when that one is in view.
+    since: u64,
+    /// When this id was last in a look.
+    seen: u64,
+    /// When `face` itself came, whoever it was taken for.
+    came: u64,
+    /// Memory's id for whose `face` is, as the eyes last knew it.
+    person: Option<String>,
 }
 
 /// Music in the room: its times, and its likeliest styles.
@@ -116,11 +138,19 @@ struct MusicSeen {
 pub(crate) struct Grown {
     pub(crate) outcomes: Outcomes,
     last: VecDeque<LastAct>,
+    /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
+    acts: VecDeque<String>,
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
     /// Outcomes made by the bridge, for the program to publish.
     made: Vec<RobotOutcome>,
     posture: Option<(u64, BodyPosture)>,
+    /// The time zone a person gave the lamp.
+    zone: Option<String>,
+    /// The timers and reminders still to come, and when `pai-schedule` last said them.
+    timers: Option<(u64, pai_msgs::ScheduleNext)>,
+    /// The work `pai-tasks` last said it has.
+    work: Option<Vec<pai_msgs::TaskWork>>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -137,20 +167,19 @@ pub(crate) struct Grown {
     here: Option<WorldHere>,
     /// While `here` says someone: since when nothing has shown them.
     unseen_since: Option<u64>,
-    /// The face last in view alone: its track, since when, and when it was
-    /// last seen.
-    lone: Option<(String, u64, u64)>,
+    /// When the stay before this one ended: a face from before it is no lost one.
+    stay_over: u64,
     arrived_at: Option<u64>,
     events: Vec<WorldEvent>,
+    pub(crate) happened: crate::happened::List,
     changes: Changes,
     /// The faces in view, and when the eyes said them.
     faces: Option<(u64, Vec<FaceSeen>)>,
-    /// Each face's passing id, the track it is kept as, and since when it
-    /// is in view. One out of view is kept, for the id that follows it.
-    tracks: VecDeque<(String, String, u64)>,
+    /// Each face's passing id. One out of view is kept, for the id that follows it.
+    tracks: VecDeque<FaceKept>,
     /// Which start of the eyes' publisher the ids are of.
     eyes_boot: String,
-    mood: Option<(u64, MoodSeen)>,
+    mood: Option<(u64, pai_msgs::Mood)>,
     health: Option<(u64, String)>,
     impulses: Option<(u64, Vec<Impulse>)>,
     hold: Option<(u64, GateHold)>,
@@ -234,6 +263,9 @@ fn news_of(kind: WorldEventKind) -> Option<&'static str> {
         | Kind::Talking
         | Kind::TalkingOver
         | Kind::FacedLine
+        | Kind::Heard
+        | Kind::Judged
+        | Kind::Said
         | Kind::Health => return None,
     })
 }
@@ -280,6 +312,11 @@ impl Grown {
                 self.news.pop_front();
             }
         }
+        // An outcome is told there with what it came to ([`Self::outcome`]).
+        if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
+            self.happened
+                .room(kind, at_us, reference.clone(), since_us.min(at_us));
+        }
         self.events.push(WorldEvent {
             kind,
             at_us,
@@ -319,6 +356,11 @@ impl Grown {
     /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
+        let of_an_act = outcome.cause.as_ref();
+        if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
+            return;
+        }
         if outcome.who == crate::contract::Actor::Body
             && outcome.cause.is_none()
             && matches!(
@@ -349,6 +391,7 @@ impl Grown {
         while acts.len() > WorldSelf::LAST_MOST {
             acts.pop_front();
         }
+        self.happened.outcome(outcome);
         self.event(
             WorldEventKind::Outcome,
             outcome.at_us,
@@ -385,7 +428,7 @@ impl Grown {
                 return;
             }
             // The next face is someone who comes.
-            self.lone = None;
+            self.stay_over = at_us;
         }
         if was == Some(someone) {
             return;
@@ -409,7 +452,11 @@ impl Grown {
     pub(crate) fn eyes_boot(&mut self, boot: &str) {
         if self.eyes_boot != boot {
             self.eyes_boot = boot.into();
-            self.tracks.clear();
+            // Who sat there still does: only the ids are over.
+            for kept in &mut self.tracks {
+                kept.id.clear();
+                kept.face.clear();
+            }
         }
     }
 
@@ -417,38 +464,39 @@ impl Grown {
     /// follows another kept as that one, with when it came into view.
     pub(crate) fn faces(&mut self, faces: &Faces, at_us: u64) {
         let mut seen = Vec::with_capacity(faces.faces.len());
-        // Two in view: whoever comes next may be either's, so nobody's.
-        let alone = faces.faces.len() == 1 && self.here.is_some_and(|here| here.someone);
-        if faces.faces.len() > 1 {
-            self.lone = None;
-        }
+        let lost = self.lost(faces, at_us);
         for face in &faces.faces {
             let Some(id) = to_code(&face.id) else {
                 continue;
             };
-            let held = self.track_of(&id);
-            let (track, since) = held
-                .clone()
-                .or_else(|| {
-                    face.follows
-                        .as_deref()
-                        .and_then(to_code)
-                        .and_then(|was| self.track_of(&was))
+            let held = self.kept(&id);
+            let followed = || self.kept(&to_code(face.follows.as_deref()?)?);
+            let (face_of, track, since, came, person) = held
+                .or_else(followed)
+                .map(|kept| {
+                    let (face, track) = (kept.face.clone(), kept.track.clone());
+                    (face, track, kept.since, kept.came, kept.person.clone())
                 })
                 .or_else(|| {
-                    self.lone
-                        .clone()
-                        .filter(|(_, _, seen)| alone && at_us.saturating_sub(*seen) < STAY_US)
-                        .map(|(track, since, _)| (track, since))
+                    // Taken for the one lost: the same stay, and never whose face it is.
+                    let (track, since) = lost.clone()?;
+                    Some((id.clone(), track, since, at_us, None))
                 })
-                .unwrap_or_else(|| (id.clone(), at_us));
-            if held.is_none() {
-                self.tracks.push_back((id, track.clone(), since));
-            }
-            if alone {
-                self.lone = Some((track.clone(), since, at_us));
+                .unwrap_or_else(|| (id.clone(), id.clone(), at_us, at_us, None));
+            match self.tracks.iter_mut().find(|kept| kept.id == id) {
+                Some(kept) => kept.seen = at_us,
+                None => self.tracks.push_back(FaceKept {
+                    id: id.clone(),
+                    face: face_of,
+                    track: track.clone(),
+                    since,
+                    seen: at_us,
+                    came,
+                    person,
+                }),
             }
             seen.push(FaceSeen {
+                id,
                 track,
                 height: (face.ymax - face.ymin).clamp(0.0, 1.0),
                 facing: face.facing == Some(true),
@@ -465,7 +513,7 @@ impl Grown {
                 .any(|f| to_code(&f.id).as_ref() == Some(id))
         };
         while self.tracks.len() > TRACKS_KEPT
-            && let Some(gone) = self.tracks.iter().position(|(id, _, _)| !in_look(id))
+            && let Some(gone) = self.tracks.iter().position(|kept| !in_look(&kept.id))
         {
             self.tracks.remove(gone);
         }
@@ -485,14 +533,103 @@ impl Grown {
             self.face_at = Some((at_us, place));
         }
         self.faces = Some((at_us, seen));
+        self.two_are_two();
     }
 
-    /// The track a passing id is kept as, and since when.
-    fn track_of(&self, id: &str) -> Option<(String, u64)> {
-        self.tracks
+    /// Whose stay the one new face in this look goes on with, and since when: theirs who was lost
+    /// last, in this stay and less than [`STAY_US`] ago. Nobody's when two are new, or two were
+    /// lost in the same look: it may be either's.
+    fn lost(&self, faces: &Faces, at_us: u64) -> Option<(String, u64)> {
+        let kept = |id: Option<&str>| self.kept(&to_code(id?)?);
+        let known =
+            |face: &pai_msgs::Face| kept(Some(&face.id)).or_else(|| kept(face.follows.as_deref()));
+        let new = faces.faces.iter().filter(|face| known(face).is_none());
+        if new.count() != 1 || !self.here.is_some_and(|here| here.someone) {
+            return None;
+        }
+        let in_look: Vec<&str> = faces
+            .faces
             .iter()
-            .find(|(held, _, _)| held == id)
-            .map(|(_, track, since)| (track.clone(), *since))
+            .filter_map(|face| Some(known(face)?.track.as_str()))
+            .collect();
+        let gone = || {
+            let kept = self.tracks.iter();
+            kept.filter(|kept| !in_look.contains(&kept.track.as_str()))
+        };
+        let last = gone().map(|kept| kept.seen).max()?;
+        let mut theirs = gone().filter(|kept| kept.seen == last);
+        let one = theirs.next()?;
+        let alone = theirs.all(|other| other.track == one.track);
+        let lately = last > self.stay_over && at_us.saturating_sub(last) < STAY_US;
+        (alone && lately).then(|| (one.track.clone(), one.since))
+    }
+
+    /// The eyes know whose `face` is. One taken for a lost face that was somebody else's is told
+    /// as itself from now on, since it came.
+    pub(crate) fn knows(&mut self, face: &str, person: &str) {
+        let Some((face, track)) = self
+            .kept(face)
+            .map(|kept| (kept.face.clone(), kept.track.clone()))
+        else {
+            return;
+        };
+        let anothers = self.tracks.iter().any(|kept| {
+            kept.track == track
+                && kept.face != face
+                && kept.person.as_deref().is_some_and(|had| had != person)
+        });
+        for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+            kept.person = Some(person.to_owned());
+        }
+        // The lost one's own ids keep the track.
+        if anothers && track != face {
+            self.as_itself(&face);
+        }
+    }
+
+    /// `face`, taken for a lost one, is told as itself from now on, since it came.
+    fn as_itself(&mut self, face: &str) {
+        for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+            (kept.track, kept.since) = (face.to_owned(), kept.came);
+        }
+        if let Some((_, seen)) = &mut self.faces {
+            for face in seen {
+                if let Some(kept) = self.tracks.iter().find(|kept| kept.id == face.id) {
+                    face.track.clone_from(&kept.track);
+                }
+            }
+        }
+    }
+
+    /// Two faces in one look are two people: when the lost one's own face is there again, the one
+    /// taken for it is told as itself.
+    fn two_are_two(&mut self) {
+        let in_look = |kept: &&FaceKept| {
+            let seen = self.faces.as_ref().map(|(_, seen)| seen);
+            seen.is_some_and(|seen| seen.iter().any(|face| face.id == kept.id))
+        };
+        let taken: Vec<String> = self
+            .tracks
+            .iter()
+            .filter(in_look)
+            .filter(|kept| kept.track != kept.face)
+            .filter(|kept| {
+                self.tracks.iter().filter(in_look).any(|other| {
+                    other.track == kept.track
+                        && other.face != kept.face
+                        && (other.track == other.face || other.came < kept.came)
+                })
+            })
+            .map(|kept| kept.face.clone())
+            .collect();
+        for face in taken {
+            self.as_itself(&face);
+        }
+    }
+
+    /// What is kept of a passing id.
+    fn kept(&self, id: &str) -> Option<&FaceKept> {
+        self.tracks.iter().find(|kept| kept.id == id)
     }
 }
 
@@ -690,12 +827,11 @@ impl World {
         self.grown.air = Some((at_us, *air));
     }
 
-    /// `mood/state`: the feeling's numbers. A value outside 0 to 1 is not
-    /// taken.
-    pub fn mood(&mut self, mood: &MoodSeen, at_us: u64) {
-        let unit = |value: f32| (0.0..=1.0).contains(&value);
-        if unit(mood.awake) && unit(mood.energy) && unit(mood.warmth) {
-            self.grown.mood = Some((at_us, mood.clone()));
+    /// What the lamp feels, as `expression/state` has it. One out of its bounds
+    /// is not taken.
+    pub fn mood(&mut self, mood: pai_msgs::Mood, at_us: u64) {
+        if mood.check().is_ok() {
+            self.grown.mood = Some((at_us, mood));
         }
     }
 
@@ -738,6 +874,21 @@ impl World {
             self.grown.doing_since = Some((doing.doing, at_us));
         }
         self.grown.doing_now = Some((at_us, doing.doing, doing.confidence));
+    }
+
+    /// `setup/zone`: kept, and said again only when a person gives another.
+    pub fn zone(&mut self, said: pai_msgs::SetupZone) {
+        self.grown.zone = said.zone;
+    }
+
+    /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
+    pub fn work(&mut self, said: pai_msgs::TasksProgress) {
+        self.grown.work = Some(said.tasks);
+    }
+
+    /// `schedule/next`, from `pai-schedule`: every second.
+    pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
+        self.grown.timers = Some((at_us, said));
     }
 
     /// `consent/state`, from the voice: a seen-activity yes no longer said
@@ -892,6 +1043,56 @@ impl World {
         }
     }
 
+    /// The same line for `happened`, with its words, once it is over.
+    pub fn line_over(&mut self, line: &pai_msgs::HearingLine, at_us: u64) {
+        self.signals.line(line);
+        if line.r#final {
+            let person = line.face.as_ref().and_then(|face| self.person_of(face));
+            self.grown.happened.heard(line, person, at_us);
+        }
+    }
+
+    /// Memory's id for the person whose face has had the passing id `face`, while the eyes know it.
+    /// By what the eyes say alone: one taken for a lost face keeps its `track`, and is nobody
+    /// until the eyes know their own face.
+    fn person_of(&self, face: &str) -> Option<String> {
+        let whose = |id: &str| self.grown.kept(id).map(|kept| &kept.face);
+        let theirs = whose(face)?;
+        let mut known = self.known_faces.iter();
+        known
+            .find(|known| whose(&known.face) == Some(theirs))
+            .map(|known| known.person.clone())
+    }
+
+    /// `call/verdict`: whether a line was for the lamp, once it is settled.
+    pub fn verdict(&mut self, verdict: &pai_msgs::CallVerdict) {
+        self.grown.happened.judged(verdict);
+        self.signals.verdict(verdict);
+    }
+
+    /// Memory forgot at `at_us`: what was said before it goes.
+    pub fn forget(&mut self, at_us: u64) {
+        self.grown.happened.forget(at_us);
+        self.signals.lines_over(at_us);
+    }
+
+    /// The eyes looked at a picture taken at `at_us`.
+    pub fn picture(&mut self, at_us: u64) {
+        self.grown.happened.picture(at_us);
+    }
+
+    /// `happened` alone, as [`World::view`] gives it.
+    #[cfg(test)]
+    pub fn happened(&mut self) -> WorldHappened {
+        self.grown.settle();
+        self.grown.happened.told()
+    }
+
+    /// The numbers of `happened` go on from `n`.
+    pub fn happened_after(&mut self, n: u64) {
+        self.grown.happened.after(n);
+    }
+
     /// `body/gesture`, through the bridge.
     pub fn gesture(&mut self, gesture: &BodyGesture, at_us: u64) {
         self.grown.outcomes.gesture(gesture, at_us);
@@ -902,6 +1103,22 @@ impl World {
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         self.grown.outcomes.action(done, at_us);
         self.grown.settle();
+    }
+
+    /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
+    /// `follows` of that one and no more when it does begin.
+    pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if turn.kind != pai_msgs::ActionKind::Act
+            || !matches!(turn.turn.as_str(), "given" | "follows")
+            || self.grown.acts.contains(&turn.id)
+        {
+            return;
+        }
+        // One act plays at a time, so an older one than those told has no piece left to end.
+        self.grown.acts.push_back(turn.id.clone());
+        while self.grown.acts.len() > WorldSelf::LAST_MOST {
+            self.grown.acts.pop_front();
+        }
     }
 
     /// `mind/decision`: the cause of the reply to the line it answers.
@@ -1022,16 +1239,12 @@ impl World {
         let mood = grown
             .mood
             .as_ref()
-            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_STATE_TTL_US));
-        let mood = mood.map(|(_, mood)| SelfMood {
-            awake: mood.awake,
-            energy: mood.energy,
-            warmth: mood.warmth,
-            // What the lamp felt stays out: a face read starts some of it, so
-            // `mood/state` gives it to a skill only with the face-expressions
-            // yes (`MoodState::for_skills`), and `world/state` reaches every
-            // skill. A part that needs it reads `mood/state`.
-            felt: None,
+            .filter(|(at, _)| fresh(*at, pai_msgs::MOOD_LASTS_US));
+        // `felt` too: it stays on the lamp, and a skill is given it only with
+        // the face-expressions yes (`Mood::for_skills`).
+        let mood = mood.map(|(_, mood)| pai_msgs::Mood {
+            felt: mood.felt_at(now_us).cloned(),
+            ..mood.clone()
         });
         let health = grown
             .health
@@ -1067,6 +1280,7 @@ impl World {
                 Some(WorldFocus {
                     track: to_code(focus.track.as_deref()?)?,
                     why: focus.why?,
+                    line: focus.line.clone(),
                 })
             });
         let ago = |at: u64| now_us.saturating_sub(at) / 1_000;
@@ -1118,6 +1332,10 @@ impl World {
                 hand,
                 motors,
                 light,
+                timers: (grown.timers.as_ref())
+                    .filter(|(at, _)| fresh(*at, TIMERS_US))
+                    .map(|(_, said)| said.clone()),
+                tasks: grown.work.clone(),
             }),
             touch,
             air,
@@ -1127,6 +1345,9 @@ impl World {
             seen,
             news: None,
             watching_s: Some(now_us.saturating_sub(begun_at) / 1_000_000),
+            zone: self.grown.zone.clone(),
+            signals: Some(self.signals.at(now_us, begun_at)),
+            happened: None,
         };
         let called = self
             .called_at
@@ -1135,8 +1356,9 @@ impl World {
         for (kind, about, since) in self.grown.changes.take(&view, person_in, now_us) {
             self.grown.event_since(kind, now_us, about, since);
         }
-        // Last: a change seen in this look is news in it.
+        // Last: a change seen in this look is news in it, and has happened.
         view.news = self.grown.news(now_us);
+        view.happened = Some(self.grown.happened.told());
         view
     }
 
@@ -1162,14 +1384,20 @@ impl World {
             .enumerate()
             .map(|(at, face)| {
                 let nearest = at == 0;
-                let since = self
+                // By their own face: a number from before the eyes began again may be given anew.
+                let since = self.grown.kept(&face.id).map_or(now_us, |kept| kept.since);
+                let ids: Vec<String> = self
                     .grown
                     .tracks
                     .iter()
-                    .find(|(_, track, _)| *track == face.track)
-                    .map_or(now_us, |(_, _, since)| *since);
+                    .filter(|kept| kept.track == face.track && !kept.id.is_empty())
+                    .map(|kept| kept.id.clone())
+                    .collect();
                 WorldPerson {
                     track: face.track.clone(),
+                    // Theirs by the face the eyes matched, wherever they are in the picture.
+                    person: self.person_of(&face.id),
+                    ids,
                     known: nearest && known,
                     familiar: if nearest { familiar } else { None },
                     near: face.height >= NEAR_SHARE,
@@ -1223,7 +1451,8 @@ impl World {
 }
 
 /// Two views say the same moment: everything but when, which, how long ago
-/// the touch, a laugh or a word was, and how long each person has been there.
+/// the touch, a laugh or a word was, how long each person has been there, and
+/// when the mind said the same again.
 /// `news` is told with the event it is made of.
 pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
     same(&a.state, &b.state)
@@ -1237,6 +1466,41 @@ pub fn same_view(a: &WorldView, b: &WorldView) -> bool {
         && a.touch.map(|touch| touch.kind) == b.touch.map(|touch| touch.kind)
         && heard_same(a.heard.as_ref(), b.heard.as_ref())
         && seen_same(a.seen.as_ref(), b.seen.as_ref())
+        && signals_same(a.signals.as_ref(), b.signals.as_ref())
+        && happened_same(a.happened.as_ref(), b.happened.as_ref())
+}
+
+/// The same signals: the mind that says the same again is no change.
+fn signals_same(a: Option<&WorldSignals>, b: Option<&WorldSignals>) -> bool {
+    let without = |signals: Option<&WorldSignals>| {
+        let mut signals = signals.cloned();
+        if let Some(mind) = signals.as_mut().and_then(|signals| signals.mind.as_mut()) {
+            mind.at_us = 0;
+        }
+        signals
+    };
+    a == b || without(a) == without(b)
+}
+
+/// `view` as it is sent, whole or without the oldest of what happened: a message over the bus's
+/// most is refused, and every reader would be left with the view before it.
+pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
+    loop {
+        let bytes = serde_json::to_vec(&view)?;
+        let entries = view.happened.as_mut().map(|list| &mut list.entries);
+        match entries.filter(|entries| !entries.is_empty()) {
+            Some(entries) if bytes.len() > pai_bus::MOST_BYTES => drop(entries.remove(0)),
+            _ => return Ok(bytes),
+        }
+    }
+}
+
+/// The same entries: each has its own number, and none changes once told.
+fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
+    let numbers = |list: Option<&WorldHappened>| {
+        list.map(|list| list.entries.iter().map(|told| told.n).collect::<Vec<_>>())
+    };
+    numbers(a) == numbers(b)
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in
@@ -1294,10 +1558,8 @@ fn people_same(a: &[WorldPerson], b: &[WorldPerson]) -> bool {
         })
 }
 
-/// When a view is said: at once when the moment changes, but at most
-/// once each [`MOST_OFTEN_US`], once a second when it doesn't, and with each
-/// event. Each
-/// one said is numbered from 1.
+/// When a view is said: at once when the moment changes, once a second when
+/// it doesn't, and with each event. Each one said is numbered from 1.
 #[derive(Debug, Default)]
 pub struct ViewCadence {
     last: Option<(WorldView, u64)>,
@@ -1305,15 +1567,14 @@ pub struct ViewCadence {
 }
 
 impl ViewCadence {
-    /// `view`, numbered, if it is to be said at `now_us`; else nothing. A
-    /// change held back for the limit is said at the next look after it. With
+    /// `view`, numbered, if it is to be said at `now_us`; else nothing. With
     /// `news` (an event is about to be said) it is said now, so a reader the
     /// event wakes finds it in the state.
     pub fn take(&mut self, mut view: WorldView, now_us: u64, news: bool) -> Option<WorldView> {
         let due = news
             || self.last.as_ref().is_none_or(|(last, at)| {
                 let since = now_us.saturating_sub(*at);
-                since >= crate::HEARTBEAT_US || (since >= MOST_OFTEN_US && !same_view(last, &view))
+                since >= crate::HEARTBEAT_US || !same_view(last, &view)
             });
         if !due {
             return None;

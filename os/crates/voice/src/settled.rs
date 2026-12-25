@@ -27,7 +27,7 @@ const SUBSCRIBER: &str = "voice_call";
 /// `pai-call`'s name on `diagnostics`, said each second while it runs.
 const HEALTH_NAME: &str = "call";
 /// Verdicts kept.
-const KEPT: usize = 32;
+pub(crate) const KEPT: usize = 32;
 /// The most the reader's thread waits for one message before it looks at the
 /// rest, and whether anyone still wants them.
 const LOOK_EVERY: Duration = Duration::from_millis(100);
@@ -37,9 +37,9 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 pub const NO_LINE: &str = "said as no line, so nobody judged it";
 /// Why a line is not answered: `pai-call` didn't take it as for the lamp.
 pub const NOT_CALLED: &str = "not for the lamp, pai-call says";
-/// Why a line is not answered here: the stream took it, and its own talk
-/// answers.
-pub const THE_STREAMS: &str = "the stream took it as for the lamp: its own talk answers";
+/// Why a line is not answered here: only the stream could tell it was for the
+/// lamp, after this turn was over, so the mind answers it by its own asks.
+pub const THE_STREAMS: &str = "the stream took it as for the lamp: the mind answers it by itself";
 /// Why a stop is not handed on: it is done once it is said.
 pub const STOPPED: &str = "a stop, pai-call says";
 /// Why a pause is not handed on: the mind keeps what it was saying, and is
@@ -60,7 +60,7 @@ pub fn answered(said: &CallVerdict) -> Verdict {
 
 /// Whether the voice's part in the line is known from `verdict`: it is
 /// settled, or only the stream can still call it. That one is no line of the
-/// voice's either way, as the stream answers what it calls by its own talk, so
+/// voice's either way, as the mind answers what the stream calls by its own asks, so
 /// the turn ends and leaves the lamp's voice free for it. One `pai-call` is
 /// `unsure` of was said from the sound, before the line's words were read, and
 /// decides nothing.
@@ -71,6 +71,8 @@ fn decides(verdict: &CallVerdict) -> bool {
 /// The verdicts that decide the voice's part, newest last.
 pub struct Settled {
     kept: Mutex<VecDeque<CallVerdict>>,
+    /// The lines called while they were still being said, newest last.
+    called: Mutex<VecDeque<String>>,
     came: watch::Sender<()>,
 }
 
@@ -78,6 +80,7 @@ impl Default for Settled {
     fn default() -> Self {
         Self {
             kept: Mutex::default(),
+            called: Mutex::default(),
             came: watch::Sender::new(()),
         }
     }
@@ -87,7 +90,16 @@ impl Settled {
     /// Keeps `verdict`, if it decides the voice's part in its line, and wakes
     /// who waits for it.
     pub fn take(&self, verdict: CallVerdict) {
+        if verdict.called.open {
+            let mut called = self.called.lock().unwrap_or_else(PoisonError::into_inner);
+            called.retain(|line| *line != verdict.line);
+            called.push_back(verdict.line.clone());
+            while called.len() > KEPT {
+                called.pop_front();
+            }
+        }
         if !decides(&verdict) {
+            self.came.send_replace(());
             return;
         }
         if verdict.settled {
@@ -112,6 +124,38 @@ impl Settled {
             .rev()
             .find(|verdict| verdict.line == line)
             .cloned()
+    }
+
+    /// Once the line `request` is said to have called the lamp, which can be
+    /// while it is still being said; never, if it isn't.
+    pub async fn called(&self, request: u64) {
+        let mut came = self.came.subscribe();
+        loop {
+            if let Some(line) = crate::hearing::opened_line(request)
+                && let Ok(called) = self.called.lock()
+                && called.contains(&line)
+            {
+                return;
+            }
+            // Never an error: the sender outlives this.
+            let _ = came.changed().await;
+        }
+    }
+
+    /// What the line `request` was, settled for good; none for a request with
+    /// no line. An earlier no may still become the stream's yes.
+    pub async fn for_good(&self, request: u64) -> Option<CallVerdict> {
+        let mut came = self.came.subscribe();
+        loop {
+            if let Some(said) = self.now(request).filter(|said| said.settled) {
+                return Some(said);
+            }
+            if crate::hearing::final_of(request) == Some(None) {
+                return None;
+            }
+            // Never an error: the sender outlives this.
+            let _ = came.changed().await;
+        }
     }
 
     /// What the line `request` was, once it is settled; none for a request
@@ -189,19 +233,24 @@ pub fn start(root: &Path) -> io::Result<Arc<Settled>> {
     Ok(settled)
 }
 
-/// The verdicts, and `pai-call`'s health, on `bus`.
-fn listen(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+/// `pai-call`'s verdicts on `bus`, for the reader `name`.
+pub(crate) fn verdicts(bus: &Bus, name: &str) -> io::Result<Subscriber> {
     #[cfg(all(target_os = "linux", not(test)))]
-    let verdicts = bus.subscribe_from(
+    return bus.subscribe_from(
         CallVerdict::TOPIC,
-        SUBSCRIBER,
+        name,
         CallVerdict::TYPE,
         CallVerdict::WRITERS,
-    )?;
+    );
     // Off Linux no sender is named, and a test on Linux is no `pai-call`, so a
     // writer list would take nothing.
     #[cfg(not(all(target_os = "linux", not(test))))]
-    let verdicts = bus.subscribe_typed(CallVerdict::TOPIC, SUBSCRIBER, CallVerdict::TYPE)?;
+    bus.subscribe_typed(CallVerdict::TOPIC, name, CallVerdict::TYPE)
+}
+
+/// The verdicts, and `pai-call`'s health, on `bus`.
+fn listen(bus: &Bus) -> io::Result<(Subscriber, Subscriber)> {
+    let verdicts = verdicts(bus, SUBSCRIBER)?;
     let health = bus.subscribe_typed(Diagnostic::TOPIC, SUBSCRIBER, Diagnostic::TYPE)?;
     Ok((verdicts, health))
 }

@@ -856,24 +856,37 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Clock::default(),
         ),
     };
-    // A language set (#10709's A41): published on the bus, kept, before the
+    // A language, a voice or a time zone set (#10709's A41): published on the bus, kept, before the
     // reply, so a reader asked right after `success` (cloud's `host.language`,
     // control's next hello) already has it, and before any restart waits for
     // the lamp's rest or an update's lock. A failure is only said:
     // the boot's publish (`pai-setup-language.service`) puts it right at the
     // lamp's next start, and until then a reader keeps the last one.
-    if done.as_ref().is_some_and(|done| done.publish_language) {
+    if done.as_ref().is_some_and(|done| done.publish) {
         let published = match &bus_root {
             Some(root) => Bus::new(root),
             None => Bus::from_environment(),
         }
-        .and_then(|bus| pai_setup::language_topic::publish(&bus, &config.language));
+        .and_then(|bus| {
+            let language = pai_setup::language_topic::publish(&bus, &config.language)?;
+            pai_setup::voice_topic::publish(
+                &bus,
+                &config.language,
+                Path::new(pai_setup::keys::FOLDER),
+            )?;
+            Ok((language, pai_setup::zone_topic::publish(&bus, &config)?))
+        });
         match published {
-            Ok(language) => eprintln!(
-                "pai-setup: change: the language published on the bus: {}",
-                language.language.as_deref().unwrap_or("none")
+            Ok((language, zone)) => eprintln!(
+                "pai-setup: change: published on the bus: the language {}, the time zone {}",
+                language.language.as_deref().unwrap_or("none"),
+                zone.zone.as_deref().unwrap_or("none")
             ),
-            Err(error) => eprintln!("pai-setup: change: the language not published: {error}"),
+            Err(error) => {
+                eprintln!(
+                    "pai-setup: change: the language, voice and time zone not published: {error}"
+                );
+            }
         }
     }
     // A caller gone before the reply (it timed out, or its link dropped)
@@ -1016,10 +1029,25 @@ fn own_keys(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::er
         .read_line(&mut line)?;
     let (reply, done) = keys::answer(
         &line,
-        &keys::Store(folder),
+        &keys::Store(folder.clone()),
         &mut keys::HttpCheck::default(),
         enabled,
     );
+    // Which voice it speaks in, said again before the reply: a person's own may have been set or
+    // removed. A failure is only said; the lamp's next start puts it right.
+    if done.is_some() {
+        let said = match &bus_root {
+            Some(root) => Bus::new(root),
+            None => Bus::from_environment(),
+        }
+        .and_then(|bus| {
+            let language = Path::new(pai_msgs::chosen_voice::VOICE_FILE).with_file_name("language");
+            pai_setup::voice_topic::publish(&bus, &language, &folder)
+        });
+        if let Err(error) = said {
+            eprintln!("pai-setup: keys: the voice not published: {error}");
+        }
+    }
     // What the kept change owes is published before the reply is written:
     // an asker gone mid-reply must not leave the change kept and nothing
     // owed for it. The reply still goes out before any restart.
@@ -1135,8 +1163,8 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
     Ok(true)
 }
 
-/// `language`: the owner's language on the bus, kept (`setup/language`,
-/// #10709's A41), from the language file the configuration names. Run at
+/// `language`: the owner's language and the time zone a person gave, on the bus, kept
+/// (`setup/language`, #10709's A41; `setup/zone`), and the voice it speaks in (`setup/voice`), from the files the configuration names. Run at
 /// each start of the lamp by `pai-setup-language.service`, since the bus
 /// folder starts empty at boot; the change helper publishes it itself after
 /// a new language. Without `--enable`, only what would be published.
@@ -1154,7 +1182,8 @@ fn publish_language(
         let language = pai_setup::language_topic::read(&config.language);
         println!(
             "{}",
-            serde_json::json!({"enabled": false, "language": language.language})
+            serde_json::json!({"enabled": false, "language": language.language,
+                "zone": pai_setup::zone_topic::read(&config).zone})
         );
         return Ok(true);
     }
@@ -1163,9 +1192,11 @@ fn publish_language(
         None => Bus::from_environment()?,
     };
     let language = pai_setup::language_topic::publish(&bus, &config.language)?;
+    pai_setup::voice_topic::publish(&bus, &config.language, Path::new(pai_setup::keys::FOLDER))?;
+    let zone = pai_setup::zone_topic::publish(&bus, &config)?;
     println!(
         "{}",
-        serde_json::json!({"enabled": true, "language": language.language})
+        serde_json::json!({"enabled": true, "language": language.language, "zone": zone.zone})
     );
     Ok(true)
 }

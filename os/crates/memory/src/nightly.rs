@@ -147,19 +147,14 @@ const LINE_BYTES: usize = 200;
 const LABEL_BYTES: usize = 32;
 pub(crate) const DAY_MS: u64 = 86_400_000;
 pub(crate) const JOB_MS: u64 = DAY_MS;
-/// How many days back a day's pass may still run: the voice's
-/// `pai_voice::nightly::DAYS_BACK`, mirrored (pai-voice never links this
-/// crate) and pinned equal by `tests/nightly_days_back.rs`. A forget marks
-/// today and these days before it ([`Days::forget_mark`]).
-pub const DAYS_BACK: u32 = 3;
 /// After a forget mark, how long the person's lines are still passed over:
 /// the forget request is that day's exchange too ("forget what I said
 /// about my sister" names the topic again), stamped by the voice at its
 /// turn, so a minute takes it whichever end of the turn it was stamped at
 /// (Heron's point on #5333). A line said later is read.
 pub const FORGET_TURN_MS: u64 = 60_000;
-/// Person-days a `nightly_pending` answer names at most: the voice's
-/// `pai_voice::nightly::MOST_PENDING`.
+/// Person-days a `nightly_pending` answer names at most, the oldest first:
+/// the voice asks again after each day read, so none is left out for good.
 pub const PENDING_MOST: u32 = 32;
 
 pub(crate) fn bad(message: &'static str) -> Error {
@@ -1161,8 +1156,8 @@ fn job_number(job: &str) -> Result<u64> {
 impl Days {
     /// A forget asked by `person` now (`forget`, `forget_last`, the voice's
     /// `forget_mark` for a `forget {about}`; El's option 2 on #5333): the
-    /// latest such time of today and of the [`DAYS_BACK`] days before it,
-    /// kept so the night passes over their
+    /// latest such time of today and of every day whose exchanges are still
+    /// kept, so the night passes over their
     /// exchanges of those days said before it, and the forget's own turn
     /// ([`FORGET_TURN_MS`]), as `nightly_prepare` and
     /// `nightly_apply` read it. A topic forget matches kept things and
@@ -1176,46 +1171,46 @@ impl Days {
         let Some(today) = Day::at(self.now, &self.local) else {
             return Ok(());
         };
-        // Today and each earlier day whose pass may still be pending
-        // ([`DAYS_BACK`]), all at the same time: a forget after midnight,
-        // or before a late pass, reaches the day the words were said on
-        // (Thirteen's P2 on #5345).
-        let tx = self.db.transaction()?;
-        for back in 0..=DAYS_BACK {
-            let Some(day) = today.before(back) else {
-                continue;
-            };
-            tx.execute(
-                "INSERT INTO nightly_forgets(person,day,at_unix_ms) VALUES(?1,?2,?3) ON CONFLICT(person,day) DO UPDATE SET at_unix_ms=max(at_unix_ms,?3)",
-                params![person.as_str(), day.to_string(), self.now],
-            )?;
-        }
-        tx.commit()?;
+        // Today and every earlier day of theirs still kept, all at the same
+        // time: a day waits for its pass until it is read, so a forget
+        // after midnight, or weeks before a late pass, reaches the day the
+        // words were said on (Thirteen's P2 on #5345).
+        self.db.execute(
+            "INSERT INTO nightly_forgets(person,day,at_unix_ms) SELECT person,day,?3 FROM entries WHERE person=?1 AND kind='exchange' AND day<=?2 UNION SELECT ?1,?2,?3 WHERE true ON CONFLICT(person,day) DO UPDATE SET at_unix_ms=max(at_unix_ms,excluded.at_unix_ms)",
+            params![person.as_str(), today.to_string(), self.now],
+        )?;
         Ok(())
     }
 
-    /// `nightly_pending` (#9396): the known persons with exchanges on today
-    /// or the `days_back` days before it (at most [`DAYS_BACK`]) whose day
-    /// no nightly job has applied yet (no `nightly_nights` row, which the
-    /// first apply of a day writes), as (person, day), newest day first, at
-    /// most [`PENDING_MOST`]. Ids and days only, never words: the voice
-    /// rebuilds its list of who talked after a restart from it.
-    pub fn nightly_pending(&self, days_back: u32) -> Result<Vec<(String, String)>> {
+    /// `nightly_pending` (#9396): every day before today, however long ago,
+    /// with an exchange of a known person's that `nightly_prepare` would
+    /// give and no applied job has read (`nightly_read`), as (person, day,
+    /// the last id read of it, 0 for none), oldest day first, at most
+    /// [`PENDING_MOST`]. Ids and days only, never words.
+    ///
+    /// A day read by a build before `nightly_read` has no row there: its
+    /// allowance or an item of its night says it was read.
+    pub fn nightly_pending(&self) -> Result<Vec<(String, String, u64)>> {
         let Some(today) = Day::at(self.now, &self.local) else {
             return Ok(vec![]);
         };
-        let oldest = today.before(days_back.min(DAYS_BACK)).unwrap_or(today);
         let rows = self
             .db
-            .prepare(&format!("SELECT DISTINCT e.person,e.day FROM entries e WHERE e.kind='exchange' AND e.active=1 AND {NIGHT_READS} AND e.person LIKE 'p-%' AND e.day>=?1 AND e.day<=?2 AND NOT EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) ORDER BY e.day DESC,e.person"))?
+            .prepare(&format!("SELECT e.person,e.day,coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=e.person AND r.day=e.day),0) FROM entries e WHERE e.kind='exchange' AND e.active=1 AND {NIGHT_READS} AND e.person LIKE 'p-%' AND e.day<?1 AND e.at_unix_ms>coalesce((SELECT f.at_unix_ms+?2 FROM nightly_forgets f WHERE f.person=e.person AND f.day=e.day),-1) AND e.id>coalesce((SELECT r.upto FROM nightly_read r WHERE r.person=e.person AND r.day=e.day),(SELECT ?3 WHERE EXISTS (SELECT 1 FROM nightly_nights n WHERE n.person=e.person AND n.day=e.day) OR EXISTS (SELECT 1 FROM nightly_items i WHERE i.person=e.person AND i.night=e.day)),0) GROUP BY e.person,e.day ORDER BY e.day,e.person"))?
             .query_map(
-                params![oldest.to_string(), today.to_string()],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                params![today.to_string(), FORGET_TURN_MS, i64::MAX],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, u64>(2)?,
+                    ))
+                },
             )?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows
             .into_iter()
-            .filter(|(person, _)| pai_msgs::known::is_person_id(person))
+            .filter(|(person, ..)| pai_msgs::known::is_person_id(person))
             .take(PENDING_MOST as usize)
             .collect())
     }
@@ -1449,6 +1444,13 @@ impl Days {
             "INSERT OR IGNORE INTO nightly_nights(person,day,base) VALUES(?1,?2,?3)",
             params![person.as_str(), night, profile_lines(&tx, person)?],
         )?;
+        // How far that day is read: what comes after it still waits.
+        if let Some(upto) = batch_ids.iter().max() {
+            tx.execute(
+                "INSERT INTO nightly_read(person,day,upto) VALUES(?1,?2,?3) ON CONFLICT(person,day) DO UPDATE SET upto=max(upto,?3)",
+                params![person.as_str(), night, upto],
+            )?;
+        }
         let mut apply = Apply {
             person,
             local: &self.local,
@@ -1938,9 +1940,10 @@ fn marked(tx: &rusqlite::Connection, person: &Person, day: &str, at: u64) -> Res
 
 /// Expiry (`maintain`): an item whose end day is before `today`, or a
 /// fading one unused for [`FADE_DAYS`], joins the doomed rows, with the
-/// items citing it; nightly jobs older than a day, and night allowances of
-/// days long gone, go; and forget marks of days before `oldest`, the first
-/// day whose exchanges are still kept.
+/// items citing it; nightly jobs older than a day go; and the night
+/// allowances, how far each day was read, and the forget marks of days
+/// before `oldest`, the first day whose exchanges are still kept, go with
+/// those exchanges.
 pub(crate) fn expire(tx: &Transaction<'_>, today: &str, oldest: &str, now: u64) -> Result<()> {
     tx.execute(
         "INSERT OR IGNORE INTO doomed SELECT rid FROM nightly_items WHERE expires IS NOT NULL AND expires<?",
@@ -1964,13 +1967,9 @@ pub(crate) fn expire(tx: &Transaction<'_>, today: &str, oldest: &str, now: u64) 
         "DELETE FROM nightly_jobs WHERE at_unix_ms<?",
         [now.saturating_sub(JOB_MS)],
     )?;
-    let old = Day::parse(today)
-        .and_then(|day| day.before(7))
-        .map(|day| day.to_string());
-    if let Some(old) = old {
-        tx.execute("DELETE FROM nightly_nights WHERE day<?", [old])?;
+    for table in ["nightly_nights", "nightly_read", "nightly_forgets"] {
+        tx.execute(&format!("DELETE FROM {table} WHERE day<?"), [oldest])?;
     }
-    tx.execute("DELETE FROM nightly_forgets WHERE day<?", [oldest])?;
     Ok(())
 }
 
@@ -1984,6 +1983,10 @@ pub(crate) fn empty(tx: &Transaction<'_>, person: Option<&Person>) -> Result<()>
     )?;
     tx.execute(
         "DELETE FROM nightly_nights WHERE ?1 IS NULL OR person=?1",
+        [person.map(Person::as_str)],
+    )?;
+    tx.execute(
+        "DELETE FROM nightly_read WHERE ?1 IS NULL OR person=?1",
         [person.map(Person::as_str)],
     )?;
     tx.execute(
@@ -4150,15 +4153,15 @@ mod tests {
         let mut s = Scratch::new("mark");
         const BINH: &str = "p-fedcba9876543210";
         let binh = Person::new(BINH).unwrap();
-        // Yesterday, the same words: a day whose pass may still be pending,
-        // so it is marked too. Four days back, past the voice's pass: not.
+        // Yesterday, the same words, and weeks back: days that may still
+        // wait for their pass, so they are marked too.
         s.say(
             hour(15) - DAY_MS,
             "My sister Lan lives in Hue.",
             "Lovely city.",
         );
-        let four_back = hour(15) - (u64::from(DAYS_BACK) + 1) * DAY_MS;
-        s.say(four_back, "My sister Lan lived in Hanoi.", "I see.");
+        let weeks_back = hour(15) - 20 * DAY_MS;
+        s.say(weeks_back, "My sister Lan lived in Hanoi.", "I see.");
         s.say(
             hour(15),
             "My sister Lan just moved to Da Nang.",
@@ -4195,16 +4198,13 @@ mod tests {
         let input = s.prepare(hour(16), tonight);
         assert_eq!(heard(&input), ["", "I have a dentist visit on Friday."]);
         assert_eq!(input["input"]["records"][0]["kind"], "kept");
-        // Yesterday's earlier line is passed over too; a day past the
-        // voice's pass is untouched.
-        assert_eq!(
-            s.prepare(hour(15) - DAY_MS, tonight),
-            json!({"ok":true,"reason":"nothing"})
-        );
-        assert_eq!(
-            heard(&s.prepare(four_back, tonight)),
-            ["My sister Lan lived in Hanoi."]
-        );
+        // The earlier days' lines are passed over too, however old.
+        for day in [hour(15) - DAY_MS, weeks_back] {
+            assert_eq!(
+                s.prepare(day, tonight),
+                json!({"ok":true,"reason":"nothing"})
+            );
+        }
         // Another person's lines are untouched.
         let day = Day::at(hour(15), &crate::store::LocalTime::Offset(0))
             .unwrap()
@@ -4214,14 +4214,13 @@ mod tests {
             tonight,
         );
         assert_eq!(heard(&theirs), ["My brother lives in Hanoi."]);
-        // The room and a rules scope mark nothing: Mai's today and the
-        // days back are all.
+        // The room and a rules scope mark nothing: Mai's three days are all.
         s.ask(json!({"op":"forget_mark"}), hour(17));
         let marks: u64 =
             s.1.db
                 .query_row("SELECT count(*) FROM nightly_forgets", [], |r| r.get(0))
                 .unwrap();
-        assert_eq!(marks, u64::from(DAYS_BACK) + 1);
+        assert_eq!(marks, 3);
     }
 
     /// A forget asked while a pass runs: the lines said before it are left
@@ -4276,16 +4275,15 @@ mod tests {
             "How exciting.",
         );
         s.ask(json!({"op":"forget","person":MAI,"id":999}), hour(14));
-        let window = u64::from(DAYS_BACK) + 1;
-        assert_eq!((marks(&s), at(&s)), (window, hour(14)));
+        assert_eq!((marks(&s), at(&s)), (1, hour(14)));
         s.ask(
             json!({"op":"forget_last","person":MAI,"kind":"kept"}),
             hour(15),
         );
-        assert_eq!((marks(&s), at(&s)), (window, hour(15)));
-        // The next day adds its own mark, and moves the rest on.
+        assert_eq!((marks(&s), at(&s)), (1, hour(15)));
+        // The next day adds its own mark, and moves the first on.
         s.ask(json!({"op":"forget_mark","person":MAI}), hour(15) + DAY_MS);
-        assert_eq!((marks(&s), at(&s)), (window + 1, hour(15)));
+        assert_eq!((marks(&s), at(&s)), (2, hour(15) + DAY_MS));
         s.ask(json!({"op":"forget_all","person":MAI}), hour(16) + DAY_MS);
         assert_eq!(marks(&s), 0);
         s.ask(json!({"op":"forget_mark","person":MAI}), hour(17) + DAY_MS);
@@ -4351,24 +4349,25 @@ mod tests {
         );
     }
 
-    /// A forget four days later marks no day past the voice's pass: that
-    /// day's lines are as they were (its pass ran, or never will).
+    /// A day is read however late, so a forget weeks later still reaches it.
     #[test]
-    fn a_forget_four_days_later_leaves_the_day_alone() {
-        let mut s = Scratch::new("mark-four-days");
+    fn a_forget_weeks_later_reaches_a_day_still_unread() {
+        let mut s = Scratch::new("mark-weeks");
         s.say(
             hour(15),
             "My sister Lan just moved to Da Nang.",
             "How exciting.",
         );
-        let later = hour(15) + (u64::from(DAYS_BACK) + 1) * DAY_MS;
+        let later = hour(15) + 20 * DAY_MS;
         s.ask(
             json!({"op":"forget_last","person":MAI,"kind":"kept"}),
             later,
         );
+        let pending = s.ask(json!({"op":"nightly_pending"}), later + 60_000);
+        assert_eq!(pending["pending"], json!([]));
         assert_eq!(
-            heard(&s.prepare(hour(15), later + 60_000)),
-            ["My sister Lan just moved to Da Nang."]
+            s.prepare(hour(15), later + 60_000),
+            json!({"ok":true,"reason":"nothing"})
         );
     }
 
@@ -4392,16 +4391,16 @@ mod tests {
         );
     }
 
-    /// `nightly_pending` names who talked on a day not yet passed, ids and
-    /// days only: never the room, never a day already applied, never one
-    /// past `DAYS_BACK` (#9396).
+    /// `nightly_pending` names who talked on a day that is over and not yet
+    /// read, however long ago, the oldest first, ids and days only: never
+    /// the room, never today, never a day already read (#9396).
     #[test]
-    fn nightly_pending_names_the_known_peoples_days_not_yet_applied() {
+    fn nightly_pending_names_every_day_over_and_not_yet_read() {
         let mut s = Scratch::new("pending");
         let local = crate::store::LocalTime::Offset(0);
         let name = |at: u64| Day::at(at, &local).unwrap().to_string();
         s.say(NOW - DAY_MS, "I work at the city library now.", "Nice.");
-        s.say(NOW - 5 * DAY_MS, "I like green tea.", "Lovely.");
+        s.say(NOW - 20 * DAY_MS, "I like green tea.", "Lovely.");
         s.1.append(&Person::everyone(), NOW - DAY_MS, "Room talk.", "Ok.", &[])
             .unwrap();
         let binh = "p-fedcba9876543210";
@@ -4413,26 +4412,67 @@ mod tests {
             &[],
         )
         .unwrap();
-        let pending = s.ask(json!({"op":"nightly_pending","days_back":99}), NOW + 10);
-        assert_eq!(
-            pending,
-            json!({"ok":true,"pending":[
-                {"person":binh,"day":name(NOW)},
-                {"person":MAI,"day":name(NOW - DAY_MS)}
-            ]})
-        );
-        let today = s.ask(json!({"op":"nightly_pending","days_back":0}), NOW + 10);
-        assert_eq!(today["pending"], json!([{"person":binh,"day":name(NOW)}]));
-        // Mai's day applied: no longer pending.
-        let input = s.prepare(NOW - DAY_MS, NOW + 20);
+        let old = json!({"person":MAI,"day":name(NOW - 20 * DAY_MS),"after_id":0});
+        let yesterday = json!({"person":MAI,"day":name(NOW - DAY_MS),"after_id":0});
+        let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
+        assert_eq!(pending, json!({"ok":true,"pending":[old, yesterday]}));
+        // Prepared and not applied, it still waits; applied, it is read, and
+        // stays read for as long as its exchanges are kept.
+        let input = s.prepare(NOW - 20 * DAY_MS, NOW + 20);
+        let still = s.ask(json!({"op":"nightly_pending"}), NOW + 25);
+        assert_eq!(still["pending"], json!([old, yesterday]));
         s.apply(&input["input"]["job"], json!({}), false, NOW + 30);
-        let after = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 40);
-        assert_eq!(after["pending"], json!([{"person":binh,"day":name(NOW)}]));
-        let unknown = s.ask(
-            json!({"op":"nightly_pending","days_back":3,"person":MAI}),
-            NOW + 50,
+        for at in [NOW + 40, NOW + DAY_MS / 4] {
+            s.1.maintain(at).unwrap();
+            let after = s.ask(json!({"op":"nightly_pending"}), at);
+            assert_eq!(after["pending"], json!([yesterday]));
+        }
+        // Binh's day over, it waits too.
+        let tomorrow = s.ask(json!({"op":"nightly_pending"}), NOW + DAY_MS);
+        assert_eq!(
+            tomorrow["pending"],
+            json!([yesterday, {"person":binh,"day":name(NOW),"after_id":0}])
         );
+        let unknown = s.ask(json!({"op":"nightly_pending","person":MAI}), NOW + 50);
         assert_eq!(unknown["error"], "bad_request");
+    }
+
+    /// A day read in part names the last record read, so a voice that
+    /// restarts between two batches goes on from there; and a day read by
+    /// an older build, with no `nightly_read` row, is not read again.
+    #[test]
+    fn nightly_pending_says_how_far_a_day_was_read() {
+        let mut s = Scratch::new("pending-part");
+        let local = crate::store::LocalTime::Offset(0);
+        let day = Day::at(NOW - DAY_MS, &local).unwrap().to_string();
+        for n in 0..=MAX_RECORDS as u64 {
+            s.say(NOW - DAY_MS + n, "I like green tea.", "Lovely.");
+        }
+        let first = s.prepare(NOW - DAY_MS, NOW + 10);
+        assert_eq!(first["input"]["more"], true);
+        let last = first["input"]["records"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()["id"]
+            .clone();
+        s.apply(&first["input"]["job"], json!({}), false, NOW + 20);
+        let part = s.ask(json!({"op":"nightly_pending"}), NOW + 30);
+        assert_eq!(
+            part["pending"],
+            json!([{"person":MAI,"day":day,"after_id":last}])
+        );
+        let rest = s.ask(
+            json!({"op":"nightly_prepare","person":MAI,"day":day,"after_id":last}),
+            NOW + 40,
+        );
+        assert_eq!(rest["input"]["records"].as_array().unwrap().len(), 1);
+        s.apply(&rest["input"]["job"], json!({}), false, NOW + 50);
+        let read = s.ask(json!({"op":"nightly_pending"}), NOW + 60);
+        assert_eq!(read["pending"], json!([]));
+        s.1.db.execute("DELETE FROM nightly_read", []).unwrap();
+        let older = s.ask(json!({"op":"nightly_pending"}), NOW + 70);
+        assert_eq!(older["pending"], json!([]));
     }
 
     /// A `p-` scope that is no person's id never takes one of the
@@ -4453,7 +4493,7 @@ mod tests {
             )
             .unwrap();
         }
-        let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+        let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
         let listed = pending["pending"].as_array().unwrap();
         assert_eq!(listed.len(), PENDING_MOST as usize, "{pending}");
         assert!(!pending.to_string().contains("p-guest"));
@@ -4495,15 +4535,18 @@ mod tests {
         let mut s = Scratch::new("pending-agent-task");
         let local = crate::store::LocalTime::Offset(0);
         let name = |at: u64| Day::at(at, &local).unwrap().to_string();
-        // Asked on a day past the pending window.
+        // Asked five days back: that day waits too, for its hand-off.
         let handoff = hand_off(&mut s, NOW - 5 * DAY_MS);
         let told = agent_news(&mut s, MAI, NOW - DAY_MS, ANSWER, handoff);
         assert_eq!(told["ok"], true, "{told}");
         s.say(NOW - 2 * DAY_MS, "", "Time for a sip of water.");
-        let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+        let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
         assert_eq!(
             pending["pending"],
-            json!([{"person":MAI,"day":name(NOW - DAY_MS)}]),
+            json!([
+                {"person":MAI,"day":name(NOW - 5 * DAY_MS),"after_id":0},
+                {"person":MAI,"day":name(NOW - DAY_MS),"after_id":0}
+            ]),
             "{pending}"
         );
     }
@@ -4576,7 +4619,7 @@ mod tests {
                 )
                 .unwrap();
         assert_eq!(marked, 2, "kept, but not read");
-        let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+        let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
         assert_eq!(pending["pending"], json!([]), "{pending}");
         // The one rule names the one mark, and a forget mark's turn.
         assert!(NIGHT_READS.contains(&format!("'{}'", pai_msgs::known::AGENT_TASK)));
@@ -5168,7 +5211,7 @@ mod tests {
             );
             assert_eq!(told["ok"], true, "{told}");
             let news = told["id"].as_u64().unwrap();
-            let pending = s.ask(json!({"op":"nightly_pending","days_back":3}), NOW + 10);
+            let pending = s.ask(json!({"op":"nightly_pending"}), NOW + 10);
             let listed = pending["pending"]
                 .as_array()
                 .unwrap()

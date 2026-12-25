@@ -47,6 +47,7 @@ fn quiet(s: Session) -> Session {
 
 fn turn(id: &str) -> Turn {
     Turn {
+        work: None,
         task_id: id.to_owned(),
         message: format!("New task {id}: say hi"),
         kind: TurnKind::Spoken,

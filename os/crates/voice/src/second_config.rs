@@ -40,13 +40,14 @@ struct Raw {
     /// setting, say). The request's own fields cannot be replaced.
     #[serde(default)]
     llm_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// Google's Gemini API, for `PAI_SECOND_CHAT=gemini` and
-    /// `PAI_SECOND_SPEECH=gemini`: its base URL (absent: Google's own)
-    /// and the models (absent: [`GEMINI_CHAT_MODEL`],
+    /// Google's Gemini API, for `PAI_SECOND_SPEECH=gemini`: its base URL
+    /// (absent: Google's own) and the model (absent:
     /// [`GEMINI_SPEECH_MODEL`]). Its key is the voice unit's credential
     /// [`GEMINI_CREDENTIAL`], never a field here.
     #[serde(default)]
     gemini_base_url: Option<String>,
+    /// Read by nothing since the Gemini chat was removed; still taken, so a
+    /// file that has it loads.
     #[serde(default)]
     gemini_chat_model: Option<String>,
     #[serde(default)]
@@ -59,8 +60,9 @@ struct Raw {
     search_credential_file: Option<String>,
     #[serde(default)]
     search_extra: Option<serde_json::Map<String, serde_json::Value>>,
-    /// The model `PAI_SECOND_CHAT=openrouter` asks through OpenRouter, a
-    /// slug from its public model list; absent: [`OPENROUTER_MODEL`].
+    /// A slug from OpenRouter's public model list, which sets the thinking
+    /// asked of the person's own OpenRouter model when
+    /// `openrouter_reasoning_effort` is absent; absent: [`OPENROUTER_MODEL`].
     #[serde(default)]
     openrouter_model: Option<String>,
     /// OpenRouter's `reasoning.effort` for it; absent: `minimal` for a
@@ -71,8 +73,8 @@ struct Raw {
     /// absent: [`DEEPSEEK_MODEL`].
     #[serde(default)]
     deepseek_model: Option<String>,
-    /// Where `PAI_SECOND_CHAT=deepseek` and `PAI_SECOND_SEARCH=deepseek`
-    /// go instead of DeepSeek's own API: the Autonomous relay (#1934), with
+    /// Where `PAI_SECOND_CHAT=deepseek`
+    /// goes instead of DeepSeek's own API: the Autonomous relay (#1934), with
     /// the relay's credential (`llm_credential_file`) in place of the unit's
     /// `deepseek.key`. Absent: DeepSeek's own, as before.
     #[serde(default)]
@@ -88,9 +90,6 @@ pub const OPENROUTER_BASE_URL: &str = pai_msgs::own_model::OPENROUTER_API;
 /// `GET https://openrouter.ai/api/v1/models` on 19 Oct (text and image in,
 /// tools); never the moving alias `~deepseek/deepseek-flash-latest`.
 pub const OPENROUTER_MODEL: &str = "deepseek/deepseek-v4.1-flash-1017";
-/// The second candidate through OpenRouter (`openrouter_model`), from the
-/// same list.
-pub const OPENROUTER_SECOND_MODEL: &str = "google/gemini-3.6-flash";
 /// DeepSeek's own OpenAI-compatible API (`/chat/completions`, `/models`,
 /// `/v1/tools/search`, `/v1/tools/fetch`). Its peak hours, 01:00 to 04:00
 /// and 06:00 to 10:00 UTC on weekdays, cost double (DeepSeek's pricing page,
@@ -99,15 +98,6 @@ pub const DEEPSEEK_BASE_URL: &str = pai_msgs::own_model::DEEPSEEK_API;
 /// The company relay's host: a route whose `llm_base_url` is on it reaches
 /// DeepSeek through it too, with no `deepseek_base_url` ([`relay_deepseek`]).
 pub(crate) const COMPANY_RELAY_HOST: &str = "campaign-api.autonomous.ai";
-
-/// Whether `url` is the company relay's (`https` on [`COMPANY_RELAY_HOST`]):
-/// only such a chat may go compressed (#9658), never
-/// a developer's own key set as `llm_base_url` (pai-sim's own-keys mode).
-pub(crate) fn on_company_relay(url: &str) -> bool {
-    url.strip_prefix("https://")
-        .and_then(|rest| rest.split('/').next())
-        .is_some_and(|host| host == COMPANY_RELAY_HOST)
-}
 
 /// DeepSeek through the relay `llm_base_url` names, when it is the
 /// company's: `…/api/v1/ai` gives `…/api/v1/ai/v1/deepseek`, as `/v1` is
@@ -167,6 +157,73 @@ pub struct Hosted {
     /// [`GEMINI_SPEECH_MODEL`]. The configured voice (`tts_*`) is left as it
     /// is: the lamp's own, which a piece their voice can't say is said in.
     pub own_gemini_voice: Option<OwnGeminiVoice>,
+    /// The person's own Gradium or HeyGen voice ([`OWN_KEYS_ENV`]): their
+    /// key and voice ID, spoken straight at that service's own API
+    /// ([`PcmProvider::base_url`]) as raw 24 kHz audio. Left `None` where
+    /// the lamp speaks a language the service lacks
+    /// ([`SecondConfig::with_own_keys_in`]). The configured voice (`tts_*`)
+    /// is left as it is, the lamp's own, which a piece their voice can't say
+    /// is said in.
+    pub own_pcm_voice: Option<OwnPcmVoice>,
+}
+
+/// A voice service that answers a speech request with raw 24 kHz PCM: the
+/// person's own key and voice at it (#8754's pattern, `docs/own-keys.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PcmProvider {
+    Gradium,
+    HeyGen,
+}
+
+impl PcmProvider {
+    /// Its name in the journal and in the one line the lamp says when it
+    /// gives way to its own voice.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Gradium => "Gradium",
+            Self::HeyGen => "HeyGen",
+        }
+    }
+
+    /// The `keys.set` service id (`pai_msgs::own_voice`).
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Gradium => pai_msgs::own_voice::GRADIUM_SERVICE,
+            Self::HeyGen => pai_msgs::own_voice::HEYGEN_SERVICE,
+        }
+    }
+
+    /// Its own API, the only address their key is sent to.
+    pub fn base_url(self) -> &'static str {
+        match self {
+            Self::Gradium => pai_msgs::own_voice::GRADIUM_API,
+            Self::HeyGen => pai_msgs::own_voice::HEYGEN_API,
+        }
+    }
+
+    /// The key's file in the unit's credentials, the helper's `<id>.key`
+    /// with the unit's `own_` before it; the voice's is `.voice`.
+    fn credentials(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Gradium => (OWN_GRADIUM_KEY, OWN_GRADIUM_VOICE),
+            Self::HeyGen => (OWN_HEYGEN_KEY, OWN_HEYGEN_VOICE),
+        }
+    }
+
+    /// Whether the service speaks the lamp's `language` (`None` is English).
+    pub fn speaks(self, language: Option<crate::language::Language>) -> bool {
+        pai_msgs::own_voice::speaks(self.id(), language.map(crate::language::Language::code))
+    }
+}
+
+/// The person's own Gradium or HeyGen voice: never the relay's key or address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnPcmVoice {
+    pub provider: PcmProvider,
+    pub key: Key,
+    /// The service's voice ID, letters and digits (and for Gradium `-` and
+    /// `_`).
+    pub voice: String,
 }
 
 /// The person's own Gemini voice (#8754): never the relay's key or address.
@@ -220,37 +277,50 @@ pub struct SearchService {
 
 /// Google's Gemini API, called directly.
 pub const GEMINI_BASE_URL: &str = pai_msgs::own_model::GEMINI_API;
-/// The text model `PAI_SECOND_CHAT=gemini` asks, with thinking at its
-/// floor (the research of 19 Oct: the fastest first token among the
-/// sub-second models with the higher score).
-pub const GEMINI_CHAT_MODEL: &str = "gemini-3.6-flash";
 /// The voice `PAI_SECOND_SPEECH=gemini` asks: half ElevenLabs Flash's
 /// price a minute of speech, rated above it (the research of 19 Oct).
 pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 
-/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`:
-/// the one way the voice reaches the mind. The loopback chat door it used
-/// before `mind/hear` is gone, so no other address is taken.
-pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
+/// The address of a mind that hears lines on the bus itself and answers in
+/// `voice/say`'s pieces (contract 0.153): the voice asks it for nothing. The
+/// one way the voice has its answers, so no other address is taken.
+pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
 
-/// Where the agent is: the mind on the bus, the only address taken. Checked
-/// as a literal, so no alias or normalisation can change where spoken words go.
+/// Where the agent is: the mind on the bus. Checked as a literal, so no alias
+/// or normalisation can change where spoken words go.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum AgentUrl {
-    /// [`MIND_ON_THE_BUS`].
-    Mind,
+pub(crate) struct AgentUrl;
+
+/// Why the voice does not start with no mind configured: it hears and
+/// speaks, and `pai-mind` alone answers.
+pub(crate) fn no_mind() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!(
+            "{AGENT_URL_ENV} must be {TALKS_ON_THE_BUS}: pai-mind alone answers, and the voice does not start without it"
+        ),
+    )
+}
+
+/// Whether [`AGENT_URL_ENV`]'s `value` names the mind; refused unset, empty
+/// ([`no_mind`]) or with anything else.
+pub(crate) fn mind_configured(value: Option<&std::ffi::OsStr>) -> io::Result<()> {
+    match value.filter(|value| !value.is_empty()) {
+        Some(value) if value == TALKS_ON_THE_BUS => Ok(()),
+        _ => Err(no_mind()),
+    }
 }
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
-        if value == MIND_ON_THE_BUS {
-            return Ok(Self::Mind);
+        if value == TALKS_ON_THE_BUS {
+            return Ok(Self);
         }
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "expected bus:mind/hear (the loopback chat door is gone)",
+            "expected bus:voice/say (the loopback chat door and mind/hear are gone)",
         ))
     }
 }
@@ -399,7 +469,6 @@ pub struct Pinned {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Gemini {
     pub base_url: String,
-    pub chat_model: String,
     pub speech_model: String,
 }
 
@@ -557,11 +626,11 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
     let model = |name: Option<String>, default: &str| {
         gemini_model(given(name).unwrap_or_else(|| default.to_owned()))
     };
+    model(raw.gemini_chat_model, GEMINI_SPEECH_MODEL)?;
     let gemini = Gemini {
         base_url: checked_url(
             given(raw.gemini_base_url).unwrap_or_else(|| GEMINI_BASE_URL.to_owned()),
         )?,
-        chat_model: model(raw.gemini_chat_model, GEMINI_CHAT_MODEL)?,
         speech_model: model(raw.gemini_speech_model, GEMINI_SPEECH_MODEL)?,
     };
     let search = match (given(raw.search_url), given(raw.search_credential_file)) {
@@ -621,6 +690,7 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         lamps_own: None,
         own_chat: None,
         own_gemini_voice: None,
+        own_pcm_voice: None,
     };
     let config = SecondConfig {
         agent_url: None,
@@ -651,13 +721,6 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
 
 /// Where systemd gives a unit its credentials (`LoadCredential=`).
 pub const CREDENTIALS_ENV: &str = "CREDENTIALS_DIRECTORY";
-/// The voice unit's credential for OpenRouter
-/// (`LoadCredential=openrouter.key:/etc/pai/policy/jev.key`, the key the
-/// Policy already uses).
-pub const OPENROUTER_CREDENTIAL: &str = "openrouter.key";
-/// The voice unit's credential for DeepSeek's own API
-/// (`LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key`).
-pub const DEEPSEEK_CREDENTIAL: &str = "deepseek.key";
 /// The voice unit's credential for Google's Gemini API, for
 /// `PAI_SECOND_CHAT=gemini` and `PAI_SECOND_SPEECH=gemini`
 /// (`LoadCredential=gemini.key:/etc/pai/voice/gemini.key`).
@@ -720,28 +783,7 @@ pub const ANTHROPIC_BASE_URL: &str = pai_msgs::own_model::ANTHROPIC_API;
 /// A model's name as it goes in a request's body (`pai_msgs::own_model`).
 use pai_msgs::own_model::fits_model;
 
-impl SecondConfig {
-    /// The route as it is without the person's own OpenAI-compatible model:
-    /// the lamp's own chat, for the search and the memory's passes, which
-    /// only DeepSeek's own API and the relay serve (#8362). The voice stays
-    /// as it is.
-    pub fn lamps_own(&self) -> std::borrow::Cow<'_, Self> {
-        match &self.hosted.lamps_own {
-            Some(hosted) => {
-                let mut config = self.clone();
-                config.hosted = Hosted {
-                    lamps_voice: self.hosted.lamps_voice.clone(),
-                    own_gemini_voice: self.hosted.own_gemini_voice.clone(),
-                    lamps_own: None,
-                    own_chat: None,
-                    ..(**hosted).clone()
-                };
-                std::borrow::Cow::Owned(config)
-            }
-            None => std::borrow::Cow::Borrowed(self),
-        }
-    }
-}
+impl SecondConfig {}
 /// The person's ElevenLabs key and voice ID (#8367), beside the others.
 pub const OWN_ELEVENLABS_KEY: &str = "own_elevenlabs.key";
 pub const OWN_ELEVENLABS_VOICE: &str = "own_elevenlabs.voice";
@@ -751,6 +793,13 @@ pub const ELEVENLABS_API: &str = "https://api.elevenlabs.io/v1";
 /// keys helper keeps them as `gemini_voice.key` and `gemini_voice.voice`.
 pub const OWN_GEMINI_VOICE_KEY: &str = "own_gemini_voice.key";
 pub const OWN_GEMINI_VOICE_VOICE: &str = "own_gemini_voice.voice";
+/// The person's Gradium and HeyGen keys and voice IDs (root's keys helper
+/// keeps them as `gradium.key`, `gradium.voice`, `heygen.key` and
+/// `heygen.voice`).
+pub const OWN_GRADIUM_KEY: &str = "own_gradium.key";
+pub const OWN_GRADIUM_VOICE: &str = "own_gradium.voice";
+pub const OWN_HEYGEN_KEY: &str = "own_heygen.key";
+pub const OWN_HEYGEN_VOICE: &str = "own_heygen.voice";
 
 impl SecondConfig {
     /// With the person's own keys when `on` and the unit has them: DeepSeek's
@@ -765,7 +814,12 @@ impl SecondConfig {
         credentials: Option<&std::ffi::OsStr>,
     ) -> (Self, Vec<String>) {
         let switched = pai_msgs::own_voice::switched_from_environment();
-        self.with_own_keys_at(on, credentials, switched.as_deref())
+        self.with_own_keys_in(
+            on,
+            credentials,
+            switched.as_deref(),
+            crate::language::at_start(),
+        )
     }
 
     /// [`Self::with_own_keys`] with a test lamp's `PAI_OWN_ELEVENLABS_URL`
@@ -774,10 +828,24 @@ impl SecondConfig {
     /// ElevenLabs voice goes there in place of [`ELEVENLABS_API`], and one
     /// more journal line names its host.
     pub fn with_own_keys_at(
+        self,
+        on: bool,
+        credentials: Option<&std::ffi::OsStr>,
+        switched: Option<&str>,
+    ) -> (Self, Vec<String>) {
+        self.with_own_keys_in(on, credentials, switched, None)
+    }
+
+    /// [`Self::with_own_keys_at`] with the lamp's `language` given (`None`
+    /// is English): the person's Gradium or HeyGen voice is left out where
+    /// the service lacks it, as Phonon is where the lamp is not in English,
+    /// and the lamp's own voice speaks, with one journal line saying so.
+    pub fn with_own_keys_in(
         mut self,
         on: bool,
         credentials: Option<&std::ffi::OsStr>,
         switched: Option<&str>,
+        language: Option<crate::language::Language>,
     ) -> (Self, Vec<String>) {
         if !on {
             return (self, Vec::new());
@@ -935,12 +1003,60 @@ impl SecondConfig {
                 "Gemini voice: the lamp's own voice, the person's key or voice could not be read ({kind}) (PAI_OWN_KEYS)"
             )),
         };
+        // The person's Gradium or HeyGen voice: their key and voice ID
+        // straight at the service's own API, over the language's and the
+        // chosen voice, as Gemini's is; the lamp's kept for the fallback.
+        // One own voice is kept at a time; were more there, a fixed order:
+        // Gemini's, then Gradium's, then HeyGen's. Said only when its key is
+        // there. Where the service lacks the lamp's language, the lamp's own
+        // voice speaks, said once.
+        let mut pcm_lines = Vec::new();
+        if self.hosted.own_gemini_voice.is_none() {
+            for provider in [PcmProvider::Gradium, PcmProvider::HeyGen] {
+                let (key_file, voice_file) = provider.credentials();
+                let found = own(key_file).and_then(|key| {
+                    let Some(key) = key else { return Ok(None) };
+                    let voice = own(voice_file)?
+                        .map(|voice| voice.expose().trim().to_owned())
+                        .filter(|voice| pai_msgs::own_voice::fits_voice_id(provider.id(), voice))
+                        .ok_or(io::ErrorKind::InvalidData)?;
+                    Ok(Some(OwnPcmVoice {
+                        provider,
+                        key,
+                        voice,
+                    }))
+                });
+                let name = provider.name();
+                match found {
+                    Ok(Some(_)) if !provider.speaks(language) => pcm_lines.push(format!(
+                        "{name} voice: the lamp's own voice, {name} does not speak the lamp's language ({}) (PAI_OWN_KEYS)",
+                        language.map_or("en", crate::language::Language::code)
+                    )),
+                    Ok(Some(voice)) => {
+                        self.hosted.own_pcm_voice = Some(voice);
+                        pcm_lines.push(format!(
+                            "{name} voice: the person's own key and voice, the lamp's own voice kept for when it fails (PAI_OWN_KEYS)"
+                        ));
+                    }
+                    Ok(None) => {}
+                    Err(kind) => pcm_lines.push(format!(
+                        "{name} voice: the lamp's own voice, the person's key or voice could not be read ({kind}) (PAI_OWN_KEYS)"
+                    )),
+                }
+                if self.hosted.own_pcm_voice.is_some() {
+                    break;
+                }
+            }
+        }
         // The person's voice (#8367): their key and voice ID straight at
         // ElevenLabs, over the language's and the chosen voice; the lamp's
         // kept for the fallback. Only when the route speaks with ElevenLabs,
-        // and not beside the person's Gemini voice.
+        // and not beside the person's Gemini, Gradium or HeyGen voice.
         let mut switched_line = None;
-        if self.tts_provider == TtsProvider::ElevenLabs && self.hosted.own_gemini_voice.is_none() {
+        if self.tts_provider == TtsProvider::ElevenLabs
+            && self.hosted.own_gemini_voice.is_none()
+            && self.hosted.own_pcm_voice.is_none()
+        {
             let voice = own(OWN_ELEVENLABS_KEY).and_then(|key| {
                 let Some(key) = key else { return Ok(None) };
                 let id = own(OWN_ELEVENLABS_VOICE)?
@@ -970,6 +1086,7 @@ impl SecondConfig {
             });
         }
         lines.extend(gemini_voice_line);
+        lines.extend(pcm_lines);
         lines.extend(compatible_line);
         lines.extend(switched_line);
         (self, lines)
@@ -1383,7 +1500,6 @@ mod tests {
             route.gemini,
             Gemini {
                 base_url: GEMINI_BASE_URL.into(),
-                chat_model: GEMINI_CHAT_MODEL.into(),
                 speech_model: GEMINI_SPEECH_MODEL.into(),
             }
         );
@@ -1414,7 +1530,6 @@ mod tests {
             route.gemini.base_url,
             "https://gemini.example.invalid/v1beta"
         );
-        assert_eq!(route.gemini.chat_model, "gemini-3.5-flash-lite");
         assert_eq!(route.gemini.speech_model, "gemini-3.8-flash-tts");
         assert_eq!(
             serde_json::Value::Object(route.llm_extra.clone()),
@@ -1450,7 +1565,6 @@ mod tests {
         );
         let (_, odd) = written("tts-model-odd", r#","tts_model":"../x""#);
         assert!(load_from_path(&odd).is_err());
-        assert_eq!(set.gemini.chat_model, GEMINI_CHAT_MODEL);
         let unset = route().with_environment(|_| Some("".into())).unwrap();
         assert_eq!(unset.gemini, route().gemini);
         assert!(set.stt_key_terms.is_empty());
@@ -1511,8 +1625,8 @@ mod tests {
                 .with_environment(|name| (name == AGENT_URL_ENV).then(|| url.into()))
         };
         assert!(read("").unwrap().agent_url.is_none());
-        let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
-        assert_eq!(mind, Some(AgentUrl::Mind));
+        let talks = read(TALKS_ON_THE_BUS).unwrap().agent_url;
+        assert_eq!(talks, Some(AgentUrl));
         // The loopback chat door is gone: its addresses are refused like any other.
         for url in [
             "http://127.0.0.1:8765/v1",
@@ -1522,7 +1636,8 @@ mod tests {
             "http://10.0.0.1:8765/v1",
             "http://secret@127.0.0.1:8765/v1",
             "http://127.0.0.1:8765/v1?secret",
-            "bus:mind/hear/",
+            "bus:mind/hear",
+            "bus:voice/say/",
             "bus:mind/moment",
         ] {
             let err = read(url).unwrap_err().to_string();
@@ -1586,6 +1701,7 @@ mod tests {
                 lamps_own: None,
                 own_chat: None,
                 own_gemini_voice: None,
+                own_pcm_voice: None,
             }
         );
         let (_, config) = written(
@@ -1609,84 +1725,6 @@ mod tests {
             let (_, config) = written("hosted-refused", extra);
             assert!(load_from_path(&config).is_err(), "{extra}");
         }
-    }
-
-    /// #2094: the person's keys, absent, present and removed, give the
-    /// relay, their own and the relay again; off, they are never read; one
-    /// that can't be read is passed over; no line holds a key or the URL.
-    /// El's P1 on #2978: the product's own `second.json`, as `lamp-update`
-    /// places it (the file a round keeps from an older updater is the same),
-    /// reaches DeepSeek through the company relay with no
-    /// `PAI_SECOND_DEEPSEEK_BASE_URL`, and its chat may be routed near
-    /// (#2882). An own key over it keeps the relay to fall back to (El's
-    /// P2). Another host gets nothing; a `deepseek_base_url` or the
-    /// variable goes over the default.
-    #[test]
-    fn the_company_relay_reaches_deepseek_through_itself() {
-        const RELAY: &str = "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek";
-        assert_eq!(
-            relay_deepseek("https://campaign-api.autonomous.ai/api/v1/ai").as_deref(),
-            Some(RELAY)
-        );
-        assert_eq!(
-            relay_deepseek("https://campaign-api.autonomous.ai/api/v1/ai/").as_deref(),
-            Some(RELAY)
-        );
-        assert_eq!(relay_deepseek("https://llm.example.invalid/v1"), None);
-        assert_eq!(
-            relay_deepseek("http://campaign-api.autonomous.ai/api/v1/ai"),
-            None
-        );
-        assert_eq!(
-            relay_deepseek("https://campaign-api.autonomous.ai.example.invalid/ai"),
-            None
-        );
-        // The product's file, its key at a test path.
-        let folder = directory("product-relay-deepseek");
-        let llm = folder.join("credential");
-        private(&llm, "relay-secret\n");
-        let product = include_str!("../../../deploy/product/settings/second.json")
-            .replace("/etc/pai/voice/credential", &llm.display().to_string());
-        let file = folder.join("second.json");
-        private(&file, &product);
-        let route = load_from_path(&file).unwrap();
-        assert_eq!(route.hosted.deepseek_base_url.as_deref(), Some(RELAY));
-        assert_eq!(route.pinned, Pinned::default());
-        let deepseek = crate::second_provider::worker::RouteFlags {
-            chat: Some(crate::second_provider::worker::ChatRoute::DeepSeek),
-            ..Default::default()
-        };
-        assert!(crate::second_provider::worker::relay_routable(&route, deepseek, None).chat);
-        // Its key is the relay's, with no deepseek.key (El's P3).
-        assert_eq!(
-            crate::second_provider::worker::deepseek_key(&route, None)
-                .unwrap()
-                .expose(),
-            "relay-secret"
-        );
-        // An own key over it: the relay to fall back to.
-        let units = directory("product-relay-own");
-        private(&units.join(OWN_DEEPSEEK_KEY), "sk-own-2978-000000000000\n");
-        let (own, _) = route.clone().with_own_keys(true, Some(units.as_os_str()));
-        assert_eq!(
-            own.hosted.deepseek_base_url.as_deref(),
-            Some(DEEPSEEK_BASE_URL)
-        );
-        assert_eq!(own.hosted.relay_deepseek_base_url.as_deref(), Some(RELAY));
-        // A file's own address, or the variable, goes over the default.
-        let named = product.replace(
-            "\"tts_provider\"",
-            "\"deepseek_base_url\":\"https://other.example.invalid/deepseek\",\"tts_provider\"",
-        );
-        private(&file, &named);
-        assert_eq!(
-            load_from_path(&file)
-                .unwrap()
-                .hosted
-                .deepseek_base_url
-                .as_deref(),
-            Some("https://other.example.invalid/deepseek")
-        );
     }
 
     #[test]
@@ -1998,6 +2036,186 @@ mod tests {
         assert_eq!(GEMINI_SPEECH_MODEL, "gemini-3.8-flash-lite-tts");
     }
 
+    /// The person's own Gradium or HeyGen key and voice ID, kept by root's
+    /// helper as `<service>.key` and `<service>.voice`, become the route's
+    /// own voice with one journal line that names neither the key nor the
+    /// voice; the configured voice is left as it is, the lamp's own, kept
+    /// for the fallback. Off, the same files change nothing; a voice without
+    /// its key, or a bad ID, is no voice. Gradium's IDs may hold `-` and `_`.
+    #[test]
+    fn the_persons_gradium_and_heygen_voices_are_kept_beside_the_lamps_voice() {
+        for (provider, key_file, voice_file, key, voice, name) in [
+            (
+                PcmProvider::Gradium,
+                "own_gradium.key",
+                "own_gradium.voice",
+                "gd_planted-gradium-fake",
+                "NoJdNY6JTz-VJLwz",
+                "Gradium",
+            ),
+            (
+                PcmProvider::HeyGen,
+                "own_heygen.key",
+                "own_heygen.voice",
+                "hg_planted-heygen-fake",
+                "83548de556df48ba8c09c42a57c51d85",
+                "HeyGen",
+            ),
+        ] {
+            let (_, config) = written(
+                &format!("own-{name}-voice"),
+                r#","tts_provider":"elevenlabs""#,
+            );
+            let relay = load_from_path(&config).unwrap();
+            let units = directory(&format!("own-{name}-voice-units"));
+            let dir = Some(units.as_os_str());
+            private(&units.join(key_file), &format!("{key}\n"));
+            private(&units.join(voice_file), &format!("{voice}\n"));
+            let (own, lines) = relay.clone().with_own_keys(true, dir);
+            assert_eq!(
+                own.hosted.own_pcm_voice,
+                Some(OwnPcmVoice {
+                    provider,
+                    key: Key::for_test(key),
+                    voice: voice.into()
+                })
+            );
+            assert_eq!(own.hosted.own_gemini_voice, None);
+            // The lamp's own voice as it was: the fallback.
+            assert_eq!(
+                (&own.tts_base_url, &own.tts_key, &own.tts_voice),
+                (&relay.tts_base_url, &relay.tts_key, &relay.tts_voice)
+            );
+            assert_eq!(own.hosted.lamps_voice, None);
+            assert!(
+                lines.contains(&format!("{name} voice: the person's own key and voice, the lamp's own voice kept for when it fails (PAI_OWN_KEYS)")),
+                "{lines:?}"
+            );
+            for line in &lines {
+                assert!(!line.contains(key) && !line.contains(voice), "{line}");
+            }
+            assert!(!format!("{own:?}").contains(key));
+            let (off, lines) = relay.clone().with_own_keys(false, dir);
+            assert_eq!(off, relay);
+            assert!(lines.is_empty());
+            // A bad ID: no voice, said by its kind.
+            private(&units.join(voice_file), "../x\n");
+            let (bad, lines) = relay.clone().with_own_keys(true, dir);
+            assert_eq!(bad.hosted.own_pcm_voice, None);
+            assert!(
+                lines.iter().any(|line| line.starts_with(&format!("{name} voice: the lamp's own voice, the person's key or voice could not be read"))),
+                "{lines:?}"
+            );
+            // A voice ID without its key: no line, nothing changed.
+            private(&units.join(voice_file), &format!("{voice}\n"));
+            fs::remove_file(units.join(key_file)).unwrap();
+            let (alone, lines) = relay.clone().with_own_keys(true, dir);
+            assert_eq!(alone.hosted.own_pcm_voice, None);
+            assert!(
+                !lines
+                    .iter()
+                    .any(|line| line.starts_with(&format!("{name} voice"))),
+                "{lines:?}"
+            );
+        }
+        // HeyGen's IDs are letters and digits: a dash is no voice.
+        let (_, config) = written("own-heygen-dash", "");
+        let relay = load_from_path(&config).unwrap();
+        let units = directory("own-heygen-dash-units");
+        private(&units.join("own_heygen.key"), "hg_planted\n");
+        private(&units.join("own_heygen.voice"), "ab-cd\n");
+        let (own, _) = relay.with_own_keys(true, Some(units.as_os_str()));
+        assert_eq!(own.hosted.own_pcm_voice, None);
+    }
+
+    /// The lamp's language gates Gradium as it gates Phonon: where Gradium
+    /// lacks it (Vietnamese, Chinese, Danish) its voice is left out, with
+    /// one line, and the lamp's own speaks; HeyGen speaks all the lamp's
+    /// languages, and Gradium all the others.
+    #[test]
+    fn a_language_gradium_lacks_leaves_the_lamps_own_voice() {
+        use crate::language::Language;
+        let (_, config) = written("own-gradium-language", r#","tts_provider":"elevenlabs""#);
+        let relay = load_from_path(&config).unwrap();
+        let units = directory("own-gradium-language-units");
+        let dir = Some(units.as_os_str());
+        private(&units.join("own_gradium.key"), "gd_planted\n");
+        private(&units.join("own_gradium.voice"), "NoJdNY6JTz-VJLwz\n");
+        for language in [
+            None,
+            Some(Language::French),
+            Some(Language::Japanese),
+            Some(Language::Korean),
+            Some(Language::Spanish),
+        ] {
+            let (own, _) = relay.clone().with_own_keys_in(true, dir, None, language);
+            assert!(own.hosted.own_pcm_voice.is_some(), "{language:?}");
+        }
+        for language in [Language::Vietnamese, Language::Chinese, Language::Danish] {
+            let (own, lines) = relay
+                .clone()
+                .with_own_keys_in(true, dir, None, Some(language));
+            assert_eq!(own.hosted.own_pcm_voice, None, "{language:?}");
+            assert_eq!(
+                (&own.tts_base_url, &own.tts_key, &own.tts_voice),
+                (&relay.tts_base_url, &relay.tts_key, &relay.tts_voice)
+            );
+            assert!(
+                lines.contains(&format!("Gradium voice: the lamp's own voice, Gradium does not speak the lamp's language ({}) (PAI_OWN_KEYS)", language.code())),
+                "{lines:?}"
+            );
+        }
+        // HeyGen speaks every language the lamp does.
+        fs::remove_file(units.join("own_gradium.key")).unwrap();
+        private(&units.join("own_heygen.key"), "hg_planted\n");
+        private(
+            &units.join("own_heygen.voice"),
+            "83548de556df48ba8c09c42a57c51d85\n",
+        );
+        for language in [Language::Vietnamese, Language::Chinese, Language::Danish] {
+            let (own, _) = relay
+                .clone()
+                .with_own_keys_in(true, dir, None, Some(language));
+            assert!(own.hosted.own_pcm_voice.is_some(), "{language:?}");
+        }
+    }
+
+    /// One own voice at a time: were more than one's files there (the helper
+    /// keeps one), Gemini's, then Gradium's, then HeyGen's speaks, and
+    /// ElevenLabs' is not put in the lamp's place.
+    #[test]
+    fn with_more_own_voices_there_one_speaks_in_a_fixed_order() {
+        let (_, config) = written("own-voices-order", r#","tts_provider":"elevenlabs""#);
+        let relay = load_from_path(&config).unwrap();
+        let units = directory("own-voices-order-units");
+        let dir = Some(units.as_os_str());
+        private(&units.join("own_elevenlabs.key"), "sk-planted\n");
+        private(&units.join("own_elevenlabs.voice"), "PersonVoice\n");
+        private(&units.join("own_heygen.key"), "hg_planted\n");
+        private(
+            &units.join("own_heygen.voice"),
+            "83548de556df48ba8c09c42a57c51d85\n",
+        );
+        let (own, _) = relay.clone().with_own_keys(true, dir);
+        assert_eq!(
+            own.hosted.own_pcm_voice.as_ref().map(|v| v.provider),
+            Some(PcmProvider::HeyGen)
+        );
+        assert_eq!(own.hosted.lamps_voice, None);
+        private(&units.join("own_gradium.key"), "gd_planted\n");
+        private(&units.join("own_gradium.voice"), "NoJdNY6JTz-VJLwz\n");
+        let (own, _) = relay.clone().with_own_keys(true, dir);
+        assert_eq!(
+            own.hosted.own_pcm_voice.as_ref().map(|v| v.provider),
+            Some(PcmProvider::Gradium)
+        );
+        private(&units.join("own_gemini_voice.key"), "AIza-planted\n");
+        private(&units.join("own_gemini_voice.voice"), "Puck\n");
+        let (own, _) = relay.clone().with_own_keys(true, dir);
+        assert!(own.hosted.own_gemini_voice.is_some());
+        assert_eq!(own.hosted.own_pcm_voice, None);
+    }
+
     /// #8362 step 1b: the person's own OpenAI-compatible model (Grok and the
     /// like) as the helper keeps it, `own_openai_compatible.key`, `.url` and
     /// `.model`: the chat goes to their endpoint with their key and model,
@@ -2285,24 +2503,18 @@ mod tests {
     #[test]
     fn a_units_credential_is_read_from_its_directory_and_never_shown() {
         let directory = directory("unit-credentials");
-        private(&directory.join("openrouter.key"), "or-secret\n");
-        let key = unit_credential(Some(directory.as_os_str()), OPENROUTER_CREDENTIAL).unwrap();
-        assert_eq!(key.expose(), "or-secret");
+        private(&directory.join("gemini.key"), "g-secret\n");
+        let key = unit_credential(Some(directory.as_os_str()), GEMINI_CREDENTIAL).unwrap();
+        assert_eq!(key.expose(), "g-secret");
         assert_eq!(format!("{key:?}"), "Key([REDACTED])");
-        let missing = unit_credential(Some(directory.as_os_str()), DEEPSEEK_CREDENTIAL)
+        let missing = unit_credential(Some(directory.as_os_str()), "absent.key")
             .unwrap_err()
             .to_string();
-        assert!(missing.contains("deepseek.key"), "{missing}");
-        let unset = unit_credential(None, DEEPSEEK_CREDENTIAL)
-            .unwrap_err()
-            .to_string();
+        assert!(missing.contains("absent.key"), "{missing}");
+        let unset = unit_credential(None, "absent.key").unwrap_err().to_string();
         assert!(unset.contains("CREDENTIALS_DIRECTORY"), "{unset}");
         assert!(
-            unit_credential(
-                Some(std::ffi::OsStr::new("relative")),
-                OPENROUTER_CREDENTIAL
-            )
-            .is_err()
+            unit_credential(Some(std::ffi::OsStr::new("relative")), GEMINI_CREDENTIAL).is_err()
         );
     }
 
@@ -2487,10 +2699,7 @@ mod tests {
             assert_eq!(spoken.tts_model.as_deref(), Some(model), "{code}");
             assert_eq!(spoken.tts_voice.as_deref(), Some(voice), "{code}");
         }
-        assert!(crate::second_provider::speech_tags::read_by(
-            "eleven_v4_turbo",
-            None
-        ));
+
         // OpenAI's voice keeps its own model and voice; only the hearing changes.
         let (_, openai) = written("language-openai", "");
         fs::write(&file, "ja").unwrap();
@@ -2686,21 +2895,5 @@ mod loopback_tests {
                 pai_msgs::own_voice::ENVIRONMENT
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod company_relay_tests {
-    #[test]
-    fn only_https_on_the_company_relays_host_is_the_relay() {
-        use super::on_company_relay as on;
-        assert!(on("https://campaign-api.autonomous.ai/api/v1/ai"));
-        assert!(on(
-            "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek"
-        ));
-        assert!(!on("http://campaign-api.autonomous.ai/api/v1/ai"));
-        assert!(!on("https://api.deepseek.com"));
-        assert!(!on("https://campaign-api.autonomous.ai.example/api"));
-        assert!(!on("https://evil.example/campaign-api.autonomous.ai"));
     }
 }

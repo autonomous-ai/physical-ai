@@ -275,7 +275,6 @@ fn isolated_signal_child() {
     ];
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -618,7 +617,6 @@ fn speaker_finish_failure(speaker_late: bool, capture_late: bool) -> (String, Ve
     ];
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -738,7 +736,6 @@ fn capture_exiting_during_speaker_reap_is_not_forced() {
     });
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,
@@ -850,7 +847,6 @@ fn service_signal_child(output: PathBuf, termination: Termination, mut trace: Se
     });
     let mut rig = Rig {
         expression_out: None,
-        second: None,
         microphone: crate::options::Microphone::Mic2,
         end_silence_blocks: None,
         early_end_blocks: None,

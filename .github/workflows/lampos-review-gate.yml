@@ -52,6 +52,8 @@ jobs:
     # READ ASK belongs to start alone. For edits and deletions, always
     # check the previous body too: editing away a verdict must revoke it.
     # Keep ambiguous Pipeline, emphasis and whitespace starts on both bodies.
+    # Emphasis only in front of a verdict word: a post that merely opens in bold
+    # ("**Builder 4** → …") starts no gate run (23 Dec, the CI jam: 124 gate runs queued).
     # Actions has no trim or regex. Include every Python isspace character
     # (checked by lampos-review-gate-test.py). Python decides the verdict.
     if: >-
@@ -63,7 +65,42 @@ jobs:
         startsWith(github.event.comment.body, 'PM-LIFT') ||
         startsWith(github.event.comment.body, 'PM-HOLD-STANDS') ||
         startsWith(github.event.comment.body, 'Pipeline:') ||
-        startsWith(github.event.comment.body, '*') ||
+        startsWith(github.event.comment.body, '*READ-OK') ||
+        startsWith(github.event.comment.body, '* READ-OK') ||
+        startsWith(github.event.comment.body, '*  READ-OK') ||
+        startsWith(github.event.comment.body, '**READ-OK') ||
+        startsWith(github.event.comment.body, '** READ-OK') ||
+        startsWith(github.event.comment.body, '**  READ-OK') ||
+        startsWith(github.event.comment.body, '***READ-OK') ||
+        startsWith(github.event.comment.body, '*** READ-OK') ||
+        startsWith(github.event.comment.body, '***  READ-OK') ||
+        startsWith(github.event.comment.body, '*HOLD') ||
+        startsWith(github.event.comment.body, '* HOLD') ||
+        startsWith(github.event.comment.body, '*  HOLD') ||
+        startsWith(github.event.comment.body, '**HOLD') ||
+        startsWith(github.event.comment.body, '** HOLD') ||
+        startsWith(github.event.comment.body, '**  HOLD') ||
+        startsWith(github.event.comment.body, '***HOLD') ||
+        startsWith(github.event.comment.body, '*** HOLD') ||
+        startsWith(github.event.comment.body, '***  HOLD') ||
+        startsWith(github.event.comment.body, '*PM-LIFT') ||
+        startsWith(github.event.comment.body, '* PM-LIFT') ||
+        startsWith(github.event.comment.body, '*  PM-LIFT') ||
+        startsWith(github.event.comment.body, '**PM-LIFT') ||
+        startsWith(github.event.comment.body, '** PM-LIFT') ||
+        startsWith(github.event.comment.body, '**  PM-LIFT') ||
+        startsWith(github.event.comment.body, '***PM-LIFT') ||
+        startsWith(github.event.comment.body, '*** PM-LIFT') ||
+        startsWith(github.event.comment.body, '***  PM-LIFT') ||
+        startsWith(github.event.comment.body, '*PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '* PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '*  PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '**PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '** PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '**  PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '***PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '*** PM-HOLD-STANDS') ||
+        startsWith(github.event.comment.body, '***  PM-HOLD-STANDS') ||
         startsWith(github.event.comment.body, ' ') ||
         startsWith(github.event.comment.body, fromJSON('"\u0009"')) ||
         startsWith(github.event.comment.body, fromJSON('"\u000a"')) ||
@@ -98,7 +135,42 @@ jobs:
         startsWith(github.event.changes.body.from, 'PM-LIFT') ||
         startsWith(github.event.changes.body.from, 'PM-HOLD-STANDS') ||
         startsWith(github.event.changes.body.from, 'Pipeline:') ||
-        startsWith(github.event.changes.body.from, '*') ||
+        startsWith(github.event.changes.body.from, '*READ-OK') ||
+        startsWith(github.event.changes.body.from, '* READ-OK') ||
+        startsWith(github.event.changes.body.from, '*  READ-OK') ||
+        startsWith(github.event.changes.body.from, '**READ-OK') ||
+        startsWith(github.event.changes.body.from, '** READ-OK') ||
+        startsWith(github.event.changes.body.from, '**  READ-OK') ||
+        startsWith(github.event.changes.body.from, '***READ-OK') ||
+        startsWith(github.event.changes.body.from, '*** READ-OK') ||
+        startsWith(github.event.changes.body.from, '***  READ-OK') ||
+        startsWith(github.event.changes.body.from, '*HOLD') ||
+        startsWith(github.event.changes.body.from, '* HOLD') ||
+        startsWith(github.event.changes.body.from, '*  HOLD') ||
+        startsWith(github.event.changes.body.from, '**HOLD') ||
+        startsWith(github.event.changes.body.from, '** HOLD') ||
+        startsWith(github.event.changes.body.from, '**  HOLD') ||
+        startsWith(github.event.changes.body.from, '***HOLD') ||
+        startsWith(github.event.changes.body.from, '*** HOLD') ||
+        startsWith(github.event.changes.body.from, '***  HOLD') ||
+        startsWith(github.event.changes.body.from, '*PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '* PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '*  PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '**PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '** PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '**  PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '***PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '*** PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '***  PM-LIFT') ||
+        startsWith(github.event.changes.body.from, '*PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '* PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '*  PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '**PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '** PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '**  PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '***PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '*** PM-HOLD-STANDS') ||
+        startsWith(github.event.changes.body.from, '***  PM-HOLD-STANDS') ||
         startsWith(github.event.changes.body.from, ' ') ||
         startsWith(github.event.changes.body.from, fromJSON('"\u0009"')) ||
         startsWith(github.event.changes.body.from, fromJSON('"\u000a"')) ||
@@ -128,6 +200,13 @@ jobs:
         startsWith(github.event.changes.body.from, fromJSON('"\u202f"')) ||
         startsWith(github.event.changes.body.from, fromJSON('"\u205f"')) ||
         startsWith(github.event.changes.body.from, fromJSON('"\u3000"'))))
+    # A comment's gate recomputes the pull request from its current comments (--status-head), so of
+    # several comments' gates waiting for one pull request only the newest matters: GitHub keeps one
+    # pending per group and drops the older. None running is cancelled. At 18:4x on 21 Dec, 43
+    # comment gates waited for runners, 15 of them behind a newer one for the same pull request.
+    concurrency:
+      group: lampos-review-gate-comment-${{ github.event_name == 'issue_comment' && github.event.issue.number || github.run_id }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -2,9 +2,10 @@
 //! `docs/brain-v3.md`, `docs/attention-focus.md`).
 //!
 //! It reads the eyes' faces (`humans/faces/tracked`), the lamp's name
-//! rising (`name/rising`: its first sign, while it is still being said), the
-//! verdict on a line (`call/verdict`: called by its name) and whether a conversation
-//! is open (`world/state`), and
+//! rising (`name/rising`: its first sign, while it is still being said), a line
+//! as it begins (`hearing/turn`), the verdict on a line (`call/verdict`: called
+//! by its name, or not for the lamp) and whether a conversation is open
+//! (`world/state`), and
 //! says one focus on `attention/focus`, kept: the face the lamp attends to
 //! and why. In order:
 //!
@@ -15,9 +16,13 @@
 //!    [`CALLED_US`] after the call, while that face is in view. The name's
 //!    first sign picks the caller the same way, earlier, and holds them for
 //!    [`RISING_US`] alone: a glance, which the line's call then keeps.
-//! 2. **speaking**: a face whose mouth the eyes judge speaking.
-//! 3. **facing**: a face looking at the lamp (`looking`, else `facing`).
-//! 4. **arrived**: the newest face to come into view.
+//! 2. **heard**: the one who says the line the lamp hears now ([`Attention::line_heard`]),
+//!    from its first sound, before any word of it is known, until it is settled that
+//!    the line was not for the lamp, or one that was is over ([`Attention::line_settled`]).
+//! 3. **speaking**: a face whose mouth the eyes judge speaking.
+//! 4. **facing**: a face looking at the lamp (`looking`, else `facing`).
+//! 5. **arrived**: the newest face to come into view, of those the world says are near
+//!    (`world/state`'s `people`). Passers-by far off take no focus by being new.
 //!
 //! **It holds.** The focus moves to another face only for a reason higher in
 //! that order than the focused face has now, or when the focused face has
@@ -36,20 +41,32 @@
 //! someone ([`Attention::looks_stopped`]). A face is the eyes' passing id: the focus never carries
 //! a name.
 //!
+//! **The stream may attend to something else** (`world/state`'s `signals.mind`, contract
+//! 0.152): a thing, or nothing, lost in thought. Once it turns to that after
+//! someone became the focus, the head no longer follows them, until they call
+//! the lamp, speak, or a conversation opens, or the stream comes back to a
+//! person ([`Attention::attends`]). They stay the focus, and their face is still
+//! said with the aim: it only says that the head is to let go of them
+//! ([`Gaze::let_go`]). Someone new is looked at first, since the stream didn't know of
+//! them.
+//!
 //! Turning to someone is asked of the shared action layer (`act/request`,
 //! `pai-act` its reader, rank 3): once each time the focus moves to a person
-//! who called, came, or speaks ([`Attention::ask`]): a `look` with that reason
+//! who called, came, or speaks, and once a line heard ([`Attention::ask`]): a `look` with that reason
 //! (`args.why`) and the turn's length (`args.lasts_ms`, [`TURN_MS`]), the shape
 //! `pai-act` takes (#12651). `pai-act` then holds the head for the turn against the
 //! stream's and the reflexes' moves, and cuts one under way.
 use pai_bus::{Declaration, Kind};
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, Bodies, Body, Face, Faces, FacesAged, SpeakingState,
-    StepAction,
+    ActFrom, ActRequest, ActionKind, AttendsTo, Body, Face, Faces, FacesAged, Place, SpeakingState,
+    StepAction, ThoughtAttends, WorldPerson,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
+
+mod world_in;
+pub use world_in::WorldIn;
 
 /// The bus name pai-attention publishes under.
 pub const PUBLISHER: &str = "attention";
@@ -120,6 +137,8 @@ pub const LEAST_GAP_US: u64 = 100_000;
 #[serde(rename_all = "lowercase")]
 pub enum Why {
     Called,
+    /// They say the line the lamp hears now (contract 0.142).
+    Heard,
     Speaking,
     Facing,
     Arrived,
@@ -145,6 +164,11 @@ pub struct Focus {
     pub since_us: u64,
     /// Where that face is in the picture.
     pub aim: Option<Aim>,
+    /// The line they say, as `hearing/turn` names it, while the lamp hears it
+    /// and whatever the why: one who called is still heard at each line of the
+    /// talk (contract 0.142). Absent when they say none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
     /// When it was said, on the host's monotonic clock (on the scene's with
     /// `--clock-file`).
     pub at_us: u64,
@@ -164,6 +188,9 @@ impl Focus {
     pub fn check(&self) -> Result<(), String> {
         if self.track.is_some() != self.why.is_some() {
             return Err("a track needs its why, and a why its track".to_owned());
+        }
+        if self.line.is_some() && self.track.is_none() {
+            return Err("a line needs the track of who says it".to_owned());
         }
         if let Some(aim) = self.aim
             && !((0.0..=1.0).contains(&aim.x) && (0.0..=1.0).contains(&aim.y))
@@ -198,6 +225,27 @@ pub struct Gaze {
     /// Absent when not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
+    /// The face is there, but the head isn't to follow it now: the stream
+    /// attends to something else (contract 0.143). Absent when it is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub let_go: bool,
+    /// The thing the stream attends to instead, where its picture has it
+    /// (contract 0.134): the head goes there and stays while this is said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thing: Option<Thing>,
+}
+
+/// A thing in the picture, as a face is ([`Sight`]): from the middle, -1 to 1
+/// across and down.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Thing {
+    pub x: f32,
+    pub y: f32,
+    /// How old its picture was when this was said, in milliseconds.
+    pub age_ms: u32,
+    /// Which look it is: the same number is the same look said again.
+    pub look: u32,
 }
 
 impl Gaze {
@@ -260,17 +308,34 @@ struct Held {
     since_us: u64,
 }
 
+/// Who says the line the lamp hears now.
+#[derive(Clone, Debug, PartialEq)]
+struct Speaker {
+    track: String,
+    line: String,
+    /// Seen speaking, not only looking at the lamp.
+    by_mouth: bool,
+}
+
 /// What pai-attention knows, and the focus it holds.
 #[derive(Debug, Default)]
 pub struct Attention {
     seen: BTreeMap<String, Seen>,
     /// Who called, and when.
     called: Option<(String, u64)>,
+    /// When the newest call was heard, if nobody was seen to have made it yet.
+    called_unseen: Option<u64>,
     /// Who the name's first sign picked, and when: for [`RISING_US`] they
     /// alone are `called`, and then the line's caller above counts again.
     rising: Option<(String, u64)>,
-    /// The newest heard lines a call was taken from ([`Self::line_called`]).
-    lines_called: std::collections::VecDeque<String>,
+    /// The newest heard lines a call was taken from, and when it was ([`Self::line_called`]).
+    lines_called: std::collections::VecDeque<(String, Option<u64>)>,
+    /// Who says the line heard now ([`Self::line_heard`]).
+    speaker: Option<Speaker>,
+    /// The newest line it was settled what it was: no look for it any more.
+    line_settled: Option<String>,
+    /// The line the last look for one heard was asked for ([`Self::ask`]).
+    line_asked: Option<String>,
     conversation_open: bool,
     /// Whether the lamp speaks now ([`Self::lamp_speaks`]).
     lamp_speaks: bool,
@@ -278,7 +343,7 @@ pub struct Attention {
     /// Since when nobody is the focus.
     nobody_since: Option<u64>,
     /// The last focus said, and when.
-    said: Option<(Option<String>, Option<Why>, u64)>,
+    said: Option<(Focus, u64)>,
     /// When the eyes last looked (any faces, or none).
     looked_us: Option<u64>,
     /// How old that look's picture already was, if the eyes said.
@@ -287,11 +352,51 @@ pub struct Attention {
     aimed_at_someone: bool,
     /// The face the last turn was asked for, and why ([`Self::ask`]).
     asked: Option<(String, Why)>,
+    /// When the call was heard that the last turn was for ([`Self::called`]), if it was for one.
+    call_turned_to: Option<u64>,
+    /// Whether someone is at the lamp, as `world/state`'s `here` says it.
+    here: Option<bool>,
+    /// Someone came to an empty desk, and no turn has been asked since.
+    came: bool,
+    /// Who has been near since somebody came, by their track: one of them
+    /// back in view hasn't come again ([`Self::ask`]).
+    stay: HashSet<String>,
+    /// Those of them who came near beside somebody else, and have not been
+    /// turned to for it.
+    arrivals: HashSet<String>,
+    /// Whose each face in the newest look is, by the eyes' id for it: their
+    /// track in `world/state`'s `people`, and since when they have been here.
+    whose: HashMap<String, (String, u64)>,
+    /// Those of them the world says are near enough to sit at the desk.
+    near: HashSet<String>,
     /// How many turns have been asked since it started, for each ask's id.
     asks: u64,
     /// Where the newest person's head must be ([`head_of`]), and when it
     /// was read: none when the newest run found nobody near.
     person: Option<(Sight, u64)>,
+    /// What the stream attends to ([`Self::attends`]).
+    attends: Option<Attends>,
+    /// How many looks at a thing there have been.
+    things: u32,
+}
+
+/// What the stream attends to, on this part's own clock: its own stamps may
+/// be on another one.
+#[derive(Clone, Debug)]
+struct Attends {
+    to: AttendsTo,
+    /// The step that named it, as said: another one is a new turn.
+    step: String,
+    /// When the newest step that chose it began: who came after is news to it.
+    chosen_us: u64,
+    /// When it was last read.
+    last_us: u64,
+    /// Where the thing is, when the picture that shows it was taken, and which
+    /// look at a thing it is.
+    at: Option<(Place, u64, u32)>,
+    /// That picture's time as the stream says it, on its clock: another one is
+    /// another look.
+    picture: Option<u64>,
 }
 
 impl Attention {
@@ -305,9 +410,42 @@ impl Attention {
         self.looked_age_ms = look.age_ms;
     }
 
-    /// A look of the eyes at `at_us`: every face in it is seen now. A face
-    /// that follows an earlier track (`follows`) keeps that track's first
-    /// sight, and the focus and the caller move to it.
+    /// Whose the faces of the next look are (`world/state`'s `people`), read at
+    /// `now_us`. The world keeps one track for somebody whose face the eyes lose
+    /// and find under another id, also beside somebody else.
+    pub fn people(&mut self, people: &[WorldPerson], now_us: u64) {
+        self.whose = people
+            .iter()
+            .flat_map(|person| {
+                let since_us = now_us.saturating_sub(u64::from(person.here_s) * 1_000_000);
+                let whose = (person.track.clone(), since_us);
+                person.ids.iter().map(move |id| (id.clone(), whose.clone()))
+            })
+            .collect();
+        self.near = (people.iter().filter(|person| person.near))
+            .map(|person| person.track.clone())
+            .collect();
+        // Somebody new at the desk beside somebody who sits there. A face far off is nobody who came:
+        // an office has hundreds of them in half an hour, each with an id of its own.
+        let beside = !self.near.is_disjoint(&self.stay);
+        for track in &self.near {
+            if self.stay.insert(track.clone()) && beside {
+                self.arrivals.insert(track.clone());
+            }
+        }
+    }
+
+    /// The track `id` is known by: the world's, or the id where it says none.
+    fn track_of(&self, id: &str) -> String {
+        self.whose
+            .get(id)
+            .map_or_else(|| id.to_owned(), |(track, _)| track.clone())
+    }
+
+    /// A look of the eyes at `at_us`: every face in it is seen now, and kept by
+    /// its track ([`Self::people`]). Where the world says none, a face that
+    /// follows an earlier one (`follows`) keeps that one's first sight, and the
+    /// focus and the caller move to it.
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
         self.looked_us = Some(at_us);
         self.looked_age_ms = None;
@@ -315,46 +453,77 @@ impl Attention {
             if face.id.is_empty() {
                 continue;
             }
-            let mut first = self.seen.get(&face.id).map(|seen| seen.first_us);
-            if let Some(old) = face.follows.as_deref().filter(|old| *old != face.id) {
+            let track = self.track_of(&face.id);
+            let mut first = self
+                .seen
+                .get(&track)
+                .map(|seen| seen.first_us)
+                .or_else(|| self.whose.get(&face.id).map(|(_, since_us)| *since_us));
+            let was = face.follows.as_deref().map(|old| self.track_of(old));
+            if let Some(old) = was.as_ref().filter(|old| **old != track) {
                 if let Some(was) = self.seen.remove(old) {
                     first = Some(first.map_or(was.first_us, |f| f.min(was.first_us)));
                 }
                 if let Some(held) = self.held.as_mut()
-                    && held.track == old
+                    && held.track == *old
                 {
-                    held.track = face.id.clone();
+                    held.track.clone_from(&track);
+                }
+                if let Some((asked, _)) = self.asked.as_mut().filter(|(asked, _)| asked == old) {
+                    asked.clone_from(&track);
                 }
                 for (caller, _) in self.called.iter_mut().chain(self.rising.iter_mut()) {
                     if caller == old {
-                        *caller = face.id.clone();
+                        caller.clone_from(&track);
                     }
+                }
+                if let Some(speaker) = self.speaker.as_mut().filter(|who| who.track == *old) {
+                    speaker.track.clone_from(&track);
                 }
             }
             let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
-            self.seen.insert(face.id.clone(), seen);
+            self.seen.insert(track, seen);
         }
     }
 
-    /// A run of the eyes' body model read at `at_us` (`humans/bodies/tracked`):
-    /// where the surest person's head must be, if they are near.
-    pub fn bodies(&mut self, bodies: &Bodies, at_us: u64) {
-        self.person = bodies
-            .bodies
-            .iter()
-            .max_by(|a, b| a.score.total_cmp(&b.score))
-            .and_then(head_of)
-            .map(|sight| (sight, at_us));
+    /// The surest body the eyes see, and when they said so: where that person's
+    /// head must be, if they are near. None once nobody's is in view.
+    pub fn body(&mut self, surest: Option<(&Body, u64)>) {
+        self.person = surest.and_then(|(body, at_us)| Some((head_of(body)?, at_us)));
     }
 
     /// The lamp's name heard at `at_us`: who called is the face seen then
     /// whose mouth is speaking, else the one looking at the lamp, else the
-    /// largest. Nobody in view: no caller.
+    /// largest. Nobody in view: the call waits for them ([`Self::caller_seen`]).
     pub fn name_heard(&mut self, at_us: u64) {
-        if let Some(caller) = self.caller(at_us) {
+        let caller = self.caller(at_us);
+        self.called_unseen = caller.is_none().then_some(at_us);
+        if let Some(caller) = caller {
             self.called = Some((caller, at_us));
             // The line's call takes over from the glance.
             self.rising = None;
+        }
+    }
+
+    /// A call nobody was seen to make is whose face comes into view while it lasts: it lasts as
+    /// any call does, from when it was heard. Somebody far off who neither speaks nor looks at the
+    /// lamp is passing by.
+    fn caller_seen(&mut self, now_us: u64) {
+        let Some(at) = self.called_unseen else {
+            return;
+        };
+        if !self.conversation_open && now_us.saturating_sub(at) > CALLED_US {
+            self.called_unseen = None;
+            return;
+        }
+        let Some(caller) = self.caller(now_us) else {
+            return;
+        };
+        let seen = &self.seen[&caller];
+        let near = self.whose.is_empty() || self.near.contains(&caller);
+        if seen.speaking || seen.facing || near {
+            self.called = Some((caller, at));
+            self.called_unseen = None;
         }
     }
 
@@ -413,14 +582,171 @@ impl Attention {
     /// only kept as last seen, so a name heard over half a second into the
     /// line would find no face near its start.
     pub fn line_called(&mut self, line: &str, now_us: u64) {
-        if self.lines_called.iter().any(|called| called == line) {
+        if self.lines_called.iter().any(|(called, _)| called == line) {
             return;
         }
-        self.lines_called.push_back(line.to_owned());
+        self.lines_called.push_back((line.to_owned(), Some(now_us)));
         while self.lines_called.len() > LINES_CALLED_KEPT {
             self.lines_called.pop_front();
         }
         self.name_heard(now_us);
+    }
+
+    /// A line called before this part began: not answered now, nor when it is
+    /// told again.
+    fn line_called_before(&mut self, line: &str) {
+        self.lines_called.push_back((line.to_owned(), None));
+    }
+
+    /// Whether someone is at the lamp (`world/state`'s `here`, which keeps them
+    /// a minute past the last sight or sound of them). From nobody to someone,
+    /// they have come; what is not known is no coming.
+    pub fn here(&mut self, someone: Option<bool>) {
+        if someone == Some(false) {
+            self.nobody_here();
+        }
+        if someone != Some(true) {
+            self.came = false;
+        } else if self.here == Some(false) {
+            self.came = true;
+        }
+        self.here = someone;
+    }
+
+    /// Nobody is here any more: whoever comes next has come.
+    fn nobody_here(&mut self) {
+        self.stay.clear();
+        self.arrivals.clear();
+    }
+
+    /// What the stream attends to (its word in `world/state`), read at `now_us`. Said
+    /// again each second, it is the same turn of its attention for as long as
+    /// the step that named it is the same.
+    pub fn attends(&mut self, said: &ThoughtAttends, now_us: u64) {
+        self.attends_aged(said, None, None, now_us);
+    }
+
+    /// As [`Self::attends`], with how old its picture was as it was said: a
+    /// place in a picture is of use only with the moment it was taken. Said
+    /// again it is the same look, until the stream gives a place in a newer
+    /// picture.
+    /// `chosen_age_us` is how long ago the newest step that said it began: that
+    /// step knew who was there by then, and nobody who came later.
+    pub fn attends_aged(
+        &mut self,
+        said: &ThoughtAttends,
+        age_us: Option<u64>,
+        chosen_age_us: Option<u64>,
+        now_us: u64,
+    ) {
+        let was = self
+            .attends
+            .as_ref()
+            .filter(|was| was.step == said.step && was.to == said.to && was.held(now_us));
+        self.attends = Some(Attends {
+            to: said.to,
+            step: said.step.clone(),
+            chosen_us: match (chosen_age_us, was) {
+                (Some(age), _) => now_us.saturating_sub(age),
+                (None, Some(was)) => was.chosen_us,
+                (None, None) => now_us,
+            },
+            last_us: now_us,
+            at: match said.at.zip(age_us) {
+                Some((at, age)) => was
+                    .filter(|was| was.picture == said.seen_at_us)
+                    .and_then(|was| was.at)
+                    .or_else(|| {
+                        self.things = self.things.wrapping_add(1);
+                        Some((at, now_us.saturating_sub(age), self.things))
+                    }),
+                None => None,
+            },
+            picture: said.seen_at_us,
+        });
+    }
+
+    /// The stream attends to nothing it has named, or can't think.
+    pub fn attends_to_nothing(&mut self) {
+        self.attends = None;
+    }
+
+    /// The thing the head is to look at, while the stream attends to it and
+    /// nothing calls the head back ([`Self::elsewhere`]).
+    fn thing(&self, now_us: u64) -> Option<Thing> {
+        let (at, taken_us, look) = self.attends.as_ref()?.at?;
+        self.elsewhere(now_us).then(|| Thing {
+            x: at.x * 2.0 - 1.0,
+            y: at.y * 2.0 - 1.0,
+            age_ms: u32::try_from(now_us.saturating_sub(taken_us) / 1_000).unwrap_or(u32::MAX),
+            look,
+        })
+    }
+
+    /// Whether the stream's attention is on a thing or on nothing, and nothing
+    /// calls the head back: it chose that after the focus became who it is,
+    /// they neither call nor speak, and no conversation is open.
+    fn elsewhere(&self, now_us: u64) -> bool {
+        let focus_since = match &self.held {
+            Some(held) if matches!(held.why, Why::Called | Why::Heard | Why::Speaking) => {
+                return false;
+            }
+            Some(held) => Some(held.since_us),
+            // Whoever left calls nothing back.
+            None => None,
+        };
+        !self.conversation_open
+            && !self.lamp_speaks
+            && self.attends.as_ref().is_some_and(|attends| {
+                attends.to != AttendsTo::Person
+                    && attends.held(now_us)
+                    && focus_since.is_none_or(|since| attends.chosen_us > since)
+            })
+    }
+
+    /// A line open now (`hearing/turn`, each 100 ms), read at `now_us` on this
+    /// part's own clock: who says it is the face whose mouth is speaking, else
+    /// the one looking at the lamp, of two the larger. Someone only in view is
+    /// nobody's speaker: the voice may be another's, out of the picture. A
+    /// mouth seen later in the line corrects one picked for looking. While the
+    /// lamp speaks nobody is taken: its motor's sound cut its own words, and
+    /// the lamp's name still turns it.
+    ///
+    /// Someone picked for looking is a guess: the line may be a sound of the
+    /// room, or another's. So it takes nobody while the stream attends to
+    /// something else ([`Self::elsewhere`]), or each sound would send the head
+    /// to whoever is there and home again.
+    pub fn line_heard(&mut self, line: &str, now_us: u64) {
+        if self.lamp_speaks || self.line_settled.as_deref() == Some(line) {
+            return;
+        }
+        let known = self.speaker.as_ref().filter(|who| who.line == line);
+        if known.is_some_and(|who| who.by_mouth) {
+            return;
+        }
+        let elsewhere = self.elsewhere(now_us);
+        let picked = self.caller(now_us).and_then(|track| {
+            let seen = self.seen.get(&track)?;
+            (seen.speaking || (seen.facing && !elsewhere)).then_some(Speaker {
+                by_mouth: seen.speaking,
+                line: line.to_owned(),
+                track,
+            })
+        });
+        // Whoever was picked for looking stays, unless a mouth says otherwise.
+        if known.is_none() || picked.as_ref().is_some_and(|who| who.by_mouth) {
+            self.speaker = picked;
+        }
+    }
+
+    /// `line` holds nobody any more: it was not for the lamp (`call/verdict`'s
+    /// `settled`), it was and is over, or it had no words. After one for the
+    /// lamp its call and the talk hold them; one that was not lets them go.
+    pub fn line_settled(&mut self, line: &str) {
+        if self.speaker.as_ref().is_some_and(|who| who.line == line) {
+            self.speaker = None;
+        }
+        self.line_settled = Some(line.to_owned());
     }
 
     /// Whether a conversation is open (`world/state`'s `conversation_open`).
@@ -455,10 +781,13 @@ impl Attention {
         };
         let newest = self
             .in_view(now_us)
+            .filter(|(id, _)| self.whose.is_empty() || self.near.contains(*id))
             .max_by(|(a_id, a), (b_id, b)| a.first_us.cmp(&b.first_us).then(b_id.cmp(a_id)))
             .is_some_and(|(id, _)| id == track);
         if called {
             Some(Why::Called)
+        } else if self.speaker.as_ref().is_some_and(|who| who.track == track) {
+            Some(Why::Heard)
         } else if seen.speaking {
             Some(Why::Speaking)
         } else if seen.facing {
@@ -485,6 +814,7 @@ impl Attention {
 
     /// Works the focus out at `now_us`, and forgets faces long gone.
     fn settle(&mut self, now_us: u64) {
+        self.caller_seen(now_us);
         let best = self.best(now_us);
         let current = self.held.as_ref().and_then(|held| {
             let seen = self.seen.get(&held.track)?;
@@ -493,7 +823,8 @@ impl Attention {
         });
         self.held = match (current, best) {
             // The focused face is still in view: it keeps the focus unless
-            // another face has a better reason than it has now, and while
+            // another face has a better reason than it has now, or it has none
+            // itself (somebody far off who neither looks nor speaks), and while
             // the lamp speaks, unless that reason is a call.
             (Some((held, now_why)), best) => {
                 let kept_why = now_why.unwrap_or(held.why);
@@ -513,6 +844,7 @@ impl Attention {
                             since_us: now_us,
                         })
                     }
+                    _ if now_why.is_none() && (!self.lamp_speaks || lapsed_call) => None,
                     _ => Some(Held {
                         why: kept_why,
                         ..held
@@ -540,6 +872,11 @@ impl Attention {
         if caller_gone {
             self.called = None;
         }
+        if let Some(who) = &self.speaker
+            && !self.seen.contains_key(&who.track)
+        {
+            self.speaker = None;
+        }
         let rising_over = self.rising.as_ref().is_some_and(|(caller, at)| {
             !self.seen.contains_key(caller) || now_us.saturating_sub(*at) > RISING_US
         });
@@ -557,6 +894,7 @@ impl Attention {
                 why: Some(held.why),
                 since_us: held.since_us,
                 aim: self.seen.get(&held.track).map(|seen| seen.aim),
+                line: self.line_of(&held.track),
                 at_us: now_us,
             },
             None => Focus {
@@ -564,9 +902,18 @@ impl Attention {
                 why: None,
                 since_us: self.nobody_since.unwrap_or(now_us),
                 aim: None,
+                line: None,
                 at_us: now_us,
             },
         }
+    }
+
+    /// The line `track` says now, if the lamp hears one of theirs.
+    fn line_of(&self, track: &str) -> Option<String> {
+        self.speaker
+            .as_ref()
+            .filter(|who| who.track == track)
+            .map(|who| who.line.clone())
     }
 
     /// The head's aim at `now_us`, said after each look (`body/gaze_command`):
@@ -574,7 +921,9 @@ impl Attention {
     /// [`NEAR`]. A focused face missing from the look is held as the focus
     /// for [`GONE_US`], but no aim is made from where it was. A look with no
     /// face in it at all, while a person near was read in the last
-    /// [`PERSON_FRESH_US`]: where that person's head must be. Else no face.
+    /// [`PERSON_FRESH_US`]: where that person's head must be. Else no face. While
+    /// the stream attends to something else ([`Self::elsewhere`]) the head is to
+    /// let go of whoever it is.
     pub fn aim(&mut self, now_us: u64) -> Gaze {
         self.settle(now_us);
         let face = self
@@ -608,7 +957,12 @@ impl Attention {
             });
         let face = face.or(person);
         self.aimed_at_someone = face.is_some();
-        Gaze { face, age_ms }
+        Gaze {
+            face,
+            age_ms,
+            let_go: face.is_some() && self.elsewhere(now_us),
+            thing: self.thing(now_us),
+        }
     }
 
     /// Whether the eyes stopped looking ([`LOOKS_STOPPED_US`]) with the last
@@ -626,23 +980,48 @@ impl Attention {
         stopped
     }
 
-    /// Turning to someone, if it is to be asked at `now_us` (`act/request`):
-    /// when the focus moves to another person who called, came or speaks, or
-    /// the person it holds calls the lamp, also when their last call is over
-    /// (past [`CALLED_US`], no conversation open). Never for one who only faces
-    /// it (sitting there is no turn), and once: the same person kept for the
-    /// same reason asks nothing more, so a nod while they talk still plays. Nobody
-    /// in view forgets the last ask, so someone who comes back is turned to
-    /// again. The id is never made twice: `boot` (the kernel's boot id, or the
-    /// scene's) tells one boot from another, and `now_us` one start of this
-    /// program from the next, whose count begins again. `pai-act` passes over
-    /// an id it has seen.
+    /// Turning to someone, if it is to be asked at `now_us` (`act/request`): when
+    /// the focus moves to another person who called, came or speaks, or the
+    /// person it holds calls the lamp, also when their last call is over (past
+    /// [`CALLED_US`], no conversation open), and once for each line they are
+    /// heard to begin: that is how the lamp shows it heard them, before it knows
+    /// a word. Someone who has come to an empty desk ([`Self::here`]) is turned
+    /// to once, also when they look at the lamp as they do. Somebody who was here
+    /// already is not, when their face comes back after they read or looked away,
+    /// alone or beside somebody else, nor is one who only faces the lamp (sitting
+    /// there is no turn). And once: the same person kept for the same reason asks
+    /// nothing more, so a nod while they talk still plays. Nobody in view forgets
+    /// the last ask. The id is never made twice: `boot` (the kernel's boot id, or
+    /// the scene's) tells one boot from another, and `now_us` one start of this
+    /// program from the next, whose count begins again. `pai-act` passes over an
+    /// id it has seen.
     pub fn ask(&mut self, now_us: u64, boot: &str) -> Option<ActRequest> {
         self.settle(now_us);
         let Some(held) = &self.held else {
-            self.asked = None;
+            if self.in_view(now_us).next().is_none() {
+                self.asked = None;
+            } else if let Some((_, why)) = &mut self.asked
+                && *why == Why::Called
+            {
+                // Their call is over, and they are still there: the next one asks again.
+                *why = Why::Arrived;
+            }
+            if self.here != Some(true) {
+                self.nobody_here();
+            }
             return None;
         };
+        let call = (self.called.as_ref())
+            .filter(|(caller, _)| held.why == Why::Called && *caller == held.track)
+            .map(|(_, at)| *at);
+        // Lost from view since and found again, they were turned to for this call all the same.
+        if self.asked.is_none() && call.is_some() && call == self.call_turned_to {
+            self.asked = Some((held.track.clone(), Why::Called));
+        }
+        // Turned to already: their coming asks no turn of its own.
+        if self.asked.is_some() {
+            self.came = false;
+        }
         // A call that is over is forgotten, whoever is held now, so that
         // person's next call asks again. Forgetting it asks nothing itself.
         if held.why != Why::Called
@@ -651,7 +1030,12 @@ impl Attention {
         {
             *why = held.why;
         }
-        if held.why == Why::Facing {
+        let nothing_new = match held.why {
+            Why::Facing => true,
+            Why::Arrived => !self.arrivals.contains(&held.track),
+            _ => false,
+        };
+        if nothing_new && !self.came {
             return None;
         }
         let new_person = self
@@ -663,10 +1047,38 @@ impl Attention {
                 .asked
                 .as_ref()
                 .is_some_and(|(_, why)| *why != Why::Called);
-        if !new_person && !called_now {
+        let line = self.line_of(&held.track);
+        let line_new = line.is_some() && line != self.line_asked;
+        if line_new {
+            self.line_asked.clone_from(&line);
+        }
+        // The name's first sign turned the head to them already, for this line.
+        let heard_now = line_new && self.rising.is_none();
+        // The name's first sign asked it, or an older call of theirs: this call's turn is made.
+        if call.is_some() || new_person {
+            self.call_turned_to = call;
+        }
+        if !new_person && !called_now && !heard_now {
             return None;
         }
+        let why = if held.why == Why::Facing {
+            // Only as they come: they face the lamp already.
+            Why::Arrived
+        } else if new_person || called_now {
+            held.why
+        } else {
+            Why::Heard
+        };
+        // A turn for a call names the line that called: `pai-act` knows by it what they were answered
+        // with already. The name's first sign has no line yet.
+        let called = (self.lines_called.iter())
+            .find(|(_, at)| at.is_some() && *at == call)
+            .filter(|_| why == Why::Called && self.rising.is_none())
+            .map(|(called, _)| called.clone());
+        let line = called.or(line);
         self.asked = Some((held.track.clone(), held.why));
+        self.arrivals.remove(&held.track);
+        self.came = false;
         self.asks += 1;
         let boot: String = boot
             .chars()
@@ -684,35 +1096,50 @@ impl Attention {
                 what: "look".to_owned(),
                 answers: None,
                 args: [
-                    ("why".to_owned(), held.why.code().into()),
+                    ("why".to_owned(), why.code().into()),
                     ("lasts_ms".to_owned(), TURN_MS.into()),
                 ]
                 .into_iter()
+                .chain(line.map(|line| ("line".to_owned(), line.into())))
                 .collect(),
             },
             when: None,
             drawn: None,
+            work: None,
+            piece: None,
+            said_us: None,
+            caller: None,
+            task: None,
         })
     }
 
-    /// The focus, if it is to be said at `now_us`: at once when the face or
-    /// the reason changes (at most each [`LEAST_GAP_US`]), and each
+    /// The focus, if it is to be said at `now_us`: at once when the face,
+    /// the reason or their line changes (at most each [`LEAST_GAP_US`]), and each
     /// [`HEARTBEAT_US`] when nothing does.
     pub fn take(&mut self, now_us: u64) -> Option<Focus> {
         let focus = self.focus(now_us);
         let due = match &self.said {
             None => true,
-            Some((track, why, at)) => {
+            Some((said, at)) => {
                 let since = now_us.saturating_sub(*at);
                 since >= HEARTBEAT_US
-                    || (since >= LEAST_GAP_US && (*track != focus.track || *why != focus.why))
+                    || (since >= LEAST_GAP_US
+                        && (&said.track, said.why, &said.line)
+                            != (&focus.track, focus.why, &focus.line))
             }
         };
         if !due {
             return None;
         }
-        self.said = Some((focus.track.clone(), focus.why, now_us));
+        self.said = Some((focus.clone(), now_us));
         Some(focus)
+    }
+}
+
+impl Attends {
+    /// Still said: `pai-world` says when the mind lets go, and a `pai-world` that is gone says nothing.
+    fn held(&self, now_us: u64) -> bool {
+        u128::from(now_us.saturating_sub(self.last_us)) < pai_msgs::WorldState::LASTS.as_micros()
     }
 }
 
@@ -721,6 +1148,7 @@ impl Why {
     pub fn code(self) -> &'static str {
         match self {
             Why::Called => "called",
+            Why::Heard => "heard",
             Why::Speaking => "speaking",
             Why::Facing => "facing",
             Why::Arrived => "arrived",

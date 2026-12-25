@@ -23,8 +23,6 @@ sh fold-and-start.sh --dry-run >"$tmp/body"
 grep -Fq 'systemctl is-active pai-body' "$tmp/body"
 grep -Fq '/.local/share/pai-voice/motor-inspect-50e8de4e/pai-body-inspect' "$tmp/body"
 grep -Fq 'journalctl -u pai-body' "$tmp/body"
-grep -Fq 'ConditionHost=lamp-4ace' pai-body.service
-grep -Fq '/pai-body --device' pai-body.service
 
 # Use this test's process for CPU readings and a private journal with one match.
 cat >"$tmp/systemctl" <<'SH'

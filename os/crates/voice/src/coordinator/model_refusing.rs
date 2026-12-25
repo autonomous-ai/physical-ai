@@ -44,13 +44,6 @@ pub(super) fn set_for_test(on: Option<bool>) {
     FOR_TEST.with(|cell| cell.set(on));
 }
 
-/// Whether a spoken line refused only by 429s (the usage limit among them)
-/// is sent all the same, for the route to do a plain light or volume ask
-/// without the model (#7346). Only English has the local vocabulary.
-pub(super) fn english_at_limit() -> bool {
-    crate::language::at_start().is_none()
-}
-
 /// While refusing, one turn is sent to find the service back this often.
 pub(super) const TRY_AGAIN_EVERY_US: u64 = 60_000_000;
 
@@ -138,8 +131,8 @@ impl ModelRefusing {
         self.since_us.is_some()
     }
 
-    /// Refusing, and only ever with 429s ("rate_limited"), the usage
-    /// limit's status ([`english_at_limit`]).
+    /// Refusing, and only ever with 429s ("rate_limited"): the usage
+    /// limit's status.
     pub(super) fn only_rate_limited(&self) -> bool {
         self.refusing() && self.said.iter().all(|kind| *kind == "rate_limited")
     }

@@ -32,8 +32,7 @@
 //!   as the number is somebody else's once people move. A line placed, or whose placement changes or is
 //!   taken back, while it is open is said again, not final, so memory
 //!   recalls ahead of the turn (`memory/ahead`); the final line keeps the
-//!   last placement. The voice's own ask of the mind (`mind/hear`) carries
-//!   the same `who` ([`placed`]).
+//!   last placement.
 //!
 //! - **Whether someone was turned to the lamp as it was said** (`faced`, on the
 //!   final line): a fact of the same looks, whoever it was
@@ -85,6 +84,8 @@ struct Open {
     called: Called,
     /// Who the line was last said to be placed on ([`Hearing::seen`]).
     who: Option<Speaker>,
+    /// What it was last said to have in it so far ([`Hearing::so_far`]).
+    so_far: Option<String>,
     /// When the person was last heard speaking in it.
     spoken_at: u64,
     /// The loudest of it over the room's quiet.
@@ -110,6 +111,17 @@ struct Waiting {
 pub struct Speaker {
     pub at: PersonSlot,
     pub face: String,
+}
+
+/// `text` as `hearing/line` takes it: its first [`HearingLine::WORDS_MOST`]
+/// bytes, cut between two characters.
+fn within_most(text: &str) -> &str {
+    let text = text.trim();
+    let mut most = text.len().min(HearingLine::WORDS_MOST);
+    while !text.is_char_boundary(most) {
+        most -= 1;
+    }
+    &text[..most]
 }
 
 /// Whether what was heard has a word in it, not marks alone.
@@ -257,7 +269,7 @@ impl Hearing {
         } else {
             let line = self.next_id();
             let called = self.called(at_us).unwrap_or_else(not_called);
-            self.say_line(&line, false, called, None, at_us);
+            self.say_line(&line, called, None, None, at_us);
             self.wait(Waiting {
                 line,
                 request,
@@ -272,6 +284,35 @@ impl Hearing {
             let waiting = self.waiting.remove(at).expect("found");
             self.say_final(waiting, text);
         }
+    }
+
+    /// An open line's words so far, by its own number (contract 0.158): what
+    /// speech to text has settled of it while it is still being said. The line
+    /// is said again with them, not final. Not for a line that is over: its
+    /// words whole are on their way ([`Self::words`]).
+    pub fn so_far(&mut self, request: u64, text: &str) {
+        if self.shut || self.barred.contains(&request) {
+            return;
+        }
+        let Some(open) = self.open.as_mut().filter(|open| open.request == request) else {
+            return;
+        };
+        let words = within_most(text);
+        if words.is_empty() || open.so_far.as_deref() == Some(words) {
+            return;
+        }
+        open.so_far = Some(words.to_owned());
+        self.say_open();
+    }
+
+    /// The open line said again as it is now, not final.
+    fn say_open(&mut self) {
+        let Some(open) = &self.open else {
+            return;
+        };
+        let (line, called, start_us) = (open.line.clone(), open.called, open.start_us);
+        let (who, words) = (open.who.clone(), open.so_far.clone());
+        self.say_line(&line, called, who, words, start_us);
     }
 
     /// How loud the room is (`ears/level`): the open line's, while the
@@ -301,6 +342,7 @@ impl Hearing {
             for line in &mut self.lines {
                 line.words = None;
                 line.sound = None;
+                (line.care, line.harm, line.cut_answer) = (false, false, false);
             }
             self.end(at_us);
             while let Some(mut waiting) = self.waiting.pop_front() {
@@ -331,9 +373,8 @@ impl Hearing {
         if open.who == who {
             return;
         }
-        open.who.clone_from(&who);
-        let (line, called, start_us) = (open.line.clone(), open.called, open.start_us);
-        self.say_line(&line, false, called, who, start_us);
+        open.who = who;
+        self.say_open();
     }
 
     /// The eyes' look, read at `at_us`: whether someone is turned to the lamp, for the lines'
@@ -368,13 +409,7 @@ impl Hearing {
             open: true,
             why: Some(why),
         };
-        let (line, called, who, start_us) = (
-            open.line.clone(),
-            open.called,
-            open.who.clone(),
-            open.start_us,
-        );
-        self.say_line(&line, false, called, who, start_us);
+        self.say_open();
     }
 
     /// Time goes on: the open line's turn is said every 100 ms, and a line
@@ -403,6 +438,17 @@ impl Hearing {
         }
     }
 
+    /// How long until the open line's turn is due to be said again, or the
+    /// turn's period with none open.
+    fn next_in(&self, now_us: u64) -> std::time::Duration {
+        let since = self
+            .open
+            .as_ref()
+            .and_then(|open| open.said_at)
+            .map_or(0, |at| now_us.saturating_sub(at));
+        std::time::Duration::from_micros(TURN_EVERY_US.saturating_sub(since))
+    }
+
     fn next_id(&mut self) -> String {
         self.serial += 1;
         let tag = if self.tag.is_empty() {
@@ -416,10 +462,11 @@ impl Hearing {
     fn begin(&mut self, activity: &PersonActivity, at_us: u64) {
         let line = self.next_id();
         let called = self.called(at_us).unwrap_or_else(not_called);
-        self.say_line(&line, false, called, None, at_us);
+        self.say_line(&line, called, None, None, at_us);
         self.open = Some(Open {
             called,
             who: None,
+            so_far: None,
             line,
             session: activity.session_id.clone(),
             request: activity.request,
@@ -465,6 +512,7 @@ impl Hearing {
                 over_room_db: open.over_room_db,
                 heard_by: None,
                 early: false,
+                voice: None,
             }),
         });
     }
@@ -528,11 +576,13 @@ impl Hearing {
         if let Some(sound) = sound.as_mut() {
             sound.heard_by = heard_by;
             sound.early = take_early(waiting.request);
+            sound.voice = take_voice(waiting.request);
         }
-        let mut most = words.len().min(HearingLine::WORDS_MOST);
-        while !words.is_char_boundary(most) {
-            most -= 1;
-        }
+        let care = take_care(waiting.request).unwrap_or_else(|| {
+            let harm = crate::care_line::said_harm(words);
+            crate::care_line::Heard { harm, turn: harm }
+        });
+        let cut_answer = take_cut_answer(waiting.request) && words.is_empty();
         self.finals
             .push((waiting.request, Some(waiting.line.clone())));
         self.push(HearingLine {
@@ -543,10 +593,13 @@ impl Hearing {
             face,
             faced: self.looks.during(waiting.start_us, waiting.ended_at),
             start_us: waiting.start_us.max(1),
-            words: (most > 0).then(|| words[..most].to_owned()),
+            words: Some(within_most(words).to_owned()).filter(|words| !words.is_empty()),
             sound,
             opened: Some(opened),
-            care: crate::care_line::said_harm(words),
+            care: care.turn && !words.is_empty(),
+            harm: care.harm && !words.is_empty(),
+            cut_answer,
+            words_unknown: words.is_empty() && take_unknown(waiting.request),
         });
     }
 
@@ -608,31 +661,38 @@ impl Hearing {
             sound: None,
             opened: Some(OpenedBy::Typed),
             care: crate::care_line::said_harm(words),
+            harm: crate::care_line::said_harm(words),
+            cut_answer: false,
+            words_unknown: false,
         });
         Some(line)
     }
 
+    /// A line still being said, with its words so far if it has any.
     fn say_line(
         &mut self,
         line: &str,
-        r#final: bool,
         called: Called,
         who: Option<Speaker>,
+        words: Option<String>,
         start_us: u64,
     ) {
         let (who, face) = apart(who);
         self.push(HearingLine {
             line: line.to_owned(),
-            r#final,
+            r#final: false,
             called,
             who,
             face,
             faced: false,
             start_us: start_us.max(1),
-            words: None,
+            care: words.as_deref().is_some_and(crate::care_line::said_harm),
+            words_unknown: false,
+            words,
             sound: None,
             opened: None,
-            care: false,
+            harm: false,
+            cut_answer: false,
         });
     }
 
@@ -644,7 +704,7 @@ impl Hearing {
 }
 
 /// Who said a line, as `hearing/line` has it: `who` and `face`.
-fn apart(who: Option<Speaker>) -> (Option<PersonSlot>, Option<String>) {
+pub fn apart(who: Option<Speaker>) -> (Option<PersonSlot>, Option<String>) {
     who.map(|who| (who.at, who.face)).unzip()
 }
 
@@ -708,7 +768,7 @@ pub fn who_said(speakers: &[String], faces: Option<&Faces>) -> Option<Speaker> {
     })
 }
 
-/// How many lines' placements [`placed`] keeps: more than wait for their words.
+/// How many of the newest lines are kept: more than wait for their words.
 const PLACED_MOST: usize = 16;
 
 /// How many requests' final lines [`final_of`] keeps: as many. The tests share
@@ -716,71 +776,26 @@ const PLACED_MOST: usize = 16;
 /// lines push out the one a test still waits for.
 const FINALS_MOST: usize = if cfg!(test) { 4096 } else { PLACED_MOST };
 
-/// A line said: its id, who it was placed on, when it began and whether its words are early ones.
-type Placed = (String, Option<PersonSlot>, u64, bool);
+/// When each of the newest lines began, by its id, for [`began`]. Memory only.
+static BEGAN: std::sync::Mutex<VecDeque<(String, u64)>> = std::sync::Mutex::new(VecDeque::new());
 
-/// The newest lines said, for the voice's own ask of the mind ([`placed`]). Memory only, ids and
-/// slots.
-static PLACED: std::sync::Mutex<VecDeque<Placed>> = std::sync::Mutex::new(VecDeque::new());
-
-/// Who `hearing/line` last placed the line `line` on: what the voice's ask
-/// of the mind (`mind/hear`) says of the same line. None for a line not
-/// said here, or placed on nobody.
-pub fn placed(line: &str) -> Option<PersonSlot> {
-    let kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.iter()
-        .rev()
-        .find(|(said, ..)| said == line)
-        .and_then(|(_, who, ..)| *who)
-}
-
-/// When the line `line` began, as `hearing/line` last said it.
+/// When the line `line` began, as `hearing/line` last said it: a stop ends no
+/// answer to a line said after it (`pause_in::ends_answer`).
 pub fn began(line: &str) -> Option<u64> {
-    let kept = PLACED
+    let kept = BEGAN
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.iter()
-        .rev()
-        .find(|(said, ..)| said == line)
-        .map(|(_, _, start_us, _)| *start_us)
+    let kept = kept.iter().rev().find(|(said, _)| said == line);
+    kept.map(|(_, start_us)| *start_us)
 }
 
-/// Whether the line `line`'s words are those speech to text had while it was
-/// being said, as `hearing/line` last said it.
-pub fn is_early(line: &str) -> bool {
-    let kept = PLACED
+/// Keeps when `line` began.
+fn keep_began(line: &HearingLine) {
+    let mut kept = BEGAN
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.iter()
-        .rev()
-        .find(|(said, ..)| said == line)
-        .is_some_and(|(.., early)| *early)
-}
-
-/// `request`'s line was read again, whole: what the mind is asked is no early
-/// reading.
-pub fn read_whole(request: u64) {
-    let Some(line) = line_of(request) else {
-        return;
-    };
-    let mut kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    for (.., early) in kept.iter_mut().filter(|(said, ..)| *said == line) {
-        *early = false;
-    }
-}
-
-/// Keeps `line`'s newest placement for [`placed`].
-fn keep_placed(line: &HearingLine) {
-    let mut kept = PLACED
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    kept.retain(|(said, ..)| *said != line.line);
-    let early = line.sound.is_some_and(|sound| sound.early);
-    kept.push_back((line.line.clone(), line.who, line.start_us, early));
+    kept.retain(|(said, _)| *said != line.line);
+    kept.push_back((line.line.clone(), line.start_us));
     while kept.len() > PLACED_MOST {
         kept.pop_front();
     }
@@ -940,6 +955,107 @@ fn take_early(request: u64) -> bool {
     true
 }
 
+/// The number of the voice of each request's line ([`crate::voices_lately`]), until it is said
+/// final. Memory only.
+static VOICES: std::sync::Mutex<VecDeque<(u64, u64)>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request`'s line was said by the voice of that number: its final line says so in `sound.voice`.
+pub fn voice(request: u64, number: u64) {
+    let mut kept = VOICES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, number));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_voice(request: u64) -> Option<u64> {
+    let mut kept = VOICES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|(of, _)| *of == request)?;
+    kept.remove(at).map(|(_, number)| number)
+}
+
+/// The requests whose speech to text failed, until their line is said final.
+/// Memory only.
+static UNKNOWN: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
+
+/// Speech to text failed on `request`'s line: its final one, told with no
+/// words ([`words`]), says that they are not known.
+pub fn words_unknown(request: u64) {
+    let mut kept = UNKNOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|of| *of != request);
+    kept.push_back(request);
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+/// What each request's words are to the lamp's care, until its line is said
+/// final. Memory only.
+static CARE: std::sync::Mutex<VecDeque<(u64, crate::care_line::Heard)>> =
+    std::sync::Mutex::new(VecDeque::new());
+
+/// What `request`'s words, told next, are to the lamp's care: its final line
+/// says so in `care` and `harm`.
+pub fn care(request: u64, heard: crate::care_line::Heard) {
+    let mut kept = CARE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, heard));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_care(request: u64) -> Option<crate::care_line::Heard> {
+    let mut kept = CARE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|(of, _)| *of == request)?;
+    kept.remove(at).map(|(_, heard)| heard)
+}
+
+/// The requests that ended the mind's answer part way, until their line is
+/// said final. Memory only.
+static CUT_ANSWER: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request`, a sound with no words, ended the mind's answer part way, and its
+/// turn waits for what the mind says now: its final line says so in
+/// `cut_answer`.
+pub fn cut_answer(request: u64) {
+    let mut kept = CUT_ANSWER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|of| *of != request);
+    kept.push_back(request);
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+pub(crate) fn take_unknown(request: u64) -> bool {
+    let mut kept = UNKNOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|of| *of == request);
+    at.and_then(|at| kept.remove(at)).is_some()
+}
+
+pub(crate) fn take_cut_answer(request: u64) -> bool {
+    let mut kept = CUT_ANSWER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|of| *of == request);
+    at.and_then(|at| kept.remove(at)).is_some()
+}
+
 /// The requests whose turn a paired computer opened, until their line is
 /// said final. Memory only.
 static BY_A_COMPUTER: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
@@ -964,13 +1080,22 @@ fn take_by_a_computer(request: u64) -> bool {
     at.and_then(|at| kept.remove(at)).is_some()
 }
 
-/// Lines' words by their own number, until the thread takes them: the
-/// request, its words, and when they were told. Memory only.
+/// What the engine told of a request.
+enum Heard {
+    Begun,
+    /// Its words so far ([`Hearing::so_far`]).
+    SoFar(String),
+    /// Its words, whole ([`Hearing::words`]).
+    Whole(String),
+}
+
+/// What was told of each request, by its own number, until the thread takes
+/// it, and when. Memory only.
 #[derive(Default)]
 pub struct Told {
-    /// A request's words, or none as the engine begins it, and when told.
-    kept: std::sync::Mutex<VecDeque<(u64, Option<String>, u64)>>,
-    came: std::sync::Condvar,
+    kept: std::sync::Mutex<VecDeque<(u64, Heard, u64)>>,
+    /// Wakes the thread ([`Told::rest`]).
+    wake: std::sync::OnceLock<Option<Wake>>,
     /// The final lines said and not settled by `pai-call` yet, for a new one
     /// ([`say_again`]). Memory only, and gone when the microphones shut.
     unsettled: std::sync::Mutex<VecDeque<HearingLine>>,
@@ -980,24 +1105,32 @@ pub struct Told {
 
 impl Told {
     fn tell(&self, request: u64, text: &str) {
-        self.keep(request, Some(text.to_owned()));
+        self.keep(request, Heard::Whole(text.to_owned()));
     }
 
     /// The engine began `request` ([`Hearing::begun`]).
     fn begun(&self, request: u64) {
-        self.keep(request, None);
+        self.keep(request, Heard::Begun);
     }
 
-    fn keep(&self, request: u64, text: Option<String>) {
+    fn so_far(&self, request: u64, text: &str) {
+        self.keep(request, Heard::SoFar(text.to_owned()));
+    }
+
+    fn keep(&self, request: u64, heard: Heard) {
         let mut kept = self
             .kept
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        kept.push_back((request, text, pai_bus::monotonic_us()));
+        // The words of an open line so far are in its newer ones, so they
+        // never push out another line's.
+        kept.retain(|(of, heard, _)| *of != request || !matches!(heard, Heard::SoFar(_)));
+        kept.push_back((request, heard, pai_bus::monotonic_us()));
         while kept.len() > PLACED_MOST {
             kept.pop_front();
         }
-        self.came.notify_all();
+        drop(kept);
+        self.wake();
     }
 
     fn unsettled(&self) -> std::sync::MutexGuard<'_, VecDeque<HearingLine>> {
@@ -1021,6 +1154,7 @@ impl Told {
 
     fn say_again(&self) {
         self.again.store(true, std::sync::atomic::Ordering::Release);
+        self.wake();
     }
 
     /// The lines to say again now, if a new `pai-call` asked for them.
@@ -1032,16 +1166,60 @@ impl Told {
         }
     }
 
-    /// Rests until words come, or for `most`: a line's words are said at
-    /// once, and nobody who waits to judge them waits for the next look.
-    fn rest(&self, most: std::time::Duration) {
-        let kept = self
-            .kept
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if kept.is_empty() {
-            let _ = self.came.wait_timeout(kept, most);
+    fn pipe(&self) -> Option<&Wake> {
+        self.wake
+            .get_or_init(|| match Wake::new() {
+                Ok(wake) => Some(wake),
+                Err(error) => {
+                    eprintln!("pai-voice: hearing/line has no wake of its own: {error}");
+                    None
+                }
+            })
+            .as_ref()
+    }
+
+    fn wake(&self) {
+        if let Some(wake) = self.pipe() {
+            // A full pipe wakes it already.
+            let _ = rustix::io::write(&wake.write, &[1]);
         }
+    }
+
+    /// Rests until something is told ([`Self::wake`]) or a message comes on
+    /// one of `ears`, or for `most`: a change is said as it happens, and
+    /// nobody who waits for it waits for the next look. `most` is for what is
+    /// due with no message at all. With no wake it is [`LOOK_EVERY`] instead.
+    fn rest(&self, ears: &[&pai_bus::Subscriber], most: std::time::Duration) {
+        use rustix::event::{PollFd, PollFlags, Timespec, poll};
+        use std::os::fd::AsFd;
+        let Some(wake) = self.pipe() else {
+            std::thread::sleep(LOOK_EVERY.min(most));
+            return;
+        };
+        if !ears.iter().any(|ear| ear.holds()) {
+            let wait = Timespec::try_from(most).unwrap_or(Timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            });
+            let mut ready: Vec<PollFd<'_>> = ears
+                .iter()
+                .map(|ear| PollFd::from_borrowed_fd(ear.as_fd(), PollFlags::IN))
+                .collect();
+            ready.push(PollFd::new(&wake.read, PollFlags::IN));
+            let failed = match poll(&mut ready, Some(&wait)) {
+                Ok(_) => ready.iter().any(|fd| {
+                    let said = fd.revents();
+                    !said.is_empty() && !said.contains(PollFlags::IN)
+                }),
+                Err(error) => error != rustix::io::Errno::INTR,
+            };
+            // A socket that says only an error would end every wait at once.
+            if failed {
+                std::thread::sleep(LOOK_EVERY.min(most));
+            }
+        }
+        let mut read = [0u8; 64];
+        while matches!(rustix::io::read(&wake.read, &mut read), Ok(1..)) {}
     }
 
     fn give(&self, hearing: &mut Hearing, microphones: &Microphones, at_us: u64) {
@@ -1051,19 +1229,38 @@ impl Told {
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
-        for (request, text, told_us) in kept {
+        for (request, heard, told_us) in kept {
             hearing.shut(microphones.shut_for(told_us, at_us), at_us);
-            match text {
-                Some(text) => hearing.words(request, &text, at_us),
-                None => hearing.begun(request),
+            match heard {
+                Heard::Whole(text) => hearing.words(request, &text, at_us),
+                Heard::SoFar(text) => hearing.so_far(request, &text),
+                Heard::Begun => hearing.begun(request),
             }
         }
     }
 }
 
+/// A pipe whose neither end blocks: a byte in it ends the thread's rest.
+struct Wake {
+    read: std::os::fd::OwnedFd,
+    write: std::os::fd::OwnedFd,
+}
+
+impl Wake {
+    /// `pipe2` is not on macOS.
+    fn new() -> std::io::Result<Self> {
+        let (read, write) = rustix::pipe::pipe()?;
+        for end in [&read, &write] {
+            rustix::io::fcntl_setfd(end, rustix::io::FdFlags::CLOEXEC)?;
+            rustix::fs::fcntl_setfl(end, rustix::fs::OFlags::NONBLOCK)?;
+        }
+        Ok(Self { read, write })
+    }
+}
+
 static TOLD: Told = Told {
     kept: std::sync::Mutex::new(VecDeque::new()),
-    came: std::sync::Condvar::new(),
+    wake: std::sync::OnceLock::new(),
     unsettled: std::sync::Mutex::new(VecDeque::new()),
     again: std::sync::atomic::AtomicBool::new(false),
 };
@@ -1080,11 +1277,57 @@ pub fn words(request: u64, text: &str) {
     TOLD.tell(request, text);
 }
 
+/// `request`'s words so far, only the person's, told by the voice's engine
+/// (`Engine::telling_words_so_far`) while the line is still being said.
+pub fn so_far(request: u64, text: &str) {
+    TOLD.so_far(request, text);
+}
+
 /// The engine began `request` (`Engine::telling_each_start`).
 pub fn begun(request: u64) {
     // Requests count from 1 again after a mute.
     take_early(request);
+    take_voice(request);
+    take_unknown(request);
+    take_care(request);
+    take_cut_answer(request);
+    OPENED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .retain(|(of, _)| *of != request);
     TOLD.begun(request);
+}
+
+/// The line each request's sound is said as from its first `hearing/turn`,
+/// newest last. Memory only.
+static OPENED: std::sync::Mutex<VecDeque<(u64, String)>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request` is being said as `line`.
+pub(crate) fn opened_as(request: u64, line: &str) {
+    let mut kept = OPENED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if kept
+        .back()
+        .is_some_and(|(of, as_)| *of == request && as_ == line)
+    {
+        return;
+    }
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, line.to_owned()));
+    while kept.len() > FINALS_MOST {
+        kept.pop_front();
+    }
+}
+
+/// The line `request` is being said as, or was: known from its start, where
+/// [`line_of`] waits for its words.
+pub fn opened_line(request: u64) -> Option<String> {
+    let kept = OPENED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let said = kept.iter().find(|(of, _)| *of == request);
+    said.map(|(_, line)| line.clone())
 }
 
 /// Which line each request's final one is, or that it has none, newest last.
@@ -1137,6 +1380,19 @@ pub fn final_of(request: u64) -> Option<Option<String>> {
         .rev()
         .find(|(of, _)| *of == request)
         .map(|(_, line)| line.clone())
+}
+
+/// [`line_of`] once it is known: `request`'s words may be told and its final
+/// line not said yet. None for a request that has no line.
+pub async fn line_known(request: u64) -> Option<String> {
+    let mut came = finals_came();
+    loop {
+        if let Some(line) = final_of(request) {
+            return line;
+        }
+        // Never an error: the sender is never dropped.
+        let _ = came.changed().await;
+    }
 }
 
 /// `pai-call` settled `line`.
@@ -1262,7 +1518,7 @@ impl Microphones {
 
 /// The voice's own topics and the two calls it reads, under this name.
 pub const SUBSCRIBER: &str = "voice_hearing";
-/// How often the thread looks: well inside the turn's 100 ms.
+/// How often the thread looks when nothing can wake it.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// Typed lines waiting for the thread ([`typed_line`]): when each began, its words, and
@@ -1279,6 +1535,7 @@ pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250
 pub fn typed_line(start_us: u64, words: &str) -> Option<String> {
     let (tx, rx) = std::sync::mpsc::channel();
     TYPED.lock().ok()?.push((start_us, words.to_owned(), tx));
+    TOLD.wake();
     rx.recv_timeout(TYPED_WAIT).ok()
 }
 
@@ -1455,6 +1712,10 @@ pub fn run(
         }
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
+            // Kept before it is said: its verdict may be back at once.
+            if let Some(request) = turn.request {
+                opened_as(request, &turn.line);
+            }
             let _ = turns.publish_json(now, &turn);
         }
         for (at_us, said) in stt_uses.take() {
@@ -1471,14 +1732,17 @@ pub fn run(
             let _ = lines.publish_json(now, &line);
         }
         for line in said_lines {
-            keep_placed(&line);
+            keep_began(&line);
             // Kept before it is said: its verdict may be back at once.
             if line.r#final {
                 told.said(&line);
             }
             let _ = lines.publish_json(now, &line);
         }
-        told.rest(LOOK_EVERY);
+        // Not the lease's own topic: it is said again a hundred times a
+        // second, and is read above before anything is told.
+        let wakes: Vec<_> = ears.iter().chain(std::iter::once(&mute)).collect();
+        told.rest(&wakes, hearing.next_in(pai_bus::monotonic_us()));
     }
     Ok(())
 }

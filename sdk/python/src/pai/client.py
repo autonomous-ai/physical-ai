@@ -9,6 +9,7 @@ the robot.
 
 from __future__ import annotations
 
+import atexit
 import base64
 import collections
 import difflib
@@ -60,6 +61,8 @@ _CONTROLS = 4096
 _MAX_MESSAGE = 64 * 1024 * 1024
 # How long close() gives what was published to go out.
 _FLUSH = 2.0
+# This program's connections, for what they still have queued as it ends (_send_what_waits).
+_OPEN: weakref.WeakSet[Lamp] = weakref.WeakSet()
 # How long listen(), subscribe() and latest() wait for a topic the bridge has not advertised yet,
 # when not told how long: it rescans the bus every 2 s.
 _RESCAN_WAIT = 2.5
@@ -240,7 +243,7 @@ _NAME_IS_KEPT = (
 _MOVE_WAY = (-1, 1, 1, 1, 1)
 # Degrees a count: a servo counts 4,096 to a turn.
 _DEGREES_A_COUNT = 360 / 4096
-# What the simulated robot's bridge (pai sim, pai.testing) calls itself in its serverInfo.
+# What the simulated robot's bridge (the simulator, pai.testing) calls itself in its serverInfo.
 SIMULATED_BRIDGE = "simulated lamp-bridge"
 
 # A message as it waits for its reader: (topic, encoding, payload).
@@ -263,12 +266,42 @@ def connect(host: str, port: int = DEFAULT_PORT, *, timeout: float = 5.0, trust:
     ``timeout`` bounds the start: reaching the robot, the WebSocket handshake and the bridge's
     serverInfo. Raises NotConnected when the robot can't be reached or doesn't answer as a bridge,
     and ValueError for a ``host`` that is no name or address. ``trust``: a simulator's token, for its
-    own runner (``pai sim`` with PAI_SIM_TRUST), else PAI_SIM_TRUST's.
+    own runner (``the simulator`` with PAI_SIM_TRUST), else PAI_SIM_TRUST's.
     """
     if timeout is None:
         raise ValueError("timeout is a number of seconds above 0, not None")
     _check_timeout(timeout)
     return Lamp(_url(host, port), timeout=timeout, trust=trust)
+
+
+class Program:
+    """Manage programs on one connection, or resolve the default at call time."""
+
+    def __init__(self, connection):
+        self._resolve = connection
+
+    def _connection(self):
+        link = self._resolve()
+        link._here()
+        return link
+
+    def deploy(self, path, name=None, entry=None, *, timeout=60.0, always=False):
+        return self._connection().deploy(path, name, entry, timeout=timeout, always=always)
+
+    def ls(self, *, timeout=30.0):
+        return self._connection().apps(timeout=timeout)
+
+    def logs(self, name, *, follow=False, timeout=None):
+        return self._connection().logs(name, follow=follow, timeout=timeout)
+
+    def start(self, name, *, timeout=30.0):
+        return self._connection().start_app(name, timeout=timeout)
+
+    def stop(self, name, *, timeout=30.0):
+        return self._connection().stop_app(name, timeout=timeout)
+
+    def rm(self, name, *, timeout=30.0):
+        return self._connection().remove_app(name, timeout=timeout)
 
 
 @_this_process_only
@@ -311,6 +344,7 @@ class Lamp:
         self._replacing = threading.Lock()  # one light() replacement at a time, whole
         self._glows_lock = threading.Lock()
         self._outbox = _Outbox(_OUTBOX, _CONTROLS)
+        _OPEN.add(self)
         self._ops: dict[str, Callable[[dict[str, Any]], None]] = {
             "serverInfo": self._on_server_info,
             "status": self._on_status,
@@ -348,8 +382,7 @@ class Lamp:
         except (OSError, WebSocketException, ValueError) as e:
             raise NotConnected(
                 f"could not connect to the robot's bridge at {url}: {e}; "
-                "check ROBOT, then run pai doctor with the same address; "
-                "for pai sim, keep it running and copy its export ROBOT line"
+                "run pai robot ls, then pai robot doctor NAME for the selected robot"
             ) from e
         if self._ws.subprotocol != wire.SUBPROTOCOL:
             self._ws.close()
@@ -583,8 +616,8 @@ class Lamp:
     def flush(self, *, timeout: float | None = 10.0) -> None:
         """Wait until all sent so far has gone out whole, handed to the network: publish() only
         queues its message and returns, never waiting for the bridge (the second Mac 3 team: a
-        readback right after publishing found nothing). A program that ends at once without
-        close() (which flushes too), or reads back what it published, flushes first. Timeout past
+        readback right after publishing found nothing). A program that reads back what it
+        published flushes first; one that ends needn't, as its end does. Timeout past
         ``timeout`` (None: for ever), NotConnected when the connection ended first. Nothing
         confirms the bridge took a message, and a topic a program makes appears to listeners at
         the bridge's next rescan, within about 2 s."""
@@ -880,6 +913,10 @@ class Lamp:
             time.sleep(_SAY_AGAIN_AFTER)
             answer = self.call("voice/say", {"text": text, "exact": True}, timeout=timeout)
         return answer
+
+    @property
+    def program(self) -> Program:
+        return Program(lambda: self)
 
     def think_fast(
         self,
@@ -1616,8 +1653,13 @@ class Lamp:
         finally:
             self._outbox.close()
             self._close_socket()
-            if threading.current_thread() is not self._reader:
-                self._reader.join(_FLUSH + 3)
+            # A successful close handshake doesn't join the writer or the
+            # WebSocket keepalive worker. Drain our connection before CLI exit.
+            deadline = time.monotonic() + _FLUSH + 3
+            for worker in (self._reader, self._writer, getattr(self._ws, "recv_events_thread", None),
+                           getattr(self._ws, "keepalive_thread", None)):
+                if worker is not None and worker is not threading.current_thread():
+                    _join_worker(worker, deadline)
             self._finish(None)
             with self._cond:
                 self._closed_whole = True
@@ -1767,14 +1809,14 @@ class Lamp:
 
         closing = threading.Thread(target=handshake, name="lamp close", daemon=True)
         closing.start()
-        closing.join(_FLUSH + 1)
+        _join_worker(closing, time.monotonic() + _FLUSH + 1)
         if closing.is_alive():
             for end in (lambda raw: raw.shutdown(socket.SHUT_RDWR), lambda raw: raw.close()):
                 try:
                     end(self._ws.socket)
                 except OSError:
                     pass
-            closing.join(1)
+            _join_worker(closing, time.monotonic() + 1)
 
     def _write(self) -> None:
         while True:
@@ -2601,6 +2643,18 @@ def _listed(names: Sequence[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
+def _send_what_waits() -> None:
+    """As the program ends: what its connections still have queued goes out, as at close(). Python
+    stops the writer's thread with the program, so a light's give-back or a last publish() was
+    lost (Builder #2's light show on #12831, 25 Dec). A light still held lapses, as before."""
+    for lamp in list(_OPEN):
+        if lamp._pid == os.getpid():  # a forked process has no writer of its own
+            lamp._outbox.flush(_FLUSH)
+
+
+atexit.register(_send_what_waits)
+
+
 def _check_topic(name: Any) -> None:
     """Refuse at once a name no topic on a robot can have, which would be waited for in vain: one
     with a space or a capital, or not a name (the RC1 developer's run: listen("Bad Topic"))."""
@@ -2650,11 +2704,10 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
     if entry not in found:
         if "app.json" in found and any(each.startswith("src/") for each in found):
             raise ValueError(
-                f"{str(path)!r} is an app's folder (app.json and src/), and deploy takes programs. "
-                f"The simulator (pai sim) runs no apps. An app goes on your robot with the SDK's command: lamp app push {path}; "
-                "to try it with no robot, run it against lampos.testing.FakeLamp (the apps guide)"
+                f"{str(path)!r} contains a Store package. Run pai skill check on that folder. "
+                "Use pai program deploy with a Python file or a folder containing main.py."
             )
-        raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or pai deploy --entry)")
+        raise ValueError(f"{entry!r} isn't among the program's files: say which to run (entry=, or pai program deploy --entry)")
     files: dict[str, str] = {}
     size = 0
     for each, file in found.items():
@@ -2664,7 +2717,7 @@ def app_files(path: str | os.PathLike[str], entry: str | None = None) -> tuple[d
         size += len(data)
         files[each] = base64.b64encode(data).decode("ascii")
     if entry not in files:
-        raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or pai deploy --entry)")
+        raise ValueError(f"{entry!r} is no longer a plain file: say which to run (entry=, or pai program deploy --entry)")
     return files, entry, size
 
 
@@ -2673,7 +2726,7 @@ def lamps_library(metadata: Mapping[str, Any], at: str) -> str | None:
     metadata says it (``library_version``, with ``library`` its distribution, as the bridge's
     version.rs gives them; an earlier draft's ``lamp_library`` after), or as the wheel it serves at
     http://<at>/pip/ is named (a bridge from before it said its version); None when it says none
-    of these (pai sim, a fake)."""
+    of these (the simulator, a fake)."""
     named, said = metadata.get("library"), metadata.get("library_version")
     if isinstance(said, str) and said and named in (None, DISTRIBUTION):
         return said
@@ -2743,6 +2796,9 @@ def _read_plain(file: Path, room: int, *, follow: bool) -> bytes | None:
     with open(descriptor, "rb") as opened:
         if not stat.S_ISREG(os.fstat(opened.fileno()).st_mode):
             return None
+        from .store.client import check_upload_file
+
+        check_upload_file(opened.fileno())
         data = opened.read(room + 1)
     if len(data) > room:
         raise ValueError(f"the program is over 5 MiB ({_MOST_APP_BYTES:,} bytes): 5 MiB at most")
@@ -2751,7 +2807,7 @@ def _read_plain(file: Path, room: int, *, follow: bool) -> bytes | None:
 
 def _named(name: Any) -> Any:
     """A program's name as a person types it: ``build_light`` and ``Build-Light`` are the
-    ``build-light`` that pai deploy made of build_light.py (the same rule as app_name)."""
+    ``build-light`` that pai program deploy made of build_light.py (the same rule as app_name)."""
     if not isinstance(name, str):
         return name
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or name
@@ -2763,7 +2819,7 @@ def app_name(path: str | os.PathLike[str]) -> str:
     base = place.stem if place.is_file() else place.resolve().name
     name = re.sub(r"[^a-z0-9]+", "-", base.lower()).strip("-")[:32].strip("-")
     if not name:
-        raise ValueError("give the program a name (name=, or pai deploy --name)")
+        raise ValueError("give the program a name (name=, or pai program deploy --name)")
     return name
 
 
@@ -3075,13 +3131,22 @@ class Glow:
             self._renewing.start()
 
     def _renew(self) -> None:
-        while not self._done.wait(_LIGHT_RENEW):
-            try:
+        # A held simulator light renews every four seconds. Keep the latest
+        # expression clock on this connection instead of requesting a new
+        # subscription for each renewal while the machine may be busy rendering.
+        clock = None
+        try:
+            if self._lamp.server_info.get("name") == SIMULATED_BRIDGE:
+                clock = self._lamp._attach(("expression/state",), 1)
+            while not self._done.wait(_LIGHT_RENEW):
                 self._ask()
-            except LampError as error:  # the robot gone: the light lapses by itself
-                if not self._lamp._closing:  # a program that closed it knows (the reader's P3 on #9479)
-                    log.warning("pai: the light couldn't be asked for again: %s", error)
-                return
+        except LampError as error:
+            if not self._lamp._closing:
+                log.warning("pai: the light couldn't be asked for again: %s", error)
+        finally:
+            if clock is not None:
+                with self._lock:  # release() uses the same clock to return the ring
+                    self._lamp._detach(clock)
 
     def _replaced(self) -> None:
         """A newer light of this one's owner is asked for: this one is given back, once a renewal
@@ -3275,14 +3340,14 @@ def _unknown(kind: str, name: Any, known: Iterable[str], lister: str) -> str:
 
 
 # What a page of the kit leans on, by the bridge's own feature names, and what a robot without one
-# does instead, in plain words (pai doctor --features).
+# does instead, in plain words (pai robot doctor --features).
 FEATURES = {
     "deploy.restart_policy": (
         "a program that exits 0 is finished, started again only after a failure (or any exit, with --always)",
         "this robot's bridge restarts every exit: a program that ends is started again, and --always changes nothing",
     ),
     "topics.lamp_kind": (
-        "publish(latest=True) and pai pub --latest make a topic that keeps its newest message",
+        "publish(latest=True) and pai topic pub --latest make a topic that keeps its newest message",
         "this robot's bridge makes every topic you publish an event: publish(latest=True) keeps nothing",
     ),
 }
@@ -3355,6 +3420,29 @@ def _check_timeout(timeout: float | None, what: str = "timeout") -> None:
 
 def _deadline(timeout: float | None) -> float | None:
     return None if timeout is None else time.monotonic() + timeout
+
+
+def _join_worker(worker: threading.Thread, deadline: float) -> None:
+    """Keep the shutdown deadline even if the peer never answers."""
+    worker.join(max(0.0, deadline - time.monotonic()))
+    if sys.platform != "win32" or sys.version_info[:2] != (3, 10) or worker.is_alive():
+        return
+    # CPython 3.10 can release join() before the worker finishes native thread
+    # state deletion. Wait for the Windows thread object too, before CLI exit.
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32")
+    kernel.OpenThread.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel.OpenThread.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = (wintypes.HANDLE, wintypes.DWORD)
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel.OpenThread(0x00100000, False, worker.native_id)  # SYNCHRONIZE
+    if handle:
+        try:
+            kernel.WaitForSingleObject(handle, max(0, int((deadline - time.monotonic()) * 1000)))
+        finally:
+            kernel.CloseHandle(handle)
 
 
 def _left(deadline: float | None, cap: float | None = None) -> float | None:

@@ -15,14 +15,14 @@ uses local motion only, with media disabled.
 | `voice/state` | Lean in to listen, tilt to think, add small beats to speech. Rest after 2.5 s without a fresh state. |
 | `name/heard` | Raise the head and antennas for 450 ms. |
 | `humans/faces/tracked` | Keep one passing id, initially the largest confident face. Ease home after 1.2 s without a face. |
-| `mood/state` | Energy scales the expression. A fresh sleep indication settles the robot and interrupts playback. |
+| `world/state` | `self.mood.energy`, what the lamp's feeling makes of its energy, scales the expression. |
 | `/run/pai-body/mood.sock` | Read named skill and SDK requests such as `{"gesture":"nod"}`. Report began, over or dropped on `body/gesture`. |
 
 Four local `pai-bus tap` subscribers keep working during motion. No developer
 bridge is needed. The body checks the name shape. Only named gestures are
 accepted. Pre-cache [Pollen's recordings](https://huggingface.co/datasets/pollen-robotics/reachy-mini-emotions-library)
 in the service user's Hugging Face cache. Without the cache, ordinary poses
-and the `nod` used by `pai hello` still work. With no library, the head
+and the `nod` used by `pai robot use NAME` still work. With no library, the head
 pitches four degrees and returns, taking 0.35 s each way. A rejected
 recording never triggers this fallback. Busy, unknown and over-speed requests are dropped. The v1
 rotation check uses a 20 ms window and an 800°/s ceiling. Recorded gestures

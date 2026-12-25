@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 /// Its directory, inside memory's own: named so that no store takes it for a person
 /// ([`crate::pages::DIR`]).
-pub const DIR: &str = "Record";
+pub const DIR: &str = pai_msgs::known::MEMORY_RECORD;
 /// The most bytes it takes on the disk: past it the oldest hour goes.
 pub const MOST_BYTES: u64 = 256 * 1024 * 1024;
 /// There while a forget is under way, so one a stop or a power loss broke off is finished at the

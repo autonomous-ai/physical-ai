@@ -37,9 +37,9 @@ _MOST_FILES = 512
 _MOST_BYTES = 1024 * 1024
 _NEEDED = ("skill.toml", "SKILL.md")
 _A_SKILL = "a skill is a folder holding skill.toml and SKILL.md"
-# What each skills/* call says on the simulated robot (pai sim), which runs none.
+# What each skills/* call says on the simulated robot (the simulator), which runs none.
 NOT_ON_THE_SIMULATED_LAMP = (
-    "the simulated robot doesn't run Physical Skills: push them to a robot, as pai skill push FOLDER --robot NAME"
+    "This virtual robot cannot run skills. Use pai skill deploy FOLDER --robot NAME with a real robot."
 )
 
 
@@ -174,6 +174,9 @@ def _read_plain(file: Path, inside: str, room: int) -> bytes | None:
     with open(descriptor, "rb") as opened:
         if not stat.S_ISREG(os.fstat(opened.fileno()).st_mode):
             return None
+        from .store.client import check_upload_file
+
+        check_upload_file(opened.fileno())
         data = opened.read(room + 1)
     if len(data) > room:
         raise ValueError(f"the skill is over 1 MiB ({_MOST_BYTES:,} bytes) in all: 1 MiB at most")
@@ -219,3 +222,9 @@ def _part(answer: dict[str, Any], service: str, key: str, kind: type) -> Any:
     if not isinstance(part, kind):
         raise ServiceError(f"{service} answered with no {key}: {answer!r}")
     return part
+
+
+deploy = push_skill
+ls = list_skills
+check = check_skill
+rm = remove_skill

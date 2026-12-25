@@ -52,7 +52,7 @@ The owner's desk. Most of these ride on a few sessions: the owner at the desk, t
 | `LAMP_TASKS_WHO` | #769 | The staff note's count shows each hand-over named by agent landing on that agent. | Mac (played) | #1712 |
 | The staff note (always on, its switch removed) | #1173 | With `LAMP_TASKS_WHO` and `LAMP_TASKS_ASKED`: a Codex haiku, a Claude Code poem, code; count "in time" against "after its input was closed". | Mac (played) | #1712 |
 | `LAMP_REPLY_END_REACH` | #1722 | "Hey Lamp, ask Codex …" handed over 3 of 3, its `heard N words` at 10. | Mac (played) | #1712 |
-| `LAMP_TOOL_LEAD_IN` | #810 | `provider-check --tool-turns` with and without, then a played hand-over and `turn-times` (#799). | Mac (played) | #1712 |
+| `LAMP_TOOL_LEAD_IN` | #810 | A played hand-over and `turn-times` (#799). | Mac (played) | #1712 |
 | `LAMP_CUT_IN_TOLD` | #828 | The ten cut-ins, A/B, three rounds each. | Mac (played) | #1712 |
 | `LAMP_MISHEARD_HUM` | #828 | The ten cut-ins, A/B, three rounds. | Mac (played) | #1712 |
 | `LAMP_NAME_NOTE_HEARD_AS` | #829 | The ten cut-ins' story requests, A/B: "Hey Mom" and "Hey man" answered more often, no more unnamed talk answered. | Mac (played) | #1712 |
@@ -245,7 +245,7 @@ From #2208, the bench run on build 3309. Third asks for `head_move` here. The re
 
 - Each Harness pin move (#5957 (b)), a standing row for every PR from `lampos-harness-pin.yml`: on lamp-52e6 or lamp-c0a4, booked with its owner, the lamp on the old pin and signed in takes the PR's build in one update round. PASS for each of: Harness reinstalled as `lampos` and recorded `installed` with the new version, the sign-in still holds (no new sign-in asked), and one hand-over and one follow-up go through. The PR merges only after this passes, and reaches stable only on a promote after that. Not placed on one lamp because it comes back with each Harness release.
 - `LAMP_SECOND_SPEECH_SOCKET` (#2135): through the relay the socket closes before any audio. It waits for the relay's `/ws/` to carry `stream-input`, not for a lamp.
-- `LAMP_LIVE_SCOPED_SESSION` (#1675) and `LAMP_TRANSCRIPTION_LANGUAGE` (#926): the Live route only. Lamps run the second route since 19 Oct.
+- `LAMP_LIVE_SCOPED_SESSION` (#1675) and `LAMP_TRANSCRIPTION_LANGUAGE` (#926): the Live route only, removed with it on 23 Dec.
 - `LAMP_SECOND_GEMINI_BASE_URL` (#1712): its check is recorded (19 Oct, 12 of 12 through the relay) and it's proposed unset. Gemini speech isn't the lamps' voice, so nothing is left to run.
 - `lamp-eyes --visits` (#1670): waits for a ruling on keeping visit counts.
 - `LAMP_MEMORY_OBSERVE` (#1693): a dry run on recorded conversations comes first (#1988). `LAMP_MEMORY_THREADS` needs its observations. This is the "Remembers what matters" row.

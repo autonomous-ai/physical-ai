@@ -237,6 +237,8 @@ def main(argv=None):
     ask.add_argument("--repo", default=".")
     args = ask.parse_args(argv)
     try:
+        # git lists a folder's files from that folder on, so from `os/` it would find none, and pass.
+        args.repo = git(args.repo, "rev-parse", "--show-toplevel").decode().rstrip("\n")
         base = git(args.repo, "merge-base", args.base, args.head).decode().strip()
         changed = git(args.repo, "diff", "--name-only", "--no-renames", "-z", base, args.head).decode().split("\0")
         crates = tuple({"/".join(p.split("/")[:3]) + "/" for p in changed if p.startswith("os/crates/")})

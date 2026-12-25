@@ -23,8 +23,9 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/now` | – | `pai-act` |
+| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
-| `body/gesture` | – | `pai-body` |
 | `body/hand` | – | `pai-body` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_cancel` | – | – |
@@ -34,13 +35,11 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `consent/state` | – | `pai-voice` |
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
-| `controls/touch` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |
 | `expression/rest_state` | – | `pai-expression` |
-| `expression/state` | – | `pai-expression` |
+| `expression/state` | kept | `pai-expression` |
 | `expression/unplug_state` | – | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
-| `gate/stop` | kept | `pai-gate` |
 | `humans/doing` | – | `pai-seen` |
 | `humans/doing_more` | – | `pai-seen` |
 | `humans/faces/tracked` | – | `pai-eyes` |
@@ -50,12 +49,10 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `light/state` | – | – |
 | `memory/rules` | – | `pai-voice` |
 | `mind/decision` | event | `pai-mind` |
-| `mood/state` | kept | `pai-thought` |
-| `name/heard` | – | `pai-name` |
 | `onboarding/pending` | – | `pai-voice` |
 | `ring/unplug_state` | – | – |
 | `robot/health` | – | – |
-| `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-tasks`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `room/activity` | – | `pai-eyes` |
 | `room/presence` | – | `pai-eyes` |
@@ -79,18 +76,15 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `body/gaze_command` | kept | `pai-body` |
-| `body/request` | – | `pai-body` |
-| `body/stand_asked` | – | `pai-body`, `pai-posture` |
 | `body/unplug_cancel` | – | `pai-body` |
 | `body/unplug_request` | – | `pai-body`, `pai-expression` |
 | `brain/calls` | – | no program |
 | `expression/rest_request` | – | `pai-expression` |
-| `light/request` | event | `pai-light` |
 | `messages/out` | – | `pai-cloud` |
 | `mind/moment` (the design's; not seen in the code) | – | `pai-mind`; by the design, not seen in the code: `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-thought`, `pai-world` |
-| `skills/events` | – | `pai-call`, `pai-cloud`, `pai-peek`, `pai-stop` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-thought`, `pai-world` |
+| `skills/changed` | kept | `pai-mind`, `pai-thought` |
+| `skills/events` | – | `pai-mind`, `pai-peek`, `pai-stop` |
 | `skills/holds` | – | `pai-voice` |
 | `skills/impulses` | kept | `pai-mind`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |
@@ -103,16 +97,20 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `skills/brief` | `pai-mind`, `pai-thought` |
 | `skills/call` | `pai-voice` |
 | `skills/catalog` | `pai-cloud` |
-| `skills/run` | `pai-act`, `pai-mind` |
+| `skills/open` | `pai-tasks` |
+| `skills/run` | `pai-act` |
 | `skills/state` | `pai-cloud` |
 
 | It asks | Answered by |
 |---|---|
+| `act/ask` | `pai-act` |
 | `body/move` (not yet) | `pai-body` |
 | `cloud/day_used` | `pai-cloud` |
 | `eyes/who` | `pai-eyes` |
 | `memory/person` | `pai-memory` |
+| `schedule/call` | `pai-schedule` |
 | `voice/say` | `pai-voice` |
+| `volume/call` | – |
 
 ## Its code and tests
 
@@ -120,7 +118,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 - **On a lamp:** `os/deploy/product/pai-skills.service`
 - **Tests:** beside the code and in `os/crates/skills/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-skills`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-arrival`, `first-joke`, `first-rest`, `first-two-talking`, `reminder`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-nod-called`, `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

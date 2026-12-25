@@ -15,6 +15,11 @@ fn skills_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills")
 }
 
+/// A core skill of the tests' own.
+fn a_core_skill() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/skills/curtsy")
+}
+
 fn copy(from: &Path, to: &Path) {
     fs::create_dir_all(to).unwrap();
     for entry in fs::read_dir(from).unwrap().flatten() {
@@ -31,7 +36,13 @@ fn copy(from: &Path, to: &Path) {
 /// `skill.toml` made `to`.
 fn copied(dir: &Path, name: &str, from: &str, to: &str) -> PathBuf {
     let skill = dir.join(name);
-    copy(&skills_root().join(name), &skill);
+    let own = a_core_skill();
+    let of = if own.ends_with(name) {
+        own
+    } else {
+        skills_root().join(name)
+    };
+    copy(&of, &skill);
     let toml = fs::read_to_string(skill.join("skill.toml")).unwrap();
     assert!(toml.contains(from), "{name}: {from}");
     fs::write(skill.join("skill.toml"), toml.replacen(from, to, 1)).unwrap();
@@ -185,9 +196,9 @@ fn a_skill_packs_to_a_versioned_tar_of_its_files_and_their_sha256_the_same_each_
 fn a_core_skill_or_one_without_a_version_or_that_does_not_load_is_not_packed() {
     let dir = tempfile::tempdir().unwrap();
     let out = dir.path().join("out");
-    let dance = copied(dir.path(), "dance", "", "");
+    let dance = copied(dir.path(), "curtsy", "", "");
     let why = package::pack(&dance, &out).unwrap_err();
-    assert!(why.contains("dance is a core skill"), "{why}");
+    assert!(why.contains("curtsy is a core skill"), "{why}");
     let unversioned = copied(
         &dir.path().join("plain"),
         "desk-tutor",
@@ -591,7 +602,7 @@ fn a_skill_put_on_from_a_package_keeps_its_sha256_and_manifest_and_one_from_a_fo
     assert!(why.contains("none beginning with a dot"), "{why}");
 
     // A core skill, as it comes with the lamp, has none.
-    assert_eq!(package::installed_from(&skills_root().join("dance")), None);
+    assert_eq!(package::installed_from(&a_core_skill()), None);
 }
 
 #[test]
@@ -600,9 +611,9 @@ fn a_core_skill_is_never_installed_replaced_or_removed() {
     let skills = dir.path().join("skills");
     fs::create_dir(&skills).unwrap();
     // A core skill comes with the lamp, never from a folder or a package.
-    let dance = copied(&dir.path().join("src"), "dance", "", "");
+    let dance = copied(&dir.path().join("src"), "curtsy", "", "");
     let why = package::install(&skills, None, &dance).unwrap_err();
-    assert!(why.contains("dance says kind = \"core\""), "{why}");
+    assert!(why.contains("curtsy says kind = \"core\""), "{why}");
     assert!(left(&skills).is_empty());
     // As lamp-update install puts it.
     copy(
@@ -770,7 +781,7 @@ fn a_disabled_installable_reserves_its_tool_but_adds_no_live_function() {
 }
 
 /// The reviewer's probe on #1698 (08:39): an installable `a-dance` with
-/// `tool = "dance"` installed beside core Dance and took its function.
+/// `tool = "curtsy"` installed beside core Dance and took its function.
 /// A function the model calls is one skill's: an install whose tool's name
 /// another skill on the lamp has is refused, a core one's or not; the same
 /// skill's next version keeps its own.
@@ -778,7 +789,7 @@ fn a_disabled_installable_reserves_its_tool_but_adds_no_live_function() {
 fn a_skill_whose_tool_another_skill_has_is_not_installed() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     let skill_of = |name: &str, tool: &str| {
         let skill = dir.path().join("src").join(name);
         fs::create_dir_all(&skill).unwrap();
@@ -796,17 +807,17 @@ fn a_skill_whose_tool_another_skill_has_is_not_installed() {
         .unwrap();
         skill
     };
-    let why = package::install(&skills, None, &skill_of("a-dance", "dance")).unwrap_err();
+    let why = package::install(&skills, None, &skill_of("a-dance", "curtsy")).unwrap_err();
     assert_eq!(
         why,
-        "not installed: a-dance's tool \"dance\" is the core skill dance's on this lamp: \
+        "not installed: a-dance's tool \"curtsy\" is the core skill curtsy's on this lamp: \
          a function the model calls is one skill's"
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
     let said = package::install(&skills, None, &tutor(&dir.path().join("one"), "1.0.0")).unwrap();
     assert!(
         said.ends_with(
-            "The skills here give the model 2 functions (check_my_work, dance). A session takes 32, \
+            "The skills here give the model 2 functions (check_my_work, curtsy). A session takes 32, \
              the voice's own and the actions part's first (30 on a product lamp), and past 32 the \
              last are dropped unless the voice runs with PAI_USE_SKILL=on (every skill through \
              one function, use_skill)."
@@ -818,7 +829,7 @@ fn a_skill_whose_tool_another_skill_has_is_not_installed() {
         why.contains("tool \"check_my_work\" is the installable skill desk-tutor's on this lamp"),
         "{why}"
     );
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
     let said = package::install(&skills, None, &tutor(&dir.path().join("two"), "1.1.0")).unwrap();
     assert!(
         said.starts_with("replaced desk-tutor 1.0.0 with 1.1.0"),
@@ -1301,21 +1312,21 @@ fn the_manage_helper_refuses_core_skills_and_bad_names_on_its_own() {
     let dir = tempfile::tempdir().unwrap();
     let skills = dir.path().join("skills");
     fs::create_dir_all(&skills).unwrap();
-    copy(&skills_root().join("dance"), &skills.join("dance"));
+    copy(&a_core_skill(), &skills.join("curtsy"));
     tutor(&skills, "1.0.0");
     let victim = dir.path().join("victim");
     fs::create_dir_all(&victim).unwrap();
 
-    let (answer, ok) = ask_helper(&skills, b"{\"remove\": \"dance\"}\n");
+    let (answer, ok) = ask_helper(&skills, b"{\"remove\": \"curtsy\"}\n");
     assert!(!ok);
     assert_eq!(
         answer["refused"],
-        "dance is a core skill: it comes with the lamp and can't be removed"
+        "curtsy is a core skill: it comes with the lamp and can't be removed"
     );
     for line in [
         &b"{\"remove\": \"..\"}\n"[..],
         b"{\"remove\": \"../victim\"}\n",
-        b"{\"remove\": \"desk-tutor/../dance\"}\n",
+        b"{\"remove\": \"desk-tutor/../curtsy\"}\n",
         b"{\"remove\": \"desk-tutor\\u0000\"}\n",
         b"{\"remove\": \".removed-desk-tutor-1\"}\n",
         b"{\"remove\": \"Desk-tutor\"}\n",
@@ -1367,7 +1378,7 @@ fn the_manage_helper_refuses_core_skills_and_bad_names_on_its_own() {
     assert!(!ok);
     assert_eq!(answer["refused"], package::NOT_A_REQUEST);
     assert!(victim.exists());
-    assert_eq!(left(&skills), ["dance", "desk-tutor"]);
+    assert_eq!(left(&skills), ["curtsy", "desk-tutor"]);
 
     let (answer, ok) = ask_helper(&skills, b"{\"remove\": \"desk-tutor\"}\n");
     assert!(ok, "{answer}");
@@ -1377,7 +1388,7 @@ fn the_manage_helper_refuses_core_skills_and_bad_names_on_its_own() {
             .unwrap()
             .starts_with("removed desk-tutor")
     );
-    assert_eq!(left(&skills), ["dance"]);
+    assert_eq!(left(&skills), ["curtsy"]);
 }
 
 /// #2815: the app's off and on, asked of the manage helper: a skill turned
@@ -1391,10 +1402,7 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
     let state = dir.path().join("state");
     fs::create_dir_all(&state).unwrap();
     tutor(&skills, "1.0.0");
-    copy(
-        &skills_root().join("night-sleep"),
-        &skills.join("night-sleep"),
-    );
+    copy(&skills_root().join("startle"), &skills.join("startle"));
     let ask = |line: &str| {
         let mut answer = Vec::new();
         let ok = package::asked(
@@ -1437,11 +1445,11 @@ fn the_apps_off_and_on_are_kept_and_a_skill_of_the_lamp_itself_is_refused() {
     assert!(running.reread_off());
     assert!(!running.stopped("desk-tutor", 0));
 
-    let (answer, ok) = ask("{\"off\": \"night-sleep\"}\n");
+    let (answer, ok) = ask("{\"off\": \"startle\"}\n");
     assert!(!ok);
     assert_eq!(
         answer["refused"],
-        "night-sleep is part of how the lamp itself works, so it can't be turned off"
+        "startle is part of how the lamp itself works, so it can't be turned off"
     );
     assert_eq!(fs::read_to_string(state.join("off")).unwrap(), "");
     let (answer, _) = ask("{\"off\": \"no-such\"}\n");
@@ -1463,8 +1471,8 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
     let state = dir.path().join("state");
     fs::create_dir_all(&state).unwrap();
     tutor(&skills, "1.0.0");
-    copy(&skills_root().join("dance"), &skills.join("dance"));
-    pai_skills::keep_names(&state.join("off"), &["dance".to_owned()].into()).unwrap();
+    copy(&a_core_skill(), &skills.join("curtsy"));
+    pai_skills::keep_names(&state.join("off"), &["curtsy".to_owned()].into()).unwrap();
     let ask = |line: &str| {
         let mut answer = Vec::new();
         package::asked(
@@ -1485,7 +1493,7 @@ fn a_skill_turned_off_runs_nothing_through_its_function() {
     let on = running.tool("check_my_work", &serde_json::json!({}), 0);
     assert_ne!(on.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
     // The lamp's own Dance, in `off`, still dances when asked.
-    let core = running.tool("dance", &serde_json::json!({}), 0);
+    let core = running.tool("curtsy", &serde_json::json!({}), 0);
     assert_ne!(core.err().as_deref(), Some(pai_skills::TOOL_TURNED_OFF));
 
     assert!(ask("{\"off\": \"desk-tutor\"}\n"));

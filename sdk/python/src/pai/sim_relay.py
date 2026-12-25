@@ -1,12 +1,12 @@
-"""``pai sim``'s think fast and think slow on a relay key: with ``PAI_RELAY_KEY`` set, both ask the
+"""``the simulator``'s think fast and think slow on a relay key: with ``PAI_RELAY_KEY`` set, both ask the
 company's relay, as the full virtual lamp's voice and agent do; without one they keep the
 stand-in answers.
 
 The key is found as pai-sim finds it (os/crates/sim/README.md, "Your own voice keys"): an exported
-variable, then ``.env`` in the folder ``pai sim`` started in, then ``~/.lampos/.env``. The
+variable, then ``.env`` in the folder ``the simulator`` started in, then ``~/.lampos/.env``. The
 relay's address counts only from the same place as the key, so a cloned folder's ``.env`` cannot
 send an exported key to its host. The key is never printed, never sent on a redirect and never
-given to a program ``pai deploy`` runs here.
+given to a program ``pai program deploy`` runs here.
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Mapping, NamedTuple, Sequence
 
+from .store.client import OLD_NAMES, TOKEN_SETTING
+
 URL = "https://campaign-api.autonomous.ai/api/v1/ai"
 MODEL = "deepseek-flash"  # what the lamp's agent asks on this path (os/crates/cloud hermes_llm.rs)
 KEY_NAMES = ("PAI_RELAY_KEY", "LAMPOS_VOICE_RELAY_KEY", "LAMP_RELAY_KEY")  # the new name wins, then the older ones
@@ -29,7 +31,8 @@ URL_NAMES = ("PAI_RELAY_URL", "LAMPOS_VOICE_RELAY_URL", "LAMP_RELAY_URL")
 # What no program deployed on the simulated robot gets from the environment.
 # PAI_SIM_TRUST(_FILE): the token of the simulator's trusted clients (testing.TRUST_HEADER), never a program's.
 TRUST_NAMES = ("PAI_SIM_TRUST", "PAI_SIM_TRUST_FILE")
-SECRET_NAMES = frozenset((*KEY_NAMES, *URL_NAMES, *TRUST_NAMES))
+PRACTICE_KEY = "PAI_DEEPSEEK_API_KEY"
+SECRET_NAMES = frozenset((*KEY_NAMES, *URL_NAMES, *TRUST_NAMES, PRACTICE_KEY, "ELEVENLABS_API_KEY", TOKEN_SETTING, OLD_NAMES[TOKEN_SETTING]))
 VOICE, SPEECH_MODEL, SPEECH_RATE = "rzgrf9VyEb0LLa824k8Q", "eleven_v4_turbo", 24000  # the lamp's (second.json's defaults)
 MOST_SPEECH_BYTES = 8 * 1024 * 1024  # under three minutes of sound
 MIC_RATE = 16000
@@ -128,6 +131,11 @@ def find(environ: Mapping[str, str] | None = None, folder: Path | None = None, h
 
 
 class Relay:
+    chat_options: Mapping[str, Any] = {}
+    provider = "the relay"
+    credential = "PAI_RELAY_KEY"
+    network_hint = "is the network, or PAI_RELAY_URL, right?"
+
     def __init__(self, key: str, url: str = URL, where: str = "environment") -> None:
         parts = urllib.parse.urlsplit(url)
         local = parts.scheme == "http" and parts.hostname in ("127.0.0.1", "::1", "localhost")
@@ -184,7 +192,7 @@ class Relay:
         if status == 200:
             return None
         if status in (401, 403):
-            return f"pai: the relay refused your key ({status}). Check PAI_RELAY_KEY, then pai sim stop and start it again"
+            return f"pai: the relay refused your key ({status}). Check PAI_RELAY_KEY, then restart the virtual robot"
         why = "did not answer" if status is None else f"answered {status}"
         return f"pai: the relay {why}, so thinking and the relay's voice may not work now"
 
@@ -193,29 +201,29 @@ class Relay:
         with the relay's own words, which could repeat it."""
         messages = [{"role": "system", "content": system}] if system else []
         messages.append({"role": "user", "content": prompt})
-        body = json.dumps({"model": MODEL, "messages": messages, "stream": False}).encode()
+        body = json.dumps({"model": MODEL, "messages": messages, "stream": False, **self.chat_options}).encode()
         try:
             with self._open(self._request(self.chat_url, body), timeout=timeout) as answer:
                 raw = answer.read(MOST_ANSWER_BYTES + 1)
         except urllib.error.HTTPError as error:
             error.close()
             if error.code in (401, 403):
-                raise RuntimeError(f"the relay refused the key ({error.code}): check PAI_RELAY_KEY") from None
+                raise RuntimeError(f"{self.provider} refused the key ({error.code}): check {self.credential}") from None
             if error.code in (402, 429):
-                raise RuntimeError(f"the relay answered {error.code}: the key's allowance is used up, or it is asked too often") from None
-            raise RuntimeError(f"the relay answered {error.code}") from None
+                raise RuntimeError(f"{self.provider} answered {error.code}: the key's allowance is used up, or it is asked too often") from None
+            raise RuntimeError(f"{self.provider} answered {error.code}") from None
         except TimeoutError:
-            raise RuntimeError(f"the relay did not answer in {timeout:g} s") from None
+            raise RuntimeError(f"{self.provider} did not answer in {timeout:g} s") from None
         except (OSError, http.client.HTTPException):
-            raise RuntimeError("the relay could not be reached: is the network, or PAI_RELAY_URL, right?") from None
+            raise RuntimeError(f"{self.provider} could not be reached: {self.network_hint}") from None
         try:
             if len(raw) > MOST_ANSWER_BYTES:
                 raise ValueError
             text = json.loads(raw)["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError):
-            raise RuntimeError("the relay's answer was not a chat completion") from None
+            raise RuntimeError(f"{self.provider}'s answer was not a chat completion") from None
         if not isinstance(text, str) or not text.strip():
-            raise RuntimeError("the relay answered no text")
+            raise RuntimeError(f"{self.provider} answered no text")
         return text.strip()
 
     def speech(self, text: str) -> bytes:
@@ -280,3 +288,26 @@ class Relay:
 
     def think_slow(self, task: str) -> str:
         return self.ask(task, SLOW, SLOW_SECONDS)
+
+
+class PracticeDeepSeek(Relay):
+    """Use the same chat protocol directly, never the voice or relay key checks."""
+
+    chat_options = {"thinking": {"type": "disabled"}}
+    provider = "DeepSeek"
+    credential = PRACTICE_KEY
+    network_hint = "check your network"
+
+    def __init__(self, key: str) -> None:
+        super().__init__(key, "https://api.deepseek.com")
+        self.chat_url = "https://api.deepseek.com/chat/completions"
+
+
+def practice_thinking(relay: Relay | None, environ: Mapping[str, str]) -> tuple[Relay | None, str]:
+    # Direct billing requires explicit opt-in. Never read a project key or endpoint for this.
+    key = environ.get(PRACTICE_KEY, "").strip()
+    if not key:
+        return relay, "relay" if relay else "sample"
+    if not key.isascii() or not key.isprintable() or " " in key:
+        return None, "invalid"
+    return PracticeDeepSeek(key), "deepseek"

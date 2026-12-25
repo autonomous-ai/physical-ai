@@ -1,0 +1,8 @@
+# A quiet half hour (the PM's c8030143274 on #12831): he sits and works, looks at his work and says nothing, and there is one knock.
+# The stream goes on thinking and is told the knock, and what its model is sent grows by what happened, not by the clock. At ten
+# times speed. Run it with `pai-sim run DIR --brain --thought-script repeat-quiet.thought.json`.
+0:05 arrive
+0:08 sit
+0:10 look away
+15:00 knock
+30:00 end

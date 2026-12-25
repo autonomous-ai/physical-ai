@@ -1,0 +1,9 @@
+# Somebody asks of a reminder just as it falls due: it is due at 0:20, and they say the line from 0:19 to 0:22. The line is
+# answered first, and tells it, so the reminder isn't said after it and is done in the schedule. Before 25 Dec the lamp said
+# the reminder first and then the answer, the same news twice (#12831). Run it with
+# `pai-sim run DIR --brain --mind-script reminder-asked.model.json`.
+0:00 remind 0:20 Time for the call.
+0:05 arrive
+0:08 sit
+0:19 speak 0:22 Hey Lamp, is it time for the call?
+0:45 end

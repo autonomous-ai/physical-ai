@@ -110,13 +110,13 @@ impl Role {
 }
 
 /// The moment, in the world view's words (`brain-v3-contract.md`, `world/state`
-/// and `mind/hear`). The fields below are the ones the first cases need; any
+/// and `hearing/line`). The fields below are the ones the first cases need; any
 /// other goes in `extra`, so a builder's case never waits on this file.
 #[derive(Clone, Debug, Default, Deserialize)]
 pub struct Moment {
-    /// `mind/hear`'s `who`: the speaker's slot, none when unknown.
+    /// `hearing/line`'s `who`: the speaker's slot, none when unknown.
     pub who: Option<String>,
-    /// `mind/hear`'s `called.why`: `name`, `window`, `touch`, `computer`, or
+    /// `call/verdict`'s `called.why`: `name`, `window`, `touch`, `computer`, or
     /// none when the line carried no call.
     pub called: Option<String>,
     /// `world/state`'s `open`.

@@ -1086,23 +1086,3 @@ fn default_service_declares_no_new_rest_transport() {
     );
     assert!(bus.latest(Receipt::TOPIC).unwrap().is_none());
 }
-
-/// When the lamp sleeps is the one sleep rule's: the night-sleep
-/// skill's rest, asked by its own clock, is refused, at whatever hour, and
-/// the next skill's rest is still taken.
-#[test]
-fn the_night_sleep_skills_own_clock_no_longer_puts_the_head_down() {
-    let mut fixture = Fixture::new(true);
-    let mut request = request(fixture.now, 1, 1, Op::Rest);
-    request.skill = "night-sleep".into();
-    let error = fixture
-        .engine
-        .ingest_rest(fixture.now, request)
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("the sleep rule's"), "{error}");
-    assert_eq!(fixture.receipt().phase, Phase::Refused);
-    assert_eq!(fixture.engine.tick(fixture.now).state.asleep, Some(false));
-    fixture.offer(2, Op::Rest).unwrap();
-    assert_eq!(fixture.engine.tick(fixture.now).state.asleep, Some(true));
-}

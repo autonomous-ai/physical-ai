@@ -179,6 +179,8 @@ switch, and the voice then declares no services' functions.
 | `pai-cloud` (`crates/cloud/src/services.rs`) | `pai` | Takes the app's kinds, fetches a link's data from the backend and hands it on; wipes on sign-out |
 | `pai-voice` (`crates/voice/src/services.rs`) | root | Declares the three functions to the model and holds the send gate |
 
+On the bus `pai-services` answers one thing, `services/linked`: which services are linked, by name alone, asked by `pai-mind` for a person's line ([0.191](contract/0.191.md)). In the private room whoever speaks is told; without it nobody is.
+
 `pai-services` has two doors under `/run/pai-services`
 (`RuntimeDirectory=`, `root:pai` 0750). Each takes one JSON line and
 answers one, and each refuses any other peer before reading its line, by
@@ -1673,7 +1675,7 @@ on #6009, below): there the asker's voice; anywhere else, whoever says it.
   and the model prepares it anew. That request's own send, after words such
   as "Sure, sending it now.", still goes. A line of no words (a noise), or
   one whose answer only declined so the words it cut short were answered in
-  its place (`PAI_CUT_ASK_ANSWERED`), is no such answer
+  its place, is no such answer
   (`services::answered_in_place`, `Pending.in_place`, as the lamp asking
   once more is not): on a tester's lamp on 11 Nov a 0-word noise cut the
   lamp's answer to the yes, was answered in its place, and the next yes
@@ -2763,7 +2765,12 @@ never through an open socket.
   is left in it. Any other shape (a flow mapping, a list, an anchor, an
   uneven indent) is the person's and is kept byte for byte, on or off (on,
   without the lamp's entry), and never stops the rest of the merge, so the
-  provider lines are still written. Set the switch alike in pai-tasks,
+  provider lines are still written. On or off, the old OS's own
+  `lamp-services` entry (one that runs the old OS's services program) is
+  taken out of a block, with the key when nothing else is left: the move
+  renames it (#11564), but a lamp moved before that fix kept it beside
+  `pai-services` (Kai, 21 Dec). A `lamp-services` that runs anything else is
+  the person's and is kept. Set the switch alike in pai-tasks,
   pai-skills, pai-skills-manage@, pai-voice and pai-control: pai-voice
   makes a connector skill as a `do.task` ([skills.md](skills.md)),
   pai-skills and pai-skills-manage@ take its service grants as they load

@@ -1,6 +1,6 @@
 """A scripted Brain v3 story for the virtual lamp: the topics a brain view reads, with no brain behind them.
 
-`pai sim --brain-demo` plays one story of `LENGTH` seconds, again and again. Its shapes are the contract's
+`python -m pai.sim_worker --brain-demo` plays one story of `LENGTH` seconds, again and again. Its shapes are the contract's
 (os/docs/brain-v3-contract.md): `world/state` with `self`, `here` and `turn` (0.35), `skills/impulses`, `policy/decisions`,
 `mind/decision`, `robot/outcome`. No words and no names are on any of them. Times are microseconds on one monotonic
 clock (`_us`); an id is an opaque string that the cause carries to its outcome.

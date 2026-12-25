@@ -7,9 +7,8 @@
 //! a recording is replayed.
 use pai_bus::Header;
 use pai_msgs::{
-    Activity, Faces, Light, LightPattern, LightRequest, NameHeard, PatternKind, RoomActivity,
-    RoomPresence, SkillEvent, SkillStage, Speech, StoodUp, TouchEvent, Voice, VoiceState,
-    WorldState,
+    Activity, Faces, Light, LightPattern, LightRequest, PatternKind, RoomActivity, RoomPresence,
+    SkillEvent, SkillStage, Speech, StoodUp, Voice, VoiceState, WorldState,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -32,7 +31,12 @@ macro_rules! eprintln {
     };
 }
 
+#[cfg(test)]
+#[allow(dead_code)] // The program's own tests use the rest.
+#[path = "../tests/it/act_stand_in.rs"]
+mod act_stand_in;
 pub mod actions;
+pub mod acts;
 pub mod app_package;
 pub mod app_views;
 pub mod catalog;
@@ -49,6 +53,7 @@ pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod opened;
 pub mod package;
 pub mod product_env;
 pub mod relay_share;
@@ -65,22 +70,24 @@ pub mod usage;
 pub mod visits;
 pub mod watch;
 
+/// This program as it runs on a lamp, by the kernel's word.
+pub const UNIT: pai_bus::Writer = pai_bus::Writer::new("pai-skills.service", "pai");
+
 /// Whether the parts that take this program's asks on the bus only from
 /// its unit can name it: the one check that gates every such ask, so they
 /// move together. It gates the actions part's calls (`actions/call`,
-/// [`actions::Actions`]: a run's light and level steps, a skill's
-/// reminders, its output caps), the body's look (`body/gaze_command`) and
-/// its requests (`body/request`). Those parts take them only from a
-/// sender the kernel names as `pai_body::targets::SKILLS`
+/// [`actions::Actions`]: a skill's reminders, its output caps) and those
+/// of `pai-act` ([`acts::Acts`]). They take them only from a
+/// sender the kernel names as [`UNIT`]
 /// (`pai-skills.service` as `pai`), which the kernel names only on Linux
 /// and in that system service. The simulator, the virtual lamp and a Mac
-/// run pai-skills as no such unit, so there the sockets, which those parts
-/// still bind, are the way. Read once.
+/// run pai-skills as no such unit, so there the actions part's socket is the
+/// way. Read once.
 pub fn named_on_bus() -> bool {
     static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *NAMED.get_or_init(|| {
         use std::os::unix::fs::MetadataExt;
-        let writer = pai_body::targets::SKILLS;
+        let writer = UNIT;
         let unit = std::fs::read_to_string("/proc/self/cgroup")
             .ok()
             .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
@@ -91,22 +98,20 @@ pub fn named_on_bus() -> bool {
     })
 }
 
-/// Whether the body plays `name` on its mood socket: one of the clips in its
-/// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
-/// On a lamp the gesture is asked on `body/request` instead (#10709).
+/// The act (`act/library`) that plays the gesture `name` of a skill file: gestures keep the names
+/// skills were written with, and an act has its recording's.
+pub fn gesture_act(name: &str) -> Option<&'static str> {
+    pai_body::v1_moves::NAMES
+        .into_iter()
+        .find(|(_, clip)| *clip == name)
+        .map(|(act, _)| act)
+}
+
+/// Whether a skill may ask for the gesture `name`: any but `idle`, the body's own. One that no act
+/// plays ([`gesture_act`]) is left out of the run, and the rest of the skill goes on.
 pub fn gesture_known(name: &str) -> bool {
     name != "idle" && pai_body::clips::named(name).is_some()
 }
-
-/// How long the body's clip `name` plays, if it is one.
-pub fn clip_us(name: &str) -> Option<u64> {
-    pai_body::clips::named(name).map(pai_body::clips::Clip::duration_us)
-}
-
-/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on
-/// `body/request` on a lamp (else the body's mood socket, #10709) says who
-/// asks (#940).
-pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
 /// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
 /// lamp since their judge, pai-addons, was removed (Brain v3, 20 Dec 2026).
@@ -147,9 +152,8 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 
 /// `PAI_DESK_TIME=on` (#7694): a note's [`SITTING_SLOT`] says the person's
 /// current sitting at the desk, from `room/activity`'s `sitting_s`, so the
-/// voice's follow-up to a nudge knows what the nudge was about. The voice's
-/// `desk_time` function goes with the same switch. Off unless set: the slot
-/// is dropped and the note is said as before.
+/// voice's follow-up to a nudge knows what the nudge was about. Off unless
+/// set: the slot is dropped and the note is said as before.
 pub const DESK_TIME_ENVIRONMENT: &str = "PAI_DESK_TIME";
 
 /// Where a note says the current sitting ([`DESK_TIME_ENVIRONMENT`]): any
@@ -195,9 +199,15 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// for the lamp's own thought. `thought/listening` and `call/verdict` are the
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
-/// asks of `pai-act`, a talk's or a note's words among them.
-pub const NEVER_READ: [&str; 24] = [
+/// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
+/// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
+/// what the lamp remembers of the days, the room's words and what it asked for among them.
+/// `tasks/progress` (contract 0.184) says who asked for each piece of work.
+/// `voice/care` (contract 0.186) is for the mind alone.
+pub const NEVER_READ: [&str; 32] = [
+    pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
+    pai_msgs::TasksProgress::TOPIC,
     "voice/decision",
     "robot/did",
     "voice/exchange",
@@ -215,21 +225,26 @@ pub const NEVER_READ: [&str; 24] = [
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
     pai_msgs::RobotOutcome::TOPIC,
+    pai_msgs::ActProgress::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
     pai_msgs::ThoughtListening::TOPIC,
     pai_msgs::CallVerdict::TOPIC,
     pai_msgs::ActRequest::TOPIC,
+    pai_msgs::MindTurn::TOPIC,
+    pai_msgs::MemoryToday::TOPIC,
+    pai_msgs::MemoryWeek::TOPIC,
+    pai_msgs::VoiceCare::TOPIC,
+    pai_msgs::ScheduleNext::TOPIC,
 ];
 
-/// The topics a `[[while]]`'s `broken_by` may name, each with its rule
-/// ([`breaks`]): words heard, the lamp's name heard, a new push on the
-/// lamp, and a touch.
-pub const BROKEN_BY: [&str; 4] = ["voice/heard", "name/heard", "body/hand", "controls/touch"];
+/// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
+/// ([`pai_msgs::of_a_person`]), what the lamp remembers about them, which no list can name.
+pub fn never_read(topic: &str) -> bool {
+    NEVER_READ.contains(&topic) || pai_msgs::of_a_person(topic)
+}
 
-/// Why a skill reads a `broken_by` topic ([`Skill::listens`]).
-const BROKEN_BY_READ: &str = "a [[while]]'s broken_by";
 /// How a `drops_kept` `[[while]]` reads the privacy slide (#7668): told by
 /// the program on a change ([`Engine::privacy`]), from the bus's newest
 /// `voice/privacy` as the watches read it, never subscribed (the voice
@@ -238,64 +253,9 @@ const PRIVACY_TOLD: &str = "the privacy slide, told by the program";
 /// The topic a `drops_kept` `[[while]]` reads ([`Engine::privacy`]).
 pub const PRIVACY_TOPIC: &str = "voice/privacy";
 
-/// Whether `value` on `topic` begins again a clock carried `through`: what
-/// was heard, only with a letter or a digit in it (a sound heard as no words
-/// does not); the lamp's name, any hearing of it, written down or not (El's
-/// and reviewer-two's P2 on #3092: "Hey Lamp" from out of view may come with
-/// no words); a hand, only a new push, pushing where `before` (the topic's
-/// last value that still lasts) was not or there was none (#1672's lamp row
-/// on lamp-06c1: a push held or reported steadily restarted the clock at
-/// every message); a touch, any one the controls say is on (reviewer-two on
-/// #3092: a tap on an awake lamp).
-fn breaks(topic: &str, value: &Value, before: Option<&Value>) -> bool {
-    match topic {
-        "voice/heard" => value["text"]
-            .as_str()
-            .is_some_and(|text| text.chars().any(char::is_alphanumeric)),
-        "name/heard" => serde_json::from_value::<NameHeard>(value.clone())
-            .is_ok_and(|name| name.check().is_ok()),
-        "body/hand" => {
-            let pushed = |value: &Value| value["pushed"].as_bool() == Some(true);
-            pushed(value) && !before.is_some_and(pushed)
-        }
-        "controls/touch" => serde_json::from_value::<TouchEvent>(value.clone())
-            .is_ok_and(|touch| touch.enabled && touch.check().is_ok()),
-        _ => false,
-    }
-}
-
 /// The engine's local clock value, produced internally rather than by a
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
 pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
-
-/// A gesture's or a move's JSON for the body, on `body/request` on a lamp,
-/// else its mood socket (#10709). With
-/// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
-/// with `--arbitration on` weighs it (#940); with its switch off, a body
-/// with #1239 ignores the two fields (except a `skill:` source on one of the
-/// five long dances, which it keeps), and only an older one refuses them.
-pub fn body_ask(mut ask: Value, skill: Option<&str>) -> String {
-    if let Some(skill) = skill {
-        ask["source"] = json!(format!("skill:{skill}"));
-        ask["priority"] = json!(pai_msgs::Priority::Skill);
-    }
-    ask.to_string()
-}
-
-/// The body's step: `pai_body::body::TICK`, which is built for Linux alone.
-pub const BODY_STEP_US: u64 = 20_000;
-
-/// A clip's length and this is when the body would have played it out had
-/// it begun the clip as it was sent: the earliest the light is given back
-/// after the last clip, and, with 3 s more, how long the next waits for
-/// `body/gesture` to say `over`. The body reads a gesture once, at a step,
-/// and lets a clip go at the first step that reaches its length, after that
-/// step's read (`crates/body/src/body.rs`); 5 steps (100 ms) cover that and
-/// steps run late on a loaded lamp. The next clip itself is sent on `over`
-/// (#1199).
-pub const CLIP_GAP_US: u64 = 5 * BODY_STEP_US;
-// A few of the body's steps, and at least 60 ms (the reviewer on #1012).
-const _: () = assert!(CLIP_GAP_US >= 3 * BODY_STEP_US && CLIP_GAP_US >= 60_000);
 
 /// What the voice keeps of what a person said (`crates/voice/src/thread.rs`):
 /// the most bytes, and how long a piece not finished waits for more.
@@ -368,6 +328,10 @@ struct SkillFile {
     kind: Option<String>,
     /// The skill's own version, `MAJOR.MINOR.PATCH`: what a package says.
     version: Option<String>,
+    /// An agent does the skill by its page, `SKILL.md`, with the robot's own
+    /// tools (contract 0.200): then the file has nothing but [`PAGE_KEYS`].
+    #[serde(default)]
+    page: bool,
     /// What the skill may read and use; nothing without it.
     #[serde(default)]
     permissions: Permissions,
@@ -410,9 +374,6 @@ struct SkillFile {
     /// for, in the skill's own words (`[news.words]`, #940): the voice
     /// reads them from the installed file; here they are checked.
     news: Option<pai_voice::skill_words::Section<pai_voice::skill_words::NewsWords>>,
-    /// The same for a `say = { from = "schedule" }`, a due reminder
-    /// (`[reminder.words]`, #940).
-    reminder: Option<pai_voice::skill_words::Section<pai_voice::skill_words::ReminderWords>>,
     /// The core onboarding runner's order and words, checked by the same
     /// validator Voice uses when it takes its service-start snapshot.
     onboarding: Option<pai_voice::onboarding::skill::Definition>,
@@ -805,8 +766,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
 /// Linux, where no kernel names a caller, or in the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
 /// under no unit: the one rule for who else may ask pai-skills' private
-/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`,
-/// `skills/call`).
+/// services (`skills/run`, `skills/brief`, `skills/open`, `skills/state`,
+/// `skills/catalog`, `skills/call`).
 pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
     if cfg!(not(target_os = "linux"))
         || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
@@ -1259,14 +1220,6 @@ struct TestFile {
     /// as a topic gone quiet (`humans/doing`); a fresh value is judged as
     /// ever, its `for` counted from that value.
     unknown: Option<String>,
-    /// Values of the field its clock is carried through (#1672): during a
-    /// spell of one of them it does not hold, so nothing runs then, but its
-    /// `for` is not begun again either. With `equals` and `for`, and only
-    /// with rest through sounds on; off, read and ignored.
-    through: Option<Vec<toml::Value>>,
-    /// Topics whose messages begin that clock again ([`BROKEN_BY`]): words
-    /// heard, a new push. With `through`.
-    broken_by: Option<Vec<String>>,
     /// A lower `above` while another topic's field is above a line (#6543):
     /// one table or a list of them, each naming its own `above_to`.
     sooner: Option<SoonersFile<WhileSoonerFile>>,
@@ -1290,7 +1243,7 @@ struct AskFile {
 struct StepFile {
     body: Option<BodyFile>,
     light: Option<LightStep>,
-    /// A note in words, or `{ from = "schedule" | "tasks" }` for words the
+    /// A note in words, or `{ from = "tasks" }` for words the
     /// voice keeps itself (#939): read by hand ([`say_step`]), so that a
     /// wrong one is told in plain words.
     say: Option<toml::Value>,
@@ -1857,7 +1810,7 @@ fn say_step(say: toml::Value) -> Result<Step, String> {
 
 /// A say's call, and with a list of lines, each line's.
 fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
-    const WHAT: &str = "say is a note in words, or { from = \"schedule\" } or { from = \"tasks\" }, \
+    const WHAT: &str = "say is a note in words, or { from = \"tasks\" }, \
                         or { text = ... } or { note = ... } with an optional priority and expires";
     match say {
         toml::Value::String(note) if note.trim().is_empty() => Err(WHAT.into()),
@@ -1867,12 +1820,9 @@ fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
                 return Err(format!("{WHAT}: a say table has from and nothing else"));
             }
             match table["from"].as_str() {
-                Some("schedule") => Ok((Call::SayFrom(Source::Schedule, None), None)),
                 Some("tasks") => Ok((Call::SayFrom(Source::Tasks, None), None)),
                 Some("onboarding") => Ok((Call::SayFrom(Source::Onboarding, None), None)),
-                Some(other) => Err(format!(
-                    "say.from is \"schedule\" or \"tasks\", not {other:?}"
-                )),
+                Some(other) => Err(format!("say.from is \"tasks\", not {other:?}")),
                 None => Err(format!("{WHAT}: from is a word")),
             }
         }
@@ -2116,10 +2066,12 @@ impl SkillKind {
     }
 }
 
-/// The actions part's functions a skill's light steps call (a colour, a
-/// step brighter or dimmer) and its give-back (off again): what
-/// `light = true` lets it call.
-pub const LIGHT_ACTIONS: [&str; 4] = [
+/// What `light = true` lets a skill call: the `light` tool, which a light it
+/// keeps for the person asks for, and the actions part's functions its light
+/// steps call (a colour, a step brighter or dimmer) with its give-back (off
+/// again).
+pub const LIGHT_ACTIONS: [&str; 5] = [
+    "light",
     "light_colour",
     "light_brighter",
     "light_dimmer",
@@ -2139,8 +2091,8 @@ pub struct Permissions {
     /// The topics it reads: those its triggers and `[[while]]` conditions
     /// name, `humans/faces/tracked` for a look at a face, `voice/heard`
     /// for a tool's `[again]`, `voice/state` for a routine's quiet gate,
-    /// and `schedule/due` or `tasks/status` for a say from the voice's
-    /// reminder or task news ([`Skill::reads`]).
+    /// and `tasks/status` for a say from the voice's task news
+    /// ([`Skill::reads`]).
     #[serde(default, deserialize_with = "native_topics")]
     pub topics: Vec<String>,
     /// The actions part's functions it may call by name, beyond the
@@ -2227,18 +2179,9 @@ pub struct Permissions {
 /// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
-/// and `sleep`, the night's sleep (#940, Night sleep): the creature's own,
-/// so its runs are weighed by nobody, never raised to the choice, and its steps
-/// are its rest alone, no light, sound or words; and `startle`, the glance
-/// at a sudden sound (#2822): its `[startle]` is the move Expression plays
-/// as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 5] = [
-    "onboarding",
-    "own_move",
-    "prepare_unplug",
-    "sleep",
-    "startle",
-];
+/// and `startle`, the glance at a sudden sound (#2822): its `[startle]` is
+/// the move Expression plays as a reflex, and the skill has nothing else.
+pub const CORE_GRANTS: [&str; 4] = ["onboarding", "own_move", "prepare_unplug", "startle"];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -2404,7 +2347,7 @@ impl Permissions {
 
     /// Why a skill with these permissions may not read `topic`, if not.
     pub fn refuses_reading(&self, topic: &str) -> Option<String> {
-        if NEVER_READ.contains(&topic) {
+        if never_read(topic) {
             return Some(format!("{topic} is never a skill's to read"));
         }
         // Format 2's `look` is the protocol's: the presence topics with it.
@@ -2522,11 +2465,7 @@ impl Permissions {
                 return Err(format!("[permissions] {what} lists one twice"));
             }
         }
-        if let Some(never) = self
-            .topics
-            .iter()
-            .find(|topic| NEVER_READ.contains(&topic.as_str()))
-        {
+        if let Some(never) = self.topics.iter().find(|topic| never_read(topic)) {
             return Err(format!(
                 "[permissions] topics: {never} is never a skill's to read"
             ));
@@ -2763,6 +2702,9 @@ pub struct Skill {
     pub kind: SkillKind,
     /// Its version, if `skill.toml` says one.
     pub version: Option<String>,
+    /// An agent does it by its page (`page = true`): it has no step, trigger
+    /// or function of its own, so `skills/run` can't run it.
+    pub page: bool,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
@@ -2927,8 +2869,7 @@ impl Skill {
     }
     /// Every topic the skill reads, once each, and what reads it: what the
     /// program listens to for it ([`Skill::listens`]), and the topic of what
-    /// a `say = { from = … }` has the voice say, `schedule/due` for the
-    /// person's reminder and `tasks/status` for the news of their work
+    /// a `say = { from = … }` has the voice say, `tasks/status` for the news of their work
     /// ([`Source::topic`]). A skill may have the person's own words said at
     /// its moment only if it declares them. A routine also declares the
     /// voice state its quiet gate requires, even without a `[[while]]`.
@@ -2953,7 +2894,6 @@ impl Skill {
                 && !reads.iter().any(|(topic, _)| topic == source.topic())
             {
                 let by = match source {
-                    Source::Schedule => "a say from schedule",
                     Source::Tasks => "a say from tasks",
                     Source::Onboarding => "a say from onboarding",
                 };
@@ -2965,8 +2905,7 @@ impl Skill {
 
     /// The topics the program subscribes to for the skill ([`Engine::topics`]),
     /// once each, and what reads it: its triggers, its `[[while]]`
-    /// conditions and what begins their clocks again (`broken_by`), a look
-    /// at a face (the faces the eyes see), and a tool's
+    /// conditions, a look at a face (the faces the eyes see), and a tool's
     /// `[again]` (what was heard), and a routine's quiet Voice gate. A say's
     /// words come from the voice, so their topic is read ([`Skill::reads`])
     /// and not listened to.
@@ -3048,13 +2987,6 @@ impl Skill {
                 (self.is_routine() && !self.steps.is_empty())
                     .then(|| (VoiceState::TOPIC.to_owned(), "a routine's quiet gate")),
             )
-            // Last, so a topic read for anything else keeps that reason, and
-            // only this one is left unheard with the switch off.
-            .chain(self.conditions.iter().flat_map(|test| {
-                test.broken_by
-                    .iter()
-                    .map(|topic| (topic.clone(), BROKEN_BY_READ))
-            }))
             .collect();
         let mut seen = Vec::new();
         reads.retain(|(topic, _)| {
@@ -3106,11 +3038,11 @@ impl Skill {
 
     /// Whether a step of it hands the model the camera's picture (a `look =
     /// true` step), whatever its choice: what the owner's yes to its camera
-    /// is asked of (#3504's piece C, [`Engine::picture_refused`]).
+    /// is asked of (#3504's piece C, [`Engine::picture_refused`]). A skill an
+    /// agent does by its page has no step, and looks when it may.
     pub fn looks(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|(_, step)| *step == Step::Call(Call::Look))
+        let step = |(_, step): &(_, Step)| *step == Step::Call(Call::Look);
+        self.steps.iter().any(step) || (self.page && self.permissions.camera)
     }
 
     /// The arguments a search's next look is made with, after `looked` of
@@ -3348,6 +3280,7 @@ fn watch_reset(skill: &Skill, trigger: &Trigger, held_us: u64, why: String) -> R
     Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(
@@ -3418,10 +3351,6 @@ struct Condition {
     /// It holds too on a value that has run out (`unknown = "holds_stale"`,
     /// #6543): never said or gone stale, the same.
     stale_holds: bool,
-    /// The values its clock is carried through (`through`, #1672).
-    through: Vec<Value>,
-    /// The topics that begin its clock again (`broken_by`).
-    broken_by: Vec<String>,
     /// Its lower `above`s, each while another topic's field is above a line
     /// (#6543); empty without `sooner`. Of those
     /// holding, the lowest wins. Only on an `above` without `for`.
@@ -3448,17 +3377,6 @@ impl Condition {
                 at(value, field).as_f64().is_some_and(|got| got > line)
             }
             _ => self.test.holds(value),
-        }
-    }
-
-    /// Whether `value` is one its clock is carried through (`through`).
-    fn carries(&self, value: &Value) -> bool {
-        match &self.test {
-            Test::Equals(field, _) => {
-                let got = at(value, field);
-                self.through.iter().any(|through| equal(got, through))
-            }
-            _ => false,
         }
     }
 }
@@ -3561,12 +3479,12 @@ pub struct Rise {
 }
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
-/// topic of `pai_msgs::STAYS_ON_THE_LAMP`, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
-/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// topic `pai_msgs::stays_on_the_lamp` knows, or a field of
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`expression/state`'s
+/// `mood.felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
 /// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
-    if pai_msgs::STAYS_ON_THE_LAMP.contains(&topic) {
+    if pai_msgs::stays_on_the_lamp(topic) {
         return true;
     }
     let inside = |path: &str, field: &str| {
@@ -3582,7 +3500,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
 
 impl Trigger {
     /// Whether it reads what stays on the lamp (#1671), as the feelings
-    /// skill's `glad`, `lively` and `low` read `mood/state`'s `felt`: in its
+    /// skill's `glad`, `lively` and `low` read `self.mood.felt`: in its
     /// own test, `rise`, `each` or `changes`, or in a `sooner` on another
     /// topic. Its `rearm` line tests its own field, so it is the test's.
     pub fn reads_what_stays_on_the_lamp(&self) -> bool {
@@ -3719,18 +3637,16 @@ pub enum Call {
         until_spoken: bool,
     },
     /// The stand a person asked for, a percent of the body's own (#4135):
-    /// one [`pai_msgs::StandAsked`] on `body/stand_asked`, kept by the bus
-    /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
-    /// on in pai-skills' environment.
+    /// `stand` with that `share`, asked of `pai-act` as a move is, which
+    /// ends once the lamp is there and keeps the height until the next.
     Stand(u8),
-    /// A colour, to the actions part's `light_colour`, then stepped to its
-    /// level; held for its while in a run with no say. With `keep`, it is
+    /// A colour at its level, held for its while in a run with no say. With `keep`, it is
     /// the person's light, set as they asked and never given back (#1679).
     Light {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `PAI_LIGHT_REQUESTS=on`.
+        /// How it moves, as the ring draws it.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3770,8 +3686,8 @@ pub enum Call {
         steps: u8,
         until_ends: bool,
     },
-    /// The light goes out (#1677): asked of the ring only
-    /// (`PAI_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// The light goes out (#1677): asked
+    /// as the light shown, off, faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {
@@ -3785,8 +3701,8 @@ pub enum Call {
     /// spent if not begun within a while.
     Words(Words),
     /// Words the voice keeps itself and says when asked (#939, (c)): the
-    /// reminder due, or the news of work handed over. The voice keeps the
-    /// words and their delivery (a reminder's acknowledgement, news told
+    /// news of work handed over. The voice keeps the
+    /// words and their delivery (news told
     /// once); the skill says when, and moves with them.
     /// With the task an item's run is for (a trigger with `each` and a
     /// numeric key), sent as `"task"` so the voice gives that task's news
@@ -3882,8 +3798,6 @@ impl Words {
 /// Where the words of a [`Call::SayFrom`] are kept, in the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// The reminder Schedule has due (`schedule/due`).
-    Schedule,
     /// The news of work handed to an agent (`tasks/status`).
     Tasks,
     /// A current invitation owned by the onboarding runner.
@@ -3893,29 +3807,24 @@ pub enum Source {
 impl Source {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Schedule => "schedule",
             Self::Tasks => "tasks",
             Self::Onboarding => "onboarding",
         }
     }
 
     /// The topic its words are of, which a skill having the voice say them
-    /// reads ([`Skill::reads`]): the person's reminder due, or the news of
-    /// their work.
+    /// reads ([`Skill::reads`]): the news of their work.
     pub fn topic(self) -> &'static str {
         match self {
-            Self::Schedule => pai_msgs::ScheduleDue::TOPIC,
             Self::Tasks => pai_msgs::TaskStatus::TOPIC,
             Self::Onboarding => pai_msgs::OnboardingPending::TOPIC,
         }
     }
 
-    /// The say service's priority: a reminder at its time, after a second
-    /// of quiet (8, as the voice's own reminders); news in a pause, after
+    /// The say service's priority: news in a pause, after
     /// 15 s of quiet (5, as the voice's own news).
     pub fn priority(self) -> u8 {
         match self {
-            Self::Schedule => 8,
             Self::Tasks | Self::Onboarding => 5,
         }
     }
@@ -4882,6 +4791,35 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     })
 }
 
+/// All that `skill.toml` may say of a skill an agent does by its page.
+const PAGE_KEYS: [&str; 7] = [
+    "format",
+    "enabled",
+    "needs",
+    "kind",
+    "version",
+    "permissions",
+    "page",
+];
+
+/// That a skill with `page = true` has a page, and nothing in its `skill.toml`
+/// that only the lamp's own runs do.
+fn page_alone(page: &str, manifest: &str) -> Result<(), String> {
+    let table: toml::Table =
+        toml::from_str(manifest).map_err(|error| format!("skill.toml: {error}"))?;
+    if let Some(key) = table.keys().find(|key| !PAGE_KEYS.contains(&key.as_str())) {
+        return Err(format!(
+            "skill.toml: page = true, and {key}: an agent does the skill by its page, so it has only {PAGE_KEYS:?}"
+        ));
+    }
+    let words = page.splitn(3, "---").nth(2).unwrap_or_default();
+    let mut lines = words.lines().map(str::trim);
+    if !lines.any(|line| !line.is_empty() && !line.starts_with('#')) {
+        return Err("SKILL.md: page = true, and nothing below the front matter".into());
+    }
+    Ok(())
+}
+
 /// A skill's `skill.toml`, as [`load_with`] has it, loaded; `texts` are
 /// its `SKILL.md` and `skill.toml` as read.
 fn manifest(
@@ -5086,6 +5024,8 @@ fn manifest(
         if file.ask.is_some() || !file.conditions.is_empty() {
             return Err("limits alone take no [ask] or [[while]]".into());
         }
+    } else if file.page {
+        page_alone(description_text, manifest_text)?;
     } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
         return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
     }
@@ -5095,13 +5035,8 @@ fn manifest(
         .as_ref()
         .map(|ask| ask.policy.clone())
         .unwrap_or_default();
-    // An add-on asks nobody here: each proposal goes to its judge. Nor
-    // does the night's sleep (#940): it is the creature's own.
-    let sleep = file.permissions.grants("sleep");
-    if sleep && file.ask.is_some() {
-        return Err("a skill granted core = [\"sleep\"] asks nobody: no [ask]".into());
-    }
-    if !triggers.is_empty() && policy.is_empty() && kind != SkillKind::Addon && !sleep {
+    // An add-on asks nobody here: each proposal goes to its judge.
+    if !triggers.is_empty() && policy.is_empty() && kind != SkillKind::Addon {
         return Err("[ask] names the Policy's question".into());
     }
     if let Some(tool) = &file.tool {
@@ -5341,59 +5276,6 @@ fn manifest(
                 ));
             }
         };
-        let through = match condition.through {
-            None => Vec::new(),
-            Some(_) if !matches!(test, Test::Equals(..)) || condition.lasting.is_none() => {
-                return Err(format!(
-                    "on {}: through goes with a field's equals and a for",
-                    condition.topic
-                ));
-            }
-            Some(values) if values.is_empty() => {
-                return Err(format!(
-                    "on {}: through lists at least one value",
-                    condition.topic
-                ));
-            }
-            Some(values) => {
-                let values: Vec<Value> = values
-                    .into_iter()
-                    .map(|value| serde_json::to_value(value).map_err(|error| error.to_string()))
-                    .collect::<Result<_, _>>()?;
-                // A value it is carried through never holds (reviewer-two's
-                // P3 on #3092).
-                if let Test::Equals(_, wanted) = &test
-                    && values.iter().any(|value| equal(value, wanted))
-                {
-                    return Err(format!(
-                        "on {}: through lists values other than the one it equals",
-                        condition.topic
-                    ));
-                }
-                values
-            }
-        };
-        let broken_by = match condition.broken_by {
-            None => Vec::new(),
-            Some(_) if through.is_empty() => {
-                return Err(format!(
-                    "on {}: broken_by goes with through: it begins again the clock through carries",
-                    condition.topic
-                ));
-            }
-            Some(topics) => {
-                if let Some(other) = topics
-                    .iter()
-                    .find(|topic| !BROKEN_BY.contains(&topic.as_str()))
-                {
-                    return Err(format!(
-                        "on {}: broken_by takes {BROKEN_BY:?}, not {other:?}",
-                        condition.topic
-                    ));
-                }
-                topics
-            }
-        };
         // An invalid selected value must not reset a while's clock and
         // rearm the unchanged tuple. Keep those inputs independent instead
         // of introducing a second set of condition clocks for Changes.
@@ -5486,8 +5368,6 @@ fn manifest(
             for_us: condition.lasting.as_deref().map_or(Ok(0), duration_us)?,
             unknown_holds,
             stale_holds,
-            through,
-            broken_by,
             sooner,
             drops_kept,
         });
@@ -6595,14 +6475,6 @@ fn manifest(
         }
         news.words.checked()?;
     }
-    if let Some(reminder) = file.reminder {
-        if !says_from(Source::Schedule) {
-            return Err(
-                "[reminder] is the words of a say = { from = \"schedule\" }: only with one".into(),
-            );
-        }
-        reminder.words.checked()?;
-    }
     match (file.onboarding, file.permissions.grants("onboarding")) {
         (Some(definition), true) => {
             if manifest_text.len() as u64 > pai_voice::onboarding::skill::MOST_MANIFEST_BYTES {
@@ -6630,16 +6502,6 @@ fn manifest(
         // release only ([`UnplugLines::built_in`], [`unplug_words`]).
         (None, _) => None,
     };
-    // The night's sleep is its rest alone: nothing a person sees or hears
-    // comes from it beyond what Expression's sleep does (#940).
-    if file.permissions.grants("sleep")
-        && (file.tool.is_some()
-            || steps
-                .iter()
-                .any(|(_, step)| !matches!(step, Step::Call(Call::Rest(_)))))
-    {
-        return Err("a skill granted core = [\"sleep\"] has only rest steps and no tool".into());
-    }
     // A skill with no brief whose one say is a note: the note is its brief,
     // what the mind is told of how to word its impulse (Brain v3: a nudge
     // the mind words at an opening), when it passes the brief's own check.
@@ -6654,6 +6516,7 @@ fn manifest(
         needs: file.needs,
         kind,
         version: file.version,
+        page: file.page,
         permissions: file.permissions,
         triggers,
         conditions,
@@ -7158,26 +7021,39 @@ pub const PUSHED_FROM: &str = ".pushed.json";
 /// The `[budget] group` a folder's `skill.toml` names, read on its own,
 /// at most 64 KiB and never through a link: `None` without one.
 fn budget_group_in(folder: &Path) -> Option<String> {
-    use std::{io::Read, os::unix::fs::OpenOptionsExt};
-    let mut text = String::new();
-    fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(folder.join("skill.toml"))
-        .and_then(|file| file.take(65_536).read_to_string(&mut text))
-        .ok()?;
-    let table: toml::Table = toml::from_str(&text).ok()?;
-    table
+    manifest_in(folder)?
         .get("budget")?
         .get("group")?
         .as_str()
         .map(str::to_owned)
 }
 
-/// The `apart` group a skill's `skill.toml` names, by `[apart] group` or by
-/// `[stop] group` beside a `[stop] apart` (#9053), read as
-/// [`budget_group_in`] reads a `[budget]` group.
-fn apart_group_in(folder: &Path) -> Option<String> {
+/// Whether `folder` is a former core skill's: an update writes the new set but leaves the old
+/// folders in place. Read as written, since the format may no longer take the file. An explicit
+/// installation of the same name has `kind = "installable"` and still runs.
+fn retired(folder: &Path) -> bool {
+    const RETIRED: &[&str] = &[
+        "comfort-break",
+        "dance",
+        "dusty-air",
+        "light-show",
+        "night-sleep",
+        "reminders",
+        "rest-your-eyes",
+        "sip-of-water",
+        "stand-up",
+        "stretch-break",
+        "stuffy-air",
+        "wind-down",
+    ];
+    let named = folder.file_name().and_then(|name| name.to_str());
+    named.is_some_and(|name| RETIRED.contains(&name))
+        && manifest_in(folder)
+            .is_some_and(|file| file.get("kind").and_then(toml::Value::as_str) == Some("core"))
+}
+
+/// A skill folder's `skill.toml` as it is written, not held to the format.
+fn manifest_in(folder: &Path) -> Option<toml::Table> {
     use std::{io::Read, os::unix::fs::OpenOptionsExt};
     let mut text = String::new();
     fs::OpenOptions::new()
@@ -7186,7 +7062,14 @@ fn apart_group_in(folder: &Path) -> Option<String> {
         .open(folder.join("skill.toml"))
         .and_then(|file| file.take(65_536).read_to_string(&mut text))
         .ok()?;
-    let table: toml::Table = toml::from_str(&text).ok()?;
+    toml::from_str(&text).ok()
+}
+
+/// The `apart` group a skill's `skill.toml` names, by `[apart] group` or by
+/// `[stop] group` beside a `[stop] apart` (#9053), read as
+/// [`budget_group_in`] reads a `[budget]` group.
+fn apart_group_in(folder: &Path) -> Option<String> {
+    let table = manifest_in(folder)?;
     if let Some(group) = table.get("apart").and_then(|apart| apart.get("group")) {
         return group.as_str().map(str::to_owned);
     }
@@ -7596,6 +7479,7 @@ pub fn load_each_among(
 ) -> Vec<(PathBuf, Result<Skill, String>)> {
     let mut loaded: Vec<(PathBuf, Result<Skill, String>)> = folders_in(root)
         .into_iter()
+        .filter(|folder| !retired(folder))
         .map(|folder| {
             let skill = load(&folder).and_then(|skill| match skill.task_step() {
                 // A script only from the Store here (#6305).
@@ -7609,24 +7493,6 @@ pub fn load_each_among(
                 skill
             });
             (folder, skill)
-        })
-        // A bundle update writes the new set but leaves former core folders
-        // in place. Ignore only those old manifests. Explicit installations
-        // of the same names have kind = "installable" and still run.
-        .filter(|(_, result)| {
-            const RETIRED: &[&str] = &[
-                "comfort-break",
-                "dusty-air",
-                "rest-your-eyes",
-                "sip-of-water",
-                "stand-up",
-                "stretch-break",
-                "stuffy-air",
-                "wind-down",
-            ];
-            !result.as_ref().is_ok_and(|skill| {
-                skill.kind == SkillKind::Core && RETIRED.contains(&skill.name.as_str())
-            })
         })
         .collect();
     let here = loaded.len();
@@ -8053,7 +7919,7 @@ pub struct Run {
     /// What a skill starts by itself: its question (`{skill, act}`, with
     /// the hello's `away_min` and `there_s`), which the program raises as an
     /// impulse on `skills/impulses`. The calls wait for the choice's go.
-    /// None for what nobody weighs: a tool's run, an add-on, the lamp's sleep.
+    /// None for what nobody weighs: a tool's run, an add-on.
     pub ask: Option<Value>,
     /// The run is one item's, from a trigger with `each`: with the skill's
     /// last run under way it waits its turn, where any other is let go.
@@ -8069,6 +7935,9 @@ pub struct Run {
     /// The id of the ask it runs for (`skills/run`), if one was: what its steps ask of other parts
     /// carries it as their `cause` (contract 0.115).
     pub asked: Option<String>,
+    /// When what that ask is for was asked, if it said (contract 0.122): a stop asked no later
+    /// than it doesn't end the run.
+    pub said_us: Option<u64>,
 }
 
 impl Run {
@@ -8079,6 +7948,7 @@ impl Run {
         Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: None,
             skill: skill.to_owned(),
             events,
@@ -8249,9 +8119,6 @@ pub struct Engine {
     /// 5 Nov: 912 journal lines a minute). In memory, as the program's own
     /// once a day is.
     reads: HashMap<String, ReadMade>,
-    /// With rest through sounds on: a `[[while]]`'s
-    /// `through` and `broken_by` are kept (#1672).
-    rest_through_sounds: bool,
     /// With [`DESK_TIME_ENVIRONMENT`] on: a note's [`SITTING_SLOT`] says the
     /// current sitting (#7694).
     desk_time: bool,
@@ -8468,6 +8335,7 @@ fn wait_dropped_run(skill: &Skill, trigger: &Trigger, held_by: Option<String>) -
     Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: None,
         skill: skill.name.clone(),
         events: vec![event(&skill.name, SkillStage::Answered, why, Some(false))],
@@ -8567,7 +8435,6 @@ impl Engine {
             judged: HashMap::new(),
             dropped: Vec::new(),
             reads: HashMap::new(),
-            rest_through_sounds: false,
             desk_time: false,
             lowered: HashMap::new(),
             picked: std::sync::Mutex::default(),
@@ -8582,15 +8449,6 @@ impl Engine {
     /// rearm follow it (`pai_body::energy::GESTURE`); 0 or 1, as written.
     pub fn set_energy(&mut self, level: u8) {
         self.energy = level;
-    }
-
-    /// A `[[while]]` with `through` carries its clock through a spell of
-    /// those values, and only a message its `broken_by` names begins it
-    /// again (`PAI_REST_THROUGH_SOUNDS=on`, #1672). Without it both are
-    /// ignored: any value that does not hold begins the clock again.
-    pub fn resting_through_sounds(mut self) -> Self {
-        self.rest_through_sounds = true;
-        self
     }
 
     /// A note's [`SITTING_SLOT`] says the current sitting
@@ -9245,6 +9103,7 @@ impl Engine {
                         ends.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: Vec::new(),
@@ -9548,6 +9407,7 @@ impl Engine {
             );
             return Ok(Run {
                 asked: None,
+                said_us: None,
                 skill: first.clone(),
                 events: vec![event(
                     first,
@@ -9645,6 +9505,7 @@ impl Engine {
         };
         Ok(Run {
             asked: None,
+            said_us: None,
             held: None,
             skill: targets[0].clone(),
             events: vec![event(
@@ -10152,6 +10013,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: skill.name.clone(),
                         events: Vec::new(),
@@ -10304,6 +10166,7 @@ impl Engine {
             ends.push(Run {
                 held: None,
                 asked: None,
+                said_us: None,
                 generation: None,
                 skill: name.clone(),
                 events: Vec::new(),
@@ -10438,10 +10301,6 @@ impl Engine {
                     .listens()
                     .into_iter()
                     .filter(|(topic, _)| skill.permissions.refuses_reading(topic).is_none())
-                    // What only begins a carried clock again is heard only
-                    // with the switch on (reviewer-two on #3092): off, the
-                    // engine reads nothing it did not before.
-                    .filter(|(_, why)| self.rest_through_sounds || *why != BROKEN_BY_READ)
                     // The privacy slide is told by the program (#7668).
                     .filter(|(_, why)| *why != PRIVACY_TOLD)
                     .map(|(topic, _)| topic)
@@ -10585,7 +10444,7 @@ impl Engine {
                 Value::Object(_) => "an object".into(),
             }
         }
-        // `(held by mood/state felt.kind was low)` would say what the lamp
+        // `(held by world/state self.mood.felt.kind was low)` would say what the lamp
         // felt to a `skills/events` client (#1671).
         if skill.reads_what_stays_on_the_lamp() {
             return "a condition".into();
@@ -10686,12 +10545,6 @@ impl Engine {
                 }
                 wanted
             })
-    }
-
-    /// The newest value of `topic` the engine holds, if any (Brain v3's
-    /// impulses read `schedule/due` from it).
-    pub fn newest(&self, topic: &str) -> Option<&Value> {
-        self.latest.get(topic).map(|(value, _, _)| value)
     }
 
     /// A run asked of the Policy, when its answer comes: its calls made
@@ -10891,14 +10744,6 @@ impl Engine {
         let before = Self::fresh(&self.latest, topic, now_us).cloned();
         let lasted = before.is_some();
         let routine_voice_lasted = Self::routine_voice_fresh(&self.latest, now_us);
-        // The voice's last value said within the routine's 3 s, whatever it
-        // was: a carried clock never bridges a gap in what the voice said
-        // (reviewer-two's second P2 on #3092), since `voice/state` has a
-        // period and no lifespan.
-        let voice_recent = self
-            .latest
-            .get(VoiceState::TOPIC)
-            .is_some_and(|(_, at, _)| *at <= now_us && now_us - *at < ROUTINE_VOICE_FRESH_US);
         self.latest
             .insert(topic.to_owned(), (value.clone(), now_us, lifespan_us));
         let more = topic == SEEN_MORE_TOPIC;
@@ -10930,30 +10775,13 @@ impl Engine {
                     continue;
                 }
                 let key = (skill.name.clone(), index);
-                // A spell it is carried through (#1672) does not hold now,
-                // but its clock goes on from where it was, while the last
-                // value lasted; and the value after it goes on with it,
-                // though a routine's quiet gate wanted the voice resting
-                // before. For a routine's voice, only while the voice's
-                // last value is within its 3 s: after a gap, it begins again.
-                let recent = !skill.is_routine() || topic != VoiceState::TOPIC || voice_recent;
-                let carried =
-                    self.rest_through_sounds && lasted && recent && condition.carries(&value);
-                let after_carried = self.rest_through_sounds
-                    && recent
-                    && before
-                        .as_ref()
-                        .is_some_and(|before| condition.carries(before));
                 let lasted = lasted
-                    && (!skill.is_routine()
-                        || topic != VoiceState::TOPIC
-                        || routine_voice_lasted
-                        || after_carried);
+                    && (!skill.is_routine() || topic != VoiceState::TOPIC || routine_voice_lasted);
                 if condition.test.holds(&value) && lasted {
                     self.holding.entry(key).or_insert(now_us);
                 } else if condition.test.holds(&value) {
                     self.holding.insert(key, now_us);
-                } else if !carried {
+                } else {
                     self.holding.remove(&key);
                 }
                 if condition.drops_kept && !condition.test.holds(&value) {
@@ -10980,6 +10808,7 @@ impl Engine {
                     kept_dropped.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: name.clone(),
                         events: vec![event(
@@ -11000,17 +10829,6 @@ impl Engine {
             }
         }
         self.note_lowered(now_us);
-        // Words heard or a new push: the clocks carried through a sound
-        // begin again at the next value that holds.
-        if self.rest_through_sounds && breaks(topic, &value, before.as_ref()) {
-            for skill in &self.skills {
-                for (index, condition) in skill.conditions.iter().enumerate() {
-                    if condition.broken_by.iter().any(|by| by == topic) {
-                        self.holding.remove(&(skill.name.clone(), index));
-                    }
-                }
-            }
-        }
         self.invalidate_changes(now_us);
         // A Stop or mute press starts no skill run (#8651): a person who
         // presses to quiet the lamp gets quiet, every time. A pet still does.
@@ -11035,6 +10853,7 @@ impl Engine {
                 runs.push(Run {
                     held: None,
                     asked: None,
+                    said_us: None,
                     generation: None,
                     skill: skill.name.clone(),
                     events: Vec::new(),
@@ -11675,6 +11494,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -11713,6 +11533,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: skill.name.clone(),
                             events: vec![event(
@@ -12088,6 +11909,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                said_us: None,
                                 generation: None,
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -12127,6 +11949,7 @@ impl Engine {
                             runs.push(Run {
                                 held: None,
                                 asked: None,
+                                said_us: None,
                                 generation: Some(self.generation.clone()),
                                 skill: skill.name.clone(),
                                 events: vec![event(
@@ -12171,6 +11994,7 @@ impl Engine {
                         runs.push(Run {
                             held: None,
                             asked: None,
+                            said_us: None,
                             generation: None,
                             skill: other.clone(),
                             events: vec![event(other, SkillStage::Answered, why, Some(false))],
@@ -12376,6 +12200,7 @@ impl Engine {
                     runs.push(Run {
                         held: None,
                         asked: None,
+                        said_us: None,
                         generation: None,
                         skill: other.clone(),
                         events: vec![event(
@@ -12507,6 +12332,7 @@ impl Engine {
         Ok(Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12627,6 +12453,7 @@ impl Engine {
         let run = Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: skill.scheduled_run(None).then(|| self.generation.clone()),
             skill: skill.name.clone(),
             events: vec![event(
@@ -12766,7 +12593,7 @@ pub const HELLO: &str = "hello";
 
 /// A trigger held: the run is made with `question`, and the program raises
 /// it as an impulse for the choice, which lets it through or not (Brain v3,
-/// contract 0.7). An add-on and the lamp's own sleep are asked of nobody.
+/// contract 0.7). An add-on is asked of nobody.
 fn decide(
     skill: &Skill,
     generation: Option<&Arc<()>>,
@@ -12775,14 +12602,9 @@ fn decide(
     made: impl FnOnce() -> Vec<Call>,
 ) -> Run {
     // An add-on asks nobody here: what it proposes goes to its judge, which
-    // keeps or drops each proposal (`docs/addons.md`). Nor does the night's
-    // sleep (#940): it is the creature's own, as the built-in one was.
-    let unasked = match (skill.kind, skill.permissions.grants("sleep")) {
-        (SkillKind::Addon, _) => Some("an add-on: its proposals go to the judge on addon/proposal"),
-        (_, true) => Some("the lamp's own sleep: asked of nobody"),
-        _ => None,
-    };
-    if let Some(why) = unasked {
+    // keeps or drops each proposal (`docs/addons.md`).
+    if skill.kind == SkillKind::Addon {
+        let why = "an add-on: its proposals go to the judge on addon/proposal";
         let events = vec![
             event(&skill.name, SkillStage::Triggered, held, None),
             event(&skill.name, SkillStage::Answered, why.into(), Some(true)),
@@ -12790,6 +12612,7 @@ fn decide(
         return Run {
             held: None,
             asked: None,
+            said_us: None,
             generation: generation.cloned(),
             skill: skill.name.clone(),
             events,
@@ -12811,6 +12634,7 @@ fn decide(
     let run = |events, calls, ask| Run {
         held: None,
         asked: None,
+        said_us: None,
         generation: generation.cloned(),
         skill: skill.name.clone(),
         events,
@@ -13915,7 +13739,12 @@ pub fn replayed_calls(dir: &Path, case: &str) -> Result<Vec<Call>, String> {
 /// [`run_tests`] with the character's energy level set (#6893): a `lively`
 /// trigger's cooldown and rearm follow it. A watch is replayed as ever.
 pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
-    let watches = load_with(dir, false)?.watch.is_some();
+    let skill = load_with(dir, false)?;
+    if skill.page {
+        // An agent does it by its page: it makes no call here to replay.
+        return Ok((0, 0));
+    }
+    let watches = skill.watch.is_some();
     let mut cases: Vec<PathBuf> = fs::read_dir(dir.join("tests"))
         .map_err(|error| format!("tests/: {error}"))?
         .flatten()
@@ -13995,21 +13824,37 @@ mod tests {
 
     /// A path that holds a field that stays reads it too (Reviewer 4's P3
     /// on #11811): `self.mood` or `self` on `world/state` reads
-    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// `self.mood.felt`, as `mood.felt.kind` inside `expression/state`'s does.
     /// A field beside it, or a name that only starts the same, does not.
     #[test]
     fn a_path_that_holds_what_stays_reads_it() {
         let reads = |topic: &str, path: &str| reads_what_stays(topic, std::iter::once(path));
-        for path in ["self", "self.mood", "self.mood.felt", "self.mood.felt.kind"] {
+        for path in [
+            "self",
+            "self.mood",
+            "self.mood.felt",
+            "self.mood.felt.kind",
+            "signals.stop",
+            "happened",
+            "memory",
+            "people",
+            "people.person",
+        ] {
             assert!(reads("world/state", path), "{path}");
         }
-        for path in ["felt", "felt.kind"] {
-            assert!(reads("mood/state", path), "{path}");
+        for path in ["mood", "mood.felt", "mood.felt.kind"] {
+            assert!(reads("expression/state", path), "{path}");
         }
-        for path in ["self.mood.energy", "self.moods", "sel", "people", "here"] {
+        for path in [
+            "self.mood.energy",
+            "self.moods",
+            "sel",
+            "people.near",
+            "here",
+        ] {
             assert!(!reads("world/state", path), "{path}");
         }
-        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("expression/state", "mood.energy"));
         assert!(!reads("voice/state", "self.mood"));
     }
 
@@ -14283,26 +14128,27 @@ not a name!
         assert_eq!(climbing.kept.len(), MOST_RISE_READINGS);
     }
 
+    /// The gestures of a skill file by the acts that play them.
     #[test]
-    fn a_body_ask_says_who_asks_only_with_the_switch() {
-        let parse = |text: String| serde_json::from_str::<Value>(&text).unwrap();
-        assert_eq!(
-            body_ask(json!({ "gesture": "nod" }), None),
-            r#"{"gesture":"nod"}"#
-        );
-        assert_eq!(
-            parse(body_ask(json!({ "gesture": "nod" }), Some("dance"))),
-            json!({"gesture": "nod", "source": "skill:dance", "priority": "skill"})
-        );
-        let clip = json!({"name": "wave", "step_ms": 40, "frames": []});
-        assert_eq!(
-            body_ask(json!({ "move": clip }), None),
-            json!({ "move": clip }).to_string()
-        );
-        assert_eq!(
-            parse(body_ask(json!({ "move": clip }), Some("dance"))),
-            json!({"move": clip, "source": "skill:dance", "priority": "skill"})
-        );
+    fn a_gesture_of_a_skill_file_is_played_by_its_act() {
+        for (gesture, act) in [
+            ("nod", "nod"),
+            ("happy", "happy_wiggle"),
+            ("caring", "sad"),
+            ("dance_groove", "music_groove"),
+        ] {
+            assert_eq!(gesture_act(gesture), Some(act));
+            assert!(gesture_known(gesture));
+        }
+        for unknown in ["idle", "happy_wiggle", "wave"] {
+            assert!(!gesture_known(unknown), "{unknown}");
+        }
+        // A skill written with a clip no act plays still loads.
+        assert!(gesture_known("thinking") && gesture_act("thinking").is_none());
+        let acts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        for (act, clip) in pai_body::v1_moves::NAMES {
+            assert!(acts.join(format!("{act}.py")).is_file(), "{clip}: {act}");
+        }
     }
 
     /// #6543, B3: a note's one `{field}` is filled from the reading that
@@ -14674,38 +14520,34 @@ not a name!
     #[test]
     fn a_say_from_names_where_the_voice_keeps_the_words() {
         let dir = tempfile::tempdir().unwrap();
-        for (from, source, priority) in [
-            ("schedule", Source::Schedule, 8),
-            ("tasks", Source::Tasks, 5),
-        ] {
-            let skill = dir.path().join(from);
-            std::fs::create_dir_all(&skill).unwrap();
-            std::fs::write(
-                skill.join("SKILL.md"),
-                format!("---\nname: {from}\ndescription: A test.\n---\n"),
-            )
-            .unwrap();
-            std::fs::write(
-                skill.join("skill.toml"),
-                format!(
-                    // A say of either kind reads its words' topic.
-                    "[permissions]\ntopics = [\"schedule/due\", \"tasks/status\"]\nspeak = true\n\
-                     [trigger]\ntopic = \"schedule/due\"\nfield = \"pending\"\nabove = 0.5\n\
-                     [ask]\npolicy = \"moment\"\n[[do]]\nsay = {{ from = \"{from}\" }}\n"
-                ),
-            )
-            .unwrap();
-            let loaded = load(&skill).unwrap();
-            assert_eq!(
-                loaded.steps,
-                [(None, Step::Call(Call::SayFrom(source, None)))]
-            );
-            let (_, Step::Call(call)) = &loaded.steps[0] else {
-                panic!("{:?}", loaded.steps)
-            };
-            assert_eq!(call.named(), ("say", json!({ "from": from })));
-            assert_eq!((source.name(), source.priority()), (from, priority));
-        }
+        let (from, source, priority) = ("tasks", Source::Tasks, 5);
+        let skill = dir.path().join(from);
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(
+            skill.join("SKILL.md"),
+            format!("---\nname: {from}\ndescription: A test.\n---\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            skill.join("skill.toml"),
+            format!(
+                // It reads its words' topic.
+                "[permissions]\ntopics = [\"schedule/due\", \"tasks/status\"]\nspeak = true\n\
+                 [trigger]\ntopic = \"schedule/due\"\nfield = \"pending\"\nabove = 0.5\n\
+                 [ask]\npolicy = \"moment\"\n[[do]]\nsay = {{ from = \"{from}\" }}\n"
+            ),
+        )
+        .unwrap();
+        let loaded = load(&skill).unwrap();
+        assert_eq!(
+            loaded.steps,
+            [(None, Step::Call(Call::SayFrom(source, None)))]
+        );
+        let (_, Step::Call(call)) = &loaded.steps[0] else {
+            panic!("{:?}", loaded.steps)
+        };
+        assert_eq!(call.named(), ("say", json!({ "from": from })));
+        assert_eq!((source.name(), source.priority()), (from, priority));
     }
 
     /// Build 10300's round on lamp-9adf (5 Nov) refused to switch: a skill
@@ -14860,7 +14702,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 53);
+        assert_eq!(all.len(), 50);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14877,7 +14719,6 @@ not a name!
                 "bedtime-morning",
                 "faq",
                 "head-pat",
-                "light-show",
                 "onboarding"
             ])
         );
@@ -14907,7 +14748,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 53);
+        assert_eq!(skills.len(), 50);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

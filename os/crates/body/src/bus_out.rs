@@ -583,7 +583,8 @@ enum Out {
 }
 
 /// The one drop of a clip already playing (`body.rs`, a joint that could
-/// not keep up): it began, so it is said `over`, not `dropped`.
+/// not keep up): it did not play out, so it is said `dropped` with this,
+/// as one ended for another reason is, never `over`.
 const LET_GO: &str = "dropped: a joint could not keep up with it";
 
 /// One piece of gesture news: the gesture's name, what became of it, and
@@ -712,21 +713,19 @@ impl GestureSaid {
 
     /// The same, each with whom it is told of.
     pub fn step_told(&mut self, glimpse: &Glimpse) -> Vec<ToldNews> {
-        // The gesture it was making, let go in this step as it played (a
-        // joint that could not keep up): it began, so it is `over`, not
-        // `dropped`, which says one never began.
-        let let_go = self.making.filter(|_| glimpse.gesture != self.making);
-        // A gesture ended for a higher ask (#1239, `ended: by WHO`): it did
-        // not play out, and says `dropped`, not `over`, so that a skill
-        // waiting on it sends nothing more.
+        // A gesture ended for a higher ask (#1239, `ended: by WHO`), for the arm's own way up or
+        // down (`ended: ...`), or let go as it played because a joint could not keep up: it did not
+        // play out, and says `dropped` with why, not `over`, so that a skill waiting on it sends
+        // nothing more. The two were told otherwise, which a program took for two ends (Pipeline and
+        // the laptop team on #12831, 8061805679 and 8061659670).
         let ended = |name: &str| {
             glimpse
                 .gesture_fates
                 .iter()
-                .any(|(ended, why)| ended == name && why.starts_with("ended"))
+                .any(|(ended, why)| ended == name && (why.starts_with("ended") || why == LET_GO))
         };
-        // A long dance's second laid over its first: both play under one
-        // name, in the same step, so the gesture made does not change. The
+        // A move laid over the way home of one of its own name, as an act's
+        // drawn moves are: both play under one name, in the same step, so the gesture made does not change. The
         // first is told `dropped` (handed on) and the second is told
         // `began`, or a skill waiting for the second's end would take its
         // `over` for the first's.
@@ -740,10 +739,7 @@ impl GestureSaid {
         let mut said: Vec<ToldNews> = glimpse
             .gesture_fates
             .iter_told()
-            .filter(|((name, why), _)| {
-                (why.starts_with("dropped") && !(Some(*name) == let_go && *why == LET_GO))
-                    || why.starts_with("ended")
-            })
+            .filter(|((_, why), _)| why.starts_with("dropped") || why.starts_with("ended"))
             .map(|((name, why), told)| ((name, GestureState::Dropped, Some(why)), told))
             .collect();
         if glimpse.gesture != self.making {
@@ -1285,6 +1281,7 @@ mod tests {
             stalls: [0; 5],
             stands: true,
             stand: 1.0,
+            sits: false,
             // Shoulder, elbow.
             arm_goals: [2_657, 2_602],
             arm_led: [0.0; 2],
@@ -1305,6 +1302,7 @@ mod tests {
             gesture_source: None,
             gesture_asked: false,
             gesture_finished: false,
+            gesture_there: false,
             gesture_short: false,
             gesture_held: false,
             answered_name: false,
@@ -1957,16 +1955,17 @@ mod tests {
                 ("nod", GestureState::Began, None)
             ]
         );
-        // A nod let go as it played (a joint could not keep up): over, not
-        // dropped, since it began.
+        // A nod let go as it played (a joint could not keep up): dropped with
+        // why, never over, as one the arm's own way ended is.
         let mut let_go = glimpse(2);
-        let_go
-            .gesture_fates
-            .push(("nod", "dropped: a joint could not keep up with it"));
+        let_go.gesture_fates.push(("nod", LET_GO));
         let mut playing = GestureSaid::default();
         seen.gesture_fates = Default::default();
         playing.step(&seen);
-        assert_eq!(playing.step(&let_go), [("nod", GestureState::Over, None)]);
+        assert_eq!(
+            playing.step(&let_go),
+            [("nod", GestureState::Dropped, Some(LET_GO))]
+        );
         // Another ask of the same clip, dropped in the step the first ends
         // (the reviewer's probe, 12:46 on #1230): the second says
         // `dropped`, the first `over`.
@@ -2009,7 +2008,7 @@ mod tests {
     /// second began (a skill waiting for the second's end needs its `began`).
     /// A fate for another name, or a refused ask, says no `began`.
     #[test]
-    fn a_dance_handed_on_to_its_own_second_says_dropped_then_began() {
+    fn a_move_handed_on_to_one_of_its_own_name_says_dropped_then_began() {
         let mut said = GestureSaid::default();
         let mut first = glimpse(1);
         first.gesture = Some("dance_groove");

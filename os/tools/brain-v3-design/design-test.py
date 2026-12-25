@@ -71,6 +71,10 @@ class SmallDesign(unittest.TestCase):
         for topic in ("gate/senses", "gate/hold"):
             self.assertEqual(self.flags(topic), {("pai-gate", "pai-body"): "design"})
 
+    def test_a_program_named_in_an_aside_is_no_reader(self):
+        self.assertEqual(bd.names_in("`pai-voice`, which draws it; `pai-world`, for `self.light`, which `pai-thought` and `pai-mind` tell"),
+                         ["pai-voice", "pai-world"])
+
     def test_an_ask_has_its_caller_and_provider(self):
         self.assertEqual([(e["c"], e["p"], e["flag"]) for e in self.out["services"]["voice/say"]["links"]], [("pai-mind", "pai-voice", "design")])
 

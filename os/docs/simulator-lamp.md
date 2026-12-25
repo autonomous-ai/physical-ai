@@ -215,14 +215,12 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   the moment it stops. While the kit watches, the card is the simulated lamp's camera picture for
   every reader: pai-control's snapshot and stream and the voice's look get it as the kit does. The
   host's camera is not opened for it, and `DIR/sight.jpg` stays unwritten.
-- Real faces (`--faces[=mouth,seems,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
+- Real faces (`--faces[=mouth,who]`, with `--camera=always`, off unless asked for): the stand-in's one fixed
   face (people.rs) stays the default. With the flag, the lamp's own picture (`sight.jpg`, the host's webcam)
   is read about five times a second by the eyes' own code, as a lamp's eyes read their camera: YuNet finds the
   faces (CPU, pure Rust ONNX, on x86 and aarch64), and `humans/faces/tracked`, `room/presence` and
   `eyes/near` say what was found, with passing ids, yaw and `facing` from the five marks. `mouth` (the
-  default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips;
-  `seems` adds Blendshape V2 on the near face, said on `humans/seems` at most every 2 s (it reads a person's
-  expression, which a lamp reads only on its owner's yes: here the flag is the developer's own yes). The weights
+  default with the flag) runs Face Mesh V2 on the largest face so each face's `speaking` is judged from its lips. The weights
   are not in the image or the repository: they are fetched once, on first use, into the lamp's folder
   (`models/`, or `--faces-models DIR`), from the same release URLs, sizes and SHA-256 the product pins in
   `deploy/product/models.json`, and kept only when those match (curl does the transfer). Without `who`, no
@@ -320,16 +318,12 @@ not in the image or the repository: it is fetched once, on first use, from the p
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.
 
-Take a look (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice is given the stand-in eyes
-(`PAI_EYES_PERMIT_SOCKET=voice/camera_permit`: its camera grant on the lamp's bus, which they subscribe to with no writer list, #10152), so it offers take a look, and takes the look's picture as a lamp's voice does, the first `camera/image` frame after the
-head settles (#10152). pai-sim's stand-in eyes (`crates/sim/src/eyes.rs`, on every lamp) say those frames with the eyes' own code (`pai_eyes::camera_image`):
-while the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is
-written to `DIR/run/pai-eyes-image/camera.jpg` and said on `camera/image` by `eyes`. A desktop has no `/run` of the lamp's, and the container runs
-the voice as `lamp`: `DIR/run` stands for it. The voice reads it only when built with its `sim-paths` feature (the image, the native bundle and
-`tools/virtual-lamp-voice.sh` build it so; by hand, `cargo build --release -p pai-voice --features sim-paths`) and told the folder
-(`PAI_SIM_RUN_DIR=DIR/run`); it keeps its still in `DIR/run/pai-voice/look.jpg`. A product build has no `sim-paths` and reads only `/run`.
-Either says once at start, in its journal, a `PAI_SIM_RUN_DIR` it does not take: a `sim-paths` voice one it refuses (not absolute, with `..`, or
-making a path longer than 200 bytes) and the `/run` paths it uses instead; a product build that the variable is ignored, as it has no sim paths.
+The camera (the real voice with the camera grant and `--camera`; in the container `--body mujoco` gives it): the voice says on
+`voice/camera_permit` when the camera may be open (`PAI_EYES_PERMIT_SOCKET=voice/camera_permit`), which pai-sim's stand-in eyes subscribe to with
+no writer list (#10152). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
+the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is written to
+`DIR/run/pai-eyes-image/camera.jpg` and said by `eyes`. A desktop has no `/run` of the lamp's: `DIR/run` stands for it. The voice takes no picture
+itself any more: a look is `pai-mind`'s ([mind.md](mind.md)).
 
 Policy: the real `pai-policy` runs beside `pai-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
@@ -372,7 +366,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`), with the container's switches and its marker `LAMPOS_CONTAINER=1` (`VIRTUAL_LAMP`), so on a native Linux desktop too it takes `skills/run` and `consent/state` from this user, as in the container | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
 | `pai-memory` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself, when a memory folder is mounted (`:334`). `pai-policy` is gone (#11999) |
 | `pai-tasks`, the real one | with `--agent` and the developer's relay key (`agent.rs`) | itself, with `--tasks-outside` (the full image and a relay key, `:299`) or with no key for a skill's run steps (`:314`) |
-| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`). It answers pai-control, and Brain v3's mind as pai-tasks does: `tasks/status`, `tasks/prepare` and the `tasks/run` goal, each run ended with one `robot/outcome` (`tasks/run.rs`) | never |
+| `pai-tasks`, the stand-in | with `--tasks`: a thread of pai-sim itself, no process (`tasks.rs`). It answers pai-control, and Brain v3's action layer as pai-tasks does: `tasks/status`, `tasks/prepare` and the `tasks/run` goal, each run ended with one `robot/outcome` (`tasks/run.rs`) | never |
 | `pai-bridge`, the kit's door | with `--kit` (`kit.rs`) | itself, with the kit on (`:375`) |
 | `pai-phonon` | with `--kit`, unless the run is silent (`phonon_run.rs`) | itself, with no relay key and no silent run (`:125`) |
 | Stand-ins: think fast, `eyes/who` | in pai-sim with `--kit` (`kit_stand_ins.rs`) | `think-standin.mjs` and `pai-sim kit-who` (`:325`, `:360`) |

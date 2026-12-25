@@ -8,6 +8,8 @@ const WAIT: Duration = Duration::from_secs(4);
 const UNIT: &str = "pai-voice.service";
 const MIND: &str = "pai-mind.service";
 
+mod talk;
+
 struct Root(PathBuf);
 impl Drop for Root {
     fn drop(&mut self) {
@@ -21,6 +23,7 @@ struct Fixture {
     outcomes: pai_bus::Subscriber,
     says: Says,
     bus: Bus,
+    phrases: Arc<crate::phrases::Phrases>,
     _root: Root,
 }
 
@@ -97,7 +100,9 @@ impl Fixture {
                 sounds: path.clone(),
                 clips: path,
             }),
+            phrases: Arc::default(),
         };
+        let phrases = lines.phrases.clone();
         let endpoint = Endpoint::serve(&bus, server, lines).unwrap();
         let client = Client::new_private(&bus, NAME, TYPE, "test").unwrap();
         Self {
@@ -106,6 +111,7 @@ impl Fixture {
             outcomes,
             says,
             bus,
+            phrases,
             _root: root,
         }
     }
@@ -989,6 +995,28 @@ fn a_says_marks_go_beside_its_line_and_a_bad_one_never_costs_the_line() {
     }
 }
 
+/// Contract 0.146: a say names the heard line it answers, for `voice/line`;
+/// what is no id is left out, and the line is still taken.
+#[test]
+fn a_say_names_the_line_it_answers_and_a_bad_name_never_costs_the_line() {
+    let mut f = Fixture::as_unit(MIND);
+    for (call_id, answers, kept) in [
+        ("named", json!("h-1.2-3"), Some("h-1.2-3")),
+        ("spaced", json!("two words"), None),
+        ("flag", json!(true), None),
+        ("none", Value::Null, None),
+    ] {
+        let mut body = goal();
+        body["cause"] = json!("d-1");
+        body["answers_line"] = answers;
+        f.start_with(call_id, &body);
+        let line = &f.says.waiting.last().unwrap().request.line;
+        assert_eq!(line.answers.as_deref(), kept, "{call_id}");
+        f.take().answer(Outcome::Spoken);
+        assert_eq!(told(&f.outcome()).0, call_id);
+    }
+}
+
 /// Brain v3: the lamp's own say is not taken while `gate/hold` holds its
 /// speech (`own`, `all` or `speak`): refused `held`, and a Brain v3 ask told
 /// `dropped` by the gate, once. A move's or a light's hold doesn't hold it.
@@ -1129,7 +1157,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
                 id: "m1".into(),
                 at: 3,
             }],
-            false,
+            pai_mind::acts::SaidFor::Line("h-1.2-3"),
             Duration::from_secs(3),
         )
     });
@@ -1142,6 +1170,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
     };
     let (mut body, _, _) = ask::split(&goal.body).unwrap();
     assert_eq!(marks(&mut body).unwrap().len(), 1);
+    assert_eq!(answers_line(&mut body).as_deref(), Some("h-1.2-3"));
     assert!(line(&body, "pai-mind.service").is_ok(), "{body}");
     server.accept(goal).unwrap();
     assert!(asked.join().unwrap().is_ok());

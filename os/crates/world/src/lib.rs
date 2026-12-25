@@ -1,19 +1,23 @@
 //! pai-world (#9154, the core loop #9152, `docs/world.md`): the senses,
 //! merged into one snapshot of the moment, `world/state`, and each change in
-//! it, `world/events`. It decides nothing and moves nothing. Every input is read for counts, times and states only:
-//! a heard or said line's words are never kept, and no name, face id or
-//! picture reaches the snapshot ([`pai_msgs::WorldState`] has no text).
+//! it, `world/events`. It decides nothing and moves nothing. Neither has a name or a picture. What
+//! was said by a person or the lamp is in `world/state`'s `happened` alone ([`happened`], contract
+//! 0.149), which stays on the lamp: the newest entries, until a forget or newer ones take them out. No word reaches the journal, a
+//! diagnostic or a file kept.
 mod changes;
 pub mod contract;
+mod happened;
+pub mod known;
 pub mod outcome;
 pub mod read;
 pub mod replay;
+mod signals;
 mod view;
 
 pub use changes::{GONE_US, HELD_US, SLOW_US};
 pub use view::{
-    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, MOST_OFTEN_US, NEAR_SHARE,
-    ViewCadence, same_view,
+    AIR_US, ARRIVED_US, CONSENT_US, DOING_US, DoingCadence, HEALTH_US, NEAR_SHARE, ViewCadence,
+    same_view, wire,
 };
 
 /// The bus name pai-world publishes `world/state` and its diagnostics
@@ -86,6 +90,7 @@ pub struct World {
     familiar: Option<(u64, bool)>,
     /// The recognised person's level, while recognised.
     familiar_level: Option<pai_msgs::FamiliarLevel>,
+    known_faces: Vec<known::KnownFace>,
     /// When presence was said, and since when nobody has been at the lamp.
     presence: Option<(u64, Option<u64>)>,
     /// `room/presence` held 20 s, as it read before the eyes could see the
@@ -115,6 +120,7 @@ pub struct World {
     due_at: Option<u64>,
     /// Brain v3's added parts of the moment ([`view`]).
     grown: view::Grown,
+    signals: signals::Signals,
 }
 
 impl World {
@@ -148,6 +154,14 @@ impl World {
     pub fn familiar(&mut self, familiar: &HumanFamiliar, at_us: u64) {
         self.familiar = Some((at_us, familiar.level.is_some()));
         self.familiar_level = familiar.level;
+    }
+
+    /// Whose faces the eyes know in view, by memory's id ([`known`]).
+    pub fn known_faces(&mut self, known: Vec<known::KnownFace>) {
+        for one in &known {
+            self.grown.knows(&one.face, &one.person);
+        }
+        self.known_faces = known;
     }
 
     /// Nobody at the lamp for a while clears who was talking to whom.
@@ -195,6 +209,8 @@ impl World {
     /// begun again keeps none (#9161).
     pub fn voice_gone(&mut self, at_us: u64) {
         self.grown.outcomes.voice_gone(at_us);
+        self.signals.lines_over(at_us);
+        self.signals.voice_gone();
         self.voice_unknown();
         if self.voice_gone_at.is_none_or(|gone| at_us > gone) {
             self.voice_gone_at = Some(at_us);
@@ -249,6 +265,7 @@ impl World {
     /// its end or been cut, any other line as it begins.
     pub fn line(&mut self, line: &SaidLine, at_us: u64) {
         self.grown.outcomes.line(line, at_us);
+        self.grown.happened.said(line, at_us);
         // It only says that the care line followed the answer before it.
         if line.own == Some(pai_msgs::OwnLine::Care) {
             return;

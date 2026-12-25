@@ -423,3 +423,136 @@ fn the_line_answered_is_the_reply_in_hands() {
     // Nothing of it is told on `voice/phrase`.
     assert!(phrases.tick(Some(8), None, 1).is_empty());
 }
+
+#[test]
+fn a_talks_ask_is_known_after_it_is_closed_for_its_line() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", false, Some("a-1"));
+    phrases.talk_opened("h-2", false, None);
+    phrases.talk_closed("h-1");
+    assert_eq!(phrases.ask_of("h-1").as_deref(), Some("a-1"));
+    assert_eq!(phrases.ask_of("h-2"), None);
+    assert_eq!(phrases.talk("h-1"), None);
+}
+
+/// The mind goes on from this number, so a talk cut inside a piece was heard
+/// to the last word played there: told to the piece's start, those words are
+/// said twice.
+#[test]
+fn a_talk_cut_inside_a_piece_was_heard_to_the_last_word_played() {
+    for (over, played_ms, heard) in [
+        (true, 1_000, "Onecame."),
+        (true, 1_500, "Onecame.Twocame"),
+        (true, 2_000, "Onecame.Twocameatnight."),
+        // Its sound is still coming, so what has come of it is not all of it.
+        (false, 1_600, "Onecame.Twocame"),
+    ] {
+        let phrases = Phrases::default();
+        phrases.talk_opened("h-1", false, Some("a-1"));
+        answering(&phrases, 7, "h-1");
+        phrases.piece(7, Some("One came."));
+        phrases.samples(7, SECOND);
+        phrases.piece_over(7);
+        phrases.piece(7, Some(" Two came at night."));
+        phrases.samples(7, if over { SECOND } else { SECOND * 6 / 10 });
+        if over {
+            phrases.piece_over(7);
+        }
+        phrases.answering(Some(7));
+        let (playing, now) = at(played_ms);
+        phrases.tick(Some(7), playing, now);
+        phrases.ended(7, PhrasesEnd::Cut, now);
+        let end = phrases.talk("h-1").unwrap().ended.unwrap();
+        let heard = u32::try_from(heard.len()).unwrap();
+        assert_eq!(
+            (end.how, end.heard),
+            (PhrasesEnd::Cut, heard),
+            "{played_ms}"
+        );
+    }
+}
+
+#[test]
+fn a_talk_cut_unheard_and_then_said_in_another_lines_place_is_not_over() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", false, Some("a-1"));
+    let answering = |request| {
+        phrases.observe(&ProviderOutput::Answering {
+            request,
+            of: "h-1".into(),
+        });
+    };
+    answering(7);
+    phrases.piece(7, Some("Hello."));
+    phrases.answering(Some(7));
+    phrases.tick(Some(7), None, 10);
+    // A sound with no words cuts it before any of it plays.
+    phrases.tick(Some(8), None, 20);
+    phrases.answering(Some(8));
+    assert_eq!(phrases.talk("h-1").unwrap().ended, None);
+    // The next turn says the same answer: it is over as that one is.
+    answering(8);
+    phrases.piece(8, Some("Hello."));
+    phrases.samples(8, SECOND);
+    phrases.piece_over(8);
+    phrases.answering(Some(8));
+    let (playing, now) = at(1_000);
+    phrases.tick(Some(8), playing, now);
+    phrases.ended(8, PhrasesEnd::Done, now);
+    let end = phrases.talk("h-1").unwrap().ended.unwrap();
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Done, 6));
+}
+
+/// The test lamp, 25 December 2026, 14:03:27.6: an answer written whole was said in the next line's
+/// place, and the mind's ask to take it back got no reply while it was said to its end.
+#[test]
+fn a_talk_taken_back_is_cut_in_whichever_lines_place_it_is_said() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", false, Some("a-1"));
+    let answering = |request| {
+        phrases.observe(&ProviderOutput::Answering {
+            request,
+            of: "h-1".into(),
+        });
+        phrases.piece(request, Some("Hello."));
+        phrases.answering(Some(request));
+        phrases.tick(Some(request), None, 10);
+    };
+    answering(7);
+    assert!(!phrases.asker_stopped(7));
+    phrases.tick(Some(8), None, 20);
+    phrases.answering(Some(8));
+    answering(8);
+    phrases.take_back("h-1");
+    assert!(phrases.asker_stopped(8));
+    assert!(!phrases.asker_stopped(7));
+    // Cut before a word of it was heard, it is over now: no line says it any more.
+    phrases.tick(None, None, 30);
+    let end = phrases.talk("h-1").unwrap().ended.unwrap();
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
+    // Its ask is over, and a later sound with no words would say it.
+    phrases.talk_closed("h-1");
+    answering(9);
+    assert!(phrases.asker_stopped(9));
+    // Another answer to the same line is a talk of its own.
+    phrases.talk_opened("h-1", false, Some("a-2"));
+    assert!(!phrases.asker_stopped(9));
+}
+
+#[test]
+fn a_talk_taken_back_while_no_turn_says_it_is_over_at_once() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", false, Some("a-1"));
+    phrases.observe(&ProviderOutput::Answering {
+        request: 7,
+        of: "h-1".into(),
+    });
+    phrases.piece(7, Some("Hello."));
+    phrases.answering(Some(7));
+    phrases.tick(Some(7), None, 10);
+    phrases.tick(Some(8), None, 20);
+    assert_eq!(phrases.talk("h-1").unwrap().ended, None);
+    phrases.take_back("h-1");
+    let end = phrases.talk("h-1").unwrap().ended.unwrap();
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
+}

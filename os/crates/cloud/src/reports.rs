@@ -73,6 +73,7 @@ pub const ASKED: u64 = 1;
 pub const PARTS: &[&str] = &[
     "board",
     "voice",
+    "volume",
     "eyes",
     "body",
     "policy",
@@ -114,6 +115,7 @@ pub const SELFTEST_PARTS: &[&str] = &[
 /// The units a report may name: the product's `lamp-*.service` files
 /// (`deploy/product/`). A test holds the two the same.
 pub const UNITS: &[&str] = &[
+    "pai-act-run@.service",
     "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
@@ -125,7 +127,6 @@ pub const UNITS: &[&str] = &[
     "pai-body-port.service",
     "pai-body.service",
     "pai-bridge.service",
-    "pai-call.service",
     "pai-cloud.service",
     "pai-control.service",
     "pai-controls.service",
@@ -427,6 +428,10 @@ pub struct HealthBody {
     /// Update outcomes use normal sharing consent, independently of timing metrics.
     #[serde(skip_serializing_if = "updates::Counts::empty")]
     pub updates: updates::Counts,
+    /// Which hardware the lamp is, as lamp-update says it (#12846): left out
+    /// when it does not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hardware: Option<pai_msgs::Hardware>,
 }
 
 /// The self-update switch, as `lamp-update.service` reads it (#2709). Set
@@ -465,10 +470,13 @@ pub enum ExitResult {
 }
 
 impl ExitResult {
-    /// `None` for `success`: nothing to report.
+    /// `None` for `success`, and for `exec-condition`: nothing to report.
+    /// A unit whose `ExecCondition=` said no was skipped, not stopped
+    /// (`pai-bridge.service` with the kit off, every boot), though systemd
+    /// still runs its `ExecStopPost=` note.
     fn of(result: &str) -> Option<Self> {
         Some(match result {
-            "success" | "" => return None,
+            "success" | "" | "exec-condition" => return None,
             "exit-code" => Self::ExitCode,
             "signal" => Self::Signal,
             "core-dump" => Self::CoreDump,
@@ -669,6 +677,8 @@ pub struct Seen {
     /// The skills and their running totals, read at a health report
     /// ([`skills::read`]).
     pub skills: Option<skills::Reading>,
+    /// Which hardware the lamp is, from the last `update/status`.
+    pub hardware: Option<pai_msgs::Hardware>,
 }
 
 /// The health part of a report, from what was seen: names by the lists only.
@@ -758,6 +768,7 @@ pub fn health_body(seen: &Seen) -> HealthBody {
         skills: None,
         metrics: None,
         updates: updates::Counts::default(),
+        hardware: seen.hardware.clone(),
     }
 }
 
@@ -2208,7 +2219,9 @@ pub fn step(
             was
         });
         put |= stopped;
-        timing.next_state = now;
+        // Said now: whoever asked waits for it, and `pai-skills` may take
+        // seconds to delete its counts below.
+        sources.tell(&shared.with(|reports| reports.state()));
     }
     // After a no, the parts' skill counts deleted: asked again until done,
     // each wait twice the last up to [`FORGET_MOST`]. One ask at a time:
@@ -2398,6 +2411,9 @@ impl Sources for Lamp {
             failed_units: Vec::new(),
             waits: BTreeMap::new(),
             skills: None,
+            hardware: self
+                .latest::<pai_msgs::UpdateStatus>(pai_msgs::UpdateStatus::TOPIC)
+                .and_then(|(status, _)| status.hardware),
         }
     }
 
@@ -2737,6 +2753,40 @@ pub(crate) mod tests {
         step(&shared, &mut source, &mut timing, next, NOW + 1_800);
         assert_eq!(source.seen, reads);
         assert_eq!(fs::read_to_string(&called).unwrap(), invocation.repeat(3));
+        let _ = fs::remove_dir_all(root);
+    }
+
+    /// #12846: a health report says which hardware the lamp is, as
+    /// lamp-update last said it, and leaves it out when it does not say it.
+    #[test]
+    fn a_health_report_says_the_hardware_only_when_lamp_update_does() {
+        let root = PathBuf::from(format!("/tmp/lchw-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut lamp = Lamp::new(Some(bus.clone()));
+        let body = |lamp: &mut Lamp| serde_json::to_value(health_body(&lamp.seen())).unwrap();
+        assert!(body(&mut lamp).get("hardware").is_none());
+        let mut says = bus
+            .publisher_declared(
+                pai_msgs::UpdateStatus::TOPIC,
+                &pai_msgs::UpdateStatus::declaration(),
+                "update",
+            )
+            .unwrap();
+        for said in [
+            json!({"running": null, "now": "idle", "last": null}),
+            json!({"running": null, "now": "idle", "last": null,
+                "hardware": {"hat": "v1", "body": "v2", "hat_from": "factory", "mac": "aa:bb",
+                    "sound_cards": ["c-media", "/dev/x"]}}),
+        ] {
+            says.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            let expected = said.get("hardware").map(|_| {
+                json!({"hat": "v1", "body": "v2", "hat_from": "factory",
+                        "sound_cards": ["c-media"]})
+            });
+            assert_eq!(body(&mut lamp).get("hardware"), expected.as_ref());
+        }
         let _ = fs::remove_dir_all(root);
     }
 
@@ -3545,6 +3595,7 @@ pub(crate) mod tests {
         temperature_c.insert("HomeWiFi-5G".to_owned(), 71.24);
         temperature_c.insert("cpu-thermal".to_owned(), 63.0);
         Seen {
+            hardware: None,
             health: Some((
                 Health {
                     level: Level::Error,
@@ -4237,6 +4288,8 @@ pub(crate) mod tests {
         struct Bus {
             asked: Vec<pai_msgs::ReportsRequest>,
             told: Vec<pai_msgs::ReportsState>,
+            /// What had been told when the counts were asked deleted.
+            told_before_forgetting: Option<pai_msgs::ReportsState>,
         }
         let ask = |share, held| pai_msgs::ReportsRequest { share, held };
         impl Sources for Bus {
@@ -4252,6 +4305,10 @@ pub(crate) mod tests {
             fn tell(&mut self, state: &pai_msgs::ReportsState) {
                 self.told.push(*state);
             }
+            fn forget_skill_counts(&mut self) -> bool {
+                self.told_before_forgetting = self.told.last().copied();
+                true
+            }
         }
         let places = places("bus");
         // From a kept no: the bus's yes turns nothing on.
@@ -4262,6 +4319,7 @@ pub(crate) mod tests {
         let mut bus = Bus {
             asked: vec![ask(true, false)],
             told: Vec::new(),
+            told_before_forgetting: None,
         };
         step(&shared, &mut bus, &mut timing, now, NOW);
         assert!(!shared.with(|r| r.consent().share));
@@ -4281,6 +4339,11 @@ pub(crate) mod tests {
                 held: true,
                 at_s: Some(NOW + 1),
             })
+        );
+        // Said before `pai-skills` is asked, which may take seconds.
+        assert_eq!(
+            bus.told_before_forgetting.map(|s| (s.share, s.at_s)),
+            Some((false, Some(NOW + 1)))
         );
         // A held no beside one heard is the person's: not kept as held.
         yes_again(&places);
@@ -4649,6 +4712,45 @@ pub(crate) mod tests {
         assert_eq!(
             exit_note("ssh.service", "signal", "killed", "SEGV", 1, "b", &none),
             None
+        );
+        // The bridge skipped with the kit off: its ExecCondition said no, and
+        // systemd still runs the note. A skip is no crash, so no note.
+        assert_eq!(
+            exit_note(
+                "pai-bridge.service",
+                "exec-condition",
+                "exited",
+                "1",
+                1,
+                "b",
+                &none
+            ),
+            None
+        );
+        let skipped = ExitNote {
+            unit: "pai-bridge.service".into(),
+            result: "exec-condition".into(),
+            code: "exited".into(),
+            status: "1".into(),
+            at_us: 1,
+            boot: "b".into(),
+            ran_s: Some(0),
+            restarts: Some(0),
+        };
+        assert_eq!(
+            crash_body(&skipped, None),
+            None,
+            "a note kept from before is no crash either"
+        );
+        assert!(
+            crash_body(
+                &ExitNote {
+                    result: "exit-code".into(),
+                    ..skipped
+                },
+                None
+            )
+            .is_some()
         );
         for n in 0..10 {
             write_exit_note(&places.exits, &planted_note("pai-air.service", n + 1)).unwrap();

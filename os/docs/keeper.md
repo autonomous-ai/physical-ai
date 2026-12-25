@@ -7,7 +7,7 @@ The lamp is a dozen processes, each its own systemd unit
 This page says how they are started, watched, paused and stopped as one
 lamp: the units and their order, the slices, the restart limits, the
 watchdog each part keeps, and the states each part says. The units are in
-[`deploy/units/`](../deploy/units/README.md). The program that acts on
+[`deploy/product/`](../deploy/product/README.md). The program that acts on
 them, `pai-keeper` (`crates/keeper`), is described with its crate.
 
 ## What exists and what we take
@@ -381,6 +381,9 @@ the migration. It prints the paths it wrote, never
 the key, not even its length. Checking the release (unit templates filled,
 programs present) is the adapter's, which renders the units.
 
+(The move from V1 is no longer offered, and its unit templates were removed on
+24 December 2026; what follows is what prepare still writes.)
+
 Then prepare writes what a V1 lamp lacks for the generic package (#2163,
 `profile::prepare`), each only where it is missing, so a lamp that has it
 keeps its own:
@@ -398,7 +401,7 @@ keeps its own:
   `"gaze": "default, not measured"`. A lamp without one is not refused: the
   generic body unit reads its poses from the files, and
   `pai-body-measure.service` reads them seated, at rest, after cutover
-  (#2163, `deploy/units/README.md`). That profile has no `BODY_POSES` and
+  (#2163). That profile has no `BODY_POSES` and
   says `"gaze": "not measured"`.
 - The settings the package carries in `provision/`: the voice's
   `provider.json` (0600), and the controls' `controls.json` and
@@ -536,11 +539,6 @@ keeper's `health` says no more than that.
 
 ## What was not shown
 
-- The templates in `deploy/units/` have not run on a lamp as a whole: they
-  were checked with `systemd-analyze verify` (systemd 252, Debian bookworm,
-  in a container) with every placeholder filled, no complaint but the
-  missing binaries. lamp-52e6 ran its own three (voice, body, eyes) under
-  the target, above.
 - The updater installing the package: the layout and the unit were copied
   from it by hand; its activation, its own health check and a rollback
   through it were not run.

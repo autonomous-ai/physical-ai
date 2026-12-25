@@ -2,7 +2,7 @@
 //! Files are staged by the caller; activating a complete generation is a
 //! separate operation. Credentials never belong in a document or status.
 use crate::atomic;
-use pai_gemini::{Credential, SessionConfig, ThinkingLevel, Timeouts};
+use pai_gemini::{SessionConfig, ThinkingLevel, Timeouts};
 use serde::{Deserialize, Serialize};
 use std::{fmt, io, path::Path, time::Duration};
 use zeroize::Zeroizing;
@@ -131,9 +131,7 @@ impl ProviderPayload {
         }
         // This builds and validates data only. It does not open a connection or
         // read the credential path, which may refer to an unactivated generation.
-        let credential =
-            Credential::api_key("configuration-validation-only").map_err(|_| invalid())?;
-        let mut session = SessionConfig::new(&self.endpoint, credential)
+        let mut session = SessionConfig::new(&self.endpoint)
             .and_then(|s| s.model(&self.model))
             .and_then(|s| s.voice(&self.voice))
             .map_err(|_| invalid())?;
@@ -162,7 +160,6 @@ impl ProviderPayload {
                 unanswered: self
                     .no_reply_after_ms
                     .map(|ms| Duration::from_millis(u64::from(ms))),
-                ..defaults
             })
             .map_err(|_| invalid())?;
         Ok(())
@@ -170,12 +167,12 @@ impl ProviderPayload {
 
     pub fn validate_credential(&self, secret: &Secret) -> io::Result<()> {
         let text = std::str::from_utf8(secret.expose()).map_err(|_| invalid())?;
-        match self.authentication {
-            Authentication::ApiKey => Credential::api_key(text),
-            Authentication::Bearer => Credential::bearer(text),
-            Authentication::Ephemeral => Credential::ephemeral(text),
+        if !pai_gemini::valid_credential(text) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "invalid provider credential",
+            ));
         }
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "invalid provider credential"))?;
         Ok(())
     }
 }

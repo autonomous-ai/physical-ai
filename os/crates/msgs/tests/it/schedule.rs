@@ -1,7 +1,7 @@
 use pai_bus::Kind;
 use pai_msgs::{
-    ClockStamp, SCHEDULE_MAX_ITEMS, SCHEDULE_MAX_UNIX_MS, ScheduleDue, ScheduleNotice,
-    declaration_of, first_topics, schedule_topics,
+    ClockStamp, SCHEDULE_MAX_ITEMS, SCHEDULE_MAX_UNIX_MS, ScheduleDue, ScheduleNext,
+    ScheduleNotice, declaration_of, first_topics, schedule_topics,
 };
 use serde_json::{Value, json};
 
@@ -316,7 +316,7 @@ fn missing_optional_notice_still_fails_validation_when_due_work_is_offered() {
 }
 
 #[test]
-fn discovery_is_additive_and_declares_one_latest_topic_with_a_three_second_lifespan() {
+fn discovery_is_additive_and_declares_latest_topics_with_a_three_second_lifespan() {
     assert_eq!(ScheduleDue::TYPE, "pai_msgs/ScheduleDue");
     assert_eq!(ScheduleDue::VERSION, 1);
     assert_eq!(ScheduleDue::TOPIC, "schedule/due");
@@ -328,7 +328,10 @@ fn discovery_is_additive_and_declares_one_latest_topic_with_a_three_second_lifes
     assert_eq!(declaration.lifespan_ms, Some(3_000));
     assert_eq!(
         schedule_topics(),
-        vec![(ScheduleDue::TOPIC, declaration.clone())]
+        vec![
+            (ScheduleDue::TOPIC, declaration.clone()),
+            (ScheduleNext::TOPIC, ScheduleNext::declaration()),
+        ]
     );
     assert_eq!(declaration_of(ScheduleDue::TOPIC), Some(declaration));
     assert_eq!(first_topics().len(), 17);

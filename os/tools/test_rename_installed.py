@@ -111,7 +111,6 @@ class Rewrite(unittest.TestCase):
     def test_release_pair_protocol(self):
         for path, protocol in (
             ("memory/tests/release_pair.rs", "LAMP_PAIR_CURRENT_MEMORY"),
-            ("voice/tests/release_pair/fixture.rs", "LAMP_COMPAT_OUTPUT LAMP_BUS_ROOT lamp-voice"),
             ("cloud/tests/release_pair/support.rs", "/var/lib/lampOS /var/lib/lampos-skills-state"),
             ("records/tests/support/release_pair/artifacts.rs", "LAMP_PAIR_6408_VOICE lamp-voice"),
         ):

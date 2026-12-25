@@ -75,6 +75,17 @@ class Pages(unittest.TestCase):
         self.data["topics"]["robot/outcome"] = topic(link("pai-a", "pai-b"))
         self.assertEqual(self.ends({"robot/outcome": {"publish": {"pai-ipc": ["i:1"]}}}).at("robot/outcome", "publish")[0], {"pai-a"})
 
+    def test_a_library_one_program_links_is_that_programs_code(self):
+        need = 'pai-ring = { path = "../ring" }\n'
+        self.crate("ring", "pai-ring", "", "lib.rs")
+        del self.data["programs"]["pai-ring"]
+        self.crate("a", "pai-a", "", needs=need)
+        names = {"light/state": {"publish": {"pai-ring": ["r:1"]}}}
+        self.assertEqual(self.ends(names).at("light/state", "publish")[0], {"pai-a"})
+        self.assertEqual(self.ends(names).of("pai-a", "publish"), ["light/state"])
+        self.crate("b", "pai-b", "", needs=need)
+        self.assertEqual(self.ends(names).at("light/state", "publish")[0], set(), "two link it, so neither is known to send it")
+
     def test_a_pattern_in_the_code_covers_the_topic(self):
         self.crate("a", "pai-a", "")
         self.data["topics"]["mic2/audio"] = topic(link("pai-v", "pai-a"))

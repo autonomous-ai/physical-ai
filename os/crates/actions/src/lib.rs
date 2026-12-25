@@ -5,12 +5,12 @@
 //! closed list. Each name maps to steps this code owns. Before every step
 //! the present state is read; after it the state is read again; and what
 //! goes back to the model is what was established, in words it can say:
-//! "The volume is now 60 out of 100", "The light is already at its
+//! "The light is orange now", "The light is already at its
 //! brightest", "I could not confirm it changed". A command that was tried
 //! is finished: nothing is retried and nothing is handed on.
 //!
-//! The executive owns no conversation and no microphone. It writes the
-//! speaker's volume control, which nothing else writes, and it asks the
+//! The executive owns no conversation and no microphone. The
+//! speaker's volume is the voice's (`pai-volume`). It asks the
 //! ring's owner for a light over the bus (`light/command`), reading back
 //! what that owner says it shows (`light/state`). A function whose
 //! hardware is not there is not offered: the list handed to the voice
@@ -18,187 +18,30 @@
 //!
 //! What is kept of V1 and what is not is in docs/actions.md. In short:
 //! the idea is kept (the model names a command, the code owns the step,
-//! every change is read back, and the result is said as it is); the sound
-//! steps are this crate's own; the light's arithmetic is still V1's and
+//! every change is read back, and the result is said as it is); the light's arithmetic is still V1's and
 //! is to be replaced by a colour and a level when the ring's owner is
 //! built.
 
-pub mod caps;
-pub mod caps_service;
 pub mod gate;
-pub mod kept_volume;
 pub mod light;
-pub mod schedule;
 pub mod server;
-pub mod sound;
-pub mod speaker_state;
-pub mod volume_out;
 
 use serde_json::{Value, json};
 
-/// A function as the voice's model is told of it (docs/tools.md).
-#[derive(Clone, Debug, Eq, PartialEq, serde::Serialize)]
-pub struct Function {
-    pub name: &'static str,
-    pub description: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parameters: Option<Value>,
-}
-
-/// What became of one call: said to the model either way.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Outcome {
-    /// What was established, as a sentence.
-    Done(String),
-    /// Done, and nothing changed: it already was so ("My light is already
-    /// orange."). Said to the model as a `Done` is. With the switch, a light
-    /// or volume call so answered carries its own few words too
-    /// ([`already_say`]), told that nothing changed ([`SHORT_ALREADY_NEXT`])
-    /// and marked `"already"`, so the voice never takes it for a change made:
-    /// the voice says them at once, where without them a light that couldn't
-    /// change waited for the next chat round, 2.8 to 3.3 s against 1.3 to 1.8 s
-    /// with the voice's answer at once off (lamp-4ace on 31 Oct, the first
-    /// builder on #4710 at 17:35).
-    Already(String),
-    /// Why it was not done, or could not be confirmed, as a sentence.
-    Failed(String),
-}
-impl Outcome {
-    /// The line that answers the call.
-    pub fn line(&self) -> Value {
-        match self {
-            Self::Done(said) | Self::Already(said) => {
-                json!({"ok": true, "result": {"result": said}})
-            }
-            Self::Failed(said) => json!({"ok": false, "error": said}),
-        }
-    }
-
-    /// The line that answers `name`, short when the call is one of the
-    /// light's or the volume's and was done: the model is told
-    /// to say only a word or two after it ([`SHORT_NEXT`]). The change is
-    /// the answer, seen or heard; the words after it only cost time
-    /// (the first builder on #705, 13:4x). What was
-    /// established is still told, and a call not done, or one that changed
-    /// nothing ([`Outcome::Already`]), is said as before. The line carries
-    /// the call's own words too ([`short_say`], `"say"`), which the voice's
-    /// second route speaks in place of a further chat round when every call
-    /// of a turn is so answered (#2877).
-    pub fn line_for(&self, name: &str) -> Value {
-        match self {
-            Self::Done(said) if is_short(name) => {
-                json!({"ok": true, "result": {"result": said, "next": SHORT_NEXT, "say": short_say(name)}})
-            }
-            Self::Already(said) if is_short(name) => {
-                json!({"ok": true, "result": {"result": said, "already": true, "next": SHORT_ALREADY_NEXT, "say": already_say(name)}})
-            }
-            _ => self.line(),
-        }
-    }
-}
-
-/// What the model is told to say after a light or volume change it asked
-/// for.
-pub const SHORT_NEXT: &str = "It is done. About this change, say only a word or two, in your own words and not the same each time. Answer anything else they asked as you would.";
-
-/// Whether `name` is answered short: the light's and the
-/// volume's functions, whose change is the answer.
-pub fn is_short(name: &str) -> bool {
-    name.starts_with("light_") || (name.starts_with("volume_") && !is_app_call(name))
-}
-
-/// The call's own short line for a change answered short (#2877): a step
-/// is named by its way ("Brighter.", "Quieter."), anything else is
-/// "Done.". At most two words, as the battery's row asks of the reply
-/// after "make it brighter" (#2877).
-pub fn short_say(name: &str) -> &'static str {
-    match name {
-        "light_brighter" => "Brighter.",
-        "light_dimmer" => "Dimmer.",
-        "light_warmer" => "Warmer.",
-        "light_cooler" => "Cooler.",
-        "volume_up" => "Louder.",
-        "volume_down" => "Quieter.",
-        _ => SHORT_DONE_SAY,
-    }
-}
-
-/// [`short_say`] for a change with no way to name: on, off, a colour, mute
-/// and unmute.
-pub const SHORT_DONE_SAY: &str = "Done.";
-
-/// What the model is told after a light or volume call that changed
-/// nothing ([`Outcome::Already`]).
-pub const SHORT_ALREADY_NEXT: &str = "Nothing changed: it already was so. About this, say only a few words, in your own words. Answer anything else they asked as you would.";
-
-/// The call's own words when it changed nothing ([`Outcome::Already`]): a
-/// step at its end says so in the lamp's own voice ("I'm already as warm as
-/// I go.", as the model put it on lamp-4ace on 31 Oct), anything else
-/// [`SHORT_ALREADY_SAY`].
-pub fn already_say(name: &str) -> &'static str {
-    match name {
-        "light_brighter" => "I'm already as bright as I go.",
-        "light_dimmer" => "I'm already as dim as I go.",
-        "light_warmer" => "I'm already as warm as I go.",
-        "light_cooler" => "I'm already as cool as I go.",
-        "volume_up" => "I'm already as loud as I go.",
-        "volume_down" => "I'm already as quiet as I go.",
-        _ => SHORT_ALREADY_SAY,
-    }
-}
-
-/// [`already_say`] for a call with no end to name: on, off, a colour, mute
-/// and unmute, each already so.
-pub const SHORT_ALREADY_SAY: &str = "It already is.";
-
-/// Every line the executive itself says after a light or volume call
-/// ([`short_say`] and [`already_say`], each once). The voice reads a reply
-/// that is or opens with one of them, in a turn that made no such call, as
-/// a claim of an action never done (`PAI_ACTION_CLAIM_CHECKED`, #5215);
-/// its own copy is held equal to this by a test of the voice's, and a test
-/// here holds this equal to what the two functions say.
-pub const SAID_LINES: [&str; 14] = [
-    "Brighter.",
-    "Dimmer.",
-    "Warmer.",
-    "Cooler.",
-    "Louder.",
-    "Quieter.",
-    SHORT_DONE_SAY,
-    "I'm already as bright as I go.",
-    "I'm already as dim as I go.",
-    "I'm already as warm as I go.",
-    "I'm already as cool as I go.",
-    "I'm already as loud as I go.",
-    "I'm already as quiet as I go.",
-    SHORT_ALREADY_SAY,
-];
+// What every setting shares, whichever part serves it.
+pub use pai_ipc::settled::{
+    Function, Outcome, SAID_LINES, SHORT_ALREADY_NEXT, SHORT_ALREADY_SAY, SHORT_DONE_SAY,
+    SHORT_NEXT, already_say, catalog_file, is_short, short_say,
+};
 
 /// The functions that can be carried out now.
-pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
+pub fn catalog(light: bool) -> Vec<Function> {
     let plain = |name, description| Function {
         name,
         description,
         parameters: None,
     };
     let mut functions = Vec::new();
-    if sound {
-        functions.extend([
-            plain(
-                "volume_up",
-                "Make your own voice louder by one step, when someone asks you to speak up, be louder or turn yourself up, or says you are too quiet. \"Turn yourself up\" and \"louder\" are your voice; \"turn the light up\" is your light (light_brighter).",
-            ),
-            plain(
-                "volume_down",
-                "Make your own voice quieter by one step, when someone asks you to keep it down, be quieter, speak more quietly or turn yourself down, or says you are too loud. \"Turn yourself down\" and \"quieter\" are your voice; \"turn the light down\" is your light (light_dimmer). Not for \"softer\" alone: that is your light too, unless they say it of your voice or sound.",
-            ),
-            plain(
-                "volume_mute",
-                "Silence your own speaker until you are asked to unmute it.",
-            ),
-            plain("volume_unmute", "Bring your own speaker back after it was muted."),
-        ]);
-    }
     if light {
         let names = pai_msgs::Light::COLOURS;
         functions.extend([
@@ -237,92 +80,16 @@ pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
     functions
 }
 
-/// The app's calls (#1396), never offered to the model. The voice keeps
-/// the same list (`pai_voice::tools::APP_CALLS`) and a test of its holds
-/// the two equal.
-pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
-
-/// Whether `name` is one of the app's calls.
-pub fn is_app_call(name: &str) -> bool {
-    APP_CALLS.contains(&name)
-}
-
-/// The list as the voice reads it.
-pub fn catalog_file(functions: &[Function]) -> String {
-    json!({"tools": functions}).to_string()
-}
-
 /// The hardware the executive may use, each part there or not.
-pub struct Executive<S, L> {
-    pub sound: Option<sound::Volume<S>>,
+pub struct Executive<L> {
     pub light: Option<L>,
 }
 
-impl<S: sound::Mixer, L: light::Light> Executive<S, L> {
+impl<L: light::Light> Executive<L> {
     /// What can be done now.
     pub fn offered(&mut self) -> Vec<Function> {
-        let sound = self.sound.is_some();
         let light = self.light.as_mut().is_some_and(|light| light.there());
-        catalog(sound, light)
-    }
-
-    /// One of the app's calls (#1396), answered with numbers, not
-    /// sentences: `volume_level`, `volume_to` with `{"volume": 0..100}`, and
-    /// for pai-control's `volume` op `volume_step` with `{"step": "up" |
-    /// "down"}` and `volume_muted` with `{"muted": true | false}`. The step
-    /// and the mute are the voice's own (`volume_up`, `volume_mute`, ...): the
-    /// same steps, floor and ceiling, and an unmute back to where it was.
-    /// They are never in the model's list, so only a caller on the socket
-    /// that names them (`pai-cloud`) asks them. `None` for any other name.
-    pub fn app_call(&mut self, name: &str, args: &Value) -> Option<Value> {
-        if !is_app_call(name) {
-            return None;
-        }
-        let Some(volume) = self.sound.as_mut() else {
-            return Some(json!({"ok": false, "error": "this lamp has no volume control"}));
-        };
-        // The voice's own change, then the level it left, or why not.
-        let changed = |outcome: Outcome, volume: &mut sound::Volume<S>| match outcome {
-            Outcome::Done(_) | Outcome::Already(_) => volume.level(),
-            Outcome::Failed(why) => Err(why),
-        };
-        let level = match name {
-            "volume_level" => volume.level(),
-            "volume_step" => match args.get("step").and_then(Value::as_str) {
-                Some("up") => {
-                    let outcome = volume.up();
-                    changed(outcome, volume)
-                }
-                Some("down") => {
-                    let outcome = volume.down();
-                    changed(outcome, volume)
-                }
-                _ => Err("step must be \"up\" or \"down\"".to_owned()),
-            },
-            "volume_muted" => match args.get("muted").and_then(Value::as_bool) {
-                Some(true) => {
-                    let outcome = volume.mute();
-                    changed(outcome, volume)
-                }
-                Some(false) => {
-                    let outcome = volume.unmute();
-                    changed(outcome, volume)
-                }
-                None => Err("muted must be true or false".to_owned()),
-            },
-            _ => match args
-                .get("volume")
-                .and_then(Value::as_u64)
-                .filter(|volume| *volume <= 100)
-            {
-                Some(share) => volume.to_share(share as u8),
-                None => Err("volume must be a whole number from 0 to 100".to_owned()),
-            },
-        };
-        Some(match level {
-            Ok(level) => json!({"ok": true, "level": level}),
-            Err(why) => json!({"ok": false, "error": why}),
-        })
+        catalog(light)
     }
 
     /// Carry out one call. A name that is not offered, and anything but the
@@ -331,17 +98,6 @@ impl<S: sound::Mixer, L: light::Light> Executive<S, L> {
         let nothing = args.as_object().is_none_or(serde_json::Map::is_empty) || args.is_null();
         let unknown = || Outcome::Failed("I can't do that.".into());
         match name {
-            "volume_up" | "volume_down" | "volume_mute" | "volume_unmute" if nothing => {
-                let Some(volume) = self.sound.as_mut() else {
-                    return unknown();
-                };
-                match name {
-                    "volume_up" => volume.up(),
-                    "volume_down" => volume.down(),
-                    "volume_mute" => volume.mute(),
-                    _ => volume.unmute(),
-                }
-            }
             "light_on" | "light_off" | "light_brighter" | "light_dimmer" | "light_warmer"
             | "light_cooler"
                 if nothing =>
@@ -390,14 +146,9 @@ mod tests {
 
     #[test]
     fn only_what_can_be_done_now_is_offered_and_every_function_is_one_the_voice_accepts() {
-        assert!(catalog(false, false).is_empty());
-        let sound: Vec<&str> = catalog(true, false).iter().map(|f| f.name).collect();
-        assert_eq!(
-            sound,
-            ["volume_up", "volume_down", "volume_mute", "volume_unmute"]
-        );
-        let all = catalog(true, true);
-        assert_eq!(all.len(), 11);
+        assert!(catalog(false).is_empty());
+        let all = catalog(true);
+        assert_eq!(all.len(), 7);
         // The bounds the provider link puts on a function (docs/tools.md).
         for function in &all {
             let mut name = function.name.bytes();
@@ -415,7 +166,7 @@ mod tests {
         // takes anything: a colour out of the ten.
         let file: Value = serde_json::from_str(&catalog_file(&all)).unwrap();
         let listed = file["tools"].as_array().unwrap();
-        assert_eq!(listed.len(), 11);
+        assert_eq!(listed.len(), 7);
         let taking: Vec<&Value> = listed
             .iter()
             .filter(|f| f.get("parameters").is_some())
@@ -429,26 +180,6 @@ mod tests {
             10
         );
         assert!(catalog_file(&all).len() < 65_536);
-    }
-
-    /// #5215: the said lines are exactly what [`short_say`] and
-    /// [`already_say`] say for the catalog's light and volume functions,
-    /// each once, nothing more.
-    #[test]
-    fn the_said_lines_are_every_short_and_already_line_once() {
-        let mut said: Vec<&str> = catalog(true, true)
-            .iter()
-            .filter(|function| is_short(function.name))
-            .flat_map(|function| [short_say(function.name), already_say(function.name)])
-            .collect();
-        said.sort_unstable();
-        said.dedup();
-        let mut listed = SAID_LINES.to_vec();
-        listed.sort_unstable();
-        let before = listed.len();
-        listed.dedup();
-        assert_eq!(listed.len(), before, "a said line listed twice");
-        assert_eq!(listed, said);
     }
 
     #[test]
@@ -507,7 +238,7 @@ mod tests {
     fn white_and_warm_are_named_as_colours_not_brightness() {
         // lamp-4ace, 17 Oct 15:26 (the first builder on #1316): "make your
         // light white" and "make it whiter" each went to light_brighter.
-        let all = catalog(true, true);
+        let all = catalog(true);
         let said = |name: &str| all.iter().find(|f| f.name == name).unwrap().description;
         for colour in pai_msgs::Light::COLOURS {
             assert!(said("light_colour").contains(colour), "{colour}");
@@ -526,7 +257,7 @@ mod tests {
     /// light" is the colour.
     #[test]
     fn a_little_warm_is_a_step_not_the_colour() {
-        let all = catalog(true, true);
+        let all = catalog(true);
         let said = |name: &str| all.iter().find(|f| f.name == name).unwrap().description;
         for (step, way) in [("light_warmer", "warm"), ("light_cooler", "cool")] {
             let text = said(step);
@@ -553,29 +284,11 @@ mod tests {
     /// touch softer, please" turned the volume down. "Softer" alone is the
     /// light's, the volume's only when said of the voice or sound.
     #[test]
-    fn softer_alone_is_the_light_not_the_volume() {
-        let all = catalog(true, true);
+    fn softer_alone_is_the_light() {
+        let all = catalog(true);
         let said = |name: &str| all.iter().find(|f| f.name == name).unwrap().description;
         assert!(said("light_dimmer").contains("a touch softer"));
         assert!(said("light_dimmer").contains("nothing said of your voice or sound is your light"));
-        assert!(said("volume_down").contains("Not for \"softer\" alone: that is your light"));
-    }
-
-    /// #1712, lamp-4ace 19 Oct: "turn yourself down" and "turn yourself back
-    /// up" were taken for the light on the second route, both times; Live
-    /// took them for the voice. "Yourself" turned down or up is the voice.
-    #[test]
-    fn turning_yourself_down_or_up_is_the_voice_not_the_light() {
-        let all = catalog(true, true);
-        let said = |name: &str| all.iter().find(|f| f.name == name).unwrap().description;
-        assert!(said("volume_down").contains("turn yourself down"));
-        assert!(said("volume_up").contains("turn yourself up"));
-        assert!(
-            said("light_dimmer").contains("Not for \"turn yourself down\": that is your voice")
-        );
-        assert!(
-            said("light_brighter").contains("Not for \"turn yourself up\": that is your voice")
-        );
     }
 
     /// lamp-4ace, 19 Oct (the batteries at 11:10 and 13:03, #1712): the
@@ -585,21 +298,9 @@ mod tests {
     /// turned up or down is the light. The names stay as every route knows
     /// them.
     #[test]
-    fn turning_yourself_up_or_down_is_the_voice_and_the_light_turned_is_the_light() {
-        let all = catalog(true, true);
+    fn the_light_turned_up_or_down_is_the_light_never_the_voice() {
+        let all = catalog(true);
         let said = |name: &str| all.iter().find(|f| f.name == name).unwrap().description;
-        for (voice, words) in [
-            ("volume_up", ["turn yourself up", "louder", "too quiet"]),
-            ("volume_down", ["turn yourself down", "quieter", "too loud"]),
-        ] {
-            for word in words {
-                assert!(said(voice).contains(word), "{voice}: {word}");
-            }
-        }
-        assert!(said("volume_up").contains("\"turn the light up\" is your light (light_brighter)"));
-        assert!(
-            said("volume_down").contains("\"turn the light down\" is your light (light_dimmer)")
-        );
         assert!(said("light_brighter").contains("turn the light up"));
         assert!(
             said("light_brighter")
@@ -613,10 +314,6 @@ mod tests {
         assert_eq!(
             all.iter().map(|f| f.name).collect::<Vec<_>>(),
             [
-                "volume_up",
-                "volume_down",
-                "volume_mute",
-                "volume_unmute",
                 "light_on",
                 "light_off",
                 "light_colour",

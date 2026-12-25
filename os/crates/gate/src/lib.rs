@@ -9,12 +9,9 @@
 //!   the slide is closed, and shut while it can't be read: a slide that can't
 //!   be read may be closed. Today's voice stays muted the same way while its
 //!   slide is unknown (`voice/src/physical_privacy.rs`).
-//! - `gate/hold`: what every actor and the choice must hold. While the lamp
-//!   is asleep (`mood/state`), its own acts (`own`): the idle life and the
-//!   moments it would start itself. Never a person's ask or something owed,
-//!   so an alarm still rings and a person who speaks is still answered.
+//! - `gate/hold`: what every actor and the choice must hold.
 //!
-//! - `gate/stop`: a person's stop, said once for each (contract 0.57): a
+//! - `act/request`: a person's stop, asked once for each (contract 0.57): a
 //!   line `pai-call` judged a stop (`call/verdict`'s `kind: "stop"`), or a
 //!   press the controls read as one (`controls/state`'s `latest_stop`).
 //!   Every actor ends what it has under way, a person's own included, and
@@ -38,8 +35,8 @@
 //! too ([`mute`], contract 0.19). The gate keeps them on disk; until the
 //! voice asks it on `gate/mute`, the voice's own record is what it reads.
 use pai_msgs::{
-    CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateHold, GateScope,
-    GateSenses, GateStop, MoodState, StopBy, TouchEvent,
+    CallKind, CallVerdict, CalledWhy, ControlIntent, ControlsState, GateAskStopRequest, GateHold,
+    GateScope, GateSenses, GateStop, StopBy, TouchEvent,
 };
 
 pub mod mute;
@@ -48,11 +45,6 @@ pub use mute::Mute;
 /// `controls/state` comes ten times a second. Silent this long after a slide
 /// was seen, it is gone, and the slide with it.
 pub const CONTROLS_GONE_US: u64 = 1_000_000;
-/// `mood/state` comes each second. Silent this long, the lamp is not taken
-/// to be asleep.
-pub const REST_GONE_US: u64 = 3_000_000;
-/// The scope held while the lamp is asleep: what it would start itself.
-pub const OWN: &str = "own";
 
 /// What the controls last said of the privacy slide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -90,19 +82,22 @@ pub struct Gate {
     /// A level was read from the slide since the gate started: from then on,
     /// a slide that can't be read shuts the senses.
     slide_seen: bool,
-    asleep: Option<(bool, u64)>,
     /// A person's mute, as read at start and as asked since.
     mute: Option<Mute>,
     /// The newest stop said, kept for the hold after it.
     stop: Option<GateStop>,
     /// Someone has spoken to the lamp, or touched it, since that stop.
     called_since: bool,
+    /// The two newest lines said to the lamp that asked for no stop, the newest
+    /// last, and when each began: a stop a model finds in an earlier line comes after
+    /// them. Two, as one of them may be the stop's own line, called again.
+    last_called: [Option<(String, u64)>; 2],
+    /// When a hand last came to the lamp.
+    last_touch: Option<u64>,
     /// The newest press the controls read as a stop, by its session and
     /// sequence: `None` until the controls are first read. The press kept
     /// in the first reading is an old one, never acted on.
     touch_seen: Option<Option<(String, u64)>>,
-    /// Presses taken as stops since the gate started, for their ids.
-    touches: u64,
     /// The newest stop said's id ([`said_id`]): its verdict read again is
     /// no second stop, whatever came between.
     stopped_line: Option<String>,
@@ -128,7 +123,7 @@ impl Gate {
 
     /// A `controls/state` read at `now_us`.
     /// A `controls/state` read at `now_us`; a new press read as a stop is
-    /// returned, to be said on `gate/stop`.
+    /// returned, to be asked on `act/request`.
     pub fn controls(&mut self, state: &ControlsState, now_us: u64) -> Option<GateStop> {
         let slide = slide_of(state);
         if matches!(slide, Slide::Read { .. }) {
@@ -142,21 +137,23 @@ impl Gate {
             .map(|press| (press.session_id.clone(), press.stamp.sequence));
         let first = self.touch_seen.is_none();
         let seen = self.touch_seen.replace(press.clone()).flatten();
-        // A press on a lamp asleep or muted wakes it (the voice's): no stop.
-        let resting = self.mute != Some(Mute::Open)
-            || self.asleep.is_some_and(|(asleep, at_us)| {
-                asleep && now_us.saturating_sub(at_us) < REST_GONE_US
-            });
+        // A press on a lamp muted or put to sleep wakes it (the voice's): no stop.
+        let resting = self.mute != Some(Mute::Open);
         if first || press.is_none() || press == seen || resting {
             return None;
         }
-        self.touches += 1;
-        Some(self.stopped(format!("touch-{}", self.touches), StopBy::Touch, now_us))
+        Some(self.stopped(
+            // Its own also after `pai-gate` begins again: a count would name the last one's.
+            format!("touch-{now_us}"),
+            StopBy::Touch,
+            now_us,
+            now_us,
+        ))
     }
 
     /// A `call/verdict` read at `now_us`. A fresh verdict of kind `stop`
     /// (contract 0.56) for a line not stopped for yet is returned, to be said
-    /// on `gate/stop`. The verdict is kept on the bus, so one read at start,
+    /// on `act/request`. The verdict is kept on the bus, so one read at start,
     /// or read again, is never a second stop.
     ///
     /// One that is `unsure` (contract 0.67) may be a stop: kept for
@@ -175,28 +172,48 @@ impl Gate {
             return None;
         }
         self.stopped_line = Some(said_id(verdict));
-        Some(self.stopped(said_id(verdict), StopBy::Said, now_us))
+        // As old as its line's end, or as it was heard in a line still open. Not as its line's start:
+        // a story asked for since is what they stop. Nor as its verdict, which comes after the words
+        // are read: a line said meanwhile is still answered.
+        let said_us = verdict.ended_us.unwrap_or(verdict.at_us);
+        Some(self.stopped(said_id(verdict), StopBy::Said, said_us, now_us))
     }
 
     /// A fresh verdict that a line was said to the lamp, and asks for no stop
     /// and no pause, ends the hold of a stop before it. The stop's own line
     /// may say so too: "Stop, what time is it?" is heard as a stop first, and
     /// then its words ask more, so it is answered. "Hey Lamp, stop" is called
-    /// before its stop, never after.
+    /// before its stop, never after. Any other line counts from when it began:
+    /// a yes that a model gives after the stop, to a line said before it, is
+    /// nobody speaking to the lamp again.
     ///
     /// A `settled` call repeats an early one, and may be of a line said before
     /// the stop, so it ends no hold. A computer's line has no other verdict.
     fn called(&mut self, verdict: &CallVerdict, now_us: u64) {
         let fresh = now_us.saturating_sub(verdict.at_us) < GateStop::FRESH.as_micros() as u64;
-        if let Some(stop) = &self.stop
-            && fresh
+        if fresh
             && verdict.called.open
             && (!verdict.settled || verdict.called.why == Some(CalledWhy::Computer))
             && !verdict.unsure
             && matches!(verdict.kind, None | Some(CallKind::Start))
-            && verdict.at_us > stop.at_us
         {
-            self.called_since = true;
+            let [older, newer] = std::mem::take(&mut self.last_called);
+            let same = |(line, _): &(String, u64)| *line == verdict.line;
+            let other = if newer.as_ref().is_some_and(same) {
+                older
+            } else {
+                newer
+            };
+            self.last_called = [other, Some((verdict.line.clone(), began_us(verdict)))];
+            self.called_since |= self.stop.as_ref().is_some_and(|stop| {
+                let own = stop.id == verdict.line;
+                let since = if own {
+                    verdict.at_us
+                } else {
+                    began_us(verdict)
+                };
+                since > stop.said()
+            });
         }
     }
 
@@ -205,12 +222,12 @@ impl Gate {
     /// it never does.
     pub fn touched(&mut self, touch: &TouchEvent, now_us: u64) {
         let fresh = now_us.saturating_sub(touch.observed_us) < GateStop::FRESH.as_micros() as u64;
-        if let Some(stop) = &self.stop
-            && fresh
-            && touch.enabled
-            && touch.began_us > stop.at_us
-        {
-            self.called_since = true;
+        if fresh && touch.enabled {
+            self.last_touch = self.last_touch.max(Some(touch.began_us));
+            self.called_since |= self
+                .stop
+                .as_ref()
+                .is_some_and(|stop| touch.began_us > stop.said());
         }
     }
 
@@ -235,26 +252,46 @@ impl Gate {
         }
     }
 
-    fn stopped(&mut self, id: String, by: StopBy, now_us: u64) -> GateStop {
+    fn stopped(&mut self, id: String, by: StopBy, said_us: u64, now_us: u64) -> GateStop {
+        // Known only after it was said, so somebody may have called the lamp again, or touched it, by
+        // now: the quiet after it is over already. Its own line's call is not one.
+        self.called_since = self
+            .last_called
+            .iter()
+            .flatten()
+            .any(|(line, began)| *line != id && *began > said_us)
+            || self.last_touch.is_some_and(|began| began > said_us);
         let stop = GateStop {
             id,
             by,
             at_us: now_us,
+            said_us: Some(said_us.clamp(1, now_us.max(1))),
         };
         self.stop = Some(stop.clone());
-        self.called_since = false;
         stop
+    }
+
+    /// The model that answered a line found it a stop (`gate/ask_stop`,
+    /// contract 0.122), read at `now_us`: the stop to ask on `act/request`, or
+    /// none when one asked no earlier has ended all this one would, or this very
+    /// line was a stop already, so nothing is stopped twice.
+    pub fn ask_stop(&mut self, ask: &GateAskStopRequest, now_us: u64) -> Option<GateStop> {
+        if self
+            .stop
+            .as_ref()
+            .is_some_and(|stop| stop.said() >= ask.said_us)
+            || self.stopped_line.as_ref() == Some(&ask.line)
+        {
+            return None;
+        }
+        self.stopped_line = Some(ask.line.clone());
+        Some(self.stopped(ask.line.clone(), StopBy::Said, ask.said_us, now_us))
     }
 
     /// A person's mute, as kept ([`mute::load`]) or as just asked: it shuts
     /// the senses at once, before it is kept.
     pub fn muted(&mut self, mute: Mute) {
         self.mute = Some(mute);
-    }
-
-    /// A `mood/state` read at `now_us`: the one sleep rule.
-    pub fn rest(&mut self, state: &MoodState, now_us: u64) {
-        self.asleep = Some((state.asleep, now_us));
     }
 
     /// `gate/senses` at `now_us`: the slide's reading first, then a
@@ -305,12 +342,12 @@ impl Gate {
     }
 
     /// `gate/hold` at `now_us`: `all` after a stop, until the lamp is spoken
-    /// to or touched and for [`GateStop::HOLDS`] at least, `move` while
-    /// a hearing may be one, and `own` while the lamp is asleep.
+    /// to or touched and for [`GateStop::HOLDS`] at least, and `move` while
+    /// a hearing may be one.
     pub fn hold(&self, now_us: u64) -> GateHold {
         if let Some(stop) = &self.stop
             && (!self.called_since
-                || now_us.saturating_sub(stop.at_us) < GateStop::HOLDS.as_micros() as u64)
+                || now_us.saturating_sub(stop.said()) < GateStop::HOLDS.as_micros() as u64)
         {
             return GateHold {
                 scopes: vec![GateScope::All.as_str().to_owned()],
@@ -318,12 +355,6 @@ impl Gate {
             };
         }
         let (mut scopes, mut why) = (Vec::new(), None);
-        if let Some((true, at_us)) = self.asleep
-            && now_us.saturating_sub(at_us) < REST_GONE_US
-        {
-            scopes.push(OWN.to_owned());
-            why = Some("asleep".to_owned());
-        }
         if self.maybe.as_ref().is_some_and(|maybe| {
             now_us.saturating_sub(maybe.at_us) < GateStop::HOLDS.as_micros() as u64
         }) {
@@ -332,6 +363,13 @@ impl Gate {
         }
         GateHold { scopes, why }
     }
+}
+
+/// When the verdict's line began, on the lamp's clock.
+fn began_us(verdict: &CallVerdict) -> u64 {
+    verdict
+        .at_us
+        .saturating_sub(u64::from(verdict.waited_ms) * 1_000)
 }
 
 /// A stop said's id: its line's, or, before any line began, the verdict's

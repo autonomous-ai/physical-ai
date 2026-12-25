@@ -35,13 +35,11 @@ Runtime policy is forwarded typed and validated. The fields are
   Fixture runs refuse these fields.
 
 **The voice route.** A `serve` or `directed` run starts the voice on the
-second route (Deepgram, DeepSeek, ElevenLabs) unless it names Gemini Live:
-the owner, 19 Oct 19:3x, every voice test runs on the second route, and Live
-only for a comparison the first builder names on #1712.
+second route (Deepgram, DeepSeek, ElevenLabs), the only one it has.
 
-- `voice_route` is `"second"` (the default) or `"live"` (`--voice-route` to
-  `lamp-session`). The relay sets `PAI_VOICE_ROUTE` (`second`, or `gemini`
-  for live) in the runtime's environment, not its argv.
+- `voice_route` is `"second"`, also the default (`--voice-route` to
+  `lamp-session`); anything else, `"live"` too, is refused. The relay sets
+  `PAI_VOICE_ROUTE=second` in the runtime's environment, not its argv.
 - `runtime_env` holds the `PAI_*` settings the voice reads, copied from the
   lamp's voice unit (`--runtime-env NAME=VALUE`, each name once). The second
   route needs `PAI_VOICE_SECOND_CONFIG`, and takes its switches

@@ -50,31 +50,30 @@ From the hardware: the camera.
 | Topic | Kind | Read by |
 |---|---|---|
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
-| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen`, `pai-voice` |
+| `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
 | `eyes/near` | – | `pai-body`, `pai-voice` |
-| `humans/bodies/tracked` | – | `pai-attention` |
+| `humans/bodies/tracked` | – | `pai-world` |
 | `humans/doing_now` | – | `pai-world` |
-| `humans/faces/tracked` | – | `pai-attention`, `pai-control`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
+| `humans/faces/tracked` | – | `pai-control`, `pai-peek`, `pai-seen`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
 | `humans/familiar` | – | `pai-voice`, `pai-world` |
 | `humans/gestures` | – | `pai-world` |
 | `humans/hands/tracked` | – | `pai-control` |
-| `humans/seems` | – | no program |
-| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice` |
-| `room/presence` | – | `pai-body`, `pai-expression`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
-| `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills` |
+| `room/activity` | – | `pai-seen`, `pai-skills`, `pai-voice`, `pai-world` |
+| `room/presence` | – | `pai-act`, `pai-peek`, `pai-seen`, `pai-skills`, `pai-world` |
+| `room/stood_up` | – | `pai-control`, `pai-seen`, `pai-skills`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `camera/glimpse` | `pai-thought` |
+| `camera/glimpse` | `pai-control`, `pai-thought` |
 | `camera/reauthorize` | no program |
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
 | `eyes/known` | no program |
 | `eyes/photo` | no program |
-| `eyes/who` | `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
+| `eyes/who` | `pai-act`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
 
 | It asks | Answered by |
 |---|---|
@@ -82,7 +81,6 @@ From the hardware: the camera.
 | `npu/activity` | `pai-npu` |
 | `npu/asd` | `pai-npu` |
 | `npu/body` | `pai-npu` |
-| `npu/expression` | `pai-npu` |
 | `npu/look` | `pai-npu` |
 
 ## Its code and tests
@@ -91,7 +89,7 @@ From the hardware: the camera.
 - **On a lamp:** `os/deploy/product/pai-eyes.service`
 - **Tests:** beside the code and in `os/crates/eyes/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-eyes`
-- **Scenes that check a topic it writes:** none
+- **Scenes that check a topic it writes:** `first-arrival-awake`, `mind-arrives`, `seam-nobody-told`
 
 <!-- /facts -->
 
@@ -101,8 +99,6 @@ None marked yet: the audit of 24 Dec 2026 didn't read this program.
 
 Look at these first. This is a reading of the code, not a ruling:
 
-- `FOCUS_US`, 30 s, and `TIRED_US`, 60 s (`friend.rs`): how long the signs must
-  last before a person is called focused or tired.
 - `CUE_SPEAKING_S`, 10 s of `CUE_WINDOW_US`, 20 s (`doing_now.rs`): how much
   speaking counts as "on a call".
 - `REGULAR_FROM`, 2.0, and `CLOSE_FROM`, 8.0 (`who.rs`): when a known person
