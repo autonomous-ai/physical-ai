@@ -114,10 +114,11 @@ before that.
   a skill's light and the lamp's own don't end each other. A light may carry its
   32 `pixels`, and a skill's or a computer's move may be `drawn`.
   Its light holds as long as it says, up to a claim's 30 s, and asked again under
-  the same id it is renewed, or changed, with nothing cut; the asker ends it with a
+  the same id it is renewed, or changed, with nothing cut (the ask's `id` stays, the
+  call's own id is a new one each time: the service answers a call id it knows from
+  what it said before, and asks nobody); the asker ends it with a
   `withdraw`. `off` keeps the `level` it says.
-- **`body/move` says who asks** (`from`), and `lively` for a skill's move nobody
-  asked for just now.
+- **`body/move` says who asks** (`from`).
 - **A computer's newer move takes the place of its last,** and never another
   computer's: that one is passed over as `busy`.
 
@@ -422,7 +423,7 @@ never one for a heard line.
 `follows`, `waits`, or `passed` with its code (`busy`, `before_ended`,
 `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `already_set`,
 `not_ours`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`,
-`too_many`). A step's later move that waited is told too when
+`too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`). A step's later move that waited is told too when
 it goes no further: `before_ended` when the move before it ended `cut`,
 `dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
 own code. Ids and codes only, never words, so it may leave the lamp. A

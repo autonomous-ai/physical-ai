@@ -671,6 +671,8 @@ impl ActRequest {
     /// `control:<client>` ([`Self::source`]). Its program says it, never a model. A program on the
     /// developer's bridge names itself as a skill does.
     pub const SOURCE: &str = "source";
+    /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
+    pub const PRIORITY: &str = "priority";
     /// The app's name at the ring, over a paired computer's light: the person's own preview.
     pub const APP: &str = "cloud";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
@@ -705,6 +707,13 @@ impl ActRequest {
         }
     }
 
+    /// The priority a computer's program names for its act, if it names one.
+    pub fn priority(&self) -> Option<crate::Priority> {
+        let named = self.action.args.get(Self::PRIORITY);
+        let named = named.filter(|_| self.from == ActFrom::Computer)?;
+        serde_json::from_value(named.clone()).ok()
+    }
+
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
         let own: &[&str] = match self.from {
@@ -723,6 +732,12 @@ impl ActRequest {
             if !self.source().is_some_and(named) {
                 return invalid("a skill or a computer names itself, and nobody else".into());
             }
+        }
+        if self.from == ActFrom::Computer
+            && self.action.args.contains_key(Self::PRIORITY)
+            && self.priority().is_none()
+        {
+            return invalid("args.priority is one of the claims' priorities".into());
         }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {
