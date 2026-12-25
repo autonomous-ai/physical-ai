@@ -11,7 +11,7 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of,
+    earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
     prompt_remembering, repair, rules, search, set_note, status, tasks, timed, timers, who_note,
     work,
 };
@@ -412,6 +412,7 @@ impl Mind {
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
+        system.push_str(name_note(line));
         system.push_str(early_note(line));
         system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by

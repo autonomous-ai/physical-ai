@@ -320,12 +320,11 @@ would take a Live session past its 32, and its marks, called only after its look
 other installable skills, which their owner puts on; and Laugh glance,
 parked (#1669). A test
 fails on a folder in `skills/` that is in neither list. With them a
-product lamp has 54 functions of its own: the voice's own 35 (with
+product lamp has 45 functions of its own: the voice's own 26 (with
 `make_skill`'s `change_skill` beside it since #8008, and
-`PAI_REPORTS=on`, #2862, `reports_stop` and `reports_state` among them,
 `PAI_SERVICES=on`'s `services_connected`, `service_read` and `service_write`,
 and `PAI_MEMORY_ROLE=on`'s `set_role` and `end_role` since 9 Nov, and
-`PAI_SLEEP_ASKED=on`'s `go_to_sleep` since #6853, and seen activity's
+seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk` since #6543, its
 `offer_desk_noticing` only with `PAI_SEEN_VOICE_OFFER=on`, off in the product), the
 actions part's 18 and `use_skill`, reaching Pose's
@@ -343,9 +342,9 @@ for elsewhere), then the skills' functions that are not a core skill's,
 the last first, then `web_search`; a Live session only the skills'
 not a core skill's. Core skills say theirs in the skills' tools file's
 `core` list (`pai_skills::tools_file`). A Live
-session (a per-lamp drop-in, not the product's route) is cut to 32, and its
-error line names `reports_state`; `reports_stop` and `set_pose` stay
-(`with_reports_on_a_core_skill_stays_at_the_bound`). The built-in
+session (a per-lamp drop-in, not the product's route) is cut to 32, and
+`set_pose` stays
+(`a_core_skill_stays_at_the_bound`). The built-in
 instruction tells the model its head sits on an arm that moves and that a
 dance is a call (lamp-0c89, 21 Oct, answered "I've no legs to dance with"
 with `dance` given; `crates/voice/src/config.rs`). The voice leaves out by that order what

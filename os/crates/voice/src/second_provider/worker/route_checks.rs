@@ -1,8 +1,4 @@
-//! The voice's own `reports_stop` and the skills' `dance` on the second
-//! route (`PAI_VOICE_ROUTE=second`, the first builder at 19:48 on #1722:
-//! a voice feature is done when it works here): each declared from the
-//! flags the coordinator passes this worker, as `serve` declares them to
-//! the chat, and run by the route's own runner ([`tool_runner`]).
+//! Checks of the second route's own worker (`PAI_VOICE_ROUTE=second`).
 use super::*;
 
 /// With Parakeet through the relay no listener is kept open between lines,

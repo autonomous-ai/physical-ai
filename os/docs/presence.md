@@ -52,9 +52,9 @@ Counts and times only: no picture, no face, nobody's identity.
 They own the larger part of the evidence, the faces; the voice's lines come
 to them on `voice/heard`. A face published on `humans/faces/tracked`
 counts when the detector is at least 0.70 sure of it
-(`away::SURE_SCORE`, the voice's own bar for a face at the desk) or it is
+(`pai_msgs::SOMEONE_SURE`, the voice's own bar for a face at the desk) or it is
 at least 0.10 of the picture tall by its own height, before the picture's
-edge cuts it (`away::NEAR_TALL`, `who::NEAR_ENOUGH`):
+edge cuts it (`pai_msgs::SOMEONE_TALL`, `who::NEAR_ENOUGH`):
 a sure face counts however far, a near one however unsure (on the lamp's
 desk sessions the tallest face of someone there scored under 0.70 in 56 of
 12,685 looks, and was 0.10 tall or more in 55 of them). A far face the

@@ -33,6 +33,8 @@ SIM = """#!/bin/sh
 case "$1" in
 scene-clock) echo "$*" > "$2/clock-args"; echo "1 2" > "$2/scene-clock"; exit 0 ;;
 run) echo "$*" > "$2/run-args"; env > "$2/run-env"
+     # A program of its own beside it, and the bus: what a cut has to end, and to put away.
+     [ -n "$STUB_PARTS" ] && { mkdir -p "$2/bus"; sleep 600 & echo "$!" >> "$2/parts"; }
      [ -n "$STUB_SIM_EXITS" ] && { echo "cannot listen on 127.0.0.1:7731: Address already in use" >&2; exit 1; }
      [ -n "$STUB_NO_LINE" ] || echo "pai-bus: built for the virtual lamp (sim-paths): a stand-in"
      exec sleep 600 ;;
@@ -111,7 +113,7 @@ class Table(unittest.TestCase):
 
     def test_every_scene_file_and_model_exists(self):
         for name, spec in runner.SCENES.items():
-            self.assertTrue(os.path.isfile(os.path.join(runner.SCENE_FILES, spec["file"])), name)
+            self.assertTrue(spec.get("made") or os.path.isfile(os.path.join(runner.SCENE_FILES, spec["file"])), name)
             for part in spec["run"]:
                 if part.endswith(".json"):
                     self.assertTrue(os.path.isfile(part), (name, part))
@@ -258,6 +260,28 @@ class Runs(Bench):
             for _, pid in pids:
                 with self.assertRaises(ProcessLookupError):
                     os.kill(int(pid), 0)
+
+    def test_a_scene_with_its_power_cut_plays_the_one_before_and_ends_every_program_of_that_lamp(self):
+        code, said = self.go("power-gone", STUB_PARTS="1")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        first = int(slurp(os.path.join(folder, "parts")).split()[0])
+        self.addCleanup(lambda: [os.kill(int(pid), 9) for pid in slurp(os.path.join(folder, "parts")).split()[1:]])
+        self.assertRaises(ProcessLookupError, os.kill, first, 0)
+        self.assertTrue(os.path.isdir(os.path.join(folder, "bus-before")) and os.path.isdir(os.path.join(folder, "bus")))
+        self.assertIn("power-gone.scene", slurp(os.path.join(folder, "scene-args")))
+        names = [line.split()[0] for line in slurp(os.path.join(folder, "pids")).splitlines()]
+        self.assertEqual(names, ["lamp-before", "lamp", "recorder"])
+
+    def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
+        code, said = self.go("made-timers", "--seed", "7")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        self.assertIn("number 7", slurp(os.path.join(folder, "made.scene")))
+        self.assertIn("made.scene", slurp(os.path.join(folder, "scene-args")))
+        self.assertIn("--mind-script", slurp(os.path.join(folder, "run-args")))
+        self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
+        self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
 
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")

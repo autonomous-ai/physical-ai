@@ -122,6 +122,13 @@ pub fn opening(text: &str) -> Opening {
     }
 }
 
+/// Whether one of `text`'s words is the lamp's name.
+pub fn has_the_name(text: &str) -> bool {
+    plain(text)
+        .iter()
+        .any(|word| NAMES.contains(&word.as_str()))
+}
+
 /// What kind of opening `text` has, for the journal: never a word of it.
 pub fn opens_with(text: &str) -> &'static str {
     let words = plain(text);
