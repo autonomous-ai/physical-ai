@@ -5,8 +5,12 @@
 
 Each line is searched by its words (`english`: stems, small words dropped) and by its three-letter pieces (`pg_trgm`), 40 of
 each; the two orders are joined by reciprocal rank with the usual 60, and the best 20 lines are told oldest first.
-SEARCH_TOLD=N tells N lines, to give the answer model as much to read as a product does: more text or better memory?"""
-import json, os, subprocess, sys, tempfile
+SEARCH_TOLD=N tells N lines, to give the answer model as much to read as a product does: more text or better memory?
+
+EMBED_URL and EMBED_MODEL, an embedding server on this machine, add a third order by the same rule: by meaning. Each line is
+one vector, compared with the question's one by one (the order pgvector gives without an index; the vectors are kept in
+memory here, so a forget drops them). It needs numpy, and no model that writes."""
+import json, os, subprocess, sys, tempfile, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -14,6 +18,43 @@ TOLD, RANK_JOIN = int(os.environ.get("SEARCH_TOLD", "20")), 60
 EACH = 2 * TOLD
 ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
 END = "~~end~~"
+EMBED = os.environ.get("EMBED_URL", "")
+# How Qwen3-Embedding wants a question put; a line goes in as it is.
+ASKED_AS = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:"
+
+
+class Meaning:
+    """A vector for each line, and the lines nearest to a question."""
+
+    def __init__(self):
+        import numpy
+        self.np, self.lines, self.known = numpy, {}, {}
+
+    def vectors(self, texts):
+        ask = urllib.request.Request(EMBED + "/embeddings", json.dumps({"model": os.environ["EMBED_MODEL"], "input": texts}).encode(),
+                                     {"content-type": "application/json"})
+        with urllib.request.urlopen(ask, timeout=300) as answer:
+            rows = self.np.array([row["embedding"] for row in json.loads(answer.read())["data"]], dtype="float32")
+        return rows / self.np.linalg.norm(rows, axis=1, keepdims=True)
+
+    def load(self, lines):
+        new = list({told(line).split("] ", 1)[1] for line in lines} - self.known.keys())
+        if new:
+            self.known.update(zip(new, self.vectors(new)))
+        self.lines.update({line["id"]: told(line).split("] ", 1)[1] for line in lines})
+
+    def forget(self, ids):
+        for name in ids:
+            self.lines.pop(name, None)
+        self.known = {words: self.known[words] for words in set(self.lines.values())}
+
+    def nearest(self, words, most):
+        """The ids of the nearest lines, nearest first; of two that say the same, the newer first."""
+        if not self.lines:
+            return []
+        ids, asked = list(self.lines), self.vectors([ASKED_AS + words])[0]
+        near = self.np.stack([self.known[self.lines[name]] for name in ids]) @ asked
+        return [ids[at] for at in sorted(range(len(ids)), key=lambda at: (-near[at], -at))[:most]]
 
 
 class Postgres:
@@ -71,13 +112,13 @@ word AS (SELECT n, row_number() OVER (ORDER BY ts_rank_cd(line.words, query) DES
          FROM line, asked WHERE line.words @@ query ORDER BY place LIMIT {each}),
 piece AS (SELECT n, row_number() OVER (ORDER BY word_similarity(asked.words, line.text) DESC, n DESC) AS place
           FROM line, asked WHERE asked.words <% line.text ORDER BY place LIMIT {each}),
-best AS (SELECT n, sum(1.0 / ({join} + place)) AS score FROM (SELECT * FROM word UNION ALL SELECT * FROM piece) both_of GROUP BY n
+best AS (SELECT n, sum(1.0 / ({join} + place)) AS score FROM (SELECT * FROM word UNION ALL SELECT * FROM piece UNION ALL {meaning}) all_of GROUP BY n
          ORDER BY score DESC, n DESC LIMIT {told})
 SELECT json_build_object('id', id, 'at_ms', at_ms, 'who', who, 'text', text) FROM line JOIN best USING (n) ORDER BY n"""
 
 
 def main(folder):
-    db = Postgres(folder)
+    db, meaning = Postgres(folder), Meaning() if EMBED else None
     try:
         db.ask("""CREATE EXTENSION pg_trgm;
             SET pg_trgm.word_similarity_threshold = 0.3;
@@ -91,18 +132,26 @@ def main(folder):
                 db.ask("INSERT INTO line (id, at_ms, who, room, heard, text, talk) VALUES " + ", ".join(
                     f"({text(x['id'])}, {int(x['at_ms'])}, {text(x['who'])}, {text(json.dumps(x['room']))}, "
                     f"{'NULL' if x['heard'] is None else float(x['heard'])}, {text(x['text'])}, {text(x['talk'])})" for x in asked["lines"]))
+                if meaning:
+                    meaning.load(asked["lines"])
             elif op == "ask":
-                rows = [json.loads(row) for row in db.ask(SEARCH.format(q=text(asked["text"]), each=EACH, told=TOLD, join=RANK_JOIN))]
+                near = meaning.nearest(asked["text"], EACH) if meaning else []
+                third = (f"SELECT line.n, near.place FROM unnest(ARRAY[{', '.join(map(text, near))}]::text[]) WITH ORDINALITY near(id, place) "
+                         "JOIN line ON line.id = near.id")
+                rows = [json.loads(row) for row in db.ask(SEARCH.format(q=text(asked["text"]), each=EACH, told=TOLD, join=RANK_JOIN, meaning=third))]
                 answer = {"found": "\n".join(map(told, rows)), "ids": [row["id"] for row in rows]}
             elif op == "forget":
                 db.ask(f"DELETE FROM line WHERE id IN ({', '.join(map(text, asked['ids'])) or 'NULL'})")
+                if meaning:
+                    meaning.forget(asked["ids"])
             elif op == "look":
                 places, talks = db.ask(f"SELECT count(*) FILTER (WHERE strpos(lower(text), lower({text(asked['words'])})) > 0), count(DISTINCT talk) FROM line")[0].split("|")
                 db.ask("CHECKPOINT")
                 answer = {"places": int(places), "files": db.files(asked["words"]), "talks": int(talks), "empty": 0}
             elif op == "about":
                 answer = {"name": "search", "version": db.ask("SHOW server_version")[0],
-                          "settings": {"each": EACH, "told": TOLD, "rank_join": RANK_JOIN, "words": "english", "pieces": 0.3}}
+                          "settings": {"each": EACH, "told": TOLD, "rank_join": RANK_JOIN, "words": "english", "pieces": 0.3,
+                                       "meaning": os.environ["EMBED_MODEL"] if meaning else None}}
             elif op != "settle":
                 answer = {"cannot": f"no op {op}"}
             print(json.dumps(answer), flush=True)
