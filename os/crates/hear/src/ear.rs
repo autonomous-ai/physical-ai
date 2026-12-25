@@ -32,8 +32,25 @@ use tokio::{
 pub const NAME: &str = "hear";
 /// What it listens to: the microphone with the lamp's own voice taken out.
 pub const SOUND: &str = "mic2/audio";
-pub const TURN: &str = "hear2/turn";
-pub const LINE: &str = HearingLine::BESIDE;
+/// Where its sound comes from, and where it says its lines and the turn.
+#[derive(Clone, Copy)]
+pub struct Topics {
+    pub microphone: &'static str,
+    pub line: &'static str,
+    pub turn: &'static str,
+}
+/// It hears for the lamp.
+pub const FOR_THE_LAMP: Topics = Topics {
+    microphone: SOUND,
+    line: HearingLine::TOPIC,
+    turn: HearingTurn::TOPIC,
+};
+/// The old voice still does, and only the comparison reads these.
+pub const BESIDE: Topics = Topics {
+    microphone: SOUND,
+    line: HearingLine::BESIDE,
+    turn: "hear2/turn",
+};
 /// How the mind's judge calls itself where it reads the lines.
 const JUDGE: &str = "call.";
 /// How long it waits for sound before it looks at the rest: a block's own length.
@@ -94,6 +111,7 @@ struct Ear {
     /// The pause the mind is asked about, and which judges were there to read it.
     asked: Option<(u64, Vec<String>)>,
     bus: Bus,
+    topics: Topics,
     tells: mpsc::UnboundedSender<(String, Heard)>,
     told: mpsc::UnboundedReceiver<(String, Heard)>,
     turns: Publisher,
@@ -121,7 +139,7 @@ impl Ear {
     fn say_turn(&mut self, turn: &HearingTurn) {
         self.turn_said = Instant::now();
         if let Err(error) = self.turns.publish_json(monotonic_us(), turn) {
-            log(&format!("{TURN}: {error}"));
+            log(&format!("{}: {error}", self.topics.turn));
         }
     }
 
@@ -129,7 +147,7 @@ impl Ear {
         let mut line = line.clone();
         self.care.mark(&mut line);
         if let Err(error) = self.says.publish_json(monotonic_us(), &line) {
-            log(&format!("{LINE}: {error}"));
+            log(&format!("{}: {error}", self.topics.line));
         }
     }
 
@@ -272,7 +290,7 @@ impl Ear {
     /// The judges that read these lines now, each by its own socket: one that began anew is another. None beside the old
     /// voice, whose lines they read.
     fn judges(&self) -> Vec<String> {
-        let readers = self.bus.subscribers(LINE).unwrap_or_default();
+        let readers = self.bus.subscribers(self.topics.line).unwrap_or_default();
         (readers.into_iter())
             .filter(|reader| reader.listening && reader.socket.starts_with(JUDGE))
             .map(|reader| reader.socket)
@@ -384,7 +402,7 @@ fn terms(library: &ActLibrary) -> (Vec<String>, usize) {
 /// Hears until `stop`.
 pub fn serve(
     bus: &Bus,
-    microphone: &str,
+    topics: Topics,
     run: String,
     services: Services,
     turn: Turn,
@@ -392,8 +410,8 @@ pub fn serve(
     stop: &AtomicBool,
 ) -> io::Result<()> {
     let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
-    let turns = bus.publisher_declared(TURN, &HearingTurn::declaration(), NAME)?;
-    let says = bus.publisher_declared(LINE, &HearingLine::declaration(), NAME)?;
+    let turns = bus.publisher_declared(topics.turn, &HearingTurn::declaration(), NAME)?;
+    let says = bus.publisher_declared(topics.line, &HearingLine::declaration(), NAME)?;
     let writers = GateSenses::WRITERS;
     let mut senses = from(bus, GateSenses::TOPIC, GateSenses::TYPE, writers)?;
     let writers = ActLibrary::WRITERS;
@@ -401,7 +419,7 @@ pub fn serve(
     let writers = CallVerdict::WRITERS;
     let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
     let mut pauses = from(bus, CallPause::TOPIC, CallPause::TYPE, CallPause::WRITERS)?;
-    let mut sound = bus.subscribe_typed(microphone, NAME, Audio::TYPE)?;
+    let mut sound = bus.subscribe_typed(topics.microphone, NAME, Audio::TYPE)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
     let mut ear = Ear {
@@ -418,6 +436,7 @@ pub fn serve(
         care: Care::default(),
         asked: None,
         bus: bus.clone(),
+        topics,
         tells,
         told,
         turns,
@@ -425,7 +444,7 @@ pub fn serve(
         turn_said: Instant::now(),
         counts: Counts::default(),
     };
-    log(&format!("started, listening to {microphone}"));
+    log(&format!("started, listening to {}", topics.microphone));
     // Shut until the gate says open, and again when it hasn't said so for as long as its word is good.
     let mut open_until: Option<Instant> = None;
     let mut open = false;

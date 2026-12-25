@@ -100,6 +100,10 @@ struct Room {
 
 impl Room {
     fn new(name: &str) -> Self {
+        Self::on(name, FOR_THE_LAMP)
+    }
+
+    fn on(name: &str, topics: Topics) -> Self {
         let root = PathBuf::from(format!("/tmp/hear-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let bus = Bus::new(&root).unwrap();
@@ -123,13 +127,13 @@ impl Room {
             whole: service(format!("http://{read_at}/listen")),
         };
         let stop = Arc::new(AtomicBool::new(false));
-        let lines = bus.subscribe(LINE, "test").unwrap();
-        let turns = bus.subscribe(TURN, "test").unwrap();
+        let lines = bus.subscribe(topics.line, "test").unwrap();
+        let turns = bus.subscribe(topics.turn, "test").unwrap();
         let ear = {
             let (bus, stop, handle) = (bus.clone(), stop.clone(), runtime.handle().clone());
             let turn = Turn::new(Box::new(NoJudge));
             thread::spawn(move || {
-                serve(&bus, SOUND, "run".into(), services, turn, &handle, &stop).unwrap();
+                serve(&bus, topics, "run".into(), services, turn, &handle, &stop).unwrap();
             })
         };
         let by = Instant::now() + Duration::from_secs(10);
@@ -282,7 +286,7 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
 fn a_pause_is_judged_by_who_reads_the_words() {
     let mut room = Room::new("pause");
     let bus = Bus::new(&room.root).unwrap();
-    let judge = bus.subscribe(LINE, "call").unwrap();
+    let judge = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
     room.senses(true);
     let nothing = |room: &mut Room| {
         let line = room.lines.recv(Duration::from_millis(400)).unwrap();
@@ -331,7 +335,7 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     room.hears(1_000, true);
     room.hears(1_000, false);
     paused(&mut room);
-    let _another = bus.subscribe(LINE, "call").unwrap();
+    let _another = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
     drop(judge);
     thread::sleep(Duration::from_millis(300));
     room.hears(20, false);
@@ -347,6 +351,22 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     // Over by its quiet, and not because the gate's word had lapsed: it hears on.
     room.hears(1_000, true);
     assert_eq!(room.line().unwrap().line, "run-line-4");
+}
+
+/// The old voice hears for the lamp: the mind reads its lines and is asked nothing of this one's, which nobody but
+/// the comparison sees.
+#[test]
+fn beside_the_old_voice_the_mind_is_asked_nothing() {
+    let mut room = Room::on("beside", BESIDE);
+    let bus = Bus::new(&room.root).unwrap();
+    let mut mind = bus.subscribe(HearingLine::TOPIC, "call").unwrap();
+    let mut turn = bus.subscribe(HearingTurn::TOPIC, "call").unwrap();
+    room.senses(true);
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    assert_eq!(room.over().words.as_deref(), Some("words"));
+    assert!(mind.recv(Duration::ZERO).unwrap().is_none());
+    assert!(turn.recv(Duration::ZERO).unwrap().is_none());
 }
 
 /// What the canceller left of the lamp's own voice is nobody's line, and a person who speaks over it is one.

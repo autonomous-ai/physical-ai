@@ -30,7 +30,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `voice/stt` | as each speech to text opens and closes |
 | `diagnostics` | that it runs, and what is wrong |
 
-While it runs beside the old one it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
+Beside the old one, with `--beside`, it says the first two as `hear2/turn` and `hear2/line`, the same types. Nobody
 acts on those; only the comparison reads them.
 
 ## Each field of a line

@@ -1,5 +1,5 @@
-# lampOS hearing (docs/pai-hear.md): the microphone's sound (mic2/audio) into lines of words. While pai-voice still
-# hears for the lamp it says them on hear2/turn and hear2/line, which only the comparison reads.
+# lampOS hearing (docs/pai-hear.md): the microphone's sound (mic2/audio) into lines of words. pai-voice still hears for
+# the lamp, so --beside has it say them on hear2/turn and hear2/line, which only the comparison reads.
 # Kept here, not in deploy/product, until it takes the old voice's place: beside it, each line costs its
 # speech to text twice.
 [Unit]
@@ -20,7 +20,7 @@ LoadCredential=second:/etc/pai/voice/second.json
 LoadCredential=key:/etc/pai/voice/credential
 # camera/image's folder: only the units that read the camera see it (#10152).
 InaccessiblePaths=-/run/pai-eyes-image
-ExecStart=/opt/pai/hear/current/pai-hear --bus-root /run/pai-bus --second-config %d/second --key-file %d/key --turn-end /opt/pai/voice/current
+ExecStart=/opt/pai/hear/current/pai-hear --beside --bus-root /run/pai-bus --second-config %d/second --key-file %d/key --turn-end /opt/pai/voice/current
 Restart=on-failure
 RestartSec=5s
 StandardInput=null
