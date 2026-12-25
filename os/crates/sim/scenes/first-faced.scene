@@ -1,6 +1,8 @@
 # The first minute: a line with no name, said facing the lamp, is answered (the product owner, 23 Dec 07:40, #12464
-# c7973734644). The model says the line is for the lamp (`asked-meeting.asked.json`) and the speaker faces it,
+# c7973734644). The model says the line is for the lamp only where it is told that the speaker faced it (`first-faced.asked.json`) and the speaker faces it,
 # with a speaking mouth (`talk`, World c7973860849), so `pai-mind` calls it (`call/verdict`, `why` `for_me`) and the talker answers within 3 s of the line's end. `first-unnamed` is the same line looking away.
+# The camera is open, as on a lamp, so the question ("was it said to me?") is told who is in view and how they stood.
+0:04 camera open
 0:05 arrive
 0:08 sit
 0:13 talk 0:16

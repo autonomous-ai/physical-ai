@@ -951,6 +951,10 @@ def first_minute_test():
     expect("first-stop: stopped in the stop's own clock step passes", stop(stopped_s=20.0).run("first-stop"), 0,
            "0 ms after the stop")
 
+    FACED_YOU = "The one who spoke was facing you before they spoke too.\n"
+    def said_to_me(view="In view: one person.\n", turned=FACED_YOU):
+        return stream_asked([ask(15.0, f"{view}{turned}Said before, oldest first:\n- nothing\nJust now, voice A said: \"what time is my next meeting\"")])
+    ASKED_OF = ("--thought-asked", "{dir}/judge.jsonl", "--question-asked", "{dir}/question.jsonl")
     def unnamed(answered=False, facing=False, called=False, said_s=16.5):
         r = Recording()
         r.add(12.0, "world/state", {"people": [{"track": 1, "speaking": False, "facing": facing, "near": True}], **facts("settled")})
@@ -961,12 +965,12 @@ def first_minute_test():
         if answered:
             r.add(15.6, "mind/decision", {"cause": "line", "said": True})
             r.add(said_s, "voice/state", {"state": "speaking"})
-        r.files = {"judge.jsonl": stream_asked([ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")])}
+        r.files = {"judge.jsonl": stream_asked([ask(15.1, "0 s ago: faced_line (l1)\nwhat time is my next meeting")]), "question.jsonl": said_to_me()}
         return r
     def faced(told):
         r = unnamed(facing=True, called=True, answered=True)
-        r.files = {"judge.jsonl": stream_asked([ask(15.1, told)])}
-        return r.run("first-faced", "--thought-asked", "{dir}/judge.jsonl")
+        r.files = {"judge.jsonl": stream_asked([ask(15.1, told)]), "question.jsonl": said_to_me()}
+        return r.run("first-faced", *ASKED_OF)
     def two_talking(facing=False, called=False, butts_in=False, glance="did", answer_s=48.5):
         r = Recording()
         r.add(12.5, "world/state", {"people": [{"track": 1, "speaking": True, "facing": facing, "near": True}], **facts("busy")})
@@ -996,17 +1000,26 @@ def first_minute_test():
     expect("first-unnamed: said facing the lamp doesn't make the case", unnamed(facing=True).run("first-unnamed"), 1,
            "FAIL looked-away")
     expect("first-faced: facing, called and answered within 3 s, passes",
-           unnamed(facing=True, called=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 0, "PASS answered-within-3s")
+           unnamed(facing=True, called=True, answered=True).run("first-faced", *ASKED_OF), 0, "PASS answered-within-3s")
     expect("first-faced: the judge told of the line and not that he faced it fails", faced("what time is my next meeting"), 1,
            "FAIL judge-told-faced")
+    def question(asked):
+        r = unnamed(facing=True, called=True, answered=True)
+        r.files["question.jsonl"] = asked
+        return r.run("first-faced", *ASKED_OF)
+    expect("first-faced: the question told that they faced it passes", question(said_to_me()), 0, "PASS question-told-faced")
+    expect("first-faced: the question told of a shut camera fails",
+           question(said_to_me(view="Your camera is shut, so you can't see who is here.\n")), 1, "FAIL question-told-view")
+    expect("first-faced: the question not told that they faced it fails", question(said_to_me(turned="")), 1, "FAIL question-told-faced")
+    expect("first-faced: the question never asked fails", question(stream_asked([])), 1, "FAIL question-asked")
     expect("first-faced: no step told of the line fails", faced("nothing new"), 1, "FAIL judge-told")
-    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL called")
-    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1, "FAIL answered-within-3s")
-    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"),
+    expect("first-faced: never called fails", unnamed(facing=True, answered=True).run("first-faced", *ASKED_OF), 1, "FAIL called")
+    expect("first-faced: not answered fails", unnamed(facing=True, called=True).run("first-faced", *ASKED_OF), 1, "FAIL answered-within-3s")
+    expect("first-faced: answered after 3 s fails", unnamed(facing=True, called=True, answered=True, said_s=18.5).run("first-faced", *ASKED_OF),
            1, "FAIL answered-within-3s")
     expect("first-unnamed: a call by the face on `call/verdict` fails", unnamed(called=True).run("first-unnamed"), 1,
            "FAIL not-called")
-    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced", "--thought-asked", "{dir}/judge.jsonl"), 1,
+    expect("first-faced: looking away doesn't make the case", unnamed(called=True, answered=True).run("first-faced", *ASKED_OF), 1,
            "FAIL faced")
 
     def rest(act_s=None, said_s=None):

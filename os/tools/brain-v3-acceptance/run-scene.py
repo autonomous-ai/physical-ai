@@ -83,6 +83,7 @@ THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
 THOUGHT_REPLY_OVER = os.path.join(SCENE_FILES, "thought-reply-over.model.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
 FIRST_FACED = os.path.join(SCENE_FILES, "first-faced.thought.json")
+FIRST_FACED_ASKED = os.path.join(SCENE_FILES, "first-faced.asked.json")
 THOUGHT_TALK = os.path.join(SCENE_FILES, "thought-talk.thought.json")
 THOUGHT_NOTE = os.path.join(SCENE_FILES, "thought-note.thought.json")
 # The page the run puts in memory's folder for yesterday (the note scene), which the stream's opening must carry;
@@ -256,7 +257,7 @@ SCENES = {
     # Two people talking to each other: a glance, no butting in (the PM's seven scenes, row 4).
     "first-two-talking": dict(file="first-two-talking.scene", at="10:00", speed=1,
                               run=("--brain", "--thought-script", FIRST_TWO_TALKING)),
-    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", ASKED_MEETING)),
+    "first-faced": dict(file="first-faced.scene", at="10:00", speed=1, run=("--brain", "--thought-script", FIRST_FACED, "--asked-script", FIRST_FACED_ASKED)),
     "first-rest": dict(file="first-rest.scene", at="10:00", speed=10, run=("--brain",)),
     "sleep-afternoon": dict(file="sleep-quiet.scene", at="14:00", speed=10, run=("--brain",)),
     "sleep-night": dict(file="sleep-quiet.scene", at="23:00", speed=10, run=("--brain",)),
@@ -552,6 +553,9 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
     thought_asked = os.path.join(folder, "brain", "thought.asked.jsonl")
     if scene in STREAM_SCENES:
         command += ["--thought-asked", thought_asked]
+    question_asked = os.path.join(folder, "brain", "asked.asked.jsonl")
+    if os.path.exists(question_asked):
+        command += ["--question-asked", question_asked]
     if SCENES[scene].get("pages"):
         command += ["--pages", os.path.join(folder, "memory", "Pages")]
     if SCENES[scene].get("record"):
