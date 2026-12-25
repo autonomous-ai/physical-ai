@@ -5224,14 +5224,18 @@ fn asked_lower_from_its_posture_it_never_rises_first() {
     };
     let quiet = move |_| (Mood::Resting, calm(), false);
     let plain = |_| (Mood::Resting, None, false);
-    for lower in [0.6, 0.9] {
+    // The first is under the lowest it sits, the second above it.
+    for lower in [0.3, 0.9] {
         let height = move |at: Duration| Some(if at.as_secs() < 30 { 1.0 } else { lower });
         let (report, seen, sits) = shifting_run(quiet, 45, true, height, None);
         assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
         assert_eq!(report.stalls, [0; 5], "{report:?}");
         assert!(sits.iter().any(|(at, sits)| at.as_secs() == 29 && *sits));
         let after = |seen: &At<u16>| -> Vec<u16> {
-            let asked = seen.iter().filter(|(at, _)| at.as_secs() >= 30);
+            // As the run ends, the lamp folds.
+            let asked = seen
+                .iter()
+                .filter(|(at, _)| (30..44).contains(&at.as_secs()));
             asked.map(|(_, shoulder)| *shoulder).collect()
         };
         let went = after(&seen);
@@ -5239,6 +5243,7 @@ fn asked_lower_from_its_posture_it_never_rises_first() {
         let (_, tall, _) = shifting_run(plain, 45, true, height, None);
         let tall = after(&tall);
         assert_eq!(to, *tall.last().unwrap(), "the height asked for");
+        assert_eq!(from > to, lower < 0.5, "from {from} to {to}");
         let (least, most) = (from.min(to), from.max(to));
         for shoulder in &went {
             let within = (least - 1..=most + 1).contains(shoulder);
