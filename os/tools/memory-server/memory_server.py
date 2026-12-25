@@ -16,7 +16,8 @@ find is told together, without the lines in `seen`. Only the order decides who i
 left out, so a model can ask again in its own words.
 
 A line's vector is made after `keep` has answered. Until then the line is found by its words, and `waiting` counts such lines.
-`meaning` is false when the embedding server didn't answer: the words are searched all the same. A forgotten id is remembered
+`meaning` is false when the embedding server didn't answer, and after a start until the vectors are read from the disk: the words
+are searched all the same. A forgotten id is remembered
 as an id alone, so a lamp that sends the line again doesn't bring it back."""
 import concurrent.futures, contextlib, hashlib, json, os, queue, subprocess, sys, tempfile, threading, time, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -167,11 +168,9 @@ class Vectors:
 
 class Memory:
     def __init__(self, folder):
-        self.db, self.vectors, self.lock = Database(folder), {}, threading.Lock()
+        self.db, self.vectors, self.lock, self.ready = Database(folder), {}, threading.Lock(), threading.Event()
         self.new, self.ended = threading.Event(), False
         self.pool = concurrent.futures.ThreadPoolExecutor(16)
-        for row in self.db.ask("SELECT DISTINCT lamp FROM line"):
-            self.of(row)
         self.maker = threading.Thread(target=self.make, daemon=True)
         self.maker.start()
 
@@ -186,10 +185,14 @@ class Memory:
             return self.vectors[lamp]
 
     def make(self):
-        """The vectors of the lines that have none, the newest first, for as long as the server runs."""
+        """First the vectors already made, from the disk. Then those of the lines that have none, the newest first, for as long as the server runs."""
         while not self.ended:
             self.new.clear()
             try:
+                if not self.ready.is_set():
+                    for lamp in self.db.ask("SELECT DISTINCT lamp FROM line"):
+                        self.of(lamp)
+                    self.ready.set()
                 rows = [json.loads(row) for row in self.db.ask("SELECT json_build_array(n, lamp, who || ': ' || text) FROM line LEFT JOIN meaning USING (n) "
                                                               "WHERE vector IS NULL ORDER BY n DESC LIMIT 64")]
                 if not rows:
@@ -244,8 +247,10 @@ class Memory:
         if type(most) is not int or not 0 < most <= MOST_TOLD or not isinstance(seen, list) or not all(isinstance(one, str) for one in seen):
             raise Refused(f"most: 1 to {MOST_TOLD}; seen: ids")
         counts = self.pool.submit(self.db.ask, f"SELECT count(*), count(*) FILTER (WHERE vector IS NULL) FROM line LEFT JOIN meaning USING (n) WHERE lamp = {quoted(lamp)}")
-        by_meaning = True
+        by_meaning = self.ready.is_set()
         try:
+            if not by_meaning:
+                raise ValueError("the vectors are still being read")
             near = self.of(lamp).nearest(embed([ASKED_AS + text for text in texts], EMBED_WAIT_S), 2 * most)
         except (OSError, ValueError, KeyError):
             by_meaning, near = False, [[] for _ in texts]
@@ -264,7 +269,10 @@ class Memory:
         rows = self.db.ask(f"""WITH sent AS (SELECT DISTINCT unnest(ARRAY[{', '.join(map(quoted, ids))}]) AS id),
             noted AS (INSERT INTO forgotten SELECT {quoted(lamp)}, id FROM sent ON CONFLICT DO NOTHING)
             DELETE FROM line WHERE lamp = {quoted(lamp)} AND id IN (SELECT id FROM sent) RETURNING n""")
-        self.of(lamp).drop(list(map(int, rows)))
+        # `FIND` reads `line`, so it can't tell these any more. Their vectors go now, or as soon as they are read from the disk.
+        drop = self.pool.submit(lambda: self.of(lamp).drop(list(map(int, rows))))
+        if self.ready.is_set():
+            drop.result()
         return {"gone": len(rows)}
 
     def stop(self):
