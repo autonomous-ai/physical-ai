@@ -18,7 +18,7 @@ use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
     ActFor, ActNow, ActionKind, Drawn, DrawnMove, DrawnPath, Hand, LampDid, Light, LightOutranked,
     LightReached, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, RobotOutcome,
-    SkillEvent, SkillStage, Speech, StandAsked, Undone, Voice, VoiceState, Went,
+    SkillEvent, SkillStage, Speech, Undone, Voice, VoiceState, Went,
 };
 use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
@@ -27,8 +27,8 @@ use pai_skills::routine::Permit;
 use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
-    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_with, named_on_bus,
-    package, run_tests, told, tools_file,
+    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_with, package,
+    run_tests, told, tools_file,
 };
 use serde_json::json;
 use std::{
@@ -37,7 +37,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     os::unix::{
         fs::FileTypeExt,
-        net::{UnixDatagram, UnixListener, UnixStream},
+        net::{UnixListener, UnixStream},
     },
     path::{Path, PathBuf},
     process::ExitCode,
@@ -45,8 +45,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--gaze-socket PATH] \
-                     [--mood-socket PATH] [--actions-socket PATH] [--say-socket PATH] \
+const USAGE: &str = "usage: pai-skills [--dir DIR] [--bus-root DIR] [--actions-socket PATH] [--say-socket PATH] \
                      [--tools-dir DIR] [--state-dir DIR] [--boot-id ID] [--clock-control PATH] \
                      [--daily-state PATH] (or PAI_SKILLS_DAILY_FILE)\n       \
                      [--clock-file FILE --clock-boot-id ID] (a scene's clock: the virtual lamp's pai-sim scene-clock)\n       \
@@ -98,38 +97,37 @@ const TOOL_TIMEOUT: Duration = Duration::from_secs(1);
 /// before it is answered (#1146): within `TOOL_TIMEOUT`, which the caller
 /// waits again once the answer is committed.
 const MADE_BEFORE_ANSWER: Duration = Duration::from_millis(800);
-/// How often a held pose is said again: the body lets one go after 1.5 s.
-const MOOD_EVERY: Duration = Duration::from_secs(1);
 
-/// Each skill's pose held now, by the number of its hold: a skill's newer
-/// pose takes the place of its older one, and a call again with no pose
-/// ends it ([`end_hold`]), so two holds of one skill never take turns at
-/// the head (#1679: a scene changed, or the light turned to another place).
-static HOLDS: Mutex<std::collections::BTreeMap<String, u64>> =
+/// Each skill's pose held now, by its ask's id: a skill's newer pose takes the place of its older
+/// one, and a call again with no pose ends it ([`end_hold`]), so two holds of one skill never take
+/// turns at the head (#1679: a scene changed, or the light turned to another place). Kept locked
+/// while one is asked for, so an older one is never asked again after it.
+static HOLDS: Mutex<std::collections::BTreeMap<String, String>> =
     Mutex::new(std::collections::BTreeMap::new());
 
-/// A new hold of `skill`'s pose: its number, which ends every older one.
-fn new_hold(skill: &str) -> u64 {
-    let mut holds = HOLDS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let number = holds.get(skill).map_or(1, |last| last + 1);
-    holds.insert(skill.to_owned(), number);
-    number
-}
-
-/// Whether `skill`'s hold `number` is still its newest.
-fn holding(skill: &str, number: u64) -> bool {
+fn holds() -> std::sync::MutexGuard<'static, std::collections::BTreeMap<String, String>> {
     HOLDS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(skill)
-        == Some(&number)
 }
 
-/// Ends `skill`'s hold: the body comes back 1.5 s after the pose was last said.
-fn end_hold(skill: &str) {
-    new_hold(skill);
+/// Ends `skill`'s hold, if it has one, so the body comes back.
+fn end_hold(skill: &str, sockets: &Sockets) {
+    let held = holds().remove(skill);
+    if let Some(id) = held {
+        take_back(&id, sockets);
+    }
+}
+
+/// Takes the pose asked for as `id` back from `pai-act`.
+fn take_back(id: &str, sockets: &Sockets) {
+    let run = sockets.may.run.as_deref();
+    let back = pai_ipc::actions_call::call_id("skill");
+    let kind = ActionKind::Withdraw;
+    let ask = pai_skills::acts::act(kind, back, run, id, json!({}), clock::stamp_us());
+    if let Err(error) = asked_of_act(sockets, &ask) {
+        eprintln!("pai-skills: a pose not taken back ({error}): it ends by itself");
+    }
 }
 /// The longest a tool's run waits for the voice to begin the model's line,
 /// for steps after the say.
@@ -149,8 +147,6 @@ const MOST_WAITING: usize = 16;
 
 #[derive(Clone)]
 struct Sockets {
-    gaze: PathBuf,
-    mood: PathBuf,
     actions: pai_skills::actions::Actions,
     /// The action layer, asked for a light the person keeps; none before the bus is known.
     acts: Option<pai_skills::acts::Acts>,
@@ -158,13 +154,10 @@ struct Sockets {
     /// Whose run these are for, and what that skill may use: checked where
     /// each call is sent. The program's own, before a run, may use nothing.
     may: May,
-    /// Whether a mood, a gesture or a move goes on `body/request`
-    /// ([`named_on_bus`], #10709), else on the mood socket ([`ask_body`]).
-    body_on_bus: bool,
 }
 
 /// A run's skill and its `[permissions]`, checked where each call leaves
-/// the program: the body's sockets, the ring, the actions part, the say
+/// the program: `pai-act`, the ring, the actions part, the say
 /// service and a tool's look. A skill that loaded makes only what it
 /// declared; this holds that whatever made the call.
 #[derive(Clone, Default)]
@@ -234,13 +227,10 @@ fn main() -> ExitCode {
     let mut offset = None;
     let mut zone = None;
     let mut sockets = Sockets {
-        gaze: "/run/pai-body/gaze.sock".into(),
-        mood: "/run/pai-body/mood.sock".into(),
         actions: pai_skills::actions::Actions::socket("/run/pai-actions/call.sock".into()),
         acts: None,
         say: "/run/pai-say/say.sock".into(),
         may: May::default(),
-        body_on_bus: named_on_bus(),
     };
     let mut arguments = given.iter();
     while let Some(flag) = arguments.next() {
@@ -293,8 +283,8 @@ fn main() -> ExitCode {
         match flag.as_str() {
             "--dir" => dir = value,
             "--bus-root" => root = Some(value),
-            "--gaze-socket" => sockets.gaze = value,
-            "--mood-socket" => sockets.mood = value,
+            // Units from before a skill's poses went through pai-act still pass them.
+            "--gaze-socket" | "--mood-socket" => {}
             "--actions-socket" => sockets.actions.socket = value,
             "--say-socket" => sockets.say = value,
             "--tools-dir" => tools = Some(value),
@@ -1303,7 +1293,6 @@ fn serve(
     sockets: &Sockets,
     options: &Options,
 ) -> io::Result<()> {
-    eprintln!("{}", request_route(sockets));
     let tools = options.tools.as_deref();
     // The tools' folder is kept through a restart for its holds
     // (`RuntimeDirectoryPreserve=restart`, `pai_skills::holds`), and with it
@@ -4880,15 +4869,11 @@ fn tool_call(
                 ..
             }
         )
-    }) && !body_gazes(&runner.bus, &sockets.gaze)
+    }) && !body_gazes(&runner.bus)
     {
         eprintln!(
             "pai-skills: {name} with {args} not run: the body has no measured gaze to turn toward a place (nothing takes {})",
-            if named_on_bus() {
-                pai_body::gaze::Seen::TOPIC.to_owned()
-            } else {
-                sockets.gaze.display().to_string()
-            }
+            pai_body::gaze::Seen::TOPIC
         );
         return refuse(pai_skills::CANNOT_TURN);
     }
@@ -5026,7 +5011,7 @@ fn tool_call(
         // pose takes the place of the one held, and a call with none ends
         // it: a scene changed, or the light turned elsewhere (#1679).
         if !made.iter().any(|call| matches!(call, Call::Mood { .. })) {
-            end_hold(&run.skill);
+            end_hold(&run.skill, &sockets);
         }
         for call in made.iter().filter(|call| {
             matches!(
@@ -5060,7 +5045,7 @@ fn tool_call(
         // `for`): "relax" after "reading" brings the head up even then (the
         // review on #1730).
         if !made.iter().any(|call| matches!(call, Call::Mood { .. })) {
-            end_hold(&run.skill);
+            end_hold(&run.skill, &sockets);
         }
         let skill = run.skill.clone();
         if asked_aloud {
@@ -6767,7 +6752,14 @@ fn perform(
                     );
                 }
             }
-            wait_out(skill, calls, bus, changed.lasting_us, stops, &mut said);
+            wait_out(
+                skill,
+                calls,
+                (sockets, bus),
+                changed.lasting_us,
+                stops,
+                &mut said,
+            );
         }
     }
     if let Some(last) = played.last.as_mut() {
@@ -6870,7 +6862,7 @@ fn act(
             Call::Mood { lasting_us, .. } => {
                 changed.lasting_us = changed.lasting_us.max(*lasting_us);
             }
-            Call::Gesture(_) | Call::Move(_) | Call::Gaze { .. } => {
+            Call::Gesture(_) | Call::Move(_) | Call::Gaze { .. } | Call::Stand(_) => {
                 if let Some(mut last) = played.last.take()
                     && played.stopped.is_none()
                 {
@@ -6995,7 +6987,7 @@ const SHOW_LOOKS: Duration = Duration::from_millis(200);
 fn wait_out(
     skill: &str,
     calls: &[Call],
-    bus: &Bus,
+    (sockets, bus): (&Sockets, &Bus),
     lasting_us: u64,
     stops: Stops,
     said: &mut RunSaid,
@@ -7012,7 +7004,7 @@ fn wait_out(
     let until = clock::now() + Duration::from_micros(lasting_us);
     if !until_spoken {
         if rest_until(until, stops) {
-            end_hold(skill);
+            end_hold(skill, sockets);
             let stop = Stopped::by_a_stop();
             said.cut(&stop, format!("{stop}: its while ended"));
         }
@@ -7023,7 +7015,7 @@ fn wait_out(
         // Words heard, the lamp paused or the body pushed ends it (the
         // peer read on #1766; a line of no words does not, #1871).
         if let Some(why) = stop.why(bus) {
-            end_hold(skill);
+            end_hold(skill, sockets);
             said.cut(&why, format!("{why}: the search ended"));
             return;
         }
@@ -9129,85 +9121,18 @@ impl pai_skills::service_read::Room for LampRoom {
     }
 }
 
-/// One request to the body ([`ask_body`]), and how that went.
-fn told_body(bus: &Bus, what: &str, act: String, text: &str, sockets: &Sockets) -> Step {
-    match ask_body(bus, text, &sockets.mood, sockets.body_on_bus) {
-        Ok(()) => Step::done(format!("{what}: told the body")),
-        Err(error) => Step::undone(
-            format!("{what}: the body was not reached ({error})"),
-            act,
-            Went::Failed,
-            "not_reached",
-        ),
-    }
-}
-
-/// A mood, a gesture or a move sent whole, as the mood socket's JSON
-/// `text`: with `on_bus` ([`Sockets::body_on_bus`], #10709) an event on
-/// `body/request`, else, and where pai-body is not on the topic, a datagram
-/// on its mood socket `mood`, as before.
-fn ask_body(bus: &Bus, text: &str, mood: &Path, on_bus: bool) -> io::Result<()> {
-    if on_bus && ask_body_on_bus(bus, text)? {
-        return Ok(());
-    }
-    UnixDatagram::unbound()
-        .and_then(|body| body.send_to(text.as_bytes(), mood))
-        .map(drop)
-}
-
-/// [`ask_body`] on `body/request`: whether pai-body's own subscriber is on
-/// the topic (`pai_msgs::body_command::REQUESTS_READER`; a tap, a recording
-/// or the bridge is no body), and an error when it is and did not take it.
-fn ask_body_on_bus(bus: &Bus, text: &str) -> io::Result<bool> {
-    use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC, request};
-    let mut out = bus.publisher_declared(REQUESTS_TOPIC, &request(), "skills")?;
-    out.publish_bytes(pai_ipc::monotonic_us(), pai_bus::JSON, text.as_bytes())?;
-    let Some(body) = out
-        .subscribers()
-        .into_iter()
-        .find(|subscriber| subscriber.socket.split('.').next() == Some(REQUESTS_READER))
-    else {
-        return Ok(false);
-    };
-    if body.delivered == 0 {
-        return Err(io::Error::new(
-            io::ErrorKind::WouldBlock,
-            format!(
-                "the body did not take {REQUESTS_TOPIC} (dropped {})",
-                body.dropped
-            ),
-        ));
-    }
-    Ok(true)
-}
-
-/// The journal's line for where a skill's poses go
-/// ([`Sockets::body_on_bus`]), said at the start beside [`look_route`].
-fn request_route(sockets: &Sockets) -> String {
-    if sockets.body_on_bus {
-        format!(
-            "pai-skills: a skill's poses go on {} (the mood socket while pai-body is not on it)",
-            pai_msgs::body_command::REQUESTS_TOPIC
-        )
-    } else {
-        format!(
-            "pai-skills: a skill's poses go on {}",
-            sockets.mood.display()
-        )
-    }
-}
-
 /// One move of a run in words.
 fn move_words(call: &Call) -> String {
     match call {
         Call::Gesture(name) => format!("gesture {name}"),
         Call::Move(clip) => format!("move {}", clip.name),
+        Call::Stand(share) => format!("stand {share}%"),
         _ => "look at the face".into(),
     }
 }
 
 /// Asks `pai-act` for a move of the run's: a gesture as the act that plays it, a move of the skill's
-/// own drawn whole, and a look at the face in view. How the asking went, and the move to wait for
+/// own drawn whole, the height a person asked for (#4135), and a look at the face in view. How the asking went, and the move to wait for
 /// once it is taken.
 fn ask_move(call: &Call, sockets: &Sockets, bus: &Bus) -> (Step, Option<Sent>) {
     let words = move_words(call);
@@ -9225,12 +9150,17 @@ fn ask_move(call: &Call, sockets: &Sockets, bus: &Bus) -> (Step, Option<Sent>) {
         },
         Call::Move(clip) => (ActionKind::Body, clip.name.as_str()),
         Call::Gaze { face: None } => return not("no face in view", "no_face"),
+        Call::Stand(_) => (ActionKind::Body, "stand"),
         _ => (ActionKind::Body, "look_at_face"),
     };
     let sent = Sent::new(bus, call, &words);
     let run = sockets.may.run.as_deref();
     let (id, now_us) = (sent.id.clone(), clock::stamp_us());
-    let mut ask = pai_skills::acts::act(kind, id, run, name, json!({}), now_us);
+    let args = match call {
+        Call::Stand(share) => json!({ "share": share }),
+        _ => json!({}),
+    };
+    let mut ask = pai_skills::acts::act(kind, id, run, name, args, now_us);
     if let Call::Move(clip) = call {
         ask.drawn = Some(Drawn::Move(DrawnMove {
             step_ms: clip.step_ms,
@@ -9239,15 +9169,106 @@ fn ask_move(call: &Call, sockets: &Sockets, bus: &Bus) -> (Step, Option<Sent>) {
             path: DrawnPath::default(),
         }));
     }
-    let answer = match &sockets.acts {
-        Some(acts) => acts.ask(&ask, ACTIONS_TIMEOUT),
-        None => Err(io::ErrorKind::NotConnected.into()),
-    };
+    let answer = asked_of_act(sockets, &ask);
     let taken = matches!(answer, Ok(Ok(())));
     (
         answered(call, &words, "asked", answer),
         taken.then_some(sent),
     )
+}
+
+/// What `pai-act` answered `ask`.
+fn asked_of_act(sockets: &Sockets, ask: &pai_msgs::ActRequest) -> io::Result<Result<(), String>> {
+    match &sockets.acts {
+        Some(acts) => acts.ask(ask, ACTIONS_TIMEOUT),
+        None => Err(io::ErrorKind::NotConnected.into()),
+    }
+}
+
+/// Asks `pai-act` to hold a pose for `lasting_us` (#1011) in the place of the one the skill holds, and
+/// asks again under its id while it is held, as a light is. A search's (`until_spoken`) is let go once
+/// someone speaks, the lamp is paused or the body pushed (#1685).
+fn hold(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
+    let Call::Mood {
+        mood,
+        lasting_us,
+        toward,
+        until_spoken,
+    } = call
+    else {
+        return Step::done("no pose");
+    };
+    let what = match toward {
+        Some(toward) => format!("mood {mood} toward {toward}"),
+        None => format!("mood {mood}"),
+    };
+    let skill = sockets.may.skill.clone();
+    let mut sent = Sent::new(bus, call, &what);
+    let until = clock::now() + Duration::from_micros(*lasting_us);
+    let (id, run) = (sent.id.clone(), sockets.may.run.clone());
+    let mut args = json!({ "name": mood });
+    if let Some(toward) = toward {
+        args["toward"] = json!(toward);
+    }
+    let of = sockets.clone();
+    let mut asked = move || {
+        let left = until.saturating_duration_since(clock::now()).as_millis() as u64;
+        args["lasts_ms"] = json!(left.min(pai_skills::glow::GLOW_HOLDS_MS));
+        let (id, at_us) = (id.clone(), clock::stamp_us());
+        let ask = pai_skills::acts::act(
+            ActionKind::Body,
+            id,
+            run.as_deref(),
+            "pose",
+            args.clone(),
+            at_us,
+        );
+        asked_of_act(&of, &ask)
+    };
+    let mut held = holds();
+    let mut again = clock::now() + pai_skills::glow::GLOW_EVERY;
+    let answer = asked();
+    let mut step = answered(call, &what, "asked", answer);
+    if step.undone.is_some() {
+        return step;
+    }
+    held.insert(skill.clone(), sent.id.clone());
+    drop(held);
+    step.words
+        .push_str(&format!(", held {} s", lasting_us / 1_000_000));
+    // `pai-act` ends the pose on a person's stop itself; asked again it would only come back.
+    let stops = Stops::for_run(&skill, sockets.may.said_us);
+    let (until_spoken, sockets, bus) = (*until_spoken, sockets.clone(), bus.clone());
+    std::thread::spawn(move || {
+        let mut stop = until_spoken.then(|| SearchStop::new(&bus, stops));
+        while clock::now() < until {
+            clock::sleep(SHOW_LOOKS.min(until.saturating_duration_since(clock::now())));
+            let mut held = holds();
+            if held.get(&skill) != Some(&sent.id) {
+                return;
+            }
+            // Over before its time: another's pose took its place, or `pai-act` is gone.
+            if sent.end(&bus).is_some() {
+                break;
+            }
+            if stops.came() || stop.as_mut().and_then(|stop| stop.why(&bus)).is_some() {
+                held.remove(&skill);
+                drop(held);
+                return take_back(&sent.id, &sockets);
+            }
+            if clock::now() >= again {
+                if !matches!(asked(), Ok(Ok(()))) {
+                    eprintln!("pai-skills: skill:{skill}'s pose not asked again");
+                }
+                again += pai_skills::glow::GLOW_EVERY;
+            }
+        }
+        let mut held = holds();
+        if held.get(&skill) == Some(&sent.id) {
+            held.remove(&skill);
+        }
+    });
+    step
 }
 
 /// `call`, `what` in words, as `pai-act` answered it: `done` when it was taken.
@@ -9271,7 +9292,6 @@ fn answered(call: &Call, what: &str, done: &str, answer: io::Result<Result<(), S
 
 /// Makes one call and says how it went.
 fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
-    let tell = |what: &str, text: String| told_body(bus, what, act_name(call), &text, sockets);
     let made = |what: &str, answer| answered(call, what, "done", answer);
     let not = |words: &str, why: &str| Step::undone(words, act_name(call), Went::Dropped, why);
     match call {
@@ -9285,7 +9305,9 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
             "not_known",
         ),
         // Asked and not waited for: a run's own are waited for where they are made ([`act`]).
-        Call::Gesture(_) | Call::Move(_) | Call::Gaze { .. } => ask_move(call, sockets, bus).0,
+        Call::Gesture(_) | Call::Move(_) | Call::Gaze { .. } | Call::Stand(_) => {
+            ask_move(call, sockets, bus).0
+        }
         Call::Light {
             colour,
             level,
@@ -9305,61 +9327,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
         Call::Light { .. } | Call::Dim { .. } | Call::Out { .. } => {
             Step::done("light: made by the run's own light")
         }
-        Call::Mood {
-            mood,
-            lasting_us,
-            toward,
-            until_spoken,
-        } => {
-            // Said again every second, as the body needs it at least every
-            // 1.5 s (#1011); when it stops being said, the body comes back.
-            // A newer pose of the same skill ends this hold (#1679).
-            let mut ask = json!({ "mood": mood, "level": 0 });
-            if let Some(toward) = toward {
-                ask["toward"] = json!(toward);
-            }
-            let (path, text) = (sockets.mood.clone(), ask.to_string());
-            let on_bus = sockets.body_on_bus;
-            let skill = sockets.may.skill.clone();
-            let number = new_hold(&skill);
-            let what = match toward {
-                Some(toward) => format!("mood {mood} toward {toward}"),
-                None => format!("mood {mood}"),
-            };
-            let first = tell(&what, text.clone());
-            let until = clock::now() + Duration::from_micros(*lasting_us);
-            // A search's pose looks every fifth of a second and is let go
-            // once someone speaks, the lamp is paused or the body pushed
-            // (#1685); any other, each second.
-            let (until_spoken, bus) = (*until_spoken, bus.clone());
-            let looks = if until_spoken { SHOW_LOOKS } else { MOOD_EVERY };
-            // The body ends the pose on a person's stop itself; asked again
-            // here a second later it would only come back.
-            let stops = Stops::for_run(&skill, sockets.may.said_us);
-            std::thread::spawn(move || {
-                let mut stop = until_spoken.then(|| SearchStop::new(&bus, stops));
-                let mut next = clock::now() + MOOD_EVERY;
-                while next < until {
-                    clock::sleep(looks.min(next.saturating_duration_since(clock::now())));
-                    if !holding(&skill, number) {
-                        break;
-                    }
-                    if stops.came() || stop.as_mut().and_then(|stop| stop.why(&bus)).is_some() {
-                        end_hold(&skill);
-                        break;
-                    }
-                    if clock::now() >= next {
-                        let _ = ask_body(&bus, &text, &path, on_bus);
-                        next += MOOD_EVERY;
-                    }
-                }
-            });
-            Step {
-                words: format!("{}, held {} s", first.words, lasting_us / 1_000_000),
-                undone: first.undone,
-            }
-        }
-        Call::Stand(share) => stand(*share, bus),
+        Call::Mood { .. } => hold(call, sockets, bus),
         Call::Show { name, .. } => Step::done(format!("show {name}: made by its own step")),
         Call::Say(_) | Call::Words(_) | Call::SayFrom(..) => {
             Step::done("say: made by its own step")
@@ -9407,44 +9375,14 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
 /// ([`pai_skills::remind::MOST_A_DAY`]). Kept while the program runs.
 static REMINDS: Mutex<pai_skills::remind::Tally> = Mutex::new(pai_skills::remind::Tally::new());
 
-/// The stand a person asked for (#4135): one `body/stand_asked`, kept by
-/// the bus.
-fn stand(share: u8, bus: &Bus) -> Step {
-    let published = bus
-        .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
-        .and_then(|mut out| out.publish_json(clock::now_us(), &StandAsked { share }));
-    match published {
-        Ok(_) => Step::done(format!("stand {share}%: asked of the body")),
-        Err(error) => Step::undone(
-            format!("stand {share}%: not published ({error})"),
-            "stand".into(),
-            Went::Failed,
-            "not_reached",
-        ),
-    }
-}
-
-/// Whether the body turns toward a place: pai-body takes a look only with
-/// a measured gaze (`--gaze`), on the topic ([`body_subscribed`]) where it
-/// names this program ([`named_on_bus`]), else on its gaze socket, which it
-/// binds only then.
-fn body_gazes(bus: &Bus, gaze: &Path) -> bool {
-    if named_on_bus() {
-        body_subscribed(bus)
-    } else {
-        UnixDatagram::unbound()
-            .and_then(|probe| probe.connect(gaze))
-            .is_ok()
-    }
-}
-
-/// Whether pai-body takes `body/gaze_command`: a live subscriber there,
+/// Whether the body turns toward a place: pai-body takes a look only with a measured gaze
+/// (`--gaze`), and then subscribes to `body/gaze_command`. A live subscriber there,
 /// named as pai-body names it (`pai_body::ask::SOURCE`, `body.<pid>.<n>`).
 /// Another subscriber (a tap, a recording, the bridge's) is no body.
 // ponytail: by the subscriber's name only; any process may take that name,
 // so it says a body is likely there, never who; a writer-checked answer from
 // the body if that matters.
-fn body_subscribed(bus: &Bus) -> bool {
+fn body_gazes(bus: &Bus) -> bool {
     bus.subscribers(pai_body::gaze::Seen::TOPIC)
         .is_ok_and(|subscribers| {
             subscribers.iter().any(|subscriber| {
@@ -10803,111 +10741,6 @@ mod tests {
         assert_eq!(clock_diagnostic(&engine, None, &waiting), None);
     }
 
-    /// #10709, C8: on `body/request` only pai-body's own subscriber counts
-    /// as the body (a tap is none), and it gets the mood socket's JSON byte
-    /// for byte, as an event.
-    #[test]
-    fn a_body_request_reaches_only_the_bodys_own_subscriber() {
-        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC};
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        let text = r#"{"gesture":"nod","source":"skill:music-sway","priority":"skill"}"#;
-        assert!(
-            !ask_body_on_bus(&bus, text).unwrap(),
-            "no body on the topic"
-        );
-        let _tap = bus.subscribe(REQUESTS_TOPIC, "tap").unwrap();
-        assert!(!ask_body_on_bus(&bus, text).unwrap(), "a tap is no body");
-        let mut body = bus
-            .subscribe_passing_callers(REQUESTS_TOPIC, REQUESTS_READER)
-            .unwrap();
-        assert!(ask_body_on_bus(&bus, text).unwrap());
-        let (message, _sender) = body.recv_from(Duration::from_secs(2)).unwrap().unwrap();
-        assert_eq!(
-            message.header.kind,
-            Kind::Event,
-            "never kept: a kept value names no sender"
-        );
-        assert_eq!(message.header.enc, pai_bus::JSON);
-        assert_eq!(message.payload, text.as_bytes());
-    }
-
-    /// #10709, C8: with the route on the bus, a mood held (its first send and its say-again a second
-    /// later) goes on `body/request`, and nothing on the mood socket; with pai-body not on the topic,
-    /// it goes on the mood socket.
-    #[test]
-    fn a_mood_hold_takes_the_bus_route_and_falls_back_to_the_socket() {
-        use pai_msgs::body_command::{REQUESTS_READER, REQUESTS_TOPIC};
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        let mut sockets = nowhere(
-            dir.path(),
-            Permissions {
-                body: true,
-                ..Permissions::default()
-            },
-        );
-        sockets.may.skill = "c8-route".into();
-        sockets.body_on_bus = true;
-        let socket = UnixDatagram::bind(&sockets.mood).unwrap();
-        socket.set_nonblocking(true).unwrap();
-        let mut datagram = [0u8; 256];
-        let hold = Call::Mood {
-            mood: "reading".into(),
-            lasting_us: 1_500_000,
-            toward: None,
-            until_spoken: false,
-        };
-        let reading = r#"{"level":0,"mood":"reading"}"#;
-        let mut short = hold.clone();
-        if let Call::Mood { lasting_us, .. } = &mut short {
-            *lasting_us = 0;
-        }
-        assert_eq!(
-            make(&short, &sockets, &bus).words,
-            "mood reading: told the body, held 0 s"
-        );
-        let length = socket.recv(&mut datagram).unwrap();
-        assert_eq!(
-            &datagram[..length],
-            reading.as_bytes(),
-            "no body on the topic"
-        );
-        let mut body = bus
-            .subscribe_passing_callers(REQUESTS_TOPIC, REQUESTS_READER)
-            .unwrap();
-        let mut next = || {
-            let (message, _) = body.recv_from(Duration::from_secs(3)).unwrap().unwrap();
-            String::from_utf8(message.payload).unwrap()
-        };
-        assert_eq!(
-            make(&hold, &sockets, &bus).words,
-            "mood reading: told the body, held 1 s"
-        );
-        assert_eq!(next(), reading, "the first send");
-        assert_eq!(next(), reading, "said again a second later");
-        assert_eq!(
-            socket.recv(&mut datagram).unwrap_err().kind(),
-            io::ErrorKind::WouldBlock,
-            "nothing on the mood socket"
-        );
-    }
-
-    /// #10709: the journal says where a skill's poses go.
-    #[test]
-    fn the_requests_route_is_said() {
-        let mut sockets = nowhere(Path::new("/run/pai-body"), Permissions::default());
-        assert_eq!(
-            request_route(&sockets),
-            "pai-skills: a skill's poses go on /run/pai-body/mood.sock"
-        );
-        sockets.body_on_bus = true;
-        assert_eq!(
-            request_route(&sockets),
-            "pai-skills: a skill's poses go on body/request (the mood socket while pai-body is not on it)"
-        );
-    }
-
     /// A light the person keeps is their act: its colour and its level are asked of
     /// `pai-act`, naming the run they are of, and what it answers is the step's own end.
     /// `pai-actions` is not asked.
@@ -10991,8 +10824,6 @@ mod tests {
     /// `permissions`: a call the gate lets through fails to connect.
     fn nowhere(dir: &Path, permissions: Permissions) -> Sockets {
         Sockets {
-            gaze: dir.join("gaze.sock"),
-            mood: dir.join("mood.sock"),
             actions: pai_skills::actions::Actions::socket(dir.join("actions.sock")),
             acts: None,
             say: dir.join("say.sock"),
@@ -11005,7 +10836,6 @@ mod tests {
                 said_us: None,
                 run: None,
             },
-            body_on_bus: false,
         }
     }
 
@@ -12079,6 +11909,34 @@ mod tests {
             asked,
             (made, None),
         )
+    }
+
+    /// A pose `pai-act` refuses is a step not made, and none is held.
+    #[test]
+    fn a_pose_that_is_refused_is_not_held() {
+        let (_dir, bus, act, mut sockets) = with_an_act_layer();
+        sockets.may.skill = "refused-pose".into();
+        let reading = Call::Mood {
+            mood: "reading".into(),
+            lasting_us: 3_000_000,
+            toward: None,
+            until_spoken: false,
+        };
+        act.refuse(Some("busy"));
+        let step = make(&reading, &sockets, &bus);
+        assert_eq!(step.undone.unwrap().outcome, Went::Dropped);
+        assert!(!holds().contains_key("refused-pose"));
+        act.refuse(None);
+        assert!(make(&reading, &sockets, &bus).undone.is_none());
+        let asked = act.asked();
+        assert_eq!(asked[1].action.args["name"], "reading");
+        end_hold("refused-pose", &sockets);
+        let back = act.asked();
+        assert_eq!(back.len(), 1);
+        assert_eq!(
+            (back[0].action.kind, &back[0].action.what),
+            (ActionKind::Withdraw, &asked[1].id)
+        );
     }
 
     /// A step the skill may not make is not sent, and not counted as made:

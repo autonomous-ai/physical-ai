@@ -65,7 +65,7 @@ export declare const topics: {
   readonly body_motors: Topic<"body/motors", BodyMotors>;
   /** `accepted`, or not with a `why`. */
   readonly body_move_reply: Topic<"body/move/reply", BodyMoveReply>;
-  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
+  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_`… */
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   readonly body_now: Topic<"body/now", BodyNow>;
@@ -73,7 +73,7 @@ export declare const topics: {
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
-  /** The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
+  /** The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma… */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly body_unplug_cancel: Topic<"body/unplug_cancel", unknown>;

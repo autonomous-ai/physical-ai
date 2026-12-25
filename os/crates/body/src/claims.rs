@@ -27,10 +27,7 @@ use std::{
 const SERVICE: &str = BodyMoveRequest::SERVICE;
 const TYPE: &str = BodyMoveRequest::STEM;
 pub(crate) const CALLERS: &[Writer] = &[
-    Writer::new("pai-skills.service", "pai"),
-    // The lamp's own minds' moves (the stream, the reflexes, the talk),
-    // ranked by pai-act and sent by it alone (the PM's 09:39 and 10:05 on
-    // #12464).
+    // Every move, whoever asks it: ranked by pai-act and sent by it alone (contract 0.194).
     Writer::new("pai-act.service", "pai"),
 ];
 
@@ -339,12 +336,9 @@ fn admitted(
             c.priority <= Priority::Conversation
                 || (c.priority == Priority::Person && ask.cause.is_some())
         }
-        Some("pai-skills.service") => c.priority <= Priority::Skill,
         _ => false,
     };
     if !permitted
-        // Who asked comes from the one part that knows its own caller by the kernel's word.
-        || (ask.from.is_some() && unit != Some("pai-act.service"))
         || (moves::from_control(&c.source) && ask.from != Some(pai_msgs::ActFrom::Computer))
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
@@ -723,7 +717,6 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     let actual = exe.metadata().ok()?;
     [
         ("pai-mind", "pai-mind.service"),
-        ("pai-skills", "pai-skills.service"),
         ("pai-act", "pai-act.service"),
     ]
     .into_iter()
@@ -1485,7 +1478,7 @@ mod simulated_tests {
             std::fs::write(file, b"fixture").unwrap();
         }
         assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
-        assert_eq!(peer(&skills, &body), Some("pai-skills.service"));
+        assert_eq!(peer(&skills, &body), None, "a skill asks pai-act");
         assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
         assert!(!simulated_port("pai-sim", &body));
@@ -1578,7 +1571,9 @@ mod person_tests {
             Ok(("nod", Priority::Skill))
         );
         assert_eq!(taken("pai-mind.service", &person), Err(REFUSED));
-        assert_eq!(taken("pai-skills.service", &person), Err(REFUSED));
+        for own in [&person, &ask(Priority::Skill, Some("s1"))] {
+            assert_eq!(taken("pai-skills.service", own), Err(REFUSED));
+        }
     }
 
     /// A look refused as it would meet the lamp or the desk says so, not `held`.

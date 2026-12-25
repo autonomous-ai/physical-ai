@@ -70,22 +70,24 @@ pub mod usage;
 pub mod visits;
 pub mod watch;
 
+/// This program as it runs on a lamp, by the kernel's word.
+pub const UNIT: pai_bus::Writer = pai_bus::Writer::new("pai-skills.service", "pai");
+
 /// Whether the parts that take this program's asks on the bus only from
 /// its unit can name it: the one check that gates every such ask, so they
 /// move together. It gates the actions part's calls (`actions/call`,
-/// [`actions::Actions`]: a run's light and level steps, a skill's
-/// reminders, its output caps), the body's look (`body/gaze_command`) and
-/// its requests (`body/request`). Those parts take them only from a
-/// sender the kernel names as `pai_body::targets::SKILLS`
+/// [`actions::Actions`]: a skill's reminders, its output caps) and those
+/// of `pai-act` ([`acts::Acts`]). They take them only from a
+/// sender the kernel names as [`UNIT`]
 /// (`pai-skills.service` as `pai`), which the kernel names only on Linux
 /// and in that system service. The simulator, the virtual lamp and a Mac
-/// run pai-skills as no such unit, so there the sockets, which those parts
-/// still bind, are the way. Read once.
+/// run pai-skills as no such unit, so there the actions part's socket is the
+/// way. Read once.
 pub fn named_on_bus() -> bool {
     static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *NAMED.get_or_init(|| {
         use std::os::unix::fs::MetadataExt;
-        let writer = pai_body::targets::SKILLS;
+        let writer = UNIT;
         let unit = std::fs::read_to_string("/proc/self/cgroup")
             .ok()
             .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
@@ -3634,9 +3636,8 @@ pub enum Call {
         until_spoken: bool,
     },
     /// The stand a person asked for, a percent of the body's own (#4135):
-    /// one [`pai_msgs::StandAsked`] on `body/stand_asked`, kept by the bus
-    /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
-    /// on in pai-skills' environment.
+    /// `stand` with that `share`, asked of `pai-act` as a move is, which
+    /// ends once the lamp is there and keeps the height until the next.
     Stand(u8),
     /// A colour at its level, held for its while in a run with no say. With `keep`, it is
     /// the person's light, set as they asked and never given back (#1679).

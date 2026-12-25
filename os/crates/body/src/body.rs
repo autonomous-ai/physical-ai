@@ -8491,6 +8491,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // above the brain's moves and only a stop cuts it (the PM's 20:58 on
         // #12464, c7995310410, item 1; blue's HOLD on #12740).
         let app_plays = playing_app && playing.is_some_and(|(clip, _)| from_outside(clip));
+        let share_asked = asked_now.stand_share;
         held_share =
             (asked_now.held || app_plays).then(|| held_share.unwrap_or(asked_now.stand_share));
         if let Some(share) = held_share {
@@ -9739,10 +9740,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     .map_or(up.share, |asked| asked.min(up.share));
                 share > 0.0 && stand > 0.0 && stand >= share && stand_velocity == 0.0
             });
-        // A `stand` or a `fold` is over once the lamp is there.
+        // A `stand` or a `fold` is over once the lamp is there: a `stand` at the height asked, which
+        // may be lower than it is now, or wait for an app's hold to end.
         let there = turning.filter(|&(clip, _)| {
             if std::ptr::eq(clip, &clips::STAND) {
-                settled
+                let at = |up: Standing| share_asked.map_or(up.share, |asked| asked.min(up.share));
+                settled && standing.is_some_and(|up| stand == at(up))
             } else {
                 stand <= 0.0 && stand_velocity == 0.0
             }
