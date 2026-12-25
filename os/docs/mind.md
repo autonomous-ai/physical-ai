@@ -362,10 +362,14 @@ the model has written by then.
 
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
-line), `a_forget`, `another_line` (an older line waits with it now) or `something_said` (the lamp or a person said more
-meanwhile). After the last three the line is asked anew:
+line), or because what it was told is no longer so: `a_forget`, `another_line` (an older line waits with it now, or the answer
+before it was cut), `the_last_answer` (how much was heard of that answer, or work that waits for a yes), `something_said` (the
+lamp or a person said more meanwhile) or `the_care_line`. While the question runs the talk looks for such a change every 100 ms
+and is begun again as it sees one, so the person doesn't wait for a second ask after the yes. One that comes too late for that is
+found at the yes, and the line is asked anew:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
+    pai-mind: line h-1.2-4: the talk begun beside the question is begun again: something_said
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago
 
 A stop, a "wait" or a mute after the line ends both calls within 100 ms, and the line isn't called:

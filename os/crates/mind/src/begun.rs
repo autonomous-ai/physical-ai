@@ -3,9 +3,11 @@
 //! its own model goes out too, made of what it would be made of after the yes. It only reads: nothing
 //! is said, done, kept or let go for it. The settled verdict decides. On a yes the answer goes on
 //! from what the model has written by then; anything else drops the call, and the journal says why.
-//! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
+//! What the talk was told may change while the question runs (the answer before it ends, the lamp says
+//! something): it is begun again as that is seen, not after the yes.
 
 use crate::acts::{self, SkillFunction};
+use crate::aloud::LOOK_EVERY;
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::{
@@ -16,7 +18,7 @@ use crate::{
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
 /// What the talker reads before its first ask of the model.
@@ -104,6 +106,8 @@ struct Begun {
 /// One on its way, or waiting for its line's verdict. Dropped, its call of the model ends.
 pub(crate) struct Beginning {
     line: String,
+    /// Told once its line has its yes: what is begun by then is handed over.
+    yes: Option<oneshot::Sender<()>>,
     task: JoinHandle<Begun>,
 }
 
@@ -118,13 +122,64 @@ impl Mind {
     /// lamp. Its settled verdict takes it up ([`Self::first_of`]) or lets it go ([`Self::drop_begun`]).
     pub fn begin(self: &Arc<Self>, line: Line, runtime: &tokio::runtime::Handle) {
         let (mind, id) = (Arc::clone(self), line.line.clone());
-        let task = runtime.spawn(async move { mind.begun(line).await });
+        let (yes, wanted) = oneshot::channel();
+        let task = runtime.spawn(async move { mind.begun_until(line, wanted).await });
         if let Ok(mut begun) = self.begun.lock() {
-            begun.push_back(Beginning { line: id, task });
+            begun.push_back(Beginning {
+                line: id,
+                yes: Some(yes),
+                task,
+            });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
                 begun.pop_front();
             }
+        }
+    }
+
+    /// The talk begun for `heard`, and begun again each time what it was told is no longer so, until
+    /// it is `wanted`.
+    async fn begun_until(&self, heard: Line, mut wanted: oneshot::Receiver<()>) -> Begun {
+        let mut begun = self.begun(heard.clone()).await;
+        loop {
+            tokio::select! {
+                _ = &mut wanted => return begun,
+                () = tokio::time::sleep(LOOK_EVERY) => {}
+            }
+            let line = self.with_the_waiting(heard.clone());
+            let own = self.last_lines(&of(&line)).await;
+            let (left, care) = (self.look_at_left(&line), self.care_for(&line));
+            if let Some(why) = self.changed(&begun, &line, &own, &left, &care) {
+                eprintln!(
+                    "pai-mind: line {}: the talk begun beside the question is begun again: {why}",
+                    heard.line
+                );
+                begun = self.begun(heard.clone()).await;
+            }
+        }
+    }
+
+    /// Why `begun` can't be the answer to `line` any more, if what it was told has changed.
+    fn changed(
+        &self,
+        begun: &Begun,
+        line: &Line,
+        own: &[Own],
+        left: &Left,
+        care: &str,
+    ) -> Option<&'static str> {
+        if begun.forgot_us != self.senses.forgot_us() {
+            Some("a_forget")
+        } else if begun.line != *line {
+            Some("another_line")
+        } else if begun.left != *left {
+            Some("the_last_answer")
+        } else if !same_lines(&begun.own, own) {
+            Some("something_said")
+        } else if begun.care != care {
+            Some("the_care_line")
+        } else {
+            None
         }
     }
 
@@ -179,6 +234,9 @@ impl Mind {
     ) -> (First, Option<mpsc::Receiver<Piece>>) {
         let begun = match self.take_begun(&line.line) {
             Some(mut begun) => {
+                if let Some(yes) = begun.yes.take() {
+                    let _ = yes.send(());
+                }
                 let done = (&mut begun.task).await;
                 done.ok()
             }
@@ -194,18 +252,7 @@ impl Mind {
         let own = self.last_lines(&of(line)).await;
         let left = self.take_left(line, answer);
         let care = self.care_for(line);
-        let changed = if begun.forgot_us != self.senses.forgot_us() {
-            Some("a_forget")
-        } else if begun.line != *line {
-            Some("another_line")
-        } else if begun.left != left || !same_lines(&begun.own, &own) {
-            Some("something_said")
-        } else if begun.care != care {
-            Some("the_care_line")
-        } else {
-            None
-        };
-        if let Some(why) = changed {
+        if let Some(why) = self.changed(&begun, line, &own, &left, &care) {
             thrown_away(&line.line, why);
             let read = self.read_for(line).await;
             return (self.first(line, read, &left, &care), None);

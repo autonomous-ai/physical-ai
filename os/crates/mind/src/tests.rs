@@ -10663,6 +10663,34 @@ async fn an_early_talk_told_where_a_story_stopped_is_the_answer_unless_a_stop_ca
     }
 }
 
+/// The lamp's last answer ends while the question runs: the talk is begun again then, told of it, and
+/// not only after the yes, which goes on with it. With nothing changed it is asked once.
+#[tokio::test]
+async fn a_begun_talk_is_begun_again_as_something_changes_before_the_yes() {
+    let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
+    let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let keys = said_ago("h-1.2-3", "where are my keys?", 1);
+    mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+    asked_times(&model, 1).await;
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    assert_eq!(model.asked().len(), 1);
+    let now_us = crate::clock::now_us();
+    *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
+        said_us: now_us,
+        began_us: now_us,
+        over_us: now_us,
+        text: "It is three.".to_owned(),
+        whole: true,
+    });
+    // Before anybody says that the line was for the lamp.
+    asked_times(&model, 2).await;
+    assert!(model.asked()[1].system.contains("It is three."));
+    assert!(stage.said.lock().unwrap().is_empty());
+    mind.hear_aloud(keys).await.expect("answered");
+    assert_eq!(model.asked().len(), 2);
+    assert_eq!(stage.said.lock().unwrap()[0].1, "New.");
+}
+
 /// What the begun talk was told is no longer so: a forget, or the line itself is told another way.
 /// It is asked anew, and nothing of the first is said.
 #[tokio::test]
