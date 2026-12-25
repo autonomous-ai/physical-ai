@@ -3102,12 +3102,24 @@ fn an_act_of_the_library_has_a_digest() {
         line: "It nods.".into(),
         digest: digest.into(),
         open: false,
+        voice: None,
+        voice_only: false,
     };
     let good = act(&"0a".repeat(32));
     assert_eq!(good.check(), Ok(()));
     assert!(serde_json::to_value(&good).unwrap().get("open").is_none());
     for bad in ["", "0a", &"0A".repeat(32), &"zz".repeat(32)] {
         assert!(act(bad).check().is_err(), "{bad}");
+    }
+    // How the voice says its words (0.221): plain ones, as they go to it in brackets.
+    let voiced = |voice: Option<&str>| pai_msgs::NamedAct {
+        voice: voice.map(str::to_owned),
+        voice_only: true,
+        ..good.clone()
+    };
+    assert_eq!(voiced(Some("yawning, sleepy")).check(), Ok(()));
+    for bad in [None, Some(""), Some(" "), Some("a] b"), Some("a\nb")] {
+        assert!(voiced(bad).check().is_err(), "{bad:?}");
     }
 }
 

@@ -6880,6 +6880,13 @@ It is refused at start with a value it does not take (unset or empty is
 off): `pai-voice: PAI_SECOND_SPEECH is gemini, elevenlabs, openai or nothing,
 not "…": the voice does not start`.
 
+**An act's sound** (contract 0.221). A mark on the answer's words may say how the voice says that phrase
+(`WordMark::voice`, `whispers`). It stands in square brackets before the phrase in what the speech service is asked
+for, and nowhere else: what was said, the lamp's own-echo check and the thread have the words alone
+(`second_provider/sounds.rs`). It ends with its sentence, as each is asked for by itself. In an exact line (`voice/say`)
+the marked sentence is asked for apart. Only ElevenLabs' `eleven_v…` models are given it (`net/tts.rs`, `told`); any
+other voice is asked for the words alone. A piece the voice could not start, said again with the next one, goes without it.
+
 **One voice per lamp** (the owner, 19 Oct: "some lamps ship with Gemini,
 some with ElevenLabs; it's a config, but it should be one voice per lamp").
 `PAI_SECOND_SPEECH` names the lamp's one voice: `gemini`, `elevenlabs` or
