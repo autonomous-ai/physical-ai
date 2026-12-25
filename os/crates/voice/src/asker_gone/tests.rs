@@ -103,6 +103,17 @@ fn the_asker_is_gone_though_the_radio_talks_on() {
     }
 }
 
+/// Whoever calls was talking before the name too, to somebody else: all of it is
+/// one voice, and nobody is gone.
+#[test]
+fn an_asker_who_talked_before_the_name_is_not_gone() {
+    let mut line = Line::new();
+    line.says(ASKER, 4_000);
+    line.of.called(line.at_us);
+    assert_eq!(line.says(ASKER, 8_000), []);
+    assert!(line.of.prints.asked > 10);
+}
+
 /// They go on after all: said as soon as a piece is theirs again.
 #[test]
 fn a_voice_that_comes_back_is_theirs_again() {

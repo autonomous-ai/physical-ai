@@ -3,10 +3,12 @@
 //!
 //! A line ends when it grows quiet, and with a radio on it never does. But the
 //! line holds both voices: the sound before the lamp's name is the other
-//! one's, the sound from the name on is the asker's. Each piece after that is
-//! nearer to one of the two prints ([`crate::same_voice`]). Once it is nearer
-//! to the other one's, the asker has stopped, and what they said is the sound
-//! from the name to there. That is a comparison of two, with no bar of its own.
+//! one's, the sound from the name on is the asker's. Once a piece after that is
+//! more like each piece from before the name than the asker's voice is like
+//! any of these, or like that piece ([`crate::same_voice`]), the asker has
+//! stopped, and what they said is the sound from the name to there. That is a
+//! comparison, with no bar of its own. When it was the asker who talked before
+//! the name, all of it is one voice, and the comparison finds nobody gone.
 //!
 //! It only says when their voice went, and it can be wrong in a long request.
 //! Whether they have finished is asked of who reads the words
@@ -122,8 +124,9 @@ pub struct AskerGone<P> {
     called: Option<(u64, usize)>,
     /// The print being made.
     asked: Option<(u64, Of)>,
-    others: Sum,
-    /// How many pieces before the name it was made of.
+    /// The pieces before the name.
+    others: Vec<Vec<f32>>,
+    /// How many of these were asked for and came.
     before: usize,
     askers: Sum,
     /// The newest piece of theirs, not in [`Self::askers`] yet: only with one
@@ -146,7 +149,7 @@ impl<P: Printer> AskerGone<P> {
             read: VecDeque::new(),
             called: None,
             asked: None,
-            others: Sum::default(),
+            others: Vec::new(),
             before: 0,
             askers: Sum::default(),
             newest: None,
@@ -190,7 +193,7 @@ impl<P: Printer> AskerGone<P> {
         };
         self.called = Some((began_us, at));
         self.asked = None;
-        self.others = Sum::default();
+        self.others.clear();
         self.before = 0;
         self.askers = Sum::default();
         self.newest = None;
@@ -214,7 +217,7 @@ impl<P: Printer> AskerGone<P> {
             };
             match (of, print) {
                 (Of::Before, Ok(print)) => {
-                    self.others.add(&print);
+                    self.others.push(print);
                     self.before += 1;
                 }
                 (Of::Asker, Ok(print)) => self.askers.add(&print),
@@ -222,7 +225,7 @@ impl<P: Printer> AskerGone<P> {
                 (Of::Piece(_), Err(_)) => {}
                 // With one voice unknown there is nothing to compare.
                 (Of::Before | Of::Asker, Err(_)) => {
-                    self.others = Sum::default();
+                    self.others.clear();
                     self.before = BEFORE;
                 }
             }
@@ -252,7 +255,7 @@ impl<P: Printer> AskerGone<P> {
         {
             return Some((from, Of::Before));
         }
-        if self.others.0.is_empty() || end < called + PIECE {
+        if self.others.is_empty() || end < called + PIECE {
             return None;
         }
         if self.askers.0.is_empty() {
@@ -264,8 +267,19 @@ impl<P: Printer> AskerGone<P> {
     }
 
     fn compare(&mut self, at: usize, print: Vec<f32>) -> Option<Voice> {
-        let (asker, other) = (self.askers.like(&print)?, self.others.like(&print)?);
-        if asker >= other {
+        let asker = self.askers.like(&print)?;
+        // As near as it is to the least like of the other one's pieces, and as
+        // near as the asker is to the most like of them.
+        let (mut other, mut between) = (f32::INFINITY, asker);
+        for piece in &self.others {
+            other = other.min(cosine(piece, &print)?);
+            between = between.max(self.askers.like(piece)?);
+        }
+        if other <= between {
+            // Nobody else for sure: theirs, or while they are gone still not.
+            if self.gone.is_some() && asker < other {
+                return Some(Voice::StillGone);
+            }
             if let Some(sure) = self.newest.replace(print) {
                 self.askers.add(&sure);
             }
