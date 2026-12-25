@@ -35,17 +35,17 @@ impl Mind {
     /// What a line of `words` is to the lamp's care, over what its writer `marked`: whether they say
     /// that a person might harm themselves, whoever they were said to, and whether the line belongs
     /// to a care turn, by them or by asking who to call soon after such words. The lamp's own line
-    /// heard back is neither.
+    /// heard back is neither, whoever marked it: a writer that only hears can't know whose it was.
     pub(crate) fn care_of(&self, words: &str, marked: pai_care::Heard) -> pai_care::Heard {
         let now = Instant::now();
         // Read first: the voice may have told since that it said its line.
         let _ = self.senses.care();
         let back = (self.senses.care_said())
             .is_some_and(|(line, at)| pai_care::heard_back(&line, at, words, now));
-        let own = match back {
-            true => pai_care::Heard::default(),
-            false => self.place.of_words(words, now),
-        };
+        if back || self.place.own_line_heard(words, now) {
+            return pai_care::Heard::default();
+        }
+        let own = self.place.of_words(words, now);
         pai_care::Heard {
             harm: marked.harm || own.harm,
             turn: marked.turn || own.turn,

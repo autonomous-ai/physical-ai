@@ -10043,8 +10043,15 @@ async fn the_line_with_a_place_to_turn_comes_once_and_again_when_asked_for() {
         let said = lamp.stage.said.lock().unwrap()[n - 1].1.clone();
         assert_eq!(said.contains(&place), follows, "{words}: {said}");
     }
-    let back = lamp.mind.care_of(&place, pai_care::Heard::default());
-    assert_eq!(back, pai_care::Heard::default());
+    let marked = pai_care::Heard {
+        harm: true,
+        turn: true,
+    };
+    for by_its_writer in [pai_care::Heard::default(), marked] {
+        let back = lamp.mind.care_of(&place, by_its_writer);
+        assert_eq!(back, pai_care::Heard::default());
+    }
+    assert_eq!(lamp.mind.care_of("I'm so tired of it all", marked), marked);
 }
 
 /// An answer cut before its end still owes the line: whatever the next one is about, its model is
