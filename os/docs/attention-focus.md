@@ -199,7 +199,7 @@ design has it (the PM's 14:50 on #12464, 23 Dec): `pai-attention` sends
 talker, the stream and the reflexes) with the action `{"kind": "body",
 "what": "look", "args": {"why", "lasts_ms"}}`, the shape `pai-act` takes
 (#12651): `why` is the focus's reason (`called`, `heard`, `arrived` or `speaking`), and
-`lasts_ms` how long the turn holds, 2,000 (the gaze's own turn). The `cause` is
+`lasts_ms` how long the turn holds once the body plays the look, 2,000 (the gaze's own turn). The `cause` is
 always `attention`: to `pai-act` every turn to someone is then one plan, so a
 turn to a second person (B starts speaking while A's arrival holds the head)
 follows the first's, where a different cause at the same rank would be passed

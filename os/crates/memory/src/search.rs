@@ -3,7 +3,7 @@
 //! search representation is normalized here.
 
 use rusqlite::{Connection, params};
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 const QUERY_WORDS: usize = 16;
 
@@ -604,7 +604,8 @@ pub(crate) fn alias_names(query: &str, lines: &[String]) -> Vec<String> {
 /// The legacy query tokenizer, deliberately without Unicode normalization
 /// or accent folding. Keep this separate so the baseline stays unchanged.
 pub fn words(value: &str) -> Vec<String> {
-    collect_words(&value.to_lowercase())
+    // These end at a mark, unlike a question's to the index.
+    collect_words(&value.to_lowercase().replace(is_combining_mark, " "))
 }
 
 fn collect_words(value: &str) -> Vec<String> {
@@ -613,7 +614,11 @@ fn collect_words(value: &str) -> Vec<String> {
 
 fn collect_words_with(value: &str, skip_common: bool) -> Vec<String> {
     let mut words = Vec::new();
-    for word in value.split(|character: char| !character.is_alphanumeric()) {
+    // A mark belongs to its letter, as in the index: "İpek" in small letters
+    // is an "i", a dot and "pek".
+    for word in
+        value.split(|character: char| !character.is_alphanumeric() && !is_combining_mark(character))
+    {
         if word.chars().count() >= 2
             && !words.iter().any(|known| known == word)
             && !(skip_common && common(word))

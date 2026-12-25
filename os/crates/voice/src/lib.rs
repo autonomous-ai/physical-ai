@@ -52,6 +52,7 @@ pub mod app_help;
 pub mod app_make;
 pub mod app_triggers;
 pub mod asker_first;
+pub mod asker_gone;
 pub mod at_desk;
 pub mod attachments;
 pub mod attention;

@@ -267,6 +267,9 @@ pub struct TurnDetector {
     /// finished is `pai-mind`'s to say (`call/pause`, [`Self::ask_of_pause`]).
     /// By its answer so far they have, and the line ends with the next block.
     asked: Option<bool>,
+    /// Who called the lamp in it has finished, though another voice goes on: it
+    /// ends with the next block ([`Self::asker_finished`]).
+    asker_finished: bool,
     /// When its newest speech-like block was read.
     last_speech_us: u64,
     /// An end that was due while they did, held for [`UNFINISHED_WAIT_BLOCKS`]
@@ -324,6 +327,7 @@ impl Default for TurnDetector {
             unfinished: None,
             answer_ready: None,
             asked: None,
+            asker_finished: false,
             last_speech_us: 0,
             held_end: None,
             held_blocks: 0,
@@ -527,6 +531,14 @@ impl TurnDetector {
             pai_msgs::Finished::No => Some(false),
             pai_msgs::Finished::NotKnown => None,
         };
+    }
+
+    /// Whoever called the lamp in the utterance in hand has finished, by their
+    /// words, though somebody else talks on ([`crate::asker_gone`]): it ends with
+    /// the next block, and what comes after is another's. Nothing with none in
+    /// hand.
+    pub fn asker_finished(&mut self) {
+        self.asker_finished = self.active;
     }
 
     /// Nobody can answer about the pause any more: the sound decides.
@@ -830,12 +842,21 @@ impl TurnDetector {
                     ..EndpointDecision::silence(self.silence_count)
                 });
             }
+            if self.asker_finished {
+                self.cancel_confirmation();
+                self.held_end = None;
+                decision = Some(EndpointDecision {
+                    basis: "asker_gone",
+                    ..EndpointDecision::silence(self.silence_count)
+                });
+            }
             if let Some(decision) = decision {
                 self.active = false;
                 self.waiting = false;
                 self.unfinished = None;
                 self.answer_ready = None;
                 self.asked = None;
+                self.asker_finished = false;
                 self.opening_speech = 0;
                 self.start_count = 0;
                 self.silence_count = 0;
@@ -909,6 +930,7 @@ impl TurnDetector {
             self.unfinished = None;
             self.answer_ready = None;
             self.asked = None;
+            self.asker_finished = false;
             self.held_end = None;
             self.held_blocks = 0;
             self.waited = false;
@@ -1060,6 +1082,7 @@ impl TurnDetector {
         self.unfinished = None;
         self.answer_ready = None;
         self.asked = None;
+        self.asker_finished = false;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -1082,6 +1105,7 @@ impl TurnDetector {
         self.unfinished = None;
         self.answer_ready = None;
         self.asked = None;
+        self.asker_finished = false;
         self.held_end = None;
         self.cancel_confirmation();
     }
@@ -1133,6 +1157,7 @@ impl TurnDetector {
         self.unfinished = None;
         self.answer_ready = None;
         self.asked = None;
+        self.asker_finished = false;
         self.held_end = None;
         self.waited = true;
     }
@@ -1337,8 +1362,9 @@ impl ConfirmPolicy {
 pub struct EndpointDecision {
     /// `segment_limit`, `silence`, `model_complete`, `model_incomplete`, `model_uncertain`
     /// (a verdict between the thresholds, ended on the silence window) or
-    /// `silence_fallback` (no usable verdict), `answer_ready`, or `words_finished`
-    /// (the mind judged the words so far: [`TurnDetector::pause_judged`]).
+    /// `silence_fallback` (no usable verdict), `answer_ready`, `words_finished`
+    /// (the mind judged the words so far: [`TurnDetector::pause_judged`]) or
+    /// `asker_gone` (it judged the asker's, and another voice goes on).
     pub basis: &'static str,
     /// Pause length at the decision, including this block. Without
     /// confirmation it is the consecutive low-score run.
@@ -2478,6 +2504,19 @@ mod tests {
                     .is_some_and(|basis| basis.starts_with("model_"))
             );
         }
+    }
+
+    /// Whoever called has finished, and another voice goes on: the line ends with
+    /// the next block, loud or quiet, and the voice's own line begins after it.
+    #[test]
+    fn a_line_ends_as_its_asker_has_finished_while_another_voice_goes_on() {
+        let mut asking = Asking::new(0.5);
+        asking.run(0.95, 100);
+        asking.detector.asker_finished();
+        assert_eq!(asking.run(0.95, 1), (None, Some("asker_gone")));
+        // Said of nothing in hand it ends nothing: not the next line either.
+        asking.detector.asker_finished();
+        assert_eq!(asking.run(0.95, 100), (None, None));
     }
 
     /// "Hey Lamp", a second of quiet, the question: one line. The name alone is
