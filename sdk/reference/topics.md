@@ -5543,7 +5543,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/TasksProgress` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The work started since the lamp's start, open or ended (contract 0.184): the store, and for each its number (`id`), `status` (`started`, `done`, `failed`, `stopped`), `waits_for` (`person`, or absent), `line_us` (when the line that asked for it ended, on the bus's clock; with no line, when it was started), `cause` (that line's id) and `person` (memory's id of who asked), both absent when not known. It stays on the lamp
+The work started since the lamp's start, open or ended (contract 0.184): the store, and for each its number (`id`), `status` (`started`, `done`, `failed`, `stopped`), `waits_for` (`person`, or absent), `line_us` (when the line that asked for it ended, on the bus's clock; with no line, when it was started), `cause` (that line's id) and `person` (memory's id of who asked), both absent when not known, `goal` (what it is for, in the words it was started with) and `note` (its own last word: what it asks while it waits, what came of it once done or failed), each at most 300 characters. A forget clears `person`, `goal` and `note`. It stays on the lamp
 
 Fields of `TasksProgress` (`crates/msgs/src/tasks.rs`):
 
@@ -5564,7 +5564,9 @@ Example values (made up from the type, not from a lamp):
       "waits_for": "person",
       "line_us": 1,
       "cause": "example",
-      "person": "example"
+      "person": "example",
+      "goal": "example",
+      "note": "example"
     }
   ]
 }
@@ -8879,6 +8881,8 @@ One piece of work a person or the lamp's own thinking started.
 | `line_us` | integer | µs | When the line that asked for it ended, on the bus's clock; with no line, when it was started. |
 | `cause` | string (may be absent) | — | The id of that line. |
 | `person` | string (may be absent) | — | Memory's id of who asked (`crate::known::is_person_id`). |
+| `goal` | string (may be absent) | — | What it is for, in the words it was started with. |
+| `note` | string (may be absent) | — | The work's own last word: what it asks while it waits for the person, what came of it once it is done or failed. |
 
 <a id="type-terminal"></a>
 

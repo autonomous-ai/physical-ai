@@ -11506,12 +11506,20 @@ With `pai-tasks serve --progress` (on in the product unit), pai-tasks keeps
 on the bus the work started since the lamp's start, open or ended
 (`TasksProgress`, contract 0.184). For each: its number (`id`), how it stands
 (`status`: `started`, `done`, `failed` or `stopped`; `waits_for: person`
-while it has asked something), `line_us`, `cause` and `person`.
+while it has asked something), `line_us`, `cause`, `person`, `goal` and
+`note`.
 
 - **`line_us`** is when the line that asked for it ended, on the bus's clock
   (`pai_bus::monotonic_us`). The confirm says it (`line_us`, `person`, both
   optional); a time still to come is refused `bad_request`. Not said, as from
   the app, it is when the work was started.
+- **`goal`** is what it is for, in the words it was started with. **`note`**
+  is the work's own last word: what it asks while it waits for the person,
+  what came of it once it is done or failed. Work a person stopped has none.
+  Each is at most 300 characters and ends in `…` when cut; the whole answer
+  is in `tasks/read`.
+- **A forget** (`forget_sessions`) clears `person`, `goal` and `note` of the
+  work it held. How the work stands is still told, as its acts need that.
 - **Before the hand-over.** Work is told in the pass that starts it, before
   its launch leaves the store's thread, so whoever takes an act of it knows
   the work by then. A publish that failed is tried again at the next pass.
@@ -11521,7 +11529,7 @@ while it has asked something), `line_us`, `cause` and `person`.
 - **Kept.** It is in the store with the task, so a restart of pai-tasks tells
   it again. Work of an earlier start of the lamp is left out: its time is of
   that start's clock.
-- It says who asked, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no
+- It says who asked and what for, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no
   skill reads it (`NEVER_READ`).
 
 ## Brain data on the bus (#10724, steps 1-2)
