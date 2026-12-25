@@ -115,17 +115,17 @@ CALLED_ABOUT = ("weather", "garden", "bicycle", "museum", "kettle", "ferry", "ma
 STORIES = ("sea", "moon", "desert", "volcano", "forest", "river", "island", "glacier")
 STORY = ("The {} is older than anybody can say. It is wide and quiet, and most of it nobody has ever seen. People have told of it for "
          "as long as there are songs, and every one of them tells it another way.")
-CALLED_WHEN = ("in the talk", "after a stop", "over its words", "over a dance", "at rest again")
+CALLED_WHEN = ("in the talk", "after a stop", "over its words", "over a dance", "at rest again", "looking elsewhere", "looking elsewhere")
 
 
 def calls(draw):
-    """Eight calls by the name, from somebody at the left, at the right or in the middle: the first at rest, then two after a stop, two over
-    the lamp's own words, one over a dance, one in the open talk and one after a long quiet, in any order. Among them is a line for somebody
-    else, which has no name in it."""
+    """Eight calls by the name, from somebody at the left, at the right or in the middle: the first at rest, then in any order
+    two while it looks elsewhere because it was asked to, and one each in the open talk, after a stop, over the lamp's own words, over a dance
+    and after a long quiet. Among them is a line for somebody else, which has no name in it."""
     side = draw.choice(("arrive left there", "arrive right there", "arrive"))
     events, turns, cases = [(4, side), (7, "sit")], [], []
-    things, stories = draw.sample(CALLED_ABOUT, 8), draw.sample(STORIES, 4)
-    whens = ["at rest"] + draw.sample([*CALLED_WHEN, "after a stop", "over its words"], 7)
+    things, stories = draw.sample(CALLED_ABOUT, 8), draw.sample(STORIES, 2)
+    whens = ["at rest"] + draw.sample(CALLED_WHEN, 7)
     aside, now = draw.randrange(2, 8), 14.0
     for number, (when, thing) in enumerate(zip(whens, things)):
         if number == aside:
@@ -143,6 +143,12 @@ def calls(draw):
             if when == "after a stop":
                 events.append((now, "say Hey Lamp, stop."))
                 now += draw.choice((3, 4, 6))
+        elif when == "looking elsewhere":
+            away = "left" if "right" in side else "right" if "left" in side else draw.choice(("left", "right"))
+            events.append((now, f"say Hey Lamp, look to your {away}."))
+            turns += [{"when": f"look to your {away}", "first_ms": 300, "calls": [{"name": "look", "arguments": {"at": away}}]},
+                      {"role": "tool", "first_ms": 200, "say": "Looking."}]
+            now += draw.choice((4, 5, 6))
         elif when == "over a dance":
             events.append((now, "say Hey Lamp, do the 529 dance."))
             turns.append({"when": "529", "first_ms": 300, "say": "[dance_529] Here I go."})

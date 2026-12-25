@@ -4665,7 +4665,7 @@ def scene_made_calls(messages, report, args, requests):
     looks = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention" and act_kind(m) == "body"]
     called = [m for m in looks if ((m.payload.get("action") or {}).get("args") or {}).get("why") == "called"]
     ends = {m.payload.get("ask"): m for m in on(messages, "robot/outcome")}
-    names, faces, after = on(messages, "name/heard"), on(messages, "humans/faces/tracked"), []
+    names, faces, after, elsewhere = on(messages, "name/heard"), on(messages, "humans/faces/tracked"), [], []
     middle = lambda m: min((abs((f["xmin"] + f["xmax"]) / 2 - 0.5) for f in m.payload.get("faces") or []), default=1.0)
     for number, case in enumerate(the_cases(report, args), 1):
         words = case.get("aside") or f"about the {case['thing']}"
@@ -4696,7 +4696,10 @@ def scene_made_calls(messages, report, args, requests):
                 wrong.append(f"not on them within 3 s, {near:.2f} of the picture off at best")
             else:
                 after.append((asked, (seen.recv_us - began) / 1e6))
-        one_case(report, name, wrong, f"{case['side']}: asked after {after[-1][0]:.2f} s, on them after {after[-1][1]:.2f} s" if after else "")
+        was = next((middle(m) for m in reversed(faces) if m.recv_us < began), 0.0)
+        elsewhere += [not wrong] if was > ON_THEM else []
+        one_case(report, name, wrong, f"{case['side']}, the head {'elsewhere' if was > ON_THEM else 'on them'}: asked after {after[-1][0]:.2f} s, on them after {after[-1][1]:.2f} s" if after else "")
+    report.say("INFO", "from-elsewhere", f"{sum(elsewhere)} of {len(elsewhere)} calls right that found the head {ON_THEM} of the picture or more away from them")
     for what, column in (("asked-after", 0), ("on-them-after", 1)):
         if after:
             times = sorted(row[column] for row in after)

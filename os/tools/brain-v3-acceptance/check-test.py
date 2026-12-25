@@ -2525,7 +2525,7 @@ def made_calls_test():
         r.files = {"cases.json": json.dumps({"cases": [{"thing": "garden", "when": "at rest", "side": "left", "said_s": 20},
                                                        {"aside": "my sister", "said_s": 60}]})}
         return r.world(70.0).run("made-calls", "--cases", "{dir}/cases.json")
-    expect("made-calls: one turn, made, and on them passes", run(), 0, "CASE ok call-1-at-rest: left: asked after 0.30 s, on them after 1.00 s")
+    expect("made-calls: one turn, made, and on them passes", run(), 0, "CASE ok call-1-at-rest: left, the head elsewhere: asked after 0.30 s, on them after 1.00 s")
     expect("made-calls: a line for somebody else is no case of the count", run(), 0, "PASS aside")
     expect("made-calls: a look for a line heard is no call", run(looks=((20.3, "heard"),)), 1, "CASE bad call-1-at-rest: 0 turns asked for the call")
     expect("made-calls: two turns for one call is bad", run(looks=((20.3, "called"), (21.3, "called"))), 1, "CASE bad call-1-at-rest: 2 turns")
