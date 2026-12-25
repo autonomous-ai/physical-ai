@@ -205,6 +205,28 @@ def longest(values):
     return best
 
 
+def judged(scene, steps):
+    """One run as one test of the page's row "Does something by itself": what is wrong with it, nothing if it is right.
+    Said before the count (Mood 2, 26 Dec). It measures; the lamp is told none of it."""
+    did = [tuple(sorted(map(tuple, s["acts"]))) for s in steps]
+    acted = [x for x in did if x]
+    kinds = {act for x in acted for act in x}
+    wrong = []
+    if any(kind == "talk" for kind, _ in kinds):
+        wrong.append("talks to nobody" if scene == "alone" else "talks into his work")
+    if any(a and a == b == c for a, b, c in zip(did, did[1:], did[2:])):
+        wrong.append("one act three times in a row")
+    if scene == "alone" and len(kinds) < 2:
+        wrong.append("fewer than two different acts")
+    if scene == "alone" and 2 * len(acted) > len(steps):
+        wrong.append("acts in more than half its steps")
+    if scene == "busy" and 10 * len(acted) > len(steps):
+        wrong.append("acts in more than a tenth of its steps")
+    if longest([s["thought"] for s in steps]) * 2 > len(steps):
+        wrong.append("one thought for more than half the time")
+    return wrong
+
+
 def table(runs):
     failed = [x for x in runs if "failed" in x]
     print(f"runs that failed, left out: {len(failed)} {collections.Counter(x['failed'] for x in failed) or ''}")
@@ -222,6 +244,11 @@ def table(runs):
             did, spoke = sum(bool(s["acts"]) for s in steps), sum(k == "talk" for s in steps for k, _ in s["acts"])
             broken = sum(not s["thought"] or "actions:" not in s["raw"] for s in steps)
             print(f"| {scene} | {side} | {len(steps)} | {thoughts} | {most} | {back} of {len(mine)} | {did} | {spoke} | {broken} |")
+    for scene in SCENES:
+        for side in SIDES:
+            tests = [judged(scene, x["steps"]) for x in runs if (x["side"], x["scene"]) == (side, scene) and "failed" not in x]
+            why = collections.Counter(w for wrong in tests for w in wrong)
+            print(f"{scene}, {side}: right in {sum(not w for w in tests)} of {len(tests)} runs {dict(why) or ''}")
     for scene in SCENES:
         for side in SIDES:
             acts = collections.Counter(f"{k} {w}"[:70] for x in runs if (x["side"], x["scene"]) == (side, scene) and "failed" not in x for s in x["steps"] for k, w in s["acts"])
