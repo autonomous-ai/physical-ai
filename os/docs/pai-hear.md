@@ -18,7 +18,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
 | `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
-| `call/pause` | `pai-mind` | whether the person has finished (hear-m2's contract, not joined yet) |
+| `call/pause` | `pai-mind` | whether the person has finished (contract 0.249) |
 | `act/library`, `skills/tools` | `pai-act`, `pai-skills` | the names speech to text is told to listen for |
 
 ## What it says
@@ -53,8 +53,10 @@ acts on those; only the comparison reads them.
    (the product owner's split). A room's line that is called is read again whole by Nova (contract 0.265).
 3. **At a pause** it asks speech to text for what it has, and says it with `until_us` once speech to text
    has listened that far.
-4. **It ends** when the mind says the person has finished. With no answer from the mind, Smart Turn's
-   judgement of the sound ends it, or the longest quiet does.
+   If nobody speaks after that, these are the line's words, and nothing is asked for a second time.
+4. **It ends** when the mind says the person has finished. Once the mind is asked, no quiet ends the line, however
+   long. With no words, no mind, or a mind that can't say, how it sounded decides: Smart Turn, or the quiet alone.
+   Whether there is a mind to ask, `pai-hear` sees by who reads its lines. Beside the old voice nobody does.
 5. **Its words** are said on the final line as soon as they are there. **Each line stands for itself:** a
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.

@@ -14,8 +14,8 @@ use crate::{
 };
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
-    ActLibrary, Audio, CallVerdict, Diagnostic, GateSenses, HeardBy, HearingLine, HearingTurn,
-    Level, MicrophoneSound,
+    ActLibrary, Audio, CallPause, CallVerdict, Diagnostic, Finished, GateSenses, HeardBy,
+    HearingLine, HearingTurn, Level, MicrophoneSound,
 };
 use std::{
     io,
@@ -34,6 +34,8 @@ pub const NAME: &str = "hear";
 pub const SOUND: &str = "mic2/audio";
 pub const TURN: &str = "hear2/turn";
 pub const LINE: &str = HearingLine::BESIDE;
+/// How the mind's judge calls itself where it reads the lines.
+const JUDGE: &str = "call.";
 /// How long it waits for sound before it looks at the rest: a block's own length.
 const LOOK: Duration = Duration::from_millis(20);
 const REPORT: Duration = Duration::from_millis(950);
@@ -89,6 +91,9 @@ struct Ear {
     over: Vec<HearingLine>,
     again: Again,
     care: Care,
+    /// The pause the mind is asked about, and which judges were there to read it.
+    asked: Option<(u64, Vec<String>)>,
+    bus: Bus,
     tells: mpsc::UnboundedSender<(String, Heard)>,
     told: mpsc::UnboundedReceiver<(String, Heard)>,
     turns: Publisher,
@@ -152,10 +157,15 @@ impl Ear {
             Step::Goes => self.give(Sound::Heard(block.to_vec())),
             Step::Pauses { since_us } => {
                 self.give(Sound::Heard(block.to_vec()));
-                self.give(Sound::Pause);
                 self.pauses(true, since_us);
+                if !self.judges().is_empty() {
+                    self.turn.ask(since_us);
+                }
+                self.give(Sound::Pause(since_us));
             }
             Step::Resumed => {
+                self.asked = None;
+                self.give(Sound::Speaks);
                 self.give(Sound::Heard(block.to_vec()));
                 self.pauses(false, at_us);
             }
@@ -223,6 +233,11 @@ impl Ear {
                         self.say_line(&line);
                     }
                 }
+                Heard::First(Told::Paused(until_us, words)) => {
+                    if self.lines.open() == Some(line.as_str()) {
+                        self.asks(until_us, words.as_deref());
+                    }
+                }
                 Heard::First(Told::Broke(why)) => log(&format!("line {line}: {why}")),
                 Heard::First(Told::Read(read)) => self.first(&line, read),
                 Heard::First(Told::Whole(read)) => {
@@ -251,6 +266,42 @@ impl Ear {
                     }
                 }
             }
+        }
+    }
+
+    /// The judges that read these lines now, each by its own socket: one that began anew is another. None beside the old
+    /// voice, whose lines they read.
+    fn judges(&self) -> Vec<String> {
+        let readers = self.bus.subscribers(LINE).unwrap_or_default();
+        (readers.into_iter())
+            .filter(|reader| reader.listening && reader.socket.starts_with(JUDGE))
+            .map(|reader| reader.socket)
+            .collect()
+    }
+
+    /// Asks the mind whether they have finished, with all their words by the pause since `until_us`. With no words, or
+    /// nobody to ask, how it sounded decides.
+    fn asks(&mut self, until_us: u64, words: Option<&str>) {
+        let judges = self.judges();
+        let line = (words.filter(|_| !judges.is_empty()))
+            .and_then(|words| self.lines.paused(until_us, words));
+        match line {
+            Some(line) => {
+                self.say_line(&line);
+                self.asked = Some((until_us, judges));
+            }
+            None => self.turn.judged(until_us, Finished::NotKnown),
+        }
+    }
+
+    /// Whoever was asked is gone, and what began since wasn't: nobody can say.
+    fn asked_is_gone(&mut self) {
+        let Some((until_us, asked)) = &self.asked else {
+            return;
+        };
+        if !self.judges().iter().any(|judge| asked.contains(judge)) {
+            self.turn.judged(*until_us, Finished::NotKnown);
+            self.asked = None;
         }
     }
 
@@ -348,6 +399,7 @@ pub fn serve(
     let mut library = from(bus, ActLibrary::TOPIC, ActLibrary::TYPE, writers)?;
     let writers = CallVerdict::WRITERS;
     let mut verdicts = from(bus, CallVerdict::TOPIC, CallVerdict::TYPE, writers)?;
+    let mut pauses = from(bus, CallPause::TOPIC, CallPause::TYPE, CallPause::WRITERS)?;
     let mut sound = bus.subscribe_typed(microphone, NAME, Audio::TYPE)?;
     let whole = Whole::new(&services.whole)?;
     let (tells, told) = mpsc::unbounded_channel();
@@ -363,6 +415,8 @@ pub fn serve(
         over: Vec::new(),
         again: Again::default(),
         care: Care::default(),
+        asked: None,
+        bus: bus.clone(),
         tells,
         told,
         turns,
@@ -468,6 +522,17 @@ pub fn serve(
             for line in ear.again.told().cloned().collect::<Vec<_>>() {
                 ear.say_line(&line);
             }
+        }
+        while let Some(message) = pauses.recv(Duration::ZERO)? {
+            if let Ok(answer) = message.parse::<CallPause>()
+                && answer.check().is_ok()
+                && ear.lines.open() == Some(answer.line.as_str())
+            {
+                ear.turn.judged(answer.until_us, answer.finished);
+            }
+        }
+        if ear.turn_said.elapsed() >= HearingTurn::EVERY {
+            ear.asked_is_gone();
         }
         if ear.turn_said.elapsed() >= HearingTurn::EVERY
             && let Some(turn) = ear.lines.turn()

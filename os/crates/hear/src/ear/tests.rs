@@ -1,7 +1,7 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use pai_msgs::{AgainHad, MicrophoneSound, NamedAct, ReadAgain, TurnState};
+use pai_msgs::{AgainHad, CallPause, Finished, MicrophoneSound, NamedAct, ReadAgain, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{path::PathBuf, sync::Arc, thread};
 use tokio::{
@@ -41,7 +41,8 @@ async fn hearing(listener: TcpListener, opened: mpsc::UnboundedSender<()>) {
                     Frame::Binary(sound) => samples += sound.len() / 2,
                     Frame::Text(text) if text.contains("Finalize") => {
                         let to = samples as f64 / 16_000.0;
-                        let words = if to - from > 0.45 { "words" } else { "" };
+                        // With the 300 ms before it and the pause after it, a knock is shorter.
+                        let words = if to - from > 0.6 { "words" } else { "" };
                         let result = serde_json::json!({
                             "type": "Results", "is_final": true, "from_finalize": true,
                             "start": from, "duration": to - from,
@@ -89,6 +90,7 @@ struct Room {
     sound: Publisher,
     acts: Publisher,
     verdicts: Publisher,
+    pauses: Publisher,
     lines: Subscriber,
     turns: Subscriber,
     opened: mpsc::UnboundedReceiver<()>,
@@ -139,6 +141,7 @@ impl Room {
             senses: says(GateSenses::TOPIC, &GateSenses::declaration()),
             sound: says(SOUND, &Audio::declaration()),
             verdicts: says(CallVerdict::TOPIC, &CallVerdict::declaration()),
+            pauses: says(CallPause::TOPIC, &CallPause::declaration()),
             acts: says(ActLibrary::TOPIC, &ActLibrary::declaration()),
             root,
             runtime,
@@ -262,6 +265,76 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     room.hears(1_000, true);
     room.hears(700, false);
     assert_eq!(room.over().line, "run-line-2");
+}
+
+/// The mind's judge reads the lines, so it is asked at a pause: its answer ends the line and no quiet does. With the
+/// judge gone, and with no words, nobody can say, and how it sounded decides.
+#[test]
+fn a_pause_is_judged_by_who_reads_the_words() {
+    let mut room = Room::new("pause");
+    let bus = Bus::new(&room.root).unwrap();
+    let judge = bus.subscribe(LINE, "call").unwrap();
+    room.senses(true);
+    let nothing = |room: &mut Room| {
+        let line = room.lines.recv(Duration::from_millis(400)).unwrap();
+        assert!(line.is_none(), "{:?}", line.unwrap().parse::<HearingLine>());
+    };
+    let paused = |room: &mut Room| loop {
+        let line = room.line().expect("the words at the pause");
+        assert!(!line.r#final, "nobody has said that it is over");
+        if line.until_us.is_some() {
+            assert!(line.words.is_some());
+            return line;
+        }
+    };
+    let says = |room: &mut Room, line: &HearingLine, finished| {
+        let answer = CallPause {
+            line: line.line.clone(),
+            until_us: line.until_us.unwrap(),
+            finished,
+            at_us: monotonic_us(),
+        };
+        room.pauses.publish_json(monotonic_us(), &answer).unwrap();
+        thread::sleep(Duration::from_millis(50));
+    };
+
+    room.hears(1_000, true);
+    room.hears(3_000, false);
+    let first = paused(&mut room);
+    says(&mut room, &first, Finished::No);
+    room.hears(3_000, false);
+    nothing(&mut room);
+    // They go on in the same line: another pause, with all their words.
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    let second = paused(&mut room);
+    assert_eq!(second.line, first.line);
+    assert_eq!(second.words.as_deref(), Some("words words"));
+    assert!(second.until_us > first.until_us);
+    says(&mut room, &first, Finished::Yes);
+    room.hears(1_000, false);
+    nothing(&mut room);
+    says(&mut room, &second, Finished::Yes);
+    room.hears(20, false);
+    assert_eq!(room.over().words.as_deref(), Some("words words"));
+
+    // Whoever was asked is gone, though another one listens now.
+    room.hears(1_000, true);
+    room.hears(1_000, false);
+    paused(&mut room);
+    let _another = bus.subscribe(LINE, "call").unwrap();
+    drop(judge);
+    thread::sleep(Duration::from_millis(300));
+    room.hears(20, false);
+    assert_eq!(room.over().line, "run-line-2");
+
+    // A knock has no words to ask about.
+    room.hears(100, true);
+    room.hears(1_000, false);
+    let knock = room.over();
+    assert_eq!((knock.line.as_str(), knock.words), ("run-line-3", None));
+    // Over by its quiet, and not because the gate's word had lapsed.
+    assert!(knock.sound.unwrap().for_ms > 0);
 }
 
 /// What the canceller left of the lamp's own voice is nobody's line, and a person who speaks over it is one.
