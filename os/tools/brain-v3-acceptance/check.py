@@ -5559,7 +5559,11 @@ FELT_MOVES = {
 def scene_made_feelings(messages, report, args, requests):
     """One case per scene. Follow each expression from its first step through the body and the actor's reply."""
     asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "expression"
-            and str(m.payload.get("id")).startswith("feeling-")]
+            and act_kind(m) in ("act", "body") and str(m.payload.get("id")).startswith("feeling-")]
+    by_id = {step_id(m): answer_of(m, "mood") for m in steps(messages)}
+    library = {a.get("name") for m in on(messages, "act/library") for a in m.payload.get("acts") or []}
+    joints = [m for m in messages if bodys_own(m)]
+    thoughts = [(request_us(r), "\n".join(texts(r, newest=True))) for r in stepped(args.thought_requests)]
     outcomes = on(messages, "robot/outcome")
     began = {}
     for m in on(messages, "expression/state"):
@@ -5577,14 +5581,33 @@ def scene_made_feelings(messages, report, args, requests):
             ident = f"feeling-{since}"
             kind, size = felt.get("kind"), felt.get("strength")
             want = FELT_MOVES.get(kind, (None, None))[size == "medium"]
+            source = felt.get("step")
+            if by_id.get(source) != f"{kind}, {size}":
+                wrong.append(f"{ident} began at step {source} with mood {by_id.get(source)}")
+            route = "body" if want in ("look_up", "look_down") else "act"
+            if route == "act" and want not in library:
+                wrong.append(f"{want} absent from act/library")
             mine = [m for m in asks if m.payload.get("id") == ident]
-            got = [act_what(m) for m in mine]
-            if got != [want]:
-                wrong.append(f"{ident} {kind} {size} wanted {want}, requested {got}")
-            ends = [m.payload for m in outcomes if m.payload.get("ask") == ident]
-            moves = [m.payload for m in outcomes if m.payload.get("who") == "body" and names_step(m, ident)]
-            if [p.get("outcome") for p in ends] != ["did"] or not moves or any(p.get("outcome") != "did" for p in moves):
-                wrong.append(f"{ident} {want} ends {ends}, moves {moves}")
+            got = [(act_kind(m), act_what(m), m.payload.get("cause")) for m in mine]
+            if got != [(route, want, source)]:
+                wrong.append(f"{ident} {kind} {size} wanted {route} {want} from {source}, requested {got}")
+            ends = [m for m in outcomes if m.payload.get("ask") == ident]
+            what = ("act." if route == "act" else "move.") + str(want)
+            if [(m.payload.get("what"), m.payload.get("outcome")) for m in ends] != [(what, "did")]:
+                wrong.append(f"{ident} {what} ended {[m.payload for m in ends]}")
+            elif not any(t >= ends[0].at_us and f"your act: {what} (did)" in words for t, words in thoughts):
+                wrong.append(f"{ident} no subsequent thought told {what} did")
+            moves = [m for m in outcomes if m.payload.get("who") == "body" and names_step(m, ident)
+                     and str(m.payload.get("what")).startswith("move.")]
+            if not moves or any(m.payload.get("outcome") != "did" for m in moves):
+                wrong.append(f"{ident} {what} body outcomes {[m.payload for m in moves]}")
+            else:
+                # A joint state is on the host's clock. Compare receipt times as in move_spans.
+                spans = [(m.recv_us - int(m.payload.get("took_ms") or 0) * 1000, m.recv_us) for m in moves]
+                positions = {tuple(m.payload["position"]) for m in joints if m.payload.get("position")
+                             and any(start <= m.recv_us <= end for start, end in spans)}
+                if len(positions) < 2:
+                    wrong.append(f"{ident} {what} no change in measured joint positions")
             shown.append(f"{kind} {size} {want}")
         one_case(report, case["case"], wrong, ", ".join(shown))
 

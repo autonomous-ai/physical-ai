@@ -238,8 +238,12 @@ def feelings(draw, seed):
     first = kinds[(round_no + 3 * group) % len(kinds)]
     other = draw.choice([kind for kind in kinds if kind != first])
     sequence = list(zip((first, other), sizes))
-    arrive = draw.randint(25, 60) / 10
-    events = [(arrive, "arrive"), (arrive + draw.randint(17, 45) / 10, "sit")]
+    # Across 100 scenes each of 20 arrival times meets five different waits before sitting.
+    # Mix the times across the four groups so a quick arrival doesn't imply a particular size.
+    block, slot = divmod((int(seed) - 1) % 100, 20)
+    arrive = (25 + (slot * 7 + block) % 20) / 10
+    sit = arrive + (17 + 6 * block + draw.randrange(6)) / 10
+    events = [(arrive, "arrive"), (sit, "sit")]
     work = draw.choice(("reading", "sketching", "writing", "typing", "studying"))
     delay = draw.randint(1700, 2000)
 
@@ -261,7 +265,8 @@ KINDS = {"feelings": feelings, "timers": timers, "mutes": mutes, "forgets": forg
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"), *([seed] if kind == "feelings" else []))
+    draw = random.Random(f"{kind}-{seed}")
+    events, turns, cases, *yesterday = feelings(draw, seed) if kind == "feelings" else KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
