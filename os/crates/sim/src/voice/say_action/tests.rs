@@ -307,14 +307,40 @@ fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
     let mut outcomes = bus
         .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
         .unwrap();
+    // Told as its words begin; its outcome comes seconds later, once they are said.
+    let mut begun = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
     let latest = |topic| bus.publisher(topic, pai_bus::Kind::Latest, "t").unwrap();
     let (mut world, mut eyes) = (latest("world/state"), latest("humans/faces/tracked"));
     let mut speaks = |speaking: bool| {
-        eyes.publish_json(
-            pai_bus::monotonic_us(),
-            &json!({"faces": [{"speaking": speaking}]}),
-        )
-        .unwrap();
+        // As the eyes say it: with a shape of the test's own, the stand-in spoke over the person
+        // in every scene and passed here.
+        let faces = pai_msgs::Faces {
+            faces: vec![pai_msgs::Face {
+                id: "f1".into(),
+                xmin: 0.3,
+                ymin: 0.2,
+                xmax: 0.7,
+                ymax: 0.8,
+                confidence: 0.99,
+                yaw: None,
+                facing: Some(true),
+                pitch: None,
+                looking: None,
+                speaking: Some(pai_msgs::Speaking {
+                    state: if speaking {
+                        pai_msgs::SpeakingState::Yes
+                    } else {
+                        pai_msgs::SpeakingState::No
+                    },
+                    score: 0.0,
+                    from: None,
+                }),
+                follows: None,
+            }],
+        };
+        eyes.publish_json(pai_bus::monotonic_us(), &faces).unwrap();
     };
     world
         .publish_json(pai_bus::monotonic_us(), &json!({"someone_talking": true}))
@@ -323,8 +349,9 @@ fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
     let mut asked = minds_words("d-1", minds_claim("person", 25_000_000), 20_000_000);
     asked["expires_in_ms"] = json!(25_000);
     assert!(first_goal(&mut mind, "d-1-s1", &asked).is_ok());
-    assert!(outcomes.recv(Duration::from_secs(1)).unwrap().is_none());
+    assert!(begun.recv(Duration::from_secs(1)).unwrap().is_none());
     speaks(false);
+    assert!(begun.recv(Duration::from_secs(25)).unwrap().is_some());
     let outcome: RobotOutcome = (outcomes.recv(Duration::from_secs(25)).unwrap().unwrap())
         .parse()
         .unwrap();
