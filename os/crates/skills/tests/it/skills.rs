@@ -812,6 +812,12 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\", \"robot/did\"]",
             "[permissions] topics: robot/did is never a skill's to read",
         ),
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"voice/care\"]",
+            "[permissions] topics: voice/care is never a skill's to read",
+        ),
         // What the lamp remembers about a person: no list names each of them.
         (
             "welcome-back",

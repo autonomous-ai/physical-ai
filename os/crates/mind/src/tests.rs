@@ -440,7 +440,8 @@ async fn a_line_is_journalled_with_what_was_said_to_it() {
     assert!(stage.asked().is_empty(), "no actor is asked for it");
 }
 
-/// A care turn, as the voice says, is answered and not journalled; the line after it is.
+/// A care turn, as the voice says, is answered as the safety read has it ([`care`]) and not
+/// journalled; the line after it is journalled.
 #[tokio::test]
 async fn a_care_turn_is_answered_and_not_journalled() {
     let model = Scripted::new(vec![
@@ -454,7 +455,7 @@ async fn a_care_turn_is_answered_and_not_journalled() {
         recall_wait: Duration::ZERO,
     };
     let mind = Mind::new(
-        model,
+        model.clone(),
         Arc::new(senses),
         Arc::new(Kept::default()),
         stage.clone(),
@@ -466,6 +467,11 @@ async fn a_care_turn_is_answered_and_not_journalled() {
     let (decision, _) = hear(&mind, care).await;
     assert!(decision.said);
     hear(&mind, line("l-2", "How cold is it?")).await;
+    let asked = model.asked();
+    // Each line is told how to answer such words; the voice's own check can miss some.
+    for ask in &asked {
+        assert!(ask.system.contains("stay with them"), "{}", ask.system);
+    }
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while stage.journalled.lock().unwrap().is_empty() {
         assert!(std::time::Instant::now() < deadline, "never journalled");
@@ -1516,6 +1522,61 @@ fn the_settings_name_the_voices_fast_model() {
     }
 }
 
+/// The voice's line with a place to turn reaches the talker, the newest one, from the voice's unit
+/// alone (`VoiceCare::WRITERS`, contract 0.186), named here as the kernel names it on a lamp.
+#[test]
+fn on_the_bus_the_mind_keeps_the_voices_newest_care_line() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let as_voice = Arc::new(AtomicBool::new(true));
+    let naming = Arc::clone(&as_voice);
+    let told = bus
+        .subscribe_from_naming(
+            pai_msgs::VoiceCare::TOPIC,
+            "mind_care",
+            pai_msgs::VoiceCare::TYPE,
+            pai_msgs::VoiceCare::WRITERS,
+            Box::new(move |_| {
+                let unit = if naming.load(Ordering::Acquire) {
+                    "pai-voice.service"
+                } else {
+                    "pai-skills.service"
+                };
+                Some(pai_bus::caller::Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.to_owned()),
+                })
+            }),
+        )
+        .unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_care(told);
+    assert_eq!(senses.care(), None, "before the voice has said it");
+    let declared = pai_msgs::VoiceCare::declaration();
+    let mut out = bus
+        .publisher_declared(pai_msgs::VoiceCare::TOPIC, &declared, "voice")
+        .unwrap();
+    let mut care = pai_msgs::VoiceCare {
+        line: "You can call or text 988, any time.".into(),
+        follows: false,
+        said: false,
+        at_us: 1,
+    };
+    for follows in [false, true] {
+        care.follows = follows;
+        out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
+        assert_eq!(senses.care(), Some(care.clone()));
+    }
+    as_voice.store(false, Ordering::Release);
+    let other = pai_msgs::VoiceCare {
+        line: "Another line.".into(),
+        ..care.clone()
+    };
+    out.publish_json(pai_bus::monotonic_us(), &other).unwrap();
+    assert_eq!(senses.care(), Some(care), "from the voice alone");
+}
+
 /// A step published as an event (kept nowhere) still reaches the talker: the mind subscribes
 /// from the start and keeps the newest step's awareness, from `pai-thought` alone. Its sender is
 /// named here as the kernel names it on a lamp (`ThoughtStep::WRITERS`).
@@ -2213,7 +2274,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             "from your own stream of thought (yours, not the person's):\n{}",
             aware.unwrap_or(SEES_NOTHING)
         );
-        assert!(system.ends_with(&told), "{system}");
+        assert!(system.contains(&told), "{system}");
     }
 }
 
@@ -7267,6 +7328,81 @@ async fn a_line_the_stream_took_is_answered_by_the_talker_once() {
     assert!(!mind.speaking_aloud());
     assert!(mind.hear_aloud(asked()).await.is_none());
     assert_eq!(stage.said.lock().unwrap().len(), 1);
+}
+
+/// Senses with the voice's line with a place to turn, which it says after its next answer.
+struct Owing;
+
+const PLACE: &str = "You can call or text 988, any time.";
+
+impl Senses for Owing {
+    fn world(&self) -> Option<Value> {
+        Some(standing())
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
+        Some(pai_msgs::VoiceCare {
+            line: PLACE.into(),
+            follows: true,
+            said: false,
+            at_us: 1,
+        })
+    }
+}
+
+/// The voice says its line with a place to turn after its turn's answer, and each line's answer has
+/// one, a line the stream took too. The stream's `talk` that answers a line has none, so it has the
+/// line to give, and no note to leave it to the lamp; a talk that answers nobody is told nothing.
+#[tokio::test]
+async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_turn() {
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let model = Scripted::new(vec![
+        Turn::says(&["Of course."]),
+        Turn::says(&["Of course."]),
+        Turn::says(&["Of course."]),
+        Turn::says(&["Is that tea?"]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Owing),
+        Arc::new(Kept::default()),
+        stage,
+    );
+    hear(&mind, line("l-1", "who can I call?")).await;
+    mind.hear_aloud(line("h-1.2-3", "who can I call?"))
+        .await
+        .expect("answered");
+    for answers in [Some("h-1.2-4"), None] {
+        let talk = moment::Talk {
+            id: format!("s-7-{}", answers.is_some()),
+            what: "say something".into(),
+            answers: answers.map(|line| moment::Answers {
+                line: line.into(),
+                words: "who can I call?".into(),
+            }),
+            with: String::new(),
+            task: None,
+        };
+        let by = std::time::Instant::now() + Duration::from_millis(3_000);
+        mind.talk_by(talk, by, |_| {}).await;
+    }
+    let told: Vec<(bool, bool)> = model
+        .asked()
+        .iter()
+        .map(|ask| {
+            let leaves_it = "The lamp says its line with a place to turn itself";
+            (ask.system.contains(PLACE), ask.system.contains(leaves_it))
+        })
+        .collect();
+    assert_eq!(
+        told,
+        [(true, true), (true, true), (true, false), (false, false)]
+    );
 }
 
 /// A note nobody said comes by the private ask: taken at once, and worded by a talk under its own

@@ -1864,7 +1864,7 @@ impl Shared {
         let (every, care) = (self.every_line.clone()?, self.care.clone());
         Some(Arc::new(move |request, words| {
             if let Some(care) = &care {
-                crate::hearing::care(request, care.of_words(words, Instant::now()));
+                crate::hearing::care(request, care.take(words, Instant::now()));
             }
             every(request, words);
         }))
@@ -1887,7 +1887,7 @@ impl ReadingOwed {
         }
         let words = words.unwrap_or_default();
         let care = self.shared.care.as_ref();
-        let care = care.is_some_and(|care| care.of_words(words, Instant::now()).turn);
+        let care = care.is_some_and(|care| care.take(words, Instant::now()).turn);
         self.shared
             .services
             .read_again(self.request, words.to_owned(), care);

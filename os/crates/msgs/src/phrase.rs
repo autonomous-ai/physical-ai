@@ -113,6 +113,46 @@ impl VoiceNow {
     }
 }
 
+/// `voice/care`: the line with a place to turn that the voice says to somebody who may mean to
+/// harm themselves (#7689), and whether it says it now (contract 0.186). Kept, and said before the
+/// line it is about is handed over. The voice's own line, never a word of a person's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceCare {
+    /// The line for the lamp's region and language, whole.
+    pub line: String,
+    /// The voice says it by itself, right after the next answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub follows: bool,
+    /// It said it a moment ago, and says it again by itself only when asked who to call.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub said: bool,
+    /// When it was so, on the host's monotonic clock.
+    pub at_us: u64,
+}
+
+impl VoiceCare {
+    pub const TYPE: &str = "pai_msgs/VoiceCare";
+    pub const VERSION: u32 = 1;
+    /// Stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
+    pub const TOPIC: &str = "voice/care";
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
+    /// How often it is said, beside on a change.
+    pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+    /// When it changes, and once a second.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest).every(Self::EVERY)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if self.line.trim().is_empty() {
+            return invalid("the care line has no words".to_owned());
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,6 +177,19 @@ mod tests {
             ..nobody
         };
         assert!(bad.check().is_err());
+    }
+
+    #[test]
+    fn the_care_line_always_has_its_words() {
+        let care: VoiceCare =
+            serde_json::from_value(json!({"line": "Call 988.", "at_us": 5})).unwrap();
+        assert_eq!(care.check(), Ok(()));
+        assert!(!care.follows && !care.said);
+        let none = VoiceCare {
+            line: " ".into(),
+            ..care
+        };
+        assert!(none.check().is_err());
     }
 
     #[test]
