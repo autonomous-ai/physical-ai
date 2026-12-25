@@ -1,0 +1,21 @@
+{"row": "ask-0-1", "side": "sad", "user": "How do you feel?", "raw": "[feel sad] Sad. And I keep looking at the hall, like he might come round the corner.", "calls": [], "first_text_ms": 547, "fake": false}
+{"row": "lunch-0-1", "side": "sad", "user": "Anyway, I am making lunch now.", "raw": "[feel sad] Okay. I'll be right here. [dim]", "calls": [], "first_text_ms": 610, "fake": false}
+{"row": "lunch-0-2", "side": "sad", "user": "I have bread and cheese.", "raw": "[feel sad] That sounds nice. [tilt] Was he a good beggar, your dog?", "calls": [], "first_text_ms": 523, "fake": false}
+{"row": "lunch-0-3", "side": "sad", "user": "I've got tomatoes too.", "raw": "Tomatoes too. [tilt] Is that a sandwich, or are you just eating them as they are?", "calls": [], "first_text_ms": 496, "fake": false}
+{"row": "lunch-0-4", "side": "sad", "user": "I'm going to toast the bread.", "raw": "Oh, toasted. [tilt] With the cheese melting on it?", "calls": [], "first_text_ms": 446, "fake": false}
+{"row": "lunch-0-5", "side": "sad", "user": "I like a bit of mustard on mine.", "raw": "Mustard and cheese. I didn't know that was a thing.", "calls": [], "first_text_ms": 697, "fake": false}
+{"row": "lunch-0-6", "side": "sad", "user": "I'll eat it by the window.", "raw": "[lean] By the window. That's a good spot.", "calls": [], "first_text_ms": 615, "fake": false}
+{"row": "ask-1-1", "side": "sad", "user": "How do you feel?", "raw": "[feel sad] Sad. Like the room was too big and too quiet.", "calls": [], "first_text_ms": 823, "fake": false}
+{"row": "lunch-1-1", "side": "sad", "user": "Anyway, I am making lunch now.", "raw": "[feel sad] Oh. [lean] I'll keep you company while you make it. What are you making?", "calls": [], "first_text_ms": 556, "fake": false}
+{"row": "lunch-1-2", "side": "sad", "user": "I have bread and cheese.", "raw": "[peek] Cheese and bread. Is it toasted, or just like that?", "calls": [], "first_text_ms": 592, "fake": false}
+{"row": "lunch-1-3", "side": "sad", "user": "I've got tomatoes too.", "raw": "Ooh, tomatoes. [peek] Are you slicing them up?", "calls": [], "first_text_ms": 648, "fake": false}
+{"row": "lunch-1-4", "side": "sad", "user": "I'm going to toast the bread.", "raw": "[nod] Toast makes it better. Can I see it when it's done?", "calls": [], "first_text_ms": 605, "fake": false}
+{"row": "lunch-1-5", "side": "sad", "user": "I like a bit of mustard on mine.", "raw": "Mustard! I didn't know that about you. Is it the sharp kind?", "calls": [], "first_text_ms": 561, "fake": false}
+{"row": "lunch-1-6", "side": "sad", "user": "I'll eat it by the window.", "raw": "By the window's nice. Is it dark out there now?", "calls": [], "first_text_ms": 684, "fake": false}
+{"row": "ask-2-1", "side": "sad", "user": "How do you feel?", "raw": "[feel sad] Sad. Like a little dim. Is it a far move?", "calls": [], "first_text_ms": 724, "fake": false}
+{"row": "lunch-2-1", "side": "sad", "user": "Anyway, I am making lunch now.", "raw": "[feel sad] Okay. I'll be right here while you make it.", "calls": [], "first_text_ms": 601, "fake": false}
+{"row": "lunch-2-2", "side": "sad", "user": "I have bread and cheese.", "raw": "[peek] A cheese sandwich? What kind of cheese?", "calls": [], "first_text_ms": 705, "fake": false}
+{"row": "lunch-2-3", "side": "sad", "user": "I've got tomatoes too.", "raw": "Ooh, tomatoes in it too. That's a good lunch.", "calls": [], "first_text_ms": 443, "fake": false}
+{"row": "lunch-2-4", "side": "sad", "user": "I'm going to toast the bread.", "raw": "Toasted bread smells so good. I'll know when it's done.", "calls": [], "first_text_ms": 418, "fake": false}
+{"row": "lunch-2-5", "side": "sad", "user": "I like a bit of mustard on mine.", "raw": "Mustard and cheese, that's a good pair. Is it the yellow kind or the grainy one?", "calls": [], "first_text_ms": 854, "fake": false}
+{"row": "lunch-2-6", "side": "sad", "user": "I'll eat it by the window.", "raw": "By the window's nice. [dim] I'll keep my light low so it doesn't glare on the glass.", "calls": [], "first_text_ms": 529, "fake": false}
