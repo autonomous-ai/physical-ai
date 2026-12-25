@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4513,6 +4513,23 @@ def scene_seam_wish_left(messages, report, args, requests):
     report.check(told[0], "told-why", "the next step is told its wish and why it wasn't said" if told[0] else "the next step isn't told why its wish wasn't said")
     gone = told[1:].count(False)
     report.check(not gone, "stays-told", f"{gone} of {len(told) - 1} later steps read nothing of it" if gone else "every later step still reads it")
+
+
+def scene_power_gone(messages, report, args, requests):
+    """The lamp after its power went: a question is answered once, and the reminder set before is told once, when it is due, and is done."""
+    lines = [m for m in heard_lines(messages) if "what day is it" in m.payload["text"].lower()]
+    if need(report, lines, "the-line", "their question"):
+        found = [m for m in lines_of_its_own(messages) if "friday" in m.payload["text"].lower()]
+        report.check(len(found) == 1, "answers-again", f"the answer was said {len(found)} time(s)" + (
+            f", {(found[0].at_us - lines[0].at_us) / 1e6:.1f} s after the question" if found else ""))
+    due = [m for m in on(messages, "schedule/due") if m.payload.get("pending")]
+    if not need(report, due, "kept-the-reminder", "`schedule/due` with the reminder set before"):
+        return
+    told = {m.payload.get("ask") for m in on(messages, "robot/outcome")
+            if m.payload.get("outcome") == "did" and str(m.payload.get("ask")).startswith("due-")}
+    report.check(len(told) == 1, "told-once", f"the reminder was told {len(told)} time(s)")
+    last = on(messages, "schedule/due")[-1]
+    report.check(not last.payload.get("pending"), "done-in-the-schedule", f"{last.payload.get('pending') or 0} pending at the end")
 
 
 def scene_setting_not_kept(messages, report, args, requests):

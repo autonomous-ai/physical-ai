@@ -27,6 +27,7 @@ import argparse
 import datetime
 import json
 import os
+import signal
 import socket
 import subprocess
 import sys
@@ -245,6 +246,8 @@ SCENES = {
     "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
+    "power-gone": dict(file="power-gone.scene", before="power-gone-before.scene", at="10:00", speed=1,
+                       run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "power-gone.model.json"))),
     "setting-not-kept": dict(file="setting-not-kept.scene", at="10:00", speed=1,
                              run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "setting-not-kept.model.json"))),
     "model-gone": dict(file="model-gone.scene", at="10:00", speed=1,
@@ -427,6 +430,12 @@ class Pids:
                 process.kill()
                 process.wait()
 
+    def cut(self, name):
+        """As the power going: it and all it started end at once, with no word to any of them. Each was started in a session of its own."""
+        process = self.running.pop(name)
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+
     def stop_all(self):
         for name in list(self.running):
             self.stop(name)
@@ -561,6 +570,9 @@ def run(arguments):
         if made.returncode != 0:
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
+        if spec.get("before"):
+            play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port), pids, environment, folder)
+            kit_port, listen_port = free_ports(2)
         lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port)
                      + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
@@ -602,6 +614,21 @@ def run(arguments):
         pids.stop_all()
     loads.append(os.getloadavg()[0])
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
+
+
+def play_and_cut(arguments, before, command, pids, environment, folder):
+    """The scene file `before` on a lamp of its own in this folder, which then loses its power: every program of it ends at once. What it
+    had written stays, and its bus goes, as a lamp's `/run` does. The scene's clock goes on from there."""
+    lamp = start(pids, "lamp-before", command, "sim-before.log", environment, folder)
+    wait_alive(lamp, arguments.settle, "the lamp before the cut (pai-sim run)", folder, "sim-before.log")
+    with open(os.path.join(folder, "scene-before.log"), "w") as log:
+        played = subprocess.run([command[0], "scene", os.path.join(SCENE_FILES, before), folder, "--speed", "1"], env=environment,
+                                stdout=log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
+    if played.returncode != 0:
+        raise Failed("the scene before the cut did not play: " + (read(folder, "scene-before.log").strip().splitlines() or ["no word of it"])[-1])
+    pids.cut("lamp-before")
+    os.rename(os.path.join(folder, "bus"), os.path.join(folder, "bus-before"))
+    say("the lamp lost its power, and starts again")
 
 
 def check(arguments, scene, folder, recording, speed, loaded=None):
