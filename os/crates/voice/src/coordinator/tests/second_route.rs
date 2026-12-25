@@ -1926,6 +1926,53 @@ fn spoken_over_the_answer_stops_on_the_second_route_as_on_a_plain_worker() {
     assert_eq!(dedup(&plain.seen.installs), dedup(&second.seen.installs));
 }
 
+/// An answer cut while it is heard is told on `voice/line` as it is cut, by a
+/// line over it and by a hand's Stop with no line after it.
+#[test]
+fn a_cut_answer_is_told_as_it_is_cut() {
+    let _one = super::pilot_faults::one_session();
+    for by_hand in [false, true] {
+        let root = PathBuf::from(format!("/tmp/lv-cut-told-{}-{by_hand}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut lines = bus
+            .subscribe_typed(pai_msgs::SaidLine::TOPIC, "test", pai_msgs::SaidLine::TYPE)
+            .unwrap();
+        let out = crate::bus_out::BusOut::on(&bus).unwrap();
+        TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, Arc::default())));
+        let over = Some(When::Accepted(8));
+        let run = run(Script {
+            only: true,
+            second_says: Some("Once upon a time."),
+            second_packets: 100,
+            speak_again: over.filter(|_| !by_hand),
+            murmur: over.filter(|_| by_hand),
+            hand_stop: by_hand.then_some(5),
+            turn_taking: TurnTaking::VadOnly,
+            mute_at_frame: Some(1_100),
+            ..Script::question(Live::Answer(12))
+        });
+        run.assert_clean();
+        let first = lines.recv(Duration::from_millis(200)).unwrap().unwrap();
+        let line: pai_msgs::SaidLine = first.parse().unwrap();
+        assert_eq!(
+            (line.text.as_str(), line.request, line.cut),
+            ("Once upon a time.", Some(1), true)
+        );
+        let cut_us = if by_hand {
+            run.events("hand_control_cancel")[0]["at_us"].as_u64()
+        } else {
+            run.events("provider_input_started")[1]["at_us"].as_u64()
+        }
+        .unwrap();
+        let after_us = first.header.at_us.saturating_sub(cut_us);
+        eprintln!("by hand {by_hand}: told {after_us} us after the cut");
+        assert!(after_us <= 100_000, "{after_us}\n{}", run.summary());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}
+
 /// #7418, Heron's P2 on #8432, through the loop: a hand Stop with no turn
 /// ends a make's thinking at once, and its count, still 1, never re-arms
 /// it; the run's mute finds nothing left to end.
