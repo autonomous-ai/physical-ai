@@ -1273,6 +1273,7 @@ pub fn play_with(
         let seen = FacesAged {
             faces: Faces { faces },
             age_ms: Some(0),
+            again: Default::default(),
         };
         out.faces.publish_json(now_us, &seen)?;
         person.faced.look(&seen.faces, now_us);

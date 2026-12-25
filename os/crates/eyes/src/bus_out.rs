@@ -23,7 +23,7 @@ use crate::{
     away::Away,
     faces, facing, gaze,
     sitting::{self, Keeper, Sitting},
-    speaking,
+    speaking, who,
 };
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
@@ -31,7 +31,7 @@ use pai_msgs::{
     HumanFamiliar, Level, RoomActivity, RoomPresence, Speech, StoodUp, TurnVerdict, VoiceTurn,
 };
 use serde::Serialize;
-use std::{io, time::Duration};
+use std::{collections::VecDeque, io, time::Duration};
 
 /// Where the eyes read whether to publish. `on` only.
 pub const ENVIRONMENT: &str = "PAI_BUS";
@@ -108,6 +108,12 @@ pub struct Ids {
     /// Each tracked face's gazes of the last moment, for its `looking`
     /// ([`gaze::Votes`]); forgotten with its id.
     gaze: gaze::Votes,
+    /// The newest print of each face seen near while the camera is open, by
+    /// its id ([`Ids::printed`]): in memory only, and gone with the camera.
+    prints: VecDeque<(u32, Vec<f32>)>,
+    /// Each id whose print is that of a face that was here before under
+    /// another, with that one's id, while the new one is kept.
+    again: Vec<(u32, u32)>,
 }
 
 /// Whether passing ids are followed across a new track: both the hold and
@@ -183,6 +189,9 @@ impl Ids {
             ids.push(id);
         }
         self.last.clone_from(&ids);
+        let seen = &self.seen;
+        self.again
+            .retain(|(new, was)| seen.iter().any(|(id, ..)| id == new) && !ids.contains(was));
         if self.follows {
             self.follow(kept, &taken, boxes, &ids);
         }
@@ -245,6 +254,46 @@ impl Ids {
             .iter()
             .find(|(id, _)| *id == new)
             .map(|(_, old)| *old)
+    }
+
+    /// The eyes read this print of the face with id `id`, in the last look.
+    /// Its first print says whether that face was here before under another
+    /// id: the one most alike of those out of view, when the two prints are
+    /// one person's ([`who::SAME_PERSON`]). A place in the picture can't say
+    /// it once they moved, hid or turned away for longer than an id is kept.
+    /// Two faces in one look are two people, however alike.
+    pub fn printed(&mut self, id: u32, print: &[f32]) {
+        if let Some((_, kept)) = self.prints.iter_mut().find(|(had, _)| *had == id) {
+            print.clone_into(kept);
+            return;
+        }
+        let before = (self.prints.iter().enumerate())
+            .filter(|(_, (had, _))| !self.last.contains(had))
+            .map(|(at, (_, kept))| (at, who::likeness(kept, print)))
+            .filter(|(_, alike)| *alike >= who::SAME_PERSON)
+            .max_by(|a, b| a.1.total_cmp(&b.1));
+        // One print a person: the new one stands for them from now on.
+        if let Some((was, _)) = before.and_then(|(at, _)| self.prints.remove(at)) {
+            self.again.push((id, was));
+        }
+        if self.prints.len() >= who::PRINTED_IDS_KEPT {
+            self.prints.pop_front();
+        }
+        self.prints.push_back((id, print.to_vec()));
+    }
+
+    /// The id the face `new` had when it was here before ([`Self::printed`]).
+    pub fn was(&self, new: u32) -> Option<u32> {
+        (self.again.iter())
+            .find(|(id, _)| *id == new)
+            .map(|(_, was)| *was)
+    }
+
+    /// The camera closed, or somebody asked to be forgotten: nobody who was
+    /// here is told again by their face.
+    pub fn forget_prints(&mut self) {
+        self.prints.clear();
+        self.again.clear();
     }
 
     /// Where the face with this passing id is in the last look, in the
@@ -655,9 +704,24 @@ impl BusOut {
         }
     }
 
+    /// The print the eyes read of the face at `index` of the last look
+    /// ([`Ids::printed`]), said from the next look on.
+    pub fn printed(&mut self, index: usize, print: &[f32]) {
+        if let Some(id) = self.id_at(index) {
+            self.ids.printed(id, print);
+        }
+    }
+
+    /// Somebody asked to be forgotten: the prints of who was here go, whose
+    /// ever they are, for they have no name to tell them by.
+    pub fn forget_who_was_here(&mut self) {
+        self.ids.forget_prints();
+    }
+
     /// The camera closed (not permitted, failed, or reopening): the
-    /// sitter's prints go with it.
-    pub fn activity_forget_prints(&mut self) {
+    /// sitter's prints go with it, and those of who was here.
+    pub fn forget_prints(&mut self) {
+        self.ids.forget_prints();
         if let Some(activity) = self.activity.as_mut() {
             activity.judge.forget_prints();
         }
@@ -884,9 +948,13 @@ impl BusOut {
         let age_ms = (self.taken_us.take())
             .and_then(|taken| now_us.checked_sub(taken))
             .and_then(|age| u32::try_from(age / 1_000).ok());
+        let again = (self.ids.last.iter())
+            .filter_map(|id| Some((format!("f{id}"), format!("f{}", self.ids.was(*id)?))))
+            .collect();
         let seen = FacesAged {
             faces: seen,
             age_ms,
+            again,
         };
         let _ = self.faces.publish_json(now_us, &seen);
         if let Some(presence) = self.presence.as_mut() {
@@ -1349,6 +1417,69 @@ mod tests {
         off.of(&[], 100_000);
         assert_eq!(off.of(&[at(0.25)], 200_000), [2]);
         assert_eq!(off.followed(2), None);
+    }
+
+    /// A print near `towards` of the axes: two of one axis are one person's.
+    fn print_of(axis: usize) -> Vec<f32> {
+        let mut print = vec![0.0; who::PRINT];
+        (print[axis], print[who::PRINT - 1]) = (0.8, 0.6);
+        print
+    }
+
+    /// Somebody who was away for longer than an id is kept, or moved past
+    /// their own box, has a new id and is told as who they were. Somebody
+    /// else at their place is not them, and nor is a face in the same look.
+    #[test]
+    fn a_face_that_was_here_is_told_again_by_its_print_and_nobody_else_is() {
+        let at = |x: f32| [x, 0.2, x + 0.1, 0.4];
+        let mut ids = Ids::default();
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 0), [1, 2]);
+        ids.printed(1, &print_of(1));
+        ids.printed(2, &print_of(2));
+        assert_eq!((ids.was(1), ids.was(2)), (None, None));
+        // The first is away a minute; somebody else sits at their place.
+        for s in 1..60 {
+            assert_eq!(ids.of(&[at(0.5)], s * 1_000_000), [2]);
+        }
+        assert_eq!(ids.of(&[at(0.1), at(0.5)], 60_000_000), [3, 2]);
+        ids.printed(3, &print_of(3));
+        assert_eq!(ids.was(3), None);
+        // Back, and elsewhere in the picture.
+        assert_eq!(ids.of(&[at(0.1), at(0.5), at(0.8)], 61_000_000), [3, 2, 4]);
+        ids.printed(4, &print_of(1));
+        assert_eq!(ids.was(4), Some(1));
+        // For as long as the new id is kept, whatever a later print is like.
+        ids.printed(4, &print_of(9));
+        assert_eq!(ids.of(&[at(0.8)], 61_250_000), [4]);
+        assert_eq!(ids.was(4), Some(1));
+        assert_eq!(ids.of(&[], 65_000_000), Vec::<u32>::new());
+        assert_eq!(ids.was(4), None);
+        // Known by their newest print, under their newest id.
+        assert_eq!(ids.of(&[at(0.3)], 66_000_000), [5]);
+        ids.printed(5, &print_of(9));
+        assert_eq!(ids.was(5), Some(4));
+        // Alike, and both in one look: two people.
+        assert_eq!(ids.of(&[at(0.3), at(0.7)], 66_250_000), [5, 6]);
+        ids.printed(6, &print_of(9));
+        assert_eq!(ids.was(6), None);
+    }
+
+    /// With the camera closed, or somebody forgotten, nobody is told again;
+    /// and no more prints are kept than ids are.
+    #[test]
+    fn the_prints_of_who_was_here_go_with_the_camera_and_are_bounded() {
+        let mut ids = Ids::default();
+        ids.of(&[[0.1, 0.2, 0.2, 0.4]], 0);
+        ids.printed(1, &print_of(1));
+        ids.forget_prints();
+        ids.of(&[[0.1, 0.2, 0.2, 0.4]], 5_000_000);
+        ids.printed(2, &print_of(1));
+        assert_eq!(ids.was(2), None);
+        for n in 0..40 {
+            ids.of(&[[0.1, 0.2, 0.2, 0.4]], 10_000_000 + n * 5_000_000);
+            ids.printed(3 + u32::try_from(n).unwrap(), &print_of(3 + n as usize));
+        }
+        assert_eq!(ids.prints.len(), who::PRINTED_IDS_KEPT);
     }
 
     /// #4885: two lost faces near the new one, a gap past the 1.5 s an id

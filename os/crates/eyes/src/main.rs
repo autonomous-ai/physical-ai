@@ -2228,6 +2228,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             .unwrap_or_default(),
                     }),
                     Some(Ask::Forget(name)) => {
+                        if let Some(bus) = bus_out.as_mut() {
+                            bus.forget_who_was_here();
+                        }
                         // "Forget my face" takes a face from a photo too, and
                         // one let go is a face forgotten.
                         // A let-go its store couldn't write is an error, not
@@ -2566,7 +2569,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 light.closed();
             }
             if let Some(bus) = bus_out.as_mut() {
-                bus.activity_forget_prints();
+                bus.forget_prints();
             }
             // A look held for the activity run before the close is not the
             // next open's first look.
@@ -2939,7 +2942,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 light.closed();
             }
             if let Some(bus) = bus_out.as_mut() {
-                bus.activity_forget_prints();
+                bus.forget_prints();
             }
             // A look held for the activity run before the close is not the
             // next open's first look.
@@ -3014,7 +3017,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 light.closed();
             }
             if let Some(bus) = bus_out.as_mut() {
-                bus.activity_forget_prints();
+                bus.forget_prints();
             }
             // A look held for the activity run before the close is not the
             // next open's first look.
@@ -3559,6 +3562,14 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                         .collect()
                                 });
                                 record.checked(likeness, print_ms);
+                            }
+                            // Whether this face was here before under another
+                            // id (`bus_out::Ids::printed`).
+                            if let Some(print) = print.as_deref()
+                                && let Some((index, _)) = near
+                                && let Some(bus) = bus_out.as_mut()
+                            {
+                                bus.printed(index, print);
                             }
                             // The ids a print was read for: an id not among
                             // them is due at once (`PAI_FACE_REFOUND`, #4486).
