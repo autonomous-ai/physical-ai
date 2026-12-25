@@ -11,7 +11,7 @@ use crate::{CutHeard, EarlierLine, LineWas};
 use pai_bus::service::Server;
 use pai_msgs::{
     AnswerEnd, CallKind, CallVerdict, Called, CalledWhy, HeardBy, HearingLine, MindHearRequest,
-    TalkPiece, Went,
+    ReadAgain, TalkPiece, Went,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -79,6 +79,7 @@ pub fn serve(
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut verdicts = crate::bus_door::subscribe_calls(bus, "mind_answers")?;
+    let mut settled: VecDeque<String> = VecDeque::new();
     while !stop.load(Ordering::SeqCst) {
         let verdict = match verdicts.recv(READ_EVERY) {
             Ok(Some(message)) => message.parse::<CallVerdict>().ok(),
@@ -92,6 +93,17 @@ pub fn serve(
         let Some(verdict) = verdict.filter(|verdict| verdict.check().is_ok()) else {
             continue;
         };
+        // Said again for the line's second reading (contract 0.265): it is taken by the first read here,
+        // which may be that one, if this began since.
+        if verdict.settled {
+            if settled.contains(&verdict.line) {
+                continue;
+            }
+            settled.push_back(verdict.line.clone());
+            while settled.len() > crate::LINES_KEPT {
+                settled.pop_front();
+            }
+        }
         if verdict.settled && ours(&verdict).is_none() {
             mind.drop_begun(&verdict.line, "not_called");
         }
@@ -151,6 +163,8 @@ pub fn serve_harm(
 ) -> std::io::Result<()> {
     const READ_EVERY: Duration = Duration::from_millis(500);
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, "mind_harm", HearingLine::TYPE)?;
+    // A line read again comes more than once (contract 0.265), and is answered at its first words of harm.
+    let mut answered = VecDeque::new();
     while !stop.load(Ordering::SeqCst) {
         let heard = match lines.recv(READ_EVERY) {
             Ok(Some(message)) => message.parse::<HearingLine>().ok(),
@@ -163,9 +177,13 @@ pub fn serve_harm(
         };
         let harm = heard.filter(|heard| heard.harm && heard.check().is_ok());
         let Some(heard) = harm else { continue };
-        let Some(line) = line_of_harm(heard) else {
+        let Some(line) = line_of_harm(heard).filter(|line| !answered.contains(&line.line)) else {
             continue;
         };
+        answered.push_back(line.line.clone());
+        while answered.len() > crate::LINES_KEPT {
+            answered.pop_front();
+        }
         answer_on(&runtime, Arc::clone(&mind), line);
     }
     Ok(())
@@ -224,19 +242,7 @@ pub(crate) fn take_notes(
         }
         let Some(note) = note else { continue };
         if note.again {
-            let read = mind.read_again(note);
-            let mind = Arc::clone(&mind);
-            runtime.spawn(async move {
-                match read {
-                    Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
-                    Some(Reread::Forgotten(line)) => mind.has_no_answer(&line.line, line.why).await,
-                    Some(Reread::NoLine(line)) => {
-                        mind.had_no_words(&line);
-                        mind.nothing_to_say(&line).await;
-                    }
-                    None => {}
-                }
-            });
+            goes_on(&mind, &runtime, note);
             continue;
         }
         let line = Line {
@@ -258,6 +264,41 @@ pub(crate) fn take_notes(
     Ok(())
 }
 
+/// How the second reading of a line went, as `heard` says it on `hearing/line` (contract 0.265); None
+/// while it is still to come, and for a line that isn't read again.
+pub(crate) fn how_it_went(heard: &HearingLine) -> Option<MindHearRequest> {
+    let (words, none_heard) = match heard.again? {
+        ReadAgain::Coming => return None,
+        ReadAgain::Better => (heard.words.clone().unwrap_or_default(), false),
+        ReadAgain::None => (String::new(), true),
+        ReadAgain::NotRead => (String::new(), false),
+    };
+    Some(MindHearRequest {
+        line: heard.line.clone(),
+        words,
+        care: heard.care,
+        again: true,
+        none_heard,
+    })
+}
+
+/// The second reading `read` of a line is over: the line that waited for it goes on.
+pub(crate) fn goes_on(mind: &Arc<Mind>, runtime: &tokio::runtime::Handle, read: MindHearRequest) {
+    let read = mind.read_again(read);
+    let mind = Arc::clone(mind);
+    runtime.spawn(async move {
+        match read {
+            Some(Reread::Answered(line)) => drop(mind.hear_aloud(line).await),
+            Some(Reread::Forgotten(line)) => mind.has_no_answer(&line.line, line.why).await,
+            Some(Reread::NoLine(line)) => {
+                mind.had_no_words(&line);
+                mind.nothing_to_say(&line).await;
+            }
+            None => {}
+        }
+    });
+}
+
 /// Whether `heard` was a sound with no words that ended an answer, as the voice says, and by
 /// `verdict` no stop or pause.
 fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
@@ -268,6 +309,11 @@ fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
 /// of the first reader's, one the stream took as for the lamp too, and one of the other's with no
 /// words.
 fn is_read_again(heard: &HearingLine) -> bool {
+    // The line says so itself, where its writer does: how it went is handed on once, also when that is
+    // known already.
+    if heard.again.is_some() {
+        return true;
+    }
     let words = heard.words.as_deref().unwrap_or_default();
     match heard.sound.as_ref().and_then(|sound| sound.heard_by) {
         Some(HeardBy::Parakeet) => true,
@@ -554,6 +600,13 @@ impl Mind {
     fn had_no_words(&self, line: &str) {
         eprintln!("pai-mind: line {line}: no words in it when read again: not answered");
         self.drop_begun(line, "no_words");
+    }
+
+    /// How many lines wait for their second reading, and how many readings for their line.
+    #[cfg(test)]
+    pub(crate) fn readings_waiting(&self) -> (usize, usize) {
+        let readings = self.readings.lock().unwrap();
+        (readings.lines.len(), readings.early.len())
     }
 
     /// The second reading of a line is over: what becomes of the line. None when it isn't here, as

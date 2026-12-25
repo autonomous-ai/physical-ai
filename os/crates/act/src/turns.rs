@@ -60,7 +60,7 @@ pub const SAID_LIGHT_US: u64 = 25_000_000;
 /// is no turn, so a nod while a person talks still goes.
 pub const ATTENTION_TURNS: [&str; 4] = ["called", "heard", "arrived", "speaking"];
 /// The stream's body words, as its opening offers them, the longest first.
-pub const BODY_WORDS: [&str; 5] = ["turn away", "glance", "lean", "look", "nod"];
+pub const BODY_WORDS: [&str; 5] = BodyMoveRequest::WORDS;
 /// Request ids remembered, so one said again after its turn is taken once.
 const SEEN_MOST: usize = 256;
 

@@ -28,8 +28,8 @@ today's voice tells its second route), asks `memory/recall` (at most 400 ms, ans
 after that), and asks the fast model with a small list of acts. On the chat door it sends
 the model's text on as it comes, piece by piece, so the voice cuts its own first words and its
 first sound waits for a few words, not a clause; a talk has the same pieces. It asks each act
-of the actor that owns it, asks the model once more, with no functions, to word what the acts came
-to, and publishes `mind/decision` (`{id, cause: "line", cause_id, acts: [{actor, verb, setting}],
+of the actor that owns it, asks the model again, told what they came to and with its functions, until
+it calls nothing more, and publishes `mind/decision` (`{id, cause: "line", cause_id, acts: [{actor, verb, setting}],
 said, quiet}`: names and closed settings, no words; `quiet` only when nothing was said, as the
 contract has it). The decision is said as the first words go, because pai-world gives a reply to the
 decision said before it began; if the mind acts after those words, it is said again, whole, under
@@ -136,7 +136,7 @@ The mind hands work to the lamp's agent through the action layer (`act/ask`; `pa
 `pai-tasks`: `docs/act.md`, "Work for the agent"), only when it is given a place for it
 (`Mind::with_tasks`; `pai-mind` always is). `start_agent_task {task, on?}` starts it for the line that
 asks: the asking is the yes (contract 0.269). The model is told that it has begun and where, or why it
-hasn't, and words it in its second round. A program's note is never offered it, and one that calls it
+hasn't, and words it in its next round. A program's note is never offered it, and one that calls it
 anyway starts nothing.
 
 **The ask** has the act's id (`<decision>-a<n>`, carrying the process's start tag, so a restarted

@@ -1,6 +1,7 @@
 //! Sound into words (`docs/pai-hear.md`). It never says whether a line was for the lamp, and never holds,
 //! drops or changes one.
 pub mod again;
+pub mod care;
 pub mod ear;
 pub mod line;
 mod net;

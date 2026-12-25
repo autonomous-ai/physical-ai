@@ -110,7 +110,8 @@ fn one_answer_has_all_that_the_topics_keep() {
     lamp.keep(Some(PERSON), "Speak softly.");
     lamp.ask(json!({"op": "remember", "person": PERSON, "at_unix_ms": NOW, "text": "likes tea"}));
     lamp.tell(NOW);
-    let mut told = |who| now(&lamp.pages, &mut lamp.store, who, NOW).unwrap();
+    let names = Names::new();
+    let mut told = |who| now(&lamp.pages, &mut lamp.store, who, &names, NOW).unwrap();
     let all = told(Some(PERSON));
     let nobody = told(None);
     assert_eq!(nobody.person, None);
@@ -122,11 +123,18 @@ fn one_answer_has_all_that_the_topics_keep() {
     assert_eq!(all.person.unwrap().asked[0].text, "Speak softly.");
     lamp.ask(json!({"op": "forget_all", "person": null}));
     lamp.pages.forget_all().unwrap();
-    let after = now(&lamp.pages, &mut lamp.store, Some(PERSON), NOW).unwrap();
+    let after = now(
+        &lamp.pages,
+        &mut lamp.store,
+        Some(PERSON),
+        &Names::new(),
+        NOW,
+    )
+    .unwrap();
     assert_eq!((after.today.text.as_str(), after.week.days.len()), ("", 0));
     assert!(after.person.unwrap().nothing_known());
     // Before its clock is set a lamp has no day.
-    let early = now(&lamp.pages, &mut lamp.store, None, 5).unwrap();
+    let early = now(&lamp.pages, &mut lamp.store, None, &Names::new(), 5).unwrap();
     assert_eq!(early, MemoryTold::default());
 }
 
@@ -322,4 +330,126 @@ fn about_keeps_the_routines_and_the_newest_within_its_bound() {
     );
     // Nothing that is one long run of words is cut in its middle.
     assert_eq!(about("", &"word ".repeat(1_000)), "");
+}
+
+/// What a person and the lamp said last, for when they come back (contract 0.245): their own lines
+/// and the room's they were seen saying, nobody else's, and gone with a forget.
+#[test]
+fn a_persons_last_lines_are_told_and_never_somebody_elses() {
+    let mut lamp = Lamp::new("last");
+    let line = |lamp: &mut Lamp, at: u64, speaker: Option<&str>, heard: &str| {
+        let mut ask = json!({"op": "append", "person": "everyone", "at_unix_ms": at,
+            "heard": heard, "said": "I see."});
+        if let Some(speaker) = speaker {
+            ask["speaker"] = speaker.into();
+        }
+        lamp.ask(ask);
+    };
+    for n in 0..8 {
+        let heard = format!("line {n}");
+        line(&mut lamp, NOW - 60_000 + n * 1_000, Some(PERSON), &heard);
+    }
+    line(
+        &mut lamp,
+        NOW - 2_000,
+        Some("p-fedcba9876543210"),
+        "another's",
+    );
+    line(&mut lamp, NOW - 1_000, None, "nobody seen");
+    line(&mut lamp, NOW - 500, Some(PERSON), &"\u{1ea1}".repeat(200));
+    lamp.tell(NOW);
+    let last = lamp.person(PERSON).unwrap().last;
+    let heard: Vec<_> = last.iter().map(|line| line.heard.as_str()).collect();
+    assert_eq!(
+        heard,
+        [
+            "line 3",
+            "line 4",
+            "line 5",
+            "line 6",
+            "line 7",
+            &"\u{1ea1}".repeat(100)
+        ]
+    );
+    assert_eq!(
+        (last[0].at_unix_ms, last[0].said.as_str()),
+        (NOW - 57_000, "I see.")
+    );
+    lamp.ask(json!({"op": "forget_said", "speaker": PERSON}));
+    lamp.tell(NOW + 1);
+    assert!(lamp.person(PERSON).unwrap().last.is_empty());
+}
+
+/// Memory is up before the eyes: they weren't there to be asked for the names, and are asked again
+/// after the next ask of memory, whatever it is, until they are.
+#[test]
+fn eyes_that_came_up_after_memory_say_the_names_then() {
+    let mut lamp = Lamp::new("late");
+    lamp.pages.note_about(PERSON, NOW, "plays chess").unwrap();
+    fs::remove_file(lamp.dir.join("owner")).unwrap();
+    lamp.tell(NOW);
+    assert_eq!(lamp.person(PERSON).unwrap().name, None);
+    assert!(!lamp.told.eyes_came(), "none there yet");
+    let said = json!({"people": ["Binh"], "ids": [PERSON]});
+    let eyes = lamp.dir.join("bus");
+    let _eyes = pai_ipc::eyes_who::fake_eyes(&eyes, "pai-memory.service", vec![said; 40]);
+    // A busy computer may miss one ask's 300 ms; the next one has it.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !lamp.told.eyes_came() {
+        assert!(std::time::Instant::now() < deadline, "they never said");
+        lamp.told.owed = true;
+    }
+    assert!(!lamp.told.eyes_came(), "asked no more once they have");
+    lamp.tell(NOW);
+    assert_eq!(lamp.person(PERSON).unwrap().name.as_deref(), Some("Binh"));
+}
+
+/// Somebody else it knows has a name too, from the eyes, and is not the owner; the owner under
+/// another name in the eyes keeps the id the eyes have for them (contract 0.245).
+#[test]
+fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let mut lamp = Lamp::new("names");
+    fs::write(lamp.dir.join("owner"), "Ana").unwrap();
+    for id in [PERSON, FRIEND] {
+        lamp.pages.note_about(id, NOW, "plays chess").unwrap();
+    }
+    let said = json!({"people": ["ana", "Binh", "Chi"], "ids": [PERSON, FRIEND, null]});
+    lamp.told.names = named(&said).unwrap();
+    assert_eq!(lamp.told.names.len(), 2, "no id, nobody memory knows");
+    lamp.tell(NOW);
+    let of = |id| {
+        let one = lamp.person(id).unwrap();
+        (one.name, one.owner)
+    };
+    assert_eq!(of(PERSON), (Some("Ana".to_owned()), true));
+    assert_eq!(of(FRIEND), (Some("Binh".to_owned()), false));
+    // The talk's one answer has the same.
+    let names = lamp.told.names().clone();
+    let told = now(&lamp.pages, &mut lamp.store, Some(FRIEND), &names, NOW).unwrap();
+    assert_eq!(told.person, lamp.person(FRIEND));
+    assert_eq!(named(&json!({"error": "authority"})), None);
+    assert_eq!(named(&json!({"people": ["Binh"]})), None);
+}
+
+/// The thinking has the one person it asked for, and neither the day nor the week.
+#[test]
+fn of_an_answer_the_thinking_has_the_one_person_alone() {
+    let told = MemoryTold {
+        person: Some(MemoryOfPerson {
+            about: "- likes tea".into(),
+            ..MemoryOfPerson::default()
+        }),
+        today: MemoryToday {
+            text: "- 08:00 the window is open".into(),
+            ..MemoryToday::default()
+        },
+        week: MemoryWeek {
+            forgot: "17f".into(),
+            ..MemoryWeek::default()
+        },
+    };
+    let alone = one_alone(told.clone());
+    assert_eq!(alone.person, told.person);
+    assert_eq!((alone.today, alone.week), Default::default());
 }

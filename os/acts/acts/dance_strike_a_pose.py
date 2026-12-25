@@ -15,7 +15,7 @@ async def dance_strike_a_pose(robot, size=1.0, speed=1.0):
     tall = {"turn": 19, "shoulder": 20, "elbow": 30, "nod": 10, "tilt": 13}
 
     beat = 0.66 / max(speed, 0.60)  # Keep the slowest take under 20 seconds.
-    release = 15 + 1.32 / beat  # Flash, then a full second still, even at a faster tempo.
+    release = 15 + 0.75 / beat  # Flash, then the last pose breathes in once and lets go.
 
     # The ring traces the dancer's hands between poses. The flash lands
     # with the head, a fifth of a beat after the base.
@@ -41,7 +41,7 @@ async def dance_strike_a_pose(robot, size=1.0, speed=1.0):
             (10.6, {"turn": -8, "shoulder": -5, "elbow": 10, "nod": -12, "tilt": 12}),
             (11.8, palm), (12.4, palm),
             (13, {"turn": -4, "shoulder": 5, "elbow": -8, "nod": -4, "tilt": 2}),
-            (14.8, tall), (release, tall),
+            (14.8, tall | {"shoulder": 15, "elbow": 23, "nod": 5}), (release, tall),
             (release + 1.4, {}),
         ],
         light=light,

@@ -32,7 +32,7 @@ fn main() -> std::io::Result<()> {
             *sample = i16::from_le_bytes([pair[0], pair[1]]);
         }
         let at_us = n as u64 * BLOCK_US;
-        match turn.hear(at_us, &block) {
+        match turn.hear(at_us, &block, None) {
             Step::Began { spoke_us, .. } => began = spoke_us,
             Step::Ended { spoke_us } => {
                 println!("{} {} {}", began / 1_000, spoke_us / 1_000, at_us / 1_000)

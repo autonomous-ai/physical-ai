@@ -36,13 +36,13 @@
 | `expression/body` | – | `pai-expression`, `pai-selftest` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
+| `gate/muted` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
 | `name/heard` | – | `pai-name` |
 | `robot/pause` | – | – |
 | `robot/selftest` | – | `pai-selftest` |
 | `room/state` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
-| `voice/mute` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 | `world/state` | kept | `pai-world` |

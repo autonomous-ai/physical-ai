@@ -42,6 +42,7 @@ impl Told {
             faced: false,
             start_us: self.start_us,
             words: self.words.clone(),
+            until_us: None,
             sound: None,
             opened: Some(OpenedBy::Person),
             care: false,
@@ -149,6 +150,21 @@ impl Lines {
         }
         told.words = Some(words);
         Some(told.line())
+    }
+
+    /// All that was said by the pause since `until_us`: the open line with these words and that moment, while they still
+    /// pause since then.
+    pub fn paused(&mut self, until_us: u64, words: &str) -> Option<HearingLine> {
+        let told = self.open.as_mut()?;
+        let words = kept(words)?;
+        if told.state != TurnState::Pausing || told.since_us != until_us {
+            return None;
+        }
+        told.words = Some(words);
+        Some(HearingLine {
+            until_us: Some(until_us),
+            ..told.line()
+        })
     }
 
     /// They pause since `since_us`, or went on at it.
