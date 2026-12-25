@@ -3,7 +3,7 @@
 //! as that clock's and at its time, so the scene's checks see one clock
 //! (`one-clock`, `docs/brain-v3-acceptance.md`).
 use pai_bus::Bus;
-use pai_msgs::{GateAskStopRequest, GateHold, GateSenses, GateStop, StopBy};
+use pai_msgs::{ActRequest, GateAskStopRequest, GateHold, GateSenses, GateStop, StopBy};
 use std::io::Read;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -109,14 +109,14 @@ fn a_clock_file_without_its_boot_id_is_refused() {
 }
 
 /// Contract 0.122: the running program takes an ask to stop, says it on
-/// `gate/stop` once, and tells a repeated one that the lamp is stopped. One
+/// `act/request` once (0.151), and tells a repeated one that the lamp is stopped. One
 /// from the future is refused.
 #[test]
 fn an_ask_to_stop_is_acknowledged_and_said_once() {
     let root = root("gas");
     let bus = Bus::new(root.path().join("bus")).unwrap();
     let mut stops = bus
-        .subscribe_typed(GateStop::TOPIC, "test", GateStop::TYPE)
+        .subscribe_typed(ActRequest::TOPIC, "test", ActRequest::TYPE)
         .unwrap();
     let mut gate = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-gate"))
@@ -164,12 +164,8 @@ fn an_ask_to_stop_is_acknowledged_and_said_once() {
         }
     };
     assert_eq!(first["said"], true, "{first}");
-    let stop: GateStop = stops
-        .recv(Duration::from_secs(5))
-        .unwrap()
-        .expect("said on gate/stop")
-        .parse()
-        .unwrap();
+    let said = stops.recv(Duration::from_secs(5)).unwrap();
+    let stop = GateStop::read(&said.expect("asked on act/request")).expect("a stop");
     assert_eq!((stop.id.as_str(), stop.by), ("line-1", StopBy::Said));
     assert_eq!(stop.said(), said_us);
     assert_eq!(ask("ask-2", said_us).unwrap()["said"], false);

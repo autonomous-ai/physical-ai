@@ -75,6 +75,7 @@ fn request(begins: &str) -> ActRequest {
         drawn: None,
         work: None,
         piece: None,
+        said_us: None,
     }
 }
 
@@ -93,7 +94,7 @@ impl Owed {
     /// An ask of it ended so. Heard to its end, or stopped by a person, they have had it; so they
     /// have when the model, told that it was begun and cut, keeps quiet.
     fn ended(&mut self, end: &RobotOutcome) {
-        use crate::moment::quiet::{LATE, MODEL, UNSAID};
+        use crate::moment::quiet::{LATE, MODEL, NO_WORDS, UNSAID};
         let why = end.why.as_deref().unwrap_or_default();
         self.said = end.outcome == Went::Did
             || end.stopped_by_a_person()
@@ -101,7 +102,7 @@ impl Owed {
         if end.outcome == Went::Cut && end.heard != Some(0) {
             self.cut += 1;
         }
-        self.plain = [MODEL, LATE, UNSAID].contains(&why);
+        self.plain = [MODEL, LATE, UNSAID, NO_WORDS].contains(&why);
         if !self.said {
             self.request = request(&self.begins);
         }
@@ -121,14 +122,16 @@ the last lines you were given. If they have had it by now, write only [quiet]; i
     )
 }
 
-/// How the world view's `self` says an ask that `is` it went.
-fn kept(world: &Value, is: impl Fn(&str) -> bool) -> Option<RobotOutcome> {
-    ["last", "passed"]
+/// How the world view's `self` says the asks that begin with `begins` went, the oldest first: what
+/// follows is when each was asked ([`request`]).
+fn kept(world: &Value, begins: &str) -> Vec<RobotOutcome> {
+    let asked_us = |ask: &str| ask.strip_prefix(begins)?.parse::<u64>().ok();
+    let mut ends: Vec<(u64, RobotOutcome)> = ["last", "passed"]
         .into_iter()
         .filter_map(|key| world["self"][key].as_array())
         .flatten()
-        .filter(|act| act["ask"].as_str().is_some_and(&is))
-        .find_map(|act| {
+        .filter_map(|act| {
+            let at_us = act["ask"].as_str().and_then(asked_us)?;
             // The world view leaves out what it has no use for.
             let mut end = json!({"who": "voice", "what": "talk", "at_us": 0, "took_ms": 0});
             let known = act
@@ -138,8 +141,11 @@ fn kept(world: &Value, is: impl Fn(&str) -> bool) -> Option<RobotOutcome> {
             for (key, value) in known {
                 end[key] = value.clone();
             }
-            serde_json::from_value(end).ok()
+            Some((at_us, serde_json::from_value(end).ok()?))
         })
+        .collect();
+    ends.sort_by_key(|(at_us, _)| *at_us);
+    ends.into_iter().map(|(_, end)| end).collect()
 }
 
 impl Mind {
@@ -182,8 +188,8 @@ impl Mind {
             let Ok(got) = self.schedule(&json!({"op": "get", "id": id})) else {
                 return;
             };
-            // Said by the mind that ran before this one, which couldn't tell the schedule.
-            let before = kept(&world, |ask| ask.starts_with(&begins));
+            // How it went with the mind that ran before this one, which couldn't tell the schedule.
+            let before = kept(&world, &begins);
             let mut one = Owed {
                 request: request(&begins),
                 begins,
@@ -192,19 +198,24 @@ impl Mind {
                 cut: 0,
                 said: false,
             };
-            if let Some(end) = before {
-                one.ended(&end);
+            for end in &before {
+                if !one.said {
+                    one.ended(end);
+                }
             }
             // What was said before it answers none of it.
             self.owed_line_us
-                .fetch_max(self.newest_line_us(), Ordering::SeqCst);
+                .fetch_max(self.person_line_us.load(Ordering::SeqCst), Ordering::SeqCst);
             *owed = Some(one);
         }
         let Some(one) = owed.as_mut() else { return };
         if !one.said {
             let ask = one.request.id.clone();
             let end = self.actors.outcome(&ask, Instant::now());
-            if let Some(end) = end.or_else(|| kept(&world, |other| other == ask)) {
+            if let Some(end) = end.or_else(|| {
+                let mut kept = kept(&world, &one.begins).into_iter();
+                kept.find(|end| end.ask == ask)
+            }) {
                 one.ended(&end);
             }
         }
@@ -227,21 +238,10 @@ impl Mind {
         }
     }
 
-    /// When the newest line with words was said to the lamp; 0 for none.
-    fn newest_line_us(&self) -> u64 {
-        let lines = self.lines.lock();
-        lines.map_or(0, |lines| {
-            let worded = lines
-                .iter()
-                .filter(|(_, words, _)| !words.trim().is_empty());
-            worded.map(|(_, _, at_us)| *at_us).max().unwrap_or(0)
-        })
-    }
-
     /// Tells `pai-schedule` once of a line said to the lamp since the last it knows of: one said
     /// late is answered then.
     fn line_since(&self) {
-        let newest = self.newest_line_us();
+        let newest = self.person_line_us.load(Ordering::SeqCst);
         if newest > self.owed_line_us.load(Ordering::SeqCst)
             && self.schedule(&json!({"op": "noticed"})).is_ok()
         {
@@ -550,15 +550,34 @@ mod tests {
         assert_eq!((acks(&room), room.asked.lock().unwrap().len()), (1, 2));
     }
 
+    /// Only the quiet it was asked for says that they have had it: a nod with no words doesn't, and
+    /// it is said in plain ones.
+    #[tokio::test]
+    async fn begun_and_cut_a_lone_nod_is_no_answer() {
+        let turns = [&["Time to call Ana."], &["[nod]"]].map(|says| Turn::says(says));
+        let (room, mind, _) = lamp(turns.into());
+        mind.due(&one(1));
+        let first = room.asked.lock().unwrap()[0].clone();
+        assert!(worded(&mind, &first).await.said);
+        *room.end.lock().unwrap() = Some((Went::Cut, Some("user_interrupted")));
+        mind.due(&one(1));
+        let next = room.asked.lock().unwrap().last().unwrap().clone();
+        let quiet = worded(&mind, &next).await.quiet;
+        assert_eq!(quiet.as_deref(), Some(crate::moment::quiet::NO_WORDS));
+        *room.end.lock().unwrap() = Some((Went::Dropped, Some(crate::moment::quiet::NO_WORDS)));
+        mind.due(&one(1));
+        assert_eq!(acks(&room), 0);
+        let plain = room.asked.lock().unwrap().last().unwrap().clone();
+        assert!(worded(&mind, &plain).await.said);
+    }
+
     /// A line said to the lamp after a late one is told to the schedule once; one before it isn't
     /// an answer to it.
     #[test]
     fn a_line_after_it_is_told_once() {
         let (room, mind, _) = lamp(Vec::new());
         let line = |words: &str| {
-            let at_us = clock::now_us();
-            let line = ("l".to_owned(), words.to_owned(), at_us);
-            mind.lines.lock().unwrap().push_back(line);
+            mind.person_said(&crate::tests::line("l", words));
             std::thread::sleep(Duration::from_millis(1));
         };
         let told = || {
@@ -576,6 +595,9 @@ mod tests {
         line("");
         mind.due(&none);
         assert_eq!(told(), 0, "a sound with no words");
+        mind.person_said(&crate::tests::note("n", "Say hello to them."));
+        mind.due(&none);
+        assert_eq!(told(), 0, "a program's note");
         line("thanks");
         mind.due(&none);
         mind.due(&none);
@@ -657,6 +679,31 @@ mod tests {
         // The next time it comes round is another.
         mind.due(&one(2));
         assert_eq!(room.asked.lock().unwrap().len(), 1);
+    }
+
+    /// The mind that ran before was cut once, and then said it whole; or was cut, and then the model
+    /// kept quiet, as they have had it. Whatever the view has first, it goes by when each was asked.
+    #[test]
+    fn after_a_restart_every_end_of_it_counts_the_newest_last() {
+        let end = |at: u64, outcome: &str, why: Option<&str>| json!({"ask": format!("due-0a1b2c3d-4-1-{at}"), "outcome": outcome, "why": why});
+        let cut = || end(99, "cut", Some("user_interrupted"));
+        for (last, passed, had) in [
+            (vec![cut(), end(1_000, "did", None)], vec![], true),
+            (vec![end(1_000, "did", None), cut()], vec![], true),
+            (
+                vec![cut()],
+                vec![end(1_000, "dropped", Some("unsaid"))],
+                true,
+            ),
+            (vec![cut()], vec![end(98, "dropped", Some("unsaid"))], false),
+        ] {
+            let (room, mind, _) = lamp(Vec::new());
+            let world = json!({"self": {"last": last, "passed": passed}});
+            *room.world.lock().unwrap() = world.clone();
+            mind.due(&one(1));
+            let done = (acks(&room) == 1, room.asked.lock().unwrap().is_empty());
+            assert_eq!(done, (had, had), "{world}");
+        }
     }
 
     /// Muted it stays due and nobody is asked; so it is while the schedule doesn't answer.

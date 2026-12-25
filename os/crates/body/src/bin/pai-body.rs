@@ -2007,8 +2007,10 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     // What the lamp feels (`mood/state`), for its breath.
     let mut felt_in = match pai_bus::Bus::from_environment() {
         Ok(bus) => {
+            // On a scene, `mood/state` is stamped on its clock and judged by it.
+            let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
             eprintln!("pai-body: what the lamp feels is read, for its breath");
-            Some(pai_body::felt_in::FeltIn::on(bus))
+            Some(pai_body::felt_in::FeltIn::on(bus).on_scene(on_scene))
         }
         Err(error) => {
             eprintln!("pai-body: no bus: the lamp does not breathe: {error}");
@@ -2028,7 +2030,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             None
         }
     };
-    // Whether `pai-act` is there to choose how the lamp stands (`act/now`, contract 0.119).
+    // Whether `pai-act` is there to choose what the lamp does (`act/now`, contract 0.119).
     let mut act_in = pai_bus::Bus::from_environment().ok().map(|bus| {
         let on_scene = scene.as_ref().map(|scene| scene.bus(bus.clone()));
         pai_body::act_in::ActIn::on(bus, on_scene)
@@ -2304,6 +2306,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
         // holding) (the reviewer-lead's P1 on #8983).
         own_ranges: app_reach_on,
         rest_lets_go: arguments.body_v2,
+        arm_support: arguments.body_v2,
         // #7513's switch-on: the wide reach only behind the map's guard, and only for the joints it holds.
         app_reach: app_reach_on,
         strain_guard: Some(pai_body::body::StrainGuard {
@@ -2874,16 +2877,16 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     } else {
         None
     };
-    // A person's stop, straight from pai-gate (`gate/stop`, contract 0.57):
+    // A person's stop, straight from pai-gate (on `act/request`, contract 0.151):
     // the motors stop on it without waiting on any other part. Looked at
     // each step and never waited for.
     let mut stop_in = match gate_bus().and_then(|bus| pai_body::stop_in::StopIn::on(&bus)) {
         Ok(stop_in) => {
-            eprintln!("pai-body: it stops on a person's stop, from gate/stop");
+            eprintln!("pai-body: it stops on a person's stop, straight from pai-gate");
             Some(stop_in)
         }
         Err(error) => {
-            eprintln!("pai-body: no stop is taken from gate/stop: {error}");
+            eprintln!("pai-body: no person's stop is taken from act/request: {error}");
             None
         }
     };
@@ -2913,6 +2916,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let stopped = stop_in.as_mut().and_then(|stop| stop.stopped(now_us));
             if stopped.is_some() {
                 eprintln!("pai-body: a person's stop: what plays ends now");
+            }
+            // `pai-act` is gone, and nobody else can end what it began.
+            let act_left = act_in.as_mut().is_some_and(|act| act.left());
+            if act_left {
+                eprintln!("pai-body: pai-act is gone: what plays ends now");
             }
             // Admit at most one service ask per step. A busy socket must
             // neither starve the service nor lend its flags to a new ask.
@@ -3025,6 +3033,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 pose: None,
                 limp: false,
                 unseat: false,
+                act_left,
                 act_gone: act_in.as_mut().is_none_or(|act| act.gone()),
                 aim_from_home: false,
                 replace,

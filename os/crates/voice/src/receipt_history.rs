@@ -47,6 +47,9 @@ pub(crate) const SPOKEN_STOP: &str = pai_msgs::RobotOutcome::SPOKEN_STOP;
 /// A pause `pai-call` heard over the lamp's voice (`crate::pause_in`): cut
 /// as a spoken stop, and the conversation stays open.
 pub(crate) const SPOKEN_PAUSE: &str = "spoken_pause";
+/// `pai-act` is gone (`crate::pause_in`), and nobody else can end what the
+/// lamp is saying: cut as for a pause, and the conversation stays open.
+pub(crate) const ACT_GONE: &str = "act_gone";
 /// A push on the body while a skill's search goes on (`body/hand`, #2904):
 /// the search's turn in hand is cut as a spoken stop cuts it.
 pub(crate) const BODY_PUSHED: &str = "body_pushed";
@@ -72,7 +75,7 @@ pub(crate) const STREAM_FOR_PERSON: &str = "stream_for_person";
 /// the queued sound it drops is expected, never a cancelled tail that ends
 /// the voice. Its asker is told only `held` (`say::CARE_CUT`).
 pub(crate) const CARE_HELD: &str = "care_held";
-pub(crate) const LOCAL_CANCELS: [&str; 14] = [
+pub(crate) const LOCAL_CANCELS: [&str; 15] = [
     LAST_WORDS,
     HEAD_SLEEP,
     SOFTWARE_MUTED,
@@ -81,6 +84,7 @@ pub(crate) const LOCAL_CANCELS: [&str; 14] = [
     CAPTURE_GAP,
     SPOKEN_STOP,
     SPOKEN_PAUSE,
+    ACT_GONE,
     BODY_PUSHED,
     CONTROL_ENDED,
     ASKER_STOPPED,

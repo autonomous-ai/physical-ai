@@ -492,6 +492,11 @@ pub trait Senses: Send + Sync + 'static {
     fn heard_line(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
         None
     }
+    /// The line `line`, over with no words in it (`hearing/line`): none by default, or for one with
+    /// words, too old, or forgotten.
+    fn heard_sound(&self, _line: &str) -> Option<pai_msgs::HearingLine> {
+        None
+    }
     /// When memory last forgot, one thing or everything, on [`clock::now_us`]'s clock: what was said
     /// to the lamp before it is let go too. Read after [`Senses::own_lines`], which takes the
     /// forgets in.
@@ -628,6 +633,9 @@ pub struct Mind {
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
+    /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
+    /// for none.
+    person_line_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
@@ -983,6 +991,7 @@ impl Mind {
             withheld_us: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
+            person_line_us: AtomicU64::new(0),
         })
     }
 
@@ -1119,6 +1128,16 @@ impl Mind {
 
     /// [`Self::hear_marked`] as the turn `turn`, with the decision's id given: who says the words by
     /// their own ask ([`aloud`]) names it, and tells by `aloud` whether any of them was heard.
+    /// Keeps when somebody last said words to the lamp: a program's note is nobody's.
+    fn person_said(&self, line: &Line) {
+        let worded = |words: &str| !words.trim().is_empty();
+        let earlier = line.earlier.iter().any(|line| worded(&line.words));
+        if !line.is_note() && (earlier || worded(&line.words)) {
+            let now_us = clock::now_us();
+            self.person_line_us.fetch_max(now_us, Ordering::SeqCst);
+        }
+    }
+
     async fn hear_as(
         &self,
         turn: u64,
@@ -1130,6 +1149,7 @@ impl Mind {
     ) -> Heard {
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
+        self.person_said(&line);
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
                 lines.push_back((earlier.line.clone(), earlier.words.clone(), clock::now_us()));
@@ -1191,7 +1211,7 @@ impl Mind {
         let ended = if wordless && line.cut.is_none() {
             quiet::NO_WORDS
         } else if let (true, Some(cut)) = (wordless, line.cut.as_ref()) {
-            self.answer_no_words(turn, cut, &mut answer).await
+            self.answer_no_words(turn, &line, cut, &mut answer).await
         } else {
             self.answer(turn, &id, &line, &mut answer).await
         };
@@ -1473,12 +1493,16 @@ impl Mind {
     async fn answer_no_words(
         &self,
         turn: u64,
+        line: &Line,
         cut: &pai_msgs::CutHeard,
         answer: &mut Answer,
     ) -> &'static str {
         // The last lines first: they let go of an answer from before a forget.
         let (world, own) = tokio::join!(self.world(), self.last_lines(&[]));
-        let Some(asked) = self.held.for_no_words(cut) else {
+        // The voice tells the line before it asks, so it is here by now.
+        let heard = self.senses.heard_sound(&line.line);
+        let sound = held::sound(heard.as_ref(), line.was.as_ref());
+        let Some(asked) = self.held.for_no_words(cut, &sound) else {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);

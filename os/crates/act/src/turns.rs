@@ -85,6 +85,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Timer
         | ActionKind::Call
         | ActionKind::Withdraw
+        | ActionKind::Stop
         | ActionKind::Intention => None,
     }
 }
@@ -343,7 +344,7 @@ struct Run {
     stopped: bool,
 }
 
-/// When a person's stop came (`gate/stop`).
+/// When a person's stop came.
 #[derive(Debug, Clone, Copy)]
 struct StoppedAt {
     /// When the person asked it (contract 0.122).
@@ -431,7 +432,7 @@ impl Turns {
             };
         }
         // Asked before a person's stop: it goes no further, a person's own
-        // app's included (`gate/stop`, contract 0.57).
+        // app's included (contract 0.57).
         if self.stopped_before(request) {
             return self.passed_new(request, "held");
         }
@@ -980,7 +981,7 @@ impl Turns {
         done
     }
 
-    /// A person's stop (`gate/stop`), asked at `said_us` and taken at `at_us`: every turn ends, as
+    /// A person's stop, asked at `said_us` and taken at `at_us`: every turn ends, as
     /// every part ends what it has under way, and nothing waits on: a step's later moves, what a
     /// person asked for and the talks waiting for a verdict are returned, to be passed over as
     /// `held` (the gate holds `all` just after a stop). A request made before the stop gets no turn
@@ -1317,6 +1318,7 @@ impl Turns {
             | ActionKind::Timer
             | ActionKind::Call
             | ActionKind::Withdraw
+            | ActionKind::Stop
             | ActionKind::Intention => None,
             ActionKind::Note => {
                 let cause = cause.as_deref().unwrap_or(&id);

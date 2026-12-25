@@ -354,7 +354,13 @@ fn a_say_played_to_its_end_through_gaps_is_spoken() {
         let current = test.reply.as_mut().unwrap();
         current.playback_gaps = 2;
         current.gap_zeros.total = zeros;
+        assert!(!test.reply.as_ref().unwrap().said_whole(), "more may come");
         test.provider_complete();
+        let current = test.reply.as_mut().unwrap();
+        assert!(current.said_whole(), "its line is told whole");
+        current.had_audio = false;
+        assert!(!current.said_whole(), "words with no sound");
+        current.had_audio = true;
         assert!(test.finish_if_settled());
         assert_eq!(
             test.answered.try_recv(),

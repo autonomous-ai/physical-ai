@@ -392,7 +392,7 @@ features that carry the vision sockets onto topics, F1):
   uid, up to 16 senders, is said once on standard error, a unit's name and
   numbers only:
 
-      pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: only pai-voice.service as root may write it (1 refused so far)
+      pai-bus: voice/camera_permit: a message from pai-skills.service as uid 990 refused: this reader takes pai-voice.service as root alone (1 refused so far)
 
   A datagram longer than any message is consumed whole and counted as
   malformed. One refused shows in the next message taken as a gap, as any
@@ -646,7 +646,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 | `mind/decision` | event | none | `pai-mind` (merged on the branch) | `pai-learn`, `pai-world` |
 | `mind/turn` | event | none | `pai-mind` alone, from step 3 of the one mind (contract 0.155; checked by the kernel, `MindTurn::WRITERS`) | `pai-world`: for each line, whether it was for the lamp and is dealt with, in its list; `pai-learn` and Robot Monitor. No words |
 | `thought/step` | event | none | `pai-thought` alone (contract 0.33; checked by the kernel, `ThoughtStep::WRITERS`) | `pai-mind` (its awareness). Carries words: it stays on the lamp and no skill reads it |
-| `act/request` | event | none | `pai-thought`, `pai-attention` for turning to someone (0.72), `pai-mind` for the moves and lights it marks in its words, and `pai-expression` for the mood's lights (contract 0.52 and 0.96; checked by the kernel, `ActRequest::WRITERS`) | `pai-act` alone: the acts the lamp's minds ask, one turn per device by rank. Carries words: it stays on the lamp and no skill reads it |
+| `act/request` | event | none | `pai-thought`, `pai-attention` for turning to someone (0.72), `pai-mind` for the moves and lights it marks in its words, `pai-expression` for the mood's lights, and `pai-gate` for a person's stop (contract 0.52, 0.96 and 0.151; checked by the kernel, `ActRequest::WRITERS`) | `pai-act`: the acts the lamp's minds ask, one turn per device by rank. A stop, from `pai-gate` alone, also `pai-body`, `pai-voice`, `pai-skills` and `pai-mind`. Carries words: it stays on the lamp and no skill reads it |
 | `thought/listening` | event | none | `pai-thought` alone (contract 0.53; checked by the kernel, `ThoughtListening::WRITERS`) | `pai-call`: a line nothing faster called is called on a yes. Every line the stream is given gets one answer, yes or no. No words |
 | `mind/state` | latest | 1 s / 3 s | the program that thinks alone, `pai-thought` today (contract 0.152; checked by the kernel, `MindState::WRITERS`) | `pai-world`, which passes it on whole as `world/state`'s `signals.mind`: `pai-act` and `pai-attention` read it there. No words |
 | `world/state` (grown) | latest | at once on a change, and 1 s | `pai-world` (merged on the branch) | every program. Its `signals`, `happened` and `memory` stay on the lamp, and `pai-skills` takes them out before a skill sees it (contract 0.149) |

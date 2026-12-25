@@ -9197,7 +9197,7 @@ impl Engine {
                 if let Some(cut) = heard_of_cut.filter(|cut| cut.samples > 0)
                     && let Some(heard) = self.shared.said.lock().ok().and_then(|said| {
                         (said.0 == cut.request)
-                            .then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
+                            .then(|| crate::said_as_heard::heard_to_the_cut(&said.1, cut.samples))
                     })
                     && let Ok(mut told) = self.shared.cut_heard.lock()
                 {

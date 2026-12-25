@@ -94,6 +94,8 @@ pub mod quiet {
     pub const NOT_OFFERED: &str = "not_offered";
     /// The talker thought better of it, and says nothing.
     pub const UNSAID: &str = "unsaid";
+    /// It answered with a move or a feeling, and no words.
+    pub const NO_WORDS: &str = "only_marks";
 }
 
 /// How the lamp words what it has to say at a moment.
@@ -835,7 +837,14 @@ impl Mind {
                 said: false,
                 ..Taken::default()
             };
-            let mut decision = decide(false, Some(quiet::UNSAID));
+            let mut decision = decide(
+                false,
+                Some(if unsaid {
+                    quiet::UNSAID
+                } else {
+                    quiet::NO_WORDS
+                }),
+            );
             decision.acts.extend(acts);
             return (self.quiet(reply, kept, decision).await, false);
         }

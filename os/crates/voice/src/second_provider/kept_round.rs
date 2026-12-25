@@ -744,7 +744,8 @@ pub(super) fn answer_counted(
         .filter(|cut| over_the_voice && cut.request == kept.playing)
         .and_then(|cut| {
             let said = shared.said.lock().ok()?;
-            (said.0 == cut.request).then(|| crate::said_as_heard::heard_whole(&said.1, cut.samples))
+            (said.0 == cut.request)
+                .then(|| crate::said_as_heard::heard_to_the_cut(&said.1, cut.samples))
         });
     match heard {
         Some(heard) => {
