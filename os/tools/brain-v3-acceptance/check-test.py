@@ -1301,7 +1301,7 @@ def first_minute_test():
     def mood_scene(felt_after_ms=300, drop_after_s=21, named="happy"):
         r = Recording().world(4.0)
         r.add(5.4, "thought/step", {"id": "s1", "at_us": int(5.4 * S), "cause": "change", "actions": [],
-                                     "answers": {"mood": named, "seeing": "someone came in"}})
+                                     "answers": {"mood": named and named + ", big", "seeing": "someone came in"}})
         r.add(7.0, "thought/step", {"id": "s2", "at_us": int(7.0 * S), "cause": "again", "actions": [],
                                      "answers": {"mood": "calm", "seeing": "someone at the desk"}})
         from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9
@@ -1729,6 +1729,10 @@ def ends_test():
     expect("seam-asks-end: an ask ended twice fails", run(twice), 1, "1 had more than one (s5-0)")
     late = ends_scene().add(94.0, "act/request", {"id": "s8-0", "from": "thought", "action": {"kind": "body", "what": "nod"}})
     expect("seam-asks-end: one asked as it ends isn't judged", run(late), 0, "PASS every-ask-ends")
+    light = lambda cause: ends_scene().add(64.0, "act/request", {"id": cause + "-1", "cause": cause, "from": "expression",
+                                                                 "action": {"kind": "light", "what": "warm"}})
+    expect("seam-asks-end: a feeling's light is told to nobody", run(light("feeling")), 0, "PASS every-ask-ends")
+    expect("seam-asks-end: the mood's other light never told fails", run(light("notice")), 1, "these had none: expression's light, no turn 1")
     expect("seam-asks-end: no pai-act fails", run(ends_scene().without("act/turns")), 1, "FAIL act-turns")
 
 

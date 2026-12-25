@@ -64,7 +64,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`expression/sleep_claim`](#topic-expression-sleep_claim) | `pai_msgs/ExpressionSleepClaim` | latest | at least every 60 s; each good for 180 s | 1 in 4 s | Said and read by no program since Mood says when the lamp sleeps (alive.md); to be taken out |
 | [`expression/state`](#topic-expression-state) | `pai_msgs/ExpressionState` | latest | at least every 200 ms; each good for 500 ms | 5.2 a second | Planned behaviors, shadow/enabled status, missing facts and warnings |
 | [`expression/unplug_state`](#topic-expression-unplug_state) | `json` | latest | while the body holds a ready fold: each value lasts 500 ms | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
-| [`mood/state`](#topic-mood-state) | `pai_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. |
+| [`mood/state`](#topic-mood-state) | `pai_msgs/MoodState` | latest | at least every 1 s; each good for 2.5 s | none in 4 s | The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`… |
 
 <a id="topic-body-gaze_command"></a>
 
@@ -802,7 +802,7 @@ Expression's receipt that it shows the asleep face for the body's fold: `{reques
 
 **Type** `pai_msgs/MoodState` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 2.5 s · **Seen** none in 4 s
 
-The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named. `felt` never reaches a client: the bridge takes it out of every state it sends (#1671). `attention` and `familiar` are no longer said. A reader takes it with `MoodState::fresh_in`. `mood_topics()` lists it
+The lamp's mood, from `pai-thought` alone (mood.md): awake or asleep, energy and warmth, with the lamp's `breath` and `felt`, the feeling the stream last named (`kind`, `until_us`, `dials` {`energy`, `warmth`, `direction`}, `strength`, `since_us`, `step`: mood.md). `felt` never reaches a client: the bridge takes it out of every state it sends (#1671). `attention` and `familiar` are no longer said. A reader takes it with `MoodState::fresh_in`. `mood_topics()` lists it
 
 Fields of `MoodState` (`crates/msgs/src/mood.rs`):
 
@@ -845,7 +845,15 @@ Example values (made up from the type, not from a lamp):
   },
   "felt": {
     "kind": "curious",
-    "until_us": 1
+    "until_us": 1,
+    "dials": {
+      "energy": 0.5,
+      "warmth": 0.5,
+      "direction": 0.5
+    },
+    "strength": "small",
+    "since_us": 1,
+    "step": "example"
   }
 }
 ```
@@ -6253,7 +6261,7 @@ Topics no group above takes.
 | [`act/ask/reply`](#topic-act-ask-reply) | `pai_msgs/ActAskReply` | event | as it happens | not seen on the lamp read | `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. |
 | [`act/ask/request`](#topic-act-ask-request) | `pai_msgs/ActAskRequest` | event | as it happens | not seen on the lamp read | The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind` to `pai-act`: an `ActRequest` as on `act/request`, for an ask that answers a person. |
 | [`act/now`](#topic-act-now) | `pai_msgs/ActNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… |
-| [`act/request`](#topic-act-request) | `pai_msgs/ActRequest` | event | as it happens | not seen on the lamp read | One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service` and `pai-attention.service` as `pai`; each other sender adds its… |
+| [`act/request`](#topic-act-request) | `pai_msgs/ActRequest` | event | as it happens | not seen on the lamp read | One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service`, `pai-attention.service` and `pai-expression.service` as `pai`; e… |
 | [`act/turns`](#topic-act-turns) | `pai_msgs/ActTurn` | event | as it happens | not seen on the lamp read | What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… |
 | [`brain/calls`](#topic-brain-calls) | `pai_msgs/BrainCall` | event | as it happens | not seen on the lamp read | A call between the lamp and its brain, said once answered (#10724 steps 4, 6): `kind` (`skill_call`, `skill_start`, `harness_ps`, `harness_machines`, `harness_login`, `harness_engines`), `caller` (… |
 | [`brain/config`](#topic-brain-config) | `pai_msgs/BrainConfig` | latest | as it happens | not seen on the lamp read | The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`… |
@@ -6423,7 +6431,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ActRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service` and `pai-attention.service` as `pai`; each other sender adds its own): `id` (`<step>-<n>` for a step's act, unique across restarts), `at_us`, `cause` (the step's id, a reflex's own cause, or null), `from` (`thought`, `attention`, `expression`, `talk`, `skill` for a step of a skill's run, and `app` for a person's own app once one sends here: what `pai-act` ranks by), `asked_by` (the line, touch or app's ask in which a person asked for it, or absent: the lamp's own idea), `drawn` (from `skill` alone: a move it drew, whole, as `body/move` takes it), `action` (a `StepAction` as `thought/step` carries it, never an `intention`), and, for a move or a light marked in the lamp's words, `when` (`of` the speech, `mark` the phrase), which `pai-act` waits for on `voice/phrase`. `pai-act` alone reads it and says done or cut on `robot/outcome` by `id`. **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
+One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service`, `pai-attention.service` and `pai-expression.service` as `pai`; each other sender adds its own): `id` (`<step>-<n>` for a step's act, unique across restarts), `at_us`, `cause` (the step's id, a reflex's own cause, or null), `from` (`thought`, `attention`, `expression`, `talk`, `skill` for a step of a skill's run, and `app` for a person's own app once one sends here: what `pai-act` ranks by), `asked_by` (the line, touch or app's ask in which a person asked for it, or absent: the lamp's own idea), `drawn` (from `skill` alone: a move it drew, whole, as `body/move` takes it), `action` (a `StepAction` as `thought/step` carries it, never an `intention`), and, for a move or a light marked in the lamp's words, `when` (`of` the speech, `mark` the phrase), which `pai-act` waits for on `voice/phrase`. `pai-act` alone reads it and says done or cut on `robot/outcome` by `id`. **Carries words**, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no skill reads it
 
 Fields of `ActRequest` (`crates/msgs/src/brain_thought.rs`):
 
@@ -8280,6 +8288,10 @@ A feeling and until when it holds, on the stamp's monotonic clock.
 |---|---|---|---|
 | `kind` | string, see [`FeltKind`](#type-feltkind) | — | — |
 | `until_us` | integer | µs | — |
+| `dials` | object, see [`Dials`](#type-dials) (may be absent) | — | What it is made of. |
+| `strength` | one of `small`, `medium`, `big` (may be absent) | — | — |
+| `since_us` | integer (may be absent) | µs | When it began. |
+| `step` | string (may be absent) | — | The step that named it first. |
 
 <a id="type-handover"></a>
 
@@ -9196,6 +9208,18 @@ One of an app's tools, as its checked tools file gives it.
 | `description` | string | — | — |
 | `parameters` | any JSON (may be absent) | — | — |
 | `outside` | boolean (may be absent) | — | In the file's `outside` list: it acts outside the lamp and the app's own data, so it needs the person's plain yes first. |
+
+<a id="type-dials"></a>
+
+### `Dials`
+
+What a feeling is made of (the living lamp, #12872): the movement and the light read the same three, so that they say one thing.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `energy` | number | 0 to 1 | Low to high, 0 to 1. |
+| `warmth` | number | -1 to 1 | Cold to warm, -1 to 1. |
+| `direction` | number | -1 to 1 | Away, neutral or toward, -1 to 1. |
 
 <a id="type-fault"></a>
 

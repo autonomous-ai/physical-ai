@@ -662,7 +662,7 @@ impl ActRequest {
         // A person's stop. Who acts on one takes it from this sender alone
         // ([`crate::GateStop::WRITERS`]).
         pai_bus::Writer::new("pai-gate.service", "pai"),
-        // The ring's lift for someone, and the light of a feeling.
+        // The ring's lift for someone, the light of a feeling, and a medium or big one's gesture.
         pai_bus::Writer::new("pai-expression.service", "pai"),
     ];
 

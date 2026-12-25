@@ -310,10 +310,11 @@ fn every_named_move_plays_and_reports_once() {
         );
         let (clip, priority, source) = f.door.borrow().take().unwrap();
         assert!(!idle::is_move(clip));
-        // v1's moves play whole, as recorded (up to 18 s): a longer run.
+        // v1's moves play whole, as recorded (up to 18 s), and `droop` takes 10 s: a longer run.
         let v1 = crate::v1_moves::NAMES.iter().any(|(v1, _)| *v1 == name);
         let aim = crate::aim::named(name).is_some();
-        let (mut lamp, mut clock) = folded(Duration::from_secs(if v1 || aim { 45 } else { 22 }));
+        let long = v1 || aim || Request::FELT.contains(&name);
+        let (mut lamp, mut clock) = folded(Duration::from_secs(if long { 45 } else { 22 }));
         lamp.arm_moves = true;
         lamp.overload_clears = 1;
         let time = clock.time.clone();

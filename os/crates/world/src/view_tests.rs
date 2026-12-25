@@ -3256,11 +3256,18 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
             "actions",
             T0,
             json!({"on": true, "colour": "blue", "level": 3}),
+        )
+        .feed(
+            Input::Focus,
+            "attention",
+            T0,
+            json!({"track": "f2", "why": "heard", "line": "l-1"}),
         );
     assert_eq!(run.counts.unreadable, 0);
     let view = run.world.view(T0, false);
     view.check().unwrap();
     let wire = super::wire(view.clone()).unwrap();
+    assert_eq!(view.focus.unwrap().line.as_deref(), Some("l-1"));
     let signals = view.signals.unwrap();
     let look = signals.faces.unwrap();
     assert_eq!((look.at_us, look.it.age_ms), (T0, Some(100)));
@@ -3284,6 +3291,7 @@ fn the_view_has_what_was_said_for_the_programs_that_act_by_it() {
     ] {
         assert!(left.get("signals").is_none() && left.get("happened").is_none());
         assert_eq!(left["people"][0]["track"], "f2");
+        assert_eq!(left["focus"], json!({"track": "f2", "why": "heard"}));
     }
 
     run.feed(Input::NameHeard, "name", T0 + 90 * MS, name(130));

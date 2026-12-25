@@ -48,8 +48,9 @@ The focus goes to the face with the best reason, in this order:
    the one looking at the lamp, of two the larger. Someone only in view is not
    taken, since the voice may be another's, out of the picture. A mouth seen
    moving later in the line corrects one picked for looking. It lasts until
-   it is settled what the line was, for the lamp or not, or the line turns out
-   to have no words. Picked for looking alone is a guess, since a sound of the
+   it is settled that the line was not for the lamp, or the line turns out to
+   have no words. One for the lamp lasts to its end, or until it is settled when
+   that comes later: its name settles a line before the rest of it is said. Picked for looking alone is a guess, since a sound of the
    room begins a line too: while the stream attends to a thing or to nothing,
    it takes nobody, and only a moving mouth does.
 3. **`speaking`**: a face whose mouth the eyes judge speaking.

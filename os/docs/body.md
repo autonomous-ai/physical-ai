@@ -2677,15 +2677,20 @@ Nor until 15 s after a move it was asked for began (`ASKED_MOVE_REST`): a look, 
 
 | Feeling | Top of a breath, share of the way down | One breath |
 |---|---|---|
-| none, curious, confused | 0.08 | 5.2 s |
-| excited | 0 | 3.4 s |
-| surprised | 0 | 3.8 s |
-| happy, amused, playful | 0 | 4.4 s |
-| scared | 0.16 | 3.8 s |
-| shy | 0.16 | 6.0 s |
-| sad | 0.18 | 7.5 s |
+| none | 0.08 | 5.2 s |
+| curious | 0.08 | 5.2 s |
+| excited | 0.00 | 3.4 s |
+| happy | 0.02 | 3.8 s |
+| amused | 0.05 | 4.5 s |
+| playful | 0.05 | 4.5 s |
+| surprised | 0.20 | 3.8 s |
+| scared | 0.20 | 3.8 s |
+| shy | 0.20 | 7.9 s |
+| sad | 0.16 | 7.9 s |
 | sleepy | 0.20 | 9.0 s |
+| confused | 0.08 | 5.2 s |
 
+  The names have no line of their own in the code: the height and the speed are read from the feeling's dials ([mood.md](mood.md)), and the table is what the eleven come to.
 - **In a talk, or under a move of the head alone (a nod), it stops swaying where it is,** and only the height follows what is felt, over about 1.5 s: the lamp stands taller for good news and lower for sad. No motor starts because someone talks. A talk that begins without a breath goes on without one until something is felt.
 - **It goes, over 2 s,** for a move of the arm, a sit-down, an app's hold, or a head held too far down to sink under. Each of those plays from the height asked for, and under an app's hold a feeling that changes moves nothing. It comes back after.
 - **It stays exactly where it is** while a turn to someone arriving is due and the eyes' looks come with no picture's age (`a_breathing_lamp_turns_to_someone_arriving`: the gaze then needs the lamp still for 0.4 s, which a breath never is; with an age it breathes on, `a_breathing_lamp_turns_to_someone_arriving_and_breathes_on`), for 3 s after a person's stop, while the lamp is kept still for someone, with a hand on the arm, and while an app's own move plays (`an_apps_own_move_plays_the_same_on_a_lamp_that_breathes`): the move has the same shape as on a lamp that does not breathe, and a feeling that changes meanwhile leaves the height as it is.
@@ -3279,7 +3284,12 @@ report counts. It is held to what the generator promises the clips:
   Given a `--stand` and a map file (#7513), the body reads the lamp's own reach map
   (`tools/reach`, `reach_map.rs`; `PAI_BODY_REACH_MAP_FILE`, default `/var/lib/pai-body/reach-map.json`, root's and read
   only) and, at full height, says once per change in its journal when the pose it is about to write is outside it, 48 counts
-  in (back inside only 8 counts farther in). A read map also holds the whole pose where it was last written when a goal would put it outside (the map answers per pose, the other joints at their goals; a lamp already outside passes only goals no farther from the safe poses; nothing is held for a safety move, a fold, the way up or a hand). However the hold ends, back inside, a safety move such as a guard's sit-down, or a hand, it lets go eased: the pitch, shoulder and elbow go from where they were held by at most a clip's own step (`GESTURE_STEP`) in each 20 ms step, never the whole way at once; a joint a hand or a stall holds takes its goal as asked.
+  in (back inside only 8 counts farther in). **A gesture comes before the look under it:** V1's moves were recorded from a
+  level head, and laid over a look up at someone standing, `shock` and `happy_wiggle` went outside the map and were stopped half
+  way (Bench M2 (b) on #12872). So as a gesture begins, the body asks the map how high and how low the head may be held under all
+  its frames (`ReachMap::pitch_room`), the look gives way that far while it plays, and the head comes back to the face after it.
+  One that fits changes nothing, the turn to the side stays, and so does an app's own look. Test:
+  `a_look_up_gives_way_to_a_whole_body_gesture_and_comes_back`. A read map also holds the whole pose where it was last written when a goal would put it outside (the map answers per pose, the other joints at their goals; a lamp already outside passes only goals no farther from the safe poses; nothing is held for a safety move, a fold, the way up or a hand). However the hold ends, back inside, a safety move such as a guard's sit-down, or a hand, it lets go eased: the pitch, shoulder and elbow go from where they were held by at most a clip's own step (`GESTURE_STEP`) in each 20 ms step, never the whole way at once; a joint a hand or a stall holds takes its goal as asked.
   The app's reach (the person, 14:04 on 10 Nov, for the dev lamps
   75c9 and a63e first; on in the product since #7513's switch-on, the first builder's
   "on by default once one guard has landed": the body takes it only with the lamp's
@@ -3404,6 +3414,10 @@ so they are the conversation's.
 - A person's hand wins next: a gesture asked while a hand holds a joint
   where it gave way is dropped as `held by a hand`, and one asked of a
   lamp that slumped is dropped as before.
+- A gesture the body itself has to let go of (servo reads missed for a tenth of a
+  second, a joint that can't keep up, an arm that has to sit down) goes home by the
+  same ease as the next one, and no longer as fast as a gesture may go. While no read
+  comes the ease waits.
 - A gesture asked while another plays, at a higher priority than the one
   playing, ends it (`ended: by conversation`): its offsets ease back to
   nothing over 0.7 s (`EASE_OUT`), from the speed they had, on a cubic that
@@ -5264,12 +5278,24 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 | `peek` | the base 70 counts (about 6°) toward a side and the head 25 up, out over 0.3 s, held 0.2 s, back over 0.35 s | one side, then the other |
 | `tilt` | the head's roll 60 counts and 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) only the lift shows |
 | `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
-| `bob` | two dips of the head, 35 counts, 0.3 s each | |
+| `bob` | two dips of the head, 52 counts, 0.4 s each | 35 until 24 Dec: less than the head's servos follow every time |
 
 - **The head and the base only.** The arm isn't asked to move, so a curious move never leans the lamp. Each is eased (smoothstep) at both ends.
 - **`level`, 1 to 5, sizes and paces it** the way the energy level does a built-in clip (`energy::TABLE`'s `clip_size` and `clip_pace`, #8153): level 5 is 1.6 times its size and 1.5 times as quick. No `level` means level 1. A `level` outside 1 to 5 is refused by the request's check.
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
 - Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
+
+**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop` and `startle` for a big sadness and a big surprise. No model is offered them, though the stream reads by these names how they ended.
+
+| move | |
+|---|---|
+| `recoil` | up and back by the arm (shoulder 60, elbow 130 counts) with the head 40 up, in 0.3 s, still for 1.8 s, back over 1 s |
+| `shrink` | the head 110 down and the base 130 aside in 0.35 s, there 0.8 s, a quick look half back, away again for 0.8 s, back over 0.9 s; sides in turn |
+| `hide` | the head 120 down and the base 90 aside over 1.1 s, there 1.2 s, half a look back, away again for 0.5 s, back over 1.2 s; sides in turn |
+| `droop` | a breath in (0.6 s), then all of it sinks over 2 s (shoulder 170, elbow -260, the head 170 down), the base goes 80 to one side and 80 to the other over 3.1 s, a sigh, down there 1.2 s, back over 1.8 s: 10 s; the first side in turn |
+| `startle` | up and back by the arm (shoulder 100, elbow 260) with the head 60 up, in 0.6 s, still for 2.2 s; then half of the way back with the head 40 down, looking for 0.9 s, back over 1.1 s |
+
+They have one size and take no `level`. The tests hold them to the generator's bounds, and to V1's anti-tip rule from the stood-up pose.
 
 **v1's recorded moves by v1's names** (contract 0.65, piece Q, the PM's 12:28 and 12:32 on #12464; `crate::v1_moves`):
 - **The names:** `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy` and `stretching`, as v1 named its recordings (`hal/recordings/NAME.csv`).

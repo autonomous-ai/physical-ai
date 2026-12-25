@@ -300,10 +300,13 @@ pub fn mood_in(message: Option<&pai_bus::Message>, now_us: u64) -> (Option<f64>,
 /// What the lamp feels at `now_us` by its one picture, for the head
 /// (`feeling.rs`), good for as long as a state is: none asleep.
 pub fn felt_in(signals: &pai_msgs::WorldSignals, now_us: u64) -> Option<pai_msgs::Felt> {
-    let felt = signals.felt.filter(|_| signals.asleep != Some(true))?;
+    let felt = signals
+        .felt
+        .clone()
+        .filter(|_| signals.asleep != Some(true))?;
     Some(pai_msgs::Felt {
-        kind: felt.kind,
         until_us: now_us.saturating_add(pai_msgs::MOOD_STATE_TTL_US),
+        ..felt
     })
 }
 
@@ -488,8 +491,9 @@ pub struct Service {
     /// The last rest refusal said in the journal, so a renewal refused for
     /// the same reason is not said again.
     rest_refusal_said: Option<String>,
-    /// The feeling in the ring, beside the head's (`glow.rs`).
-    glow: Option<(Publisher, crate::glow::Glow)>,
+    /// The feeling in the ring, beside the head's (`glow.rs`), and the move a
+    /// medium or a big one makes (`moves.rs`), asked as one asker.
+    feeling: Option<(Publisher, crate::glow::Glow, crate::moves::Moves)>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
@@ -572,7 +576,7 @@ impl Service {
             energy: None,
             rest: None,
             rest_refusal_said: None,
-            glow: None,
+            feeling: None,
             notice: crate::notice::Notice::default(),
             body_on_host: None,
             minute: None,
@@ -611,17 +615,20 @@ impl Service {
     }
 
     /// Show the feeling in the ring too, together with the head (Brain v3,
-    /// the amygdala's row): asked on `act/request`, the lowest rank there, so
-    /// any other light asked for comes before it. Where it can't be asked for,
-    /// the head still shows it.
+    /// the amygdala's row), and make the move of a medium or a big one
+    /// (`moves.rs`): asked on `act/request`, the lowest rank there, so any
+    /// other light asked for comes before it. Where it can't be asked for, the
+    /// head still shows it.
     pub fn with_feeling_light(mut self, bus: &Bus) -> Self {
         match bus.publisher_declared(
             pai_msgs::ActRequest::TOPIC,
             &pai_msgs::ActRequest::declaration(),
             "expression",
         ) {
-            Ok(asks) => {
-                self.glow = Some((asks, crate::glow::Glow::default()));
+            Ok(mut asks) => {
+                // On a scene its stamps are the scene clock's, and `pai-act` judges them by it.
+                asks.stamp_monotonic_clock();
+                self.feeling = Some((asks, Default::default(), Default::default()));
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
         }
@@ -907,11 +914,12 @@ impl Service {
             .map(|(_, view)| view);
         let held = view.map(GateHeld::of).unwrap_or_default();
         let someone = view.and_then(|view| view.here).map(|here| here.someone);
+        let line = view.and_then(crate::notice::line_for_it).map(str::to_owned);
         let signals = view.and_then(|view| view.signals.as_ref());
         let asleep = signals.and_then(|signals| signals.asleep);
         let felt = signals.and_then(|signals| felt_in(signals, at_us));
         self.engine.set_rule_asleep(asleep);
-        self.engine.set_felt(felt);
+        self.engine.set_felt(felt.clone());
         if held != self.held {
             eprintln!("pai-expression: the gate holds {}", held.said());
             self.held = held;
@@ -949,7 +957,12 @@ impl Service {
         // sleep itself. What the lamp feels is asked of the ring, in the
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
-        if let Some((asks, glow)) = &mut self.glow {
+        if let Some((asks, glow, moves)) = &mut self.feeling {
+            let moving = output.body.is_some() && !paused && self.engine.may_glow().begin;
+            if let Some(ask) = moves.step(at_us, felt.as_ref(), moving) {
+                eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
             let may = if output.body.is_none() {
                 crate::glow::May::default()
             } else {
@@ -959,7 +972,7 @@ impl Service {
             if let Some(ask) = glow.step(
                 at_us,
                 &self.clock,
-                felt.map(|felt| felt.kind),
+                felt.map(|felt| felt.dials()),
                 may,
                 self.engine.person_light(),
             ) {
@@ -974,6 +987,7 @@ impl Service {
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,
+                line.as_deref(),
                 someone,
                 self.engine.faces_seen(),
                 self.engine.face_confidence(),
@@ -985,6 +999,7 @@ impl Service {
                     match why {
                         crate::notice::Why::Arrival => "an arrival",
                         crate::notice::Why::Look => "a look",
+                        crate::notice::Why::Heard => "a line heard",
                     },
                     ask.action.args["level"]
                 );
@@ -1431,7 +1446,7 @@ mod unplug_tests {
                 .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "expression")
                 .unwrap();
             fixture.service.local = Some(crate::local_time::LocalTime::Offset(noon));
-            fixture.service.glow = Some((asks, crate::glow::Glow::default()));
+            fixture.service.feeling = Some((asks, Default::default(), Default::default()));
             let mut ring = bus.subscribe(ActRequest::TOPIC, "ring").unwrap();
             let stamp = ClockStamp {
                 clock_id: "test".into(),
@@ -1458,10 +1473,7 @@ mod unplug_tests {
                 &bus,
                 WorldSignals {
                     asleep: Some(false),
-                    felt: Some(Felt {
-                        kind: FeltKind::Happy,
-                        until_us: 60_000_000,
-                    }),
+                    felt: Some(Felt::named(FeltKind::Happy, 60_000_000)),
                     ..Default::default()
                 },
             );

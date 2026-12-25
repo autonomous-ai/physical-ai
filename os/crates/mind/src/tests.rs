@@ -2670,7 +2670,7 @@ fn step_aware(aware: &str) -> Value {
 fn step_at(aware: &str, at_us: u64) -> Value {
     json!({"id": "t-7f3a.12", "at_us": at_us, "cause": "clock",
         "answers": {"seeing": "", "listening": "", "people": "One person, near.",
-            "mood": "Calm.", "awareness": aware, "thought": "", "habits": "", "selection": "",
+            "mood": "Calm, small.", "awareness": aware, "thought": "", "habits": "", "selection": "",
             "learning": ""},
         "actions": []})
 }
@@ -3032,9 +3032,12 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
         acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
         json!(acts::offered())
     );
-    // A move the body mostly can't make isn't offered, in the function or for a mark; nor is one it makes only at rest.
-    assert_eq!(acts::offered().len(), acts::MOVES.len() - 2);
+    // A move the body mostly can't make isn't offered, in the function or for a mark; nor is one it makes only at rest,
+    // nor what a feeling does by itself.
+    let felt = pai_msgs::BodyMoveRequest::FELT;
+    assert_eq!(acts::offered().len(), acts::MOVES.len() - 2 - felt.len());
     assert!(!acts::offered().contains(&"shift"));
+    assert!(acts::offered().iter().all(|name| !felt.contains(name)));
     assert!(!crate::marks::note().contains("perk_up"));
 }
 

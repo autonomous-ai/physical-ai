@@ -86,7 +86,7 @@ One fixed order decides who goes first on a device (`pai_msgs::rank`):
 | 3 | turning to someone | `attention` | `conversation` |
 | 4 | speaking | `talk` | `conversation` |
 | 5 | the brain's own acts, and a skill it runs | `thought` | `skill` |
-| 6 | breathing and the feeling's light | `expression` | `idle` |
+| 6 | breathing, the feeling's light and a big feeling's gesture | `expression` | `idle` |
 
 The parts cap what `pai-act` may claim at `conversation`. A stop and a
 person's own app keep their own straight ways, so they never come on
