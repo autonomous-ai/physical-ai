@@ -228,6 +228,8 @@ export const topics = Object.freeze({
   mic1_audio: new Topic("mic1/audio"),
   /** A block's header: sample rate, channels, sample format, the block's count. */
   mic2_audio: new Topic("mic2/audio"),
+  /** Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept. */
+  mic2_over_voice: new Topic("mic2/over_voice"),
   /** Legacy audio topic. */
   mic2_sleep_audio: new Topic("mic2/sleep_audio"),
   /** What the mind decided: `id`, `cause` (`line`, `moment`, `repair`), `cause_id`, `also` (the ids of the earlier lines it answers, absent when there is none, 0.117), all its `acts`, however many (`act`… */
