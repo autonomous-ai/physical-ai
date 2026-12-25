@@ -378,6 +378,10 @@ pub enum WaitsFor {
     Person,
 }
 
+/// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
+/// longer ends in `…`: the whole answer is in `tasks/read`.
+pub const TASK_WORK_MOST_CHARS: usize = 300;
+
 /// One piece of work a person or the lamp's own thinking started.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskWork {
@@ -396,12 +400,21 @@ pub struct TaskWork {
     /// when nobody could tell.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    /// What it is for, in the words it was started with. Absent once the
+    /// person had everything forgotten, as `person` and `note` are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// The work's own last word: what it asks while it waits for the person,
+    /// what came of it once it is done or failed. Absent while it has said
+    /// nothing, and for work a person stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
 }
 
 /// The work started since the lamp's start, open or ended, as far as the
 /// tasks part keeps it (contract 0.184). Work is here before it is handed
-/// over, so an act of it is never of unknown work. It says who asked, so it
-/// stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+/// over, so an act of it is never of unknown work. It says who asked and
+/// what for, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TasksProgress {
     /// The tasks part's store: task numbers belong to it.
@@ -421,14 +434,20 @@ impl TasksProgress {
 
     pub fn check(&self) -> Result<(), Invalid> {
         let people = self.tasks.iter().filter_map(|work| work.person.as_deref());
+        let mut words = self
+            .tasks
+            .iter()
+            .flat_map(|work| [&work.goal, &work.note])
+            .flatten();
         if !store_named(&self.store_id)
             || self.tasks.len() > TASK_STATUS_MOST_TASKS
             || !self.tasks.windows(2).all(|pair| pair[0].id < pair[1].id)
             || self.tasks.first().is_some_and(|work| work.id == 0)
             || !people.into_iter().all(crate::known::is_person_id)
+            || words.any(|words| words.chars().count() > TASK_WORK_MOST_CHARS)
         {
             return Err(Invalid(
-                "tasks/progress: the store, a number or a person".into(),
+                "tasks/progress: the store, a number, a person or the words".into(),
             ));
         }
         Ok(())

@@ -3578,7 +3578,7 @@ fn owner<C: Clock>(
         // Work is told before it is handed over, below: whoever takes its
         // acts knows it by then.
         if let Some(out) = work_out.as_mut() {
-            let now = engine.progress(&clock.sample()?, &stop_asked);
+            let now = engine.progress(&clock.sample()?, &stop_asked, forgotten.as_ref());
             if work_said.as_ref() != Some(&now) {
                 let before = work_errors;
                 publish(out, &now, &mut work_errors);
