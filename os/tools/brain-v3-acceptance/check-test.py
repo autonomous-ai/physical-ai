@@ -731,6 +731,11 @@ def thought_test():
     asks += [summary, ask(150.0, "a moment", messages=3)]
     r.files = {"thought.jsonl": stream_asked(asks)}
     expect("thought-summary: passes", r.run("thought-summary", "--thought-asked", "{dir}/thought.jsonl"), 0, "PASS swapped")
+    one = lambda at, words: {"scene_us": int(at * S), "body": {"messages": [{"role": "system", "content": "you are the lamp"}, {"role": "user", "content": words},
+                                                                            {"role": "user", "content": "a moment"}]}}
+    for left, code, said in ((400, 0, "PASS swapped: its history went from 900 characters to 400"), (900, 1, "FAIL swapped")):
+        r.files = {"thought.jsonl": stream_asked([one(20.0, "x" * 500), one(90.0, "x" * 900), summary, one(150.0, "x" * left)])}
+        expect(f"thought-summary: a history of one message, {left} of 900 characters left", r.run("thought-summary", "--thought-asked", "{dir}/thought.jsonl"), code, said)
     r.files = {"thought.jsonl": stream_asked(asks[:9])}
     expect("thought-summary: no summary call fails",
            r.run("thought-summary", "--thought-asked", "{dir}/thought.jsonl"), 1, "FAIL summary-written")
@@ -2698,6 +2703,10 @@ def age_test():
     expect("seam-sight-age: the stream never told his line fails", run(age_scene(said="no speech")), 1, "FAIL line-told: 0 of")
     expect("seam-sight-age: his line told as older than it is fails", run(age_scene(said="  - 40 s ago: what was i holding?")), 1, "tells his line as [40] s ago")
     expect("seam-sight-age: the history keeps his line", run(age_scene()), 0, "PASS line-keeps-its-time")
+    many = 'Your time so far, oldest first:\nAt 10:00 on Friday, 46 moments alike: nothing new.\n{}  - they said to you: "Hey Lamp, what was I holding?"\nAt 10:01 on Friday: nothing new.'
+    expect("seam-sight-age: his line among many entries, under its own time", run(age_scene(kept=many.format("At 10:00 on Friday, 2 moments alike:\n"))), 0,
+           "PASS line-keeps-its-time: 5 s later its history has his line under `at 10:00 on friday, 2 moments alike:`")
+    expect("seam-sight-age: among many entries, under no time, fails", run(age_scene(kept=many.format("Then:\n"))), 1, "FAIL line-keeps-its-time")
     expect("seam-sight-age: his line gone from the history fails", run(age_scene(kept="At 10:00 on Thursday: nothing new.")), 1, "history has lost his line")
     expect("seam-sight-age: kept with no time of the day fails", run(age_scene(kept="they said to you: what was I holding?")), 1, "FAIL line-keeps-its-time")
     expect("seam-sight-age: his line with no age fails", run(age_scene(said="he said: what was i holding?")), 1, "holds his line with no age")
@@ -2792,11 +2801,11 @@ def made_timers_steps_test():
              {"timer": "soup", "what": "set anew", "seconds": 30, "asked": "make my soup timer thirty seconds from now", "said": "The soup timer is new.", "off": False},
              {"timer": "cake", "what": "runs on", "seconds": 60}]
 
-    def run(tea_until=31, anew=True, tells=(("soup", 71.0), ("cake", 75.0)), says=("The tea timer is off.", "The soup timer is new."), hears=True):
+    def run(tea_until=31, anew=True, tells=(("soup", 71.0), ("cake", 75.0)), says=("The tea timer is off.", "The soup timer is new."), hears=True, other_from=95):
         r = Recording().world(4.0)
         item = lambda text, at, seconds: {"text": text, "set_unix_ms": at * 1000, "due_unix_ms": (at + seconds) * 1000}
         for n in range(14, 95):
-            items = [item("cake", 14, 60)] if n < 74 else []
+            items = [item("cake", 15 if n >= other_from else 14, 60)] if n < 74 else []
             items += [item("tea", 14, 60)] if n < tea_until else []
             items += [item("soup", 40, 30)] if anew and 40 <= n < 70 else [item("soup", 14, 60)] if n < (40 if anew else 74) else []
             r.add(float(n), "schedule/next", {"items": items, "more": 0})
@@ -2811,6 +2820,7 @@ def made_timers_steps_test():
     expect("made-timers-steps: called off after a look at the list passes", run(), 0, "CASE ok one called off, tea: gone, and never told")
     expect("made-timers-steps: set anew is told at its new time", run(), 0, "CASE ok set anew, soup: told once, 1.0 s after its time")
     expect("made-timers-steps: what nobody asked about runs on", run(), 0, "CASE ok runs on, cake: told once, 1.0 s after its time")
+    expect("made-timers-steps: a setting told as the next second is the same one", run(other_from=20), 0, "CASE ok runs on, cake: told once, 1.0 s after its time")
     expect("made-timers-steps: left running is bad", run(tea_until=74, tells=(("soup", 71.0), ("tea", 74.5), ("cake", 76.0))), 1,
            "CASE bad one called off, tea: still set 43.0 s after the asking; told 1 time(s)")
     expect("made-timers-steps: nothing said is bad", run(says=()), 1, "CASE bad one called off, tea: the lamp never said that it is done")
