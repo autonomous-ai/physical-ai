@@ -37,7 +37,6 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `brain/calls` | – | no program |
 | `brain/config` | – | no program |
 | `brain/cut` | – | no program |
-| `brain/events` | – | no program |
 | `brain/reply` | – | no program |
 | `brain/run` | – | no program |
 | `brain/turn` | – | no program |

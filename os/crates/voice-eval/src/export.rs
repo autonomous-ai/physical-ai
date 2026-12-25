@@ -766,7 +766,6 @@ const BUS_TOPICS: &[&str] = &[
     "brain/calls",
     "brain/config",
     "brain/cut",
-    "brain/events",
     "brain/reply",
     "brain/turn",
     "call/verdict",

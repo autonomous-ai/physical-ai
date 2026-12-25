@@ -794,85 +794,6 @@ impl TaskEngines {
     }
 }
 
-/// Where a task's hand-over stands (pai-tasks' dispatch states).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum HandOver {
-    Prepared,
-    Queued,
-    Attempting,
-    Accepted,
-    Pending,
-    NotSent,
-    Uncertain,
-    Cancelled,
-    Invalidated,
-}
-
-/// A task's newest result kept (an observation), without its words.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TaskResult {
-    /// The observation's number, as `get_observation` takes it.
-    pub observation: u64,
-    /// The agent's state in it: `idle` is finished with an answer.
-    pub state: AgentState,
-    /// The answer's size in bytes; never its words.
-    pub answer_bytes: u32,
-}
-
-/// A task handed to a brain changed (`brain/events`, #10724 step 2): its
-/// store revision moved (its hand-over, a new result kept, or anything else
-/// of it). The voice reads its news on the tasks part's socket at once (the
-/// words stay there) instead of every ten seconds. Published by
-/// `pai-tasks serve --progress` once for every task at its start and then
-/// once each change. Ids, numbers and fixed lists only.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BrainEvent {
-    /// The tasks part's store, as `tasks/status` names it.
-    pub store_id: String,
-    /// The task's number in it.
-    pub task: u64,
-    /// Who has the work, as `tasks/status` names it.
-    pub engine: String,
-    /// The store's revision at the task's last change: a later one is
-    /// newer.
-    pub revision: u64,
-    pub hand_over: HandOver,
-    /// The newest result kept; absent when none is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub result: Option<TaskResult>,
-}
-
-impl BrainEvent {
-    pub const TYPE: &str = "pai_msgs/BrainEvent";
-    pub const VERSION: u32 = 1;
-    pub const TOPIC: &str = "brain/events";
-
-    /// One a change, as it happens: no period.
-    pub fn declaration() -> Declaration {
-        Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
-    }
-
-    pub fn check(&self) -> Result<(), Invalid> {
-        if !store_named(&self.store_id) {
-            return Err(Invalid(
-                "a store_id is 32 lowercase hexadecimal characters".into(),
-            ));
-        }
-        if self.task == 0 || self.result.is_some_and(|result| result.observation == 0) {
-            return Err(Invalid(
-                "a task's and an observation's numbers are positive".into(),
-            ));
-        }
-        if !engine_named(&self.engine) {
-            return Err(Invalid(
-                "an engine is 1..32 lowercase letters, digits or underscores".into(),
-            ));
-        }
-        Ok(())
-    }
-}
-
 /// The tasks part's optional topics, apart from the first topics.
 pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
@@ -882,6 +803,5 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
         (TasksRequest::TOPIC, TasksRequest::declaration()),
         (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
-        (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]
 }

@@ -172,10 +172,8 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// is the voice's own to keep, and a skill triggered by it would be triggered
 /// by its own runs. `voice/exchange` is the fourth (#9211): a turn's
 /// exchange with the model, its tools' names and times (its words never go
-/// on the bus), shown by the owner's dev monitor only. `brain/events` and
-/// `tasks/engines` are the fifth and sixth (#10724): a task handed to a
-/// brain and the engines' readiness are the owner's brain state, and a skill
-/// whose run hands work to a brain would be woken by its own hand-over. The
+/// on the bus), shown by the owner's dev monitor only. `tasks/engines`
+/// is the fifth (#10724): the engines' readiness is the owner's brain state. The
 /// brain's mirrors (#10724) are the rest: `brain/turn`, `brain/reply` and
 /// `brain/run` (a run's phases and its tools' names, the same kind of data as
 /// `tasks/step`), and a skill's own `do.task` publishes all three, so a skill
@@ -207,7 +205,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// `voice/care` (contract 0.186) is for the mind alone.
 /// `tasks/request` (contract 0.217) is for `pai-tasks` alone.
 /// `hear2/line` is `hearing/line` as `pai-hear` says it beside the old voice (contract 0.265).
-pub const NEVER_READ: [&str; 35] = [
+pub const NEVER_READ: [&str; 34] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -216,7 +214,6 @@ pub const NEVER_READ: [&str; 35] = [
     "voice/decision",
     "robot/did",
     "voice/exchange",
-    "brain/events",
     "tasks/engines",
     pai_msgs::BrainTurn::TOPIC,
     pai_msgs::BrainReply::TOPIC,

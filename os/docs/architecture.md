@@ -864,7 +864,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `brain/calls` | skills, tasks | — | events |
 | `brain/config` | tasks | — | kept value |
 | `brain/cut` | tasks | — | events |
-| `brain/events` | tasks | voice | events |
 | `brain/reply` | tasks | — | events |
 | `brain/run` | tasks | — | events |
 | `brain/turn` | tasks | — | events |

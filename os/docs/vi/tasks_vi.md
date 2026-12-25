@@ -6909,27 +6909,11 @@ topic của brain):
   `direct::engines_now`: trạng thái phiên trong bộ nhớ, và agent mặc định
   như lần nhìn đổi agent đọc gần nhất, mỗi giây; không đọc file nào) và chỉ publish khi có thay đổi: một giá trị lúc
   khởi động, rồi một cho mỗi thay đổi.
-- **`brain/events`** (`BrainEvent`, event, bước 2): với mỗi việc trong
-  store có revision thay đổi (trạng thái giao việc đổi, một kết quả được
-  giữ, hoặc bất cứ gì khác của nó đổi), một message: store, số của việc,
-  engine, revision của store lúc nó đổi, trạng thái giao việc (`prepared`
-  … `invalidated`) và kết quả mới nhất được giữ (`observation`,
-  `AgentState` của agent trong đó, và kích thước câu trả lời theo byte).
-  Mọi việc lúc pai-tasks khởi động, rồi một lần cho mỗi thay đổi
-  (`publish_brain_events`; cái publish lỗi được thử lại sau ít nhất 250 ms,
-  `ENGINES_LOOK_EVERY`). Giọng
-  nói đọc tin của nó ngay khi nhận mỗi message, thay cho lần đọc mỗi 10 giây
-  khi topic đang live (có publisher sống và subscription của giọng nói đang
-  đọc, nhìn mỗi giây); sau một lần đọc như vậy (hoặc lần đọc đầu tiên), nó còn đọc ở mỗi lượt 10 giây
-  trong 30 giây (`EVENT_FOLLOW`), để đọc lại một lần đọc bị lỗi hoặc một
-  thay đổi chạy đua với nó. Không có việc nào thay đổi thì không đọc gì.
-  Một message bus làm rơi của subscription này cũng đánh thức lần đọc.
-  Publisher mất (pai-tasks dừng hoặc đang khởi động lại) thì giọng nói đọc
-  ngay và quay lại đọc mỗi 10 giây. Lời vẫn nằm trên socket của phần tasks.
-- **Không kỹ năng nào được đọc:** cả hai topic nằm trong `NEVER_READ` của
-  `pai-skills` ([skills_vi.md](skills_vi.md)). Các engine và việc giao cho
-  chúng là trạng thái brain của chủ, và kỹ năng nào có lần chạy giao việc cho
-  brain sẽ bị chính lần giao việc và kết quả của nó trên `brain/events` đánh thức.
+- **Đã bỏ: `brain/events`** (bước 2). Nó đánh thức giọng nói để đọc tin; brain
+  kể kết quả của việc từ `tasks/progress` (contract 0.261).
+- **Không kỹ năng nào được đọc:** `tasks/engines` nằm trong `NEVER_READ` của
+  `pai-skills` ([skills_vi.md](skills_vi.md)): các engine là trạng thái brain
+  của chủ.
 
 ## Việc từ kit và lời báo của sản phẩm (#9419, TEAM-2)
 

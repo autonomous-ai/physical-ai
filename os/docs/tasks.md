@@ -11002,23 +11002,10 @@ gateway's error (the Lead's ruling on #10724: no words on brain topics):
   memory, and the default as the agent switch's look last read it, once a
   second; no file is read) and publishes only when it changed: a value at
   start, then one per change.
-- **`brain/events`** (`BrainEvent`, event, step 2): for each task in the
-  store whose revision moved (its hand-over's state changed, a result was
-  kept, or anything else of it changed), one message: the store, the
-  task's number, its engine, the store's revision at its change, its
-  hand-over (`prepared` … `invalidated`) and its newest result kept
-  (`observation`, the agent's `AgentState` in it, and the answer's size
-  in bytes). Every task at pai-tasks' start, then once each change
-  (`publish_brain_events`; one that failed to publish is tried again no
-  sooner than 250 ms later, `ENGINES_LOOK_EVERY`). The voice reads its news at once on each
-  ([Telling](#the-lamp-as-chief-of-staff-watching-and-telling-2026-10-15)),
-  in place of its ten-second read while the topic is live; a message the
-  bus dropped for it wakes the read too. The words stay on the tasks
-  part's socket.
-- **Never a skill's:** both topics are in `pai-skills`' `NEVER_READ`
-  ([skills.md](skills.md)). The engines and the tasks handed to them are
-  the owner's brain state, and a skill whose run hands work to a brain
-  would be woken by its own hand-over and result on `brain/events`.
+- **Gone: `brain/events`** (step 2). It woke the voice to read its news; the
+  brain tells what came of work from `tasks/progress` (contract 0.261).
+- **Never a skill's:** `tasks/engines` is in `pai-skills`' `NEVER_READ`
+  ([skills.md](skills.md)): the engines are the owner's brain state.
 
 ## Real Harness and Voice qualification still required
 
