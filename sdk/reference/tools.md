@@ -37,7 +37,7 @@ Turn your head one way and see what is there. It answers with the picture taken 
 
 Done by `pai-body`, `pai-eyes`.
 
-- `at`: `left`, `right`, `desk`, `person`, `wall`.
+- `at`: `left`, `right`, `up`, `down`, `desk`, `person`, `wall`.
 
 ## `light`
 
