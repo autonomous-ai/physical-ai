@@ -37,6 +37,7 @@ pub mod repair;
 pub mod route;
 pub mod rules;
 pub mod search;
+pub mod see;
 pub mod status;
 pub mod tasks;
 pub mod time;
@@ -614,6 +615,10 @@ pub trait Senses: Send + Sync + 'static {
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
+    }
+    /// The camera's newest picture ([`see`]), or why there is none: none by default. Blocking.
+    fn see(&self) -> Result<see::Seen, &'static str> {
+        Err(see::why::AWAY)
     }
     /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
     /// default.
@@ -1400,6 +1405,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            pictures: Default::default(),
             telling: self.telling(
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
@@ -1610,9 +1616,14 @@ impl Mind {
                     "function": {"name": call.name, "arguments": call.args.to_string()},
                 })).collect::<Vec<_>>(),
             }));
+            let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
+                let content = match pictures.remove(&call.id) {
+                    Some(jpeg) => see::content(&result, &jpeg),
+                    None => result.to_string().into(),
+                };
                 ask.messages.push(serde_json::json!({
-                    "role": "tool", "tool_call_id": call.id, "content": result.to_string(),
+                    "role": "tool", "tool_call_id": call.id, "content": content,
                 }));
             }
             ask.tools.clear();
@@ -2052,6 +2063,10 @@ impl Mind {
                 .acted(cause, &call.id, format!("{} {}", call.name, call.args));
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
+                continue;
+            }
+            if call.name == see::NAME {
+                results.push(self.see(line, call, answer).await);
                 continue;
             }
             if call.name == time::THERE {
@@ -2704,6 +2719,30 @@ impl Mind {
         told
     }
 
+    /// A `see` the model called: what it is told beside the picture, or why there is none. A read, as
+    /// a search is. The picture is kept in `answer` for the model's next message alone, so no record
+    /// of the results has it.
+    async fn see(&self, line: &Line, call: &Call, answer: &mut Answer) -> Value {
+        let senses = self.senses.clone();
+        let seen = tokio::task::spawn_blocking(move || senses.see()).await;
+        let (told, bytes) = match seen {
+            Ok(Ok(seen)) => {
+                let told = see::told(&seen.glimpse, line.said_us(), self.world().await.as_ref());
+                let bytes = seen.jpeg.len();
+                answer.pictures.insert(call.id.clone(), seen.jpeg);
+                (told, bytes)
+            }
+            Ok(Err(why)) => (serde_json::json!({"ok": false, "why": why}), 0),
+            Err(_) => (serde_json::json!({"ok": false, "why": see::why::AWAY}), 0),
+        };
+        eprintln!(
+            "pai-mind: line {}: see: {} ({bytes} bytes)",
+            line.line,
+            told["why"].as_str().unwrap_or("a picture")
+        );
+        told
+    }
+
     /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
     /// search is.
     async fn status(&self, line: &Line, call: &Call) -> Value {
@@ -2792,6 +2831,8 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// How many were asked.
     marked: u32,
+    /// The pictures it saw ([`see`]), by the call that asked for each, until the model is given them.
+    pictures: std::collections::HashMap<String, Vec<u8>>,
     /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
     /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
     /// has just called.

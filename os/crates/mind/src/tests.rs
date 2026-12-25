@@ -2036,7 +2036,8 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "set_setting",
             search::NAME,
             status::NAME,
-            crate::time::THERE
+            crate::time::THERE,
+            see::NAME
         ]
     );
     assert!(
@@ -3451,7 +3452,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "set_timer",
             search::NAME,
             status::NAME,
-            crate::time::THERE
+            crate::time::THERE,
+            see::NAME
         ]
     );
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());
@@ -3613,6 +3615,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         marks_out: None,
         forgot: false,
         telling: crate::record::Telling::default(),
+        pictures: Default::default(),
     };
     let ended = mind
         .answer(0, "d-1", &line("l-41", "dance"), &mut answer)
@@ -7462,6 +7465,108 @@ impl Senses for Searching {
     }
 }
 
+/// Senses with a picture, or why there is none.
+struct Eyed(Given, Result<&'static [u8], &'static str>);
+
+impl Senses for Eyed {
+    fn world(&self) -> Option<Value> {
+        self.0.world()
+    }
+    fn recall(&self, line: &str, words: &str) -> Vec<String> {
+        self.0.recall(line, words)
+    }
+    fn see(&self) -> Result<see::Seen, &'static str> {
+        let glimpse = pai_msgs::camera_glimpse::Glimpse {
+            width: 640,
+            height: 480,
+            at_us: 1_500_001,
+            at_unix_ms: 1,
+            changed_pct: None,
+        };
+        let jpeg = self.1?.to_vec();
+        Ok(see::Seen { glimpse, jpeg })
+    }
+}
+
+/// "What does this label say?": the model calls `see`, the picture goes back to it as the tool's
+/// answer beside when it was taken, and its next round says what is there, also when it had said
+/// "Let me see." before. The day's record has the call and what came of it, and never the picture.
+#[tokio::test]
+async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
+    const JPEG: &[u8] = b"a label's own picture";
+    let model = Scripted::new(vec![
+        Turn::says(&["Let me see. "]).calling(see::NAME, json!({})),
+        Turn::says(&["Quince jam."]),
+    ]);
+    let given = Given {
+        world: Some(
+            json!({"self": {"doing": [{"who": "body", "what": "nod", "since_us": 1}]},
+            "conversation_open": true}),
+        ),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let kept = Arc::new(Kept::default());
+    let senses = Arc::new(Eyed(given, Ok(JPEG)));
+    let mind = Mind::new(model.clone(), senses, kept, Stage::none());
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let (decision, out) = hear(&mind, line("l-see", "what does this label say?")).await;
+    assert_eq!(out.concat(), "Let me see. Quince jam.");
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
+    let asked = model.asked();
+    assert!(asked[0].tools.iter().any(|tool| tool == see::NAME));
+    let told = &asked[1].messages.last().unwrap()["content"];
+    assert_eq!(
+        serde_json::from_str::<Value>(told[0]["text"].as_str().unwrap()).unwrap(),
+        json!({"ok": true, "taken": "1.5 s after they said it", "your_head": "was moving",
+            "print": "small or blurred print is easily misread: say so when you aren't sure of it"})
+    );
+    let picture = told[1]["image_url"]["url"].as_str().unwrap().to_owned();
+    assert_eq!(
+        told,
+        &see::content(
+            &serde_json::from_str(told[0]["text"].as_str().unwrap()).unwrap(),
+            JPEG
+        )
+    );
+    let bytes = picture.strip_prefix("data:image/jpeg;base64,").unwrap();
+    let rows: Vec<String> = rows.try_iter().map(|row| json!(row).to_string()).collect();
+    assert!(rows.iter().any(|row| row.contains("after they said it")));
+    assert!(rows.iter().any(|row| row.contains("a picture")));
+    assert!(!rows.iter().any(|row| row.contains(bytes)), "{rows:?}");
+}
+
+/// With no picture the model is told why, and a program's note is offered no `see` at all.
+#[tokio::test]
+async fn no_picture_is_told_with_why_and_a_note_never_asks_one() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(see::NAME, json!({})),
+        Turn::says(&["My camera is closed."]),
+        Turn::says(&["Your timer is done."]),
+    ]);
+    let given = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let senses = Arc::new(Eyed(given, Err(see::why::CLOSED)));
+    let mind = Mind::new(
+        model.clone(),
+        senses,
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    hear(&mind, line("l-see", "what does this label say?")).await;
+    assert_eq!(
+        told_of_acts(&model),
+        [json!({"ok": false, "why": "camera_closed"})]
+    );
+    hear(&mind, note("l-note", "Tell them: the timer is done.")).await;
+    let asked = model.asked();
+    assert!(!asked[2].tools.iter().any(|tool| tool == see::NAME));
+}
+
 /// "What time is it in Tokyo?": asked of the zones the lamp has, in the same answer, with no search
 /// and no act.
 #[tokio::test]
@@ -7888,6 +7993,52 @@ fn a_second_search_is_asked_while_the_first_waits() {
     for (asked, place) in [(first, "weather in Hanoi"), (second, "weather in Hue")] {
         let told = asked.join().unwrap().unwrap();
         assert_eq!(told["results"][0]["title"], place);
+    }
+}
+
+/// The talk's picture on the bus: asked small, given with its own time, and a refusal told by what
+/// `world/state` says of the camera. Off Linux only, as the search's test above.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_picture_is_asked_of_the_eyes_and_a_refusal_says_why() {
+    use pai_bus::service::{Caller, Server};
+    use pai_msgs::camera_glimpse::{NONE, SERVICE, TYPE};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut eyes = Server::bind_private_for_test(
+        &bus,
+        SERVICE,
+        TYPE,
+        "eyes",
+        &[pai_bus::Writer::new("pai-mind.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-mind.service".into()),
+        },
+    )
+    .unwrap();
+    let senses = Arc::new(bus_door::BusSenses::new(bus));
+    for picture in [true, false] {
+        let asking = Arc::clone(&senses);
+        let asked = std::thread::spawn(move || asking.see().map(|seen| (seen.glimpse, seen.jpeg)));
+        let request = eyes.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(request.body, json!({"longest": see::LONGEST}));
+        let said = json!({"width": 640, "height": 480, "at_us": 7, "at_unix_ms": 8});
+        if picture {
+            let jpeg = Some(b"jpeg".as_slice());
+            eyes.reply_attached(request, Ok(said.clone()), jpeg)
+                .unwrap();
+            let (glimpse, jpeg) = asked.join().unwrap().unwrap();
+            assert_eq!(
+                (json!(glimpse), jpeg.as_slice()),
+                (said, b"jpeg".as_slice())
+            );
+        } else {
+            eyes.reply_attached(request, Err(NONE.to_owned()), None)
+                .unwrap();
+            assert_eq!(asked.join().unwrap().unwrap_err(), see::why::NONE);
+        }
     }
 }
 
@@ -8733,9 +8884,15 @@ struct Room {
     world: Mutex<Option<Value>>,
     /// The line the voice answers now.
     answering: Mutex<Option<String>>,
+    /// How many pictures were asked for.
+    looks: AtomicU64,
 }
 
 impl Senses for Room {
+    fn see(&self) -> Result<see::Seen, &'static str> {
+        self.looks.fetch_add(1, Ordering::SeqCst);
+        Err(see::why::NONE)
+    }
     fn world(&self) -> Option<Value> {
         self.world.lock().unwrap().clone()
     }
@@ -10911,6 +11068,31 @@ async fn a_talk_begun_for_a_line_that_was_not_for_the_lamp_leaves_nothing() {
     let next = &model.asked()[1];
     assert!(!next.system.contains("the salt"), "{}", next.system);
     assert!(!next.system.contains("Here you go"), "{}", next.system);
+}
+
+/// "What does it say?", to somebody else: the talk begun beside the question calls `see`, and no
+/// picture is taken before the yes. With the yes one is.
+#[tokio::test]
+async fn no_picture_is_taken_before_the_line_is_known_to_be_for_the_lamp() {
+    for (for_the_lamp, looks) in [(false, 0), (true, 1)] {
+        let turns = vec![
+            Turn::says(&[]).calling(see::NAME, json!({})),
+            Turn::says(&["I can't see anything just now."]),
+        ];
+        let (mind, model, room, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let line = said_ago("h-1.2-3", "what does it say?", 1);
+        mind.begin(line.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(room.looks.load(Ordering::SeqCst), 0);
+        if for_the_lamp {
+            mind.hear_aloud(line).await.expect("answered");
+        } else {
+            mind.drop_begun("h-1.2-3", "not_called");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(room.looks.load(Ordering::SeqCst), looks);
+    }
 }
 
 /// The answer before was cut, or nobody heard it: the talk begun beside the question is told so as

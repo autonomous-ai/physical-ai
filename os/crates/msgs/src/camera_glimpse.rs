@@ -2,8 +2,8 @@
 //! "stream images directly to Qwen 4 every few seconds"): the camera's newest
 //! picture, small, for the stream to show its model, and for an agent at its
 //! work that asks what the lamp sees (`see`, `crate::robot_tools`). A private
-//! call (`docs/bus.md`, "Private calls"): `pai-eyes` serves it, `pai-thought`
-//! and the agents' door, `pai-control`, alone may ask ([`CALLERS`]), and each
+//! call (`docs/bus.md`, "Private calls"): `pai-eyes` serves it, `pai-thought`,
+//! the agents' door, `pai-control`, and the talk, `pai-mind`, alone may ask ([`CALLERS`]), and each
 //! takes the answer only from the eyes ([`SERVER`]), as the kernel names each
 //! sender. The eyes judge every ask alike, whoever's it is. The picture goes as the
 //! reply's attachment, a sealed memory file to that one caller: never on a
@@ -26,8 +26,12 @@ pub const SERVICE: &str = "camera/glimpse";
 pub const TYPE: &str = "pai_msgs/CameraGlimpse";
 /// `pai-thought`, run as root: the stream.
 pub const STREAM: Writer = Writer::new("pai-thought.service", "root");
-/// Who may ask: the stream, and `pai-control`, run as `pai`, for an agent.
-pub const CALLERS: &[Writer] = &[STREAM, Writer::new("pai-control.service", "pai")];
+/// Who may ask: the stream; `pai-control`, for an agent; and `pai-mind`, for the talk's own `see`.
+pub const CALLERS: &[Writer] = &[
+    STREAM,
+    Writer::new("pai-control.service", "pai"),
+    Writer::new("pai-mind.service", "pai"),
+];
 /// `pai-eyes`, run as `pai`: the only server whose answers the stream takes.
 pub const SERVER: &[Writer] = &[Writer::new("pai-eyes.service", "pai")];
 /// The longest side when the ask names none: small, as the PM asked, and
