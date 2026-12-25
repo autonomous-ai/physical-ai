@@ -165,7 +165,7 @@ SUMS
   for b in $KEEP; do
     d=$U/$b.service.d; install -d "$d"
     # From the unit's own text, so its specifiers (%d) stay as written.
-    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
+    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | grep -v "^ExecStart=$BIN/" | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
     case "$exec_line" in "ExecStart=$BIN/$b "*) ;; *) echo "$b: unexpected ExecStart: stop" >&2; exit 1;; esac
     rm -f "$d/b-arm.conf"   # an earlier script's name
     printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
@@ -229,6 +229,7 @@ back)
     among "$b" "$held" || held="$held $b"
     rm -f "$C/$b.service"
   done
+  rmdir "$C" 2>/dev/null || true   # only when empty: systemd keeps settings of its own there
   systemctl stop $added || true
   for b in $added; do rm -f $U/$b.service; done
   for b in $SOCKETS $(on_lamp_sockets); do
