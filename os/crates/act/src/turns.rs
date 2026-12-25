@@ -446,11 +446,15 @@ impl Turns {
             };
             &step
         } else if let Some(task) = request.task {
-            keep(&mut self.of_work, &request.id, task);
+            // When it was asked for isn't known here, so neither is whether a stop has ended it.
+            let Some(work) = self.work(task) else {
+                return self.passed_new(request, "unknown_work");
+            };
             step = ActRequest {
-                asked_by: self.work(task).and_then(|work| work.asked_by.clone()),
+                asked_by: work.asked_by.clone(),
                 ..request.clone()
             };
+            keep(&mut self.of_work, &request.id, task);
             &step
         } else {
             request
@@ -1966,6 +1970,11 @@ mod tests {
             (act.from, act.task, act.at_us) = (ActFrom::Agent, Some(task), at_us);
             act
         };
+        // Work nobody started here: a stop could have ended it, so nothing of it moves the lamp.
+        assert_eq!(
+            turns.request(&step("s0", 9, 50), &open(), &judged, 50),
+            Taken::Passed("unknown_work")
+        );
         work(&mut turns, "d1-a1", "line-1", 100, 7);
         for n in 0..(SEEN_MOST as u64 + 5) {
             turns.line_ended(&format!("other-{n}"), 200 + n);

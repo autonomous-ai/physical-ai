@@ -3260,11 +3260,11 @@ mod tests {
             300,
         );
         // Asked at 9: a stop said before that leaves it.
-        assert!(still_lit(&mut kept, "a1", 9, 60).is_empty());
-        let back = still_lit(&mut kept, "a1", 10, 60);
+        assert!(still_lit(&mut kept, 9, 60).is_empty());
+        let back = still_lit(&mut kept, 10, 60);
         assert_eq!(back, vec![(Priority::Skill, blue)]);
         assert!(kept.is_empty());
-        assert!(still_lit(&mut kept, "a1", 10, 60).is_empty());
+        assert!(still_lit(&mut kept, 10, 60).is_empty());
         // Given back as `settle` is: the claim asked again, already lapsed.
         let shown = Shown {
             light: warm,
