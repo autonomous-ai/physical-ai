@@ -24,6 +24,7 @@ pub mod door;
 pub mod for_me;
 pub mod held;
 pub mod http;
+pub mod library;
 pub mod marks;
 pub mod model;
 pub mod moment;
@@ -536,6 +537,13 @@ pub trait Senses: Send + Sync + 'static {
     fn learned(&self) -> Vec<String> {
         Vec::new()
     }
+    /// The acts the lamp can do ([`library`]): none by default, or before `pai-act` has said them.
+    fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+        #[cfg(test)]
+        return library::todays();
+        #[cfg(not(test))]
+        Arc::default()
+    }
     /// Whether `gate/senses` is open now: shut, muted or unheard, the lamp says nothing. Open by
     /// default.
     fn open(&self) -> bool {
@@ -812,10 +820,10 @@ functions does, you call it, and a few words go with it.\n",
 - They ask what time it is. You: \"Ten past twelve.\"\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
-- They ask for a happy wiggle. You call move with happy_wiggle, and: \"Like this!\"\n\
+- They ask for a happy wiggle. You call act with happy_wiggle, and: \"Like this!\"\n\
 - They ask you to stand up straight. You call set_pose with normal, and: \"Okay, up I go!\"\n\
 - You asked your body for something and it came back as not done. You: \"Hm, that didn't work.\"\n\
-- They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
+- They ask how you look when you're curious. You call act with curious, and: \"Hm, what's that?\""
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, as the
@@ -907,9 +915,14 @@ fn told_world(world: &Value) -> Value {
 
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
-pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
+pub fn prompt(
+    acts: &pai_msgs::ActLibrary,
+    world: Option<&Value>,
+    time: Option<&str>,
+    recalled: &[String],
+) -> String {
     let mut text = String::from(PERSONA);
-    text.push_str(&marks::note());
+    text.push_str(&marks::note(acts));
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
@@ -1304,7 +1317,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::default(),
+            marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             marked: 0,
             sent_chars: 0,
@@ -1548,7 +1561,7 @@ impl Mind {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
-        let mut system = prompt(world.as_ref(), None, &[]);
+        let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own, line.face.as_deref(), world.as_ref()));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
@@ -1716,7 +1729,7 @@ impl Mind {
                         at,
                     });
                 }
-                pai_msgs::ActWhen {
+                pai_msgs::ActPhrase {
                     of: answer.cause_id.clone(),
                     mark: name.clone(),
                 }

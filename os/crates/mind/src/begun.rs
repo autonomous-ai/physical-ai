@@ -341,7 +341,8 @@ impl Mind {
             read.recalled.is_empty(),
         ];
         let world = read.world.as_ref();
-        let mut system = prompt(world, time.as_deref(), &read.recalled);
+        let acts = self.senses.acts();
+        let mut system = prompt(&acts, world, time.as_deref(), &read.recalled);
         if let Some((ahead, now_ms)) = &timers {
             system.push_str("\n\n");
             let person = person_of(line, world);
@@ -368,7 +369,7 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(repair::CUT_NOTE);
         }
-        let mut tools = acts::tools(&read.settings, &read.skills);
+        let mut tools = acts::tools(&acts, &read.settings, &read.skills);
         // A program's note is only worded: nobody asked for anything to be forgotten, or to stop.
         if line.is_note() {
             tools.retain(|tool| {

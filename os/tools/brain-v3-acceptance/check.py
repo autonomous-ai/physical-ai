@@ -41,11 +41,11 @@ HELLO_SKILL = "welcome-back"
 HELLO_ANSWERED = "good to be back"
 # Later scenes, apart from the list above so that two PRs that each add one don't conflict there.
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
-           "thought-v1-moves", "thought-saw", "thought-feelings",
+           "thought-v1-moves", "thought-saw", "thought-feelings", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-look", "act-dance", "act-dance-stop",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-look", "act-dance", "act-dance-stop", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -66,7 +66,7 @@ CONTRACT_TOPICS = (
 # each actor with the ask `<step>-<n>` and the cause `<step>` (piece 3), and the actors say `robot/outcome` as always.
 STEP_TOPIC = "thought/step"
 STEP_ANSWERS = ("seeing", "listening", "people", "mood", "awareness", "thought", "habits", "selection", "learning")
-STEP_KINDS = ("body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
+STEP_KINDS = ("act", "body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
 ACTORS = {"body": "body", "light": "light"}
 # A change is stepped on at once: the step that answers it comes within this of the change, on real time (`--speed`
 # times longer on a played scene's clock): the stand-in's record plus the step's own work.
@@ -2976,25 +2976,28 @@ def within_limits(messages, report, since_us=0):
 SAID_SLACK_US = 250_000   # an outcome is stamped when it is said, up to 136 ms after the move's own end on a virtual lamp in CI
 
 
-def moves_played(messages, report, names):
-    """Each move in `names` asked by the stream's steps plays: a `robot/outcome` `did` for `move.NAME` caused by a step,
-    the head running one at a time, every joint inside `body/limits`."""
+def moves_played(messages, report, names, limits=True):
+    """Each move in `names` asked by the stream's steps plays: a `robot/outcome` `did` for `move.NAME`, or for the act of
+    that name (`act.NAME`, contract 0.197), caused by a step,
+    the head running one at a time, every joint inside `body/limits` (not for a whole-arm look: those limits are a
+    face's, and the arm's own range is `pai-body`'s to keep)."""
     steps_well_made(messages, report)
     ids = {m.payload.get("id") for m in steps(messages)}
     ours = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "body"
             and (m.payload.get("cause") in ids or str(m.payload.get("ask", "")).rsplit("-", 1)[0] in ids)]
     for name in names:
-        went = [m for m in ours if m.payload.get("what") == f"move.{name}"]
+        went = [m for m in ours if m.payload.get("what") in (f"move.{name}", f"act.{name}")]
         did = [m for m in went if m.payload.get("outcome") == "did"]
-        report.check(bool(did), f"{name}-did", f"`move.{name}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
+        report.check(bool(did), f"{name}-did", f"`{did[0].payload.get('what')}` did in {int(did[0].payload.get('took_ms') or 0)} ms" if did
                      else f"`move.{name}` {', '.join(sorted({m.payload.get('outcome', '?') for m in went}))}" if went
                      else f"no outcome for `move.{name}`")
-    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what", ""))[5:])
+    plays = sorted((m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what", "")).partition(".")[2])
                    for m in ours if m.payload.get("outcome") == "did")
     overlap = [f"{b[2]} {(a[1] - b[0]) / 1000:.0f} ms before {a[2]} ended" for a, b in zip(plays, plays[1:]) if b[0] < a[1] - SAID_SLACK_US]
     report.check(not overlap, "one-at-a-time", "the head played one move at a time" if not overlap
                  else f"{len(overlap)} move(s) began before the last ended: " + "; ".join(overlap[:4]))
-    within_limits(messages, report)
+    if limits:
+        within_limits(messages, report)
 
 
 def scene_thought_curious(messages, report, args, requests):
@@ -3011,6 +3014,41 @@ def scene_thought_v1_moves(messages, report, args, requests):
     """v1's recorded moves (piece Q, #12606): the stream's steps ask each by name, and each plays as recorded, one at a
     time, inside the joints' limits."""
     moves_played(messages, report, V1_MOVES)
+
+
+TOOLS_LIGHT, TOOLS_LIGHT_S = "orange", 4   # what the step of `thought-tools` asks its light for
+
+
+def scene_thought_tools(messages, report, args, requests):
+    """The thinking's tools by their own names (contract 0.195): a look and a move play on the body, and a light with its
+    time is asked of `pai-act` as the `light` tool's call, shows, and ends by itself."""
+    moves_played(messages, report, ("aim_left", "nod"), limits=False)
+    look = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "move.aim_left" and m.payload.get("outcome") == "did"]
+    if look:
+        began = look[0].recv_us - int(look[0].payload.get("took_ms") or 0) * 1000
+        base = [m.payload["position"][m.payload["name"].index("base_yaw")] * COUNTS_A_RADIAN for m in on(messages, "body/joint_states")
+                if began <= m.recv_us <= look[0].recv_us and "base_yaw" in m.payload.get("name", [])]
+        turned = min(base) - base[0] if base else 0
+        report.check(turned <= -GESTURE_REACH, "looked-left", f"the base turned {-turned:.0f} counts to its left")
+    asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "thought" and act_what(m) == "light"]
+    if not need(report, asks, "light-asked", "the stream's light on `act/request`"):
+        return
+    action = asks[0].payload.get("action") or {}
+    report.check(action.get("kind") == "call" and action.get("args") == {"to": TOOLS_LIGHT, "seconds": TOOLS_LIGHT_S},
+                 "light-a-call", f"asked as {json.dumps(action)}")
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == asks[0].payload.get("id")]
+    report.check([(m.payload.get("who"), m.payload.get("what"), m.payload.get("outcome")) for m in ends]
+                 == [("light", f"light.{TOOLS_LIGHT}", "did")], "light-one-end",
+                 "its ends: " + (", ".join(f"{m.payload.get('what')} {m.payload.get('outcome')}" for m in ends) or "none"))
+    # `light/state` is the person's own light; what the ring shows over it is on `light/show`.
+    shown = [m for m in sorted(on(messages, "light/show"), key=lambda m: m.recv_us) if m.recv_us >= asks[0].recv_us]
+    lit = [m for m in shown if (m.payload.get("request") or {}).get("id") == asks[0].payload.get("id")
+           and m.payload["request"]["light"].get("colour") == TOOLS_LIGHT]
+    if not need(report, lit, "light-shown", f"`light/show` {TOOLS_LIGHT} for that ask"):
+        return
+    after = [m for m in shown if m.recv_us > lit[-1].recv_us]
+    report.check(bool(after), "light-goes-back", f"{TOOLS_LIGHT} for {(after[0].recv_us - lit[0].recv_us) / 1e6:.1f} s, then as before"
+                 if after else f"still {TOOLS_LIGHT} at the end")
 
 
 REPLY_WORDS = {"thought-reply": "thanks for asking", "thought-reply-over": "i saw that too"}
@@ -3367,6 +3405,20 @@ def scene_act_dance(messages, report, args, requests):
     report.check(end.payload.get("outcome") == "did" and set(hows) == {"did"}, "danced-whole", f"the act ended {end.payload.get('outcome')}, its {len(moves)} move(s) {', '.join(hows)}")
     lights = act_lights(messages, ident)
     report.check(len(lights) >= 2, "lit", f"{len(lights)} light(s) of the act's were shown")
+
+
+def scene_act_added(messages, report, args, requests):
+    """A file put on the running lamp is an act it can do: the minds weren't told of it at first, then they were, and it plays whole."""
+    has = [(m, "bow_twice" in {a.get("name") for a in m.payload.get("acts") or []}) for m in on(messages, "act/library")]
+    if not report.check(bool(has) and not has[0][1] and any(there for _, there in has), "case-added",
+                        "the library had no such act when the lamp began, and has it now" if has and not has[0][1] and any(there for _, there in has)
+                        else f"it was there from the start, or never came: {[there for _, there in has][:8]}"):
+        return
+    act = act_run(messages, report, "bow_twice")
+    if act:
+        hows = [m.payload.get("outcome") for m in act[3]]
+        report.check(act[2].payload.get("outcome") == "did" and set(hows) == {"did"}, "played-whole",
+                     f"the act ended {act[2].payload.get('outcome')}, its {len(hows)} move(s) {', '.join(hows)}")
 
 
 def scene_act_dance_stop(messages, report, args, requests):

@@ -1,0 +1,109 @@
+"""The robot as an act's function has it: each thing asked is one line to ``pai-act``."""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+from collections.abc import Callable
+from typing import Any
+
+from .motion import STEP_MS, Library, counts
+
+LIGHT = "light"
+
+
+class End(str):
+    """How something asked ended: ``did``, or ``cut``, ``dropped`` or ``failed`` with ``why``."""
+
+    why: str | None
+
+    def __new__(cls, went: str, why: str | None = None) -> End:
+        end = super().__new__(cls, went)
+        end.why = why
+        return end
+
+
+class NotDone(Exception):
+    """A move the act waited for did not play to its end, so the act ends there too."""
+
+
+class Robot:
+    """What an act asks of the body and the light. A move, a gesture and a look are waited for with
+    ``await``, or go on beside the act's next lines; an act is over when all of them are."""
+
+    def __init__(self, library: Library, send: Callable[[dict[str, Any]], None]) -> None:
+        self.library = library
+        self._send = send
+        self._ids = itertools.count(1)
+        self._going: dict[str, asyncio.Future[End]] = {}
+        self._body: asyncio.Task[None] | None = None
+
+    # ---- the body
+    def move(self, *poses: Any, hold: float = 0.3, pace: float = 1.0) -> asyncio.Task[None]:
+        """Through ``poses`` in their order and back to standing: names of the library, or degrees."""
+        moves = self.library.moves(list(poses), hold=hold, pace=pace)
+        return self._next([self._drawn(frames, STEP_MS) for frames in moves])
+
+    def play(self, name: str, *, size: float = 1.0, speed: float = 1.0) -> asyncio.Task[None]:
+        """A recorded move of the library by its name: how far it goes, and how quickly."""
+        ask = self._drawn(*self.library.recording(name, size=size, speed=speed))
+        ask["drawn"]["path"] = "straight"  # as recorded, not smoothed as drawn poses are
+        return self._next([ask])
+
+    def draw(self, poses: list[dict[str, float]], step_ms: int = STEP_MS) -> asyncio.Task[None]:
+        """A move drawn whole: the degrees of each joint every ``step_ms``, from standing to standing."""
+        return self._next([self._drawn([counts(pose) for pose in poses], step_ms)])
+
+    def gesture(self, name: str, **args: Any) -> asyncio.Task[None]:
+        """One of the body's own moves, by its name."""
+        return self._next([{"action": {"kind": "body", "what": name, "args": args}}])
+
+    # ---- the light
+    def light(
+        self,
+        colour: str,
+        *,
+        pixels: list[tuple[int, int, int]] | None = None,
+        beside: asyncio.Task[None] | None = None,
+        **args: Any,
+    ) -> None:
+        """The act's light, until its next one or its end: a colour by name with its ``level``,
+        ``pattern`` or ``fade_ms``, or all 32 ``pixels`` with the colour nearest to them. ``beside`` a
+        move it begins as that move begins, and otherwise now."""
+        if pixels is not None:
+            args["pixels"] = [list(pixel) for pixel in pixels]
+        ask = {"id": LIGHT, "action": {"kind": "light", "what": colour, "args": args}}
+        self._send(ask if beside is None else ask | {"with": beside.get_name()})
+
+    # ---- how it goes
+    @staticmethod
+    def _drawn(frames: list[list[int]], step_ms: int) -> dict[str, Any]:
+        return {"action": {"kind": "body", "what": "drawn"}, "drawn": {"step_ms": step_ms, "frames": frames}}
+
+    def _next(self, asks: list[dict[str, Any]]) -> asyncio.Task[None]:
+        """One body: what is asked while it moves comes after that."""
+        asks = [{"id": str(next(self._ids))} | ask for ask in asks]
+        # Named by its first ask, for a light beside it.
+        self._body = asyncio.create_task(self._in_turn(self._body, asks), name=asks[0]["id"])
+        return self._body
+
+    async def _in_turn(self, before: asyncio.Task[None] | None, asks: list[dict[str, Any]]) -> None:
+        if before is not None:
+            await asyncio.shield(before)
+        for ask in asks:
+            going = self._going[ask["id"]] = asyncio.get_running_loop().create_future()
+            self._send(ask)
+            end = await going
+            if end != "did":
+                raise NotDone(f"{end}: {end.why}" if end.why else str(end))
+
+    def ended(self, ident: str, end: End) -> None:
+        """``pai-act`` says how the thing asked as ``ident`` ended."""
+        going = self._going.pop(ident, None)
+        if going is not None and not going.done():
+            going.set_result(end)
+
+    async def over(self) -> None:
+        """Until the last thing asked of the body has ended."""
+        if self._body is not None:
+            await self._body

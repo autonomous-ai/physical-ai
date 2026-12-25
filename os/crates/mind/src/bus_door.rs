@@ -96,6 +96,8 @@ pub struct BusSenses {
     /// `skills/changed` says another count.
     briefs: Mutex<(Option<Client>, Briefs)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
+    /// `act/library`, the newest.
+    library: crate::library::Library,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
     /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
@@ -666,6 +668,7 @@ impl BusSenses {
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
             skills_mark: keep_skills_mark(&asks),
+            library: crate::library::Library::read(&asks, SOURCE),
             verdicts: Mutex::new((verdicts, VecDeque::new())),
             steps: Mutex::new((steps, None)),
             step_withheld: Mutex::default(),
@@ -889,6 +892,10 @@ impl BusSenses {
 }
 
 impl Senses for BusSenses {
+    fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+        self.library.now()
+    }
+
     fn open(&self) -> bool {
         use pai_msgs::GateSenses;
         let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();

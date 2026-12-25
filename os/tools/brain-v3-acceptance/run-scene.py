@@ -95,6 +95,7 @@ THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
 ACT_DANCE = os.path.join(SCENE_FILES, "act-dance.model.json")
+ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
 SKILL_DANCE = ("--brain", "--tasks", "--tasks-for", "60", "--mind-script", os.path.join(SCENE_FILES, "skill-dance.model.json"))
 SKILL_LOOK = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-look.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
@@ -104,6 +105,7 @@ CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 CUT_BY_SOUND = os.path.join(SCENE_FILES, "cut-by-sound.model.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
+THOUGHT_TOOLS = os.path.join(SCENE_FILES, "thought-tools.thought.json")
 THOUGHT_LOOK_STAYS = os.path.join(SCENE_FILES, "thought-look-stays.thought.json")
 MIND_ARRIVES = os.path.join(SCENE_FILES, "mind-arrives.model.json")
 MIND_ARRIVES_THOUGHT = os.path.join(SCENE_FILES, "mind-arrives.thought.json")
@@ -179,6 +181,7 @@ SCENES = {
                          run=("--brain", "--thought-script", THOUGHT_TALK)),
     # A sudden sound reaches the stream (contract 0.106).
     "thought-knock": dict(file="thought-knock.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_KNOCK)),
+    "thought-tools": dict(file="thought-tools.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_TOOLS)),
     "thought-look-stays": dict(file="thought-look-stays.scene", at="10:00", speed=1,
                                run=("--brain", "--thought-script", THOUGHT_LOOK_STAYS)),
     "thought-lets-go": dict(file="thought-lets-go.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_LETS_GO)),
@@ -244,6 +247,7 @@ SCENES = {
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
     "act-dance": dict(file="act-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
     "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
     "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-look": dict(file="skill-look.scene", at="10:00", speed=1, beside=SKILL_LOOK_MOVES, run=SKILL_LOOK),

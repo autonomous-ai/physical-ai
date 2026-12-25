@@ -506,6 +506,14 @@ pub struct BodyMoveRequest {
     /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
+    /// Who asks, as `pai-act` was asked by them (contract 0.194). It names the asker from the
+    /// caller the kernel names, so the body takes it from `pai-act` alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<crate::ActFrom>,
+    /// A long dance (contract 0.194): it is danced twice, the second laid over the end of the
+    /// first, as one move with one outcome. Of [`Self::TWICE`] alone. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub twice: bool,
 }
 
 /// A field that is there, null or not: absent stays `None` by its `default`.
@@ -528,11 +536,31 @@ pub struct DrawnMove {
     /// take over. Absent, only at its end.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hand_over_at_ms: Option<u32>,
+    /// How it goes from one frame to the next (0.197). Absent, `smooth`.
+    #[serde(default, skip_serializing_if = "DrawnPath::is_smooth")]
+    pub path: DrawnPath,
+}
+
+/// How a [`DrawnMove`] goes from one frame to the next.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DrawnPath {
+    /// Along a smooth path through the frames: a few poses somebody drew.
+    #[default]
+    Smooth,
+    /// Straight from one to the next: a recording, its frames close together.
+    Straight,
+}
+
+impl DrawnPath {
+    fn is_smooth(&self) -> bool {
+        *self == Self::Smooth
+    }
 }
 
 impl DrawnMove {
-    /// Ten seconds of the shortest steps, 40 ms, and the first frame.
-    pub const MOST_FRAMES: usize = 251;
+    /// Twenty seconds of the shortest steps, 20 ms, and the first frame.
+    pub const MOST_FRAMES: usize = 1_001;
 
     /// Shape only: what a joint may do is the body's to judge.
     pub fn check(&self) -> Result<(), Invalid> {
@@ -556,6 +584,14 @@ impl BodyMoveRequest {
     pub const TOPIC: &str = "body/move/request";
     /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
     pub const PLAYING: &str = "playing";
+    /// The dances that can be asked [`Self::twice`].
+    pub const TWICE: [&str; 5] = [
+        "music_chill",
+        "music_groove",
+        "music_hype",
+        "music_jazz",
+        "music_waltz",
+    ];
     /// Up to the height in force: the lamp's own, or the one a person asked.
     pub const STAND: &str = "stand";
     /// Down to the folded pose.

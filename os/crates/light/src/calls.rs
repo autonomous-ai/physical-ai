@@ -7,7 +7,7 @@
 //! `light/state` to say the ring took it, at most [`CONFIRM_WAIT`], and the
 //! program's loop goes on meanwhile. One ask at a time: the next is worked out
 //! from the light this one left.
-use crate::{SOURCE, SceneClock, asks::Outcomes, jobs, jobs::Job};
+use crate::{SOURCE, SceneClock, asks::Outcomes, jobs, jobs::Job, requests::PREVIEW};
 use pai_bus::{
     Bus, Message, Publisher, Subscriber, Writer,
     service::{GUESSES_SAME_USER_CALLERS, Request, Server},
@@ -28,6 +28,8 @@ pub const TYPE: &str = "pai_msgs/LightCall";
 pub const CALLERS: &[Writer] = &[Writer::new("pai-act.service", "pai")];
 /// The only server its answers are taken from.
 pub const SERVERS: &[Writer] = &[Writer::new("pai-light.service", "pai")];
+/// The source of `pai-act`'s own claims.
+const ACT: &str = "pai-act";
 /// How long the ring has to show a light before its asker is told it could not
 /// be confirmed.
 pub const CONFIRM_WAIT: Duration = Duration::from_millis(600);
@@ -41,6 +43,8 @@ const DRAWN: &str = "light/drawn";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lit {
     pub id: String,
+    /// Who asked, as the call's claim names them: each has one such light at a time.
+    pub source: String,
     pub cause: Option<String>,
     pub light: Light,
     pub pattern: Option<LightPattern>,
@@ -73,6 +77,8 @@ pub struct Calls {
     waiting: Option<Waiting>,
     /// The newest light asked for a while, until it is taken.
     lit: Option<Lit>,
+    /// An asker that takes its light for a while back, until it is answered.
+    back: Option<Request>,
     /// The number of the next act whose ask carried no id.
     next: u64,
     pub answered: u64,
@@ -107,6 +113,7 @@ impl Calls {
             },
             waiting: None,
             lit: None,
+            back: None,
             next: 0,
             answered: 0,
         })
@@ -115,6 +122,22 @@ impl Calls {
     /// The light asked for in the last look to end by itself, if one was.
     pub fn for_a_while(&mut self) -> Option<Lit> {
         self.lit.take()
+    }
+
+    /// Answers an ask of the last look to take a light for a while back (`op: "withdraw"`), if there
+    /// was one: `end`s it by its asker and its id, any of the asker's where it names none.
+    pub fn taken_back(&mut self, end: impl FnOnce(&str, Option<&str>) -> bool) {
+        if let Some(request) = self.back.take() {
+            let source = request.body["claim"]["source"].as_str().unwrap_or_default();
+            let of = request.body["of"].as_str();
+            // Work that ends without a light has none to take back: that is no refusal.
+            let line = if end(source, of) || of.is_none() {
+                serde_json::json!({"ok": true})
+            } else {
+                serde_json::json!({"ok": false, "code": "over"})
+            };
+            self.reply(request, line);
+        }
     }
 
     /// The socket to wait on: the ring's word while an ask waits for it, and
@@ -160,12 +183,21 @@ impl Calls {
                 return false;
             }
         };
+        if request.body["op"] == "withdraw" {
+            self.back = Some(request);
+            return false;
+        }
         if request.body["name"] != jobs::LIGHT {
             let failed = Outcome::Failed("I can't do that.".into());
             self.answer(request, &failed, now_us, now_us);
             return false;
         }
         let args = &request.body["args"];
+        if !args[jobs::WHOLE].is_null() && request.body["claim"]["source"] != PREVIEW {
+            let failed = Outcome::Failed(jobs::NO_SUCH.into());
+            self.answer(request, &failed, now_us, now_us);
+            return false;
+        }
         let job = jobs::job(args, self.shown(), self.covered());
         if let (Job::Ask { light, .. }, Some(asked)) = (&job, jobs::asked(args))
             && let Some(seconds) = asked.seconds
@@ -213,8 +245,16 @@ impl Calls {
         let (id, cause) = self.names(&request, now_us);
         let mut line = Outcome::Done(jobs::for_a_while_line(&light, seconds)).line_for("light");
         self.with_light(&mut line);
+        // The lamp's own mind asks as `pai-act` itself, which has short lights of its own under
+        // that name: they and this one don't end each other.
+        let source = request.body["claim"]["source"]
+            .as_str()
+            .filter(|source| *source != ACT)
+            .unwrap_or(SOURCE)
+            .to_owned();
         self.lit = Some(Lit {
             id,
+            source,
             cause,
             light,
             pattern: pattern.flatten(),

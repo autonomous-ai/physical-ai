@@ -483,6 +483,14 @@ fn reach_release(
 /// 250 either way of home, and over a turned look it stops at the reach and
 /// says so in the journal, never past it.
 pub(crate) const GESTURE_REACH: [f32; 5] = [220.0, 220.0, 250.0, 360.0, 360.0];
+
+/// How far a sent move may roll the head over a base it turns by `yaw`: `reach`, or what leaves the
+/// two together no farther than [`GESTURE_REACH`] lets both go at once (220 of roll over 250 of
+/// base, 470). V1's recordings turned the two farther than that at once, to every side.
+pub(crate) fn roll_over_base(reach: f32, yaw: f32) -> f32 {
+    reach.max(GESTURE_REACH[1] + GESTURE_REACH[2] - yaw.abs())
+}
+
 /// The farthest a holder's pose (`Asked::pose`) takes the head's roll from
 /// the pose; the arm goes anywhere inside its window instead (the pose's
 /// own clamp), and pitch and yaw stay with the holder's look.
@@ -9919,6 +9927,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             .reach_map
                             .filter(|_| standing.is_some() && stand >= 1.0),
                         lead_most: lead_most_for(early.clip, standing.as_ref()),
+                        sent: crate::moves::is_move(early.clip),
                     };
                     match look.walk(&frame, crate::blend::SLICE_TICKS) {
                         Some(Ok((fade, table))) => {
@@ -10455,6 +10464,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         .filter(|_| standing.is_some() && stand >= 1.0),
                     // Only a move is led, and only the way "up" goes on this lamp.
                     lead_most: lead_most_for(plan.clip, standing.as_ref()),
+                    sent: crate::moves::is_move(plan.clip),
                 };
                 if blind {
                     // A missed reading: the look waits, the old one holds.
@@ -10710,6 +10720,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if limits.app_reach
             && let Some((clip, since)) = playing
             && since == now
+            && let sent = crate::moves::is_move(clip)
             && clip.frames.iter().any(|frame| {
                 let (yaw_low, yaw_high) = yaw_of(clip);
                 frame.iter().enumerate().any(|(joint, offset)| {
@@ -10719,6 +10730,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         gesture_high
                     };
                     reach[2] = if *offset < 0 { yaw_low } else { yaw_high };
+                    if sent {
+                        reach[1] = roll_over_base(reach[1], f32::from(frame[2]));
+                    }
                     f32::from(offset.unsigned_abs()) > reach[joint]
                 })
             })
@@ -11188,6 +11202,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     high: look.against.high,
                     map,
                     lead_most: lead_most_for(clip, standing.as_ref()),
+                    sent: crate::moves::is_move(clip),
                 };
                 match look.walk(&fade, &blend_table, &frame) {
                     None => {}
@@ -11292,6 +11307,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // The base's reach for what plays: a sent move's, or the body's own (`yaw_of`).
                 if !posing && let Some((clip, _)) = playing {
                     (reach_low[2], reach_high[2]) = yaw_of(clip);
+                    if crate::moves::is_move(clip) {
+                        let yaw = gesture_wanted[2].clamp(-reach_low[2], reach_high[2]);
+                        reach_low[1] = roll_over_base(reach_low[1], yaw);
+                        reach_high[1] = roll_over_base(reach_high[1], yaw);
+                    }
                 }
                 for (index, now_at) in gesture_now.iter_mut().enumerate() {
                     let wanted = gesture_wanted[index].clamp(-reach_low[index], reach_high[index]);

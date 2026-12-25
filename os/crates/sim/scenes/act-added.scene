@@ -1,0 +1,6 @@
+# A new act is a new file (contract 0.197): while the lamp runs, a file the build has never seen is put where its owner's acts go
+# (`act-added.py`, beside the scene). The minds are told of it on `act/library`, he asks for it, and it plays: nothing is built or started again.
+0:05 arrive
+0:08 sit
+0:16 say Hey Lamp, bow twice for me.
+0:40 end

@@ -771,6 +771,7 @@ pub fn frames_from(
         step_ms: STEP_MS,
         frames: all,
         hand_over_at_ms: Some(in_ms),
+        path: Default::default(),
     }
 }
 

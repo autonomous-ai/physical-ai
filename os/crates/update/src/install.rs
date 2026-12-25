@@ -117,6 +117,10 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-learn.service"),
     // Brain v3's shared action layer: one turn for each device, by rank (docs/act.md), in pai-choice's place.
     embedded!("pai-act.service"),
+    // One act of the library's, started by its socket for each (contract 0.197): the socket is enabled, the
+    // template never.
+    embedded!("pai-act-run.socket"),
+    embedded!("pai-act-run@.service"),
     // Brain v3's mind: the talker, which answers every line said to the lamp
     // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
     embedded!("pai-mind.service"),
@@ -217,6 +221,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
 /// holds this list equal to `pai_cloud::reports::UNITS`, including the
 /// helpers installed by setup. No prefix drop-in reaches unlisted units.
 pub const EXIT_NOTE_UNITS: &[&str] = &[
+    "pai-act-run@.service",
     "pai-act.service",
     "pai-actions.service",
     "pai-air-clock.service",
@@ -1430,6 +1435,7 @@ pub(crate) fn enabled() -> Vec<String> {
             "lamp-update-back.timer",
             "pai-setup-done.path",
             "pai-region.path",
+            "pai-act-run.socket",
             "pai-skills-manage.socket",
             "pai-apps-manage.socket",
             "pai-setup-change.socket",
@@ -4276,13 +4282,13 @@ mod tests {
         // restore, the own keys', #8367, and the owner's language at boot,
         // #10709's A41) share one binary, and so do the air and its bus clock,
         // the skills and their manage helper, the eyes and their camera
-        // helper (#2892), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
+        // helper (#2892), pai-act and the unit of one act under way (contract 0.197), the apps' manage helper with its boot start, its folders and its two app templates, and lamp-update
         // and its region one-shot (#6256) and the body's port one-shot (#8594);
         // every other service is a part.
         let services = PRODUCT.iter().filter(|(name, _)| linked(name)).count();
         assert_eq!(
             parts.len(),
-            services - 17,
+            services - 18,
             "every product service is a part"
         );
         for part in &parts {

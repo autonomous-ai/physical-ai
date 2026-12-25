@@ -255,7 +255,7 @@ impl acts::Actors for Stage {
     fn act(&self, request: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
         request.check().unwrap();
         let part = match request.action.kind {
-            pai_msgs::ActionKind::Body => BODY_MOVE,
+            pai_msgs::ActionKind::Act | pai_msgs::ActionKind::Body => BODY_MOVE,
             pai_msgs::ActionKind::Skill => SKILLS_RUN,
             pai_msgs::ActionKind::Call => ACTIONS_CALL,
             other => panic!("the talker asks for no {other:?}"),
@@ -808,9 +808,14 @@ async fn what_time_is_it_is_answered_from_the_lamps_clock_in_the_call() {
     // After the moment, before memory: the moment's JSON is whole before it.
     assert!(system.find("The time").unwrap() > system.find("Your body: standing").unwrap());
     // A lamp whose clock isn't set is told so, never a time.
-    let unset = prompt(Some(&standing()), Some(crate::time::TOLD_UNSET), &[]);
+    let unset = prompt(
+        &library::todays(),
+        Some(&standing()),
+        Some(crate::time::TOLD_UNSET),
+        &[],
+    );
     assert!(unset.contains("you do not know the time or the date"));
-    assert!(!prompt(Some(&standing()), None, &[]).contains("The time"));
+    assert!(!prompt(&library::todays(), Some(&standing()), None, &[]).contains("The time"));
 }
 
 /// Pipeline's P2 on #11984: "call list_reminders first" is told only to a call that can call it.
@@ -1138,8 +1143,11 @@ fn the_talkers_voice_is_a_character_with_example_moments_not_rules() {
     // "show me how you look when you're curious" were answered in words and no move was asked).
     assert!(speaking.contains("asks you to do something one of your functions does, you call it"));
     for name in ["happy_wiggle", "curious"] {
-        assert!(speaking.contains(&format!("You call move with {name}")));
-        assert!(acts::MOVES.contains(&name), "{name}");
+        assert!(speaking.contains(&format!("You call act with {name}")));
+        assert!(
+            library::todays().acts.iter().any(|act| act.name == name),
+            "{name}"
+        );
     }
     for ask in [speaking, moment::TALK_ASK, moment::ASK] {
         for rule in ["Never", "never", "Don't", "don't"] {
@@ -1160,20 +1168,22 @@ fn the_talker_is_the_streams_one_character_without_the_streams_form() {
     for form in ["record", "step", "actions", "label"] {
         assert!(!PERSONA.contains(form), "{form}");
     }
-    assert!(prompt(None, None, &[]).starts_with(PERSONA));
+    assert!(prompt(&library::todays(), None, None, &[]).starts_with(PERSONA));
 }
 
 #[test]
 fn a_large_world_view_is_cut_to_its_bytes() {
     let world = json!({"big": "é".repeat(MOST_WORLD_BYTES)});
-    let text = prompt(Some(&world), None, &[]);
+    let text = prompt(&library::todays(), Some(&world), None, &[]);
     assert!(text.ends_with(" (cut)"));
-    assert!(text.len() < PERSONA.len() + marks::note().len() + MOST_WORLD_BYTES + 200);
+    assert!(
+        text.len() < PERSONA.len() + marks::note(&library::todays()).len() + MOST_WORLD_BYTES + 200
+    );
     // Which passing ids a face has had, and whose it is, are for programs, not for the model
     // (contracts 0.139 and 0.159).
     let world =
         json!({"people": [{"track": "f1", "ids": ["f1", "f9"], "person": "p-0123456789abcdef"}]});
-    let text = prompt(Some(&world), None, &[]);
+    let text = prompt(&library::todays(), Some(&world), None, &[]);
     assert!(text.contains(r#"{"people":[{"track":"f1"}]}"#), "{text}");
 }
 
@@ -1190,12 +1200,12 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
         with["memory"] = json!({});
         with["focus"]["line"] = json!("line-7");
         with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
-        let told = |world: &Value| prompt(Some(world), None, &[]);
+        let told = |world: &Value| prompt(&library::todays(), Some(world), None, &[]);
         assert_eq!(told(&with), told(&without));
     }
     // A view with no body in it has nothing to take out.
     let bare = json!({"room": "quiet", "self": null});
-    assert!(prompt(Some(&bare), None, &[]).contains(&bare.to_string()));
+    assert!(prompt(&library::todays(), Some(&bare), None, &[]).contains(&bare.to_string()));
 }
 
 #[test]
@@ -1954,12 +1964,13 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     assert_eq!(
         asked[0].tools,
         [
-            "move",
+            "act",
             "run_skill",
             "set_pose",
             "stop",
             "remember",
             "forget",
+            "look",
             "volume_down",
             search::NAME,
             status::NAME
@@ -2265,7 +2276,7 @@ async fn words_before_a_motion_under_way_are_not_said_again() {
         }
         let (mind, model, _, _) = acting(
             vec![
-                Turn::says(&["Like this!"]).calling("move", json!({"move": "happy_wiggle"})),
+                Turn::says(&["Like this!"]).calling(acts::ACT, json!({"name": "happy_wiggle"})),
                 Turn::says(&["Hm."]),
             ],
             stage,
@@ -2591,18 +2602,16 @@ yet): A vase of flowers on the desk."
     assert!(aware_note("short").ends_with(":\nshort"));
 }
 
-/// The moves offered are the contract's, the names every body plays (`BodyMoveRequest::NAMED`):
-/// a headshake goes as `headshake`, the body's own name, and a look by its side. `shake`, a name
-/// no body plays, is no move.
+/// An act goes to `pai-act` by the name the model called, whatever it is: which acts there are is
+/// `pai-act`'s to say (contract 0.197).
 #[tokio::test]
-async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
-    assert_eq!(acts::MOVES, pai_msgs::BodyMoveRequest::NAMED);
+async fn an_act_goes_by_the_name_it_was_called() {
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[])
-                .calling("move", json!({"move": "headshake"}))
-                .calling("move", json!({"move": "look_left"}))
-                .calling("move", json!({"move": "shake"})),
+                .calling(acts::ACT, json!({"name": "headshake"}))
+                .calling(acts::ACT, json!({"name": "look_left"}))
+                .calling(acts::ACT, json!({"name": "shake"})),
             Turn::says(&[]),
         ],
         Stage::default(),
@@ -2614,23 +2623,14 @@ async fn the_moves_are_the_contracts_named_moves_and_go_by_those_names() {
         .filter(|(service, _, _)| *service == "body/move")
         .map(|(_, _, body)| body["action"]["what"].as_str().unwrap().to_owned())
         .collect();
-    assert_eq!(moved, ["headshake", "look_left"]);
+    assert_eq!(moved, ["headshake", "look_left", "shake"]);
     let settings: Vec<_> = decision
         .acts
         .iter()
         .map(|act| act.setting.clone().unwrap())
         .collect();
-    assert_eq!(settings, ["headshake", "look_left"]);
-    let told = model.asked()[1]
-        .messages
-        .iter()
-        .filter(|m| m["role"] == "tool")
-        .map(|m| m["content"].as_str().unwrap().to_owned())
-        .next_back();
-    assert_eq!(
-        told.as_deref(),
-        Some(r#"{"ok":false,"why":"unknown_move"}"#)
-    );
+    assert_eq!(settings, ["headshake", "look_left", "shake"]);
+    assert_eq!(model.asked().len(), 2);
 }
 
 /// A person asking for a move by voice gets that move: each name the body plays (v1's recorded
@@ -2645,7 +2645,7 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
             .ending(BODY_MOVE, Duration::ZERO, Went::Did, None);
         let (mind, _, _, stage) = acting(
             vec![
-                Turn::says(&[]).calling("move", json!({"move": name})),
+                Turn::says(&[]).calling(acts::ACT, json!({"name": name})),
                 Turn::says(&[]),
             ],
             stage,
@@ -2657,32 +2657,25 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
         assert_eq!(asked[0].2["action"]["what"], name);
         assert_eq!(asked[0].2["asked_by"], "l-60", "{name}");
     }
-    let tools = acts::tools(&[], &[]);
+    let tools = acts::tools(&library::todays(), &[], &[]);
     let told = tools[0]["function"]["description"].as_str().unwrap();
-    assert!(told.contains("head and body"), "{told}");
-    assert!(told.contains("someone asks you for a move"), "{told}");
-    assert!(!told.contains("small move of your head"), "{told}");
-    // Every move the words name is one the body plays.
-    for name in [
-        "happy_wiggle",
-        "curious",
-        "look_at_face",
-        "nod",
-        "headshake",
-    ] {
-        assert!(told.contains(name) && acts::MOVES.contains(&name), "{name}");
+    assert!(told.contains("someone asks you for one"), "{told}");
+    for name in ["nod", "headshake"] {
+        assert!(
+            told.contains(name) && library::todays().acts.iter().any(|act| act.name == name),
+            "{name}"
+        );
     }
 }
 
-/// "Look at me" is a body move: the head turned to the person (`look_at_face`, the contract's
-/// named move), asked of `body/move` with the line as its cause, so it ends with the body's
+/// "Look at me" is a look at a place of the one list's: the head turned to the person, asked of `body/move` with the line as its cause, so it ends with the body's
 /// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
 #[tokio::test]
 async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
     let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
-            Turn::says(&[]).calling("move", json!({"move": "look_at_face"})),
+            Turn::says(&[]).calling(acts::LOOK, json!({"at": "person"})),
             Turn::says(&["Here I am."]),
         ],
         stage,
@@ -2696,27 +2689,23 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         (asked[0].0, asked[0].1.as_str()),
         ("body/move", a1.as_str())
     );
-    assert_eq!(asked[0].2["action"]["what"], "look_at_face");
+    assert_eq!(asked[0].2["action"]["what"], "aim_user");
     assert_eq!(asked[0].2["cause"], "l-50");
     assert_eq!(
         decision.acts,
-        [Act::new("body", "move", Some("look_at_face".into()))]
+        [Act::new("body", "move", Some("aim_user".into()))]
     );
-    assert!(model.asked()[0].tools.iter().any(|name| name == "move"));
-    let tools = acts::tools(&[], &[]);
-    let tool = &tools[0]["function"];
-    assert!(
-        tool["description"]
-            .as_str()
-            .unwrap()
-            .contains("look_at_face")
-    );
-    assert!(
-        tool["parameters"]["properties"]["move"]["enum"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("look_at_face"))
-    );
+    assert!(model.asked()[0].tools.iter().any(|name| name == acts::LOOK));
+    // Every place the list has is one the body looks at, and the lamp has it with no act's file.
+    let tools = acts::tools(&Default::default(), &[], &[]);
+    let look = (tools.iter()).find(|tool| tool["function"]["name"] == acts::LOOK);
+    let places = &look.unwrap()["function"]["parameters"]["properties"]["at"]["enum"];
+    let places = places.as_array().unwrap();
+    assert!(!places.is_empty());
+    for place in places {
+        assert!(acts::looks(place.as_str().unwrap()).is_some(), "{place}");
+    }
+    assert_eq!(acts::looks("ceiling"), None);
 }
 
 #[tokio::test]
@@ -2725,7 +2714,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[])
-                .calling("move", json!({"move": "nod"}))
+                .calling(acts::ACT, json!({"name": "nod"}))
                 .calling(
                     "run_skill",
                     json!({"skill": "dance", "args": {"style": "calm", "times": 2}}),
@@ -2743,7 +2732,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
             (
                 "body/move",
                 a1.clone(),
-                act_asked(&a1, "l-21", "body", "nod", json!({}))
+                act_asked(&a1, "l-21", "act", "nod", json!({}))
             ),
             (
                 "skills/run",
@@ -2783,12 +2772,17 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
 }
 
 #[tokio::test]
-async fn an_act_outside_the_list_is_refused_before_any_ask() {
-    let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})));
+async fn what_no_actor_could_take_is_refused_before_any_ask() {
+    let stage = Stage::default()
+        .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 3})))
+        .answering(
+            BODY_MOVE,
+            Ok(json!({"accepted": false, "why": "unknown_act"})),
+        );
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[])
-                .calling("move", json!({"move": "fly"}))
+                .calling(acts::ACT, json!({"name": "fly"}))
                 .calling(
                     "run_skill",
                     json!({"skill": "dance", "args": {"note": "a long free text"}}),
@@ -2801,12 +2795,14 @@ async fn an_act_outside_the_list_is_refused_before_any_ask() {
     );
     let (decision, out) = hear(&mind, line("l-22", "remember my coffee")).await;
     assert!(out.is_empty());
-    // Only memory was asked; a thing remembered is words, and no actor's act.
+    // Which acts there are is `pai-act`'s to say. Of the rest only memory was asked; a thing
+    // remembered is words, and no actor's act.
     let asked = stage.asked();
-    assert_eq!(asked.len(), 1);
-    assert_eq!(asked[0].0, "memory/remember");
-    assert_eq!(asked[0].2["op"], "remember");
-    assert_eq!(asked[0].2["text"], "I take my coffee black");
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0].2["action"]["what"], "fly");
+    assert_eq!(asked[1].0, "memory/remember");
+    assert_eq!(asked[1].2["op"], "remember");
+    assert_eq!(asked[1].2["text"], "I take my coffee black");
     let told: Vec<String> = model.asked()[1]
         .messages
         .iter()
@@ -2816,16 +2812,19 @@ async fn an_act_outside_the_list_is_refused_before_any_ask() {
     assert_eq!(
         told,
         [
-            r#"{"ok":false,"why":"unknown_move"}"#,
+            r#"{"ok":false,"why":"unknown_act"}"#,
             r#"{"ok":false,"why":"args_not_facts"}"#,
             r#"{"ok":false,"why":"unknown_function"}"#,
             r#"{"ok":true}"#,
         ]
     );
-    assert!(decision.acts.is_empty());
+    assert_eq!(
+        decision.acts,
+        [Act::new("body", "move", Some("fly".into()))]
+    );
     assert_eq!(
         (decision.said, decision.quiet.as_deref()),
-        (false, Some(quiet::MODEL_EMPTY))
+        (false, Some(quiet::ACTED))
     );
     let published = serde_json::to_string(&decision).unwrap();
     assert!(!published.contains("coffee"), "no words in the decision");
@@ -2861,44 +2860,48 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             .collect()
     };
     assert_eq!(
-        names(acts::tools(&[], &[])),
+        names(acts::tools(&library::todays(), &[], &[])),
         [
-            "move",
-            "run_skill",
-            "set_pose",
-            "stop",
-            "remember",
-            "forget"
-        ]
-    );
-    let settings = [
-        volume_down(),
-        json!({"name": "move"}),
-        json!({"description": "no name"}),
-    ];
-    assert_eq!(
-        names(acts::tools(&settings, &[])),
-        [
-            "move",
+            "act",
             "run_skill",
             "set_pose",
             "stop",
             "remember",
             "forget",
+            "look"
+        ]
+    );
+    let settings = [
+        volume_down(),
+        json!({"name": "act"}),
+        json!({"description": "no name"}),
+    ];
+    assert_eq!(
+        names(acts::tools(&library::todays(), &settings, &[])),
+        [
+            "act",
+            "run_skill",
+            "set_pose",
+            "stop",
+            "remember",
+            "forget",
+            "look",
             "volume_down"
         ]
     );
     assert_eq!(
-        acts::tools(&[], &[])[0]["function"]["parameters"]["properties"]["move"]["enum"],
-        json!(acts::offered())
+        acts::tools(&library::todays(), &[], &[])[0]["function"]["parameters"]["properties"]["name"]
+            ["enum"],
+        json!(
+            library::todays()
+                .acts
+                .iter()
+                .map(|act| &act.name)
+                .collect::<Vec<_>>()
+        )
     );
-    // A move the body mostly can't make isn't offered, in the function or for a mark; nor is one it makes only at rest,
-    // nor what a feeling does by itself.
-    let felt = pai_msgs::BodyMoveRequest::FELT;
-    assert_eq!(acts::offered().len(), acts::MOVES.len() - 2 - felt.len());
-    assert!(!acts::offered().contains(&"shift"));
-    assert!(acts::offered().iter().all(|name| !felt.contains(name)));
-    assert!(!crate::marks::note().contains("perk_up"));
+    // Before `pai-act` has said its list there is no act to offer.
+    assert!(!names(acts::tools(&Default::default(), &[], &[])).contains(&"act".to_owned()));
 }
 
 #[test]
@@ -3065,7 +3068,7 @@ async fn a_stop_before_the_acts_asks_none_of_them() {
     let (mind, _, kept, stage) = acting(
         vec![
             Turn::says(&[])
-                .calling("move", json!({"move": "nod"}))
+                .calling(acts::ACT, json!({"name": "nod"}))
                 .calling("volume_down", json!({"step": "small"})),
             Turn::says(&["Done."]),
         ],
@@ -3098,7 +3101,7 @@ async fn no_scope_the_gate_holds_holds_an_act_in_a_persons_turn() {
             world,
             vec![
                 Turn::says(&[])
-                    .calling("move", json!({"move": "nod"}))
+                    .calling(acts::ACT, json!({"name": "nod"}))
                     .calling("volume_down", json!({"step": "small"})),
                 Turn::says(&["It is quieter."]),
             ],
@@ -3125,7 +3128,7 @@ async fn the_gates_own_hold_never_holds_a_persons_line() {
     let (mind, _, _, stage) = acting_in(
         world,
         vec![
-            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&[]).calling(acts::ACT, json!({"name": "nod"})),
             Turn::says(&["Yes."]),
         ],
         stage,
@@ -3161,12 +3164,13 @@ async fn only_the_lamps_own_settings_reach_the_model() {
     assert_eq!(
         model.asked()[0].tools,
         [
-            "move",
+            "act",
             "run_skill",
             "set_pose",
             "stop",
             "remember",
             "forget",
+            "look",
             "volume_down",
             "light",
             "set_timer",
@@ -3204,7 +3208,7 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
     assert_eq!(hold.scopes, ["move", "light", "all"]);
     assert_eq!(hold.why.as_deref(), Some("hand"));
     assert!(hold.check().is_ok());
-    for function in ["move", "light", "volume_down", "run_skill"] {
+    for function in [acts::ACT, "light", "volume_down", "run_skill"] {
         assert!(!rules::is_held(function, &hold), "{function}");
     }
     // The same hold does hold the lamp's own acts on those outputs: the gate's rule, not the mind's.
@@ -3223,7 +3227,7 @@ async fn the_voice_hanging_up_before_a_word_stops_the_acts() {
         vec![
             Turn::says(&[""])
                 .every(Duration::from_millis(300))
-                .calling("move", json!({"move": "nod"})),
+                .calling(acts::ACT, json!({"name": "nod"})),
             Turn::says(&["Nodding."]),
         ],
         stage,
@@ -3530,7 +3534,7 @@ async fn a_hold_that_begins_between_two_acts_of_a_persons_turn_holds_neither() {
     let model = Scripted::new(vec![
         Turn::says(&[])
             .calling("volume_down", json!({"step": "small"}))
-            .calling("move", json!({"move": "nod"})),
+            .calling(acts::ACT, json!({"name": "nod"})),
         Turn::says(&["It is quieter."]),
     ]);
     let kept = Arc::new(Kept::default());
@@ -4174,7 +4178,7 @@ async fn a_call_holds_the_moment_and_what_a_person_does_never_reaches_the_model(
         if taken {
             let asked = &model.asked()[0];
             // The moments it is taught by say "doing" too.
-            let system = asked.system.replace(&marks::note(), "");
+            let system = asked.system.replace(&marks::note(&library::todays()), "");
             for word in ["on_a_call", "working", "doing"] {
                 assert!(
                     !system.contains(word) && !asked.words.contains(word),
@@ -4408,7 +4412,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
     assert_eq!(decision.acts[0].actor, "actions");
     assert_eq!(decision.acts[0].verb, "set_timer");
     assert!(model.asked()[0].tools.iter().any(|t| t == "set_timer"));
-    let skill = acts::tools(&[], &[])
+    let skill = acts::tools(&library::todays(), &[], &[])
         .into_iter()
         .find(|t| t["function"]["name"] == "run_skill")
         .unwrap();
@@ -4574,7 +4578,7 @@ async fn an_act_the_body_took_and_could_not_do_is_told_as_failed() {
         );
     let (mind, model, _, _) = acting(
         vec![
-            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&[]).calling(acts::ACT, json!({"name": "nod"})),
             Turn::says(&["I couldn't nod just now."]),
         ],
         stage,
@@ -4600,7 +4604,7 @@ async fn an_outcome_that_comes_releases_the_words_at_once() {
         .ending(BODY_MOVE, Duration::from_millis(100), Went::Did, None);
     let (mind, model, _, _) = acting(
         vec![
-            Turn::says(&[]).calling("move", json!({"move": "nod"})),
+            Turn::says(&[]).calling(acts::ACT, json!({"name": "nod"})),
             Turn::says(&["There."]),
         ],
         stage,
@@ -4625,7 +4629,7 @@ async fn acts_with_no_outcome_yet_are_started_and_wait_one_bound_together() {
     let (mind, model, _, _) = acting(
         vec![
             Turn::says(&[])
-                .calling("move", json!({"move": "nod"}))
+                .calling(acts::ACT, json!({"name": "nod"}))
                 .calling("run_skill", json!({"skill": "dance"})),
             Turn::says(&["Here we go."]),
         ],
@@ -5727,10 +5731,12 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
             "self": {"posture": {"stand": "standing", "share": share}},
         })
     };
-    assert!(prompt(Some(&at(40, 30)), None, &[]).ends_with(
-        " (cut)\nSomeone has been here with you for 40 min.\
+    assert!(
+        prompt(&library::todays(), Some(&at(40, 30)), None, &[]).ends_with(
+            " (cut)\nSomeone has been here with you for 40 min.\
          \nYour body: standing, 30% up."
-    ));
+        )
+    );
     assert_eq!(
         now_note(&at(75, 98)),
         "\nSomeone has been here with you for 1 h 15 min.\nYour body: standing, 100% up."
@@ -5807,14 +5813,14 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
          Your light now: warm at level 3, the light you asked for, since 40 s ago.\n\
          What you are doing now: move.nod (body, for 1 s).\n"
     );
-    let told = prompt(Some(&world), None, &[]);
+    let told = prompt(&library::todays(), Some(&world), None, &[]);
     assert!(told.ends_with(&format!("\n{}", words.trim_end())), "{told}");
     assert!(!told.contains("since_us"), "{told}");
     assert_eq!(told.matches("move.nod").count(), 1);
     // A line's state is never told by its name, which reads as something they said.
     let mut resumed = world.clone();
     resumed["turn"]["state"] = json!("resumed");
-    let told = prompt(Some(&resumed), None, &[]);
+    let told = prompt(&library::todays(), Some(&resumed), None, &[]);
     assert!(told.contains("\nSomeone is speaking again after a pause, for 2 s."));
     assert!(!told.contains("resumed"), "{told}");
 }
@@ -5904,8 +5910,9 @@ fn set_pose_is_the_pose_skills_function() {
         manifest.contains(&format!("one_of = [{heights}]")),
         "{heights}"
     );
-    assert_eq!(rules::output(acts::SET_POSE), rules::output("move"));
+    assert_eq!(rules::output(acts::SET_POSE), rules::output(acts::ACT));
     let tools = acts::tools(
+        &library::todays(),
         &[json!({"name": acts::SET_POSE, "description": "a copy"})],
         &[],
     );
@@ -6429,7 +6436,7 @@ async fn a_superseded_answer_still_does_what_its_heard_words_promised() {
         vec![
             Turn::says(&["Sure, a nod. ", " "])
                 .every(Duration::from_millis(300))
-                .calling("move", json!({"move": "nod"})),
+                .calling(acts::ACT, json!({"name": "nod"})),
             Turn::says(&["Two minutes, then."]),
         ],
         stage,
@@ -6466,7 +6473,7 @@ async fn a_cut_answer_asks_no_act_after_it() {
         vec![
             Turn::says(&["Sure, a nod. ", "Here it comes. "])
                 .every(Duration::from_millis(100))
-                .calling("move", json!({"move": "nod"})),
+                .calling(acts::ACT, json!({"name": "nod"})),
         ],
         stage,
     );
@@ -6496,7 +6503,7 @@ async fn an_answer_superseded_by_a_correction_asks_nothing_it_promised() {
             vec![
                 Turn::says(&["Sure, a nod. ", " "])
                     .every(Duration::from_millis(300))
-                    .calling("move", json!({"move": "nod"})),
+                    .calling(acts::ACT, json!({"name": "nod"})),
                 Turn::says(&["Okay."]),
             ],
             Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
@@ -6877,7 +6884,7 @@ fn a_newer_line_is_one_still_open_or_just_ended_after_this_one() {
 #[tokio::test]
 async fn a_move_asked_for_never_waits_on_a_newer_line() {
     let (mind, hearing, stage) = acting_hearing(vec![
-        Turn::says(&["Sure, a nod. "]).calling("move", json!({"move": "nod"})),
+        Turn::says(&["Sure, a nod. "]).calling(acts::ACT, json!({"name": "nod"})),
         Turn::says(&["There you go."]),
     ]);
     hearing.newer(pai_msgs::TurnState::Speaking);
@@ -6922,7 +6929,7 @@ async fn an_answer_superseded_before_its_words_asks_nothing() {
         vec![
             Turn::says(&[" "])
                 .every(Duration::from_millis(300))
-                .calling("move", json!({"move": "nod"})),
+                .calling(acts::ACT, json!({"name": "nod"})),
             Turn::says(&["The time is ten."]),
         ],
         Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true}))),
@@ -9408,7 +9415,7 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
     let requests = stage.requests.lock().unwrap();
     assert!(requests.iter().all(|r| r.from == pai_msgs::ActFrom::Talk));
     let told = |r: &pai_msgs::ActRequest| {
-        let when = r.when.clone().map(|when| (when.of, when.mark));
+        let when = r.phrase().cloned().map(|when| (when.of, when.mark));
         (r.action.what.clone(), when)
     };
     requests.iter().map(told).collect()
@@ -9876,7 +9883,7 @@ async fn a_stop_goes_before_what_is_asked_beside_it() {
     let (mind, model, _, stage) = acting(
         vec![
             Turn::says(&[])
-                .calling("move", json!({"move": "nod"}))
+                .calling(acts::ACT, json!({"name": "nod"}))
                 .calling(acts::STOP, json!({})),
             Turn::says(&["Okay."]),
         ],
@@ -9904,7 +9911,7 @@ async fn a_newer_line_does_not_lose_the_stop_of_the_line_before_it() {
             vec![
                 Turn::says(&[" "])
                     .every(Duration::from_millis(300))
-                    .calling("move", json!({"move": "nod"}))
+                    .calling(acts::ACT, json!({"name": "nod"}))
                     .calling(acts::STOP, json!({})),
                 Turn::says(&["All right."]),
             ],

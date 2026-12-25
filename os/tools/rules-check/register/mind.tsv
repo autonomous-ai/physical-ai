@@ -14,6 +14,7 @@ mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one u
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is speaking.	plumbing	a fact told beside the line: the eyes saw no face saying it; it asks for nothing and forbids nothing
 mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is.	plumbing	a fact told beside the line: the eyes saw the face saying it and know it as nobody's; it asks for nothing and forbids nothing
+mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/status.rs OF	plumbing	the names of the parts the function reads; the model picks one

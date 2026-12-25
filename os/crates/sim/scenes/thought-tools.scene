@@ -1,0 +1,7 @@
+# The thinking has its tools by their own names (contract 0.195). Someone sits at the desk, and the stream's steps write
+# `- look: left`, `- light: orange {"seconds": 4}` and `- act: nod`, one about every 14 s. The whole arm looks left, the
+# lamp's own light is orange for 4 s and then as it was, and the head nods: each asked of `pai-act`, each with one end.
+# Run it with `pai-sim run DIR --brain --thought-script thought-tools.thought.json`.
+0:05 arrive
+0:08 sit
+1:35 end

@@ -4773,6 +4773,9 @@ struct Knobs {
     /// `--rest-glance` is on and Expression is asking something small all the time, as it does on a lamp
     /// at rest (a glance under way).
     glancing: bool,
+    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out. The level is then
+    /// on, as on every lamp: a step faster than the servo is slowed, not asked of it as drawn.
+    tilts: bool,
 }
 
 fn gesture_run_full(
@@ -4789,6 +4792,7 @@ fn gesture_run_full(
         resting,
         then,
         glancing,
+        tilts,
     } = knobs;
     let (mut lamp, mut clock) = folded(Duration::from_secs(seconds));
     let own_ranges = ranges.is_some_and(|(_, read)| read);
@@ -4814,6 +4818,13 @@ fn gesture_run_full(
         own_ranges,
         app_reach: ranges.is_some(),
         rest_glance: glancing,
+        energy: tilts,
+        // A count over the reach: it tilts, and the mood's own sway stays out of the sums.
+        stand_roll: if tilts {
+            limits.roll + 1.0
+        } else {
+            limits.stand_roll
+        },
         ..limits
     })
     .unwrap();
@@ -17751,6 +17762,7 @@ fn a_look_asked_over_its_own_lean_once_in_is_taken_over_the_way_back() {
                     until_us: u64::MAX,
                     asked_at_us: None,
                     instead: crate::moves::Instead::Unsaid,
+                    from: None,
                 });
                 source
             })
@@ -25920,6 +25932,7 @@ fn a_head_held_by_a_paired_computer_is_not_moved_by_the_services_asks() {
                             until_us: u64::MAX,
                             asked_at_us: None,
                             instead: crate::moves::Instead::Unsaid,
+                            from: None,
                         });
                         source
                     })
@@ -31269,6 +31282,7 @@ fn a_persons_stop_leaves_what_was_asked_after_it() {
                         // Made after the stop's words: it says nothing of who asked.
                         asked_at_us: Some(2_000),
                         instead: crate::moves::Instead::Unsaid,
+                        from: None,
                     });
                     source.said_us = said_us;
                     source
@@ -32196,6 +32210,84 @@ fn a_sent_move_past_the_heads_window_is_dropped_whole() {
         let farthest = goals().map(|goal| goal.abs_diff(from)).max().unwrap();
         assert_eq!(farthest >= 150, !dropped, "{farthest} counts, {what}");
     }
+}
+
+/// Positions sent to the body may roll the head as far as the base's turn leaves it: the hips to one
+/// side and the head thrown to the other (303 of roll over 159 of base, the 529's farthest) is taken
+/// and played whole by a head that tilts, with this lamp's own ranges read or not. Farther is refused.
+#[test]
+fn a_sent_dance_throws_the_head_against_the_hips() {
+    let shake = |name: &str, roll: i16, base: i16| crate::moves::Move {
+        name: name.into(),
+        step_ms: 400,
+        frames: [0, 1, -1, 1, -1, 0]
+            .iter()
+            .map(|way| [0, roll * way, -base * way, 0, 0])
+            .collect(),
+        hand_over_at_ms: None,
+    };
+    let mut sent = crate::moves::Sent::within(250);
+    let clip = sent
+        .keep_positions(shake("shake", 303, 159), pai_msgs::DrawnPath::Smooth)
+        .unwrap();
+    for ranges in [None, Some(PAI_75C9_RANGES)] {
+        let (report, _, seen) = gesture_run_full(
+            clip,
+            Duration::from_secs(9),
+            16,
+            |_| {},
+            None,
+            Knobs {
+                ranges: ranges.map(|ranges| (ranges, true)),
+                tilts: true,
+                ..Knobs::default()
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        assert_eq!(report.gestures_dropped, 0, "{report:?}");
+        let goals = || {
+            (seen.iter())
+                .filter(|step| step.0 >= Duration::from_secs(9))
+                .map(|step| [step.2[1], step.2[2]].map(i32::from))
+        };
+        let from = goals().next().unwrap();
+        for (joint, most) in [(0, 303), (1, 159)] {
+            let far = |way: i32| {
+                goals()
+                    .map(|goal| (goal[joint] - from[joint]) * way)
+                    .max()
+                    .unwrap()
+            };
+            for way in [1, -1] {
+                assert!(
+                    (most - 12..=most + 2).contains(&far(way)),
+                    "joint {joint}, way {way}: {} of {most}",
+                    far(way)
+                );
+            }
+        }
+        let both = goals()
+            .map(|goal| (goal[0] - from[0]).abs() + (goal[1] - from[1]).abs())
+            .max()
+            .unwrap();
+        assert!(both <= 474, "{both}");
+    }
+    assert!(
+        sent.keep_positions(shake("alone", 470, 0), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
+    assert!(
+        sent.keep_positions(shake("both", 220, 250), pai_msgs::DrawnPath::Smooth)
+            .is_ok()
+    );
+    for (name, roll, base) in [("far", 471, 0), ("wide", 303, 170), ("corner", 221, 250)] {
+        let why = sent
+            .keep_positions(shake(name, roll, base), pai_msgs::DrawnPath::Smooth)
+            .unwrap_err();
+        assert!(why.contains("joint 1"), "{name}: {why}");
+    }
+    // What still comes by the mood socket keeps its narrower check.
+    assert!(crate::moves::check(&shake("socket", 303, 159)).is_err());
 }
 
 /// The pitch is the same on its downward side: a move's pitch is laid over the pose and cut only from

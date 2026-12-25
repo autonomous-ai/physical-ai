@@ -229,6 +229,8 @@ impl LightOwner {
     pub fn of(source: &str) -> Self {
         match source {
             "pai-act" => Self::Lamp,
+            // The lamp's own agent (`ActRequest::agents`).
+            _ if source.starts_with("agent:") => Self::Lamp,
             "cloud" => Self::App,
             _ if source.starts_with("expression") => Self::Mood,
             _ if source.starts_with("skill:") => Self::Skill,

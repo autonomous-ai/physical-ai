@@ -23,10 +23,13 @@
 //! A person's own paths (the app's light, a paired computer's moves) keep
 //! their own ways to the parts, above the rank.
 
-pub mod fold;
+pub mod acts;
+pub mod carried;
+mod fold;
 pub mod opening;
 pub mod phrases;
 mod pieces;
+mod playing;
 mod record;
 mod talks;
 pub mod tasks;
@@ -192,6 +195,7 @@ impl Ended {
                 let word = turns::body_word(what);
                 (Actor::Body, named(RobotOutcome::MOVE, word.as_deref()))
             }
+            ActionKind::Act => (Actor::Body, named("act", Some(what.trim()))),
             ActionKind::Light => (Actor::Light, "light".to_owned()),
             ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),
@@ -335,6 +339,12 @@ pub struct Act {
     record: record::Record,
     lines_said: Subscriber,
     light_shown: Subscriber,
+    /// The acts there are, when they were last looked at, and why they can't be.
+    library: acts::Library,
+    looked_us: Option<u64>,
+    no_library: Option<String>,
+    acts_told: pai_bus::Publisher,
+    playing: Option<playing::Playing>,
 }
 
 impl Act {
@@ -497,6 +507,15 @@ impl Act {
                 pai_msgs::LightShow::TYPE,
                 record::LIGHT_SHOW_WRITERS,
             )?,
+            library: acts::Library::default(),
+            looked_us: None,
+            no_library: None,
+            acts_told: bus.publisher_declared(
+                pai_msgs::ActLibrary::TOPIC,
+                &pai_msgs::ActLibrary::declaration(),
+                BUS_NAME,
+            )?,
+            playing: None,
         })
     }
 
@@ -515,7 +534,8 @@ impl Act {
         let now = self.now.stamp_monotonic_clock();
         let ended = self.ended.stamp_monotonic_clock();
         let decisions = self.decisions.stamp_monotonic_clock();
-        told && now && ended && decisions
+        let acts = self.acts_told.stamp_monotonic_clock();
+        told && now && ended && decisions && acts
     }
 
     /// Between two turns of the loop: at most `at_most`, and no longer than until the talker asks
@@ -541,7 +561,9 @@ impl Act {
     /// next move when its turn comes.
     pub fn poll(&mut self, now_us: u64) {
         self.read(now_us);
+        self.look_at_library(now_us);
         let gate = self.gate(now_us);
+        self.play(&gate, now_us);
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
                 // A talk's words come on `act/ask`, which is private, never on this topic.
@@ -570,7 +592,7 @@ impl Act {
                 let _ = self.withdraw(&request, now_us);
                 continue;
             }
-            if request.when.is_some() {
+            if request.phrase().is_some() {
                 let taken = self
                     .phrases
                     .wait(&request, now_us)
@@ -725,6 +747,9 @@ impl Act {
                 .find(|(id, _)| id == line)
                 .map(|(_, open)| *open)
         };
+        if self.plays_above(request) {
+            return turns::Taken::Passed("busy");
+        }
         self.turns.request(request, gate, &verdict, now_us)
     }
 
@@ -740,13 +765,16 @@ impl Act {
                 return;
             }
         };
-        if !ActAskReply::may_ask(call.caller.unit.as_deref(), request.from) {
+        let unit = call.caller.unit.as_deref();
+        if !ActAskReply::may_ask(unit, request.from)
+            || !ActAskReply::may_name(unit, request.source())
+        {
             self.reply(call, refused("not_allowed"));
             return;
         }
         // A marked act has its own way in, a talk comes here with its words,
         // and only the stream keeps notes and names a feeling this way.
-        if request.when.is_some()
+        if request.phrase().is_some()
             || matches!(request.action.kind, ActionKind::Note | ActionKind::Feel)
             || (request.action.kind == ActionKind::Talk && request.piece.is_none())
         {
@@ -774,9 +802,8 @@ impl Act {
         }
         let taken = self.weigh(&request, gate, now_us);
         // The part's own answer is the asker's, but the light has none: the
-        // ring is told on a topic.
-        let by_its_part =
-            matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. }));
+        // ring is told on a topic. An act is played here.
+        let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Act(_)));
         let reply = match &taken {
             turns::Taken::Given(_) | turns::Taken::Renewed(_) => given(),
             turns::Taken::Follows | turns::Taken::Waits => ActAskReply {
@@ -843,20 +870,31 @@ impl Act {
     /// The work `task` ended, or a person stopped it: everything it has under way or waiting is
     /// taken back, its light too, and it gets no turn any more. Whether the body still has to
     /// answer.
-    fn end_work(&mut self, request: &ActRequest, task: u64, now_us: u64) -> bool {
+    pub(crate) fn end_work(&mut self, request: &ActRequest, task: u64, now_us: u64) -> bool {
         let (over, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lit)
             .into_iter()
             .partition(|kept| self.turns.is_of(&kept.ask, task));
         self.lit = stay;
         let shows_us = pai_ipc::monotonic_us();
         let over = over.into_iter().filter(|kept| kept.until_us > shows_us);
-        let over = over.map(|kept| (kept.priority, kept.light)).collect();
+        let over = over.collect();
         self.give_back(&request.id, over);
         self.turns.work_over(task);
+        // Its act too, which may have let the head go.
+        if let Some(playing) = (self.playing).take_if(|playing| playing.request.task == Some(task))
+        {
+            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+        }
         let mut waits = false;
         for id in self.turns.acts_of(task) {
             waits |= self.take_back(request, &id, now_us) == Ok(true);
         }
+        // Nobody waits for this one: most work has no light with a time.
+        self.parts.send(turns::Ask::Unlight {
+            id: format!("work-over.{task}"),
+            source: ActRequest::agents(task),
+            of: None,
+        });
         waits
     }
 
@@ -867,6 +905,23 @@ impl Act {
         id: &str,
         now_us: u64,
     ) -> Result<bool, &'static str> {
+        let plays = |playing: &playing::Playing| {
+            let whose = (playing.request.from, playing.request.source());
+            playing.request.id == id && whose == (request.from, request.source())
+        };
+        if let Some(playing) = self.playing.take_if(|playing| plays(playing)) {
+            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+            return Ok(false);
+        }
+        let its = |kept: &Lit| {
+            let whose = (kept.from, kept.source.as_deref());
+            kept.ask == id && whose == (request.from, request.source())
+        };
+        if let Some(at) = self.lit.iter().position(its) {
+            let light = self.lit.remove(at);
+            self.give_back(&request.id, vec![light]);
+            return Ok(false);
+        }
         let marked = self.phrases.withdraw(id, request.from);
         let timer = self.timers.withdraw(id, request.from);
         let waited = match marked.or(timer) {
@@ -893,7 +948,16 @@ impl Act {
                 Ok(true)
             }
             turns::Withdrawn::Holds(_) => Err("not_carried"),
-            turns::Withdrawn::Over => Err("over"),
+            // An agent's light with a time is held by `pai-light`, which says whether it is over.
+            turns::Withdrawn::Over => {
+                let task = request.task.ok_or("over")?;
+                self.parts.send(turns::Ask::Unlight {
+                    id: request.id.clone(),
+                    source: ActRequest::agents(task),
+                    of: Some(id.to_owned()),
+                });
+                Ok(true)
+            }
         }
     }
 
@@ -949,6 +1013,9 @@ impl Act {
             turns::Ask::Light {
                 id,
                 from,
+                source,
+                pixels,
+                drawn,
                 cause,
                 light,
                 pattern,
@@ -958,26 +1025,29 @@ impl Act {
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
-                // What a stop gives back: the mood's own light it leaves.
+                // What a stop or its asker takes back: the mood's own light has an end of its own.
                 if !mood {
-                    lit(
-                        &mut self.lit,
-                        &id,
+                    let asked = Lit {
+                        ask: id.clone(),
+                        from,
+                        source: source.clone(),
                         priority,
-                        &light,
-                        back,
-                        self.turns.asked_us(&id),
-                        pai_ipc::monotonic_us().saturating_add(lasts_us),
-                    );
+                        light: light.clone(),
+                        asked_us: self.turns.asked_us(&id),
+                        until_us: pai_ipc::monotonic_us().saturating_add(lasts_us),
+                    };
+                    lit(&mut self.lit, asked, back);
                 }
                 let shown = Shown {
                     light,
                     pattern,
+                    pixels,
+                    drawn,
                     fade_ms,
                     lasts_us,
                     back,
                 };
-                let sent = light_request(&id, cause.as_deref(), shown, priority)
+                let sent = light_request(&id, cause.as_deref(), source.as_deref(), shown, priority)
                     .map(|request| if mood { of_the_mood(request) } else { request })
                     .and_then(|request| {
                         self.lights.publish_json(pai_ipc::monotonic_us(), &request)
@@ -993,6 +1063,7 @@ impl Act {
                     self.end(ended, Went::Failed, "not_sent", now_us);
                 }
             }
+            turns::Ask::Act(request) => self.begin(*request, now_us),
             mut ask => {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
@@ -1214,6 +1285,7 @@ impl Act {
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
                 self.record.did(&outcome, now_us);
+                self.step_over(&outcome.ask, &outcome.outcome, outcome.why.as_deref());
                 self.pieces.over(&outcome.ask);
                 self.talks.ended(&outcome);
             }
@@ -1245,6 +1317,7 @@ impl Act {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
+                self.step_over(&id, &Went::Dropped, Some(&replied.why));
             }
             if let Some(task) = replied.task {
                 self.turns.work_started(&id, task);
@@ -1308,19 +1381,34 @@ impl Act {
         // a stop leaves them (Peter-actor's 18:56 on #12464).
         let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
         self.give_back(&stop.id, over);
+        if let Some(playing) = self.playing.take() {
+            if self.turns.has_head(&playing.request.id) {
+                self.playing = Some(playing);
+            } else {
+                self.act_over(playing, Went::Cut, "stopped", now_us);
+            }
+        }
     }
 
     /// `lights` are given back for the ask `id`, each at its claim.
-    fn give_back(&mut self, id: &str, lights: Vec<(Priority, serde_json::Map<String, Value>)>) {
-        for (priority, light) in lights {
+    fn give_back(&mut self, id: &str, lights: Vec<Lit>) {
+        for Lit {
+            source,
+            priority,
+            light,
+            ..
+        } in lights
+        {
             let shown = Shown {
                 light,
                 pattern: None,
+                pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 0,
                 back: true,
             };
-            if let Err(error) = light_request(id, None, shown, priority)
+            if let Err(error) = light_request(id, None, source.as_deref(), shown, priority)
                 .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
             {
                 (self.note)(format!("{id}: light not given back: {error}"));
@@ -1469,6 +1557,9 @@ fn claim_for(priority: Priority, holds_us: u64) -> pai_msgs::Claim {
 struct Lit {
     /// The ask that lit it.
     ask: String,
+    from: pai_msgs::ActFrom,
+    /// Whose it is at the ring; none, `pai-act`'s own ([`SOURCE`]).
+    source: Option<String>,
     priority: Priority,
     light: serde_json::Map<String, Value>,
     /// When a person asked for it, when that is known.
@@ -1476,42 +1567,27 @@ struct Lit {
     until_us: u64,
 }
 
-/// A light sent at `priority` until `until_us`: the newest at each claim is
-/// kept, as the ring keeps it; one given back leaves nothing to give back.
-fn lit(
-    lit: &mut Vec<Lit>,
-    ask: &str,
-    priority: Priority,
-    light: &serde_json::Map<String, Value>,
-    back: bool,
-    asked_us: Option<u64>,
-    until_us: u64,
-) {
-    lit.retain(|kept| kept.priority != priority);
+/// A light sent: the newest of each asker's is kept, as the ring keeps it; one given `back`
+/// leaves nothing to give back.
+fn lit(lit: &mut Vec<Lit>, asked: Lit, back: bool) {
+    lit.retain(|kept| kept.source != asked.source);
     if !back {
-        lit.push(Lit {
-            ask: ask.to_owned(),
-            priority,
-            light: light.clone(),
-            asked_us,
-            until_us,
-        });
+        lit.push(asked);
     }
 }
 
 /// The lights whose claim still holds at `now_us`, each to be given back and none of them kept. One
-/// a person is known to have asked for no earlier than the stop at `said_us` stays.
-fn still_lit(
-    lit: &mut Vec<Lit>,
-    said_us: u64,
-    now_us: u64,
-) -> Vec<(Priority, serde_json::Map<String, Value>)> {
-    let since = |kept: &Lit| kept.asked_us.is_some_and(|asked| asked >= said_us);
+/// a person is known to have asked for no earlier than the stop at `said_us` stays, and so do the
+/// app's and a computer's, which are theirs to take back.
+fn still_lit(lit: &mut Vec<Lit>, said_us: u64, now_us: u64) -> Vec<Lit> {
+    use pai_msgs::ActFrom::{App, Computer};
+    let since = |kept: &Lit| {
+        matches!(kept.from, App | Computer) || kept.asked_us.is_some_and(|asked| asked >= said_us)
+    };
     let (stay, over): (Vec<_>, Vec<_>) = std::mem::take(lit).into_iter().partition(since);
     *lit = stay;
     over.into_iter()
         .filter(|kept| kept.until_us > now_us)
-        .map(|kept| (kept.priority, kept.light))
         .collect()
 }
 
@@ -1520,6 +1596,8 @@ fn still_lit(
 struct Shown {
     light: serde_json::Map<String, Value>,
     pattern: Option<Value>,
+    pixels: Option<Value>,
+    drawn: Option<pai_msgs::DrawnLight>,
     fade_ms: Option<u64>,
     lasts_us: u64,
     back: bool,
@@ -1527,15 +1605,20 @@ struct Shown {
 
 /// A light as `light/request`, checked as the ring checks it. One given
 /// `back` is asked again with its time already passed and no id of its own:
-/// it ends the light it gives back, and is never told as dropped.
+/// it ends the light it gives back, and is never told as dropped. It goes under its asker's own
+/// `source`, so that two askers' lights are two at the ring; none, `pai-act`'s.
 fn light_request(
     id: &str,
     cause: Option<&str>,
+    source: Option<&str>,
     shown: Shown,
     priority: Priority,
 ) -> io::Result<pai_msgs::LightRequest> {
     let bad = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
     let mut claim = claim(priority);
+    if let Some(source) = source {
+        claim.source = source.to_owned();
+    }
     claim.until_us = pai_ipc::monotonic_us().saturating_add(shown.lasts_us);
     let mut asked = if shown.back {
         claim.until_us = pai_ipc::monotonic_us();
@@ -1545,6 +1628,12 @@ fn light_request(
     };
     if let Some(pattern) = shown.pattern {
         asked["pattern"] = pattern;
+    }
+    if let Some(pixels) = shown.pixels {
+        asked["pixels"] = pixels;
+    }
+    if let Some(drawn) = shown.drawn {
+        asked["drawn"] = json!(drawn);
     }
     if let Some(fade_ms) = shown.fade_ms {
         asked["fade_ms"] = Value::from(fade_ms);
@@ -1651,6 +1740,7 @@ impl Parts {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Call { name, .. } if of_the_light(name) => &self.light,
+            turns::Ask::Unlight { .. } => &self.light,
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Feel { .. } => &self.expression,
@@ -1658,9 +1748,11 @@ impl Parts {
             turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
                 &self.voice
             }
-            turns::Ask::Move { .. } | turns::Ask::End { .. } | turns::Ask::Light { .. } => {
-                &self.body
-            }
+            // An act is played here and never comes this way ([`Act::send`]).
+            turns::Ask::Move { .. }
+            | turns::Ask::End { .. }
+            | turns::Ask::Light { .. }
+            | turns::Ask::Act(_) => &self.body,
         };
         let _ = part.send(ask);
     }
@@ -1808,11 +1900,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             asked_at_us,
             said_us,
             instead,
+            from,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
                 "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
-                "asked_at_us": asked_at_us});
+                "asked_at_us": asked_at_us, "from": from});
             if let Some(said_us) = said_us {
                 asked["said_us"] = Value::from(said_us);
             }
@@ -1840,6 +1933,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             })
             .and_then(|client| client.call(&id, &json!({"id": id, "end": of}), ACT_WAIT));
             taken(reply, clients.body)
+        }
+        Ask::Unlight { id, source, of } => {
+            let mut claim = claim(Priority::Idle);
+            claim.source = source;
+            let asked = json!({"op": "withdraw", "id": id, "of": of, "claim": claim});
+            let reply = held(clients.light, || light_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.light)
         }
         Ask::Skill {
             id,
@@ -1906,6 +2007,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             taken(reply, clients.actions)
         }
         Ask::Call {
+            source,
             id,
             cause,
             name,
@@ -1914,8 +2016,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             priority,
             said_us,
         } => {
+            let mut claim = claim(priority);
+            if let Some(source) = source {
+                claim.source = source;
+            }
             let mut asked = json!({"op": "call", "name": name, "args": args, "id": id,
-                "cause": cause, "claim": claim(priority)});
+                "cause": cause, "claim": claim});
             let (client, make): (_, fn(&Bus) -> io::Result<Client>) = if of_the_light(&name) {
                 asked["said_us"] = json!(said_us);
                 (clients.light, light_client)
@@ -1986,8 +2092,8 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 },
             }
         }
-        // The light is sent at once.
-        Ask::Light { .. } => Replied::refused("not_here"),
+        // The light is sent at once, and an act is played here.
+        Ask::Light { .. } | Ask::Act(_) => Replied::refused("not_here"),
     }
 }
 
@@ -2443,6 +2549,73 @@ mod tests {
             ]
         );
         assert!(shone && act.lit.is_empty(), "{:?}", act.lit);
+    }
+
+    /// An agent's light with a time is its work's own at `pai-light`, and is taken back there: by its
+    /// id, and with the work.
+    #[test]
+    fn an_agents_light_for_a_while_is_taken_back_where_it_is_held() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-unlight-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut light = Server::bind_private_for_test(
+            &bus,
+            LIGHT_CALL_SERVICE,
+            LIGHT_CALL_TYPE,
+            "part",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| ())).unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.turns.line_ended("line-1", now);
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        let gate = act.gate(now);
+        let start: ActRequest = serde_json::from_value(json!({"id": "d1-a1", "at_us": now,
+            "cause": "line-1", "asked_by": "line-1", "from": "talk",
+            "action": {"kind": "task", "what": "start", "args": {"start": "d0-a1"}}}))
+        .unwrap();
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.turns.work_started("d1-a1", 7);
+        let agents = |id: &str, kind: &str, what: &str, args: Value| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": now, "from": "agent", "task": 7,
+                "action": {"kind": kind, "what": what, "args": args}}))
+            .unwrap()
+        };
+        let mut heard = || {
+            let call = light.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let body = call.body.clone();
+            light.reply(call, Ok(json!({"ok": true}))).unwrap();
+            assert_eq!(body["claim"]["source"], "agent:7");
+            body
+        };
+        let blue = agents("c1", "call", "light", json!({"to": "blue", "seconds": 60}));
+        let taken = act.weigh(&blue, &gate, now);
+        act.taken(&blue, taken, now);
+        let body = heard();
+        assert_eq!((&body["op"], &body["id"]), (&json!("call"), &json!("c1")));
+        assert_eq!(body["said_us"], Value::Null, "a stop ends it");
+        let back = agents("c2", "withdraw", "c1", json!({}));
+        assert_eq!(act.withdraw(&back, now), Ok(true));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &json!("c1"))
+        );
+        let over = agents("c3", "withdraw", "7", json!({}));
+        assert_eq!(act.withdraw(&over, now), Ok(false));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &Value::Null)
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The wait between two turns ends as the talker asks, and as the part it waits for answers.
@@ -3273,6 +3446,25 @@ mod tests {
             .expect("the light is asked");
         assert_eq!(call.body["said_us"], 6);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // A skill's, in a run a person asked for, is the skill's: a stop ends it.
+        let mut skills = ActRequest {
+            id: "c-3".into(),
+            at_us: 8,
+            from: pai_msgs::ActFrom::Skill,
+            ..written
+        };
+        skills.action.args =
+            serde_json::from_value(json!({"to": "blue", "seconds": 60, "source": "skill:tea"}))
+                .unwrap();
+        skills.check().unwrap();
+        let taken = act.weigh(&skills, &gate, 9);
+        act.taken(&skills, taken, 9);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], Value::Null);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -3527,42 +3719,57 @@ mod tests {
         let warm = warm();
         let mut blue = warm.clone();
         blue.insert("colour".into(), json!("blue"));
-        lit(&mut kept, "a1", Priority::Skill, &warm, false, None, 100);
-        lit(&mut kept, "a1", Priority::Skill, &blue, false, Some(9), 200);
-        lit(&mut kept, "a1", Priority::Idle, &warm, false, None, 50);
+        let of = |source: Option<&str>, priority, light: &serde_json::Map<String, Value>| Lit {
+            ask: "a1".into(),
+            from: pai_msgs::ActFrom::Thought,
+            source: source.map(str::to_owned),
+            priority,
+            light: light.clone(),
+            asked_us: None,
+            until_us: 300,
+        };
+        let newest = Lit {
+            asked_us: Some(9),
+            ..of(None, Priority::Skill, &blue)
+        };
+        // A skill's light at the same claim is another asker's: neither takes the other's place.
+        let skills = of(Some("skill:tea"), Priority::Skill, &warm);
+        let lapsed = Lit {
+            until_us: 50,
+            ..of(Some("skill:song"), Priority::Skill, &warm)
+        };
+        // The ring keeps one for each asker, whatever its priority: the older has gone there.
+        lit(&mut kept, of(None, Priority::Conversation, &warm), false);
+        lit(&mut kept, skills.clone(), false);
+        lit(&mut kept, newest.clone(), false);
+        lit(&mut kept, lapsed, false);
         lit(
             &mut kept,
-            "a1",
-            Priority::Conversation,
-            &warm,
+            of(Some("skill:nap"), Priority::Skill, &warm),
             false,
-            None,
-            300,
         );
         lit(
             &mut kept,
-            "a1",
-            Priority::Conversation,
-            &warm,
+            of(Some("skill:nap"), Priority::Skill, &warm),
             true,
-            None,
-            300,
         );
         // Asked at 9: a stop said before that leaves it.
-        assert!(still_lit(&mut kept, 9, 60).is_empty());
+        assert_eq!(still_lit(&mut kept, 9, 60), vec![skills]);
         let back = still_lit(&mut kept, 10, 60);
-        assert_eq!(back, vec![(Priority::Skill, blue)]);
+        assert_eq!(back, vec![newest]);
         assert!(kept.is_empty());
         assert!(still_lit(&mut kept, 10, 60).is_empty());
         // Given back as `settle` is: the claim asked again, already lapsed.
         let shown = Shown {
             light: warm,
             pattern: None,
+            pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us: 0,
             back: true,
         };
-        let request = light_request("stop-1", None, shown, Priority::Skill).unwrap();
+        let request = light_request("stop-1", None, None, shown, Priority::Skill).unwrap();
         assert!(request.claim.until_us <= pai_ipc::monotonic_us());
         assert_eq!(request.claim.priority, Priority::Skill);
     }
@@ -3674,7 +3881,145 @@ mod tests {
         let now = pai_ipc::monotonic_us();
         let back = still_lit(&mut act.lit, now, now);
         assert_eq!(back.len(), 1);
-        assert_eq!(back[0].1["colour"], "blue");
+        assert_eq!(back[0].light["colour"], "blue");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The longest light over time, every pixel of every frame drawn, goes through `act/ask` and to
+    /// the ring's own topic whole.
+    #[test]
+    fn the_longest_drawn_light_goes_through_the_door() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-frames-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-control.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-control.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let drawn = pai_msgs::DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255; 3]; pai_msgs::LightRequest::PIXELS];
+                pai_msgs::DrawnLight::MOST_FRAMES
+            ],
+        };
+        let body = json!({"id": "c1", "at_us": pai_ipc::monotonic_us(), "from": "computer",
+            "drawn": drawn, "action": {"kind": "light", "what": "red",
+                "args": {"level": 3, "source": "control:c_1", "lasts_ms": 10_000}}});
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "door").unwrap();
+            client.call("c1", &body, Duration::from_secs(5)).unwrap()
+        });
+        while !asker.is_finished() {
+            let now = pai_ipc::monotonic_us();
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            act.poll(now);
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(asker.join().unwrap()["turn"], "given");
+        let light = ring.recv(Duration::from_secs(1)).unwrap().unwrap();
+        let light: pai_msgs::LightRequest = light.parse().unwrap();
+        assert_eq!(light.drawn, Some(drawn));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Every light goes to the ring under its asker's own name, a computer's with the pixels it
+    /// draws. A stop gives back the lamp's own and a skill's, and leaves the app's and a computer's.
+    #[test]
+    fn each_askers_light_keeps_its_own_name_at_the_ring() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-whose-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let open = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let pixels = json!(vec![[9, 8, 7]; pai_msgs::LightRequest::PIXELS]);
+        for (id, from, args) in [
+            ("a1", "thought", json!({"level": 2})),
+            ("a2", "skill", json!({"level": 2, "source": "skill:tea"})),
+            (
+                "a3",
+                "computer",
+                json!({"level": 2, "source": "control:c_1", "pixels": pixels}),
+            ),
+            ("a4", "app", json!({"level": 2})),
+        ] {
+            let request: ActRequest = serde_json::from_value(json!({"id": id, "at_us": 1,
+                "cause": "c", "from": from, "action": {"kind": "light", "what": "blue", "args": args}}))
+            .unwrap();
+            request.check().unwrap();
+            let taken = act.turns.request(&request, &open, &|_| None, 1);
+            act.taken(&request, taken, 1);
+        }
+        let mut heard = || {
+            let mut heard = Vec::new();
+            while let Some(message) = ring.recv(Duration::ZERO).unwrap() {
+                let light: pai_msgs::LightRequest = message.parse().unwrap();
+                heard.push((light.claim.source, light.pixels.is_some(), light.id));
+            }
+            heard
+        };
+        let named = |source: &str, pixels, id: Option<&str>| {
+            (source.to_owned(), pixels, id.map(str::to_owned))
+        };
+        assert_eq!(
+            heard(),
+            [
+                named(SOURCE, false, Some("a1")),
+                named("skill:tea", false, Some("a2")),
+                named("control:c_1", true, Some("a3")),
+                named(ActRequest::APP, false, Some("a4")),
+            ]
+        );
+        let now = pai_ipc::monotonic_us();
+        let over = still_lit(&mut act.lit, now, now);
+        act.give_back("stop-1", over);
+        assert_eq!(
+            heard(),
+            [named(SOURCE, false, None), named("skill:tea", false, None)]
+        );
+        // The computer takes its own back; the app's isn't its to take.
+        for (of, gone) in [("a4", false), ("a3", true)] {
+            let back: ActRequest = serde_json::from_value(json!({"id": "w", "at_us": 2,
+                "from": "computer", "action": {"kind": "withdraw", "what": of,
+                    "args": {"source": "control:c_1"}}}))
+            .unwrap();
+            back.check().unwrap();
+            assert_eq!(act.withdraw(&back, 2).is_ok(), gone);
+        }
+        assert_eq!(heard(), [named("control:c_1", false, None)]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -3693,11 +4038,13 @@ mod tests {
             let shown = Shown {
                 light: warm(),
                 pattern: None,
+                pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 1_000_000,
                 back: false,
             };
-            of_the_mood(light_request(id, Some(cause), shown, Priority::Idle).unwrap())
+            of_the_mood(light_request(id, Some(cause), None, shown, Priority::Idle).unwrap())
         };
         let glow = sent("feeling-1", ActRequest::FEELING);
         glow.check().unwrap();
@@ -3725,6 +4072,8 @@ mod tests {
         let shown = |back: bool, lasts_us: u64| Shown {
             light: warm(),
             pattern: None,
+            pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us,
             back,
@@ -3732,6 +4081,7 @@ mod tests {
         let asked = light_request(
             "s1-0",
             Some("s1"),
+            None,
             shown(false, turns::HOLDS_US),
             Priority::Skill,
         )
@@ -3744,6 +4094,7 @@ mod tests {
         let back = light_request(
             "s2-0",
             Some("s2"),
+            None,
             shown(true, turns::HOLDS_US),
             Priority::Idle,
         )
@@ -3755,7 +4106,7 @@ mod tests {
         let mut notice = shown(false, 1_500_000);
         notice.pattern = Some(json!({"kind": "breathe", "period_ms": 4000, "low": 1}));
         notice.fade_ms = Some(1_000);
-        let asked = light_request("n1", Some("arrive"), notice, Priority::Idle).unwrap();
+        let asked = light_request("n1", Some("arrive"), None, notice, Priority::Idle).unwrap();
         assert!(asked.claim.until_us <= pai_ipc::monotonic_us() + 1_500_000);
         assert!(asked.pattern.is_some());
         assert_eq!(asked.fade_ms, Some(1_000));

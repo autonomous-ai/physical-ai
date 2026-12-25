@@ -56,12 +56,14 @@ COPY os/deploy ./deploy
 COPY skills /src/skills
 COPY os/docs/lamp.model.json os/docs/skill-format.md ./docs/
 COPY os/crates ./crates
+COPY os/acts ./acts
 # The developer kit's bridge (sdk/bridge, a workspace member), and what its build.rs puts into it: the Mirror page, and the lamp's Python library for the
 # programs deployed to the lamp (without the library a deploy is refused).
 COPY sdk/bridge /src/sdk/bridge
 COPY sdk/apps/mirror/dist /src/sdk/apps/mirror/dist
 COPY sdk/python/pyproject.toml /src/sdk/python/pyproject.toml
 COPY sdk/python/src/pai /src/sdk/python/src/pai
+COPY sdk/python/src/pai_act /src/sdk/python/src/pai_act
 COPY sdk/python/vendor/websockets /src/sdk/python/vendor/websockets
 # lamp-update's lib includes sdk/product/lifecycle.rs (include!), so the folder is read by every build that links lamp-update.
 COPY sdk/product /src/sdk/product

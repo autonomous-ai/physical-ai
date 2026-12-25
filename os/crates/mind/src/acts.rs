@@ -24,7 +24,8 @@ use pai_bus::service::Client;
 #[cfg(target_os = "linux")]
 use pai_bus::service::Writer;
 use pai_msgs::{
-    ActAskReply, ActFrom, ActRequest, ActionKind, Claim, Priority, RobotOutcome, StepAction,
+    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Claim, Priority, RobotOutcome,
+    StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -86,7 +87,7 @@ pub fn all_did(results: &[Value]) -> bool {
 
 /// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
 pub fn goes_on(name: &str) -> bool {
-    matches!(name, "move" | "run_skill" | SET_POSE)
+    matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
@@ -115,18 +116,20 @@ pub const POSES: &[&str] = &["normal", "lower", "sit"];
 /// which says it to every program.
 pub const STOP: &str = "stop";
 
-/// The moves the model may name: the contract's, which every body plays by name (`pai-body`).
-pub const MOVES: &[&str] = &pai_msgs::BodyMoveRequest::NAMED;
+/// The function an act of the library is asked by.
+pub const ACT: &str = "act";
 
-/// The moves the model is told of: all but a feeling's own ([`pai_msgs::BodyMoveRequest::FELT`]) and `perk_up`. From where a standing lamp's head rests its bounds leave it no
-/// room, so it was made in 3 of 11 asks (the PM's 05:42 on #12464, 24 Dec). Named all the same, it is asked. Back on
-/// the list once the body can make it. Nor of `shift`: another way of sitting at rest, which a lamp that is talking takes only
-/// once it is done.
-pub fn offered() -> Vec<&'static str> {
-    let mut moves = MOVES.to_vec();
-    let not = ["perk_up", pai_msgs::BodyMoveRequest::SHIFT];
-    moves.retain(|name| !not.contains(name) && !pai_msgs::BodyMoveRequest::FELT.contains(name));
-    moves
+/// The function that turns its head to a place, by the one list's name and places
+/// (`pai_msgs::RobotTool`).
+pub const LOOK: &str = "look";
+
+/// The body's own move that looks at `at`, one of the `look` tool's places.
+pub fn looks(at: &str) -> Option<&'static str> {
+    let place = if at == "person" { "user" } else { at };
+    let plays = format!("aim_{place}");
+    (pai_msgs::BodyMoveRequest::NAMED.iter())
+        .find(|name| **name == plays)
+        .copied()
 }
 
 /// One bus service: its name and type stem, and whether it is private.
@@ -268,7 +271,7 @@ pub struct SkillFunction {
 /// which names the skill each one runs), so the model starts one by what it is for, a developer's
 /// too, and never guesses a name. One whose name is a function here already is left out.
 pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction> {
-    let taken: Vec<Value> = tools(settings, &[]);
+    let taken: Vec<Value> = tools(&ActLibrary::default(), settings, &[]);
     catalog["tools"]
         .as_array()
         .into_iter()
@@ -282,6 +285,7 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                     name,
                     crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK | crate::tasks::STOP_TASK
                 )
+                || name == ACT
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),
@@ -313,21 +317,21 @@ pub fn as_run(call: Call, skills: &[SkillFunction]) -> Call {
 
 /// The functions the model is given for one line: the fixed few, the installed skills' (or, with
 /// none known, `run_skill`), then the settings on offer.
-pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
+pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
+    let names: Vec<&str> = acts.acts.iter().map(|act| act.name.as_str()).collect();
     let mut tools = vec![
         function(
-            "move",
-            "Make one move with your head and body, by its name. When someone asks you for a move, \
-             make the one they name or the nearest to it: \"do a happy wiggle\" is happy_wiggle, \
-             \"do a curious move\" is curious, \"look at me\" is look_at_face. On your own, make \
-             one when it fits what was said: a nod for yes, a headshake for no.",
-            json!({"type": "object", "properties": {"move": {"type": "string", "enum": offered()}},
-                   "required": ["move"]}),
+            ACT,
+            "Do one of your acts, by its name in the list of them. When someone asks you for one, \
+             do the one they name or the nearest to it. On your own, do one when it fits what was \
+             said: a nod for yes, a headshake for no.",
+            json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
+                   "required": ["name"]}),
         ),
         function(
             "run_skill",
             "Start one of your skills by its name, when the person asks for it. Not for timers, \
-             reminders, the volume, the light, your height or a move by its name: those have \
+             reminders, the volume, the light, your height or an act by its name: those have \
              their own functions.",
             json!({"type": "object", "properties": {
                 "skill": {"type": "string"},
@@ -374,6 +378,16 @@ pub fn tools(settings: &[Value], skills: &[SkillFunction]) -> Vec<Value> {
                 "required": ["words"]}),
         ),
     ];
+    if acts.acts.is_empty() {
+        tools.retain(|tool| tool["function"]["name"] != ACT);
+    }
+    let places =
+        pai_msgs::RobotTool::named(LOOK).and_then(|look| look.inputs(pai_msgs::ToolCaller::Talk));
+    if let Some(places) = places {
+        let told = "Turn your head to one of these places, when someone asks you to look there. \
+                    \"Look at me\" is person. It only turns your head.";
+        tools.push(function(LOOK, told, places));
+    }
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -412,14 +426,14 @@ fn forget_words(given: &Value) -> Vec<String> {
 fn fixed(name: &str) -> bool {
     matches!(
         name,
-        "move" | "run_skill" | "remember" | FORGET | SET_POSE | STOP
+        ACT | LOOK | "run_skill" | "remember" | FORGET | SET_POSE | STOP
     )
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height
 /// or a stop.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, "move" | SET_POSE | STOP)
+    matches!(name, ACT | LOOK | SET_POSE | STOP)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -555,12 +569,20 @@ pub fn act(
     };
     let refused = |why: &str| (None, json!({"ok": false, "why": why}));
     match call.name.as_str() {
-        "move" => {
-            let Some(name) = call.args["move"].as_str().filter(|m| MOVES.contains(m)) else {
-                return refused("unknown_move");
+        // Whether the lamp has it is `pai-act`'s to say, and it tells the model so.
+        ACT => {
+            let Some(name) = call.args["name"].as_str().map(str::trim) else {
+                return refused("no_name");
             };
             let act = Act::new("body", "move", Some(name.to_owned()));
-            (Some(act), by_act(ActionKind::Body, name, Map::new()))
+            (Some(act), by_act(ActionKind::Act, name, Map::new()))
+        }
+        LOOK => {
+            let Some(plays) = call.args["at"].as_str().and_then(looks) else {
+                return refused("unknown_place");
+            };
+            let act = Act::new("body", "move", Some(plays.to_owned()));
+            (Some(act), by_act(ActionKind::Body, plays, Map::new()))
         }
         "run_skill" => {
             let Some(skill) = call.args["skill"].as_str().filter(|s| named(s)) else {

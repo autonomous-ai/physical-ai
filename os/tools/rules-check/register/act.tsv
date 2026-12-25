@@ -1,3 +1,6 @@
+act/acts.rs LINE_MOST	plumbing	The most bytes one line of a script's has, several whole drawn moves: past it the script is broken, not the act judged.
+act/acts.rs TAKES_IN	plumbing	How long a line to a script waits for room: a script whose buffer is full reads nothing, so pai-act must not wait on it.
+act/carried.rs FILES	plumbing	The files of os/acts and of the program that runs one, carried in pai-act as they are in the tree: build.rs lists them, nobody by hand.
 act/fold.rs Folds::due	safety	care for the motors: a lamp left standing folds when no model can choose and nobody is there; a person's stand wins; ruled c8023929506
 act/lib.rs VOICE_TELLS	plumbing	pai-voice's own two refusals whose end it tells itself, so pai-act tells no second one
 act/tasks.rs MOST_WORK	plumbing	How much of a work's own words go back in one answer; it decides nothing.
