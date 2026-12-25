@@ -812,8 +812,7 @@ pub trait Senses: Send + Sync + 'static {
 
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still
 /// wait for one: a line with words gets its verdict after the voice's final (about 300 ms) and
-/// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s, always on; up to 3 s where
-/// `PAI_NAME_WORDS` decides), Reviewer 1 on #12151. A line with no words gets none: its acts go
+/// its wait for a name after the words (`OPEN_NAME_WITHIN`, 2.5 s), Reviewer 1 on #12151. A line with no words gets none: its acts go
 /// once its ended turn says so (`HearingTurn::words`), and wait this long only if it never does.
 pub const NEWER_LINE_WORDS_WITHIN: Duration = Duration::from_millis(4_000);
 /// The longest an answer's acts wait on newer lines of the voice's; then they are asked, as a

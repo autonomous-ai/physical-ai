@@ -64,8 +64,12 @@ fn on_the_scene_clock_it_reads_the_scenes_faces_and_says_the_focus_on_its_time()
     const WALL_MS: u64 = 1_766_000_000_000;
     let root = root("pac");
     let clock = root.path().join("scene-clock");
+    // Renamed into place, as the virtual lamp does: a running program never reads it empty, which
+    // ends it.
+    let next = root.path().join("scene-clock.next");
     let tick = |us: u64| {
-        std::fs::write(&clock, format!("{us} {}\n", WALL_MS + (us - AT_US) / 1_000)).unwrap();
+        std::fs::write(&next, format!("{us} {}\n", WALL_MS + (us - AT_US) / 1_000)).unwrap();
+        std::fs::rename(&next, &clock).unwrap();
     };
     tick(AT_US);
     let file = clock.clone();

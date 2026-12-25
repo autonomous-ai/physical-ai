@@ -693,7 +693,8 @@ impl Grown {
     /// Two were lost in the look at `gone`, and the eyes know now which of the new faces is the one:
     /// the other new face goes on with the other one's stay, as [`Self::lost`] could not say while
     /// it might have been either's, and like there only if they came within [`STAY_US`] of it.
-    /// Nobody's when more than one is new, or was lost in that look.
+    /// Nobody's when more than one is new, or was lost in that look. It is a guess too, which their
+    /// own print or name undoes.
     fn the_other_one(&mut self, gone: u64) {
         let Some((_, seen)) = &self.faces else {
             return;
@@ -713,7 +714,6 @@ impl Grown {
             return;
         };
         self.tell_as(&face, &track, since, away);
-        // By the time alone still: no proof of who another face is.
         for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
             kept.guessed = true;
         }

@@ -425,7 +425,8 @@ BRAIN = ("pai-mind", "pai-thought", "pai-memory", "pai-world")
 
 def timers_restarted(draw):
     """Six timers, and twice the schedule and the mind are killed and started again: once while all of them run, once around the
-    telling of one that falls due: before it, as it is asked and worded, in the middle of it, after it."""
+    telling of one that falls due: before it, as it is worded (the model takes its time for that one), in the middle of it, after it. A
+    question at the end shows that the last mind lives, as one with nothing left to tell says nothing."""
     things = draw.sample(THINGS, 6)
     events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 14.0
     for thing in things:
@@ -435,14 +436,16 @@ def timers_restarted(draw):
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
         cases.append({"timer": thing, "seconds": seconds, "set_s": now, "off": False, "restarted": {"schedule/next": 2, "mind/decision": 2}})
         now += draw.choice((7, 8))
-    due = sorted(case["set_s"] + case["seconds"] for case in cases)
-    for when in (now + 1, draw.choice(due[2:]) + draw.choice((-1, 0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 3))):
+    due = sorted((case["set_s"] + case["seconds"], case["timer"]) for case in cases)
+    then, slow = draw.choice(due[2:])
+    for when in (now + 1, then + draw.choice((-1, 0, 0.6, 1.2, 1.8, 2.4, 3, 3.6, 4.2, 4.8))):
         events += [(when, f"restart {program}") for program in ("pai-schedule", "pai-mind")]
-    events.append((due[-1] + 25, "end"))
+    events += [(due[-1][0] + 20, "say Hey Lamp, are you there?"), (due[-1][0] + 28, "end")]
     had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"}
            for thing in things]
-    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
-        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    tells = {"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]}
+    turns += [{**tells, "holds": [f'"text":"{slow}"'], "first_ms": 2500}, tells]
     return events, had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}], cases
 
