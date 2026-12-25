@@ -968,9 +968,12 @@ impl ActRequest {
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
                 return invalid("args.person is memory's id of a person".into());
             }
-            // Both are a person's line's: the thinking has neither.
-            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
-                return invalid("only the talk stops work, or says who asks".into());
+            // All three are a person's line's: the thinking has none of them.
+            let skill = self.action.args.contains_key(Self::SKILL);
+            if (stop.is_some() || person.is_some() || skill) && self.from != ActFrom::Talk {
+                return invalid(
+                    "only the talk stops work, starts a skill, or says who asks".into(),
+                );
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());
