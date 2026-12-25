@@ -5304,9 +5304,13 @@ def scene_made_attention(messages, report, args, requests):
                 wrong.append("no turn or glance from attention")
     else:
         two = next((m for m in looks if len(faces(m)) == 2), None)
-        known = [m for m in on(messages, "world/state") if len(m.payload.get("people") or []) == 2
-                 and sum(bool(p.get("known")) for p in m.payload["people"]) == 1]
-        if not two or not known:
+        # The scene supplies eyes/known for this face. WorldPerson.known
+        # instead uses the nearest face's familiarity score (world/src/view.rs).
+        track = "another0" if case["side"] == "right" else "scene0"
+        known = [m for m in events(messages, "known") if m.payload.get("ref") == track]
+        identified = [m for m in on(messages, "world/state") if len(m.payload.get("people") or []) == 2
+                      and any(p.get("track") == track and p.get("person") for p in m.payload["people"])]
+        if not two or not known or not identified:
             wrong.append("missing pair or familiar face")
         else:
             # The familiar face enters at x=.70 (right) or x=0 (centre).
