@@ -22,7 +22,7 @@ Say "Hey Lamp", then ask in your own words. I can:
 - turn my volume up or down, or mute.
 - look things up, like tomorrow's weather.
 <!-- PAI_SECOND_SEARCH=deepseek in the product -->
-- dance, when you ask (`dance`).
+- dance, when you ask.
 - read and, once you say yes, write in the accounts you link in the app, such as Gmail and Google Calendar.
 <!-- PAI_SERVICES: on in the product -->
 - hand work to Claude Code or Codex on your computer, and tell you when it's done.

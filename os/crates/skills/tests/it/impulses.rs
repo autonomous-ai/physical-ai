@@ -724,11 +724,9 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         .tempdir_in("/tmp")
         .unwrap();
     let root = dir.path();
-    for skill in ["dance", "faq"] {
+    for (skill, from) in [("curtsy", "tests/skills"), ("faq", "../../../skills")] {
         copy(
-            &Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../skills")
-                .join(skill),
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join(from).join(skill),
             &root.join("skills").join(skill),
         );
     }
@@ -792,7 +790,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
     };
     let mut told: Vec<Value> = Vec::new();
     for (skill, own, theirs) in [
-        ("dance", json!({"style": "calm"}), json!({"style": "jazz"})),
+        ("curtsy", json!({"style": "calm"}), json!({"style": "jazz"})),
         ("faq", json!({}), json!({})),
     ] {
         let id = |who: &str| format!("{skill}-{who}");
@@ -805,7 +803,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         assert_eq!(again["why"], "under_way", "{again}");
         let persons = ask(&id("person"), "person", skill, &theirs);
         assert_eq!(persons["accepted"], true, "{persons}");
-        if skill == "dance" {
+        if skill == "curtsy" {
             body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
             let mut moved = [0; 512];
             loop {

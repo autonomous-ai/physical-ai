@@ -89,9 +89,9 @@ const SERVICES: &str = "services";
 /// sleep's `go_to_sleep` since `PAI_SLEEP_ASKED` is on in the product,
 /// #6853), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
-/// skill's function (`PAI_USE_SKILL=on` since #2826; Dance's `dance`,
+/// skill's function (`PAI_USE_SKILL=on` since #2826;
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
-/// were 3 before it; the FAQ's `lamp_help` since #5790, Light scenes' `light_scene` and Point the
+/// were 2 before it; the FAQ's `lamp_help` since #5790, Light scenes' `light_scene` and Point the
 /// light's `point_light` since #5744): 55, within the bound of 64.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
@@ -482,15 +482,13 @@ fn a_product_lamp_told_it_is_being_unplugged_folds_first() {
     );
 }
 
-/// A product lamp's chat request (lamp-0c89, 21 Oct: "Lamp. Please dance
-/// for me." answered "I've no legs to dance with" with no call, 32 tools
-/// sent): Dance's `dance` among them.
+/// A product lamp's chat request holds every core skill's function.
 /// Within the second route's own bound
 /// (`pai_voice::second_provider::MAX_TOOLS`), not Live's, nothing is left
-/// out. Since #2826 `dance` is reached
+/// out. Since #2826 they are reached
 /// through `use_skill`.
 #[test]
-fn a_product_chat_request_offers_dance_at_the_bound() {
+fn a_product_chat_request_offers_the_core_skills_at_the_bound() {
     let Product {
         declared,
         chat,
@@ -505,7 +503,6 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
     assert_eq!(
         skill_tools,
         [
-            "dance",
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
@@ -518,11 +515,11 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
         chat.iter().any(|name| name == pai_voice::use_skill::NAME),
         "{chat:?}"
     );
-    assert!(reached.iter().any(|name| name == "dance"), "{reached:?}");
-    // A lamp's drop-in with the switch off: `dance` by its own name again.
+    assert!(reached.iter().any(|name| name == "set_pose"), "{reached:?}");
+    // A lamp's drop-in with the switch off: `set_pose` by its own name again.
     let off = product_with(&[(pai_voice::use_skill::ENVIRONMENT, "off")]);
     assert!(
-        off.chat.iter().any(|name| name == "dance"),
+        off.chat.iter().any(|name| name == "set_pose"),
         "{:?}",
         off.chat
     );
@@ -537,19 +534,19 @@ fn a_product_chat_request_offers_dance_at_the_bound() {
 /// The reviewer's P3 on #1906: with `PAI_REPORTS=on` the product voice
 /// declares its two reports functions too, `reports_stop` and
 /// `reports_state`, before the actions part's and the skills'. Then the
-/// voice's own 15, the actions part's 17 and Dance's are 33. By the owner's rule (on #2614) Dance's, a
+/// voice's own 15, the actions part's 17 and Pose's are 33. By the owner's rule (on #2614) Pose's, a
 /// core skill's function, is never the one cut, and by the first builder's
 /// on #2644 neither are the actions part's nor `reports_stop`: the chat
 /// request leaves out the time elsewhere and `reports_state`, a Live session `reports_state` alone, with no error
-/// line, and `dance` stays in both. Since the second route's own bound
+/// line, and `set_pose` stays in both. Since the second route's own bound
 /// (22 Oct) its chat request leaves none of them out; a Live session still
 /// leaves out `reports_state`, and since the memory profile (#9933) its
 /// link refuses `recall` too, since `PAI_NEXT_WEEKDAY_NEXT_WEEK` (#9674)
 /// `remember` as well, and since `PAI_MAKE_STANDING_TOLD` (#10046)
-/// `make_skill`, each with the product unit's whole environment. Since #2826 Dance's is reached through
+/// `make_skill`, each with the product unit's whole environment. Since #2826 Pose's is reached through
 /// `use_skill`, which is a core name in both and never the one cut.
 #[test]
-fn with_reports_on_dance_stays_at_the_bound() {
+fn with_reports_on_a_core_skill_stays_at_the_bound() {
     let Product {
         executive,
         skill_tools,
@@ -563,7 +560,6 @@ fn with_reports_on_dance_stays_at_the_bound() {
     assert_eq!(
         skill_tools,
         [
-            "dance",
             "prepare_to_unplug",
             "lamp_help",
             "set_pose",
@@ -580,7 +576,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
         chat.iter().any(|told| told == pai_voice::use_skill::NAME),
         "{chat:?}"
     );
-    assert!(reached.iter().any(|told| told == "dance"), "{reached:?}");
+    assert!(reached.iter().any(|told| told == "set_pose"), "{reached:?}");
     for name in [
         pai_voice::reports_stop::STATE_NAME,
         pai_voice::reports_stop::NAME,
@@ -631,7 +627,7 @@ fn with_reports_on_dance_stays_at_the_bound() {
             .any(|told| told == pai_voice::reports_stop::STATE_NAME),
         "{declared:?}"
     );
-    // On Live, a per-lamp drop-in, `reports_stop` and Dance's are never the
+    // On Live, a per-lamp drop-in, `reports_stop` and Pose's are never the
     // ones cut. Past 32 the actions part's last are taken out before the cut
     // there, and the error line names only what the cut took (here
     // `reports_state`): a Live limit, not the product's. The product's route

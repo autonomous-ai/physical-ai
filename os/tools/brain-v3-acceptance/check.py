@@ -3266,7 +3266,7 @@ def scene_thought_learned(messages, report, args, requests):
 
 
 # The ways the lamp comes to act that `seam-one-giver` takes, as (who did it, how its `what` begins).
-GIVER_WAYS = (("the stream's nod", "body", "move.nod"), ("the talker's words", "voice", ("say", "reply")), ("the dance", "body", "move.dance_"))
+GIVER_WAYS = (("the stream's nod", "body", "move.nod"), ("the talker's words", "voice", ("say", "reply")), ("the dance", "body", "act.music_"))
 
 
 def scene_seam_one_giver(messages, report, args, requests):
@@ -3338,7 +3338,7 @@ def scene_seam_asks_end(messages, report, args, requests):
     else:
         ended("no-such-move", "body", "somersault", "dropped", "why")
     ended("unsaid", "talk", "say something funny", "dropped", "why")
-    ended("cut", "skill", "dance", "cut", "by")
+    ended("cut", "act", "music_groove", "cut", "by")
     ended("said", "talk", "ask what that knock", "did")
     ended("done", "body", "nod", "did")
     timers = [a for a in mine if act_kind(a[0]) == "timer"]
@@ -3351,7 +3351,7 @@ def scene_seam_asks_end(messages, report, args, requests):
     if need(report, stops, "stopped", "a person's stop"):
         # `body/gesture` says a move was dropped but not why, so `pai-world` kept it as what the lamp does (24 Dec).
         after = [r for r in args.thought_requests or [] if request_us(r) > stops[0].at_us + 3_000_000]
-        still = [r for r in after if any(re.search(r"doing now:[^\n]*dance", t) for t in texts(r, newest=True))]
+        still = [r for r in after if any(re.search(r"doing now:[^\n]*music_", t) for t in texts(r, newest=True))]
         report.check(bool(after) and not still, "cut-is-over", "no stream's ask in the recording from 3 s after the stop" if not after
                      else f"{len(still)} of the stream's {len(after)} asks from 3 s after the stop tell it that it still dances")
     lost, more = unended(asked), [m.payload.get("id") for m, ends, _ in asked if len(ends) > 1]

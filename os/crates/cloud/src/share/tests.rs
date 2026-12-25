@@ -135,8 +135,8 @@ fn only_a_made_skill_that_is_on_can_be_shared() {
     skill(&places, "tutor", "Desk tutor", "", MADE);
     skill(
         &places,
-        "dance",
-        "Dance",
+        "curtsy",
+        "Curtsy",
         "",
         "kind = \"core\"\nversion = \"1.0.0\"\n[permissions]\nbody = true",
     );
@@ -149,7 +149,7 @@ fn only_a_made_skill_that_is_on_can_be_shared() {
         Err(NOT_MADE_HERE.into())
     );
     assert_eq!(
-        made_here_and_on(&places, "dance"),
+        made_here_and_on(&places, "curtsy"),
         Err(NOT_MADE_HERE.into())
     );
     assert_eq!(

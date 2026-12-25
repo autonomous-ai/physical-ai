@@ -1,13 +1,11 @@
-# Dance: a person asks, the lamp says one playful line and dances one of
-# V1's dances, kept as body clips (#979). Started by its tool alone: no
-# trigger and no [ask], since a person asked. It never dances on its own,
-# not even to music, which the ears cannot yet tell from talk (#999).
+# A core skill for the tests, with a choice, a flag, `[again]`, a light and clips: Dance's, as the
+# lamp had it until its dances were acts (contract 0.197).
 needs = ["voice", "body", "light"]
 # Comes with the lamp and is always there (docs/skills.md, "Core and
 # installable skills"): asked for by name, it costs nothing until then.
 kind = "core"
 version = "1.0.0"
-tool = "dance"
+tool = "curtsy"
 # A call while the dance plays: nothing more moves, and the 45 s below
 # still run from the dance under way.
 still = "I'm still dancing."

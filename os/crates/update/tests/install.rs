@@ -5034,7 +5034,7 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
     let skills = fs::read_to_string(lamp.on("/etc/systemd/system/pai-skills.service")).unwrap();
     assert!(skills.contains("--say-socket /run/pai-say/say.sock"));
     assert!(skills.contains("--dir /var/lib/pai/skills"));
-    // Dance's tool reaches the model from pai-skills' own folder, which the
+    // A skill's tool reaches the model from pai-skills' own folder, which the
     // voice reads at each session (#1656), not the actions part's.
     assert!(skills.contains("--tools-dir /run/pai-skills"));
     // Who is known for a watch and a hello (#1685) is asked of the eyes on
@@ -5055,8 +5055,8 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
 fn an_install_puts_a_core_skills_changed_file_back_and_says_so() {
     let mut lamp = Lamp::new(189, &[]);
     lamp.install().unwrap();
-    let path = "/var/lib/pai/skills/dance/skill.toml";
-    let ours = fs::read(skills_root().join("dance/skill.toml")).unwrap();
+    let path = "/var/lib/pai/skills/pose/skill.toml";
+    let ours = fs::read(skills_root().join("pose/skill.toml")).unwrap();
     fs::write(lamp.on(path), "enabled = false\n").unwrap();
     lamp.said.clear();
     lamp.install().unwrap();
@@ -5084,14 +5084,14 @@ fn reinstall_leaves_an_earlier_local_trial_and_prunes_only_its_core_entry() {
     fs::copy(source.join("SKILL.md"), folder.join("SKILL.md")).unwrap();
     let trial = fs::read(source.join("skill.toml")).unwrap();
     fs::write(&toml, &trial).unwrap();
-    fs::write(state.join("on"), "dance\nsmoky-air\n").unwrap();
+    fs::write(state.join("on"), "pose\nsmoky-air\n").unwrap();
     fs::write(state.join("off"), "light-out\n").unwrap();
     lamp.install().unwrap();
     assert_eq!(fs::read(toml).unwrap(), trial);
     // #2585 drops a retired name from the core turn-on record. The
     // installed trial remains enabled and the person's stop list survives.
     assert!(pai_skills::load(&folder).unwrap().enabled);
-    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "dance\n");
+    assert_eq!(fs::read_to_string(state.join("on")).unwrap(), "pose\n");
     assert_eq!(
         fs::read_to_string(state.join("off")).unwrap(),
         "light-out\n"
@@ -5151,7 +5151,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
             .last()
             .unwrap()
             .starts_with(
-                "The skills here give the model 8 functions (dance, lamp_help, light_scene, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
+                "The skills here give the model 7 functions (lamp_help, light_scene, move_lamp, point_light, prepare_to_unplug, set_pose, wellbeing_nudges)."
             ),
         "{listed}"
     );
