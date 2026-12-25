@@ -41,20 +41,20 @@ Done by `pai-body`, `pai-eyes`.
 
 ## `light`
 
-Change your own light. A colour by its name: warm is a warm white, and white and warm are colours, not brightness. brighter and dimmer are one step, warmer and cooler too, and 1 to 5 is how bright. With seconds it goes back by itself; without, it stays, which is only for when somebody asks for it.
+Change your own light, when somebody asks for it. Without seconds it stays as you set it; seconds only when they say for how long, and then it goes back to what it was: "your light on for ten minutes" is on with seconds 600, and no timer. For "a moment", 5. pattern, with seconds, is how it moves, beside to: "be a candle" is to warm, pattern candle. A colour by its name: warm is a warm white, and white and warm are colours, not brightness ("make it warm" is warm, "make it white" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 goes straight to that level: "as bright as you can" is 5, "as low as you can" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for "a little warm" or "a bit cooler". on and off keep its colour. "Turn yourself up" or "down" is your voice, not your light.
 
 Done by `pai-light`.
 
 For talk:
 
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
-- `seconds` (may be left out): number.
+- `seconds` (may be left out): integer.
 - `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
 
 For thinking and agent:
 
 - `pattern` (may be left out): `breathe`, `candle`, `pulse`.
-- `seconds`: number.
+- `seconds`: integer.
 - `to`: `on`, `off`, `brighter`, `dimmer`, `warmer`, `cooler`, `yellow`, `red`, `green`, `blue`, `cyan`, `purple`, `orange`, `pink`, `white`, `warm`, `1`, `2`, `3`, `4`, `5`.
 
 ## `stop`
@@ -123,7 +123,7 @@ Done by `pai-memory`.
 
 ## `forget`
 
-Forget something for good, only when the person clearly asks you to: "forget about the party". Never for "never mind", "forget it" or "I forgot". Everything you kept with all of the words goes. If you can't tell what to forget, ask first.
+Forget something for good, by the one to three words that name it, when the person clearly asks you to: "forget about the party". "Never mind", "forget it" and "I forgot" ask for nothing of the kind. Everything you kept with all of the words goes. If you can't tell what to forget, ask first.
 
 Done by `pai-memory`.
 
@@ -131,7 +131,7 @@ Done by `pai-memory`.
 
 ## `web_search`
 
-Look something up on the web that you cannot know yourself: the weather, today's news, a score, opening hours, a price. One short query, with the place and the month and year when they matter. Never a place you guessed.
+Look something up on the web that you cannot know yourself: the weather, today's news, a score, opening hours, a price. One short query, with the month and year when they matter, and the place they named, or else where you are.
 
 Done by `pai-search`.
 
@@ -139,17 +139,17 @@ Done by `pai-search`.
 
 ## `timer`
 
-Timers and reminders, only when asked. set: with text, and either seconds from now ("in ten minutes" is 600) or a local time; add every for one that repeats. change, cancel and snooze: with its id, or its text. list: all that is set. Never work out a clock time from "in ten minutes", and never choose a length or a time they didn't give: ask. Say that it is set only once this says so.
+Timers and reminders, when somebody asks for one. set takes a text and when: seconds is how long from now, "in ten minutes" is 600, and time is a time of day. When they gave neither, ask for it. every is for one that comes again and again. change, cancel and snooze take its id, or its text. list tells all that is set. It is set once this says so.
 
 Done by `pai-schedule`.
 
 - `day` (may be left out): string. today, tomorrow or YYYY-MM-DD. Left out: the next time it is that time.
 - `every` (may be left out): `daily`, `weekly`, `interval`.
+- `every_hours` (may be left out): integer. For interval: every so many hours.
+- `every_minutes` (may be left out): integer. For interval: every so many minutes.
 - `fold` (may be left out): `earlier`, `later`, `reject`. Which, when the clocks go back and the time comes twice.
 - `from` (may be left out): string. For interval, when it begins each day. Local time, HH:MM.
-- `hours` (may be left out): integer. For interval: hours or minutes.
 - `id` (may be left out): integer. As list gave it. Never guess one.
-- `minutes` (may be left out): integer.
 - `op`: `set`, `change`, `cancel`, `snooze`, `list`.
 - `seconds` (may be left out): integer. From now.
 - `text` (may be left out): string. What it is for, in a few of their words.
@@ -160,12 +160,13 @@ Done by `pai-schedule`.
 
 ## `start_task`
 
-Hand something over to be done: one of your skills, by its name, or longer work (research, writing, code) in the person's words, whole. Never do such work yourself. A skill begins at once. For longer work it answers with an offer: read the work back in a few words and ask, and once they have said yes, call this with that offer alone.
+Hand over one of your skills, by its name in your list, or longer work: research, writing, code, in the person's words, whole. What comes back is yours to tell. How it goes is told in the moment. A skill begins at once. Longer work is answered with an offer: read it back in a few words and ask, and on their yes call this with that offer alone.
 
 Done by `pai-tasks`.
 
 For talk:
 
+- `about` (may be left out): integer. The number of work under way that their words are about: "make it shorter".
 - `offer` (may be left out): string. The offer they said yes to.
 - `skill` (may be left out): string. A skill's name, from the list.
 - `task` (may be left out): string. Longer work, as they asked for it.
@@ -179,17 +180,17 @@ For thinking:
 
 ## `status`
 
-Read what is set up: accounts (which are linked), computer (whether theirs is connected), reports, or settings (your voice, language, volume, and what you watch for).
+Look up what is set up and allowed on you: whether your camera is on and whose face you may read, your volume, voice and language, whether reports go out about how you run and who turned them off, their linked accounts, and which computers are on, signed in, and have agents that can work.
 
 Done by `pai-services`, `pai-tasks`, `pai-control`, `pai-voice`.
 
-- `of`: `accounts`, `computer`, `reports`, `settings`.
+- `of`: `accounts`, `computer`, `usage_reports`, `settings`. accounts: their linked accounts; computer: their computers and the agents on them; usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, volume, voice, language.
 
 ## `set_setting`
 
-Change one of your settings, only when the person asks. volume: 0 to 100, louder, quieter, mute or unmute. language and voice: by name. reports: off. watching_desk: on or off. work_goes_to: robot, or a computer as status names it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.
+Change one of your settings, when the person asks.
 
 Done by `pai-actions`, `pai-voice`, `pai-control`, `pai-tasks`, `pai-eyes`.
 
-- `name`: `volume`, `language`, `voice`, `reports`, `watching_desk`, `work_goes_to`, `tell_others_i_was_here`, `ask_my_name`.
-- `value`: string or integer.
+- `name`: `volume`, `language`, `voice`, `usage_reports`, `watching_desk`, `work_goes_to`, `tell_others_i_was_here`, `ask_my_name`.
+- `value`: string or integer. volume: 0 to 100, louder, quieter, mute or unmute. language and voice: its name. usage_reports: off. watching_desk: on or off. work_goes_to: robot, or a computer as status names it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, no.

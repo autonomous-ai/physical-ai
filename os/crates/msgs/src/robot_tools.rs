@@ -96,9 +96,16 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "light",
-        line: "Change your own light. A colour by its name: warm is a warm white, and white and warm are colours, not \
-               brightness. brighter and dimmer are one step, warmer and cooler too, and 1 to 5 is how bright. With \
-               seconds it goes back by itself; without, it stays, which is only for when somebody asks for it.",
+        line: "Change your own light, when somebody asks for it. Without seconds it stays as you set it; seconds \
+               only when they say for how long, and then it goes back to what it was: \"your light on for ten \
+               minutes\" is on with seconds 600, and no timer. For \"a moment\", 5. pattern, with seconds, is how \
+               it moves, beside to: \"be a candle\" is to warm, pattern candle. A colour by its name: warm is a \
+               warm white, and white and warm are colours, not brightness (\"make it warm\" is warm, \"make it \
+               white\" is white). brighter and dimmer are one step, for more light, or for a light too bright, \
+               harsh or not soft enough; 1 to 5 goes straight to that level: \"as bright as you can\" is 5, \"as \
+               low as you can\" is 1. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one \
+               step in tone, also for \"a little warm\" or \"a bit cooler\". on and off keep its colour. \"Turn \
+               yourself up\" or \"down\" is your voice, not your light.",
         parts: &["pai-light"],
         answers: ToolAnswers::Begins,
         callers: ALL,
@@ -117,7 +124,7 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
             object(
                 json!({
                     "to": {"type": "string", "enum": to},
-                    "seconds": {"type": "number", "exclusiveMinimum": 0},
+                    "seconds": {"type": "integer", "minimum": 1, "maximum": 86_400},
                     "pattern": {"type": "string", "enum": ["breathe", "candle", "pulse"]},
                 }),
                 required,
@@ -207,9 +214,10 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "forget",
-        line: "Forget something for good, only when the person clearly asks you to: \"forget about the party\". Never for \
-               \"never mind\", \"forget it\" or \"I forgot\". Everything you kept with all of the words goes. If you \
-               can't tell what to forget, ask first.",
+        line: "Forget something for good, by the one to three words that name it, when the person clearly asks you \
+               to: \"forget about the party\". \"Never mind\", \"forget it\" and \"I forgot\" ask for nothing of \
+               the kind. Everything you kept with all of the words goes. If you can't tell what to forget, ask \
+               first.",
         parts: &["pai-memory"],
         answers: ToolAnswers::Result,
         callers: ASKED,
@@ -224,9 +232,9 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "web_search",
-        line: "Look something up on the web that you cannot know yourself: the weather, today's news, a score, opening \
-               hours, a price. One short query, with the place and the month and year when they matter. Never a place \
-               you guessed.",
+        line: "Look something up on the web that you cannot know yourself: the weather, today's news, a score, \
+               opening hours, a price. One short query, with the month and year when they matter, and the place \
+               they named, or else where you are.",
         parts: &["pai-search"],
         answers: ToolAnswers::Result,
         callers: ALL,
@@ -239,10 +247,10 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "timer",
-        line: "Timers and reminders, only when asked. set: with text, and either seconds from now (\"in ten minutes\" is \
-               600) or a local time; add every for one that repeats. change, cancel and snooze: with its id, or its \
-               text. list: all that is set. Never work out a clock time from \"in ten minutes\", and never choose a \
-               length or a time they didn't give: ask. Say that it is set only once this says so.",
+        line: "Timers and reminders, when somebody asks for one. set takes a text and when: seconds is how long \
+               from now, \"in ten minutes\" is 600, and time is a time of day. When they gave neither, ask for it. \
+               every is for one that comes again and again. change, cancel and snooze take its id, or its text. \
+               list tells all that is set. It is set once this says so.",
         parts: &["pai-schedule"],
         answers: ToolAnswers::Result,
         callers: ALL,
@@ -260,8 +268,8 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                     "every": {"type": "string", "enum": ["daily", "weekly", "interval"]},
                     "weekday": {"type": "string", "enum": ["monday", "tuesday", "wednesday", "thursday", "friday",
                                                            "saturday", "sunday"], "description": "For weekly."},
-                    "hours": {"type": "integer", "minimum": 1, "description": "For interval: hours or minutes."},
-                    "minutes": {"type": "integer", "minimum": 1},
+                    "every_hours": {"type": "integer", "minimum": 1, "description": "For interval: every so many hours."},
+                    "every_minutes": {"type": "integer", "minimum": 1, "description": "For interval: every so many minutes."},
                     "from": time("For interval, when it begins each day. "),
                     "to": time("For interval, when it ends each day. "),
                     "zone": {"type": "string", "description": "An IANA time zone, only if they named a place."},
@@ -274,10 +282,10 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "start_task",
-        line: "Hand something over to be done: one of your skills, by its name, or longer work (research, writing, code) \
-               in the person's words, whole. Never do such work yourself. A skill begins at once. For longer work it \
-               answers with an offer: read the work back in a few words and ask, and once they have said yes, call this \
-               with that offer alone.",
+        line: "Hand over one of your skills, by its name in your list, or longer work: research, writing, code, in \
+               the person's words, whole. What comes back is yours to tell. How it goes is told in the moment. A \
+               skill begins at once. Longer work is answered with an offer: read it back in a few words and ask, \
+               and on their yes call this with that offer alone.",
         parts: &["pai-tasks"],
         answers: ToolAnswers::Begins,
         callers: MINDS,
@@ -287,34 +295,37 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                 "task": {"type": "string", "description": "Longer work, as they asked for it."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
             });
-            // A yes is a person's, in a line of theirs.
+            // A yes, and more about work under way, are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {
                 inputs["offer"] =
                     json!({"type": "string", "description": "The offer they said yes to."});
+                inputs["about"] = json!({"type": "integer", "minimum": 0,
+                    "description": "The number of work under way that their words are about: \"make it shorter\"."});
             }
             object(inputs, &[])
         },
     },
     RobotTool {
         name: "status",
-        line: "Read what is set up: accounts (which are linked), computer (whether theirs is connected), reports, or \
-               settings (your voice, language, volume, and what you watch for).",
+        line: "Look up what is set up and allowed on you: whether your camera is on and whose face you may read, \
+               your volume, voice and language, whether reports go out about how you run and who turned them off, \
+               their linked accounts, and which computers are on, signed in, and have agents that can work.",
         parts: &["pai-services", "pai-tasks", "pai-control", "pai-voice"],
         answers: ToolAnswers::Result,
         callers: ALL,
         inputs: |_| {
             object(
-                json!({"of": {"type": "string", "enum": ["accounts", "computer", "reports", "settings"]}}),
+                json!({"of": {"type": "string", "enum": ["accounts", "computer", "usage_reports", "settings"],
+                    "description": "accounts: their linked accounts; computer: their computers and the agents on them; \
+                                    usage_reports: the reports about how you run, that go to your makers; settings: camera, faces, \
+                                    volume, voice, language"}}),
                 &["of"],
             )
         },
     },
     RobotTool {
         name: "set_setting",
-        line: "Change one of your settings, only when the person asks. volume: 0 to 100, louder, quieter, mute or \
-               unmute. language and voice: by name. reports: off. watching_desk: on or off. work_goes_to: robot, or a \
-               computer as status names it. Of the person who said it: tell_others_i_was_here, yes or no; ask_my_name, \
-               no.",
+        line: "Change one of your settings, when the person asks.",
         parts: &[
             "pai-actions",
             "pai-voice",
@@ -327,9 +338,13 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
         inputs: |_| {
             object(
                 json!({
-                    "name": {"type": "string", "enum": ["volume", "language", "voice", "reports", "watching_desk",
+                    "name": {"type": "string", "enum": ["volume", "language", "voice", "usage_reports", "watching_desk",
                                                         "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
-                    "value": {"type": ["string", "integer"]},
+                    "value": {"type": ["string", "integer"],
+                        "description": "volume: 0 to 100, louder, quieter, mute or unmute. language and voice: its name. \
+                                        usage_reports: off. watching_desk: on or off. work_goes_to: robot, or a computer \
+                                        as status names it. Of the person who said it: tell_others_i_was_here, yes or no; \
+                                        ask_my_name, no."},
                 }),
                 &["name", "value"],
             )
@@ -419,7 +434,6 @@ fn fits(given: &Value, schema: &Value, at: &str) -> Result<(), String> {
         "array" => given.is_array(),
         "string" => given.is_string(),
         "integer" => given.is_i64() || given.is_u64(),
-        "number" => given.is_number(),
         _ => false,
     };
     let kinds: Vec<&str> = match &schema["type"] {
@@ -439,10 +453,7 @@ fn fits(given: &Value, schema: &Value, at: &str) -> Result<(), String> {
     if let Some(number) = given.as_f64() {
         let low = schema["minimum"]
             .as_f64()
-            .is_some_and(|least| number < least)
-            || schema["exclusiveMinimum"]
-                .as_f64()
-                .is_some_and(|least| number <= least);
+            .is_some_and(|least| number < least);
         if low || schema["maximum"].as_f64().is_some_and(|most| number > most) {
             return Err(format!("{place} is out of its range"));
         }
@@ -532,6 +543,12 @@ mod tests {
     /// Work begins on a person's yes, and only a talk hears one; a plain stop of everything is a person's too.
     #[test]
     fn a_yes_and_a_task_to_stop_are_the_talks_alone() {
+        let more = json!({"about": 4, "words": "Make it shorter."});
+        assert_eq!(may("start_task", more.clone(), ToolCaller::Talk), Ok(()));
+        assert_eq!(
+            may("start_task", more, ToolCaller::Thinking),
+            Err("there is no about".into())
+        );
         assert_eq!(
             may("start_task", json!({"offer": "o-1"}), ToolCaller::Talk),
             Ok(())
@@ -614,7 +631,6 @@ mod tests {
                     "enum",
                     "minimum",
                     "maximum",
-                    "exclusiveMinimum",
                     "minItems",
                     "items",
                 ];

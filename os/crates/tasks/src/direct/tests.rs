@@ -1329,6 +1329,53 @@ fn near_the_context_limit_the_session_is_reset(engine: Engine) {
     assert_eq!(lamp.direct.resets(), 1);
 }
 
+/// The owner's "forget everything": the kept conversation is reset at once
+/// with no turn under way, and after a running one, before the next.
+#[test]
+fn a_forget_ends_the_kept_conversation_before_the_next_turn() {
+    for engine in [Engine::Openclaw, Engine::Hermes] {
+        let lamp = started(Fake::of(engine));
+        until("ready", || lamp.direct.is_ready());
+        lamp.direct.forget();
+        until("forgotten while idle", || lamp.fake.resets() == 1);
+
+        joined(lamp.direct.spoken_launch(&launch(kind(engine), "One")));
+        until("sent", || lamp.fake.state().sent.len() == 1);
+        lamp.direct.forget();
+        joined(lamp.direct.spoken_launch(&launch(kind(engine), "Two")));
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(lamp.fake.resets(), 1, "the running turn is left alone");
+        lamp.fake.answer(&lamp.fake.run_of(1), "ok");
+        until("second sent", || lamp.fake.state().sent.len() == 2);
+        assert_eq!(lamp.fake.resets(), 2);
+        let log = lamp.fake.state().log.clone();
+        assert_eq!(log[log.len() - 2..], ["reset", "send"], "{log:?}");
+        lamp.fake.answer(&lamp.fake.run_of(2), "ok");
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(lamp.fake.resets(), 2, "forgotten once");
+    }
+}
+
+/// A gateway that refuses the reset: the next task still goes, and the
+/// forget is tried again after it.
+#[test]
+fn a_refused_forget_is_tried_again_and_holds_no_task() {
+    let fake = Fake::of(Engine::Hermes);
+    fake.state().fail_resets = vec![Error::Refused("no".into())];
+    let lamp = started(fake);
+    until("ready", || lamp.direct.is_ready());
+    lamp.direct.forget();
+    until("refused", || lamp.fake.state().fail_resets.is_empty());
+    joined(
+        lamp.direct
+            .spoken_launch(&launch(EngineKind::Hermes, "One")),
+    );
+    until("sent", || lamp.fake.state().sent.len() == 1);
+    assert_eq!(lamp.fake.resets(), 0);
+    lamp.fake.answer(&lamp.fake.run_of(1), "ok");
+    until("forgotten after it", || lamp.fake.resets() == 1);
+}
+
 /// ee17: the gateway's own count of the kept session, read before the
 /// turn, past the one session's bound for a task (85% of the 128k context,
 /// under the old 150k) or past its 150 messages: a fresh conversation
