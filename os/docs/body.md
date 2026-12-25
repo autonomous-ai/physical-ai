@@ -1245,9 +1245,12 @@ as the lamp's model says (`cog::weight_turns_nm`): toward its fold, but forward 
 balance. A joint carried against its weight while it reads pressed (its stall's load bound) is held up
 by something, most likely a hand: it gives way as to any hand and is held where the hand leaves it, and
 nothing sits down. Until 25 Dec that sat the lamp down and, two seconds on, ended the run and let go of
-all five joints. The way its weight goes a hand reads as weight does, and is caught as weight is, as on
-Build B: of eighth's 324 simulated pushes on #12831, 74 take the joint that way and may end the run,
-none of the others does
+all five joints. Not while the lamp rests from sitting down: its own goal then goes on past the joint, so a
+joint there is not taken as held up, and the run can end
+(`a_finger_under_the_sitting_elbow_is_not_pressed_on_for_long`). The way its weight goes a hand reads as weight does, and is caught as weight is, as on
+Build B: of eighth's 324 simulated pushes on #12831, 77 end the run, as they do on Build B: 74 take the
+joint that way and 3 push against it while the lamp rests from sitting down (the rising test below says
+none against may, and fails on 2 of its 216 pushes)
 (`a_hand_that_pushes_the_arm_as_it_rises_against_its_weight_never_ends_the_run`,
 `a_hand_that_pushes_the_standing_arm_against_its_weight_never_ends_the_run`,
 `a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds`). The load bound is high on purpose:

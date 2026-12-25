@@ -71,6 +71,7 @@ struct Lamp {
     /// One servo stops this many counts short of any goal, as a real one
     /// does against its own friction.
     short: Option<(usize, f32)>,
+    under: Option<(usize, Duration, f32, u16)>,
     /// A servo that settles under its goal, toward fewer counts, as under a weight it can't
     /// hold: from when, counts a second, at most, and the load it then reads. At most under 0, it
     /// settles over its goal, toward more counts, as a shoulder past its stand does.
@@ -227,6 +228,7 @@ fn folded(cancel_at: Duration) -> (Lamp, Clock) {
             floor: None,
             floor_until: None,
             short: None,
+            under: None,
             weight: None,
             heavy: None,
             climb: None,
@@ -432,6 +434,18 @@ impl Lamp {
                     servo.position = at;
                     servo.load = 300;
                 }
+            }
+            if let Some((rests, from, at, load)) = self.under
+                && rests == index
+                && now >= from
+                && servo.position <= at
+            {
+                servo.position = at;
+                servo.load = if f32::from(servo.goal) < at - 4.0 {
+                    load
+                } else {
+                    20
+                };
             }
             if let Some((rests, at, load)) = self.floor
                 && rests == index
@@ -32999,4 +33013,57 @@ fn weight_takes_no_arm_goal_past_its_window(rates: &[f32], run_ms: u64) {
         }
     }
     assert!(failed.is_empty(), "{failed:#?}");
+}
+
+/// A finger under the elbow, the lamp pushed slowly down onto it: it sits down, and its own
+/// goal then passes under the finger. That is no hand holding it up: the run ends and it lets
+/// go, rather than pressing on into the finger.
+#[test]
+fn a_finger_under_the_sitting_elbow_is_not_pressed_on_for_long() {
+    let ms = Duration::from_millis;
+    let finger = 2_350.0f32;
+    let (mut lamp, mut clock) = folded(ms(120_000));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    // Down from the stand at 5 counts a second until the finger is under it.
+    let pushed_s = 50u64;
+    for second in 0..pushed_s {
+        let at = 2_600.0 - 5.0 * (second + 1) as f32;
+        lamp.hands.push((
+            ms(10_000 + second * 1_000),
+            ms(11_000 + second * 1_000),
+            2,
+            at,
+        ));
+    }
+    lamp.strains = vec![(ms(10_000), ms(10_000 + pushed_s * 1_000), 2, 400)];
+    lamp.under = Some((2, ms(10_000 + pushed_s * 1_000), finger, 400));
+    let report = run_standing(
+        &mut lamp,
+        &mut clock,
+        giving_way(GiveWay::Return),
+        Some(HOME),
+        Some(standing(100, 600)),
+        || Some((Mood::Listening, 100)),
+        |_| {},
+    );
+    // How long the elbow's goal stayed under the finger: the motor pressing into it.
+    let mut since = None;
+    let mut pressed = Duration::ZERO;
+    for (writes, at) in lamp.goals.iter().zip(&lamp.goal_times) {
+        for (_, goal) in writes.iter().filter(|(id, _)| *id == 3) {
+            if let Some(from) = since.take() {
+                pressed += *at - from;
+            }
+            if *at >= ms(10_000) && f32::from(*goal) < finger - 12.0 {
+                since = Some(*at);
+            }
+        }
+    }
+    assert!(
+        matches!(report.stop, Stop::Tracking { joint: 3, .. }),
+        "{:?}",
+        report.stop
+    );
+    assert!(pressed < Duration::from_secs(5), "{pressed:?}");
 }

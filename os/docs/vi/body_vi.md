@@ -79,8 +79,9 @@ Cánh tay lệch khỏi mục tiêu hơn 160 đơn vị trong nửa giây thì �
 lượng kéo nó theo hướng mô hình của đèn nói: về phía gập, riêng vai qua điểm cân bằng thì ra trước. Bị đẩy ngược chiều
 trọng lượng trong lúc vẫn bị ấn thì có cái gì đó đang đỡ nó, thường là bàn tay: body nhường như với mọi bàn tay, giữ khớp
 ở chỗ tay để và không ngồi xuống. Trước ngày 25 tháng 12, trường hợp đó làm đèn ngồi xuống, rồi 2 giây sau dừng lần chạy
-và buông cả năm khớp. Cùng chiều trọng lượng thì bàn tay đọc ra giống trọng lượng, nên vẫn bị bắt như trọng lượng, như
-trên Build B.
+và buông cả năm khớp. Trừ lúc đèn đang nghỉ sau khi ngồi xuống: khi đó mục tiêu của chính nó đi tiếp qua khớp, nên khớp ở đó không được coi là
+có gì đỡ, và lần chạy có thể dừng (`a_finger_under_the_sitting_elbow_is_not_pressed_on_for_long`). Cùng chiều trọng lượng
+thì bàn tay đọc ra giống trọng lượng, nên vẫn bị bắt như trọng lượng, như trên Build B.
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 

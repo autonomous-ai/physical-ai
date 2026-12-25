@@ -13336,7 +13336,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 let goal = arm_written[index];
                 let with_weight =
                     weight_now.is_none_or(|nm| (is.position > goal) == (nm[joint.index()] > 0.0));
-                let held_up = !with_weight && stalls[3 + index].pressed;
+                // While the lamp rests from sitting down its own goal goes on past the joint, so
+                // the joint being on that goal's far side is the goal's doing, not a hand's.
+                let sitting_down = tired_until.is_some_and(|until| now < until);
+                let held_up = !sitting_down && !with_weight && stalls[3 + index].pressed;
                 arm_off[index] = if goal.abs_diff(is.position) > astray && !held_up {
                     arm_off[index].saturating_add(1)
                 } else {
