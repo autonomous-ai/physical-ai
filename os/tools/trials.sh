@@ -142,7 +142,7 @@ DROPIN=zz-trial.conf
 # @BUS@ is pai-bus. CAUSE's keepfile
 # takes them too.
 # ---------------------------------------------------------------------------
-ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty light-show settings look point sip-of-water stand-up wind-down guard"
+ROWS="light-out scenes who-was-here activity forget thread reports nudges smoky dusty light-show settings point sip-of-water stand-up wind-down guard"
 # Rows not here, and why: printed by `list`.
 NOT_HERE="bedtime    Bedtime and Morning (#1732): a draft, not merged; three switches, --zone and its daily state, and it moves the body
 updates    the update stack (#1680: #1788 to #1945, open): updates.md's rehearsal, a file channel and a test key, not a switch"
@@ -415,28 +415,6 @@ run systemctl stop pai-setup-change.socket 'pai-setup-change@*.service'; rm -f @
       EXAMPLE='pai-setup: change: the time zone is now Asia/Bangkok'
       IN='pai-setup-change@*'
       WAIT=30 ;;
-    look)
-      # #1871 (on pai-voice, installable): "Look for my keys", asked out
-      # loud, for the arm hour's row 3. The model calls look_for with the
-      # desk first, then left, right, far left, far right, five looks at
-      # most, each with the head down over the desk (the reading pose) and
-      # the base turned toward the place; someone speaking ("stop") ends the
-      # search within a fifth of a second (pai-skills main.rs, wait_out),
-      # and the head is up about 2 s later. Its line: the skill's Done, when
-      # the search ends (spoken over, or two minutes after the last look).
-      ABOUT="look for my keys: look_for searches the desk, then a few places either side, until it's found or told to stop (#1871)"
-      NOTE="a build with #1871, the voice's full look (PAI_LOOK_FULL=on, pai-eyes --full-look; lamp-4ace has both) and the second route giving every function. It MOVES: the head comes down over the desk and the base turns, so a hand near the arm. Put keys on the desk to one side first. Say the line; say \"stop\" to end it, or wait two minutes after it finds them"
-      SETASIDE="copy @SKILLS_DIR@/look-for-things"
-      SETUP="rm -rf @SKILLS_DIR@/look-for-things && cp -a @SRC@/look-for-things @SKILLS_DIR@/look-for-things
-chown -R @SKILLS_USER@:@SKILLS_GROUP@ @SKILLS_DIR@/look-for-things"
-      SWITCHES="pai-skills.service|PAI_LIGHT_REQUESTS=on"
-      CAUSE="play Hey Lamp, look for my keys."
-      PROOF='look-for-things Done'
-      # The why is the run's steps' reports joined by "; " (main.rs
-      # perform): left out here rather than guessed.
-      EXAMPLE='pai-skills: look-for-things Done: …'
-      IN="pai-skills.service"
-      WAIT=240 ;;
     point)
       # #1730 (on pai-voice, held out of the product): "light my book", for
       # the arm hour's row 4. The model calls point_light: the head down over
