@@ -2188,6 +2188,7 @@ mod tests {
             frames: vec![[0; 5], [0, 0, 90, 0, 0], [0; 5]],
             hand_over_at_ms: Some(40),
             path: Default::default(),
+            as_it_is: true,
         };
         wave.drawn = Some(Drawn::Move(drawn.clone()));
         assert_eq!(wave.check(), Ok(()));

@@ -2782,8 +2782,14 @@ fn stood(
             "source": "mind", "priority": Priority::Conversation,
             "clock_id": pai_bus::kernel_boot_id().unwrap(),
             "until_us": pai_bus::monotonic_us() + 25_000_000}});
-        if *name != "wave" {
-            ask["drawn"] = Value::Null;
+        match *name {
+            "wave" => {}
+            // The same move, for the lamp as it is.
+            "glance" => {
+                ask["drawn"] = drawn.clone();
+                ask["drawn"]["as_it_is"] = json!(true);
+            }
+            _ => ask["drawn"] = Value::Null,
         }
         let reply = f.draw(name, name, &drawn, ask);
         assert!(reply.accepted, "{name}: {reply:?}");
@@ -2924,6 +2930,70 @@ fn a_stand_and_a_fold_take_turns_with_the_moves() {
         was.end("nod"),
         (Went::Dropped, Some("playing"), Some("stand"))
     );
+}
+
+/// A drawn move for the lamp as it is (`as_it_is`), a glance at a sudden sound: folded, or on its way
+/// down by its own clocks or because it was asked to, the lamp goes on as it was and the move is told
+/// dropped. Standing, it plays. The same move that doesn't say so stands the lamp up each time.
+#[test]
+fn a_move_for_the_lamp_as_it_is_never_stands_it_up_nor_turns_a_fold_round() {
+    let not_standing = (Went::Dropped, Some("not_standing"), None);
+    let up = |was: &Stood, from: u64| {
+        was.at
+            .iter()
+            .any(|(at, s)| at.as_secs() >= from && *s >= 1.0)
+    };
+    // Folded.
+    let was = stood(20, &[(5, "glance", None)], resting, |_, asked| asked);
+    assert_eq!(was.end("glance"), not_standing);
+    assert!(was.at.iter().all(|(_, stand)| *stand <= 0.0));
+    let was = stood(20, &[(5, "wave", None)], resting, |_, asked| asked);
+    assert_eq!(was.end("wave"), (Went::Did, None, None));
+    assert!(up(&was, 5));
+    // On its way down, by its own clocks after a nod.
+    let halfway = |was: &Stood, from: u64| {
+        let falls =
+            |at: &u64| was.when(*at) < was.when(at - 1) && (0.2..0.8).contains(&was.when(*at));
+        (from..39).find(falls).unwrap()
+    };
+    let was = stood(40, &[(2, "nod", None)], resting, |_, asked| asked);
+    let at = halfway(&was, 3);
+    let was = stood(
+        40,
+        &[(2, "nod", None), (at, "glance", None)],
+        resting,
+        |_, asked| asked,
+    );
+    assert_eq!(was.end("glance"), not_standing);
+    assert!(!up(&was, at));
+    assert_eq!(was.when(39), 0.0);
+    let was = stood(
+        40,
+        &[(2, "nod", None), (at, "wave", None)],
+        resting,
+        |_, asked| asked,
+    );
+    assert!(up(&was, at));
+    // On its way down because it was asked to: the fold ends as asked, and holds.
+    let folds = [(2, "stand", None), (15, "fold", None)];
+    let at = halfway(&stood(40, &folds, resting, |_, asked| asked), 16);
+    let asks = |last| [folds[0], folds[1], (at, last, Some("fold"))];
+    let was = stood(40, &asks("glance"), resting, |_, asked| asked);
+    assert_eq!(was.end("glance"), not_standing);
+    assert_eq!(was.end("fold"), (Went::Did, None, None));
+    assert!(!up(&was, at));
+    assert_eq!(was.when(39), 0.0);
+    let was = stood(40, &asks("wave"), resting, |_, asked| asked);
+    assert_eq!(was.end("fold"), (Went::Cut, Some("replaced"), Some("wave")));
+    assert!(up(&was, at));
+    // Standing.
+    let was = stood(
+        30,
+        &[(2, "stand", None), (12, "glance", None)],
+        resting,
+        |_, asked| asked,
+    );
+    assert_eq!(was.end("glance"), (Went::Did, None, None));
 }
 
 /// What keeps the lamp down for its own reasons fails a `stand`, with which, and it isn't kept for
