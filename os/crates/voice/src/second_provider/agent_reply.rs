@@ -173,13 +173,9 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
     {
         return why;
     }
-    let led = || {
-        let led = playback.shared.name_led.as_ref();
-        led.is_some_and(|led| led(playback.request))
-    };
     match playback.asked {
         Asker::Written { .. } => CalledWhy::Computer,
-        _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
+        _ if crate::attention::called_by_name_on(said, true) => CalledWhy::Name,
         _ => CalledWhy::Window,
     }
 }

@@ -2136,17 +2136,6 @@ pub fn serve(
         ) {
             engine = engine.hearing(hook);
         }
-        // Whether pai-name heard the name as a line began: a leading word
-        // heard as another is passed over in an app's trigger, and the mind
-        // is told the line was called by name.
-        {
-            let heeding = heeding.clone();
-            engine = engine.knowing_the_name_led(Arc::new(move |request| {
-                heeding
-                    .lock()
-                    .is_ok_and(|heeding| heeding.name_led_for(request))
-            }));
-        }
         // A camera close or a mute: no face id outlives it.
         let forgets = heeding.clone();
         engine = engine.forgetting_on_privacy(Box::new(move || {

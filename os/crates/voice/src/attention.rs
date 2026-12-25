@@ -8210,9 +8210,8 @@ mod tests {
                 attention.name_dropped_without_hey(),
             )
         };
-        // Request 11 as the lamp judged it: the name alone, after its wait,
-        // is `CALLED_WORDS`; and as speech to text wrote it.
-        assert_eq!(crate::second_provider::CALLED_WORDS, "Lamp.");
+        // Request 11 as the lamp judged it: the name alone; and as speech to
+        // text wrote it.
         assert_eq!(
             lamp_74ff("Lamp.", 11_282_000, 0.996, true),
             (false, true, false),

@@ -1611,57 +1611,6 @@ mod tests {
     use super::*;
     use pai_msgs::{Face, Speaking};
 
-    /// #4339: no face but theirs (or none) in any of the eyes' looks
-    /// through a line, and at least one look there; another face in one, or
-    /// no look at all, is not.
-    /// The Reviewer-lead's P2 on #4479: a line is carried unseen only with
-    /// their face in view through it or within
-    /// [`crate::second_provider::CARRY_UNSEEN_WITHIN`] before it began: 3 s
-    /// after it left, carried; 8 s after, the room's; an empty view from the
-    /// start, the room's.
-    #[test]
-    fn an_unseen_line_carries_only_soon_after_their_face_was_in_view() {
-        let within = crate::second_provider::CARRY_UNSEEN_WITHIN;
-        let face = Face {
-            pitch: None,
-            looking: None,
-            id: "f1".to_owned(),
-            xmin: 0.1,
-            ymin: 0.1,
-            xmax: 0.3,
-            ymax: 0.4,
-            confidence: 1.0,
-            yaw: None,
-            facing: None,
-            speaking: None,
-            follows: None,
-        };
-        let start = Instant::now();
-        let eyes = SpeakingFaces::default();
-        eyes.look(start, Some((("b", 1), &Faces { faces: vec![face] })));
-        let left = start + Duration::from_millis(500);
-        eyes.look(left, Some((("b", 2), &Faces { faces: vec![] })));
-        let seen = |begun: Instant| {
-            eyes.face_seen_between(Some("b/f1"), begun - within, begun + Duration::from_secs(1))
-        };
-        assert!(seen(left + Duration::from_secs(3)), "3 s after: carried");
-        assert!(
-            !seen(left + Duration::from_secs(8)),
-            "8 s after: the room's"
-        );
-        assert!(seen(start), "still in view through the line");
-        assert!(
-            !eyes.face_seen_between(None, start - within, left),
-            "no face"
-        );
-        let empty = SpeakingFaces::default();
-        empty.look(start, Some((("b", 1), &Faces { faces: vec![] })));
-        assert!(
-            !empty.face_seen_between(Some("b/f1"), start - within, start + Duration::from_secs(1)),
-            "an empty view from the start: the room's"
-        );
-    }
-
     #[test]
     fn no_other_face_in_view_needs_a_look_and_no_face_but_theirs() {
         let face = |id: &str| Face {

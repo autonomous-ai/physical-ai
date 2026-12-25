@@ -924,9 +924,6 @@ pub type LampDid = Arc<dyn Fn(Did) + Send + Sync>;
 /// Whether the lamp's name was heard since a time, by this process's clock
 /// ([`Engine::knowing_the_name_heard`]).
 pub type NameSounded = Arc<dyn Fn(u64) -> bool + Send + Sync>;
-/// Whether pai-name heard the name in a request's line, by its request
-/// ([`Engine::knowing_the_name_fired`]).
-pub type NameFired = Arc<dyn Fn(u64) -> bool + Send + Sync>;
 
 /// What every turn task shares.
 struct Shared {
@@ -1028,9 +1025,6 @@ struct Shared {
     busy: Option<Busy>,
     /// Whether the lamp's name was heard since a time.
     name_sounded: Option<NameSounded>,
-    /// Whether pai-name heard the name as a request's line began
-    /// ([`Engine::knowing_the_name_led`]).
-    name_led: Option<NameFired>,
     /// What the lamp did, told to the rule ([`Engine::telling_what_it_did`]).
     did: Option<LampDid>,
     /// The coordinator is told whether a line's words so far end unfinished
@@ -1988,11 +1982,11 @@ struct Marks {
     /// The request whose answer it cut as it began (`Start`'s
     /// `heard_of_cut`): its echo has no end run (#8570, S6).
     cut_of: Option<u64>,
-    /// When its End came, by the runtime's clock (`PAI_SECOND_NAME_CARRIES`).
-    ended_at: Mutex<Option<tokio::time::Instant>>,
-    /// Whether its words are back, and, when the line after it began first
-    /// and waits for them, where they go ([`NameWords::Coming`]).
-    words_back: Mutex<(bool, Option<tokio::sync::oneshot::Sender<Option<NameCame>>>)>,
+    /// Its End came.
+    ended: AtomicBool,
+    /// Whether its words are back, and whether it runs on only for them, the
+    /// line after it begun first ([`Engine::hear_out`]).
+    words_back: Mutex<(bool, bool)>,
     /// All its sound went first in the line after it, whose words hold its
     /// own ([`Engine::hear_out`]).
     in_the_next: AtomicBool,
@@ -2004,12 +1998,9 @@ struct Marks {
 }
 
 impl Marks {
-    /// Whether its line runs on only for its words ([`Engine::hear_out`]):
-    /// nobody waits for them in the next line.
+    /// Whether its line runs on only for its words ([`Engine::hear_out`]).
     fn heard_out(&self) -> bool {
-        self.words_back
-            .lock()
-            .is_ok_and(|back| back.1.as_ref().is_some_and(|tell| tell.is_closed()))
+        self.words_back.lock().is_ok_and(|back| back.1)
     }
 }
 
@@ -2195,7 +2186,6 @@ impl Engine {
                 apps_by_words: None,
                 busy: None,
                 name_sounded: None,
-                name_led: None,
                 did: None,
                 unfinished_words: false,
                 keep_listener: false,
@@ -3394,7 +3384,7 @@ impl Engine {
                     stop_words: Mutex::new(None),
                     over_the_lamps_voice,
                     cut_of: heard_of_cut.map(|cut| cut.request),
-                    ended_at: Mutex::new(None),
+                    ended: AtomicBool::new(false),
                     words_back: Mutex::default(),
                     in_the_next: AtomicBool::new(false),
                     soft_lead_us: AtomicU64::new(soft_lead_us),
@@ -3638,9 +3628,7 @@ impl Engine {
                         }
                     });
                     turn.sound.store(sound, Ordering::Release);
-                    if let Ok(mut at) = turn.marks.ended_at.lock() {
-                        *at = Some(tokio::time::Instant::now());
-                    }
+                    turn.marks.ended.store(true, Ordering::Release);
                     // Closing the queue is the end of input for the task.
                     turn.audio = None;
                     if let Some(hearing) = &self.shared.hearing {
@@ -3757,15 +3745,6 @@ impl Engine {
         }
     }
 
-    /// `led` says whether pai-name heard the name as a request's line began.
-    /// Before any turn only.
-    pub fn knowing_the_name_led(mut self, led: NameFired) -> Self {
-        if let Some(shared) = Arc::get_mut(&mut self.shared) {
-            shared.name_led = Some(led);
-        }
-        self
-    }
-
     /// A new turn replaces any older one. False for a retired request.
     fn begin(&mut self, request: u64, session: u64) -> bool {
         if request <= self.retired_through {
@@ -3875,49 +3854,13 @@ impl Engine {
         if !turn.task.is_finished() {
             kept_round::rest_goes_on(&self.shared, turn.request);
         }
-        // Its words go nowhere but there: nobody waits at this end.
-        let (nobody, _) = tokio::sync::oneshot::channel();
-        let ended = turn.marks.ended_at.lock().is_ok_and(|at| at.is_some());
-        let out = ended
-            && self.shared.every_line.is_some()
+        let out = turn.marks.ended.load(Ordering::Acquire)
             && turn.marks.words_back.lock().is_ok_and(|mut back| {
-                let out = !back.0;
-                if out {
-                    back.1 = Some(nobody);
-                    // Under this lock, so before its task can be over.
-                    if self.shared.settled.is_some() {
-                        self.shared.overtaken.heard_out(turn.request);
-                    }
-                }
-                out
+                back.1 = !back.0;
+                back.1
             });
         if out {
             self.hear_out_turn(turn);
-            return;
-        }
-        // Its words are in and it is not asked yet: awaited apart from its
-        // turn, for the newer line's to ask it ([`overtaken`]). Onboarding's
-        // sentence is only counted.
-        if let Some(settled) = self.shared.settled.clone()
-            && let Some(line) = self.shared.overtaken.apart(turn.request)
-        {
-            let (request, overtaken) = (turn.request, self.shared.overtaken.clone());
-            if !line.words.trim().is_empty() {
-                kept_round::rest_is_over(&self.shared, request);
-            }
-            let every = line.owed.lock().ok().and_then(|mut every| every.take());
-            if let Some(every) = every {
-                every(request, &line.words);
-            }
-            let looks = self.shared.only_looks_at(&line.words);
-            tokio::spawn(async move {
-                tokio::select! {
-                    line = overtook(&settled, request, (line.words, line.harm), looks) => {
-                        overtaken.settled(request, line);
-                    }
-                    () = overtaken.gone(request) => {}
-                }
-            });
         }
     }
 
@@ -4910,7 +4853,7 @@ async fn spoken(
     // only tells what was heard.
     let heard_out = marks.words_back.lock().ok().is_some_and(|mut back| {
         back.0 = true;
-        back.1.take().is_some()
+        back.1
     });
     let text = match finished {
         Ok(text) => {
@@ -5090,7 +5033,11 @@ async fn app_took_the_line(shared: &Shared, request: u64, said: &str) -> bool {
     let Some(apps) = shared.apps_by_words.clone() else {
         return false;
     };
-    let named = shared.name_led.as_ref().is_some_and(|led| led(request));
+    let named = shared
+        .settled
+        .as_ref()
+        .and_then(|settled| settled.now(request))
+        .is_some_and(|verdict| verdict.called.why == Some(pai_msgs::CalledWhy::Name));
     let line = past_the_name_heard_as(said, named).unwrap_or(said);
     let Some((app, trigger)) = crate::app_triggers::said(line, &apps.0.running()) else {
         return false;
