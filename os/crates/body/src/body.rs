@@ -2674,6 +2674,8 @@ struct Bus<'a, P, R> {
     runtime: &'a mut R,
     /// Each arm joint's window (`arm_windows`).
     arm_windows: [(u16, u16); 2],
+    /// Which head or base joint's goal `bound_head` is cutting now, so that each time is said once.
+    cutting: [bool; 3],
     /// The last start waited for a hand to fold the arm (#5693): the next
     /// start is the same recovery, and brings the head and the base home
     /// from anywhere (`RECOVER_REACH`) as a start that folded the arm does.
@@ -2766,6 +2768,7 @@ impl<'a, P: PortIo, R: Runtime> Bus<'a, P, R> {
             io,
             runtime,
             arm_windows: arm_windows(standing),
+            cutting: [false; 3],
             after_arm_wait: false,
             asked_up: false,
             ease_reach: ARM_EASE_REACH,
@@ -3241,8 +3244,41 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
 
     /// The goals of the head and base, and with them the arm's for a body
     /// that may stand. Every goal is checked first (`goal_refused`).
-    fn send_goals(&mut self, goals: [u16; 3], arm: Option<[u16; 2]>) -> Result<(), String> {
-        self.write_goals(goals, arm, Self::goal_refused)
+    fn send_goals(
+        &mut self,
+        mut goals: [u16; 3],
+        arm: Option<[u16; 2]>,
+    ) -> Result<[u16; 3], String> {
+        self.bound_head(&mut goals);
+        self.write_goals(goals, arm, Self::goal_refused)?;
+        Ok(goals)
+    }
+
+    /// No goal of the head or the base goes past its own window (`head_window`), whatever made it:
+    /// one that did was refused at the wire and ended the run with the arm let go. A goal cut is said
+    /// once each time it begins, until one strictly inside the window is asked, so that a wrong goal
+    /// is still seen. A count past the encoder's is no place to go: it is left to be refused.
+    fn bound_head(&mut self, goals: &mut [u16; 3]) {
+        for (index, joint) in COMMANDED.into_iter().enumerate() {
+            let wanted = goals[index];
+            if wanted > ENCODER_MAX || self.left[joint.index()] {
+                continue;
+            }
+            let (low, high) = self.head_window(joint);
+            let bounded = wanted.max(low).min(high);
+            if bounded != wanted {
+                if !self.cutting[index] {
+                    eprintln!(
+                        "pai-body: {}'s goal {wanted} is past its window {low}..={high}: written as {bounded}",
+                        joint.name()
+                    );
+                }
+                self.cutting[index] = true;
+            } else if low < wanted && wanted < high {
+                self.cutting[index] = false;
+            }
+            goals[index] = bounded;
+        }
     }
 
     /// The same for a hold: each goal where its joint is, or the one already
@@ -3421,6 +3457,24 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
+    /// The goals a head or base joint may be given: its window, and of a joint resting past it
+    /// (held there, or brought there by a hand) the way back toward it, inside its stored range.
+    fn head_window(&self, joint: Joint) -> (u16, u16) {
+        let (low, high) = self.window(joint);
+        let (min, max) = self.ranges[joint.index()];
+        match self.good[joint.index()].or(self.goals[joint.index()]) {
+            Some(at) => (low.min(at.max(min)), high.max(at.min(max))),
+            None => (low, high),
+        }
+    }
+
+    /// Where a head or base joint read at `at` is held: there, or at the end of its stored range when
+    /// a hand presses it past that, as a hold past it is refused and ends the run (`hold_refused`).
+    fn hold_at(&self, joint: Joint, at: u16) -> u16 {
+        let (min, max) = self.ranges[joint.index()];
+        at.max(min).min(max)
+    }
+
     /// Whether `goal` may be written to `joint`. A head or base goal must be
     /// inside its joint's window (0..=4095 without `Limits::own_ranges`),
     /// or, for a joint that lies past its window (last read, else last
@@ -3439,16 +3493,11 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let (low, high) = self.window(joint);
         let read = self.good[joint.index()];
         let from = self.goals[joint.index()].or(read);
-        // A head or base joint resting past its window (held there, or
-        // brought there by a hand) may be sent back toward it: a goal
-        // between where it is and the window, inside its stored range.
-        let (low_in, high_in) = match (arm, read.or(self.goals[joint.index()])) {
-            (None, Some(at)) => (low.min(at), high.max(at)),
-            _ => (low, high),
+        let (least, most) = match arm {
+            None => self.head_window(joint),
+            Some(_) => (low, high),
         };
-        let (min, max) = self.ranges[joint.index()];
-        let inside = (low..=high).contains(&goal)
-            || ((low_in..=high_in).contains(&goal) && (min..=max).contains(&goal));
+        let inside = (least..=most).contains(&goal);
         let allowed = inside
             && (arm.is_none()
                 || from.is_none_or(|from| goal.abs_diff(from) <= ARM_GOAL_STEP)
@@ -3658,8 +3707,8 @@ fn wake<P: PortIo, R: Runtime>(
         let outcome = if goals == written {
             Ok(())
         } else {
-            bus.send_goals(goals, arm).map(|()| {
-                written = goals;
+            bus.send_goals(goals, arm).map(|sent| {
+                written = sent;
                 report.goal_writes += 1;
                 report.moved = true;
             })
@@ -3868,7 +3917,7 @@ fn fold_joints<P: PortIo, R: Runtime>(
         let sent = if goals == written && done > 0 {
             Ok(())
         } else {
-            bus.send_goals(head, Some(goals)).map(|()| {
+            bus.send_goals(head, Some(goals)).map(|_| {
                 written = goals;
                 report.goal_writes += 1;
                 report.moved = true;
@@ -7299,7 +7348,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 found = now;
                 let mut goals = to;
                 for (index, joint) in COMMANDED.iter().enumerate() {
-                    let at = found[joint.index()].position;
+                    let at = bus.hold_at(*joint, found[joint.index()].position);
                     if at.abs_diff(to[index]) > limits.tracking {
                         goals[index] = at;
                         let shifted = i32::from(home[index]) + i32::from(at) - i32::from(to[index]);
@@ -7323,7 +7372,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // the arm's too, and a lamp that may stand is held there
                 // (#5693): let go, a raised arm falls.
                 if let Some(last) = report.last {
-                    let hold = COMMANDED.map(|joint| last[joint.index()].position);
+                    let hold =
+                        COMMANDED.map(|joint| bus.hold_at(joint, last[joint.index()].position));
                     let written = match standing {
                         Some(_) => bus.send_holds_where_they_are(
                             hold,
@@ -9489,6 +9539,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        // A sent move any frame of which, laid over the pose the head is in, would roll it or bow
+        // it past the servo's own window is dropped whole, said, never played held at the window.
+        // (Up, the pitch has its floor, and the base its reach.) A look that moves on while it plays
+        // is held where the goals are made.
+        if let Some((clip, since)) = playing
+            && since == now
+            && crate::moves::is_move(clip)
+        {
+            let head = match carry {
+                Some((_, began, looked)) if began == now => [looked.base[0], looked.base[1]],
+                _ => [written[0], written[1]],
+            };
+            let windows = [0, 1].map(|index: usize| bus.head_window(COMMANDED[index]));
+            if clip.frames.iter().any(|frame| {
+                (0..2).any(|index| {
+                    let goal = i32::from(head[index]) + i32::from(frame[index]);
+                    let (low, high) = windows[index];
+                    goal > i32::from(high) || (index == 1 && goal < i32::from(low))
+                })
+            }) {
+                playing = None;
+                report.gestures_dropped += 1;
+                gesture_fates.push_told(
+                    (
+                        clip.name,
+                        "dropped: past this lamp's reach, its head servo's own window",
+                    ),
+                    Told {
+                        source: playing_by.1,
+                        by: None,
+                    },
+                );
+            }
+        }
         // Lamp body v2's arm support (`Limits::arm_support`): a move (a
         // skill's, a `--moves` file's, a computer's) any frame of which, laid
         // over the pose the lamp is in, would lower the shoulder or the elbow
@@ -10426,7 +10510,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 sum = cut;
             }
-            goals[index] = sum.round().clamp(least, 4_095.0) as u16;
+            // Held to the joint's own window here, where the goal is made: one past it is refused as
+            // it is written, and the whole run ends with the arm let go (a real lamp, 24 Dec).
+            let (low, high) = bus.head_window(COMMANDED[index]);
+            goals[index] = sum
+                .round()
+                .max(least.max(f32::from(low)))
+                .min(f32::from(high)) as u16;
             if index == 0 && leads != leading {
                 leading = leads;
                 let why = match (leads, below, lead) {
@@ -10450,6 +10540,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             for index in 0..3 {
                 let moving = moving_of(&wanted_of, index);
                 if let Some(at) = stalls[index].holding(wanted_of[index].round() as u16, moving) {
+                    // A hand can press a joint a little past the end its servo keeps: held at
+                    // that end, as a goal past it would be refused and end the run.
+                    let (low, high) = bus.head_window(COMMANDED[index]);
+                    let at = at.max(low).min(high);
                     goals[index] = at;
                     // Held in a move, the move stays laid over its way, so
                     // that once let go it goes on from here, not from here
@@ -10785,6 +10879,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         reach_releasing |= reach_holds;
+        // Bounded here, before they are compared with what is written.
+        bus.bound_head(&mut goals);
         // Let go at rest, nothing is asked: a goal would turn torque on.
         if rest_off.is_some() {
             (goals, arm_goals) = (written, arm_written);
@@ -10799,9 +10895,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // the slump, the arm would be sent up into the hand.
         if slump_again.is_none() && (goals != written || arm_goals != arm_written) {
             match bus.send_goals(goals, standing.map(|_| arm_goals)) {
-                Ok(()) => {
+                Ok(sent) => {
                     unsent = 0;
-                    written = goals;
+                    written = sent;
                     arm_written = arm_goals;
                     report.goal_writes += 1;
                     report.moved = true;
@@ -10889,7 +10985,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             arm_came[index] &= bus.steady[joint.index()];
         }
         if resting_steps >= REST_STEPS && !relaxed {
-            let positions = COMMANDED.map(|joint| samples[joint.index()].position);
+            let positions =
+                COMMANDED.map(|joint| bus.hold_at(joint, samples[joint.index()].position));
             let near = (0..3).all(|index| {
                 rests_on(positions[index], written[index]) && velocity[index].abs() < 3.0
             });
@@ -10935,7 +11032,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 0
             };
-            let position = samples[COMMANDED[index].index()].position;
+            let joint = COMMANDED[index];
+            let position = bus.hold_at(joint, samples[joint.index()].position);
             if arriving[index] >= ARRIVED_STEPS && rests_on(position, written[index]) {
                 let at = f32::from(position).clamp(
                     low[index].min(commanded[index]),
@@ -11878,7 +11976,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // `--torque on` takes hold, its goal first and then its torque.
             let all: Vec<Joint> = COMMANDED.into_iter().chain(ARM).collect();
             let taken = if by_hand { &COMMANDED[..] } else { &all };
-            let now = match take_hold(bus, &mut report, taken, &slumped_at) {
+            // A hand may still press a head joint past the end of its range. Its torque is off
+            // here, so the goal at that end moves it: only as far as a joint may move as its torque
+            // comes on (`TAKE_HOLD_SLACK`). Farther, it is refused as it is.
+            let mut held_there = slumped_at;
+            for joint in COMMANDED {
+                let at = &mut held_there[joint.index()].position;
+                let held = bus.hold_at(joint, *at);
+                if at.abs_diff(held) <= TAKE_HOLD_SLACK {
+                    *at = held;
+                }
+            }
+            let now = match take_hold(bus, &mut report, taken, &held_there) {
                 Ok(now) => now,
                 Err(Stop::Refused { why }) => {
                     break Stop::Overload {
@@ -11964,7 +12073,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // where its joint is now.
                     if let Some(last) = report.last {
                         let at = |joint: Joint| last[joint.index()].position;
-                        let (head, arm) = (COMMANDED.map(at), ARM.map(at));
+                        let head = COMMANDED.map(|joint| bus.hold_at(joint, at(joint)));
+                        let arm = ARM.map(at);
                         if bus.send_holds(head, Some(arm)).is_ok() {
                             report.goal_writes += 1;
                             report.held_at = Some(head);
@@ -12045,7 +12155,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Stop pushing: each goal becomes where its joint is now.
                     let mut hold = None;
                     if let Some(last) = report.last {
-                        let at = COMMANDED.map(|joint| last[joint.index()].position);
+                        let at =
+                            COMMANDED.map(|joint| bus.hold_at(joint, last[joint.index()].position));
                         if bus.send_holds(at, standing.map(|_| arm_written)).is_ok() {
                             report.goal_writes += 1;
                             report.held_at = Some(at);
@@ -12077,7 +12188,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             found = now;
             let mut goals = to;
             for (index, joint) in COMMANDED.iter().enumerate() {
-                let at = found[joint.index()].position;
+                let at = bus.hold_at(*joint, found[joint.index()].position);
                 // A joint left as it is keeps to where it lies, and its home
                 // stays the found one.
                 if bus.left[joint.index()] {
@@ -12278,8 +12389,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Stop pushing: each goal becomes where its joint is now, kept
         // inside the same bounds as every other goal.
         let hold: [u16; 3] = std::array::from_fn(|index| {
-            let position = f32::from(last[COMMANDED[index].index()].position);
-            position
+            let joint = COMMANDED[index];
+            f32::from(bus.hold_at(joint, last[joint.index()].position))
                 .clamp(
                     low[index].min(commanded[index]),
                     high[index].max(commanded[index]),
