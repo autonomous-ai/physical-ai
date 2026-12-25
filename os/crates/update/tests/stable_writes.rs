@@ -381,9 +381,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // out too.
         // 0.174 gives it the speaker's volume: its card and control, and the folder
         // of the kept level and the night's limits, pai-actions' until then.
+        // Its comment on the language says it is read as each line begins.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "2369623e840abe55db236dee44de4f1ede028321d828ce4ceba847bf13ccfa62",
+            "57b29e097c0d1a79046c259297aadde17ec0a58b424b2d6e6b58a4985022f84a",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -1490,6 +1491,13 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
                 (
                     "# and after a new room sounds yes pai-ears' try-restart under the same lock; the privacy light's look\n",
                     "# which pai-voice says on consent/state (#11414); the privacy light's look\n",
+                ),
+                // A new language or voice restarts nothing (#12831).
+                (
+                    "# after a new language (#4473) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
+                    "# after new character words (#5394) restarts pai-voice once it rests between turns (5 s, at most 45 s),\n\
+                     # holding the same lock; a new language or voice restarts nothing, pai-voice takes it at the next line. The owner's two yeses from the app (#5500): written or removed; nothing restarts, the parts\n",
                 ),
             ],
         );
