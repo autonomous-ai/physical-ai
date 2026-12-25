@@ -424,6 +424,34 @@ impl Mind {
         Some((Wording::Ask(one.ask(words.as_deref())), care, again))
     }
 
+    /// What the lamp has said, of `own`, since the question the talk `id` tells the find of, beside its
+    /// answer to that line: the thinking knew the number by itself and said it, and the find, told
+    /// only to tell it now, said it a second time (the main test lamp, 26 Dec). Another look knows
+    /// what they heard of the one before.
+    pub(crate) fn found_since(&self, id: &str, own: &[crate::Own]) -> Option<String> {
+        let looked = self.looked.lock().ok()?;
+        let one = looked.iter().find(|one| one.tells(id))?;
+        if !one.asked.before.is_empty() {
+            return None;
+        }
+        let asked_ago = clock::now_us().saturating_sub(one.asked.said_us);
+        let said: String = own
+            .iter()
+            .filter(|line| line.lamps() && line.ago.as_micros() < asked_ago.into())
+            .filter(|line| !line.of.contains(&one.asked.line))
+            .map(|line| {
+                let words: String = line.text.chars().take(crate::OWN_CHARS).collect();
+                format!("\n- {}: {}", crate::ago(line.ago), json!(words))
+            })
+            .collect();
+        (!said.is_empty()).then(|| {
+            format!(
+                "\nSince they asked, you have said this too:{said}\nIf that was the answer already, and \
+                 what you found says the same, they have it: write only [quiet]."
+            )
+        })
+    }
+
     /// Whether the talk `id` tells what was looked up, whether or not it still may.
     pub(crate) fn tells_found(&self, id: &str) -> bool {
         id.starts_with("found-")
@@ -497,6 +525,8 @@ mod tests {
     use std::sync::mpsc::{Receiver, Sender, channel};
 
     const ANA: &str = "p-0123456789abcdef";
+    /// What the thinking says by itself.
+    const REMARK: &str = "I think it rains until six.";
 
     struct Room {
         world: Mutex<Value>,
@@ -513,6 +543,7 @@ mod tests {
         queries: Mutex<Vec<String>>,
         asked: Mutex<Vec<ActRequest>>,
         said: Mutex<Vec<String>>,
+        own: Mutex<Vec<crate::Own>>,
         end: Mutex<Option<Value>>,
     }
 
@@ -523,6 +554,9 @@ mod tests {
         }
         fn recall(&self, _: &str, _: &str) -> Vec<String> {
             Vec::new()
+        }
+        fn own_lines(&self) -> Vec<crate::Own> {
+            self.0.own.lock().unwrap().clone()
         }
         fn open(&self) -> bool {
             !self.0.shut.load(Ordering::SeqCst)
@@ -584,7 +618,9 @@ mod tests {
             to: acts::SaidFor,
             _: Duration,
         ) -> Result<String, String> {
-            assert_eq!(to, acts::SaidFor::Due, "a person asked for it");
+            if text != REMARK {
+                assert_eq!(to, acts::SaidFor::Due, "a person asked for it");
+            }
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
         }
@@ -615,6 +651,7 @@ mod tests {
             queries: Mutex::default(),
             asked: Mutex::default(),
             said: Mutex::default(),
+            own: Mutex::default(),
             end: Mutex::default(),
         });
         let model = Scripted::new(turns);
@@ -780,6 +817,100 @@ mod tests {
         mind.tell_found();
         assert!(mind.looked.lock().unwrap().is_empty());
         web.send(Ok(rain())).unwrap();
+    }
+
+    /// The thinking said the answer by itself meanwhile: the turn that tells the find is told so, and
+    /// may leave it at that. Told nothing of it, the lamp said the same number twice (26 Dec). Its
+    /// answer to the line itself, that it looks, is no such thing.
+    #[tokio::test]
+    async fn what_it_said_by_itself_meanwhile_is_not_said_again() {
+        let own = |text: &str, of: &str| crate::Own {
+            ago: Duration::from_secs(2),
+            theirs: false,
+            by: crate::Sayer::default(),
+            text: text.into(),
+            cut: false,
+            as_is: false,
+            of: vec![of.into()],
+            misnamed: false,
+        };
+        let looking = own("Let me look.", "l-1");
+        for (by_itself, words) in [(false, "It rains until six."), (true, "[quiet]")] {
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&[words]),
+            ]);
+            asked(&mind).await;
+            room.own.lock().unwrap().push(looking.clone());
+            if by_itself {
+                (room.own.lock().unwrap()).push(own(REMARK, "d-9-s1"));
+            }
+            web.send(Ok(rain())).unwrap();
+            let ask = turn_asked(&room, 1).await;
+            assert_eq!(worded(&mind, &ask).await.said, !by_itself);
+            let told = model.asked()[2].messages.last().unwrap().to_string();
+            assert_eq!(told.contains("you have said this too"), by_itself, "{told}");
+            assert_eq!(told.contains(REMARK), by_itself);
+            assert!(!told.contains("Let me look."), "{told}");
+            let why = by_itself.then_some(quiet::UNSAID);
+            ends(&room, if by_itself { "dropped" } else { "did" }, why, None);
+            mind.tell_found();
+            assert!(mind.looked.lock().unwrap().is_empty(), "it is over");
+        }
+    }
+
+    /// The same while the voice has only just taken that remark, and nobody has told its line yet;
+    /// told once when its line is there. One the voice then didn't say is no answer they have.
+    #[tokio::test]
+    async fn a_remark_the_voice_has_just_taken_is_known_too() {
+        for (line_told, dropped) in [(false, false), (true, false), (false, true)] {
+            let last = if dropped {
+                "It rains until six."
+            } else {
+                "[quiet]"
+            };
+            let (room, web, mind, model) = lamp(vec![
+                looks(),
+                Turn::says(&["Let me look."]),
+                Turn::says(&[REMARK]),
+                Turn::says(&[last]),
+            ]);
+            asked(&mind).await;
+            let remark: pai_msgs::MindTalk =
+                serde_json::from_value(json!({"id": "step-1-0", "what": "it rains until six"}))
+                    .unwrap();
+            let by = Instant::now() + Duration::from_secs(3);
+            let said = mind.talk_by(mind.talk_of(&remark), by, |_| {}).await;
+            let say = said.says[0].clone();
+            if line_told {
+                room.own.lock().unwrap().push(crate::Own {
+                    // Begun before the mind had the voice's answer.
+                    ago: Duration::from_secs(1),
+                    theirs: false,
+                    by: crate::Sayer::default(),
+                    text: REMARK.into(),
+                    cut: false,
+                    as_is: false,
+                    of: vec![say.clone()],
+                    misnamed: false,
+                });
+            }
+            if dropped {
+                *room.end.lock().unwrap() = Some(json!({"ask": say, "who": "voice", "what": "say",
+                    "at_us": 1, "took_ms": 1, "outcome": "dropped", "why": "expired"}));
+            }
+            web.send(Ok(rain())).unwrap();
+            let ask = turn_asked(&room, 1).await;
+            assert_eq!(worded(&mind, &ask).await.said, dropped);
+            let told = model.asked()[3].messages.last().unwrap().to_string();
+            let times = told.matches(REMARK).count();
+            assert_eq!(times, usize::from(!dropped), "{told}");
+            // Forgotten, it is told to no turn.
+            room.own.lock().unwrap().clear();
+            room.forgot_us.store(u64::MAX, Ordering::SeqCst);
+            assert!(mind.last_lines(&[]).await.is_empty());
+        }
     }
 
     /// It said that it looks as it called: the model isn't asked to say it again.

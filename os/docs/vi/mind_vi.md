@@ -380,6 +380,7 @@ không có gì về: tra quá lâu, đang có quá nhiều lượt tra, hoặc v
   xong rồi mới kể kết quả, kể cả khi web nhanh hơn.
 - **Bỏ:** khi có người bảo dừng, tắt tiếng hoặc bảo quên kể từ câu đó, hoặc khi không còn ai ở đó.
   Sau ba việc đầu cũng không có lượt tra nào khác được gửi đi, kể cả khi mô hình còn đang viết.
+- **Nói một lần:** dòng suy nghĩ có thể tự biết câu trả lời và nói ra trong lúc đang tra web. Lượt kể điều tìm được được cho biết đèn đã nói gì từ lúc có câu hỏi, kể cả lời giọng nói vừa mới nhận, và có thể thôi không nói nữa (`[quiet]`). Lời mà sau đó giọng nói không nói ra thì không tính.
 - **Lượt bị bỏ, hoặc không ai nghe thấy:** xin lại. Đã nói rồi bị ngắt, hoặc mô hình chọn không nói: xong.
 - **Chỉ đặt lời một lần:** lời đến sau khi lượt đã hết giờ, hoặc chưa ai nghe thấy, được nói nguyên văn ở lượt
   sau. Nếu mô hình lỗi, lamp nói `pai_msgs::TURN_LOST` bằng ngôn ngữ của chủ, và thế là xong.

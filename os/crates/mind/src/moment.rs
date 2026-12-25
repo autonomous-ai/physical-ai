@@ -841,7 +841,9 @@ impl Mind {
             id: &id,
             system,
             ask: match &owed {
-                Some(Owed::Ask(ask)) => ask.clone(),
+                Some(Owed::Ask(ask)) => {
+                    ask.clone() + &self.found_since(&talk.id, &own).unwrap_or_default()
+                }
                 _ if let Some(account) = &account => {
                     let what = crate::sign_in::question(account);
                     let talk = Talk {
@@ -1115,6 +1117,19 @@ impl Mind {
             say: Some(say_id(id, 1)),
         });
         self.spoken.said(id);
+        let taken_us = crate::clock::now_us();
+        let remark = |text: &str| {
+            if let Ok(mut remark) = self.remark.lock() {
+                let of = ids.iter().cloned().chain([id.to_owned()]).collect();
+                *remark = Some(crate::Remark {
+                    taken_us,
+                    text: text.to_owned(),
+                    say: say_id(id, 1),
+                    of,
+                });
+            }
+        };
+        remark(&sent);
         self.ask_marked_say(id, 1, &marked, true, &mut acts);
         // The rest that wasn't written soon, said once it is, unless a person has begun a line.
         if !ended {
@@ -1151,6 +1166,7 @@ impl Mind {
                 if worded {
                     sent.push(' ');
                     sent.push_str(&more);
+                    remark(&sent);
                 }
                 if to == SaidFor::Due {
                     let all = format!("{written} {}", rest.join(" "));
