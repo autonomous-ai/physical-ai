@@ -95,8 +95,8 @@ USER node
 ENTRYPOINT ["node", "/opt/robot.mjs"]
 
 FROM sources AS builder
-# pai-voice with `sim-paths`: take a look's still and the eyes' camera/image frame are under the lamp's own /run in its folder (PAI_SIM_RUN_DIR, pai-sim's
-# eyes.rs): the voice runs as `lamp` here, which can't make /run/pai-voice. A product build never has it.
+# pai-voice with `sim-paths`: what a lamp keeps in /var/lib/pai/voice is under the simulated lamp's state (crates/voice/src/sim_state.rs). A product build
+# never has it.
 # Two rustc at a time fit Docker Desktop's default 6 GB (four ran out of memory); the launcher picks from the memory Docker has.
 # The target folder is a build cache that outlives this layer, and cargo trusts file times: a source COPY'd with an older time than the cache's objects would be taken as
 # built (a stale pai-sim library under a new main). So a file whose CONTENT changed since the last build in this cache gets a new time, and no other: the sums of every

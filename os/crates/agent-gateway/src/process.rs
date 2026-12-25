@@ -226,7 +226,7 @@ fn follow(
     let mut runs = shared.lock();
     if runs.is_open(&run) {
         if stopping.load(Ordering::Acquire) {
-            runs.abort(&run, true);
+            runs.abort(&run);
         } else {
             let why = if seen.error.trim().is_empty() {
                 match status {

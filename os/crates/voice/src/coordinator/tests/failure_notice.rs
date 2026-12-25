@@ -1293,9 +1293,18 @@ fn the_service_line_is_said_once_and_is_not_the_internets() {
 }
 
 /// A turn the provider failed (a 503, #4332) once what it played has
-/// drained: `played` audio of its own (an answer cut off, or the down line),
-/// and the second route's `DownLineSaid` first when `down_line`.
-fn failed_after(played: bool, down_line: bool) -> Option<Reply> {
+/// drained: `played` audio of its own (an answer cut off).
+fn failed_after(played: bool) -> Option<Reply> {
+    let stage = if played {
+        FailedStage::Responding
+    } else {
+        FailedStage::AwaitingResponse
+    };
+    failed_with(played, stage, Fault::ServerUnavailable)
+}
+
+/// [`failed_after`], failed at `stage` for `reason`.
+fn failed_with(played: bool, stage: FailedStage, reason: Fault) -> Option<Reply> {
     let (mut owner, mut current, _) = active_reply();
     owner
         .playback_ended(now(), current.playback.take().unwrap())
@@ -1306,52 +1315,42 @@ fn failed_after(played: bool, down_line: bool) -> Option<Reply> {
     let request = current.owner.turn();
     let mut reply = Some(current);
     let mut cloud = CloudAvailability::default();
-    if down_line {
-        observe_provider_output(
-            &mut cloud,
-            &mut reply,
-            &ProviderOutput::DownLineSaid { request },
-        )
-        .unwrap();
-    }
     observe_provider_output(
         &mut cloud,
         &mut reply,
         &ProviderOutput::TurnFailed {
             request,
-            stage: if played {
-                FailedStage::Responding
-            } else {
-                FailedStage::AwaitingResponse
-            },
-            reason: Fault::ServerUnavailable,
+            stage,
+            reason,
         },
     )
     .unwrap();
     reply
 }
 
-/// lamp-e82d (#4332): a 503 said "my thoughts are slow" and then, once that
-/// had drained, `turn_lost` too, two lines for one failed turn. The down
-/// line told the person it broke: no `turn_lost` over it.
+/// A line refused at the model's usage limit, the person told so
+/// (`DownLineSaid`, #4332): one line for one failed turn, no `turn_lost`.
 #[test]
-fn a_failed_turn_that_said_its_thoughts_are_slow_says_no_turn_lost_over_it() {
-    let mut trace = SessionState::default();
-    let mut down = failed_after(true, true);
-    select_failure_notice(&FailureNotices::synthetic(), &mut down, &None, &mut trace).unwrap();
-    assert!(
-        matches!(down.as_ref().unwrap().notice, NoticeDelivery::Unselected),
-        "the down line was the turn's one failure line"
-    );
-    assert!(down.as_ref().unwrap().notice.settled());
-    assert!(!trace.iter().any(|e| e["kind"] == "failure_notice_selected"));
+fn a_failed_turn_that_said_the_usage_limit_says_no_turn_lost_over_it() {
+    for told in [true, false] {
+        let mut reply = failed_with(true, FailedStage::AwaitingResponse, Fault::RateLimited);
+        if told {
+            let request = reply.as_ref().unwrap().owner.turn();
+            let said = ProviderOutput::DownLineSaid { request };
+            observe_provider_output(&mut CloudAvailability::default(), &mut reply, &said).unwrap();
+        }
+        let notices = FailureNotices::synthetic();
+        select_failure_notice(&notices, &mut reply, &None, &mut SessionState::default()).unwrap();
+        let unselected = matches!(reply.as_ref().unwrap().notice, NoticeDelivery::Unselected);
+        assert_eq!(unselected, told);
+    }
 }
 
 /// The key is the down line, never `had_audio` (#4332): part of an answer
 /// played, then it broke, and nothing told the person so.
 #[test]
 fn a_failed_turn_cut_off_mid_answer_still_says_turn_lost() {
-    let mut cut = failed_after(true, false);
+    let mut cut = failed_after(true);
     select_failure_notice(
         &FailureNotices::synthetic(),
         &mut cut,
@@ -1365,7 +1364,7 @@ fn a_failed_turn_cut_off_mid_answer_still_says_turn_lost() {
 /// A failed turn with nothing played says `turn_lost`, as before (#4332).
 #[test]
 fn a_failed_turn_with_nothing_played_still_says_turn_lost() {
-    let mut silent = failed_after(false, false);
+    let mut silent = failed_after(false);
     select_failure_notice(
         &FailureNotices::synthetic(),
         &mut silent,
@@ -1374,6 +1373,31 @@ fn a_failed_turn_with_nothing_played_still_says_turn_lost() {
     )
     .unwrap();
     assert!(selected(&silent, pai_audio::notice::NoticeKind::TurnLost));
+}
+
+/// A mind that fails a line, is not done in time or can't be reached ends the
+/// turn as failed, and the person hears `turn_lost`: never silence. The model's
+/// usage limit has a line of its own (`agent_reply::say_the_limit`).
+#[tokio::test]
+async fn a_line_the_mind_fails_says_turn_lost() {
+    use crate::second_provider::net::Error;
+    for (error, fault) in [
+        (Error::Status(502), Fault::ServerUnavailable),
+        (Error::Timeout("mind"), Fault::ResponseTimeout),
+        (Error::Transport("mind"), Fault::Transport),
+    ] {
+        let (stage, reason) = crate::second_provider::failed_by_the_mind(error).await;
+        assert_eq!((stage, reason), (FailedStage::AwaitingResponse, fault));
+        let mut reply = failed_with(false, stage, reason);
+        select_failure_notice(
+            &FailureNotices::synthetic(),
+            &mut reply,
+            &None,
+            &mut SessionState::default(),
+        )
+        .unwrap();
+        assert!(selected(&reply, pai_audio::notice::NoticeKind::TurnLost));
+    }
 }
 
 /// What one local-only turn of a long outage got: a line, by its kind and
@@ -1531,7 +1555,7 @@ fn a_lost_provider_turn_says_turn_lost_from_the_speech_cache_with_the_switch() {
         .keeping_outage_lines(true)
     };
     let lost = |catalog: &FailureNotices| {
-        let mut reply = failed_after(false, false);
+        let mut reply = failed_after(false);
         let mut trace = SessionState::default();
         select_failure_notice(catalog, &mut reply, &None, &mut trace).unwrap();
         (reply, trace)

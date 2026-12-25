@@ -25,10 +25,7 @@
 //! route's worker says it as is, no chat asked ([`state_words`]). The model
 //! is never told the steps.
 mod bench_guards;
-pub(crate) use bench_guards::{
-    after_its_step, blue_try_words, face_announced, make_refused_note, note_make_refused,
-    try_force, try_words, walk_quote_holds,
-};
+pub(crate) use bench_guards::{blue_try_words, make_refused_note, note_make_refused, try_words};
 
 use super::{Step, skill::StepWords};
 use crate::language::Language;
@@ -260,17 +257,6 @@ pub(crate) fn hey_lamp_first(text: &str) -> bool {
             Some(robot) => robot.after_call(text).is_some_and(str::is_empty),
             None => plain(text).trim() == "hey lamp",
         }
-}
-
-/// The model's note for a turn while the walk waits for its step (#8871
-/// phase 2): the setup isn't finished, so its answer to something else
-/// ends by bringing the person back. Nothing of which step; none paused,
-/// between asks or with the switch off.
-pub(crate) const STEER_NOTE: &str = "(Setup isn't finished yet. If they asked about something else, answer it in one short sentence, then gently bring them back to setup in a few words.)";
-
-pub(crate) fn steer_note() -> Option<String> {
-    (on() && super::under_way_now() && state().is_some_and(|lines| lines.waits && !lines.paused))
-        .then(|| STEER_NOTE.to_owned())
 }
 
 /// The runner owns each step's bounded exit policy. A model report can
@@ -595,17 +581,6 @@ fn step_ask(step: Step, language: Option<Language>) -> &'static str {
         Step::MakeSkill => asks[5],
         _ => "",
     }
-}
-
-/// What a person may ask of where the walk stands (#8871).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Asked {
-    /// "Which step are we on?", "What were we doing?", "Where are we?"
-    Which,
-    /// "How many more?", "How long?"
-    HowMany,
-    /// "Is setup done?", "Are we finished?"
-    Done,
 }
 
 /// The three state lines, the walk's own fixed lines from its real state,
@@ -969,15 +944,6 @@ impl StateLines {
     pub(crate) fn open_answer_at(&mut self, at_unix_ms: u64) {
         self.answer_opened_unix_ms = Some(at_unix_ms);
     }
-
-    /// The line for `asked`, as a fixed own line.
-    pub(crate) fn line(&self, asked: Asked) -> &str {
-        match asked {
-            Asked::Which => &self.which,
-            Asked::HowMany => &self.how_many,
-            Asked::Done => &self.done,
-        }
-    }
 }
 
 /// Lowercased words with no punctuation, joined by one space, padded so a
@@ -1019,43 +985,6 @@ pub(super) fn command_words(text: &str) -> Option<String> {
         text = rest;
     }
     (!text.is_empty()).then(|| text.to_owned())
-}
-
-/// Exact setup questions only. Ambiguous "is it finished" belongs to the
-/// active skill/conversation, not to setup status.
-pub(crate) fn state_asked(text: &str) -> Option<Asked> {
-    let text = command_words(text)?;
-    match text.as_str() {
-        "which step"
-        | "which step are we on"
-        | "what step"
-        | "what step are we on"
-        | "where are we at"
-        | "where are we now"
-        | "where were we"
-        | "what were we doing"
-        | "what are we doing now"
-        | "where are we"
-        | "what are we doing"
-        | "bước mấy"
-        | "bước nào" => Some(Asked::Which),
-        "how many more"
-        | "how many steps"
-        | "how many steps are left"
-        | "how many left"
-        | "còn mấy bước"
-        | "còn bao lâu" => Some(Asked::HowMany),
-        "is setup done"
-        | "is the setup done"
-        | "is onboarding done"
-        | "is the onboarding done"
-        | "is setup finished"
-        | "are we done"
-        | "are we finished"
-        | "xong chưa"
-        | "đã xong chưa" => Some(Asked::Done),
-        _ => None,
-    }
 }
 
 /// The state lines as the walk set them last, in this process: the
@@ -1105,18 +1034,6 @@ pub(crate) fn state() -> Option<StateLines> {
     return STATE.lock().ok()?.clone();
     #[cfg(test)]
     STATE.with(|state| state.borrow().clone())
-}
-
-/// The words a person's line `said` is answered with while the walk is
-/// under way, when it asks where the walk stands: the walk's own line, said
-/// as it is, no chat asked.
-pub(crate) fn state_words(said: &str) -> Option<String> {
-    if !on() || !super::under_way_now() {
-        return None;
-    }
-    let asked = state_asked(said)?;
-    let lines = state()?;
-    super::own_words(lines.line(asked)).map(str::to_owned)
 }
 
 // What the person may say to the walk itself, answered by the walk's own
@@ -1390,34 +1307,10 @@ pub(crate) fn talk_asked(text: &str, paused: bool) -> Option<Talk> {
     }
 }
 
-/// A confirm the walk asked and waits for (pause, start over), in this
-/// process, with when it was asked.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Confirm {
-    Pause,
-    StartOver,
-}
-
-/// How long a confirm waits for its yes.
-const CONFIRM_FOR: std::time::Duration = std::time::Duration::from_secs(20);
-
 /// The worker's memory of the walk's talk: the last plea said (never twice
 /// in a row) and a confirm waiting.
 #[derive(Default)]
-struct Said {
-    last_plea: Option<usize>,
-    confirm: Option<PendingConfirm>,
-}
-
-#[derive(Clone, Debug)]
-struct PendingConfirm {
-    kind: Confirm,
-    at: std::time::Instant,
-    walk: u64,
-    generation: u64,
-    which: String,
-    explicit_start_required: bool,
-}
+struct Said {}
 
 fn with_said<T>(apply: impl FnOnce(&mut Said) -> T) -> T {
     #[cfg(test)]
@@ -1443,160 +1336,6 @@ pub(crate) fn clear_confirmation() {
     with_said(|said| *said = Said::default());
 }
 
-/// Explicit complete name declines only. A bare "no" is a correction to
-/// the name read-back and must remain with the name handler.
-fn name_declined(text: &str) -> bool {
-    command_words(text).is_some_and(|text| {
-        matches!(
-            text.as_str(),
-            "skip"
-                | "skip it"
-                | "skip my name"
-                | "skip the name"
-                | "later"
-                | "no name"
-                | "i would rather not say"
-                | "i'd rather not say"
-                | "i prefer not to say"
-                | "i'd prefer not to say"
-                | "i don't want to say"
-                | "i don't want to give my name"
-                | "i don't want to tell you my name"
-        )
-    })
-}
-
-/// The words a person's line `said` is answered with when it talks to the
-/// walk itself, with the switch on and the walk under way (#8871 phase
-/// 2), and what the runner is told through `post` (a pause, carrying on,
-/// starting over). The walk's own lines, said as they are; none for any
-/// other line.
-pub(crate) fn talk_words(said: &str, post: impl FnOnce(&Value)) -> Option<String> {
-    if !on() || said.len() > MAX_COMMAND_BYTES {
-        return None;
-    }
-    let lines = state()?;
-    if !super::under_way_now() && !lines.explicit_start_required {
-        return None;
-    }
-    let binding = || {
-        let walk_id = lines.walk_id.filter(|id| *id != 0)?;
-        (lines.evidence_generation != 0).then_some((walk_id, lines.evidence_generation))
-    };
-    if lines.explicit_start_required && binding().is_none() {
-        return None;
-    }
-    if !lines.explicit_start_required && lines.name_pending && !lines.paused && name_declined(said)
-    {
-        let (walk_id, generation) = binding()?;
-        with_said(|memory| *memory = Said::default());
-        post(&json!({"walk": "name_declined", "walk_id": walk_id,
-            "evidence_generation": generation}));
-        return Some(String::new());
-    }
-    let talk = &lines.talk;
-    let own = |line: &str| super::own_words(line).map(str::to_owned);
-    // A confirm waiting: its yes does it, its no goes on.
-    let waiting = with_said(|memory| {
-        memory
-            .confirm
-            .take()
-            .filter(|pending| {
-                pending.at.elapsed() < CONFIRM_FOR
-                    && binding() == Some((pending.walk, pending.generation))
-                    && lines.which == pending.which
-                    && lines.explicit_start_required == pending.explicit_start_required
-                    && (!lines.explicit_start_required || pending.kind == Confirm::StartOver)
-            })
-            .map(|pending| pending.kind)
-    });
-    if let Some(confirm) = waiting {
-        if crate::services::plain_yes(said) {
-            return match confirm {
-                Confirm::Pause => {
-                    post(&json!({"walk": "pause", "walk_id": lines.walk_id,
-                        "evidence_generation": lines.evidence_generation}));
-                    own(&talk.paused)
-                }
-                Confirm::StartOver => {
-                    post(
-                        &json!({"redo": true, "walk_confirmed": true, "walk_id": lines.walk_id,
-                        "evidence_generation": lines.evidence_generation}),
-                    );
-                    own(&talk.over)
-                }
-            };
-        }
-        if crate::services::plain_no(said) {
-            if lines.explicit_start_required {
-                return Some("Okay.".into());
-            }
-            return own(&talk.keep_going);
-        }
-    }
-    // A bare yes while paused is not evidence of a new invitation. Explicit
-    // carry-on is handled below; the runner owns any attributable offer reply.
-    let asked = if lines.explicit_start_required
-        && command_words(said).is_some_and(|words| {
-            matches!(
-                words.as_str(),
-                "start setup" | "start the setup" | "begin setup"
-            )
-        }) {
-        Talk::StartOver
-    } else {
-        talk_asked(said, lines.paused)?
-    };
-    if lines.explicit_start_required && asked != Talk::StartOver {
-        return None;
-    }
-    match asked {
-        Talk::Impatient => {
-            let at = with_said(|memory| {
-                let count = talk.pleas.len().max(1);
-                let next = memory.last_plea.map_or(0, |last| (last + 1) % count);
-                memory.last_plea = Some(next);
-                next
-            });
-            talk.pleas.get(at).and_then(|line| own(line))
-        }
-        Talk::What => own(&talk.what),
-        Talk::Skip => own(&talk.needed),
-        Talk::Pause => {
-            with_said(|memory| {
-                memory.confirm = binding().map(|(walk, generation)| PendingConfirm {
-                    kind: Confirm::Pause,
-                    at: std::time::Instant::now(),
-                    walk,
-                    generation,
-                    which: lines.which.clone(),
-                    explicit_start_required: lines.explicit_start_required,
-                });
-            });
-            own(&talk.pause_ask)
-        }
-        Talk::StartOver => {
-            with_said(|memory| {
-                memory.confirm = binding().map(|(walk, generation)| PendingConfirm {
-                    kind: Confirm::StartOver,
-                    at: std::time::Instant::now(),
-                    walk,
-                    generation,
-                    which: lines.which.clone(),
-                    explicit_start_required: lines.explicit_start_required,
-                });
-            });
-            own(&talk.over_ask)
-        }
-        Talk::CarryOn => {
-            let (walk_id, generation) = binding()?;
-            post(&json!({"walk": "resume", "walk_id": walk_id,
-                "evidence_generation": generation}));
-            own(&talk.carry_on)
-        }
-    }
-}
-
 /// The one offer to carry on when the person is back in view after a
 /// pause (#8871): "Shall we carry on? We were at Touch.", in `language`.
 pub(crate) fn carry_on_offer(step: Step, language: Option<Language>) -> String {
@@ -1612,16 +1351,6 @@ pub(crate) fn carry_on_offer(step: Step, language: Option<Language>) -> String {
         Some(Language::Spanish) => format!("¿Seguimos? Íbamos en {name}."),
     };
     format!("(Say only this, nothing before or after it: \"{line}\")")
-}
-
-/// [`talk_words`] in the worker's process, posting to the runner's
-/// mailbox (`PAI_ONBOARDING_FILE`).
-pub(crate) fn talk_words_posted(said: &str) -> Option<String> {
-    talk_words(said, |line| {
-        if let Some(file) = super::file_from_environment() {
-            let _ = super::post(&file, line);
-        }
-    })
 }
 
 fn progress_snapshot(file: &Path) -> Option<Value> {

@@ -3675,6 +3675,17 @@ fn a_made_skills_read_is_in_the_private_room_too() {
     );
 }
 
+/// `pai-act` sends the minds' reminder calls: they hear what the voice's do.
+#[test]
+fn the_minds_reminders_are_in_the_private_room_too() {
+    let act = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-act.service")
+        .unwrap()
+        .1;
+    assert!(section(act, "Service").contains(&"Environment=PAI_PRIVATE_ROOM=on"));
+}
+
 /// Only faces of people at the desk count as people at the lamp
 /// (`PAI_FACES_AT_DESK_ONLY`): on lamp-a0ae on 2 Nov tiny, unsure faces
 /// beside the owner held their name back on 51 of 79 turns as "more than one
