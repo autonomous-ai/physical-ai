@@ -36,7 +36,10 @@
 //! - `first_ms`: how long until its first words or call (300 by default);
 //!   `every_ms`: then between one word and the next (30 by default).
 //! - `say`: the words, sent a word at a time. `calls`: the tools it asks
-//!   for, each with its arguments, after the words.
+//!   for, each with its arguments, after the words. A call's `number_of`
+//!   gives it the argument `number` as a model that reads would: the one the
+//!   request tells as `(number N)` on its newest line with these words (any
+//!   case), and none when no line has them.
 //! - A failure in place of an answer: `status` (an HTTP error, 400 to 599),
 //!   `cut_after` (the stream ends after that many chunks, with no `[DONE]`,
 //!   as a dropped connection does), or `silent` (it never answers: the
@@ -117,6 +120,8 @@ pub struct Call {
     pub name: String,
     #[serde(default = "Call::no_arguments")]
     pub arguments: Value,
+    #[serde(default)]
+    pub number_of: Option<String>,
 }
 
 impl Script {
@@ -178,6 +183,18 @@ impl Turn {
         30
     }
 
+    /// The turn with each call's `number_of` read from the request.
+    fn read_from(&self, body: &Value) -> Self {
+        let mut turn = self.clone();
+        for call in &mut turn.calls {
+            let number = call.number_of.as_deref().and_then(|of| number_of(of, body));
+            if let Some(number) = number {
+                call.arguments["number"] = json!(number);
+            }
+        }
+        turn
+    }
+
     fn fits(&self, last: &Last) -> bool {
         self.role.as_deref().is_none_or(|role| role == last.role)
             && self
@@ -195,6 +212,23 @@ impl Call {
     fn no_arguments() -> Value {
         json!({})
     }
+}
+
+/// The N of `(number N)` on the newest line of the request's messages that holds `words`.
+fn number_of(words: &str, body: &Value) -> Option<u64> {
+    let words = words.to_lowercase();
+    let messages = body["messages"].as_array()?;
+    messages.iter().rev().find_map(|message| {
+        let text = message["content"].as_str()?;
+        text.lines().rev().find_map(|line| {
+            let told = line.to_lowercase();
+            if !told.contains(&words) {
+                return None;
+            }
+            let (number, _) = told.split_once("(number ")?.1.split_once(')')?;
+            number.parse().ok()
+        })
+    })
 }
 
 /// A request the stand-in was sent, in order of arrival.
@@ -581,9 +615,9 @@ fn one(stream: &mut TcpStream, shared: &Shared) -> io::Result<()> {
                 );
             };
             let streamed = body["stream"] == true;
+            let turn = shared.script.turns[at].read_from(&body);
             shared.keep(Some(at), body);
-            let turn = &shared.script.turns[at];
-            reply(stream, shared, at, turn, streamed)
+            reply(stream, shared, at, &turn, streamed)
         }
         ("GET" | "POST", _) => answer(stream, 404, "only /chat/completions and /models"),
         _ => answer(stream, 405, "GET or POST"),

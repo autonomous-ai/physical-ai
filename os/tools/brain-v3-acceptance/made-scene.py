@@ -109,7 +109,36 @@ def forgets(draw):
     return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets}
+OWNS = ("cat", "dog", "sister", "boat", "neighbour", "teacher", "horse", "parrot", "cousin", "guitar")
+NAMES = ("Luna", "Nora", "Bruno", "Olive", "Hugo", "Pixie", "Wanda", "Otto", "Fergus", "Mabel", "Clive", "Dora", "Igor", "Tilda", "Basil", "Greta")
+
+
+def corrects(draw):
+    """Eight names told and kept; six of them are put right later, in any order; then each is asked for."""
+    whose, names = draw.sample(OWNS, 8), draw.sample(NAMES, 16)
+    first, right = dict(zip(whose, names)), dict(zip(whose, names[8:]))
+    going = draw.sample(whose, 6)
+    events, turns, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    for one in whose:
+        events.append((now, f"say Hey Lamp, remember that my {one} is called {first[one]}."))
+        turns.append({"when": f"my {one} is called {first[one]}", "first_ms": 400,
+                      "calls": [{"name": "remember", "arguments": {"text": f"The {one} is called {first[one]}."}}]})
+        now += draw.choice((7, 8))
+    for one in going:
+        events.append((now, f"say Hey Lamp, no, my {one} is called {right[one]}."))
+        turns.append({"when": f"my {one} is called {right[one]}", "first_ms": 400,
+                      "calls": [{"name": "correct", "arguments": {"text": f"The {one} is called {right[one]}."},
+                                 "number_of": f"The {one} is called {first[one]}"}]})
+        now += draw.choice((7, 8, 9))
+    for one in draw.sample(whose, 8):
+        events.append((now, f"say Hey Lamp, what is my {one} called?"))
+        now += 6
+    events.append((now + 4, "end"))
+    turns += [{"role": "tool", "again": True, "first_ms": 300, "say": "Noted."}, {"again": True, "first_ms": 300, "say": "As I have it."}]
+    return events, turns, [{"thing": one, "first": first[one], "right": right[one] if one in going else first[one]} for one in whose]
+
+
+KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "corrects": corrects}
 
 
 def make(kind, seed, folder):
