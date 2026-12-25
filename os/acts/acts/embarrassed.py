@@ -1,52 +1,56 @@
 import random
 
-from pai_act.flow import Flow, breathe, glow
+from pai_act.flow import CURL, Flow, glow
 
 
 def cheeks(beat, pixel):
-    # A blush starts just below the eyes on each side and spreads inwards.
+    # The colour spreads from two hot cheeks until it takes over the face.
     distance = min(abs(pixel - 10), abs(pixel - 22))
-    warmth = min(1, max(0, (1 + 2 * beat - distance) / 2))
-    return (0.14 + 0.86 * warmth, 0.03, 0.04 + 0.22 * warmth)
+    warmth = min(1, max(0, (1 + 3 * beat - distance) / 2))
+    return (0.13 + 0.87 * warmth, 0.02, 0.22 + 0.13 * warmth)
 
 
 async def embarrassed(robot, size=1.0, speed=1.0):
-    """Starts in surprise, blushes pink, steals a glance and ducks even lower."""
+    """Startles, turns away and buries its blushing face, then peeks back with a squeak."""
     side = random.choice((-1, 1))
     caught = {"turn": -4 * side, "tilt": 6 * side, "shoulder": 9, "elbow": 15, "nod": 13}
+    hidden = CURL | {"turn": 21 * side, "tilt": -14 * side}
+    peek = {"turn": -7 * side, "tilt": 20 * side, "shoulder": -9, "elbow": -7, "nod": 10}
     duck = Flow(
         body=[
             (1, caught),
-            (1.8, caught),
-            (3.5, {"turn": 17 * side, "tilt": -17 * side, "shoulder": -9, "elbow": -13, "nod": -11}),
-            (4.7, {"turn": 15 * side, "tilt": -19 * side, "shoulder": -10, "elbow": -14, "nod": -9}),
-            (5.8, {"turn": side, "tilt": 4 * side, "shoulder": -4, "elbow": -3, "nod": 4}),
-            (7.4, {"turn": 16 * side, "tilt": -18 * side, "shoulder": -17, "elbow": -26, "nod": -15}),
-            (8.4, {"turn": 12 * side, "tilt": -11 * side, "shoulder": -14, "elbow": -21, "nod": -10}),
-            (9.2, {"turn": 15 * side, "tilt": -15 * side, "shoulder": -16, "elbow": -24, "nod": -12}),
-            (10.8, {"turn": 7 * side, "tilt": -7 * side, "shoulder": -6, "elbow": -8, "nod": -5}),
-            (12.5, {}),
+            (1.6, caught),
+            (2.6, {"turn": 18 * side, "tilt": -10 * side, "shoulder": 6, "elbow": -3, "nod": -9}),
+            (4, hidden),
+            (5.7, hidden),
+            (7.2, peek),
+            (7.8, peek),
+            (9, {"turn": 5 * side, "tilt": 9 * side, "shoulder": -6, "elbow": -12, "nod": -6}),
+            (11.2, {}),
         ],
         light=[
             (0, glow("warm", 0.4)),
-            (0.7, cheeks, 0.7),
-            (4, breathe("pink", 0.26, 0.78, beats=3), 1.4),
-            (5.6, cheeks, 0.6),
-            (7.1, glow((1, 0.05, 0.2)), 0.65),
-            (8, breathe("pink", 0.2, 0.74, beats=2.6), 0.8),
-            (10, glow("warm", 0.4), 2.5),
+            (0.8, cheeks, 0.5),
+            (3.5, glow((1, 0.02, 0.25)), 0.8),
+            (4.5, glow("purple", 0.28), 1.6),
+            (6.3, cheeks, 1.1),
+            (7.5, glow("purple", 0.5), 1.7),
+            (9.2, glow("warm", 0.4), 2),
         ],
-        beat=random.uniform(0.49, 0.54) / speed,
-        size=size * random.uniform(0.93, 1.02),
+        beat=random.uniform(0.56, 0.61) / speed,
+        size=size * random.uniform(0.96, 1.03),
     )
     ducking = duck.play(robot, "pink")
     if hasattr(robot, "say"):
-        robot.say("[gasps] Oh!", beside=ducking)
-        await duck.at(5.9)
+        await duck.at(1.2)
         if ducking.done():
             return
         if side == 1:
-            robot.say("[nervous chuckle] Heh... heh.")
+            robot.say("[gasps, flustered] Oops!")
         else:
-            robot.say("[giggles, flustered] Eep!")
+            robot.say("[gasps] Oh!")
+        await duck.at(7.4)
+        if ducking.done():
+            return
+        robot.say("[sheepish, tiny squeak] Eep!")
     await ducking
