@@ -204,7 +204,8 @@ fn on_a_scenes_clock_a_forget_is_told_at_the_scenes_time() {
         )
         .unwrap();
     let mut out = ForgotOut::on_clock(&root, clock).unwrap();
-    out.tell_one().unwrap();
+    let now_us = out.now_us();
+    out.tell_one(now_us).unwrap();
     let message = told.recv(Duration::from_secs(5)).unwrap().expect("told");
     assert_eq!(message.header.at_us, 7_000_000);
 }

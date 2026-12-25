@@ -74,6 +74,11 @@ pub trait Memory {
         None
     }
 
+    /// Nobody asks anything now: work that no ask should wait for.
+    fn idle(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+
     /// What the night wrote of the person memory knows by `id` (`crate::told`); nothing from a
     /// store the night doesn't write in.
     fn written_of(&mut self, _id: &str) -> io::Result<crate::told::Written> {
@@ -104,6 +109,10 @@ impl Memory for crate::days::Days {
 
     fn health_counts(&self) -> Option<io::Result<crate::health_counts::Counts>> {
         Some(self.health_counts().map_err(io::Error::other))
+    }
+
+    fn idle(&mut self) -> io::Result<()> {
+        self.semantic_idle().map_err(io::Error::other)
     }
 
     fn written_of(&mut self, id: &str) -> io::Result<crate::told::Written> {
@@ -522,7 +531,12 @@ impl Server {
                         self.tell_what_is_known(store, clock(), log);
                     }
                 }
-                Ready::Nobody => self.tell_what_is_known(store, clock(), log),
+                Ready::Nobody => {
+                    self.tell_what_is_known(store, clock(), log);
+                    if store.idle().is_err() {
+                        log("memory's idle work failed");
+                    }
+                }
                 Ready::Socket(Ok((stream, _)), door) => {
                     self.serve(&stream, door == Door::Forget, store, clock, log, health);
                 }
@@ -654,10 +668,7 @@ impl Server {
             if changes || self.day_turned(clock()) {
                 self.tell_what_is_known(store, clock(), log);
             }
-            self.tell(forgot, log);
-            if one {
-                self.tell_one(log);
-            }
+            self.tell(forgot, one, log);
             // The sockets also carry selective erases and corrections. Drop
             // cached reads across a socket transaction, never write receipts.
             self.clear_recalls();
@@ -690,28 +701,26 @@ impl Server {
         }
     }
 
-    fn tell(&self, forgot: Option<protocol::Forgot>, log: &mut dyn FnMut(&str)) {
-        if let (Some(forgot), Some(out)) = (forgot, self.forgot.as_ref()) {
-            let told = out
-                .lock()
-                .map_err(|_| io::Error::other("poisoned"))
-                .and_then(|mut out| out.tell(&forgot));
-            if told.is_err() {
-                log("a forget could not be told on the bus (memory/forgot)");
-            }
+    /// What was forgotten is told: a person or everyone (`memory/forgot`), or `one` thing, also one
+    /// looked for and not found (`memory/forgot_one`). The day's record has the time on the message
+    /// first; when there is nothing to tell, it knows that too.
+    fn tell(&self, forgot: Option<protocol::Forgot>, one: bool, log: &mut dyn FnMut(&str)) {
+        let mut out = self.forgot.as_ref().and_then(|out| out.lock().ok());
+        let at_us = (forgot.is_some() || one)
+            .then(|| out.as_ref().map(|out| out.now_us()))
+            .flatten();
+        if let Some(record) = &self.record {
+            record.told(at_us);
         }
-    }
-
-    /// One thing was forgotten, or looked for and not found (`memory/forgot_one`).
-    fn tell_one(&self, log: &mut dyn FnMut(&str)) {
-        let Some(out) = self.forgot.as_ref() else {
+        let (Some(out), Some(at_us)) = (&mut out, at_us) else {
             return;
         };
-        let told = out
-            .lock()
-            .map_err(|_| io::Error::other("poisoned"))
-            .and_then(|mut out| out.tell_one());
-        if told.is_err() {
+        if let Some(forgot) = forgot
+            && out.tell(&forgot, at_us).is_err()
+        {
+            log("a forget could not be told on the bus (memory/forgot)");
+        }
+        if one && out.tell_one(at_us).is_err() {
             log("a forget could not be told on the bus (memory/forgot_one)");
         }
     }

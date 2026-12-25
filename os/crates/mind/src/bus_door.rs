@@ -343,6 +343,8 @@ struct SaidLately {
     kept: VecDeque<Kept>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
+    /// When it began to hear of forgets: it holds nothing from before.
+    began_us: u64,
 }
 
 /// A line of the lamp's, as `voice/line` told it.
@@ -378,6 +380,7 @@ impl SaidLately {
             forgets,
             kept: VecDeque::new(),
             forgot_us: 0,
+            began_us: crate::clock::now_us(),
         }
     }
 
@@ -393,6 +396,7 @@ impl SaidLately {
             forgets,
             kept,
             forgot_us,
+            began_us: _,
         } = self;
         // The lines heard first, so an answer finds the one it is for.
         if let Some(heard) = heard {
@@ -1153,6 +1157,13 @@ impl Senses for BusSenses {
         self.said.lock().map_or(0, |said| said.forgot_us)
     }
 
+    fn knows_us(&self) -> u64 {
+        self.said.lock().map_or(0, |mut said| {
+            said.read();
+            said.forgot_us.max(said.began_us)
+        })
+    }
+
     fn step_withheld(&self) -> Option<(u64, Withheld)> {
         self.step_withheld.lock().ok().and_then(|marked| *marked)
     }
@@ -1183,14 +1194,14 @@ impl Senses for BusSenses {
         // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
         // virtual lamp, where the host's told every step as 25 s old (24 Dec).
         let now = crate::clock::now_us();
-        // One from before a forget may have what was forgotten in mind.
+        // One told from what didn't know of the last forget may have what was forgotten in mind.
         let forgot_us = self.said.lock().map_or(0, |mut said| {
             said.read();
             said.forgot_us
         });
         newest
             .as_ref()
-            .filter(|step| step.at_us > forgot_us && fresh(step.at_us, now))
+            .filter(|step| step.forgot_us.unwrap_or(0) >= forgot_us && fresh(step.at_us, now))
             .and_then(|step| crate::awareness(step, now))
     }
 
