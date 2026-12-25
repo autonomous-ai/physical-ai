@@ -5434,6 +5434,71 @@ def scene_made_new_lamp(messages, report, args, requests):
     cases = the_cases(report, args)
     if not cases:
         return
+    if "group" in cases[0]:
+        case = cases[0]
+        name, group = case["name"], case["group"]
+        probes = case.get("probes", [])
+        visible = [p for p in probes if p.startswith("visible ")]
+        arrivals = [i for i, p in enumerate(probes) if p == "visible 1"]
+        if visible[-3:] != ["visible 1", "visible 0", "visible 1"]:
+            wrong.append("no verified return")
+        if not arrivals or not any(name in p for p in probes[arrivals[-1]:]):
+            wrong.append("wrong or absent name on return")
+        if group == "pair" and "visible 2" not in visible:
+            wrong.append("no second person")
+        if group == "later" and (len(arrivals) < 3 or any(name in p for p in probes[:arrivals[1]])):
+            wrong.append("skip did not leave the face unknown")
+        replies = [m.payload["text"] for m in said]
+        for expected in case["expected"]:
+            if sum(expected.lower() in reply.lower() for reply in replies) != 1:
+                wrong.append("expected one " + expected)
+        tool = []
+        for r in requests or []:
+            chat = r.get("body", r).get("messages") or []
+            if chat and chat[-1].get("role") == "tool":
+                tool.extend(texts(r, newest=True))
+        reason = {"far": "too_far", "pair": "two_faces"}.get(group)
+        if reason and (not tool or reason not in tool[0]):
+            wrong.append("expected " + reason + " first")
+        if not tool or name.lower() not in tool[-1]:
+            wrong.append("no named tool success")
+        if not met or not met[-1].payload.get("called_ms"):
+            wrong.append("no first talk")
+        timestamp = met[-1].payload.get("face_ms") if met else None
+        if timestamp != case["meeting"].get("face_ms"):
+            wrong.append("different face timestamps on bus and disk")
+        ask = [m for m in heard if "please remember my face" in m.payload.get("text", "").lower()]
+        back = [m for m in heard if "back at the desk" in m.payload.get("text", "").lower()]
+        if not ask or any(m.payload.get("face_ms") for m in met if m.at_us < ask[-1].at_us):
+            wrong.append("missing request or enrolled before consent and a clear face")
+        # The lamp's identity channel and the separate familiarity flag can disagree.
+        # Measure both even when a third-party setup progress marker stays empty.
+        def matches(samples):
+            found = set()
+            for probe in samples:
+                if probe.startswith("match name=true id=true track=true"):
+                    face, person = probe.split(" face=")[1].split(" person=")
+                    found.add((json.loads(face), json.loads(person)))
+            return found
+        before = matches(probes[:arrivals[-1]]) if arrivals else set()
+        after = matches(probes[arrivals[-1]:]) if arrivals else set()
+        returning = {(face, person) for face, person in after
+                     if any(old != face and same == person for old, same in before)}
+        people = [(m, p) for m in on(messages, "world/state") for p in m.payload.get("people") or []]
+        world = {(track, p.get("person")) for m, p in people if back and m.at_us >= back[0].at_us
+                 for track in p.get("ids", [])}
+        if ask and any(p.get("person") for m, p in people if m.at_us < ask[-1].at_us):
+            wrong.append("world named a person before a successful request")
+        if not returning.intersection(world):
+            wrong.append("no shared person ID and new face track on return")
+        print("Identity:", json.dumps(dict(same_id_new_track=bool(returning.intersection(world)),
+                                          familiar=len(on(messages, "humans/familiar")),
+                                          known=any(p.get("known") for m,p in people), face_ms=bool(timestamp))))
+        print("Tools:", tool)
+        print("Replies:", replies)
+        print("Visible:", visible, "face_ms:", bool(met and met[-1].payload.get("face_ms")))
+        one_case(report, group + " | " + name, wrong, "asked by name and matched again after leaving")
+        return
     asked, found = cases[0]["lines"], []
     for line in asked:
         words = line["words"].lower()
