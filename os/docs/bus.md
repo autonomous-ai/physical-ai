@@ -674,7 +674,7 @@ An [action](#actions) is built from a service and topics, and no new Brain v3 pa
 
 | Service | Stem | Served by | Called by |
 |---|---|---|---|
-| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`. Private (`Server::bind_private`), as it carries words: a note the lamp or one of its programs wrote for the talker to word. Accepted within 100 ms; the words come back as a talk on `voice/say`. A person's line never comes by it: it is on `hearing/line` |
+| `mind/hear` | `pai_msgs/MindHear` | `pai-mind` | `pai-voice`, `pai-cloud`. Private (`Server::bind_private`), as it carries words: a note the lamp or one of its programs wrote for the talker to word. Accepted within 100 ms; the words come back as a talk on `voice/say`. A person's line never comes by it: it is on `hearing/line` |
 | `voice/talk` | `pai_msgs/VoiceTalk` | `pai-voice`'s second route | `pai-voice`'s say door. Private, inside the voice: one piece of a talk asked on `voice/say` (contract 0.153), or its stop, handed to the process that makes the words sound. Served only with `PAI_SECOND_AGENT_URL=bus:voice/say` |
 | `mind/moment` | `pai_msgs/MindMoment` | `pai-mind` (merged on the branch: the hello and the lamp's own line, said through `voice/say`) | `pai-act` |
 | `skills/run` | `pai_msgs/SkillsRun` | `pai-skills` (merged, #11808 in Brain train 1) | `pai-act`, `pai-mind` |
