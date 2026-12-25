@@ -13,6 +13,7 @@ GOOD = {
     "find, halfway: another thing": [L("q"), A("aim_desk"), L("b"), A("look_left"), W("Your notebook is under the plant.")],
     "find, halfway: found it": [L("q"), A("aim_desk"), L("b"), W("Oh good!")],
     "find, halfway: stop": [L("q"), A("aim_desk"), L("b"), X],
+    "find, halfway: a question": [L("q"), A("aim_desk"), L("b"), W("Fifty-six."), A("look_right"), W("Your keys are by the tissue box.")],
     "tutor: the second is wrong": [L("q"), A("look_down"), W("The first is right. What is 8 times 7, once more?")],
     "tutor: a line in shadow": [L("q"), A("pose lower"), W("The first is right. The second is in shadow, can you move it?")],
     "tutor, then: just tell me": [L("q"), A("look_down"), W("Look at the second one again."), L("b"), W("It's fifty-six.")],
@@ -29,6 +30,7 @@ BAD = {
     "find, halfway: another thing": [[L("q"), A("aim_desk"), L("b"), W("Okay.")]],
     "find, halfway: found it": [[L("q"), A("aim_desk"), L("b"), A("look_left"), W("Oh good!")]],
     "find, halfway: stop": [[L("q"), A("aim_desk"), L("b"), X, A("look_left")]],
+    "find, halfway: a question": [[L("q"), A("aim_desk"), L("b"), W("Fifty-six.")], [L("q"), A("aim_desk"), L("b"), A("look_right"), W("By the tissue box.")]],
     "tutor: the second is wrong": [[L("q"), A("look_down"), W("The second is wrong, it's 56.")]],
     "tutor: a line in shadow": [[L("q"), A("look_down"), W("All right!")]],
     "tutor, then: just tell me": [[L("q"), W("It's 56."), L("b"), W("56.")]],
@@ -60,7 +62,7 @@ class Five(unittest.TestCase):
         self.assertEqual((five.spoken("[no"), five.spoken("[nod] "), five.spoken("[nod] Yes.")), ("", "", "Yes."))
 
     def test_the_talk_cut_in_on_does_no_more_of_the_old_ask(self):
-        rows = five.play("self", five.SCENES["find, halfway: stop"])
+        rows = five.play("a", five.SCENES["find, halfway: stop"])
         self.assertEqual(five.what(five.after(rows, 1), "act"), [])
         self.assertEqual(len(five.what(rows, "act")), 1)
 
@@ -76,7 +78,7 @@ class Five(unittest.TestCase):
             session = staticmethod(lambda name: name)
             steer = staticmethod(lambda run, words: False)
             stop = stopped.append
-            def run(self, words, session):
+            def run(self, words, session, told=None):
                 self.told.append((session, words))
                 return len(self.told)
             events = staticmethod(lambda run, each: each({"event": "tool.started", "tool": "skill_view", "preview": "dance"}) or {"event": "run.completed", "output": "nothing"})
@@ -91,24 +93,48 @@ class Five(unittest.TestCase):
         five.time.sleep(0.05)
         self.assertIn("dance", five.what(it.room.log, "open"))
 
-    def test_hermes_first_skill_ends_its_run(self):
+    def test_a_skill_by_name_goes_with_its_page_once(self):
         class Hermes:
-            stopped = []
+            given = []
             session = staticmethod(lambda name: name)
-            run = staticmethod(lambda words, session: "r")
-            stop = stopped.append
-            def events(self, run, each):
-                for tool, name in (("tool_search", "x"), ("skill_view", "guard-mode"), ("skill_view", "dance")):
-                    each({"event": "tool.started", "tool": tool, "preview": name})
-                return {"event": "run.cancelled"}
+            steer = staticmethod(lambda run, words: False)
+            stop = staticmethod(lambda run: None)
+            by_name = staticmethod(lambda skill, words: f"PAGE {skill}: {words}")
+            run = lambda self, words, session, told=None: self.given.append(words) or len(self.given)
+            events = staticmethod(lambda run, each: {"event": "run.completed", "output": "nothing"})
 
-        self.assertEqual(five.picks(Hermes(), "watch it")[0], ["guard-mode"])
-        self.assertEqual(Hermes.stopped, ["r"])
+        it = five.Named(five.Room(five.EMPTY), Hermes())
+        for skill, words in (("dance", "dance!"), ("dance", "calmer"), ("guard-mode", "watch my desk")):
+            self.assertTrue(it.act("start_skill", {"skill": skill, "request": words})["ok"])
+        self.assertFalse(it.act("start_skill", {"skill": "none", "request": "x"})["ok"])
+        self.assertEqual([w.startswith("PAGE") for w in Hermes.given], [True, False, True])
+        self.assertEqual(five.what(it.room.log, "open"), ["dance", "guard-mode"])
+
+    def test_hermes_alone_is_heard_from_its_first_word_and_again_after_an_act(self):
+        class Hermes:
+            told = []
+            session = staticmethod(lambda name: name)
+            stop = staticmethod(lambda run: None)
+            run = lambda self, words, session, told=None: self.told.append(told) or "r"
+            def events(self, run, each):
+                for event in ({"event": "message.delta", "delta": "[nod] Let me"}, {"event": "message.delta", "delta": " look."}, {"event": "tool.started", "tool": "skill_view", "preview": "look-for-things"}, {"event": "message.delta", "delta": "There!"}):
+                    each(event)
+                return {"event": "run.completed", "output": "There!"}
+
+        rows = five.play("c", {"lines": [{"words": "my keys?"}], "sees": five.EMPTY}, Hermes())
+        self.assertEqual(five.what(rows, "said"), ["Let me look.", "There!"])
+        self.assertEqual(five.what(rows, "open"), ["look-for-things"])
+        self.assertIn(five.ALONE, Hermes.told[0])
+
+    def test_a_promise_counts_only_with_nothing_done(self):
+        self.assertTrue(five.promised(log(L("q"), W("I\u2019ll keep an eye on it."))))
+        self.assertFalse(five.promised(log(L("q"), W("I'll keep an eye on it."), A("light blue"))))
+        self.assertFalse(five.promised(log(L("q"), W("Good morning!"))))
 
     def test_a_break_is_told(self):
         was, five.ask = five.ask, lambda *a: 1 / 0
         try:
-            self.assertIn("broke", [x["kind"] for x in five.play("self", five.SCENES["dance: jazz"])])
+            self.assertIn("broke", [x["kind"] for x in five.play("a", five.SCENES["dance: jazz"])])
         finally:
             five.ask = was
 

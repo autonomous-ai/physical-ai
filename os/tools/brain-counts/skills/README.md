@@ -6,11 +6,19 @@ Off the lamp, the bodies pretended; nothing here is the product's. The pages are
 
 | Script | Counts |
 |---|---|
-| `five.py` | look-for-things, desk-tutor, guard-mode and dance on the talk's route, three ways: `today` (one function a skill, its program does it), `self` (the talk opens the page and does it), `hand` (the talk has one function, `do_this`, with the request in the person's words and no skill's name; Hermes picks the skill; the talk words the news). The same 40 lines for all, 20 that ask for a skill and 20 of plain chat; is the page done; a change of mind halfway; a stop; time to the first word, to the first act and between acts |
+| `five.py` | look-for-things, desk-tutor, guard-mode and dance on the talk's route, five ways: `today`, `a`, `b1`, `b2`, `c` (below). The same 40 lines for all, 20 that ask for a skill and 20 of plain chat: right skill, missed, started in plain chat, promised and not done, first word, first act. And 15 scenes: is the page done; something said, a change of mind or a stop while the work goes on |
 | `hermes_side.py` | Hermes itself as the hands. By itself: from a run's start to its first act, warm, 20 runs in one kept session and 20 in fresh ones |
 | `sip.py` | sip-of-water on the thinking's route: 20 invented sittings, half of them to be left alone |
 | `task_start.py` | from a bus recording: how long `pai-tasks` takes from a start to its engine's first step |
 | `test_five.py` | their own tests: no route, no Hermes |
+
+| Way | Who hears the line | Who picks the skill | Who does it |
+|---|---|---|---|
+| `today` | the talk | the talk, one function a skill | the skill's own program |
+| `a` | the talk | the talk, from names and descriptions | the talk, from the page |
+| `b1` | the talk, which speaks in the same answer | the talk, from names and descriptions | Hermes, started with `/skill-name` and the person's words |
+| `b2` | the talk, which passes the words on with `do_this` | Hermes, from its own index | Hermes |
+| `c` | Hermes alone, and it speaks | Hermes | Hermes |
 
 ## To run them
 
@@ -36,21 +44,27 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
 - **Hermes's index** holds the product's 50 skills and one of Hermes's own that stays; its other bundled ones are switched
   off (`.no-bundled-skills`). `INDEX` is how much of a description it tells: 1024 here, so all are whole. The pinned 0.22.2 has
   60 fixed in its code and no `skills.index_desc_limit` yet, so the launcher sets that constant. `INDEX=60` is as the pin is.
-- `K` picks scenes by a pattern (`K="find|which"`), `SIDES` the ways, `SHOW` the scenes printed whole.
+- `K` picks scenes by a pattern (`K="find"`; `K=lines` is the 40 lines), `SIDES` the ways, `RUNS` and `LINE_RUNS` how often,
+  `SHOW` the scenes printed whole.
 - `told.json` is the product's own words, made by `told_make.py` from the commit it names.
 
 ## What to know when reading a result
 
-- **`do_this` stands beside the talk's own quick functions** (moves, light, volume, timer, web search, stop) and replaces the
-  skills' functions and `start_agent_task`. What the person says while it is being done goes through it too.
-- **In the table of lines,** (1) is the talk's first ask alone and (2) is Hermes alone, given the line as it was said and stopped
-  at the first skill it opens. Neither hides the other's mistakes; the scenes play both together.
+- **`start_skill` (b1) and `do_this` (b2) stand beside the talk's own quick functions** (moves, light, volume, timer, web search,
+  stop) and replace the skills' functions and `start_agent_task`. What the person says during the work goes through them too.
+- **`/skill-name`** is for Hermes's chats; its Runs API takes it as plain words. `by_name` gives what a chat would: the page and
+  the words, made by Hermes's own function.
+- **In `c`** Hermes has the talk's persona and the moment, as the run's instructions, and its words count as said when they come.
+- **A line ends** once the lamp has both spoken and begun to act. So "right skill" is the first one opened, not the whole work done.
+- **"Promised, and nothing done"** goes by a pattern of words (`PROMISE`) and no act at all. Every such line is printed: read them.
+- **"Stop."** here goes to the model. In the product `pai-stop` hears it first, whichever way is taken.
+- **The SDK's server runs with private access** here: without it, it refuses `stop` and `set_pose`.
 - **Today's look brings the talk nothing back.** `pai-skills` answers "when the picture comes", and no picture and no words
   for one come to `pai-mind`. So `today` can't find a thing, whatever the model does.
-- **An act here says what the eyes then see** (`you_see`), to `self` and to `hand`. No act's outcome says that in the product.
-- **The SDK's server also offers `voice_say` and `skills_call`.** The test bridge answers neither, so Hermes is told they failed.
+- **An act here says what the eyes then see** (`you_see`), on every side but today's. No act's outcome says that in the product.
+- **The SDK's server also offers `voice_say`** (counted as said) and `skills_call`, which the test bridge does not answer.
 - **A text** is sent by the page's own script, pretended. The talk has no act for one.
-- **Somebody coming to the desk** is told to the talk (`self`) or to Hermes (`hand`). In the product only the thinking hears it.
+- **Somebody coming to the desk** is told to the talk (`a`) or to Hermes (the others). In the product only the thinking hears it.
 - **The thinking has no colour act**, so sip-of-water's blue breath became "lift your light a little".
 - An act takes `ACT_S` (0.6 s) on every side but today's programs'. What is said takes no time here.
 - What a scene counts as right is a rule in `SCENES`, by words and acts. Read some of them whole before trusting a small gap.

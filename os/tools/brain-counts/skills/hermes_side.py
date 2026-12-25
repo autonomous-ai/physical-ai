@@ -130,6 +130,9 @@ def pretend(messages, tools):
     asked = str(next(m["content"] for m in reversed(messages) if m["role"] == "user"))
     call = lambda tool, /, **args: {"content": None, "tool_calls": [{"index": 0, "id": f"c{len(messages)}", "type": "function", "function": {"name": tool, "arguments": json.dumps(args)}}]}
     named = lambda part: next((n for n in tools if part in n), None)
+    named = lambda part: next((n for n in tools if part in n), None)
+    if "The user has invoked the" in asked and since == 0:
+        return call(named("body_mood"), gesture="look_down") if named("body_mood") else call(named("tool_call"), name="mcp__robot__body_mood", arguments={"gesture": "look_down"})
     asked = asked.split("\n\n")[-1]
     if not re.search("keys|sums|an eye on|charger|dance|Say it to them", asked):
         return {"content": "Done."}
@@ -145,6 +148,10 @@ def pretend(messages, tools):
     return {"content": "Done."}
 
 
+# What actions/tools lists: the talk's own functions, but for the moves (body_mood here) and those that are the talk's alone.
+FUNCTIONS = [t["function"] for t in json.load(open(HERE + "/told.json"))["tools"] if t["function"]["name"] not in ("move", "remember", "forget", "web_search", "start_agent_task")]
+
+
 class Body:
     """The pretend robot: the SDK's own test bridge, with the acts of the talk's side. Each act is told to `made`."""
 
@@ -155,6 +162,8 @@ class Body:
         self.bridge.add_service("body/mood", self.mood)
         self.bridge.add_service("body/gaze", lambda asked: self.act("move", "gaze") or {"sent": True})
         self.bridge.add_service("actions/call", self.call)
+        self.bridge.add_service("actions/tools", lambda asked: {"tools": FUNCTIONS})
+        self.bridge.add_service("voice/say", self.say)
         body = self
 
         class Acts(Quiet):
@@ -177,9 +186,16 @@ class Body:
         seen = self.act("move", what)
         return {"sent": True, **({"you_see": seen} if seen else {})}
 
+    def say(self, asked):
+        self.act("said", str(asked.get("text")))
+        return {"outcome": "said"}
+
     def call(self, asked):
         name, args = str(asked.get("name")), asked.get("args") or {}
-        self.act("light" if name.startswith("light_") else "other", args.get("colour") or name)
+        if name == "set_pose":
+            seen = self.act("move", "pose " + str(args.get("pose")))
+            return {"ok": True, "result": {"result": "done", **({"you_see": seen} if seen else {})}}
+        self.act("light" if name.startswith("light_") else "stop" if name == "stop" else "other", args.get("colour") or name.removeprefix("light_"))
         return {"ok": True, "result": {"result": "done"}}
 
     @property
@@ -204,7 +220,7 @@ class Hermes:
         self.door, self.body = Door(), Body(made)
         self.folder = os.path.realpath(tempfile.mkdtemp(prefix="five-", dir="/tmp"))
         self.home, self.port, self.key = self.folder + "/.hermes", free_port(), os.urandom(32).hex()
-        self.process = None
+        self.process, self.pages = None, {}
         try:
             self.write()
             self.start()
@@ -235,7 +251,8 @@ class Hermes:
             **({"tools": {"tool_search": {"enabled": "off"}}} if os.environ.get("EAGER") else {}),
             "skills": {"index_desc_limit": INDEX},
             "platform_toolsets": {"api_server": ["skills", "terminal", "robot"]},
-            "mcp_servers": {"robot": {"command": python, "args": ["-c", f"from pai import mcp_server; mcp_server.run({self.body.target!r}, actions=True, private=False)"], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
+            # private: without it the SDK's server refuses `stop` and `set_pose` too. Nobody's words or face are in a pretend body.
+            "mcp_servers": {"robot": {"command": python, "args": ["-c", f"from pai import mcp_server; mcp_server.run({self.body.target!r}, actions=True, private=True)"], "env": {"PYTHONPATH": self.sdk, "HOME": self.folder}}},
         }
         open(self.home + "/config.yaml", "w").write(json.dumps(config, indent=1))  # JSON is YAML
         open(self.home + "/.env", "w").write("FIVE_DOOR=none\n")
@@ -294,8 +311,20 @@ class Hermes:
             if e.code not in (404, 409):
                 raise
 
-    def run(self, words, session):
-        return self.http("POST", "/v1/runs", {"input": words, "session_id": session})["run_id"]
+    def run(self, words, session, told=None):
+        return self.http("POST", "/v1/runs", {"input": words, "session_id": session, **({"instructions": told} if told else {})})["run_id"]
+
+    def by_name(self, skill, words):
+        """/skill words, as Hermes's own chats turn it into the page and the words. The Runs API takes "/skill" as plain
+        words, so Hermes's own function for it is asked here, once for all skills."""
+        if not self.pages:
+            asks = "import json; from agent.skill_commands import build_skill_invocation_message as b, get_skill_commands as g; print(json.dumps({k: b(k, 'THE-WORDS') for k in g()}))"
+            env = {"PATH": "/usr/bin:/bin", "HOME": self.folder, "HERMES_HOME": self.home, "TMPDIR": self.folder}
+            ran = subprocess.run(self.sandboxed([os.path.join(os.path.dirname(self.program), "python"), "-c", asks]), env=env, cwd=self.folder, capture_output=True, text=True, timeout=60, check=True)
+            self.pages = json.loads(ran.stdout.splitlines()[-1])
+        page = self.pages["/" + skill]
+        assert page.count("THE-WORDS") == 1
+        return page.replace("THE-WORDS", words)
 
     def events(self, run, each=lambda event: None, timeout=45):
         """Follows a run to its end; its last event."""
