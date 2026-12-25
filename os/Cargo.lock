@@ -4042,7 +4042,6 @@ dependencies = [
  "gpiocdev",
  "hound",
  "hyper-util",
- "jpeg-encoder",
  "log",
  "nix 0.29.0",
  "pai-actions",
@@ -4056,12 +4055,10 @@ dependencies = [
  "pai-expression",
  "pai-eyes",
  "pai-gemini",
- "pai-health",
  "pai-ipc",
  "pai-local-time",
  "pai-memory",
  "pai-mind",
- "pai-model-standin",
  "pai-msgs",
  "pai-near-call",
  "pai-ring",
@@ -4074,7 +4071,6 @@ dependencies = [
  "pai-turn-owner",
  "pai-voice-processes",
  "pai-volume",
- "pai-weather-skill",
  "reqwest",
  "rtrb",
  "rustix",
@@ -4093,7 +4089,6 @@ dependencies = [
  "tower-service",
  "unicode-normalization",
  "webpki-roots 1.0.9",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -4138,14 +4133,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
-]
-
-[[package]]
-name = "pai-weather-skill"
-version = "0.1.0"
-dependencies = [
- "pai-local-time",
- "serde_json",
 ]
 
 [[package]]

@@ -632,20 +632,6 @@ pub fn told_from(
     told_with_lineage_from(summaries, whose, now, room).0
 }
 
-/// [`told`], with the lineage and version of the note told
-/// ([`Note::lineage`], [`Note::version`]): none when no note is told, so no
-/// exchange is left out of the thread text for it (#6218, always on;
-/// [`crate::thread::Thread::recall_after_note`]). Read before the thread's
-/// lock is taken, never inside it: a forget takes the thread's lock and then
-/// the notes'; the version, not the lock, keeps a batch folded meanwhile told.
-pub fn told_with_lineage(
-    whose: Option<&str>,
-    now: Instant,
-    room: usize,
-) -> (String, Option<crate::thread::NoteVersion>) {
-    told_with_lineage_from(&SUMMARIES, whose, now, room)
-}
-
 /// [`told_with_lineage`] from `summaries`.
 pub fn told_with_lineage_from(
     summaries: &Mutex<Summaries>,
@@ -1120,25 +1106,6 @@ pub(crate) fn summarize_now_folding(
         |whose, held, lineage| {
             fold_into(thread, whose, held, lineage);
         },
-    );
-}
-
-/// [`summarize_now_folding`] on this process's notes and thread: for the
-/// worker's tests.
-#[cfg(test)]
-pub(crate) fn summarize_now_here(
-    whose: Option<String>,
-    exchanges: Exchanges,
-    with: &(dyn Fn(&str) -> Option<String> + Send + Sync),
-    now: Instant,
-) {
-    summarize_now_folding(
-        &SUMMARIES,
-        &crate::thread::THREAD,
-        whose,
-        exchanges,
-        with,
-        now,
     );
 }
 

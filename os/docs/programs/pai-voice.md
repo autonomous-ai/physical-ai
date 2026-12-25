@@ -35,12 +35,10 @@
 | `account/state` | – | `pai-cloud` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
-| `apps/called` | – | `pai-control` |
 | `apps/context` | – | `pai-control` |
 | `apps/help` | – | `pai-control` |
 | `apps/said` | – | – |
 | `apps/took` | – | `pai-control` |
-| `apps/tools` | – | `pai-control` |
 | `apps/triggers` | – | `pai-control` |
 | `attachments/arrived` | – | `pai-cloud` |
 | `body/hand` | – | `pai-body` |
@@ -49,7 +47,6 @@
 | `body/unplug_state` | – | `pai-body` |
 | `brain/events` | – | `pai-tasks` |
 | `call/verdict` | kept | `pai-mind` |
-| `camera/image` | – | `pai-eyes` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
@@ -66,7 +63,6 @@
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | – |
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
 | `name/heard` | – | `pai-name` |
@@ -93,7 +89,6 @@
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
 | `voice/sound` | – | – |
 | `voice/state` | – | – |
-| `world/state` | kept | `pai-world` |
 
 From the hardware: microphone 2.
 
@@ -101,7 +96,6 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `apps/call` | – | `pai-control` |
 | `apps/said` | – | no program |
 | `apps/trigger` | – | `pai-control` |
 | `chat/out` | – | `pai-cloud` |

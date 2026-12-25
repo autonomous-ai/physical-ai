@@ -11,6 +11,9 @@
 //! Their spoken answer calls [`YES`] or [`NO`], which tell the eyes
 //! (`photo_yes`, `photo_no`). No answer in that meeting is the eyes' to let
 //! go. Off unless set, and only with the eyes (asked on the bus, #10152).
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use crate::known_faces::DEADLINE;
 use pai_gemini::{Tool, ToolCall};
 use serde_json::{Value, json};

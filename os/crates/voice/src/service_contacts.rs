@@ -30,6 +30,9 @@
 //! - **Forgotten** with forget everything (`days::empty`) and by a forget
 //!   about ("forget Octavia's address", `service_contacts_forget`); nothing
 //!   at the service is undone.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use serde_json::{Value, json};
 use std::{collections::VecDeque, time::Duration};
 
