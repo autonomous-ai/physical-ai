@@ -17,7 +17,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 |---|---|---|
 | `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`: yes, no or not known, from `EchoProcessor::evidence`) |
 | `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
-| `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below) |
+| `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (hear-m2's contract, not joined yet) |
 | `act/library`, `skills/tools` | `pai-act`, `pai-skills` | the names speech to text is told to listen for |
 
@@ -69,11 +69,15 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 |---|---|
 | no `again` | these are the words. Nothing follows |
 | `again: coming` | the line was called and is being read again. These are the first reading's words |
-| `again: done` | the same line, said once more: the better words, or the first ones if the second reading had none or failed |
+| `again: better` | the same line once more, with the second reading's words, which count |
+| `again: none` | the same line once more, with no words: it was read whole and there were none in it, as with a click the first reader made a word of |
+| `again: not_read` | the same line once more, with the first words: the second reading failed, so they are all there is |
 
-- **Every `coming` has its `done`,** whatever happens to the second reading. So the mind waits for a message, not
-  for a time. If `pai-hear` itself goes, the bus says that its writer is gone, and the mind answers the words it has.
-- **A line called after it was final** is said again with `coming`, then with `done`.
+- **Every `coming` has one of the last three.** So the mind waits for a message, not for a time.
+- **It can't be lost for good:** an event may be ([bus.md](bus.md)), so `pai-hear` says it again with each
+  `hearing/turn` until the mind's `call/verdict` on that line says `again: had`, as `pai-speak` does with `drop`.
+  If `pai-hear` itself goes, the bus says that its writer is gone, and the mind answers the words it has.
+- **A line called after it was final** is said again with `coming`, then with how it went.
 - **Whether to wait is the mind's to say:** it has the first words at once, and can begin to think with them.
 - While both run beside each other, the old voice's `mind/hear` stays what the mind reads.
 
@@ -96,7 +100,8 @@ many were left out.
    moment, so the check can move there as it is. **It has to be in the mind and tested before the old voice goes.**
    With `pai-mind` down or starting, nobody would check, and nobody would say the line with a place to turn. Today the
    voice does. So a program that runs without the mind needs the same check and that line, already recorded. The one
-   that tells the person that the lamp can't answer now fits best. **Open: which one that is (the PM).**
+   that says the one line when the brain is gone has both, with the brain's own check: one check, used in two places
+   (the PM, 26 Dec).
 2. **The lamp's own words heard back.** `pai-voice` compares a line with what it is saying and drops it. `pai-hear` drops
    nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
 
