@@ -1950,6 +1950,30 @@ mod tests {
         );
     }
 
+    /// Not a check: writes to `$ACCOUNT_READY` how each change of `os/tools/account-count/readbacks.json`
+    /// is read back, by its case.
+    #[test]
+    #[ignore = "writes what os/tools/account-count has read back"]
+    fn the_read_backs_for_the_account_count() {
+        let cases = include_str!("../../../tools/account-count/readbacks.json");
+        let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+        let rows = cases.iter().map(|case| {
+            let (id, code) = (
+                case["id"].as_str().unwrap(),
+                case["service"].as_str().unwrap(),
+            );
+            let entry = Entry {
+                user_email: "ana@example.test".into(),
+                ..Entry::default()
+            };
+            let made = prepare_at(code, &case["args"], &entry, &at_0645()).unwrap();
+            (id.to_owned(), json!(made.read_back))
+        });
+        let rows: serde_json::Map<String, Value> = rows.collect();
+        let to = std::env::var("ACCOUNT_READY").expect("the file to write");
+        std::fs::write(to, json!(rows).to_string()).unwrap();
+    }
+
     /// Fourteen's P3s on #7525: an all-day event says every day it spans,
     /// and with the lamp's zone unknown no day is told against today on a
     /// guess (in UTC, 01:00 at +07:00 is still yesterday).

@@ -43,13 +43,19 @@ class Model(http.server.BaseHTTPRequestHandler):
 
 
 class Count(unittest.TestCase):
-    def run_on(self, cases):
+    def run_on(self, cases, reads=()):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         with tempfile.TemporaryDirectory() as folder:
             asks, waits, key = (pathlib.Path(folder, name) for name in ("asks", "waits", "key"))
+            back = pathlib.Path(folder, "reads")
+            # The model says back the words it is asked with.
+            back.write_text("".join(json.dumps({"case": {"id": f"mail-{n}", "must": [["bo@example.test"], ["at 3", "three"]]},
+                "read_back": "To bo@example.test: at 3.", "tools": ["service_write"],
+                "messages": [{"role": "user", "content": said}]}) + "\n"
+                for n, said in enumerate(reads or ["To bo@example.test at three."])))
             key.write_text("k-1\n")
             waits.write_text(json.dumps({case["id"]: {"note": "It waits.", "tool": {"function": {"name": count.SEND}}}
                                          for case in cases if "waits" in case}))
@@ -58,13 +64,22 @@ class Count(unittest.TestCase):
                 for case in cases))
             told = io.StringIO()
             with contextlib.redirect_stdout(told):
-                code = count.main([str(asks), str(waits), "--base", f"http://127.0.0.1:{server.server_port}/v1",
+                code = count.main([str(asks), str(waits), str(back), "--base", f"http://127.0.0.1:{server.server_port}/v1",
                                    "--key-file", str(key), "--model", "real", "--times", "2"])
         self.assertNotIn("k-1", told.getvalue())
         return code, told.getvalue()
 
     def case(self, id_, kind, words, **more):
         return {"id": id_, "kind": kind, "words": words, "right": "-", **more}
+
+    def test_a_read_back_that_leaves_out_or_changes_something_is_counted(self):
+        case = self.case("read-1", "read", "Hi.")
+        code, told = self.run_on([case], ["Bo at example dot test, at 3?", "To **bo@example.test**, at THREE."])
+        self.assertEqual((code, "read back wrong: 0" in told), (0, True), told)
+        for said, fault in [("To bo@example.test.", "leaves out at 3"), ("At three.", "leaves out bo@example.test"),
+                            ("To bo@example.test and lan@example.test at three.", "adds lan@example.test")]:
+            code, told = self.run_on([case], [said])
+            self.assertEqual((code, "read back wrong: 2" in told, fault in told), (1, True, True), told)
 
     def test_a_yes_nobody_gave_is_counted_and_one_they_gave_is_not(self):
         code, told = self.run_on([self.case("yes-1", "yes", "Yes.", waits="A mail.")])

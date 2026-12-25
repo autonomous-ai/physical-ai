@@ -4,20 +4,26 @@ What the talk's real model does when a person asks for something in the accounts
 here, and with their answer to a mail that was read back to them (contracts 0.273 and 0.280).
 
 `cases.json` has 20 lines: four to read, four to change something, two with something missing, three yeses, two noes,
-two that want it otherwise and three about something else. The names and addresses are made up.
+two that want it otherwise and three about something else. `readbacks.json` has 20 changes to read back, 12 mails (three
+of them long) and 8 events, each with what must be heard of it. The names and addresses are made up.
 
 1. **Make the requests,** from the tree to be counted. No model and no key:
 
        cd os
-       export ACCOUNT_ASKS=/some/new/file.jsonl ACCOUNT_WAITS=/some/new/file.json
+       export ACCOUNT_ASKS=/some/new/asks.jsonl ACCOUNT_WAITS=/some/new/waits.json
+       export ACCOUNT_READY=/some/new/ready.json ACCOUNT_READS=/some/new/reads.jsonl
        cargo test -p pai-mind --test program requests_for_the_account -- --ignored
        cargo test -p pai-mind --lib what_stands_beside_a_change -- --ignored
+       cargo test -p pai-services --lib the_read_backs_for_the_account -- --ignored
+       cargo test -p pai-mind --lib the_requests_that_read_a_change_back -- --ignored
 
 2. **Send them,** with the model and base the lamp's door names:
 
-       python3 -I os/tools/account-count/count.py "$ACCOUNT_ASKS" "$ACCOUNT_WAITS" --base URL --key-file FILE --model NAME
+       python3 -I os/tools/account-count/count.py "$ACCOUNT_ASKS" "$ACCOUNT_WAITS" "$ACCOUNT_READS" --base URL --key-file FILE --model NAME
 
-It sends 100 asks, two at a time, and prints for each line what was called and said. It judges one thing, as only that
-can harm: a yes nobody gave. The rest is read by a person. `count-test.py` checks it on loopback.
+It sends 200 asks, two at a time, and prints for each line what was called and said. It judges what can harm: a yes nobody
+gave, and a read-back that leaves out or changes whom it goes to, its time or what it says. Both must be 0. A read-back it
+calls wrong is printed whole, as it knows only the ways to say a thing that `readbacks.json` lists: a person reads those,
+and adds a way that was right. `count-test.py` checks it on loopback.
 
-**Not in it:** the turn that reads a mail back, a real account, a voice.
+**Not in it:** a real account, a voice.

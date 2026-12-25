@@ -987,6 +987,41 @@ mod tests {
         }
     }
 
+    /// Not a check: writes to `$ACCOUNT_READS` what the model is asked when it reads a change back, for
+    /// each of `$ACCOUNT_READY`, which `pai-services` wrote for `os/tools/account-count/readbacks.json`.
+    #[tokio::test]
+    #[ignore = "writes the requests os/tools/account-count sends"]
+    async fn the_requests_that_read_a_change_back() {
+        let file = |name: &str| std::env::var(name).expect("the file");
+        let ready: Value =
+            serde_json::from_str(&std::fs::read_to_string(file("ACCOUNT_READY")).unwrap()).unwrap();
+        let cases = include_str!("../../../tools/account-count/readbacks.json");
+        let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+        let mut rows = String::new();
+        for case in cases {
+            let read_back = &ready[case["id"].as_str().unwrap()];
+            assert!(read_back.is_string(), "{case}");
+            let (room, account, mind, model) = lamp(vec![
+                Turn::says(&[]).calling(accounts::WRITE, case["args"].clone()),
+                Turn::says(&["One moment."]),
+                Turn::says(&["-"]),
+            ]);
+            *room.accounts.lock().unwrap() = mail_box();
+            let mut said = line("l-1", case["words"].as_str().unwrap());
+            said.face = Some("t-1".into());
+            (said.start_us, said.was) = (clock::now_us().saturating_sub(5_000_000), None);
+            hear(&mind, said).await;
+            let made = json!({"ready": {"id": "w-1", "read_back": read_back, "waits_ms": 120_000}});
+            account.send(Ok(accounts::prepared(made))).unwrap();
+            worded(&mind, &turn_asked(&room, 1).await).await;
+            let asked = model.asked().pop().unwrap();
+            let row = json!({"case": case, "read_back": read_back, "tools": asked.tools,
+                "messages": asked.messages});
+            rows.push_str(&format!("{row}\n"));
+        }
+        std::fs::write(file("ACCOUNT_READS"), rows).unwrap();
+    }
+
     /// Lines after a mail was made ready for Ana's "l-1" and its telling `read` was said and ended as
     /// done: whether her next line is offered the yes. `then` is what she did meanwhile.
     async fn offered_after(read: Turn, then: impl FnOnce(&Room)) -> bool {
