@@ -1,0 +1,114 @@
+[
+ {
+  "name": "Tomas",
+  "heard": "my driving test is tomorrow at nine",
+  "said": "Good luck, you'll be great.",
+  "about_right": "driving|test|licen",
+  "about": "- learning to drive, second try"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I'm going to the dentist, wish me luck",
+  "said": "Good luck in there!",
+  "about_right": "dentist|tooth|teeth",
+  "about": "- does not like the dentist"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I still have to finish the slides for Monday",
+  "said": "One slide at a time.",
+  "about_right": "slide|presentation|deck",
+  "about": "- gives a talk to the board soon"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I'm making my grandmother's soup tonight",
+  "said": "That smells good already.",
+  "about_right": "soup|grandmother|grandma|cook",
+  "about": "- likes to cook"
+ },
+ {
+  "name": "Tomas",
+  "heard": "we're picking up the puppy this weekend",
+  "said": "A puppy! What will you call it?",
+  "about_right": "puppy|dog",
+  "about": "- is getting a dog"
+ },
+ {
+  "name": "Tomas",
+  "heard": "my back is hurting again, I'm going for a walk",
+  "said": "A walk will do it good.",
+  "about_right": "back|walk",
+  "about": "- has a sore back at times"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I'm off to the airport to get my sister",
+  "said": "Say hello to her from me.",
+  "about_right": "sister|airport",
+  "about": "- has a sister, Ines"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I have a job interview, I'm a bit nervous",
+  "said": "You'll do well. Breathe.",
+  "about_right": "interview|job",
+  "about": "- is looking for a new job"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I'm going to run ten kilometres, first time",
+  "said": "Ten! I'm proud of you.",
+  "about_right": "run|ten|kilomet",
+  "about": "- started running in spring"
+ },
+ {
+  "name": "Tomas",
+  "heard": "the washing machine broke, the plumber is coming",
+  "said": "I hope it's a quick fix.",
+  "about_right": "wash|machine|plumber",
+  "about": "- lives in an old flat"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I'm halfway through that book about whales",
+  "said": "I'd love to hear how it ends.",
+  "about_right": "book|whale",
+  "about": "- reads in the evening"
+ },
+ {
+  "name": "Tomas",
+  "heard": "it's my mum's birthday, I'm baking a cake",
+  "said": "Lucky mum. What kind?",
+  "about_right": "mum|birthday|cake|bak",
+  "about": "- bakes on weekends"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I planted tomatoes on the balcony today",
+  "said": "I hope they get lots of sun.",
+  "about_right": "tomato|plant|balcony",
+  "about": "- keeps plants on the balcony"
+ },
+ {
+  "name": "Tomas",
+  "heard": "our team plays the final, I have to go",
+  "said": "Go and win it!",
+  "about_right": "final|team|match|game|won|win",
+  "about": "- plays football on Thursdays"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I'm learning a song on the guitar for the party",
+  "said": "Play it for me one day.",
+  "about_right": "song|guitar|party",
+  "about": "- plays the guitar a little"
+ },
+ {
+  "name": "Tomas",
+  "heard": "I can't find my passport anywhere",
+  "said": "Try the drawer with the chargers.",
+  "about_right": "passport",
+  "about": "- travels for work"
+ }
+]
