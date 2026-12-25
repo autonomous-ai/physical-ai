@@ -1054,8 +1054,13 @@ Trên máy kiểm thử, chạy trình cập nhật đã xác nhận bằng lệ
 Dùng thư mục đã ghim và SHA256 của phong bì có chữ ký đã duyệt. Lệnh
 giữ khóa cập nhật, dùng khóa công khai và tên máy đã cài, yêu cầu máy đã
 thiết lập xong, có cơ chế khôi phục độc lập, đúng trình cập nhật đã xác
-nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. **Hiện tại mọi máy HAT
-v2 đều bị giữ lại** (Leo trên #12192, c7984578274): máy có bất kỳ dấu vết nào
+nhận và giấy phép kiểm thử còn hạn ghi đúng máy này. **Từ 25/12 không máy HAT
+v2 nào bị giữ** (Leo, HAT v2 tới tay người dùng): `HATV2_MOVES` đã bật, các
+kiểm tra bên dưới quyết định máy HAT v2 nào chuyển, không cần giấy phép Gate,
+và máy từng bị giữ sau khi đổi tên thì ra khỏi vòng chỉ-trình-cập-nhật để chạy
+các bước của agent (gateway keeper, Harness, Hermes, OpenClaw; hw-first
+c8050428241). **Trước đó mọi máy HAT v2 đều bị giữ lại** (Leo trên #12192,
+c7984578274): máy có bất kỳ dấu vết nào
 của bộ công cụ (dịch vụ thay thế nút reset, trình đọc riêng tư, các chân mà
 cách dev đã để riêng, hoặc drop-in dev dưới một trong hai unit Controls) bị từ
 chối "HAT v2 reset kit present; rename held for its handoff" trước các kiểm
@@ -1071,8 +1076,8 @@ rename held". Máy không phân biệt được (chân đang bị dùng, không 
 đổi mức trong lúc đọc) bị từ chối "cannot tell a HAT v1 board from a v2; rename
 held", kèm nguyên nhân, và được hỏi lại ở vòng sau. Khi dưới thư mục gốc không
 có chip này, như ở bản chụp đĩa, chỉ các tệp của bộ công cụ được đọc.
-Đó là `HATV2_MOVES` trong `migration/job.rs`, đang tắt; khi bật, các kiểm tra
-bên dưới quyết định. **Máy thử Gate là ngoại lệ** (Lead, #12192 c7991906886,
+Đó là `HATV2_MOVES` trong `migration/job.rs`, bật từ 25/12; khi bật, các kiểm
+tra bên dưới quyết định. Khi còn tắt, **máy thử Gate là ngoại lệ** (Lead, #12192 c7991906886,
 để R11a, R11d và R11e2 thử lần chuyển thật): máy HAT v2 được một giấy phép Gate
 còn hạn ghi tên cho bản phát hành đang có thì không bị giữ, và các kiểm tra bên
 dưới quyết định nó có chuyển hay không (`hatv2_held`, cách đọc của bước kiểm

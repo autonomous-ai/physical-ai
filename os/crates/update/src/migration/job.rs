@@ -47,14 +47,17 @@ pub(crate) fn preserve_boot_links(root: &Path) -> bool {
 }
 
 /// Whether the rename may move a HAT v2 lamp at all. Off until the HAT v2
-/// hearing rows (R11) pass, Leo's word on #12192 (c7984578274): every lamp
+/// hearing rows (R11) passed, Leo's word on #12192 (c7984578274); on since
+/// (Leo, 25 Dec, HAT v2 ships to users): a held lamp renames, and only then
+/// leaves the updater-only loop for its agents' steps (hw-first
+/// c8050428241). Off, every lamp
 /// with a trace of the kit ([`hatv2_traces`]) keeps its product, as on
 /// 23970, whatever its handoff would allow. On, the checks below decide which
 /// HAT v2 lamps move (#11461, #12265, #12326, #12330). Off, a lamp that a
 /// live gate grant names for the release is not held ([`hatv2_held`]), so
 /// the gate tests the real moves while customer lamps wait (Lead,
 /// c7991906886).
-const HATV2_MOVES: bool = false;
+const HATV2_MOVES: bool = true;
 
 /// Why a HAT v2 lamp the switch cannot hand BT_3 over on keeps its product.
 const HATV2_HELD: &str = "HAT v2 reset kit present; rename held for its handoff";
@@ -602,6 +605,54 @@ mod tests {
                 "{trace}"
             );
         }
+    }
+
+    /// Leo, 25 Dec (HAT v2 ships to users): a lamp the hold kept, its kit's
+    /// stand-in and v2's pins, is ready to move with no gate grant naming it,
+    /// and once renamed it is out of the updater-only loop (`main.rs`), past
+    /// which the agents' steps run: the gateway keeper, Harness, Hermes and
+    /// OpenClaw (hw-first c8050428241).
+    #[test]
+    fn a_held_hat_v2_lamp_renames_and_then_leaves_the_updater_only_loop() {
+        use crate::hatv2_buttons as v2;
+        use std::os::unix::fs::PermissionsExt;
+        let v2_pins = include_str!("../../../controls/fixtures/privacy-pins-hat-v2.json");
+        let kit = fs::read_to_string("tests/fixtures/lamp-hatv2-reset.service").unwrap();
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let put = |name: &str, text: &[u8]| {
+            let file = root.join(name);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::set_permissions(file.parent().unwrap(), fs::Permissions::from_mode(0o755)).unwrap();
+            crate::records::write_whole(&file, text, 0o644).unwrap();
+        };
+        let records = Records::new(root.join("var/lib/lampos-update"));
+        fs::create_dir_all(records.folder()).unwrap();
+        put("etc/systemd/system/lampos.target", b"old");
+        put("var/lib/lampos-setup/done", b"");
+        records
+            .save_state(&State {
+                installed: Some(Build {
+                    sequence: 21233,
+                    commit: "a".repeat(40),
+                }),
+                ..State::default()
+            })
+            .unwrap();
+        put("etc/lampOS/controls/controls-pins.json", v2_pins.as_bytes());
+        put(&v2::STAND_IN_PATH[1..], kit.as_bytes());
+        assert!(crate::migration::updater_only(&root));
+        // Held before: the kit's trace alone kept it.
+        assert_eq!(
+            ready_for(&root, &records, true).err().as_deref(),
+            Some(HATV2_HELD)
+        );
+        // Now: the same lamp, no gate grant.
+        assert!(ready(&root, &records).is_ok());
+        // Renamed, as the switch leaves it: the new target, the old gone.
+        fs::remove_file(root.join("etc/systemd/system/lampos.target")).unwrap();
+        put("etc/systemd/system/pai.target", b"[Unit]\n");
+        assert!(!crate::migration::updater_only(&root));
     }
 
     /// A HAT v2 lamp moves only when the switch hands its reset, BT_3, to

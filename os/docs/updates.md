@@ -5695,8 +5695,12 @@ On a gate lamp, run the confirmed updater through
 Use the pinned folder and the SHA256 of its reviewed signed envelope. The
 check takes the update lock, uses the installed public key and hostname,
 and requires a completed setup, independent recovery, the exact confirmed
-updater and a live gate grant naming this lamp. **For now every HAT v2 lamp
-is held** (Leo on #12192, c7984578274): a lamp with any trace of the kit (its
+updater and a live gate grant naming this lamp. **Since 25 Dec no HAT v2 lamp
+is held** (Leo, HAT v2 ships to users): `HATV2_MOVES` is on, the checks below
+decide which HAT v2 lamps move, with no gate grant, and a held lamp that
+renames then leaves the updater-only loop for its agents' steps (the gateway
+keeper, Harness, Hermes, OpenClaw; hw-first c8050428241). **Until then every
+HAT v2 lamp was held** (Leo on #12192, c7984578274): a lamp with any trace of the kit (its
 reset stand-in, its privacy reader, the pins its dev way kept aside, or the
 dev drop-in under either Controls unit) is refused "HAT v2 reset kit present;
 rename held for its handoff" before the checks below, as on 23970, until the
@@ -5711,8 +5715,8 @@ line is in use, cannot be read, or changed while it was read) is refused
 "cannot tell a HAT v1 board from a v2; rename held", with the cause, and is
 asked again at the next round. With no such chip under the root, as in a
 snapshot of a disk, only the kit's files are read. That is `HATV2_MOVES` in
-`migration/job.rs`, off; on, the checks below decide. **Gate lamps are the
-exception** (Lead, #12192 c7991906886, so R11a, R11d and R11e2 test the real
+`migration/job.rs`, on since 25 Dec; on, the checks below decide. While it
+was off, **gate lamps were the exception** (Lead, #12192 c7991906886, so R11a, R11d and R11e2 test the real
 moves): a HAT v2 lamp that a live gate grant names for the release on offer
 is not held, and the checks below decide whether it moves (`hatv2_held`, the
 gate check's reading, which records nothing). A customer lamp is never named
