@@ -139,8 +139,8 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 - **Nó chỉ được dùng các công cụ của robot dành cho agent.** Mọi op khác bị từ chối `no_grant` "the robot's own agent asks by its tools alone", kể cả các op không cần quyền (`stop`, `get`, `subscribe`).
 - **Gọi công cụ bằng `tool.call`:** `{"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}]}}`. Chỉ agent của robot và lượt chạy của skill được gọi, qua socket này; máy tính hay ứng dụng bị từ chối `no_grant`.
 - **`hello` nêu việc đang làm** (`task`, số của việc trong `pai-tasks`): mỗi việc một phiên. Số này không cho thêm quyền nào. Phiên không nêu việc thì không gọi được công cụ.
-- **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`. Đèn được trả lời khi đèn nhận lệnh.
-- **`stop` chỉ rút lại những gì chính việc này đã yêu cầu;** việc vẫn tiếp tục và có thể yêu cầu lại.
+- **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`. Đèn phải có `seconds` (đèn không có hạn là đèn của chính người dùng) và được trả lời ngay khi đèn nhận lệnh; nếu bị từ chối, lý do bằng lời nằm trong `result.error`.
+- **`stop` kết thúc các lời gọi chưa được trả lời của chính việc này,** cả một chuỗi động tác, không đụng đến của ai khác. Đèn đã được trả lời thì sáng đến hết hạn. Việc vẫn tiếp tục và có thể yêu cầu lại.
 - **Hiện có:** `move`, `light` và `stop`. `look`, `see`, `web_search`, `timer` và `status` trả lời `why: away`.
 - **Tắt Connect SDK không đóng đường này:** đây là socket cục bộ.
 - Bản ghi chỉ nằm trong bộ nhớ, không bao giờ có trong danh sách máy tính của chủ đèn. Lượt chạy của một skill không ở trong unit đó (pai-tasks chạy nó) và vẫn cần token.

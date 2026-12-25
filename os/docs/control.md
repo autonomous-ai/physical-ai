@@ -367,8 +367,8 @@ For the robot's agent and for a skill's run, by this socket alone; a computer or
 
 - **`hello` names the work** (`task`, its number in `pai-tasks`): one session for each work. The door puts it beside every act, with `from: agent`. A call that names one is refused, as is a call in a session that named none. The number gives no right.
 - **Read `answer.ok`.** The reply's own `ok` only says that the door took the call. A tool an agent may not call, or inputs that do not fit, are refused `bad_request`.
-- **Answered at the end.** Acts go to `pai-act` (`act/ask`). A row of moves goes one after the other and ends at the first that does not come off. There is no limit of time on a move: it is waited for as long as `pai-act` says itself there (`act/now`), then it is `away`. A light is answered as the lamp takes it, with the light now.
-- **`stop` takes back what this work asked for itself,** and nothing of anyone else's. The work goes on and may ask again. Calls may overlap on one connection, so it can be sent while a move is under way.
+- **Answered at the end.** Acts go to `pai-act` (`act/ask`). A row of moves goes one after the other and ends at the first that does not come off. There is no limit of time on a move: it is waited for as long as `pai-act` says itself there (`act/now`), then it is `away`. A light needs its `seconds` (one without an end is the person's own) and is answered as the lamp takes it, with the light it had. One refused says why in the light's words, in `result.error`.
+- **`stop` ends this work's calls that are not answered yet,** a row of moves whole, and nothing of anyone else's. A light already answered goes on to its end. The work goes on and may ask again. Calls may overlap on one connection, so it can be sent while a move is under way.
 - **In today:** `move`, `light` and `stop`. `look`, `see`, `web_search`, `timer` and `status` answer `why: away`.
 
 ### A make's tried run

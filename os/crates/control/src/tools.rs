@@ -45,17 +45,25 @@ pub const NO_TASK: &str = "hello names no task: say which work this session is f
 pub struct Tools {
     bus: Bus,
     act: Calls,
-    /// The acts asked and not over, each with its work: what an agent's own
-    /// `stop` takes back.
-    open: Arc<Mutex<Vec<(u64, String)>>>,
+    /// The calls not over: what an agent's own `stop` ends.
+    open: Arc<Mutex<Vec<Open>>>,
+}
+
+/// A call not over: its work, the act it has asked last, and whether its
+/// work's own `stop` has ended it, also between two moves of a row.
+struct Open {
+    call: u64,
+    task: u64,
+    act: String,
+    stopped: bool,
 }
 
 /// What became of one act.
 enum Ended {
     /// It ended, or its part took it and answered: what is told of it.
     Done(Value),
-    /// It did not, with a short code why.
-    Not(String),
+    /// It did not: a short code why, and what its part said of it in words.
+    Not(String, Option<Value>),
 }
 
 impl Tools {
@@ -92,16 +100,23 @@ impl Tools {
         // `pai-act` takes no agent's act without its work: a person's stop
         // holds it by when that work was asked for.
         let task = task.ok_or_else(|| Error::new(ErrorCode::BadRequest, NO_TASK))?;
+        let call = Going::new(&self.open, task);
         let answer = match name {
-            "move" => self.moves(task, args),
+            "move" => self.moves(&call, args),
             "light" => {
                 let args = args.as_object().cloned().unwrap_or_default();
-                match self.act(task, ActionKind::Call, name, args, false) {
+                match self.act(&call, ActionKind::Call, name, args, false) {
                     Ended::Done(said) => said,
-                    Ended::Not(why) => failed(&why),
+                    Ended::Not(why, words) => {
+                        let mut said = failed(&why);
+                        if let Some(words) = words {
+                            said["result"] = words;
+                        }
+                        said
+                    }
                 }
             }
-            "stop" => self.stop(task),
+            "stop" => self.stop(&call),
             // In the list for an agent, and not carried by this door yet.
             _ => failed("away"),
         };
@@ -110,7 +125,7 @@ impl Tools {
 
     /// The moves in the order given, each once the one before it has ended. A
     /// move that did not come off ends the row there, told with those done.
-    fn moves(&self, task: u64, args: &Value) -> Value {
+    fn moves(&self, call: &Going, args: &Value) -> Value {
         let mut done = Vec::new();
         for asked in args["moves"].as_array().into_iter().flatten() {
             let name = asked["name"].as_str().unwrap_or_default();
@@ -123,14 +138,14 @@ impl Tools {
             let level = asked.get("level").cloned();
             let args = level.map(|level| ("level".to_owned(), level));
             match self.act(
-                task,
+                call,
                 ActionKind::Body,
                 body,
                 args.into_iter().collect(),
                 true,
             ) {
                 Ended::Done(_) => done.push(name),
-                Ended::Not(why) => {
+                Ended::Not(why, _) => {
                     let mut said = failed(&why);
                     said["result"] = json!({"done": done, "at": name});
                     return said;
@@ -141,52 +156,72 @@ impl Tools {
     }
 
     /// Takes back what this work asked for itself and nothing else: its work
-    /// goes on, and may ask again.
-    fn stop(&self, task: u64) -> Value {
-        let mine: Vec<String> = {
-            let open = self.open.lock().expect("open acts");
-            let mine = open.iter().filter(|(of, _)| *of == task);
-            mine.map(|(_, id)| id.clone()).collect()
-        };
+    /// goes on, and may ask again. A call is ended whole, whichever of its
+    /// acts is under way.
+    fn stop(&self, own: &Going) -> Value {
+        let mut acts = Vec::new();
         let mut ended = 0;
-        for id in mine {
-            match self.ask(&new_id(), task, ActionKind::Withdraw, &id, Map::new()) {
-                Ok(reply) if reply.turn != "refused" => ended += 1,
-                // It ended by itself meanwhile.
-                Ok(reply) if reply.why.as_deref() == Some("over") => {}
-                Ok(reply) => return failed(reply.why.as_deref().unwrap_or("refused")),
-                Err(why) => return failed(&why),
+        for open in self.open.lock().expect("open calls").iter_mut() {
+            if open.task == own.task && open.call != own.call && !open.stopped {
+                open.stopped = true;
+                ended += 1;
+                acts.push(open.act.clone());
+            }
+        }
+        for act in acts.iter().filter(|act| !act.is_empty()) {
+            if let Err(why) = self.withdraw(own.task, act) {
+                return failed(&why);
             }
         }
         json!({"ok": true, "result": {"ended": ended}})
+    }
+
+    /// One act of this door's taken back; one that is over already is no
+    /// failure.
+    fn withdraw(&self, task: u64, act: &str) -> Result<(), String> {
+        let reply = self.ask(&new_id(), task, ActionKind::Withdraw, act, Map::new())?;
+        match reply.why.as_deref() {
+            _ if reply.turn != "refused" => Ok(()),
+            Some("over") => Ok(()),
+            why => Err(why.unwrap_or("refused").to_owned()),
+        }
     }
 
     /// One act asked of `pai-act`; with `to_the_end`, waited for until its
     /// part says how it went.
     fn act(
         &self,
-        task: u64,
+        call: &Going,
         kind: ActionKind,
         what: &str,
         args: Map<String, Value>,
         to_the_end: bool,
     ) -> Ended {
+        let not = |why: &str| Ended::Not(why.to_owned(), None);
         let id = new_id();
         // Before the ask, so that a quick end is never missed.
         let mut ends = match self.ends() {
             Ok(ends) => ends,
             Err(error) => {
                 eprintln!("pai-control: robot/outcome not read: {error}");
-                return Ended::Not("away".into());
+                return not("away");
             }
         };
-        let _open = Open::new(&self.open, task, &id);
-        let reply = match self.ask(&id, task, kind, what, args) {
+        if !call.asks(&id) {
+            return not("withdrawn");
+        }
+        let reply = match self.ask(&id, call.task, kind, what, args) {
             Ok(reply) => reply,
-            Err(why) => return Ended::Not(why),
+            Err(why) => return not(&why),
         };
         if reply.turn == "refused" {
-            return Ended::Not(reply.why.unwrap_or_else(|| "refused".into()));
+            return Ended::Not(reply.why.unwrap_or_else(|| "refused".into()), reply.result);
+        }
+        // Its stop may have come to `pai-act` before the act itself did.
+        if call.stopped()
+            && let Err(why) = self.withdraw(call.task, &id)
+        {
+            return not(&why);
         }
         if to_the_end || reply.turn == "waits" {
             return ends.wait(&id);
@@ -263,13 +298,13 @@ impl Ends {
                     continue;
                 }
                 Ok(None) => {}
-                Err(_) => return Ended::Not("away".into()),
+                Err(_) => return Ended::Not("away".into(), None),
             }
             while let Ok(Some(_)) = self.alive.recv(Duration::ZERO) {
                 heard = Instant::now();
             }
             if heard.elapsed() > ActNow::LASTS {
-                return Ended::Not("away".into());
+                return Ended::Not("away".into(), None);
             }
         }
     }
@@ -279,10 +314,10 @@ impl Ends {
 fn went(end: RobotOutcome) -> Ended {
     match (end.outcome, end.why) {
         (Went::Did, _) => Ended::Done(json!({"ok": true, "result": {}})),
-        (_, Some(why)) => Ended::Not(why),
-        (Went::Cut, None) => Ended::Not("cut".into()),
-        (Went::Dropped, None) => Ended::Not("dropped".into()),
-        (Went::Failed, None) => Ended::Not("failed".into()),
+        (_, Some(why)) => Ended::Not(why, None),
+        (Went::Cut, None) => Ended::Not("cut".into(), None),
+        (Went::Dropped, None) => Ended::Not("dropped".into(), None),
+        (Went::Failed, None) => Ended::Not("failed".into(), None),
     }
 }
 
@@ -300,27 +335,48 @@ fn new_id() -> String {
     format!("tool-{}-{began}-{n}", std::process::id())
 }
 
-/// An act in the list of those not over, for as long as it is waited for.
-struct Open<'a> {
-    list: &'a Mutex<Vec<(u64, String)>>,
-    id: String,
+/// A call in the list of those not over, for as long as it is answered.
+struct Going<'a> {
+    list: &'a Mutex<Vec<Open>>,
+    call: u64,
+    task: u64,
 }
 
-impl<'a> Open<'a> {
-    fn new(list: &'a Mutex<Vec<(u64, String)>>, task: u64, id: &str) -> Self {
-        let mut open = list.lock().expect("open acts");
-        open.push((task, id.to_owned()));
-        Self {
-            list,
-            id: id.to_owned(),
-        }
+impl<'a> Going<'a> {
+    fn new(list: &'a Mutex<Vec<Open>>, task: u64) -> Self {
+        static CALLS: AtomicU64 = AtomicU64::new(0);
+        let call = CALLS.fetch_add(1, Ordering::Relaxed);
+        list.lock().expect("open calls").push(Open {
+            call,
+            task,
+            act: String::new(),
+            stopped: false,
+        });
+        Self { list, call, task }
+    }
+
+    /// The call asks for `act` next; false when its work has stopped it.
+    fn asks(&self, act: &str) -> bool {
+        let mut open = self.list.lock().expect("open calls");
+        open.iter_mut()
+            .find(|open| open.call == self.call)
+            .is_some_and(|open| {
+                open.act = act.to_owned();
+                !open.stopped
+            })
+    }
+
+    fn stopped(&self) -> bool {
+        let open = self.list.lock().expect("open calls");
+        open.iter()
+            .any(|open| open.call == self.call && open.stopped)
     }
 }
 
-impl Drop for Open<'_> {
+impl Drop for Going<'_> {
     fn drop(&mut self) {
-        let mut open = self.list.lock().expect("open acts");
-        open.retain(|(_, id)| *id != self.id);
+        let mut open = self.list.lock().expect("open calls");
+        open.retain(|open| open.call != self.call);
     }
 }
 
@@ -572,6 +628,42 @@ mod tests {
             said["result"]["ended"], 0,
             "nothing of its own is under way"
         );
+    }
+
+    /// A stop that comes between two moves of a row, with no act under way,
+    /// ends the row all the same.
+    #[test]
+    fn an_agents_stop_ends_a_row_between_two_of_its_moves() {
+        let act = Act::new(Duration::from_millis(1), given, did);
+        let row = Going::new(&act.tools.open, 7);
+        let one = |row: &Going| {
+            act.tools
+                .act(row, ActionKind::Body, "nod", Map::new(), true)
+        };
+        assert!(matches!(one(&row), Ended::Done(_)));
+        let said = act.call(Some(7), "stop", &json!({}));
+        assert_eq!(said["result"]["ended"], 1);
+        assert!(matches!(one(&row), Ended::Not(why, _) if why == "withdrawn"));
+        let moves = |asked: &[ActRequest]| {
+            let mut kinds = asked.iter().map(|ask| ask.action.kind);
+            kinds
+                .by_ref()
+                .filter(|kind| *kind == ActionKind::Body)
+                .count()
+        };
+        assert_eq!(moves(&act.asked()), 1, "the second was never asked");
+    }
+
+    #[test]
+    fn a_refused_light_says_why_in_its_parts_words() {
+        let act = Act::new(
+            Duration::ZERO,
+            |_| json!({"turn": "refused", "why": "refused", "result": {"error": "No light."}}),
+            did,
+        );
+        let said = act.call(Some(7), "light", &json!({"to": "warm", "seconds": 5}));
+        let told = json!({"ok": false, "why": "refused", "result": {"error": "No light."}});
+        assert_eq!(said, told);
     }
 
     #[test]

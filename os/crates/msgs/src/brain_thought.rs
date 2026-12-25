@@ -711,10 +711,12 @@ impl ActRequest {
                 return invalid("an agent says nothing of who asked".into());
             }
             let kinds = [ActionKind::Body, ActionKind::Light, ActionKind::Withdraw];
-            // The `light` tool is a call, as the talk's is: no other call is an agent's.
+            // The `light` tool is a call, as the talk's is, with its end: without `seconds` it
+            // would be the person's own light. No other call is an agent's.
             let light = self.action.kind == ActionKind::Call
                 && crate::ActionServer::of_setting(&self.action.what)
-                    == Some(crate::ActionServer::Light);
+                    == Some(crate::ActionServer::Light)
+                && self.action.args.contains_key("seconds");
             if !light && !kinds.contains(&self.action.kind) {
                 return invalid("an agent moves, lights, and takes its own acts back".into());
             }
