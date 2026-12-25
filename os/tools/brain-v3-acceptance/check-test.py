@@ -1873,6 +1873,67 @@ def cut_by_sound_test():
     expect("cut-by-sound: speaking again after its silence fails", run(again=True), 1, "FAIL leaves-it")
 
 
+def act_sounds_test():
+    def run(scene="act-sounds", acts=10, after_ms=40, gone=(), text="Mrrrow?", said=None, answer=(), stop_ms=None, talked=None):
+        """Acts of four bobs with a sound each, 1.5 s a bob. `gone`: the sounds left out, by number; `said`: his line, at this second; `talked`: one before it that isn't for the lamp."""
+        r = Recording().world(4.0)
+        def real(at_s):   # the body says its joints on the computer's clock, by which the sounds are timed
+            r.add(at_s, "body/joint_states", {"name": [], "position": []}, clock=None)
+            r.rows[-1]["header"]["at_unix_ms"] = round(at_s * 1000)
+        for line in filter(None, (talked, said)):
+            r.add(line[0], "voice/heard", {"text": line[1], "finished": True})
+        if answer:
+            r.add(answer[0], "voice/line", {"text": "A game.", "by": "lamp", "source": "reply", "ask": "t1"}, source="voice").outcome(answer[1], "t1", "l1")
+        at, n, end = 10.0, 0, "did"
+        for act in range(acts):
+            ident = f"skill-moves-{act}"
+            r.add(at, "act/turns", {"id": ident, "from": "agent", "kind": "act", "turn": "given"})
+            for bob in range(4):
+                move, sound, done = f"act-{act}-{2 * bob}", f"act-{act}-{2 * bob + 1}", at + 1.4
+                r.add(at, "act/turns", {"id": move, "cause": ident, "from": "agent", "kind": "body", "turn": "given"})
+                real(at)
+                r.add(at, "body/now", {"ask": move})
+                if stop_ms and at < said[0] < at + 1.5:
+                    done, end = said[0] + stop_ms / 1000, "cut"
+                if n in gone:
+                    r.outcome(at + 0.01, sound, ident, outcome="dropped", why="someone_talking" if talked else "busy")
+                else:
+                    real(at + after_ms / 1000)
+                    r.add(at + after_ms / 1000, "voice/line", {"text": text, "by": "lamp", "source": "cached", "ask": sound}, source="voice")
+                    r.outcome(done, sound, ident, outcome=end)
+                at, n = at + 1.5, n + 1
+                if end == "cut":
+                    break
+            r.outcome(done + 0.05 if end == "cut" else at, ident, "talk", who="body", what="act.four_sounds", outcome=end)
+            at += 0.2
+            if end == "cut":
+                break
+        r.rows.sort(key=lambda row: row.get("recv_us", 0))   # as they came, the recorder's own first line before them
+        for n, row in enumerate(r.rows):
+            if "recv_us" in row:
+                row["n"] = n
+        return r.world(at + 5).run(scene)
+    expect("act-sounds: forty, each with its bob, passes", run(), 0, "PASS forty-said")
+    expect("act-sounds: how soon each began is told", run(), 0, "INFO sound-after-move: 40 sound(s) began 40 to 40 ms after their move")
+    expect("act-sounds: 200 ms after its move fails", run(after_ms=200), 1, "FAIL with-its-move: 40 of 40 began earlier or later")
+    expect("act-sounds: one left out fails, and is told why", run(gone=(3,)), 1, "FAIL forty-said: 39 of 40 sounds over 10 acts were said whole; left out: 1 busy")
+    expect("act-sounds: a tag told as words fails", run(text="[soft] Mrrrow?"), 1, "FAIL told-without-tags")
+    expect("act-sounds: no sound at all fails", run(acts=0), 1, "FAIL sounds")
+    talk = dict(scene="act-sounds-talk", acts=3, talked=(13.2, "I think it will rain today."), gone=(3,),
+                said=(24.2, "Hey Lamp, what are you doing?"), stop_ms=300, answer=(24.9, 26.0))
+    expect("act-sounds-talk: he talks, and the act goes on, passes", run(**talk), 0, "PASS act-goes-on: 2 act(s)")
+    expect("act-sounds-talk: he calls, and it ends there, passes", run(**talk), 0, "PASS act-ends-as-he-calls")
+    expect("act-sounds-talk: none left out as he talks is no case", run(**{**talk, "gone": ()}), 1, "FAIL left-out-as-he-talks")
+    expect("act-sounds-talk: the act goes on over the answer, fails", run(**{**talk, "stop_ms": None}), 1, "FAIL none-over-the-answer")
+    expect("act-sounds-talk: never answered is no case", run(**{**talk, "answer": ()}), 1, "FAIL answered")
+    stop = dict(scene="act-sounds-stop", acts=3, said=(13.6, "Hey Lamp, stop."))
+    expect("act-sounds-stop: the act and its sound end, passes", run(**stop, stop_ms=300), 0, "PASS act-stopped-within-1s")
+    expect("act-sounds-stop: the sound under way is cut, passes", run(**stop, stop_ms=300), 0, "PASS sound-stopped: the sound under way ended cut")
+    expect("act-sounds: a sound a second before its move fails", run(after_ms=-1000), 1, "FAIL with-its-move")
+    expect("act-sounds-stop: a stop with no sound under way is no case", run(**{**stop, "said": (12.5, "Hey Lamp, stop.")}, gone=(1,), stop_ms=300), 1, "FAIL case-sounding")
+    expect("act-sounds-stop: played on fails", run(**stop), 1, "FAIL act-stopped-within-1s")
+
+
 def skill_dance_test():
     def run(stop=False, ends=("did", "did", "did", "did"), over=((13, 14), (14.1, 16), (16.1, 24), (24.1, 25)), moves=check.SKILL_MOVES, by="agent"):
         r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, do a little dance.", "finished": True})
@@ -3698,6 +3759,7 @@ def main():
     living_heard_test()
     cut_by_sound_test()
     cut_then_go_on_test()
+    act_sounds_test()
     skill_dance_test()
     skill_start_test()
     thought_skill_test()

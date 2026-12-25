@@ -51,6 +51,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
+SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -3908,6 +3909,113 @@ def scene_act_added(messages, report, args, requests):
         hows = [m.payload.get("outcome") for m in act[3]]
         report.check(act[2].payload.get("outcome") == "did" and set(hows) == {"did"}, "played-whole",
                      f"the act ended {act[2].payload.get('outcome')}, its {len(hows)} move(s) {', '.join(hows)}")
+
+
+SOUND_WITHIN_MS = 100               # an act's sound begins this soon after its move does
+
+
+def act_sounds(messages, report):
+    """Each sound of the acts' own as (its end, its line or None, how long after its move it began in ms, or None). It is told as
+    `voice/line` names it, its move plays as `body/now` first names that, and both are timed on the computer's clock."""
+    given = [m for m in on(messages, "act/turns") if m.payload.get("turn") == "given"]
+    acts = {m.payload["id"] for m in given if m.payload.get("kind") == "act" and m.payload.get("from") == "agent"}
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice" and m.payload.get("what") == "say" and m.payload.get("cause") in acts]
+    if not need(report, ends, "sounds", "an act's own sound that ended"):
+        return []
+    lines = {m.payload.get("ask"): m for m in on(messages, "voice/line")}
+    plays, times = {}, real_ms(messages)
+    for m in sorted(on(messages, "body/now"), key=lambda m: m.n):
+        plays.setdefault(m.payload.get("ask"), m)
+    moves = {m.payload["id"] for m in given if m.payload.get("kind") == "body"}
+    def after_move(end):
+        """The act asks for a move and then its sound, and `pai-act` numbers what it asks as it comes. Messages of two topics can be
+        recorded in another order than they were said, so their places don't tell which move is a sound's."""
+        act, _, number = str(end.payload["ask"]).rpartition("-")
+        line, move = lines.get(end.payload["ask"]), f"{act}-{int(number) - 1}" if number.isdigit() else None
+        played = plays.get(move) if move in moves else None
+        return times[line.n] - times[played.n] if line and played and times[line.n] and times[played.n] else None
+    return [(m, lines.get(m.payload["ask"]), after_move(m)) for m in ends]
+
+
+def sounds_begin(report, sounds, args):
+    """Those said began with their move."""
+    after = sorted(ms for _, line, ms in sounds if line and ms is not None)
+    alone = [m.payload["ask"] for m, line, ms in sounds if line and ms is None]
+    if after:
+        report.say("INFO", "sound-after-move", f"{len(after)} sound(s) began {after[0]} to {after[-1]} ms after their move, {after[len(after) // 2]} in the middle")
+    slow = [f"{ms} ms" for ms in after if abs(ms) > SOUND_WITHIN_MS]
+    good = bool(after) and not slow and not alone
+    report.check(good, "with-its-move", f"all {len(after)} began within {SOUND_WITHIN_MS} ms of their move" if good
+                 else f"{len(slow)} of {len(after)} began earlier or later: {', '.join(slow)}; {len(alone)} with no move")
+
+
+LOOK_US = 200_000                       # a scene's clock moves by this
+
+
+def left_out(sounds):
+    """The sounds not said, and why, counted."""
+    whys = [str(m.payload.get("why")) for m, line, _ in sounds if not line]
+    return ", ".join(f"{whys.count(why)} {why}" for why in sorted(set(whys))) or "none"
+
+
+def scene_act_sounds(messages, report, args, requests):
+    """Ten acts of four bobs, a sound of the act's own beside each: all forty are said, each as its bob begins, and told without tags."""
+    sounds = act_sounds(messages, report)
+    if not sounds:
+        return
+    acts = {m.payload["cause"] for m, _, _ in sounds}
+    whole = [m for m, line, _ in sounds if line and m.payload.get("outcome") == "did"]
+    report.check(len(whole) == len(sounds) == 40 and len(acts) == 10, "forty-said", f"{len(whole)} of {len(sounds)} sounds over {len(acts)} acts were said whole; left out: {left_out(sounds)}")
+    sounds_begin(report, sounds, args)
+    tagged = [line for _, line, _ in sounds if line and "[" in line.payload.get("text", "")]
+    report.check(not tagged, "told-without-tags", "each is told in its words alone" if not tagged else f"{len(tagged)} told with a tag")
+
+
+def scene_act_sounds_talk(messages, report, args, requests):
+    """He talks, and not to the lamp: the act leaves out what it would say over him, and goes on. He calls it: the act and its sound end, and none is said over the answer."""
+    sounds = act_sounds(messages, report)
+    heard = heard_lines(messages)
+    talks = [m for m in heard if "rain today" in m.payload["text"].lower()]
+    calls = [m for m in heard if "what are you doing" in m.payload["text"].lower()]
+    if not sounds or not (need(report, talks, "he-talks", "his line that isn't for the lamp") and need(report, calls, "he-calls", "his line to the lamp")):
+        return
+    talked, called = talks[0], calls[0]
+    over_him = [m for m, _, _ in sounds if m.payload.get("why") == "someone_talking" and m.n < called.n]
+    need(report, over_him, "left-out-as-he-talks", "a sound left out as he talked")
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "act.four_sounds"]
+    between = [m for m in ends if talked.n < m.n < called.n]
+    report.check(bool(between) and all(m.payload.get("outcome") == "did" for m in between), "act-goes-on",
+                 f"{len(between)} act(s) ended after he talked and before he called: " + (", ".join(str(m.payload.get("outcome")) for m in between) or "none"))
+    answers = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.n > called.n]
+    if not need(report, answers, "answered", "the answer to his call"):
+        return
+    after = [m.payload["ask"] for m, line, _ in sounds if line and line.n > called.n]
+    report.check(not after, "none-over-the-answer", "no sound of the act was said after he called" if not after else f"said after he called: {', '.join(after)}")
+    ended = [m for m in ends if m.n > called.n]
+    report.check(len(ended) == 1 and ended[0].payload.get("outcome") == "cut", "act-ends-as-he-calls",
+                 f"the act under way ended {ended[0].payload.get('outcome')}, {ended[0].payload.get('why')}" if ended else "no act was under way as he called")
+    sounds_begin(report, sounds, args)
+
+
+def scene_act_sounds_stop(messages, report, args, requests):
+    """He says stop into an act: its bob, its sound and the act end within 1 s, and no sound comes after."""
+    sounds = act_sounds(messages, report)
+    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not sounds or not need(report, stops, "the-stop", "a heard \"stop\""):
+        return
+    stop = stops[0].recv_us
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "act.four_sounds" and m.recv_us >= stop]
+    if not need(report, ends, "case-acting", "an act under way when he said stop"):
+        return
+    report.check(ends[0].payload.get("outcome") == "cut" and ends[0].recv_us - stop <= STOP_WITHIN_US * args.speed, "act-stopped-within-1s",
+                 f"the act ended {ends[0].payload.get('outcome')}, {(ends[0].recv_us - stop) / 1000:.0f} ms after his stop")
+    under, times = [m for m, line, _ in sounds if line and line.n < stops[0].n < m.n], real_ms(messages)
+    if need(report, under, "case-sounding", "a sound under way when he said stop"):
+        took = (times[under[0].n] or 0) - (times[stops[0].n] or 0)
+        report.check(under[0].payload.get("outcome") == "cut" and took <= STOP_WITHIN_US / 1000, "sound-stopped", f"the sound under way ended {under[0].payload.get('outcome')}, {took} ms after his stop by the computer's clock")
+    by = stop + STOP_WITHIN_US * args.speed
+    late = [m.payload["ask"] for m, line, _ in sounds if line and max(line.recv_us, m.recv_us) > by]
+    report.check(not late, "nothing-after", "no sound of it was heard after" if not late else f"sounded after his stop: {', '.join(late)}")
 
 
 def scene_act_dance_stop(messages, report, args, requests):

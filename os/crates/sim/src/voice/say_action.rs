@@ -246,6 +246,9 @@ fn speak(
     cancelled: &Arc<AtomicBool>,
     voices: &Voices,
 ) -> Ended {
+    if body["act"] == true {
+        return speak_for_an_act(body, ask, cancelled, voices);
+    }
     let turn = Arc::clone(&locked(&voices.state).turn);
     let start_by = [
         body["start_before_us"].as_u64(),
@@ -285,6 +288,54 @@ fn speak(
         stopped,
         heard: None,
     }
+}
+
+/// Says an act's own sound (contract 0.256), as the real voice does: now, or not at all
+/// (`may_play_act_sound` in `crates/voice/src/say.rs`). It is told without its tags.
+fn speak_for_an_act(
+    body: &Value,
+    ask: Option<&Ask>,
+    cancelled: &Arc<AtomicBool>,
+    voices: &Voices,
+) -> Ended {
+    let turn = Arc::clone(&locked(&voices.state).turn);
+    let Ok(_turn) = turn.try_lock() else {
+        return not_begun("speaking", None);
+    };
+    if someone_talks(&voices.bus) {
+        return not_begun("someone_talking", None);
+    }
+    let line = SaidLine {
+        text: untagged(body["text"].as_str().unwrap_or_default()),
+        by: pai_msgs::LineBy::Lamp,
+        source: pai_msgs::LineSource::Cached,
+        app: None,
+        request: None,
+        cut: false,
+        scope: None,
+        ask: ask.map(|ask| ask.id.clone()),
+        own: None,
+        answers: None,
+    };
+    let at_us = voices.bus.now().monotonic_us;
+    let _ = locked(&voices.lines).publish_json(at_us, &line);
+    let sound = json!({"text": line.text, "exact": true});
+    Ended {
+        begun: true,
+        stopped: uttered(&sound, cancelled, voices, &mut || {}),
+        heard: None,
+    }
+}
+
+/// `text` without what stands in square brackets, which only tells a voice how to say it.
+fn untagged(text: &str) -> String {
+    let mut open = false;
+    let kept = text.chars().filter(|c| {
+        let tag = open || *c == '[';
+        open = tag && *c != ']';
+        !tag
+    });
+    kept.collect::<String>().trim().to_owned()
 }
 
 fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {

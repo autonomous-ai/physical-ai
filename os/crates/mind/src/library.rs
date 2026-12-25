@@ -93,6 +93,7 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
         open: false,
         voice: None,
         voice_only: false,
+        says: Vec::new(),
     });
     let library = ActLibrary {
         acts: acts.collect(),

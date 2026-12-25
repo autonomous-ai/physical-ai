@@ -1030,7 +1030,7 @@ fn a_plan_never_wipes_software_system_or_shallow_paths() {
 /// Every store of the person's that a part keeps, as lamp-4ace's units set
 /// it or as the part's own default has it. A part that adds a store adds it
 /// here and to the plan.
-const PERSON_STORES: [&str; 58] = [
+const PERSON_STORES: [&str; 59] = [
     // lamp-4ace's units.
     "/var/lib/pai-memory",
     "/var/lib/pai-eyes/people.json",
@@ -1113,6 +1113,8 @@ const PERSON_STORES: [&str; 58] = [
     // `ring_clips::DIR` in crates/voice/src/ring_clips.rs, inside the
     // folder above, which the plan wipes (#7771).
     "/var/lib/pai/voice/schedule-delivery/ring-clips",
+    // What each act says, as sound: `act_sounds::DIR` in crates/voice/src/act_sounds.rs, inside it too.
+    "/var/lib/pai/voice/schedule-delivery/act-sounds",
     "/var/lib/pai/voice/first-output",
     "/run/pai-voice/thread.json",
     // The voice's default for the task news it has told (reviewer, #817):

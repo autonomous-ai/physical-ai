@@ -6637,7 +6637,7 @@ The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-
 
 **Type** `pai_msgs/ActLibrary` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself), and with 0.221 `voice` (how the voice says the words it is marked on) and `voice_only` (it asks nothing of the body or the light). Read from the files, none of them run, and told again when one changes
+Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself), and with 0.221 `voice` (how the voice says the words it is marked on) and `voice_only` (it asks nothing of the body or the light), and with 0.256 `says` (what it says itself as it goes). Read from the files, none of them run, and told again when one changes
 
 Fields of `ActLibrary` (`crates/msgs/src/brain_act.rs`):
 
@@ -6656,7 +6656,10 @@ Example values (made up from the type, not from a lamp):
       "digest": "example",
       "open": true,
       "voice": "example",
-      "voice_only": true
+      "voice_only": true,
+      "says": [
+        "example"
+      ]
     }
   ]
 }
@@ -8964,6 +8967,7 @@ One act the lamp can do: its file's name, and what it shows.
 | `open` | boolean (may be absent) | — | Its file says that another lamp may ask for it. |
 | `voice` | string (may be absent) | — | How the voice says the words the act is marked on, in plain words (`whispers`; contract 0.221). |
 | `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
+| `says` | list of string (may be absent) | — | What the act itself says as it goes (contract 0.256), as its file has it written out: the voice makes each ahead. |
 
 <a id="type-outcome"></a>
 
