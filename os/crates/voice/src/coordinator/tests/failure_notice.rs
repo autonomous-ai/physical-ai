@@ -1376,9 +1376,8 @@ fn a_failed_turn_with_nothing_played_still_says_turn_lost() {
 }
 
 /// A mind that fails a line, is not done in time or can't be reached ends the
-/// turn as failed, and the person hears `turn_lost`: never silence. At the
-/// model's usage limit too, which the voice gets as any failed line
-/// (`mind_ask`'s `a_failed_answer_and_an_absent_mind_are_failures_at_once`).
+/// turn as failed, and the person hears `turn_lost`: never silence. The model's
+/// usage limit has a line of its own (`agent_reply::say_the_limit`).
 #[tokio::test]
 async fn a_line_the_mind_fails_says_turn_lost() {
     use crate::second_provider::net::Error;

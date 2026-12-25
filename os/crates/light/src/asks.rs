@@ -249,13 +249,13 @@ impl Asks {
 
 /// Where the asks' outcomes go: `robot/outcome`, stamped on the host's clock,
 /// or on a scene's.
-struct Outcomes {
+pub(crate) struct Outcomes {
     publisher: Publisher,
     scene: Option<SceneClock>,
 }
 
 impl Outcomes {
-    fn on(bus: &Bus) -> io::Result<Self> {
+    pub(crate) fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
             publisher: bus.publisher_declared(
                 RobotOutcome::TOPIC,
@@ -266,11 +266,19 @@ impl Outcomes {
         })
     }
 
-    fn on_scene(bus: &Bus, scene: &SceneClock) -> io::Result<Self> {
+    pub(crate) fn on_scene(bus: &Bus, scene: &SceneClock) -> io::Result<Self> {
         let mut outcomes = Self::on(&scene.bus(bus.clone()))?;
         outcomes.publisher.stamp_monotonic_clock();
         outcomes.scene = Some(scene.clone());
         Ok(outcomes)
+    }
+
+    /// The outcome `made` for the time it is told at: `now_us`, or the
+    /// scene's. Whether it was sent.
+    pub(crate) fn publish(&mut self, now_us: u64, made: impl FnOnce(u64) -> RobotOutcome) -> bool {
+        let at_us = self.scene.as_ref().map_or(now_us, SceneClock::now_us);
+        let outcome = made(at_us.max(1));
+        outcome.check().is_ok() && self.publisher.publish_json(at_us, &outcome).is_ok()
     }
 }
 
@@ -282,8 +290,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
     } else {
         "off"
     };
-    let at_us = outcomes.scene.as_ref().map_or(now_us, SceneClock::now_us);
-    let outcome = RobotOutcome {
+    outcomes.publish(now_us, |at_us| RobotOutcome {
         ask: end.id,
         cause: end.cause,
         who: Actor::Light,
@@ -294,12 +301,11 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
         by: end.by.filter(|by| is_code(by)),
         by_ask: None,
         from: None,
-        at_us: at_us.max(1),
+        at_us,
         took_ms: now_us.saturating_sub(end.asked_us) / 1_000,
         undone: Vec::new(),
         heard: None,
-    };
-    outcome.check().is_ok() && outcomes.publisher.publish_json(at_us, &outcome).is_ok()
+    })
 }
 
 #[cfg(test)]

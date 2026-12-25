@@ -3559,7 +3559,7 @@ fn only_the_lamps_own_words_queued_count_as_it_speaking() {
         text: "Time to stretch.".into(),
         quoted: false,
         news: false,
-        typed: false,
+        typed: None,
     };
     let persons_end = ProviderInput::End {
         request: 2,

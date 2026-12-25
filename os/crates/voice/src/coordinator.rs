@@ -10764,6 +10764,9 @@ fn conversation_with_gate_inner(
                 paused || owner.snapshot(now())?.microphone_permission() != Permission::Allowed;
             if muted {
                 ask.answer(crate::typed_line::Outcome::refused("muted"));
+            } else if ask.line.is_none() {
+                // On no `hearing/line`, so no mind heard it and none will answer.
+                ask.answer(crate::typed_line::Outcome::refused("no_voice"));
             } else if reply.is_none()
                 && provider_queue.is_empty()
                 && speaker_pending.is_none()
@@ -10784,6 +10787,10 @@ fn conversation_with_gate_inner(
                     trace,
                     |state| rig.publish(state),
                 )?;
+                // The person's own words, answered by the mind under this line.
+                if let Some(ProviderInput::Written { typed, .. }) = provider_queue.back_mut() {
+                    typed.clone_from(&ask.line);
+                }
                 last_publish = monotonic_us();
                 let request = reply.as_ref().map_or(0, |current| current.owner.turn());
                 record(
@@ -14108,7 +14115,7 @@ fn commit_written_turn(
         quoted: false,
         // A task's news, its short line or the whole (#10162).
         news: basis == crate::task_news::BASIS,
-        typed: basis == crate::typed_line::BASIS,
+        typed: None,
     });
     let current = Reply {
         owner: turn,
@@ -17322,7 +17329,7 @@ mod tests {
                     ("PAI_VOICE_ROUTE", "second"),
                     ("PAI_VOICE_SECOND_CONFIG", "/nonexistent/second.json"),
                 ],
-                "PAI_SECOND_AGENT_URL must be bus:mind/hear or bus:voice/say: pai-mind alone answers",
+                "PAI_SECOND_AGENT_URL must be bus:voice/say: pai-mind alone answers",
             ),
         ] {
             let output = dir.path.join("session");
@@ -19734,7 +19741,7 @@ mod tests {
             text: "Say only this: Hi.".into(),
             quoted: false,
             news: false,
-            typed: false,
+            typed: None,
         }]);
         flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());

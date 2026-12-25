@@ -78,11 +78,9 @@ Khi tắt chế độ giữ, đèn bỏ nhận diện ngay nếu không đọc �
 ## Trợ lý cục bộ (#10529)
 
 Giọng nói không còn mô hình trả lời của riêng nó (bỏ ngày 24/12/2026).
-`PAI_SECOND_AGENT_URL` phải là `bus:mind/hear` hoặc `bus:voice/say`, so đúng từng
-chữ; thiếu dòng này thì giọng nói không khởi động. Với `bus:mind/hear`, giọng nói
-hỏi `pai-mind` trên bus của đèn qua lời hỏi riêng `mind/hear`. Với
-`bus:voice/say`, mind tự nghe câu nói trên bus và trả lời từng đoạn qua
-`voice/say` (contract 0.153); giọng nói không hỏi gì. Dạng cũ
+`PAI_SECOND_AGENT_URL` phải là `bus:voice/say`, so đúng từng chữ; thiếu dòng này
+thì giọng nói không khởi động. Mind tự nghe câu nói trên bus (`hearing/line`) và
+trả lời từng đoạn qua `voice/say` (contract 0.153). Dạng cũ `bus:mind/hear`,
 `http://127.0.0.1:<cổng>/v1` hay `http://[::1]:<cổng>/v1` bị từ chối như mọi
 giá trị khác. Unit sản phẩm đặt sẵn dòng này từ quy định 1 ngày 23/12/2026:
 mind trả lời mọi câu. Tuyến này không dùng khóa mô hình cá nhân: nếu người dùng

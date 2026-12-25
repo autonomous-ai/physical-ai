@@ -16,22 +16,24 @@ Gemini's return have run on the host only.
 
 The voice hears and speaks; it has no chat of its own for what is said to the
 lamp or typed on it. (Texts from the app, `PAI_MESSAGES`, off in the product,
-still have theirs: [messages.md](messages.md).) Every line it lets through goes to `pai-mind` on the bus: by the private ask `mind/hear`, under
-the line's own id from `hearing/turn` (matched by the voice's request number;
-a typed line, or one the person has already followed with another, goes under
-an id of the voice's own), and the answer's words come back by `mind/words` as
-they are written ([mind.md](mind.md), "What it answers"). A line is at most
-4,000 bytes there. `PAI_SECOND_AGENT_URL=bus:mind/hear` names it. The only
-other value taken is the one below. Without either, or without the bus, the voice
-does not start: it never falls back to another mind.
+still have theirs: [messages.md](messages.md).) Every line it
+lets through is answered by `pai-mind`, on the bus:
+`PAI_SECOND_AGENT_URL=bus:voice/say`, the one value taken. Without it, or
+without the bus, the voice does not start: it never falls back to another mind.
 
-`PAI_SECOND_AGENT_URL=bus:voice/say` asks the mind for nothing: a mind that
-hears the line on `hearing/line` answers it by `voice/say`, a piece at a time
-as it writes (contract 0.153). The door hands each piece to this route by the
-voice's own private ask `voice/talk`, and the talk's `robot/outcome` says how
-much of it was heard. A line only the stream called (`for_me` on
+The voice asks the mind for nothing: the mind hears the line on `hearing/line`
+and answers it by `voice/say`, a piece at a time as it writes (contract 0.153;
+[mind.md](mind.md), "What it answers"). The door hands each piece to this route
+by the voice's own private ask `voice/talk`, and the talk's `robot/outcome`
+says how much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
-their talk. A typed line has no answer this way yet. The product does not use it yet.
+their talk. A typed line is said on `hearing/line` by the process that hears,
+which the typing door asks by `voice/talk`.
+
+A note of the lamp's own (an app's words to be worded, a task's news) is on no
+`hearing/line`, as nobody said it: the voice hands it to `pai-mind` by the
+private ask `mind/hear`, under an id of the voice's own, and its answer comes
+back as any talk.
 
 After the wake, echo, privacy and stop checks, the voice sends the final
 spoken line. No early words, tool list, camera frame, memory note or key goes
@@ -2896,9 +2898,8 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_CHAT=deepseek`, `PAI_SECOND_SEARCH=deepseek`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
 **Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
-`PAI_SECOND_CHAT=agent` and `PAI_SECOND_AGENT_URL=bus:mind/hear`, as the B arm's
-drop-in set them before. The voice hands every line it would answer to `pai-mind`
-over the bus's private ask and speaks the mind's words; `pai-mind` is a product unit
+`PAI_SECOND_AGENT_URL=bus:voice/say`. The mind hears every line on `hearing/line`
+and the voice speaks its words as they come on `voice/say`; `pai-mind` is a product unit
 beside it ([mind.md](mind.md)). The voice's own chat, and `PAI_SECOND_CHAT` with it, was
 removed on 24 December.
 
@@ -8380,7 +8381,7 @@ asked, and the stream hears it.
   accepted with no `request`, since a stop is not answered.
 - **What it says:** its words go on `voice/heard` as one finished piece with its request, so
   `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,
-  with no `who`. The mind is asked with `why: "typed"`.
+  with no `who`. The mind answers it from there, told `why: "typed"`.
 - **The journal:** `a typed line: taken, request N` or `not taken (why)`, never the words.
 
 ## The speech split (`stt_model: "split"`)

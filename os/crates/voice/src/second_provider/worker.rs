@@ -12623,7 +12623,7 @@ mod tests {
             quoted: false,
             news: true,
             moment: false,
-            typed: false,
+            typed: None,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -18885,7 +18885,7 @@ mod tests {
     /// The configuration in `file`, its answers the mind's.
     fn with_the_mind(file: &std::path::Path) -> crate::second_config::SecondConfig {
         let mut config = crate::second_config::load_from_path(file).unwrap();
-        config.agent_url = Some(crate::second_config::AgentUrl::Mind);
+        config.agent_url = Some(crate::second_config::AgentUrl);
         config
     }
 

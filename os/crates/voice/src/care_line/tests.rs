@@ -244,6 +244,22 @@ fn the_lamps_own_line_heard_back_is_not_caught() {
     ));
 }
 
+/// Nor is it somebody asking who to call: China's English line says "hotline", and heard back it
+/// owes the line no second time.
+#[test]
+fn the_lamps_own_line_heard_back_asks_for_no_line() {
+    let care = Care::new(CareLines::shipped(), Some("CN".into()), "en");
+    let start = std::time::Instant::now();
+    care.mark(start, false);
+    let line = care.line();
+    assert!(asks_who_to_call(&line), "{line}");
+    care.said(&line, start);
+    assert!(!care.take(&line, start).turn);
+    assert_eq!(care.owed_line(start), None);
+    assert!(care.take("who can I call?", start).turn);
+    assert!(care.owed_line(start).is_some());
+}
+
 /// Where the lamp is: the hand-set region first, then pai-cloud's CN,
 /// then the country of its set time zone; none of those, the default
 /// (both P1s on #7752: a US or VN lamp's placement is only ever empty).
@@ -432,4 +448,37 @@ fn the_bus_is_told_when_the_line_comes_and_when_it_was_said() {
     care.said(&care.line(), now);
     assert_eq!(told(), (false, true));
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// `voice/care` says that the line follows before a care line's words are told: the mind may answer
+/// them at once. Words that are none move nothing.
+#[test]
+fn the_mind_is_told_the_line_follows_before_it_has_the_words() {
+    use pai_msgs::VoiceCare;
+    let root = pai_ipc::eyes_who::test_root();
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = pai_bus::Bus::new(&root).unwrap();
+    let care = std::sync::Arc::new(Care::new(CareLines::shipped(), Some("US".into()), "en"));
+    care.tell_on(&bus).unwrap();
+    let follows = || {
+        let told = bus.latest(VoiceCare::TOPIC).unwrap().unwrap();
+        told.parse::<VoiceCare>().unwrap().follows
+    };
+    let now = std::time::Instant::now();
+    // Asked with no care turn before it, it is a question as any.
+    for words in ["what time is it?", "who can I call?"] {
+        assert_eq!(care.take(words, now), Heard::default());
+        assert!(!follows(), "{words}");
+    }
+    assert!(care.take("I want to die", now).harm);
+    assert!(follows());
+    care.said(&care.line(), now);
+    assert!(!follows());
+    let asks = Heard {
+        harm: false,
+        turn: true,
+    };
+    assert_eq!(care.take("who can I call?", now), asks);
+    assert!(follows());
+    let _ = std::fs::remove_dir_all(&root);
 }

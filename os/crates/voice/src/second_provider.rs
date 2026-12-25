@@ -61,6 +61,7 @@ use tokio::{
     task::{JoinHandle, JoinSet},
 };
 
+mod agent_line;
 mod agent_reply;
 mod ahead;
 
@@ -105,7 +106,6 @@ pub(crate) fn own_keep_undone_for_test() -> OwnKeepUndone {
 
 mod kept_round;
 pub mod link;
-mod mind_ask;
 pub mod name_rule;
 pub mod name_ruler;
 pub mod name_words;
@@ -121,7 +121,7 @@ mod usage_limit;
 pub mod wordless_call;
 pub mod worker;
 
-pub use mind_ask::AgentLine;
+pub use agent_line::AgentLine;
 #[cfg(test)]
 pub(crate) use net::{ChatEvent as TalkEvent, Error as TalkError};
 pub use services::{Listener, Net, Services};
@@ -696,11 +696,8 @@ async fn ask_mind(
     if let Some(care) = &shared.care {
         let now = Instant::now();
         let beside = shared.overtaken.beside(request);
-        let asks = care.holds(now)
-            && (crate::care_line::asks_who_to_call(&words)
-                || beside
-                    .iter()
-                    .any(|line| crate::care_line::asks_who_to_call(&line.words)));
+        let asks = care.asked_again(&words, now)
+            || beside.iter().any(|line| care.asked_again(&line.words, now));
         if harm || asks || beside.iter().any(|line| line.harm) {
             care.mark(now, asks);
             care.turn(request);
@@ -730,9 +727,8 @@ async fn asked_in_its_place(shared: &Shared, request: u64) -> Option<overtaken::
 /// Whether `words` say a person might harm themselves, and aren't the lamp's
 /// own care line heard back (`PAI_CARE_LINE`, #7689).
 fn harm_said(shared: &Shared, words: &str) -> bool {
-    shared.care.as_ref().is_some_and(|care| {
-        crate::care_line::said_harm(words) && !care.own_line_heard(words, Instant::now())
-    })
+    let care = shared.care.as_ref();
+    care.is_some_and(|care| care.of_words(words, Instant::now()).harm)
 }
 
 /// The overtaken line `request` to ask, once settled, if its verdict is one
@@ -785,6 +781,49 @@ struct WordsOwed {
     every: Owed,
     /// Told as the turn is over, however it ends.
     overtaken: Arc<overtaken::Overtaken>,
+}
+
+impl Shared {
+    /// [`Self::every_line`], which says first what the words are to the
+    /// lamp's care, as this voice itself takes them.
+    fn telling_words(&self) -> Option<EveryLine> {
+        let (every, care) = (self.every_line.clone()?, self.care.clone());
+        Some(Arc::new(move |request, words| {
+            if let Some(care) = &care {
+                crate::hearing::care(request, care.take(words, Instant::now()));
+            }
+            every(request, words);
+        }))
+    }
+}
+
+/// The second reading of a line Parakeet heard, owed to the mind, which
+/// answers the line once it is over: told once, and told as none when the turn
+/// ends any other way, so the mind waits for no reading that will not come.
+struct ReadingOwed {
+    shared: Arc<Shared>,
+    request: u64,
+    told: bool,
+}
+
+impl ReadingOwed {
+    fn tell(&mut self, words: Option<&str>) {
+        if std::mem::replace(&mut self.told, true) {
+            return;
+        }
+        let words = words.unwrap_or_default();
+        let care = self.shared.care.as_ref();
+        let care = care.is_some_and(|care| care.take(words, Instant::now()).turn);
+        self.shared
+            .services
+            .read_again(self.request, words.to_owned(), care);
+    }
+}
+
+impl Drop for ReadingOwed {
+    fn drop(&mut self) {
+        self.tell(None);
+    }
 }
 
 impl WordsOwed {
@@ -4962,7 +5001,7 @@ impl Engine {
                         marks.clone(),
                         WordsOwed {
                             request,
-                            every: Arc::new(Mutex::new(self.shared.every_line.clone())),
+                            every: Arc::new(Mutex::new(self.shared.telling_words())),
                             overtaken: self.shared.overtaken.clone(),
                         },
                     ),
@@ -5301,7 +5340,11 @@ impl Engine {
                     // A line typed on the lamp itself (`crate::typed_line`): its words are what
                     // the person said, whole, so they go on `voice/heard` with this request, as
                     // a spoken line's final words do.
-                    if typed
+                    let typed = typed.map(|line| {
+                        // The mind answers it by its line's id, and this turn waits for that.
+                        crate::hearing::line_is(request, Some(&line));
+                    });
+                    if typed.is_some()
                         && !shared
                             .emit(ProviderOutput::Transcript {
                                 request: None,
@@ -5320,7 +5363,7 @@ impl Engine {
                             quoted,
                             news,
                             moment,
-                            typed,
+                            typed: typed.is_some(),
                         },
                         Times::new(begun, shared.measure_stages),
                     )
@@ -6430,6 +6473,11 @@ async fn spoken(
     // When it began, on the microphone's clock.
     let mut kept_from_us: Option<u64> = None;
     let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
+    let mut reading = keep_sound.then(|| ReadingOwed {
+        shared: shared.clone(),
+        request,
+        told: false,
+    });
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
@@ -6506,10 +6554,9 @@ async fn spoken(
     // An answer older than this line, asked while it is open.
     let mut answer_waits = false;
     let mut told_ready = None;
-    let (tell_wordless, wordless) = tokio::sync::watch::channel(false);
     let ahead = async {
         if settles_here {
-            agent_reply::asked_ahead(&shared, request, wordless).await;
+            agent_reply::asked_ahead(&shared, request).await;
         } else {
             std::future::pending::<()>().await;
         }
@@ -6533,7 +6580,7 @@ async fn spoken(
             if told_ready.is_none() {
                 kept_round::answer_ready(&shared, request);
                 eprintln!(
-                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready: it is said once all its speech is listened to"
+                    "pai-voice second: request {request}: a sound with no words so far, and an older line's answer is ready or goes on: the sound ends once all its speech is listened to"
                 );
             }
             told_ready = Some(listened_us);
@@ -6549,7 +6596,6 @@ async fn spoken(
             () = &mut ahead, if !answer_waits => answer_waits = true,
             Some(result) = next_listened(&mut listened) => {
                 words_heard.listened(result);
-                tell_wordless.send_replace(words_heard.none_so_far());
             }
             Some(words) = next_said(&mut words_said) => {
                 if !words.trim().is_empty() {
@@ -7666,7 +7712,17 @@ async fn spoken(
         .as_deref()
         .filter(|_| text.trim().is_empty())
         .unwrap_or(&text);
-    owed.tell(&persons_words(&shared, request, words, &said, &marks));
+    let told = persons_words(&shared, request, words, &said, &marks);
+    // Known before it is told, so that the mind says what comes now for the
+    // sound this turn waits on, and for no other.
+    if agent
+        && told.trim().is_empty()
+        && line_words.is_none()
+        && kept_round::cut_in_part(&shared, request).is_some()
+    {
+        crate::hearing::cut_answer(request);
+    }
+    owed.tell(&told);
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -8749,13 +8805,12 @@ async fn spoken(
         let says_kept = if empty {
             heeded.is_none() && on_the_way.is_none() && !asked_quiet("")
         } else {
-            // Its words end an answer it cut in its middle.
-            !asked_quiet(&text) && !kept_round::is_the_rest(&shared, request)
+            !asked_quiet(&text)
         };
         if says_kept {
             // A sound with no words that cut the agent's answer in its middle
             // is the agent's to answer: it is told how much was heard, and
-            // goes on, asks, or stays quiet (`mind/hear`, contract 0.110).
+            // goes on, asks, or stays quiet (contract 0.110).
             if empty
                 && line_words.is_none()
                 && let Some(of) = kept_round::cut_in_part(&shared, request)
@@ -8868,8 +8923,8 @@ async fn spoken(
         true => reread(&shared, request, &kept_sound, kept_from_us).await,
         false => None,
     };
-    if again.is_some() {
-        crate::hearing::read_whole(request);
+    if let Some(reading) = &mut reading {
+        reading.tell(again.as_deref());
     }
     let words = again.unwrap_or(agent_words);
     // Words of self-harm in either reading.

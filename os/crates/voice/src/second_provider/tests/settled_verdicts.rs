@@ -799,10 +799,9 @@ async fn a_story_cut_by_one_sound_after_another_is_still_the_minds_to_go_on_with
     }
 }
 
-/// A noise that goes on after it cut a story: the mind is asked what is said
-/// next as soon as speech to text has listened and found no word, while the
-/// noise is still heard, and that is said over it. A word of a person's in it
-/// ends the story.
+/// A noise that goes on after it cut a story is ended as soon as speech to
+/// text has listened and found no word, so that it is judged, and what the mind
+/// says next is said over it. A word of a person's in it ends the story.
 #[tokio::test]
 async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
     for (at, (results, second, goes_on, called)) in [
@@ -830,10 +829,6 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
             .map(|(through, word_at)| net::Listened { through, word_at })
             .collect();
         let script = Arc::new(Script {
-            // The word is heard before what is said next is there.
-            first_event_after: Some(Duration::from_millis(if called { 600 } else { 200 })),
-            // The called line's word comes once what is said next was asked.
-            listened_every: called.then_some(Duration::from_millis(300)),
             heard: Mutex::new(
                 ["Tell me a story.", second]
                     .map(|words| Ok(words.to_owned()))
@@ -846,8 +841,14 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
                         text("Once upon a time. The keeper lit the lamp."),
                         Ok(ChatEvent::Done),
                     ],
-                    vec![text("The keeper lit it."), Ok(ChatEvent::Done)],
-                    vec![text("A fox."), Ok(ChatEvent::Done)],
+                    vec![
+                        text(if called {
+                            "A fox."
+                        } else {
+                            "The keeper lit it."
+                        }),
+                        Ok(ChatEvent::Done),
+                    ],
                 ]
                 .into(),
             ),
@@ -894,12 +895,9 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
                 break;
             }
         }
-        assert_eq!(ready, goes_on, "case {at}");
-        if called {
-            // What is said next is written by now, and never said.
-            until_the_agent_asked(&mut engine, &script, 2).await;
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
+        // Told before a word was listened to as well: the coordinator ends no sound with speech
+        // after that (`activity`'s `answer_ready`).
+        assert!(ready || !goes_on, "case {at}");
         engine.submit(end(base + 1));
         let said = said_by(&mut engine, base + 1).await.concat();
         let expected = match (goes_on, called) {
@@ -908,14 +906,11 @@ async fn a_story_goes_on_over_a_noise_that_does_not_stop() {
             (false, false) => "",
         };
         assert_eq!(said, expected, "case {at}");
-        // Asked at most once more, told how much of the story was heard.
+        // Asked once more at most, and told how much of the story was heard.
         let cuts = script.cuts.lock().unwrap().clone();
-        assert!(!goes_on || cuts == [None, Some((base, 14))], "{cuts:?}");
-        assert!(cuts.len() <= 2 + usize::from(called), "case {at}: {cuts:?}");
-        // Their line is told that they heard almost none of the agent's last words, the rest it
-        // had written, and not that its answer went unheard: they heard the story begin.
-        let last = [None, Some((base, 14)), Some((base, 0))];
-        assert!(!called || cuts == last, "{cuts:?}");
+        let mut asked = vec![None];
+        asked.extend((goes_on || called).then_some(Some((base, 14))));
+        assert_eq!(cuts, asked, "case {at}");
         assert!(!script.unheard.lock().unwrap().contains(&true), "case {at}");
     }
 }
