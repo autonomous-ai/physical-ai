@@ -91,7 +91,10 @@ impl Recognition {
             .mode(0o700)
             .create(&folder)
             .map_err(|error| format!("{}: {error}", folder.display()))?;
-        let people = People::open(folder.join("people.json")).map_err(|e| e.to_string())?;
+        // Each person's id in memory is told beside their name, as the lamp's unit has it (`PAI_MEMORY_STABLE_ID=on`).
+        let people = People::open(folder.join("people.json"))
+            .map_err(|e| e.to_string())?
+            .with_stable_ids(true);
         let bus = Bus::new(bus_root).map_err(|error| format!("{}: {error}", bus_root.display()))?;
         let bind = |service, type_name| {
             Server::bind_private(&bus, service, type_name, "eyes", &[Writer::same_user()])
@@ -247,7 +250,7 @@ impl Recognition {
             match self.people.who(&print) {
                 Some((name, likeness)) => {
                     let id = self.people.id_of(&name);
-                    self.known.keep(Some(&name), id.as_deref(), None);
+                    self.known.keep(Some(&name), id.as_deref(), look.nearest);
                     self.here = Some((name, likeness, Instant::now()));
                 }
                 None => {
@@ -465,6 +468,9 @@ mod tests {
         ))
         .expect("an answer");
         assert_eq!(known.name.as_deref(), Some("Ada"));
+        // Whose face in view it is and who they are to memory: what `pai-world` needs to say that somebody known is here.
+        assert_eq!(known.face.as_deref(), Some("f1"));
+        assert_eq!(known.id, Some(pai_msgs::known::person_id("Ada")));
         assert!(!folder(&dir).join("known").exists());
         // Waited for as the voice waits (`eyes/known`): the answer at once for a first wait.
         let waiting = root.clone();
