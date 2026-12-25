@@ -91,6 +91,7 @@ impl Talks {
         }
         let said = &ends[..=undone.unwrap_or(ends.len() - 1)];
         end.took_ms = said.iter().map(|end| end.took_ms).sum();
+        end.heard = said.iter().filter_map(|end| end.heard).reduce(|a, b| a + b);
         Some(end)
     }
 

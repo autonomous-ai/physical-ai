@@ -236,12 +236,16 @@ impl Calls {
         kind: Option<PatternKind>,
         now_us: u64,
     ) {
-        let pattern = kind.map(|kind| jobs::pattern(kind, &light));
-        if pattern == Some(None) {
-            let failed = Outcome::Failed(jobs::NO_PATTERN.into());
-            self.answer(request, &failed, now_us, now_us);
-            return;
-        }
+        let (pattern, light) = match kind.map(|kind| jobs::pattern(kind, light.clone())) {
+            None => (None, light),
+            Some(Some((pattern, light))) => (Some(pattern), light),
+            // Off, which moves in no way.
+            Some(None) => {
+                let failed = Outcome::Failed(jobs::NO_SUCH.into());
+                self.answer(request, &failed, now_us, now_us);
+                return;
+            }
+        };
         let (id, cause) = self.names(&request, now_us);
         let mut line = Outcome::Done(jobs::for_a_while_line(&light, seconds)).line_for("light");
         self.with_light(&mut line);
@@ -257,7 +261,7 @@ impl Calls {
             source,
             cause,
             light,
-            pattern: pattern.flatten(),
+            pattern,
             seconds,
             priority: serde_json::from_value(request.body["claim"]["priority"].clone())
                 .unwrap_or(Priority::Idle),

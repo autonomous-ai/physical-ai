@@ -387,6 +387,67 @@ pub enum Actor {
     Actions,
     Skills,
     Tasks,
+    /// `pai-schedule`: timers and reminders set, moved, snoozed or cancelled, never one said.
+    Schedule,
+}
+
+impl Actor {
+    /// The changes of a timer or reminder, each asked by its name (an ask's `call`) and done by
+    /// `pai-schedule`. Reading the list is no act: it is asked of `schedule/call`.
+    pub const SCHEDULE_CALLS: [&str; 6] = [
+        "set_timer",
+        "set_reminder",
+        "repeat_reminder",
+        "cancel_reminder",
+        "snooze_reminder",
+        "move_reminder",
+    ];
+
+    /// A line of the schedule's own door that isn't a read, whole in the ask's `args`: for a program
+    /// written for the developer kit's `schedule/call`. Only an app asks it, and no model is
+    /// offered it.
+    pub const SCHEDULE_CHANGE: &str = "schedule_change";
+    /// The longest line the schedule takes, in bytes, and so the most a [`Self::SCHEDULE_CHANGE`]
+    /// carries.
+    pub const SCHEDULE_CHANGE_MOST: usize = 8192;
+
+    /// The changes of the speaker's volume, each asked by its name (an ask's `call`) and done by
+    /// `pai-voice`: the talker's, then the app's and a paired computer's.
+    pub const VOLUME_CALLS: [&str; 7] = [
+        "volume_up",
+        "volume_down",
+        "volume_mute",
+        "volume_unmute",
+        "volume_to",
+        "volume_step",
+        "volume_muted",
+    ];
+
+    /// The part that does the function an ask's `call` names.
+    pub fn of_call(name: &str) -> Self {
+        if Self::VOLUME_CALLS.contains(&name) {
+            Self::Voice
+        } else if Self::SCHEDULE_CALLS.contains(&name) || name == Self::SCHEDULE_CHANGE {
+            Self::Schedule
+        } else if crate::ActionServer::of_setting(name) == Some(crate::ActionServer::Light) {
+            Self::Light
+        } else {
+            Self::Actions
+        }
+    }
+
+    /// [`Self::of_call`], with the arguments: the volume asked as one of the lamp's settings is the
+    /// voice's too.
+    pub fn of_ask(name: &str, args: &serde_json::Value) -> Self {
+        let volume = name == crate::SET_SETTING
+            && crate::Setting::asked(args)
+                .is_some_and(|(setting, _)| setting.owner == crate::SettingOwner::Volume);
+        if volume {
+            Self::Voice
+        } else {
+            Self::of_call(name)
+        }
+    }
 }
 
 /// How an act ended.
@@ -804,8 +865,11 @@ pub struct HearingLine {
     pub faced: bool,
     /// When the person began it.
     pub start_us: u64,
-    /// What was said, only once the line is final; absent when no words were
-    /// heard in it, or a mute or the privacy slide came before it was said.
+    /// What was said. On a line not final yet, what speech to text has settled
+    /// of it so far, while it is still being said (contract 0.158): more may
+    /// follow, and the final line has the words that count. Absent when no
+    /// words were heard in it, or a mute or the privacy slide came before it
+    /// was said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
     /// How it sounded, with
@@ -829,6 +893,10 @@ pub struct HearingLine {
     /// holds a turn open for what the mind says now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut_answer: bool,
+    /// Speech to text failed on it, so what was said is not known (contract
+    /// 0.165): a final line with no `words`, which is not one with none in it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub words_unknown: bool,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -860,8 +928,8 @@ impl HearingLine {
         check_id("line", &self.line)?;
         self.called.check()?;
         check_face(self.face.as_deref(), self.who)?;
-        if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
-            return invalid("a line has its words, sound and faced only once it is final".into());
+        if !self.r#final && (self.sound.is_some() || self.faced) {
+            return invalid("a line has its sound and faced only once it is final".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
@@ -876,6 +944,9 @@ impl HearingLine {
         }
         if self.start_us == 0 {
             return invalid("start_us is 0".into());
+        }
+        if self.words_unknown && (!self.r#final || self.words.is_some()) {
+            return invalid("words_unknown is a final line's, with no words".into());
         }
         // Typed on the lamp itself, not heard (`called.why: typed`): its words are whole at
         // once, so it is said once, final, and nobody was seen saying it.

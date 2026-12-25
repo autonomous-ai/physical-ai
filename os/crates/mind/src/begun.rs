@@ -6,7 +6,7 @@
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
 
 use crate::acts::{self, SkillFunction};
-use crate::held::Cut;
+use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
@@ -268,7 +268,9 @@ impl Mind {
         let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
         let declined = self.tasks.is_some() && self.declined(line, answer);
         let which = self.asked_which(line);
+        // Words that didn't come may be the answer to that: they can be said again.
         if !line.is_note()
+            && line.worded()
             && let Ok(mut asked) = self.which.lock()
         {
             *asked = None;
@@ -361,6 +363,10 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&timers::told(ahead, to, *now_ms));
         }
+        if let Some(due) = self.owed_note() {
+            system.push_str("\n\n");
+            system.push_str(&due);
+        }
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));
@@ -387,10 +393,8 @@ impl Mind {
         // changed, or to stop.
         if line.is_note() {
             tools.retain(|tool| {
-                let name = &tool["function"]["name"];
-                ![acts::FORGET, acts::STOP, acts::SET_SETTING]
-                    .iter()
-                    .any(|asked| name == asked)
+                let name = tool["function"]["name"].as_str().unwrap_or_default();
+                name != acts::STOP && !acts::is_a_persons(name)
             });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,
@@ -434,8 +438,18 @@ impl Mind {
                 tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);
             }
         }
+        let words = if line.worded() {
+            line.words.clone()
+        } else {
+            // Nothing that can be read asks for anything.
+            if line.all_words().trim().is_empty() {
+                tools.clear();
+            }
+            let heard = self.senses.heard_sound(&line.line);
+            held::called_no_words(line.why, &held::sound(heard.as_ref(), line.was.as_ref()))
+        };
         First {
-            ask: Ask::line(&system, &line.words, tools),
+            ask: Ask::line(&system, &words, tools),
             settings: read.settings,
             skills: read.skills,
             apps,

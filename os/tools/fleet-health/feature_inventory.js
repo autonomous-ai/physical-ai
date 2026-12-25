@@ -16,7 +16,7 @@ window.LampFeatures = {
       "id": "action.cancel_reminder",
       "kind": "action",
       "title": "Cancel reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 149,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -277,7 +277,7 @@ window.LampFeatures = {
       "id": "action.list_reminders",
       "kind": "action",
       "title": "List reminders",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 148,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -448,7 +448,7 @@ window.LampFeatures = {
       "id": "action.repeat_reminder",
       "kind": "action",
       "title": "Repeat reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 147,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -520,7 +520,7 @@ window.LampFeatures = {
       "id": "action.set_reminder",
       "kind": "action",
       "title": "Set reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 146,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -538,7 +538,7 @@ window.LampFeatures = {
       "id": "action.set_timer",
       "kind": "action",
       "title": "Set timer",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 145,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -583,7 +583,7 @@ window.LampFeatures = {
       "id": "action.snooze_reminder",
       "kind": "action",
       "title": "Snooze reminder",
-      "source": "crates/actions/src/schedule.rs",
+      "source": "crates/schedule/src/tools.rs",
       "line": 150,
       "availability": "PAI_SCHEDULE_TOOLS (product: on); registry conditions and runtime readiness also apply. Schedule socket must answer.",
       "trigger": "on_demand"
@@ -3763,7 +3763,7 @@ window.LampFeatures = {
       "sha256": "824a1ddf8b084ef7b9c46d364d545896adbe4f5f2b994d9eb8e99bdf0ce84790"
     },
     {
-      "path": "crates/actions/src/schedule.rs",
+      "path": "crates/schedule/src/tools.rs",
       "sha256": "f9ae5c144f242c00a1432deedd695253d63b293d58e762767a6b87d6dc546845"
     },
     {

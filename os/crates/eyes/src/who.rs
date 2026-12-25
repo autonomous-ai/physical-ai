@@ -740,6 +740,19 @@ impl People {
             .and_then(|person| person.id.clone())
     }
 
+    /// The name kept for memory's id `id`, as [`Self::id_of`] tells it, else by the name's own;
+    /// `None` when nobody the eyes keep has it.
+    pub fn called(&self, id: &str) -> Option<String> {
+        let theirs = |person: &&Person| match self.id_of(&person.name) {
+            Some(kept) => kept == id,
+            None => pai_msgs::known::person_id(&person.name) == id,
+        };
+        self.people
+            .iter()
+            .find(theirs)
+            .map(|person| person.name.clone())
+    }
+
     /// Whether memory's by-name id for `name` (`person_id` of it, the voice's
     /// key without the stable id) is nobody else's: false only with
     /// `PAI_MEMORY_STABLE_ID=on` when a record not called `name` holds it,
@@ -754,6 +767,17 @@ impl People {
         !self.people.iter().any(|person| {
             !same_name(&person.name, name) && person.id.as_deref() == Some(by_name.as_str())
         })
+    }
+
+    /// The answer to `{"list":true}`: the names, and for the voice (`in_full`) beside each its memory id
+    /// ([`Self::id_of`]), which a new name keeps, so it knows its owner by another one.
+    pub fn listed(&self, in_full: bool) -> serde_json::Value {
+        let names = self.names();
+        if !in_full {
+            return serde_json::json!({"people": names});
+        }
+        let ids: Vec<_> = names.iter().map(|name| self.id_of(name)).collect();
+        serde_json::json!({"people": names, "ids": ids})
     }
 
     pub fn names(&self) -> Vec<String> {
@@ -1698,6 +1722,9 @@ pub enum Ask {
     /// Their no: not named to others any more.
     VisitsNo(String),
     Forget(String),
+    /// What the person who said a line asks of their own face (contract 0.202), by memory's id:
+    /// [`People::called`] says whom the eyes keep under it.
+    Theirs(pai_msgs::TheirFace),
     List,
     /// The names, and the faces from photos that wait
     /// for their person's yes: only pai-cloud asks this, for the owner's
@@ -1791,6 +1818,9 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
             } => Some(Ask::VisitsNo(name)),
             _ => None,
         };
+    }
+    if let Some(ask) = pai_msgs::TheirFace::of(line) {
+        return Some(Ask::Theirs(ask));
     }
     // The one known at the lamp (#10152): this alone.
     #[derive(Deserialize)]
@@ -3200,6 +3230,24 @@ pub struct Remembered {
     /// kept in place, no new person. Said as `"already": true`; a voice that
     /// doesn't read it ignores it (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff).
     pub already: bool,
+}
+
+impl Ask {
+    /// The ask itself, for one that is a person's by id; an answer when the eyes keep nobody under it.
+    pub fn of_theirs(self, people: &People) -> std::result::Result<Self, serde_json::Value> {
+        use pai_msgs::TheirWish;
+        let Ask::Theirs(ask) = self else {
+            return Ok(self);
+        };
+        let Some(name) = people.called(&ask.theirs) else {
+            return Err(serde_json::json!({"error": "not_known"}));
+        };
+        Ok(match ask.wish {
+            TheirWish::Forget => Ask::Forget(name),
+            TheirWish::Tell => Ask::VisitsYes(name),
+            TheirWish::DontTell => Ask::VisitsNo(name),
+        })
+    }
 }
 
 impl Remembered {
@@ -5555,6 +5603,60 @@ mod tests {
         assert_eq!(people.people, expected);
         assert_eq!(std::fs::read(&people.path).unwrap(), bytes);
         assert!(std::fs::symlink_metadata(temporary).is_err());
+    }
+
+    /// What a person asks of their own face reaches the one kept under memory's id, and nobody when no one is
+    /// (contract 0.202): with an id of its own, which a new name keeps, or by the name.
+    #[test]
+    fn an_ask_for_whoever_said_a_line_is_theirs_by_id() {
+        let ask = |id: &str, wish: &str| {
+            let line = serde_json::json!({"theirs": id, "do": wish}).to_string();
+            ask_of(line.as_bytes()).expect("an ask")
+        };
+        for stable in [false, true] {
+            let path = file(if stable { "theirs-id" } else { "theirs-name" });
+            let mut people = People::open(path).unwrap().with_stable_ids(stable);
+            people.remember("Alpha", vec![print(0.1)], 1).unwrap();
+            people.remember("Beta", vec![print(0.7)], 1).unwrap();
+            let beta = pai_msgs::known::person_id("Beta");
+            assert_eq!(people.called(&beta).as_deref(), Some("Beta"));
+            for (wish, put) in [
+                ("forget", Ask::Forget("Beta".into())),
+                ("tell", Ask::VisitsYes("Beta".into())),
+                ("dont_tell", Ask::VisitsNo("Beta".into())),
+            ] {
+                assert_eq!(ask(&beta, wish).of_theirs(&people), Ok(put));
+            }
+            let nobody = pai_msgs::known::person_id("Gamma");
+            assert_eq!(
+                ask(&nobody, "forget").of_theirs(&people),
+                Err(serde_json::json!({"error": "not_known"}))
+            );
+            assert_eq!(Ask::List.of_theirs(&people), Ok(Ask::List));
+        }
+    }
+
+    /// Somebody given a new name keeps their memory id under it, and the list says so to the voice alone.
+    #[test]
+    fn a_new_name_keeps_the_id_the_voice_is_told() {
+        let mut people = People::open(file("listed-ids"))
+            .unwrap()
+            .with_stable_ids(true);
+        people
+            .remember("Alpha", vec![print(0.1), print(0.1)], 1)
+            .unwrap();
+        let id = people.listed(true)["ids"][0].clone();
+        assert!(id.is_string());
+        let renamed = people.remember_one("Gamma", vec![print(0.1), print(0.1)], 2, true, false);
+        assert_eq!(renamed.unwrap(), "Gamma");
+        assert_eq!(
+            people.listed(true),
+            serde_json::json!({"people": ["Gamma"], "ids": [id]})
+        );
+        assert_eq!(
+            people.listed(false),
+            serde_json::json!({"people": ["Gamma"]})
+        );
     }
 
     /// #1997, the lead's yes: a remembered person's yes to being named to

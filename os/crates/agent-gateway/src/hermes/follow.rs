@@ -10,6 +10,7 @@
 //! ends it at once with [`crate::DROPPED`]: the person is told to try
 //! again, and nothing is run again.
 
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -55,6 +56,8 @@ pub(crate) struct Ctx {
     /// The run's own session, deleted at its end.
     pub session: String,
     pub sessions: Arc<Sessions>,
+    /// Hermes' own folder, with the pictures its tools gave it.
+    pub home: PathBuf,
     /// The bound on one status read, stop or approval answer.
     pub call_timeout: Duration,
     /// No byte on the stream this long (the server writes a keepalive every
@@ -144,7 +147,13 @@ pub(crate) fn follow(ctx: Ctx, id: RunId) {
 fn delete_session(ctx: &Ctx) {
     let until = Instant::now() + ctx.settle;
     loop {
-        match sessions::delete(&ctx.base, &ctx.key, &ctx.session, ctx.call_timeout) {
+        match sessions::delete(
+            &ctx.base,
+            &ctx.key,
+            &ctx.session,
+            &ctx.home,
+            ctx.call_timeout,
+        ) {
             Ok(()) => return ctx.sessions.gone(&ctx.session),
             Err(Kept::Busy(_)) if !ctx.stopped() && Instant::now() < until => ctx.pause(ctx.poll),
             Err(Kept::Busy(why)) => {

@@ -189,6 +189,8 @@ struct Talk {
     /// The heard line it answers, or its own name for a remark.
     line: String,
     remark: bool,
+    /// The latest it may begin, on the host's clock.
+    start_by: Option<u64>,
     /// The number its next piece has.
     next: u32,
     words: crate::brain::Answer,
@@ -251,16 +253,7 @@ fn speak(
     // What a person asked to be told of, as a due reminder, starts in a pause of the talk
     // (`starts_in_a_pause`, there).
     let own = body["skill"] == "mind" && !body["answers_line"].is_string();
-    let for_person = (ask.and_then(|ask| ask.claim.as_ref()))
-        .is_some_and(|claim| claim.priority == pai_msgs::Priority::Person);
-    let spoke = Cell::new(Instant::now());
-    let paused = || {
-        if a_face_speaks(&voices.bus) {
-            spoke.set(Instant::now());
-        }
-        spoke.get().elapsed() >= ANSWER_PAUSE
-    };
-    let quiet = || !someone_talks(&voices.bus) || (for_person && paused());
+    let quiet = its_moment(ask, voices);
     let ready = || !own || late() || quiet();
     let Some(_turn) = its_turn(&turn, cancelled, ready) else {
         return not_begun("cancelled", None);
@@ -292,6 +285,20 @@ fn not_begun(why: &'static str, heard: Option<u32>) -> Ended {
 /// The pause the real voice starts its words for a person in (`ANSWER_PAUSE_US` in
 /// `crates/voice/src/say.rs`).
 const ANSWER_PAUSE: Duration = Duration::from_millis(300);
+
+/// Whether words that answer no line may begin now: nobody is heard, or they are for a person
+/// ([`speak`]) and who talks has paused.
+fn its_moment(ask: Option<&Ask>, voices: &Voices) -> impl Fn() -> bool {
+    let for_person = (ask.and_then(|ask| ask.claim.as_ref()))
+        .is_some_and(|claim| claim.priority == pai_msgs::Priority::Person);
+    let spoke = Cell::new(Instant::now());
+    move || {
+        if a_face_speaks(&voices.bus) {
+            spoke.set(Instant::now());
+        }
+        !someone_talks(&voices.bus) || (for_person && spoke.get().elapsed() >= ANSWER_PAUSE)
+    }
+}
 
 /// Whether the eyes' newest look has a face that speaks.
 fn a_face_speaks(bus: &Bus) -> bool {
@@ -355,9 +362,10 @@ fn uttered(
     }
 }
 
-/// Says a talk whose last piece is in, once its turn comes. Its time to
+/// Says a talk whose last piece is in, once its turn comes. An answer's time to
 /// start is not judged here: the real voice begins with the first piece,
-/// which came in time.
+/// which came in time. A remark waits for its moment as an exact line does
+/// ([`speak`]), until it is too late to begin.
 fn speak_talk(
     talk: &Talk,
     ask: Option<&Ask>,
@@ -376,9 +384,15 @@ fn speak_talk(
         };
     }
     let turn = Arc::clone(&locked(&voices.state).turn);
-    let Some(_turn) = its_turn(&turn, cancelled, || true) else {
+    let late = || (talk.start_by).is_some_and(|by| pai_ipc::monotonic_us() >= by);
+    let quiet = its_moment(ask, voices);
+    let ready = || !talk.remark || late() || quiet();
+    let Some(_turn) = its_turn(&turn, cancelled, ready) else {
         return not_begun("cancelled", Some(0));
     };
+    if talk.remark && late() {
+        return not_begun("expired", Some(0));
+    }
     let mut topics = locked(&voices.talks);
     topics.request += 1;
     let TalkTopics {
@@ -685,6 +699,7 @@ fn take(
             id: piece.talk.clone(),
             line: line.to_owned(),
             remark,
+            start_by: body["start_before_us"].as_u64(),
             next: 1,
             ..Talk::default()
         };

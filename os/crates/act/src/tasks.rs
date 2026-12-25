@@ -46,6 +46,8 @@ const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "pai")];
 pub struct TaskAsk {
     pub id: String,
     pub cause: Option<String>,
+    /// When that line ended, on the bus's clock, when that is known: a stop said since holds the work.
+    pub line_us: Option<u64>,
     /// Memory's id of who asks, when the talk knows them.
     pub person: Option<String>,
     /// Where the person said this work goes: the robot, or a computer as `status` names it.
@@ -161,7 +163,7 @@ impl Work {
 
     /// The work the ask `of` offered, started: the `tasks/run` goal under this ask's id. An offer
     /// pai-tasks took, or may have taken, is spent; one that surely did not start waits on.
-    pub fn start(&mut self, ask: &TaskAsk, of: &str) -> Result<u64, NotStarted> {
+    pub fn start(&mut self, ask: &TaskAsk, of: &str) -> Result<(), NotStarted> {
         let not_sent = |why: String| NotStarted {
             waits: why != "not_offered",
             why,
@@ -185,7 +187,8 @@ impl Work {
         let left = until.saturating_duration_since(Instant::now());
         let code = match run.goal(&ask.id, &confirm, left) {
             Ok(Ok(_)) => {
-                return Ok(self.offers.remove(at).id);
+                self.offers.remove(at);
+                return Ok(());
             }
             Ok(Err(code)) => code,
             // pai-tasks is away: the goal never left.
@@ -206,44 +209,32 @@ impl Work {
     }
 
     /// A skill on the robot started at once with the person's words (contract 0.188): the goal
-    /// under this ask's id, and the work's number, which its acts name.
-    pub fn skill(&mut self, ask: &TaskAsk, skill: &str, words: &str) -> Result<u64, NotStarted> {
+    /// under this ask's id. Its number, which its acts name, is on `tasks/progress`.
+    pub fn skill(&mut self, ask: &TaskAsk, skill: &str, words: &str) -> Result<(), NotStarted> {
         let not = |why: &str, sent: bool| NotStarted {
             why: why.to_owned(),
             sent,
             waits: false,
         };
-        let until = Instant::now() + TASK_LIMIT;
-        let left = || until.saturating_duration_since(Instant::now());
         let mut body =
             json!({"skill": skill, "words": words, "cause": ask.cause, "claim": ask.claim});
         if let Some(person) = &ask.person {
             body["person"] = json!(person);
         }
+        if let Some(line_us) = ask.line_us {
+            body["line_us"] = json!(line_us);
+        }
         let mut run =
             action::Client::new_private(&self.bus, "tasks/run", "pai_msgs/TasksRun", BUS_NAME)
                 .map_err(|_| not("not_there", false))?;
-        let goal = match run.goal(&ask.id, &body, left()) {
-            Ok(Ok(goal)) => goal,
-            Ok(Err(code)) => return Err(not(&code, true)),
+        match run.goal(&ask.id, &body, TASK_LIMIT) {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(code)) => Err(not(&code, true)),
             Err(error) if error.kind() == io::ErrorKind::NotConnected => {
-                return Err(not("not_there", false));
+                Err(not("not_there", false))
             }
-            Err(error) => return Err(not(&refusal(&error), true)),
-        };
-        // It has begun. pai-tasks says its number with the first word on how it goes.
-        while !left().is_zero() {
-            match run.feedback(left()) {
-                Ok(Some(said)) if said.goal_id == goal => {
-                    if let Some(task) = said.body["id"].as_u64() {
-                        return Ok(task);
-                    }
-                }
-                Ok(_) => {}
-                Err(_) => break,
-            }
+            Err(error) => Err(not(&refusal(&error), true)),
         }
-        Err(not("uncertain", true))
     }
 
     /// The person's stop of work under way: what pai-tasks answered, `{stop, work}`.
@@ -490,11 +481,16 @@ fn confirm(status: &Value, ask: &TaskAsk, offer: &Offer) -> Result<Value, String
     let session = status["summary"]["session_id"]
         .as_str()
         .ok_or_else(|| "no_session".to_owned())?;
-    Ok(
-        json!({"op": "confirm", "guard": guard(status, "r")?, "id": offer.id,
+    let mut confirm = json!({"op": "confirm", "guard": guard(status, "r")?, "id": offer.id,
         "prepared_digest": offer.digest, "session_id": session, "cause": ask.cause,
-        "claim": ask.claim}),
-    )
+        "claim": ask.claim});
+    if let Some(line_us) = ask.line_us {
+        confirm["line_us"] = json!(line_us);
+    }
+    if let Some(person) = &ask.person {
+        confirm["person"] = json!(person);
+    }
+    Ok(confirm)
 }
 
 #[cfg(test)]
@@ -625,6 +621,7 @@ mod tests {
         TaskAsk {
             id: id.to_owned(),
             cause: Some(line.to_owned()),
+            line_us: Some(90),
             person: Some(ANA.to_owned()),
             on: None,
             claim: crate::claim(pai_msgs::Priority::Person),
@@ -760,7 +757,7 @@ mod tests {
         assert_eq!(other, not("not_offered", false), "never sent");
         let first = work.start(&ask("s-1", "l-2"), "o-1");
         assert_eq!(first, not("not_called", true));
-        assert_eq!(work.start(&ask("s-2", "l-3"), "o-1"), Ok(9));
+        assert_eq!(work.start(&ask("s-2", "l-3"), "o-1"), Ok(()));
         let again = work.start(&ask("s-3", "l-4"), "o-1");
         assert_eq!(again, not("not_offered", false), "spent");
 
@@ -770,6 +767,10 @@ mod tests {
         assert_eq!(goals[1].1["cause"], "l-3", "the line with the yes");
         assert_eq!(goals[1].1["id"], 9);
         assert_eq!(goals[1].1["prepared_digest"], "d");
+        assert_eq!(
+            (&goals[1].1["line_us"], &goals[1].1["person"]),
+            (&json!(90), &json!(ANA))
+        );
     }
 
     /// A skill goes once, as the person said it, with no offer before it; the number pai-tasks says
@@ -782,8 +783,12 @@ mod tests {
         });
         let mut work = Work::new(agent.bus.clone());
         let words = "Where are my keys?";
-        let first = work.skill(&ask("k-1", "l-1"), "look-for-things", words);
-        assert_eq!(first, Ok(12));
+        let asked = TaskAsk {
+            line_us: Some(90),
+            ..ask("k-1", "l-1")
+        };
+        let first = work.skill(&asked, "look-for-things", words);
+        assert_eq!(first, Ok(()));
         let next = work.skill(&ask("k-2", "l-2"), "look-for-things", words);
         let next = next.unwrap_err();
         assert_eq!(
@@ -799,12 +804,12 @@ mod tests {
             (
                 "k-1".to_owned(),
                 json!({"skill": "look-for-things", "words": words, "cause": "l-1",
-                    "claim": claim, "person": ANA})
+                    "claim": claim, "person": ANA, "line_us": 90})
             )
         );
     }
 
-    /// A person's stop ends a skill in its agent, once, though it came before the skill had a number,
+    /// A person's stop ends a skill in its agent, once, though it came before pai-tasks said the skill,
     /// and the end of that ask names the stop.
     #[test]
     fn a_persons_stop_ends_a_skill_in_its_agent() {
@@ -834,6 +839,12 @@ mod tests {
             };
             act.stop(&stop, now + after);
         }
+        let declared = pai_msgs::TasksProgress::declaration();
+        let topic = pai_msgs::TasksProgress::TOPIC;
+        let mut said = (agent.bus.publisher_declared(topic, &declared, "tasks")).unwrap();
+        let progress = json!({"store_id": "a".repeat(32), "tasks": [{"id": 7, "status": "started",
+            "line_us": now, "cause": "l-1", "skill": "a-dance"}]});
+        said.publish_json(now, &progress).unwrap();
         let mut told = Vec::new();
         let until = Instant::now() + Duration::from_secs(5);
         while told.is_empty() && Instant::now() < until {

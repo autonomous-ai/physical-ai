@@ -305,6 +305,27 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
 }
 
+/// A pattern asked for while the light is off or at its lowest is shown as asked, in a light it is
+/// seen in, and told so: an agent was refused it twelve times over.
+#[test]
+fn a_pattern_is_shown_whatever_the_light_was() {
+    let mut rig = Rig::new();
+    let dark = Light {
+        on: false,
+        ..light("warm", 1)
+    };
+    for (n, was) in [light("warm", 1), dark].iter().enumerate() {
+        rig.ring.publish_json(n as u64 + 1, was).unwrap();
+        let args = json!({"to": "red", "seconds": 5, "pattern": "pulse"});
+        let answer = rig.call(&format!("ask-{n}"), jobs::LIGHT, args);
+        let told = rig.until(|_, _| answer.try_recv().ok());
+        assert_eq!(told["ok"], true, "{was:?}: {told}");
+        let lit = rig.calls.for_a_while().unwrap();
+        assert_eq!(lit.light, light("red", 2));
+        assert!(lit.pattern.is_some());
+    }
+}
+
 /// Taking a light for a while back is answered by whether there was one, and asks for no light.
 #[test]
 fn a_light_taken_back_is_answered_by_whether_there_was_one() {

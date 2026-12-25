@@ -37,21 +37,25 @@ fn asks_for_quiet(verdict: &CallVerdict) -> bool {
     matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause))
 }
 
-/// A heard line, with what its settled `verdict` says of it; none for one with no words.
+/// A heard line, with what its settled `verdict` says of it. One with no words is the lamp's to
+/// answer when the person called it (their name for it, a tap): none for one only the stream took as
+/// for the lamp, which had words to judge by or nothing.
 pub fn line_of(heard: HearingLine, verdict: &CallVerdict) -> Option<Line> {
-    line_with(heard, verdict.called.why, Some(verdict.into()))
+    let why = verdict.called.why;
+    let line = line_with(heard, why, Some(verdict.into()));
+    (line.worded() || why != Some(CalledWhy::ForMe)).then_some(line)
 }
 
 /// `heard`, whose words say a person might harm themselves: the voice has a turn open for it, as for
 /// a line it knows is the lamp's.
 fn line_of_harm(heard: HearingLine) -> Option<Line> {
     let why = heard.called.why.unwrap_or(CalledWhy::Window);
-    line_with(heard, Some(why), None)
+    Some(line_with(heard, Some(why), None)).filter(Line::worded)
 }
 
-fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -> Option<Line> {
-    let words = heard.words.filter(|words| !words.trim().is_empty())?;
-    Some(Line {
+fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -> Line {
+    let words = heard.words.unwrap_or_default();
+    Line {
         line: heard.line,
         words,
         why,
@@ -63,7 +67,7 @@ fn line_with(heard: HearingLine, why: Option<CalledWhy>, was: Option<LineWas>) -
         earlier: Vec::new(),
         care: heard.care,
         was,
-    })
+    }
 }
 
 /// Reads `call/verdict` until `stop`, and has `mind` answer each line said to the lamp.
@@ -257,9 +261,15 @@ fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
-/// of the first reader's, one the stream took as for the lamp too.
+/// of the first reader's, one the stream took as for the lamp too, and one of the other's with no
+/// words.
 fn is_read_again(heard: &HearingLine) -> bool {
-    heard.sound.as_ref().and_then(|sound| sound.heard_by) == Some(HeardBy::Parakeet)
+    let words = heard.words.as_deref().unwrap_or_default();
+    match heard.sound.as_ref().and_then(|sound| sound.heard_by) {
+        Some(HeardBy::Parakeet) => true,
+        Some(HeardBy::Nova) => words.trim().is_empty(),
+        None => false,
+    }
 }
 
 /// Lines whose second reading is still to come, and the newest readings that came before their line.
@@ -420,7 +430,8 @@ impl Mind {
         let mut line = Line {
             line: sound,
             words: String::new(),
-            why: Some(CalledWhy::Window),
+            // Nobody called the lamp by it.
+            why: None,
             who: None,
             face: None,
             start_us,
@@ -622,10 +633,29 @@ impl Mind {
                 }
                 self.let_go_of_the_waiting();
                 self.keep_cut(&answers, said);
+                self.keep_said(&answers, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
             }
         );
         (heard, newest() && !self.ended_since(oldest))
+    }
+
+    /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is
+    /// told by how much was heard of it ([`Self::keep_cut`]).
+    fn keep_said(&self, line: &str, said: Said) {
+        let whole = said == Said::Whole;
+        let words = self
+            .held
+            .words_of(line)
+            .filter(|(_, words)| !words.is_empty() && (whole || said == Said::Cut(None)));
+        if let Ok(mut just_said) = self.just_said.lock() {
+            *just_said = words.map(|(began_us, text)| crate::JustSaid {
+                began_us,
+                over_us: crate::clock::now_us(),
+                text,
+                whole,
+            });
+        }
     }
 
     /// What the next line is told of the answer to `line`, by how it went.

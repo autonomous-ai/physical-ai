@@ -79,6 +79,7 @@ THOUGHT_V1_MOVES = os.path.join(SCENE_FILES, "thought-v1-moves.thought.json")
 THOUGHT_SAW = os.path.join(SCENE_FILES, "thought-saw.thought.json")
 ACT_TURNS = os.path.join(SCENE_FILES, "act-turns.thought.json")
 THOUGHT_FEELINGS = os.path.join(SCENE_FILES, "thought-feelings.thought.json")
+THOUGHT_FEELING_ACTS = os.path.join(SCENE_FILES, "thought-feeling-acts.thought.json")
 THOUGHT_REPLY = os.path.join(SCENE_FILES, "thought-reply.model.json")
 THOUGHT_REPLY_OVER = os.path.join(SCENE_FILES, "thought-reply-over.model.json")
 # The same scripted stream for both: its listening says the line is for the lamp, so only the facing differs.
@@ -94,8 +95,12 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
+ACT_DANCE = os.path.join(SCENE_FILES, "act-dance.model.json")
+ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
 SKILL_DANCE = ("--brain", "--tasks", "--tasks-for", "60", "--mind-script", os.path.join(SCENE_FILES, "skill-dance.model.json"))
 SKILL_LOOK = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-look.model.json"))
+# With `--kit`: the talk is offered the skills `pai-skills` lists, and the virtual lamp runs it for the kit alone.
+SKILL_START = ("--kit", *SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "bob", "tilt", "music_groove", "bob")
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
@@ -243,8 +248,13 @@ SCENES = {
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
+    "act-dance": dict(file="act-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
     "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
+    "skill-start": dict(file="skill-start.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
+    "skill-start-stop": dict(file="skill-start-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
     "skill-look": dict(file="skill-look.scene", at="10:00", speed=1, beside=SKILL_LOOK_MOVES, run=SKILL_LOOK),
     "cut-then-go-on": dict(file="cut-then-go-on.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_THEN_GO_ON)),
     "cut-by-sound": dict(file="cut-by-sound.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_BY_SOUND)),
@@ -300,6 +310,7 @@ SCENES = {
     "split-conversation": dict(file="split-conversation.scene", at="10:00", speed=1, run=("--brain",)),
     "act-turns": dict(file="act-turns.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_TURNS)),
     "thought-feelings": dict(file="thought-feelings.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELINGS)),
+    "thought-feeling-acts": dict(file="thought-feeling-acts.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELING_ACTS)),
     "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
                           run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),
     "thought-reply-over": dict(file="thought-reply-over.scene", at="10:00", speed=1,
@@ -508,9 +519,6 @@ def run(arguments):
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     environment = child_environment(release_dir)
-    if spec.get("beside"):
-        # The virtual lamp's container's own marker: `pai-act` then takes an ask from this user's programs, never on a lamp.
-        environment["LAMPOS_CONTAINER"] = "1"
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]
@@ -545,6 +553,11 @@ def run(arguments):
             beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script), folder,
                                             os.path.join(release_dir, "pai-bus"), *its], "beside.log", environment, folder)
             wait_alive(beside, arguments.recorder_wait, f"the script beside the scene ({script})", folder, "beside.log")
+            # An agent's asks reach `pai-act` from its door, so the virtual lamp's table of parts names the script as that.
+            listed = subprocess.run([sim, "units", "started", os.path.join(folder, "bus"), str(beside.pid), "pai-control"],
+                                    env=environment, capture_output=True, text=True)
+            if listed.returncode != 0:
+                raise Failed("the script beside the scene is not on the table of parts: " + listed.stderr.strip())
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)

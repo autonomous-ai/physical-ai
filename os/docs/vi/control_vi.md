@@ -145,10 +145,12 @@ chỉ `hello` được, mọi thao tác cần quyền đều bị từ chối `n
 - **Hãy đọc `answer.ok`:** `{"ok": true, "result"}` hoặc `{"ok": false, "why"}`. `ok` ở ngoài chỉ nói cửa đã nhận lời gọi. Động tác được trả lời khi đã xong, không có giới hạn thời gian; nếu `pai-act` không còn đó thì là `away`, còn nếu `pai-act` không còn giữ hành động đó mà một giây sau vẫn không có báo kết thúc thì là `uncertain`. Đèn phải có `seconds` (đèn không có hạn là đèn của chính người dùng) và được trả lời ngay khi đèn nhận lệnh; nếu bị từ chối, lý do bằng lời nằm trong `result.error`.
 - **`stop` kết thúc các lời gọi chưa được trả lời của chính việc này,** cả một chuỗi động tác, và tắt ánh đèn mà việc này bật gần nhất nếu còn sáng, không đụng đến của ai khác. `ended` là số việc đã dừng. Việc vẫn tiếp tục và có thể yêu cầu lại.
 - **`web_search` đi tới `pai-search`** (`search/ask`), chỉ là đọc nên không chờ lượt. Tìm kiếm của cuộc trò chuyện được ưu tiên, khi đó agent nhận `busy`.
-- **`see` là ảnh mới nhất của camera,** do mắt đèn đưa (`camera/glimpse`), cạnh dài 800 điểm ảnh: `{"ok": true, "result": {"seen_ms_ago": N}, "pictures": [JPEG base64]}`. Nó không chờ lượt và không làm đèn cử động. Mắt đèn xét mỗi lần hỏi như với suy nghĩ của chính đèn: camera đóng hay chưa có lời đồng ý cho nhìn thì là `no_picture`. Ảnh chỉ đến agent đó, không bao giờ được giữ hay ghi nhật ký ở đây.
+- **`see` là ảnh mới nhất của camera,** do mắt đèn đưa (`camera/glimpse`), cạnh dài 800 điểm ảnh: `{"ok": true, "result": {"seen_ms_ago": N, "head_points": "44 degrees left, 2 degrees up"}, "pictures": [JPEG base64]}`. `head_points` là hướng camera đang nhìn, tính từ phía thẳng trước mặt đèn và từ phương ngang, theo cả năm khớp như thân đèn báo gần nhất (`body/joint_states`); ảnh chụp khi đầu đang quay có thể là chỗ trước đó một chút. Trường này không có khi thân đèn chưa báo các khớp. Nó không chờ lượt và không làm đèn cử động. Mắt đèn xét mỗi lần hỏi như với suy nghĩ của chính đèn: camera đóng hay chưa có lời đồng ý cho nhìn thì là `no_picture`. Ảnh chỉ đến agent đó, không bao giờ được giữ hay ghi nhật ký ở đây.
 - **`look` quay về hướng đó trước,** bằng các hướng nhìn cả cánh tay của thân đèn (`aim_left`, `aim_desk`...; `look_at_face` cho `person`), hỏi qua `pai-act` như mọi động tác. Thân đèn báo xong khi đã tới nơi và giữ nguyên, nên câu trả lời là ảnh đầu tiên chụp sau đó, như `see`. Nếu không quay được thì nói lý do, không có ảnh.
+- **`status` là đúng những gì phần nói chuyện kể cho người dùng** (`pai_msgs::status`), do cửa này tự đọc: báo cáo và cài đặt lấy từ giá trị các chương trình giữ trên bus, máy tính lấy từ `pai-tasks` (`tasks/targets`), không bao giờ nêu tên riêng của máy. Tài khoản đã liên kết chỉ dành cho chủ của chúng: `pai-services` (`services/linked`) xét theo câu nói đã giao việc, còn việc không ai giao bằng câu nói thì nhận `not_the_owner`. Chương trình không trả lời là `away`.
 - **Việc đã xong thì không dùng robot được nữa,** kể cả mắt: mọi lời gọi nhận `why: stopped`, từ khi `pai-tasks` báo việc đã xong, hỏng hoặc bị dừng (`tasks/progress`). Ảnh chụp đúng lúc việc kết thúc cũng không được đưa ra. Kết nối vẫn giữ, vì việc có thể chạy tiếp, như khi người dùng nhắn cho agent của nó.
-- **Hiện có:** `move`, `light`, `stop`, `web_search`, `see` và `look`. `timer` và `status` trả lời `why: away`.
+- **`timer` là các hàm của chính lịch hẹn** (`pai_msgs::timer_tool` nói hàm nào): một thay đổi đi tới `pai-act` (`act/ask`) và được trả lời đúng như `pai-schedule` đã nhận; `list` đọc từ `schedule/call`, gộp mọi trang làm một, không chờ lượt. Nó dành cho người đã giao việc (`person` trong `tasks/progress`): hẹn giờ nó đặt được giữ là của người đó, và nó liệt kê những gì người đó được nghe; khi không biết ai giao thì là của căn phòng. **Nó chỉ thay đổi những gì chính việc của nó đã đặt,** có ghi `yours: true` trong danh sách; cái khác là `not_yours`. Trường mà dạng yêu cầu không nhận sẽ bị từ chối bằng lời. Thay đổi không có câu trả lời là `uncertain`: có thể đã được thực hiện, nên agent đọc danh sách trước khi yêu cầu lại. Việc mà `pai-tasks` chưa báo tới là `away`. `stop` của việc không đụng đến hẹn giờ của nó.
+- **Hiện có:** `move`, `light`, `stop`, `web_search`, `see`, `look`, `status` và `timer`: toàn bộ danh sách của một agent.
 - **Tắt Connect SDK không đóng đường này:** đây là socket cục bộ.
 - Bản ghi chỉ nằm trong bộ nhớ, không bao giờ có trong danh sách máy tính của chủ đèn. Lượt chạy của một skill không ở trong unit đó (pai-tasks chạy nó) và vẫn cần token.
 
@@ -280,6 +282,19 @@ Giới hạn an toàn của thân đèn, rồi người (tay trên đầu, công
 "stop", tạm dừng), rồi cuộc trò chuyện, rồi ứng dụng của chủ, rồi máy khách,
 rồi đời sống riêng của đèn. Máy khách vẫn giữ mọi lease trong lúc có người trò chuyện
 (SDK đứng trên lời nói). Một bàn tay hay "stop" chấm dứt nó.
+
+Cử động và ánh sáng của máy đã ghép đôi (`gesture`, `move`, `play`, `express`,
+`light`) được hỏi qua `pai-act` (`act/ask`, hợp đồng 0.194), nơi chia lượt cho
+mọi bên. Cử động mới của một máy thay cử động trước của chính nó, của máy khác,
+của skill hay của chính đèn; cái bị thay nhận `cut_short`, `replaced`. Điều một
+người đã yêu cầu, lượt quay về phía người gọi và cuộc trò chuyện vẫn giữ thân
+đèn (`busy`). Khi có người đang nói chuyện với đèn, cử động của máy tính chỉ bắt
+đầu nếu máy đó đang giữ thân đèn. `look` và `joints` vẫn đi qua socket của lease.
+
+`done` của một cử động nói `finished`, `dropped` hoặc `cut_short`; `why` là mã
+ngắn (`busy`, `unknown_move`, `replaced`, `away`, `uncertain`...), không còn là
+câu của thân đèn. Không có thời hạn nào: cửa chờ chừng nào `pai-act` còn nói nó
+đang giữ cử động đó.
 
 ## Giới hạn
 

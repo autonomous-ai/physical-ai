@@ -6,9 +6,8 @@
 //! attached), the gaze's and the hands'; `npu/asd`, the eyes', for
 //! Light-ASD's two encoders, on a thread of its own; `npu/body`, the eyes',
 //! for their body (`pose` on a look's picture fitted into MoveNet's input,
-//! attached), on a thread of its own; and `npu/expression` and
-//! `npu/activity`, the eyes', for the expression read (#1671) and the
-//! activity read (#10529), each on a thread of its own whose run waits for
+//! attached), on a thread of its own; and `npu/activity`, the eyes', for
+//! the activity read (#10529), on a thread of its own whose run waits for
 //! the NPU. A `pose` or `faces` may instead reference the current
 //! published frame: the fixed reader path is supplied by this program and
 //! never selected by a caller.
@@ -26,7 +25,7 @@ use pai_eyes::{
     npu,
     picture::Picture,
 };
-use pai_msgs::{ImageRef, NpuActivity, NpuApp, NpuAsd, NpuBody, NpuExpression, NpuLook};
+use pai_msgs::{ImageRef, NpuActivity, NpuApp, NpuAsd, NpuBody, NpuLook};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -133,7 +132,6 @@ enum Endpoint {
     Infer(Arc<Service>),
     Faces(Arc<faces::Faces>),
     Asd(Arc<faces::Faces>),
-    Expression(Arc<faces::Faces>),
     Activity(Arc<faces::Faces>),
     Body(Arc<faces::Faces>, faces::Pose),
 }
@@ -231,16 +229,15 @@ impl Endpoint {
     }
 
     /// One call's answer and its attachment: a look's ask (no `image`),
-    /// Light-ASD's, the expression read's and the activity read's are the
-    /// NPU's raw tensors' ([`slots`]); every other ask is [`Self::answer`]'s,
-    /// with nothing attached.
+    /// Light-ASD's and the activity read's are the NPU's raw tensors'
+    /// ([`slots`]); every other ask is [`Self::answer`]'s, with nothing
+    /// attached.
     fn call(&self, bus: &Bus, call: &mut Request, check: &dyn Fn() -> Conditions) -> Attached {
         match self {
             Self::Faces(f) if call.body.get("image").is_none() => {
                 slots(f, faces::Call::Look, call, check)
             }
             Self::Asd(f) => slots(f, faces::Call::Asd, call, check),
-            Self::Expression(f) => slots(f, faces::Call::Expression, call, check),
             Self::Activity(f) => slots(f, faces::Call::Activity, call, check),
             Self::Body(f, pose) => {
                 let body = call.body.clone();
@@ -264,11 +261,6 @@ impl Endpoint {
             Self::Infer(_) => (NpuApp::NAME, NpuApp::STEM, NpuApp::CALLERS),
             Self::Faces(_) => (NpuLook::NAME, NpuLook::STEM, NpuLook::CALLERS),
             Self::Asd(_) => (NpuAsd::NAME, NpuAsd::STEM, NpuAsd::CALLERS),
-            Self::Expression(_) => (
-                NpuExpression::NAME,
-                NpuExpression::STEM,
-                NpuExpression::CALLERS,
-            ),
             Self::Activity(_) => (NpuActivity::NAME, NpuActivity::STEM, NpuActivity::CALLERS),
             Self::Body(..) => (NpuBody::NAME, NpuBody::STEM, NpuBody::CALLERS),
         }
@@ -276,9 +268,9 @@ impl Endpoint {
 
     /// Its call bound on `bus` and served on a thread of its own: a look's
     /// models loaded first on that thread (the gaze's on one beside it),
-    /// Light-ASD's and the expression read's on theirs, and the activity
-    /// read's at its first ask, on its, as VIPLite asks (each net created and
-    /// destroyed on the thread that runs it).
+    /// Light-ASD's on its own, and the activity read's at its first ask, on
+    /// its, as VIPLite asks (each net created and destroyed on the thread
+    /// that runs it).
     fn listen(self, bus: Bus, check: Check) -> io::Result<()> {
         let (name, stem, callers) = self.names();
         let server = Server::bind_private(&bus, name, stem, "npu", callers)?;
@@ -299,11 +291,6 @@ impl Endpoint {
             Self::Asd(f) => {
                 let _ = f.preload_asd(Instant::now());
             }
-            // Its model's load and its runs wait here for the NPU, never on a
-            // look.
-            Self::Expression(f) => {
-                let _ = f.preload_expression(Instant::now());
-            }
             // Its 161.9 MB model is loaded at the first ask, here: the eyes
             // ask only with the owner's seen-activity yes, so a lamp whose
             // owner said no never loads it.
@@ -313,10 +300,10 @@ impl Endpoint {
     }
 }
 
-/// Serves `on` (`npu/look`, `npu/asd`, `npu/expression` or `npu/activity`)
-/// on `server`, on this thread, until the process ends: its models loaded
-/// here, as pai-npu loads them. For a test's server, bound with its caller
-/// named in the kernel's place.
+/// Serves `on` (`npu/look`, `npu/asd` or `npu/activity`) on `server`, on
+/// this thread, until the process ends: its models loaded here, as pai-npu
+/// loads them. For a test's server, bound with its caller named in the
+/// kernel's place.
 pub fn serve_faces(
     bus: Bus,
     server: Server,
@@ -327,7 +314,6 @@ pub fn serve_faces(
     let endpoint = match on {
         faces::Call::Look => Endpoint::Faces(faces),
         faces::Call::Asd => Endpoint::Asd(faces),
-        faces::Call::Expression => Endpoint::Expression(faces),
         faces::Call::Activity => Endpoint::Activity(faces),
     };
     endpoint.serve(&bus, server, &*check);
@@ -390,14 +376,13 @@ fn serve_receiving(
 }
 
 /// The bus's call each of the eyes' ops is asked on (`faces::OPS`): Light-ASD's
-/// on `npu/asd`, the body's on `npu/body`, the expression read's on
-/// `npu/expression`, the activity read's on `npu/activity`, every other on
-/// `npu/look`; none for an op pai-npu does not answer.
+/// on `npu/asd`, the body's on `npu/body`, the activity read's on
+/// `npu/activity`, every other on `npu/look`; none for an op pai-npu does
+/// not answer.
 pub fn call_for(op: &str) -> Option<&'static str> {
     match op {
         faces::ASD_VISUAL_OP | faces::ASD_AUDIO_OP => Some(NpuAsd::NAME),
         faces::POSE_OP => Some(NpuBody::NAME),
-        faces::EXPRESSION_OP => Some(NpuExpression::NAME),
         faces::ACTIVITY_OP => Some(NpuActivity::NAME),
         op if faces::OPS.contains(&op) => Some(NpuLook::NAME),
         _ => None,
@@ -419,13 +404,13 @@ pub fn serve_body(
 
 /// pai-npu's calls, each bound and served on a thread of its own:
 /// `npu/app` always; with `faces`, `npu/look`, `npu/asd` when Light-ASD
-/// is served, `npu/expression` and `npu/activity` when their models are, and
-/// `npu/body` with `pose`. Each is declared on its own: one
-/// the bus refuses (a call another build left that this one can't take,
-/// a server still bound to it) is said once and kept in [`Waiting`], tried
-/// again at each [`Waiting::retry`], and the others serve meanwhile. Only
-/// when none can be served is it an error (lamp-9e5f, 17 Dec: one refused
-/// call took a released lamp-npu's every path down until a reboot).
+/// is served, `npu/activity` when its model is, and `npu/body` with `pose`.
+/// Each is declared on its own: one the bus refuses (a call another build
+/// left that this one can't take, a server still bound to it) is said once
+/// and kept in [`Waiting`], tried again at each [`Waiting::retry`], and the
+/// others serve meanwhile. Only when none can be served is it an error
+/// (lamp-9e5f, 17 Dec: one refused call took a released lamp-npu's every
+/// path down until a reboot).
 pub fn start(
     bus: Bus,
     service: Arc<Service>,
@@ -437,9 +422,6 @@ pub fn start(
     if let Some(f) = faces {
         if f.serves_asd() {
             calls.push(Endpoint::Asd(f.clone()));
-        }
-        if f.serves_expression() {
-            calls.push(Endpoint::Expression(f.clone()));
         }
         if f.serves_activity() {
             calls.push(Endpoint::Activity(f.clone()));
