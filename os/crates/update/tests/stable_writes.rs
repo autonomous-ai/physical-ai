@@ -366,6 +366,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-setup-meeting.service" => {
             Some("9f39302f5d4ea2b391f063274c205521e56f626848daa4b757f7f509dd7360c0")
         }
+        // The lamp's yeses and the settings asked for out loud.
+        "product/pai-setup-settings.service" => {
+            Some("cba735c3f4866ea74d13172a6b3e733a4bc3e0d2f956f8f121a369871943ad03")
+        }
         _ => None,
     }
 }
@@ -1051,6 +1055,30 @@ const EDITED: &[(&str, &str, &str)] = &[
          # its tracking worse (55 -> 71 degrees). Each servo still runs at the lower of 150 and its own EEPROM cap (#7946). Before:\n\
          # --speed 300, Tuning::SPEED_CAP then (24 Oct; energy level 1, Tuning::ENERGY_SPEED_CAP is 800 for the levels above): ",
     ),
+    // The yeses are said by setup's settings program, which keeps the language and the voice asked for too.
+    (
+        "product/pai-setup-change.socket",
+        "Two other peers, by cgroup: pai-skills\n\
+         # for the turn-off alone, and pai-voice for the language or the voice asked out loud alone (not gated by\n\
+         # PAI_SETTINGS_CHANGE).\n",
+        "One other peer, by cgroup: pai-skills\n\
+         # for the turn-off alone (not gated by PAI_SETTINGS_CHANGE).\n",
+    ),
+    (
+        "product/pai-seen.service",
+        "# The owner's yes comes on consent/state, from the voice's service alone (pai_msgs::ConsentState, seen.md):\n",
+        "# The owner's yes comes on consent/state, from setup's settings program alone (pai_msgs::ConsentState, seen.md):\n",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "# follow them on consent/state, said by pai-voice (#11414). The",
+        "# follow them on consent/state, said by pai-setup-settings.service. The",
+    ),
+    (
+        "product/pai-setup-change@.service",
+        "# which pai-voice says on consent/state (#11414); the privacy",
+        "# which pai-setup-settings.service says on consent/state; the privacy",
+    ),
 ];
 
 // `text` with each `(old, new)` made, each `old` found exactly once.
@@ -1611,7 +1639,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
     // its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
-    assert_eq!(install::PRODUCT.len(), 76);
+    // The settings program of setup.
+    assert_eq!(install::PRODUCT.len(), 77);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1652,7 +1681,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
     // What a new lamp has met (contract 0.212).
-    assert_eq!(build.units.len(), 64);
+    // The settings program of setup.
+    assert_eq!(build.units.len(), 65);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

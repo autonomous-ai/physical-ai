@@ -42,7 +42,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | – |
-| `consent/state` | – | `pai-voice` |
+| `consent/state` | – | `pai-setup` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |

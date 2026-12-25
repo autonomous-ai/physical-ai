@@ -32,7 +32,7 @@ A skill's trigger starts nothing by itself. The run is kept as an offer, and the
 | `body/unplug_request` | – | – |
 | `body/unplug_state` | – | `pai-body` |
 | `clock/local` | – | – |
-| `consent/state` | – | `pai-voice` |
+| `consent/state` | – | `pai-setup` |
 | `controls/pet` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
 | `ears/classes` | – | `pai-ears` |

@@ -96,7 +96,6 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `apps/trigger` | – | `pai-control`, `pai-mind` |
 | `chat/out` | – | `pai-cloud` |
-| `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |
@@ -141,7 +140,6 @@ To the hardware: the speaker.
 | It answers | Asked by |
 |---|---|
 | `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
-| `voice/set` | `pai-act` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |

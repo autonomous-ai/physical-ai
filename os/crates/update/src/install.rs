@@ -178,6 +178,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-setup-language.service"),
     // What a new lamp has met, until it has met all of it (contract 0.212).
     embedded!("pai-setup-meeting.service"),
+    // The lamp's yeses on the bus, and the settings asked for out loud.
+    embedded!("pai-setup-settings.service"),
     embedded!("pai-setup-done.path"),
     // Root's helpers for what the app changes after setup, without a reset
     // (#1959, #2853): the names' and zone's, and the Wi-Fi's with its boot
@@ -268,6 +270,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
+    "pai-setup-settings.service",
     "pai-setup-wifi-restore.service",
     "pai-setup-wifi@.service",
     "pai-setup.service",

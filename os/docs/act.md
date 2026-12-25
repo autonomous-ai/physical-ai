@@ -425,7 +425,7 @@ before that.
   they asked about (0.268). `set_setting {name, value}` goes to the program
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
-  language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
+  language and the voice to `pai-setup settings` on `voice/set`, and where work goes to `pai-tasks` on
   `tasks/remote_default`. A language or a voice that wasn't changed is answered with what it still
   is, from `setup/language` and `setup/voice` (contract 0.226). It
   takes no turn.

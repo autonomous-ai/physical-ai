@@ -160,6 +160,7 @@ pub const UNITS: &[&str] = &[
     "pai-setup-meeting.service",
     "pai-setup-recover.service",
     "pai-setup-reset.service",
+    "pai-setup-settings.service",
     "pai-setup-wifi-restore.service",
     "pai-setup-wifi@.service",
     "pai-setup.service",
