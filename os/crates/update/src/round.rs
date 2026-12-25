@@ -81,6 +81,10 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// In the records folder: the build and writer whose host steps ran
 /// (`Round::host_steps`), `<sequence> <writer sha256>`.
 const HOST_STEPS: &str = "host-steps";
+/// In the records folder: the build the lamp runs whose parts' files were
+/// found owing nothing (`Run::parts_owed`), `<sequence>`, so the board is
+/// read once per build, not every round.
+const PARTS_SEEN: &str = "parts-seen";
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -1480,6 +1484,75 @@ impl Run<'_, '_> {
         Ok(changes)
     }
 
+    /// The lamp's parts' own files of the build it already runs, planned
+    /// alone as `settings_of` plans them for a build it takes: a lamp the
+    /// migration job moved writes no image file (#12192 R16b, 25554), and
+    /// a part found after its switch had none written, so the first round
+    /// after writes and records them. No part, a part's files already the
+    /// build's or kept, or a build put back here: nothing, and the lamp is
+    /// up to date.
+    fn parts_owed(
+        &mut self,
+        state: &mut State,
+        manifest: &Manifest,
+        envelope: &[u8],
+    ) -> Result<(), Outcome> {
+        let seen = self.records.folder().join(PARTS_SEEN);
+        let mark = format!("{}\n", manifest.sequence);
+        if fs::read(&seen).is_ok_and(|was| was == mark.as_bytes()) {
+            return Ok(());
+        }
+        let nothing = |config: &Config| {
+            if config.apply {
+                let _ = write_whole(&seen, mark.as_bytes(), 0o600);
+            }
+            Ok(())
+        };
+        self.parts = self.parts_of(state, manifest);
+        if self.parts.is_empty() || self.check_refusal(state, manifest).is_err() {
+            return nothing(self.config);
+        }
+        let Ok(Some(variant)) = image::variant(&self.config.root) else {
+            return nothing(self.config);
+        };
+        let (mut files, shipped) = image::for_parts(&manifest.image, &variant, &self.parts);
+        if !self.config.image {
+            files.retain(|file| image::carried_alone(&manifest.image, &self.parts, &file.path));
+        }
+        let steps = match apply::plan(
+            &self.config.root,
+            &files,
+            &state.settings,
+            &BTreeMap::new(),
+            &shipped,
+        ) {
+            Ok(steps) => steps,
+            Err(error) => {
+                self.say(&format!(
+                    "the image's files are not written: they cannot be read: {error}"
+                ));
+                return nothing(self.config);
+            }
+        };
+        let writes = apply::writes(&steps);
+        if writes.is_empty() {
+            return nothing(self.config);
+        }
+        if crate::rollout::ordinary_grant(manifest) {
+            crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                envelope,
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+        }
+        self.image_writes.clone_from(&writes);
+        self.setting_writes = writes;
+        self.envelope = envelope.to_vec();
+        Ok(())
+    }
+
     /// Steps 2 to 5: what the newest build would change here, or why
     /// nothing will.
     fn look(
@@ -1498,7 +1571,14 @@ impl Run<'_, '_> {
         self.seen = Some(manifest.clone());
         if let Some(installed) = &state.installed {
             if manifest.sequence == installed.sequence {
-                let changes = self.after_handover(&manifest, state, &envelope)?;
+                let changes = match self.after_handover(&manifest, state, &envelope) {
+                    Err(Outcome::UpToDate(_)) => Vec::new(),
+                    other => other?,
+                };
+                self.parts_owed(state, &manifest, &envelope)?;
+                if changes.is_empty() && self.setting_writes.is_empty() {
+                    return Err(Outcome::UpToDate(manifest.sequence));
+                }
                 return Ok((manifest, changes, None));
             }
             if manifest.sequence < installed.sequence {

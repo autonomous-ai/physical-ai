@@ -3972,6 +3972,18 @@ part or its variant shipped, as above. A v1 lamp, or any lamp with no part,
 writes none of them and records no part. A lamp with the image switch on
 writes them as before.
 
+A lamp that already runs such a build without its parts' files, as the
+migration job leaves a 21233 lamp (the job writes no image file, #12192
+R16b on 25554), or one whose part was found only after its switch, gets them
+at its next round (`Run::parts_owed`): that round reads its parts, records
+them, plans the same subset, and switches to the build it runs with those
+files alone. Once a round finds nothing owed (no part, the files already the
+build's or kept, or the build put back on this lamp), `parts-seen` in the
+records folder holds the build's number, and the board is not read again
+for it. The part's file does not need its unit: after a write,
+`systemctl try-restart lamp-amp-auto.service` runs, and where the unit is
+absent its failure is only said (`image::after`).
+
 ## What was measured, and where
 
 On the development Mac (Intel, macOS 26.6, Rust 1.96.0), not on a lamp:
