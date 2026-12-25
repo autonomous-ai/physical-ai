@@ -118,3 +118,21 @@ before any arm or model had seen them; a key found wrong later is named with the
 
 `harder.py OUT 8000 88000` puts eleven months of talk about other people before that month, 96,014 lines in all, and leaves the
 month, the questions and the keys as they are: does a number of lines that was enough for a month hold for a year?
+
+`harder.py OUT 8000 all-different` keeps the facts, the questions and the keys and makes the small talk all different. The
+frozen month has 646 different texts in 8,008 lines, so N lines told there are far fewer different ones: a number of lines
+found good on it says nothing about real talk. `HARDER_FACTS=FILE` takes other people, facts and questions from a file. A
+question somebody has read while mending an arm can't judge the mend; the next month is written by one who saw no result.
+
+## Our own search, beyond arm 0
+
+- `EMBED_URL` and `EMBED_MODEL` let `arms/search.py` search by meaning beside the words. `SEARCH_TOLD` is how many lines it
+  tells. `SEARCH_ASKER` (the asker's name before the question) lost more than it won and stays off.
+- `arms/ask_again.py ARM …` lets the model search again in its own words: it sees the lines found and how many it wasn't
+  shown, and names up to three more searches, `ASK_AGAIN` times (2). `found` is then all it found.
+- `ASK_AS_ONE=1` makes the look and the answer one call. It is quicker and looks again only a third to a half as often: on one
+  month it lost nothing, on the other 4 to 8 of 54.
+- `ASK_BESIDE=1` sends the look and the answer out together, each in its own words, and tells the answer only if the look on
+  the same lines asked for nothing new.
+- An arm that answers by itself gives `answer` with `found`; `answers.py answer` keeps it. `first_ms` is when the answer's
+  first word came; for that the broker runs with `BENCH_STREAM=1` and the arm with `ASK_STREAM=1` (`ASK_BESIDE` always).
