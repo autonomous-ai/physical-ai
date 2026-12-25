@@ -876,7 +876,7 @@ impl Act {
         // ring is told on a topic. An act is played here.
         let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Pose { .. } | turns::Ask::Act(_)));
         let reply = match &taken {
-            turns::Taken::Given(_) | turns::Taken::Renewed(_) => given(),
+            turns::Taken::Given(_) | turns::Taken::Renewed(_) | turns::Taken::Voiced => given(),
             turns::Taken::Follows | turns::Taken::Waits => ActAskReply {
                 turn: "waits".into(),
                 behind: self.turns.ahead_of(&request),
@@ -1055,6 +1055,13 @@ impl Act {
             turns::Taken::Renewed(ask) => {
                 if let Some(ask) = ask {
                     self.send(ask, now_us);
+                }
+            }
+            turns::Taken::Voiced => {
+                self.tell(request, "given", None, now_us);
+                if let Some(ended) = Ended::of(request) {
+                    let who = pai_msgs::Actor::Voice;
+                    self.end(Ended { who, ..ended }, Went::Did, "", now_us);
                 }
             }
             turns::Taken::Follows => self.tell(request, "follows", None, now_us),

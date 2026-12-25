@@ -17,6 +17,10 @@ pub struct WordMark {
     /// How many characters of the whole answer's words come before the
     /// phrase, spaces and speech tags counted.
     pub at: u32,
+    /// How the voice says that phrase, up to the end of its sentence, in plain words: the marked
+    /// act's own ([`crate::NamedAct::voice`], contract 0.221). A voice that can't leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<String>,
 }
 
 impl WordMark {
@@ -24,7 +28,18 @@ impl WordMark {
     pub const MOST: usize = 32;
 
     pub fn check(&self) -> Result<(), Invalid> {
-        check_id("mark", &self.id)
+        check_id("mark", &self.id)?;
+        self.voice.as_deref().map_or(Ok(()), Self::check_voice)
+    }
+
+    /// Words the voice is told in square brackets, so with none of their own.
+    pub(crate) fn check_voice(voice: &str) -> Result<(), Invalid> {
+        let most = crate::ThoughtStep::TEXT_MOST;
+        crate::brain_thought::check_text("how the voice says it", voice, most, false)?;
+        if voice.contains(['[', ']']) || voice.trim().is_empty() {
+            return Err(Invalid(format!("{voice:?} can't be told to the voice")));
+        }
+        Ok(())
     }
 }
 

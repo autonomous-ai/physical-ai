@@ -103,6 +103,8 @@ impl Act {
             Ok(false) => {}
             Ok(true) => {
                 let acts = self.library.list.acts.iter();
+                let voiced = acts.clone().filter(|act| act.voice_only);
+                self.turns.knows_voiced(voiced.map(|act| act.name.clone()));
                 self.turns.knows(acts.map(|act| act.name.clone()));
                 for why in &self.library.left_out {
                     (self.note)(format!("act/library: left out, {why}"));
