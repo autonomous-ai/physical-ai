@@ -16,7 +16,7 @@ def msg(t, topic, **payload):
 
 def example(known=None, arrival=2, level=2):
     return [msg(0, "humans/faces/tracked", faces=[]),
-            msg(0, "light/drawn", level=1, on=True),
+            msg(1.5, "light/drawn", level=1, on=True),
             msg(2, "humans/faces/tracked", faces=[{"id": "scene0", "facing": True}]),
             msg(arrival, "world/events", kind="arrived"),
             msg(2, "world/state", people=[{"ids": ["scene0"], "person": known}]),
@@ -61,6 +61,16 @@ class Walk(unittest.TestCase):
         self.assertTrue(judge(log))
         log[-1].payload["position"] = [0.1]
         self.assertFalse(judge(log))
+
+    def test_late_receipt_and_late_light_are_different(self):
+        target = dict(kind="stranger", face="scene0", came=2, identity=None)
+        log = example()
+        for m in log[-2:]:
+            m.recv_us += 3_000_000
+        self.assertFalse(check["walk_evidence"](log, target)[0])
+        for m in log[-2:]:
+            m.at_us += 3_000_000
+        self.assertTrue(check["walk_evidence"](log, target)[0])
 
     def test_crossing(self):
         target = dict(kind="passerby", face="scene0", came=2, until=5, identity=None, side="left")

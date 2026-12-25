@@ -4914,7 +4914,7 @@ ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
 
 def walk_evidence(messages, case):
     """One scheduled entry. Times are on the scene clock. Joint and ring
-    reports use the recorder's receive time as the clocks differ."""
+    reports use receive times to locate the entry, ring stamps to bound the lift."""
     wrong, evidence = [], {}
     looks = on(messages, "humans/faces/tracked")
     if not looks:
@@ -4949,14 +4949,24 @@ def walk_evidence(messages, case):
         wrong.append("wrong identity")
     def brightness(p):
         return p.get("level", 0) if p.get("on") else 0
+    # The recorder can drain queued messages several simulated seconds
+    # late. Bound the response from the last pre-entry draw, using the
+    # ring's own timestamps throughout. This includes time *before* entry.
     drawn = on(messages, "light/drawn")
-    before = [brightness(m.payload) for m in drawn if m.recv_us < came]
-    notice = [m for m in on(messages, "light/reached") if came <= m.recv_us <= deadline
+    before = [m for m in drawn if m.recv_us < came]
+    prior = before[-1] if before else None
+
+    def in_window(m):
+        return (prior and m.clock == prior.clock and m.recv_us >= came
+                and prior.at_us < m.at_us <= prior.at_us + 2_000_000)
+
+    notice = [m for m in on(messages, "light/reached") if in_window(m)
               and m.payload.get("source") == "expression-notice"]
-    lift = next((m for m in drawn if before and came <= m.recv_us <= deadline and brightness(m.payload) > before[-1]
-                 and any(brightness(n.payload["light"]) == brightness(m.payload) for n in notice)), None)
-    evidence["light_ms"] = (lift.recv_us - came)/1000 if lift else None
-    evidence["light_n"] = [m.n for m in notice] + ([lift.n] if lift else [])
+    lift = next((m for m in drawn if in_window(m) and m.boot == prior.boot
+                 and brightness(m.payload) > brightness(prior.payload)
+                 and any(n.payload["light"] == m.payload for n in notice)), None)
+    evidence["light_bound_ms"] = (lift.at_us - prior.at_us)/1000 if lift else None
+    evidence["light_n"] = ([prior.n] if prior else []) + [m.n for m in notice] + ([lift.n] if lift else [])
     evidence["standing"] = posture_at(messages, came)
     joints = []
     for m in on(messages, "body/joint_states"):
