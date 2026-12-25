@@ -1040,20 +1040,7 @@ than passing null; unknown or null fields are refused before IPC.
 move a daily 4 PM reminder to 4:30; asked again, it set the new one and
 said it couldn't cancel the old one. Why its cancel failed is not known:
 its journal had rotated out (52e6's journald keeps about 20 MB, about
-2 h). The ROW on 28 Nov at 14:22 found one cause: a cancel said back to the
-lamp ("Actually, cancel that.") was held by the second route's hearing rule
-(`Heeding::holds_call`, #1712), which now holds only the sets. Nor a set
-once a cancel or a move of its own request took its one away
-(`schedule_holds::Change`, across the request's chat rounds): on lamp-52e6
-at 16714 (Fifth's gate, 29 Nov 07:01) "Actually, make it ten." listed the
-timers, cancelled the five-minute one, and had its `set_timer` held, so
-no timer was left. A cancel or a move after a held set of the same
-request is held too, so a change runs whole or not at all. A held
-schedule call ends its request with no reply of the model's: in silence
-when nothing changed, or with "I cancelled the old one, but didn't set
-the new one." when a set was held after its cancel ran and nothing
-replaced it (#9003). A move that moved is its own replacement, so a set
-held after one ends the request in silence. `move_reminder` does both halves in pai-schedule, in
+2 h). `move_reminder` does both halves in pai-schedule, in
 that order, so a move never depends on the model chaining a cancel and a
 set. (The old Policy's hold on the lamp's actions, `PAI_POLICY_HOLDS_ACTIONS`,
 which held a move as a set, went with the old Policy.) With `PAI_TIMER_ASKS_HOW_LONG`, a move whose words give no time is
@@ -1065,10 +1052,7 @@ new one set. Tests: `move_by_text_keeps_the_repeat_and_changes_only_the_time`,
 `a_room_reminder_moved_by_a_person_stays_the_rooms`,
 `a_move_whose_cancel_fails_says_both_are_set` (actions),
 `a_move_follows_the_reminder_and_one_with_the_old_kept_keeps_both`,
-`a_move_reads_as_a_cancel_and_sets_as_a_set`,
-`second_provider::tests::schedule_change::*` and
-`schedule_holds::tests::a_requests_change_of_the_schedule_runs_whole_or_not_at_all`
-(voice).
+`a_move_reads_as_a_cancel_and_sets_as_a_set`.
 
 **`pending_only` means due, not set (#1595).** An item is pending only once
 its time has come and it is not yet said (`engine.rs`, `tick`), so a list

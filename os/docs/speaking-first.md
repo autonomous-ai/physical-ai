@@ -734,13 +734,8 @@ not the voice's. Then:
 - **The window**: the next line the person begins within 8 s
   (`control_turn::OPEN_FOR_US`) is answered as spoken to the lamp. The
   coordinator follows its Start with `TurnOpened` on the provider worker's
-  input, and the busy-room rule takes it as a call, as a tap
-  (`attention::Attention::turn_opened`; the reason "a computer opened a
-  turn for it to answer"), on either route: the Live worker's rule, and on
-  the second route (the product's) the rule its worker keeps
-  (`Heeding`, told through `Engine::opening`), before the line's words are
-  judged, with `PAI_SPOKEN_TO` and in a busy room too. The tap's own
-  window stays 2 s.
+  input, and the line says so in its `opened`, so `pai-call` takes it as a
+  call ([call.md](call.md)).
 - **Answers**: as the window opens, `{"event":"begun","at_us":…,"id":N}`,
   the turn's id, unique for the voice's life. Then `{"outcome":"spoken"}`
   once the person spoke and the lamp's answer sounded (heard whole or cut),

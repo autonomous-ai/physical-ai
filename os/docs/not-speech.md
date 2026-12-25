@@ -342,8 +342,7 @@ it began clear of the lamp's voice and its 1.5 s echo tail
 rule judges it as any line, and a line of one or two words, not a
 question, with nothing written for the name, is still not answered on the
 hearing alone (#7891: on lamp-52e6 on 19 Nov "Lamp?", heard at 0.917, its
-word back not the name, was held; #7918; tests in
-`second_provider/tests/short_sound_name.rs`). One with a word in it, right after the
+word back not the name, was held; #7918). One with a word in it, right after the
 lamp's own question in a conversation going on, is judged as a line there
 too: the worker reads the same thread (`worker::lamp_just_asked`). So is
 one with a word in it said while the lamp waits for a yes or no of its own
@@ -550,7 +549,7 @@ one is chosen) and kept in the thread as the lamp's:
   ring cut by this request and cancel a voice-started run. The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's
   last words played out went to the model, or was held as a word of the
-  room's (`Heeding::began_just_after`). A stop that names the agent's work
+  room's. A stop that names the agent's work
   goes to the model instead, but only while the model can stop it:
   with the tasks part set up, the talk has `stop_agent_task` (tasks.md, "Stop that
   task"), and work this voice handed over may still be going
