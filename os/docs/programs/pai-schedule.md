@@ -26,7 +26,8 @@ No topic.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-thought`, `pai-voice`, `pai-world` |
+| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
+| `schedule/next` | – | `pai-world` |
 
 ## Asks
 

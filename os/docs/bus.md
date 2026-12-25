@@ -832,7 +832,7 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `memory/person` | pai-memory, `pai-memory` | pai-skills as `pai` | pai-skills, the owner's name for a made skill's read (#10709's A42; `memory.md` "The owner's name") | none: pai-skills' own credential of the name file (`PAI_SKILLS_OWNER_FILE`) is gone, and memory holds it |
 | `memory/page` | pai-memory, `pai-memory` | pai-thought as root | pai-thought, the stream's opening: yesterday's page and the person's (the Dec 22 build's piece 13; `memory.md` "The pages") | none: the pages are new, plain files under memory's own directory (`Pages/`), and no other program reads them |
 | `camera/glimpse` | pai-eyes, `pai` | pai-thought as root | pai-thought, the camera's newest picture for the stream, a JPEG attached to the reply (`pai_msgs::camera_glimpse`; `eyes.md` "The stream's glimpse") | none: it is new, and the picture is never on a topic or a socket |
-| `mood/feel` | pai-thought, `root` | root by hand (`Writer::by_hand`, a person's tool); on the virtual lamp's builds the developer's own processes too | none: a test's ask, through `pai-bus call` ([mood.md](mood.md)) | none: it is new |
+| `expression/feel` | pai-expression | pai-act.service as pai, for the mind; root by hand (`Writer::by_hand`, a person's tool); on the virtual lamp's builds the developer's own processes too | none: a new service | none: it is new |
 | `eyes/who` | pai-eyes, `pai` | pai-voice as root; pai-cloud, pai-skills and pai-bridge as `pai`; root by hand (`Writer::by_hand`, a person's tool) | the four units (`pai_ipc::eyes_who`) | none: `who.sock` is gone (#11720), and no unit names it (#10152): no unit passes pai-eyes `--who-socket`, and the voice's `PAI_EYES_WHO_SOCKET` is `eyes/who`, its on-switch for asking on the bus (`eyes_bus::root_from`: set and not empty) |
 | `eyes/known` | pai-eyes, `pai` | pai-voice as root; pai-skills and pai-world as `pai`; root by hand | the three units; pai-world is given no name (`pai_msgs::known::KnownAnswer::for_world`, contract 0.159) | none |
 | `eyes/photo` | pai-eyes, `pai` | pai-cloud as `pai` | pai-cloud | none (#11718) |
@@ -1265,6 +1265,7 @@ observed on the lamp in this review.
 | Topic | Kind | Published by | Intended reader |
 |---|---|---|---|
 | `schedule/due` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The mind, to have a due one said ([0.177](contract/0.177.md)); the voice, to render its clip; the world view and the stream |
+| `schedule/next` | latest, 1 s period, 3 s lifespan | `pai-schedule` | The world view, for `self.timers` ([0.189](contract/0.189.md)): the timers and reminders still to come, in people's words. In `STAYS_ON_THE_LAMP` and pai-skills' `NEVER_READ`: never off the lamp, never read by a skill |
 
 The additive [`ScheduleDue` message](msgs.md#optional-schedule-contract)
 carries a shared monotonic `ClockStamp`, persistent store identity and

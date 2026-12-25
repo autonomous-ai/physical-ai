@@ -62,13 +62,12 @@ pub fn camera(said: Option<&(String, Instant)>, now: Instant) -> Result<(), Stri
     }
 }
 
-/// What the camera's frame shows now: the faces as boxes, the face the
-/// lamp follows and its point, and who is there. While the camera is not
-/// open ([`camera`]) only that is said: no box, no point, no presence.
+/// What the camera's frame shows now: the faces as boxes, and who is there.
+/// While the camera is not open ([`camera`]) only that is said: no box, no
+/// presence.
 pub fn cam_svg(
     camera: Result<(), String>,
     faces: Option<&Message>,
-    body: Option<&Message>,
     presence: Option<&Message>,
 ) -> String {
     let mut svg = format!(
@@ -87,11 +86,9 @@ pub fn cam_svg(
         );
         return svg;
     }
-    let gaze = fresh::<ExpressionBody>(body).and_then(|body| body.gaze);
     match fresh::<Faces>(faces) {
         Some(faces) => {
             for face in &faces.faces {
-                let followed = gaze.as_ref().is_some_and(|gaze| gaze.face_id == face.id);
                 let (x, y) = (face.xmin * WIDTH, face.ymin * HEIGHT);
                 let (w, h) = (
                     (face.xmax - face.xmin) * WIDTH,
@@ -110,15 +107,11 @@ pub fn cam_svg(
                 {
                     label.push_str(" speaking");
                 }
-                if followed {
-                    label.push_str(" (followed)");
-                }
-                let colour = if followed { "#ffb000" } else { "#4fc3f7" };
                 let _ = write!(
                     svg,
                     "<rect class=\"face\" x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" \
-                     height=\"{h:.1}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"2\"/>\
-                     <text x=\"{x:.1}\" y=\"{:.1}\" fill=\"{colour}\">{label}</text>",
+                     height=\"{h:.1}\" fill=\"none\" stroke=\"#4fc3f7\" stroke-width=\"2\"/>\
+                     <text x=\"{x:.1}\" y=\"{:.1}\" fill=\"#4fc3f7\">{label}</text>",
                     (y - 3.0).max(10.0)
                 );
             }
@@ -127,15 +120,6 @@ pub fn cam_svg(
             }
         }
         None => svg.push_str("<text x=\"8\" y=\"16\" fill=\"#9aa0a6\">no look within 2 s</text>"),
-    }
-    if let Some(gaze) = gaze {
-        let _ = write!(
-            svg,
-            "<circle class=\"gaze\" cx=\"{:.1}\" cy=\"{:.1}\" r=\"5\" fill=\"none\" \
-             stroke=\"#ffb000\" stroke-width=\"2\"/>",
-            (gaze.x + 1.0) / 2.0 * WIDTH,
-            (gaze.y + 1.0) / 2.0 * HEIGHT
-        );
     }
     let caption = match fresh::<RoomPresence>(presence) {
         Some(presence) if presence.someone => "someone here".to_owned(),
@@ -194,11 +178,7 @@ pub fn latest_what(topic: &str, message: &Message) -> String {
         ),
         ExpressionBody::TOPIC => message.parse::<ExpressionBody>().map_or_else(
             |_| unreadable(),
-            |body| match (body.hold, body.gaze) {
-                (true, _) => "held".into(),
-                (false, Some(gaze)) => format!("following {}", watch::plain(&gaze.face_id)),
-                (false, None) => "no gaze".into(),
-            },
+            |body| if body.hold { "held" } else { "not held" }.into(),
         ),
         JointState::TOPIC => message.parse::<JointState>().map_or_else(
             |_| unreadable(),

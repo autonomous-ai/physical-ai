@@ -174,7 +174,7 @@ os/tools/program-pages/alone.sh pai-mind pai-world
 
 ```sh
 pai-bus --root BUS tap thought/step     # each step's record
-pai-bus --root BUS tap mood/state       # the feeling, and awake: every second
+pai-bus --root BUS tap expression/state # `mood`: what it feels, as it is shown
 ```
 
 The model here is scripted, and by default it answers that nothing happens. To see actions, start with a script, then make someone leave and come back:

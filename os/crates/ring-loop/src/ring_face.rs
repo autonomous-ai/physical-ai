@@ -468,7 +468,7 @@ impl Face {
         self.breath = breath;
     }
 
-    /// What the lamp feels, from `mood/state` ([`crate::ring_mood`]), or
+    /// What the lamp feels, from `world/state` ([`crate::ring_mood`]), or
     /// `None`: at rest the breath of the light goes deeper when lively and
     /// smaller when low, as the head's does (`pai_expression::feeling`).
     /// Never brighter than the light's own breath.
@@ -2321,7 +2321,7 @@ mod tests {
         assert_eq!(breaths(Some(1.0), frames), unset);
         let quick = breaths(Some(pai_msgs::MOOD_PACE_QUICKEST), frames);
         assert!((14..=15).contains(&quick), "{quick}");
-        let slow = breaths(Some(pai_msgs::MOOD_PACE_SLOWEST), frames);
+        let slow = breaths(Some(0.7), frames);
         assert!((8..=9).contains(&slow), "{slow}");
     }
 
@@ -2367,7 +2367,7 @@ mod tests {
     #[test]
     fn at_rest_the_eye_blinks_at_the_lamps_pace() {
         let (slow, plain, quick) = (
-            blinks(pai_msgs::MOOD_PACE_SLOWEST),
+            blinks(0.7),
             blinks(1.0),
             blinks(pai_msgs::MOOD_PACE_QUICKEST),
         );

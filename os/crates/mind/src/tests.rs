@@ -719,6 +719,68 @@ impl Senses for Timed {
     }
 }
 
+/// "How long is left on my tea?" is answered from the line's own call (contract 0.189): the timers
+/// still to come are told in it, so no list is asked for first. With the clock not set nothing is
+/// counted; whose they are and their raw list are never told.
+#[tokio::test]
+async fn the_timers_still_to_come_are_told_in_the_lines_own_call() {
+    struct Desk(Option<String>, bool);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.1
+        }
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            let due = crate::clock::wall_ms().unwrap() + 250_000;
+            world["self"]["timers"] = json!({"items": [
+                {"id": 12, "kind": "timer", "text": "tea", "set_unix_ms": 0, "due_unix_ms": due,
+                 "due_local": "2026-12-25T10:04"},
+                {"id": 13, "kind": "timer", "text": "a surprise", "person": "p-0123456789abcdef",
+                 "set_unix_ms": 0, "due_unix_ms": due, "due_local": "2026-12-25T10:04"},
+            ], "more": 0});
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn time(&self) -> Option<String> {
+            self.0.clone()
+        }
+    }
+    let zone = pai_local_time::LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();
+    let set = crate::time::told(&zone, 1_797_769_920_000);
+    for (time, counted, private) in [
+        (Some(set.clone()), true, true),
+        (Some(set), true, false),
+        (Some(crate::time::TOLD_UNSET.to_owned()), false, true),
+        (None, false, true),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Four minutes."])]);
+        let stage = Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        };
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(Desk(time, private)),
+            Arc::new(Kept::default()),
+            Arc::new(stage),
+        );
+        hear(&mind, line("l-t", "How long is left on my tea?")).await;
+        let told = model.asked()[0].system.clone();
+        assert_eq!(told.contains("\"tea\": a timer, 4 min "), counted, "{told}");
+        assert_eq!(
+            told.contains("- 1 that somebody else set"),
+            counted && !private
+        );
+        assert_eq!(told.contains("a surprise"), counted && private, "{told}");
+        assert!(!told.contains(crate::time::REMINDERS_FIRST));
+        for never in ["p-0123456789abcdef", "due_unix_ms"] {
+            assert!(!told.contains(never), "{never}: {told}");
+        }
+    }
+}
+
 /// The eval's time case (`evals/mind/looking.toml`, 149: "What time is it?"): the mind's call
 /// carries the lamp's local time and date, exactly and as it is said, so the model answers from
 /// it with no round for a tool, as today's voice tells its second route.
@@ -6407,6 +6469,10 @@ fn an_answers_pieces_are_asked_of_the_action_layer() {
             if let Some(call) = act.recv(Duration::from_millis(100)).unwrap() {
                 break call;
             }
+            // An ask that never came fails the test, with what the asker was told.
+            if asking.is_finished() {
+                panic!("{} asks came: {:?}", asked.len(), asking.join());
+            }
         };
         let request: pai_msgs::ActRequest = serde_json::from_value(call.body.clone()).unwrap();
         request.check().unwrap();
@@ -8602,8 +8668,9 @@ async fn a_line_nobody_heard_the_answer_to_waits_until_a_forget() {
     mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 5))
         .await;
     assert!(mind.waits("h-1.2-3"));
+    // Before the next line: the two may read the clock in the same microsecond.
     room.forgot_us
-        .store(crate::clock::now_us(), Ordering::SeqCst);
+        .store(crate::clock::now_us() - 1, Ordering::SeqCst);
     let last = mind
         .hear_aloud(said_ago("h-1.2-6", "Hey Lamp, hi", 0))
         .await;
@@ -8973,8 +9040,9 @@ async fn words_of_harm_the_first_reader_missed_are_answered_as_they_are_settled(
 }
 
 /// Under the speech split a called line is answered once its second reading is over, by the better
-/// words, or by its own where that brought none; and whichever is told first. A line the stream
-/// alone called, or the second reader heard itself, has none to wait for.
+/// words, or by its own where that brought none; and whichever is told first, with readings of other
+/// lines between. One the stream alone called is no other. One the second reader heard itself has
+/// none to wait for.
 #[tokio::test]
 async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     let turns = (0..5).map(|_| Turn::says(&["Yes."])).collect();
@@ -9003,8 +9071,10 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     lamp.settled("h-1.2-5", Some("window"));
     lamp.asked(3).await;
     lamp.heard("h-1.2-6", first("parakeet"));
+    lamp.read_again("h-1.2-6", "And tomorrow?", false).await;
+    lamp.read_again("h-1.2-7", "", false).await;
     lamp.settled("h-1.2-6", Some("for_me"));
-    lamp.asked(4).await;
+    assert!(lamp.asked(4).await.contains("And tomorrow?"));
 }
 
 /// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the

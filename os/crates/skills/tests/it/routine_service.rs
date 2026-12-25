@@ -274,6 +274,7 @@ rest = {{ op = "wake" }}
             .publish_json(
                 stamp.at_us,
                 &ExpressionState {
+                    mood: None,
                     stamp,
                     enabled: true,
                     turn: None,
