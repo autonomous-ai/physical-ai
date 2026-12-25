@@ -1,27 +1,41 @@
 import random
 
-from pai_act.motion import COUNTS, STEP_MS
+from pai_act.flow import Flow, breathe, burst, fill, over, run
 
 
 async def lighthouse(robot, size=1.0, speed=1.0):
-    """Stands tall like a lighthouse, sweeping a white beam from side to side through the dark."""
-    scale = min(size, 1.08)
-    side = random.choice((-1, 1)) * 20 * scale
-    poses = [
-        {"shoulder": 11 * scale, "elbow": 28 * scale, "nod": -10 * scale, "turn": -side, "seconds": 1},
-        {"turn": side, "seconds": 1.6},
-        {"turn": -side, "seconds": 1.6},
-        {"turn": side, "seconds": 1.6},
-    ]
-    # Follow the actual turn, including the extra time the arm needs at faster tempos.
-    path = robot.library.moves(poses, hold=0, pace=speed)[0]
-    stride = (len(path) + 99) // 100
-    frames = []
-    # The beacon comes round to the viewer at one end of each pass.
-    extent = max(1, round(abs(side) * COUNTS))
-    for _, _, turn, _, _ in path[::stride]:
-        beam = (max(0, turn) / extent) ** 2
-        frames.append([(6 + round(237 * beam), 12 + round(218 * beam), 24 + round(158 * beam))])
-    sweep = robot.move(*poses, hold=0, pace=speed)
-    robot.light("white", frames=frames, step_ms=stride * STEP_MS, beside=sweep)
-    await sweep
+    """Rises out of the blue and sweeps a white beacon across the water, sounding a low foghorn."""
+    side = random.choice((-1, 1))
+    tower = {"turn": -20 * side, "tilt": 7 * side, "shoulder": 11, "elbow": 28, "nod": -11}
+    across = {"turn": 20 * side, "tilt": -7 * side, "shoulder": 14, "elbow": 30, "nod": -12}
+    sea = breathe("blue", 0.28, 0.8, beats=3)
+    beam = over(sea, run("warm", 3, width=13, way=side))
+    beacon = Flow(
+        body=[
+            (1, {"turn": -5 * side, "shoulder": -4, "elbow": -5, "nod": -6}),
+            (3.2, tower),
+            (4.1, tower),
+            (7.1, across),
+            (10.1, tower),
+            (13.1, across),
+            (15.7, {}),
+        ],
+        light=[
+            (0, fill("blue", 3, back=0.2)),
+            (3, beam),
+            # The lens faces out to sea halfway through each sweep.
+            (5.2, over(beam, burst("white", 2.2)), 0.4),
+            (8.2, over(beam, burst("white", 2.2)), 0.4),
+            (11.2, over(beam, burst("white", 2.2)), 0.4),
+            (13.2, fill("blue", 2.5, down=True), 1),
+            (14.7, breathe("warm", 0.27, 0.45)),
+        ],
+        beat=random.uniform(0.45, 0.48) / speed,
+        size=size * random.uniform(0.95, 1.05),
+    )
+    going = beacon.play(robot, "white")
+    await beacon.at(5)
+    robot.say(random.choice(("[deep, sustained] Bwoooooom.", "[low, resonant] Hoooooonk.")))
+    await beacon.at(11)
+    robot.say("[deep, fading] Bwooom.")
+    await going
