@@ -169,6 +169,10 @@ pub struct TalkPiece {
     /// service said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_at: Option<i64>,
+    /// Why no record may have the talk's words from here on (contract 0.235): the voice keeps them out
+    /// of its memory and its summary. Absent when any may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
 }
 
 impl TalkPiece {
@@ -261,6 +265,10 @@ impl MindTalk {
     /// The `what` of a talk that is nothing but the offer of its `task` (contract 0.109): with no
     /// work to offer it isn't said, unless it answers a person's line.
     pub const OFFER_TASK: &str = "offer to hand this to your agent";
+    /// The `what` of a talk that is the question whether a computer may sign in as the account its
+    /// owner approved (0.235): the mind asks for the account as it words it, and with none waiting
+    /// it isn't said.
+    pub const SIGN_IN: &str = "sign_in";
 
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("talk", &self.id)?;

@@ -212,7 +212,8 @@ pub(super) async fn asked_ahead(shared: &Shared, request: u64) {
                     ChatEvent::Searched
                     | ChatEvent::Reasoning(_)
                     | ChatEvent::Line(_)
-                    | ChatEvent::Mark(..),
+                    | ChatEvent::Mark(..)
+                    | ChatEvent::Withheld,
                 )) => {}
                 Some(_) => break,
             }
@@ -235,6 +236,13 @@ pub(super) async fn say_kept(shared: &Shared, request: u64, kept: kept_round::Ke
         kept_round::said_done(shared, request);
     }
     said
+}
+
+/// `request` says words no record may have: they stay out of the memory here
+/// and out of the summary, whose note goes to a model and to memory.
+pub(super) fn kept_nowhere(request: u64) {
+    crate::remember::keep_out(request);
+    crate::care_line::hold_from_summary(request);
 }
 
 /// [`say_kept`]'s pieces, as they come.
@@ -274,6 +282,10 @@ async fn say_kept_pieces(
                 if !shared.emit(ProviderOutput::Answering { request, of }).await {
                     return said > 0;
                 }
+                continue;
+            }
+            Some(Ok(ChatEvent::Withheld)) => {
+                kept_nowhere(request);
                 continue;
             }
             Some(Ok(ChatEvent::Mark(line, mark))) => {
@@ -532,6 +544,10 @@ async fn stream_reply(
                 }
                 continue;
             }
+            Some(Ok(ChatEvent::Withheld)) => {
+                kept_nowhere(request);
+                continue;
+            }
             Some(Ok(ChatEvent::Mark(line, mark))) => {
                 sounds.mark(&mark);
                 let marked = ProviderOutput::Marked {
@@ -688,10 +704,19 @@ mod tests {
         line: &str,
         lease: Option<crate::memory_scope::ScopeLease>,
     ) -> Vec<ProviderOutput> {
+        run_as(engine, (7, lease), asked, line).await
+    }
+
+    async fn run_as(
+        engine: &mut Engine,
+        context: (u64, Option<crate::memory_scope::ScopeLease>),
+        asked: Asker,
+        line: &str,
+    ) -> Vec<ProviderOutput> {
         let shared = engine.shared.clone();
         let turn = super::super::answer(
             &shared,
-            (7, lease),
+            context,
             line.into(),
             asked,
             Times::new(Instant::now(), false),
@@ -991,6 +1016,29 @@ mod tests {
                 ("line-7".into(), Some("lean".into()), 5_000_000 + packet_us),
             ]
         );
+    }
+
+    /// An answer the mind says no record may have the words of (contract 0.235) is said as any, and
+    /// kept in neither the memory here nor the summary; the one before it is kept in both.
+    #[tokio::test]
+    async fn words_no_record_may_have_are_said_and_kept_nowhere() {
+        let kept = |request| {
+            (
+                crate::remember::kept_out(request),
+                crate::care_line::held_from_summary(request),
+            )
+        };
+        for (request, withheld) in [(7_235_001, false), (7_235_002, true)] {
+            let mut events = vec![Ok(ChatEvent::Text("One moment. ".into()))];
+            events.extend(withheld.then_some(Ok(ChatEvent::Withheld)));
+            events.push(Ok(ChatEvent::Text("Type 1 2 3 4.".into())));
+            events.push(Ok(ChatEvent::Done));
+            let (adapter, mut engine) = fixture(stream::iter(events).boxed());
+            run_as(&mut engine, (request, None), Asker::Spoken, "Connect it.").await;
+            let said = adapter.speech.lock().unwrap().concat();
+            assert_eq!(said, "One moment. Type 1 2 3 4.");
+            assert_eq!(kept(request), (withheld, withheld));
+        }
     }
 
     /// The voice is asked for the marked sentence with its sound before it (contract 0.221), and the

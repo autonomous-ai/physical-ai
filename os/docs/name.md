@@ -120,6 +120,14 @@ A hand's sleep closes the microphones. The voice stops publishing on
 `mic2/audio`, the only audio topic pai-name listens to. Neither service
 uses the legacy `mic2/sleep_audio` topic.
 
+## Its own words
+
+The canceller leaves some of the lamp's voice in the microphone, so a "Hey Lamp" the lamp says itself can reach the
+model. `pai-name` reads from the voice what the lamp says and when each word sounds, as `pai-stop` does (`src/own.rs`,
+one code for both). A hearing that falls in the time of the lamp's own "Hey Lamp", "Hi Lamp", "Hello Lamp" or "Lamp ơi"
+is told on none of its topics, and the journal has `its own name`. A person's call in that same moment is left to its
+words. A plain "lamp" isn't one, as the model doesn't take it for a call.
+
 ## How it hears
 
 Three small models, run every 80 ms (`src/hear.rs`). The design is

@@ -73,7 +73,8 @@ looks nor speaks has none, so nobody is the focus then; while the lamp speaks,
 they are held until it is done. Each face is known by whose it is: the `track` of the one
 of `people` whose `ids` have it, and since when they have been here. Where the world
 lists none, a face that follows an earlier one (`follows`, the eyes' refound face) keeps
-that one's focus and call.
+that one's focus and call. So does a face whose `track` changes: somebody who comes back
+has a new one until the eyes know who it is, a look or more later, and then the one they had before.
 
 **While the lamp speaks, only a call moves the focus from a face still in
 view.** The lamp makes no move of its own over its own words (#11876, finding
@@ -124,10 +125,13 @@ kept, each lasting 250 ms), and `pai-body` takes it from
 `pai-eyes`, which never wrote the topic). One aim a look, as the eyes' own
 aim was:
 
-- **The focused face, when that look has it and it is near:** `{"face":{"x",
-  "y","size","turned"}}`, its box's middle from the picture's middle (-1 left
-  or top, 1 right or bottom), its height as a share of the picture's, and
-  `turned` 0 (the faces don't carry where the nose is, and the body doesn't
+- **The focused face, when that look has it and it is near, or called the lamp
+  from wherever they are:** `{"face":{"x",
+  "y","size","turned"}}`, its middle from the picture's middle (-1 left
+  or top, 1 right or bottom). Where the picture's side cuts a near face, that is
+  the whole face's middle, told by its height (`Face::middle_across`, contract
+  0.260), and `x` goes past 1 when more than half of it is outside. `size` is
+  its height as a share of the picture's, and `turned` 0 (the faces don't carry where the nose is, and the body doesn't
   read it).
 - **A person whose face isn't in the picture, when that look has no face at
   all:** where their head must be, from the eyes' body points
@@ -155,7 +159,8 @@ aim was:
   The body still stays up for them, answers their call and turns to them for
   a look.
 - **Else no face,** `{"face":null}`: nobody in view, a focus across the room
-  (under 0.15 of the picture's height, the line the eyes' own aim drew), or a
+  that didn't call it (under 0.15 of the picture's height, the line the eyes'
+  own aim drew), or a
   focused face missing from this look. The focus holds such a face for 1 s,
   but no aim is made from where it was: the body holds its aim, and after a
   while lets it go.

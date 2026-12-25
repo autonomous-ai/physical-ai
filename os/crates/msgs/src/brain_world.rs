@@ -188,6 +188,9 @@ pub struct WorldSelf {
     /// happened, and on a lamp set up before it was told.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub meeting: Option<crate::SetupMeeting>,
+    /// How far signing a person's computer in has come (contract 0.235): absent while there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<crate::TaskSignIn>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -539,6 +542,8 @@ impl WorldView {
     pub const TIMERS: &str = "self.timers";
     /// The work under way and ended, and who asked for it (contract 0.184).
     pub const TASKS: &str = "self.tasks";
+    /// How far signing a person's computer in has come (contract 0.235).
+    pub const SIGN_IN: &str = "self.sign_in";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -552,6 +557,7 @@ impl WorldView {
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
+            Self::SIGN_IN,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))
