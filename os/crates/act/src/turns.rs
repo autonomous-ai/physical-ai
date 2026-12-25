@@ -1937,6 +1937,7 @@ mod tests {
             asked("app", "call", "light", json!({"to": "blue"})),
             Ask::Call { source: Some(source), .. } if source == ActRequest::APP
         ));
+    }
 
     /// Every code a request is passed over with here can be said on `act/turns`. One that a line
     /// wasn't for the lamp is told there as `held`.
