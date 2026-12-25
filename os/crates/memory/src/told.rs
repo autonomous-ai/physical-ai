@@ -396,7 +396,7 @@ fn person(
 }
 
 /// A person's page within a profile's bound: their routines first and whole, then the notes. When it
-/// is too long, the oldest notes give way. Who they are is `pai-learn`'s list alone (contract 0.285).
+/// is too long, the oldest notes give way. Who they are is `pai-learn`'s list alone (contract 0.287).
 pub fn about(page: &str) -> String {
     let mut head = String::new();
     let usual = routines::of_page(page);
