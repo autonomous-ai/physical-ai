@@ -1576,6 +1576,45 @@ fn whom_the_eyes_know_again_is_the_same_one_whatever_their_number() {
     assert_eq!(news.iter().filter(theirs).count(), 1, "came, once");
 }
 
+/// A face that shows nobody by the eyes' own bar, small and unsure, is nobody here either: not in the
+/// list, no news, and not the one who was lost a moment ago. From the look that shows someone they
+/// are there, told once, and they stay when the detector is unsure of them again (contract 0.246).
+#[test]
+fn a_face_that_shows_nobody_is_nobody_who_came() {
+    let mut run = Replay::new();
+    let far = |id: &str, sure: f32| {
+        let mut face = face_json(id, 0.05, true, None);
+        face["confidence"] = json!(sure);
+        face
+    };
+    let tracks = |run: &mut Replay, at: u64| -> Vec<String> {
+        let view = run.world.view(at, false);
+        view.people.into_iter().map(|one| one.track).collect()
+    };
+    desk_second(&mut run, T0, 60, &[]);
+    let me = || face_json("f1", 0.3, true, None);
+    for s in 1..5 {
+        seen_here(&mut run, T0 + s * S, &[me()]);
+    }
+    let mut news = Vec::new();
+    // Out of view, and something unsure in the picture: it isn't them found again.
+    for s in 5..12 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[far("f2", 0.62)]));
+        assert!(tracks(&mut run, T0 + s * S).is_empty(), "{s}");
+    }
+    for s in 12..15 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[me(), far("f2", 0.69)]));
+        assert_eq!(tracks(&mut run, T0 + s * S), ["f1"], "{s}");
+    }
+    assert_eq!(news, []);
+    for (s, sure) in [(15, 0.78), (16, 0.62), (17, 0.61), (18, 0.60)] {
+        news.extend(seen_here(&mut run, T0 + s * S, &[me(), far("f2", sure)]));
+        assert_eq!(tracks(&mut run, T0 + s * S), ["f1", "f2"], "{s}");
+    }
+    let came = |(kind, _): &&(WorldEventKind, _)| *kind == WorldEventKind::FaceCame;
+    assert_eq!(news.iter().filter(came).count(), 1, "{news:?}");
+}
+
 /// Known again only after they were told as somebody new: they are the one from before, their stay
 /// counts from when they came back, and the number they had in between is not told as gone.
 #[test]
