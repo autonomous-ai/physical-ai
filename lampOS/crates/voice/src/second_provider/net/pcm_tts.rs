@@ -14,8 +14,6 @@ use super::{
 };
 use crate::second_config::PcmProvider;
 use std::collections::VecDeque;
-use std::io::{Read as _, Seek as _, Write as _};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{Semaphore, SemaphorePermit, watch};
@@ -29,18 +27,11 @@ static GRADIUM_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
 static HEYGEN_GATE: Semaphore = Semaphore::const_new(IN_FLIGHT);
 /// HeyGen's documented limit: 30 requests a minute.
 const HEYGEN_PER_MINUTE: usize = 30;
-/// Where the last minute's requests to HeyGen are kept ([`Minute::kept`]).
-#[cfg(not(test))]
-const HEYGEN_ASKED: &str = "/run/lampos-voice/heygen-asked";
-/// HeyGen's minute, shared by every request to it.
+/// HeyGen's minute, shared by every request to it from this process.
 #[derive(Default)]
 struct Minute {
     /// When each of the last minute's requests went.
     asked: Mutex<VecDeque<Instant>>,
-    /// The file those times are kept in, one count for every process of the
-    /// voice: the speech cache asks from one, the answers from another, and
-    /// HeyGen counts both. Without it, this process's own count.
-    kept: Option<PathBuf>,
     /// How many pieces of answers, and lines asked to say, are asking now or
     /// waiting to: a line made ahead of its need goes after them all.
     pieces: watch::Sender<usize>,
@@ -62,18 +53,14 @@ impl Drop for Asking<'_> {
     }
 }
 
-/// The voice's one count of them, shared by live speech and the speech
-/// cache. In a test each voice has its own: the tests beside it, run at the
+/// The process's one count of them. The answers' process makes every line
+/// ahead too, the speech cache's fixed ones among them, so its count holds
+/// all of both. In a test each voice has its own: the tests beside it, run at the
 /// same time, would else use up its minute.
 fn heygen_minute() -> Arc<Minute> {
     #[cfg(not(test))]
     {
-        static ASKED: std::sync::LazyLock<Arc<Minute>> = std::sync::LazyLock::new(|| {
-            Arc::new(Minute {
-                kept: Some(HEYGEN_ASKED.into()),
-                ..Minute::default()
-            })
-        });
+        static ASKED: std::sync::LazyLock<Arc<Minute>> = std::sync::LazyLock::new(Arc::default);
         ASKED.clone()
     }
     #[cfg(test)]
@@ -405,8 +392,7 @@ impl PcmTts {
         loop {
             // The sender is this voice's own, so it is never gone here.
             let _ = pieces.wait_for(|pieces| *pieces == 0).await;
-            let Some(wait) = asked_lately(&self.minute, |asked| room_in(asked, HEYGEN_AHEAD_MOST))
-            else {
+            let Some(wait) = room_in(&asked_lately(&self.minute), HEYGEN_AHEAD_MOST) else {
                 return;
             };
             tokio::time::sleep(wait).await;
@@ -480,63 +466,20 @@ enum Asked {
     Limited(Option<Duration>),
 }
 
-/// `edit` on the last minute's requests to HeyGen, those older let go: as
-/// [`Minute::kept`] has them, no other process changing them meanwhile, and
-/// what `edit` changes kept there.
-fn asked_lately<T>(minute: &Minute, edit: impl FnOnce(&mut VecDeque<Instant>) -> T) -> T {
+/// The last minute's requests to HeyGen, those older let go.
+fn asked_lately(minute: &Minute) -> std::sync::MutexGuard<'_, VecDeque<Instant>> {
     let mut asked = minute
         .asked
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    // Locked till dropped.
-    let mut kept = minute.kept.as_ref().and_then(|path| {
-        std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(false)
-            .read(true)
-            .write(true)
-            .open(path)
-            .and_then(|file| file.lock().map(|()| file))
-            .ok()
-    });
-    let (now, now_ms) = (Instant::now(), monotonic_ms());
-    let mut text = String::new();
-    if let Some(file) = &mut kept
-        && file.read_to_string(&mut text).is_ok()
+    let now = Instant::now();
+    while asked
+        .front()
+        .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
     {
-        *asked = text
-            .lines()
-            .filter_map(|at| now_ms.checked_sub(at.parse().ok()?))
-            .filter_map(|ago| now.checked_sub(Duration::from_millis(ago)))
-            .collect();
+        asked.pop_front();
     }
-    asked.retain(|at| now.duration_since(*at) < Duration::from_secs(60));
-    let before = asked.len();
-    let edited = edit(&mut asked);
-    if let Some(file) = &mut kept
-        && asked.len() != before
-    {
-        let text: String = asked
-            .iter()
-            .map(|at| {
-                let ago = u64::try_from(now.duration_since(*at).as_millis()).unwrap_or(u64::MAX);
-                format!("{}\n", now_ms.saturating_sub(ago))
-            })
-            .collect();
-        // Not kept: this process's own count goes on.
-        let _ = file
-            .set_len(0)
-            .and_then(|()| file.rewind())
-            .and_then(|()| file.write_all(text.as_bytes()));
-    }
-    edited
-}
-
-/// Milliseconds on the clock every process of one boot shares.
-fn monotonic_ms() -> u64 {
-    let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
-    u64::try_from(now.tv_sec).unwrap_or_default() * 1_000
-        + u64::try_from(now.tv_nsec).unwrap_or_default() / 1_000_000
+    asked
 }
 
 /// `None` while fewer than `most` requests went in the last minute, else how
@@ -549,13 +492,12 @@ fn room_in(asked: &VecDeque<Instant>, most: usize) -> Option<Duration> {
 /// A place in HeyGen's minute taken now (`None`), or how long until one is
 /// free.
 fn minute_place(minute: &Minute) -> Option<Duration> {
-    asked_lately(minute, |asked| {
-        let wait = room_in(asked, HEYGEN_PER_MINUTE);
-        if wait.is_none() {
-            asked.push_back(Instant::now());
-        }
-        wait
-    })
+    let mut asked = asked_lately(minute);
+    let wait = room_in(&asked, HEYGEN_PER_MINUTE);
+    if wait.is_none() {
+        asked.push_back(Instant::now());
+    }
+    wait
 }
 
 /// Whether the answer's head says the audio is what the voice plays: a body
@@ -912,43 +854,6 @@ mod tests {
         assert_eq!(made.unwrap(), samples);
         assert!(began.elapsed() >= leaves / 2, "{:?}", began.elapsed());
         assert_eq!(tts.minute.asked.lock().unwrap().len(), HEYGEN_AHEAD_MOST);
-    }
-
-    /// The speech cache and the answers ask from two processes: what either
-    /// asked counts in the other, and in one that starts again, so together
-    /// they never pass HeyGen's minute, and a line made ahead in one leaves
-    /// the other's answers their half.
-    #[test]
-    fn heygens_minute_is_one_for_every_process_of_the_voice() {
-        let dir = std::env::temp_dir().join(format!("heygen-asked-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let process = || Minute {
-            kept: Some(dir.join("asked")),
-            ..Minute::default()
-        };
-        let ahead = |of: &Minute| asked_lately(of, |asked| room_in(asked, HEYGEN_AHEAD_MOST));
-        let (cache, answers) = (process(), process());
-        for _ in 0..7 {
-            assert!(minute_place(&cache).is_none());
-        }
-        for _ in 7..HEYGEN_AHEAD_MOST {
-            assert!(ahead(&answers).is_none());
-            assert!(minute_place(&answers).is_none());
-        }
-        for each in [&cache, &answers, &process()] {
-            let wait = ahead(each).expect("half of the minute is used");
-            assert!(wait > Duration::from_secs(50) && wait <= Duration::from_secs(60));
-        }
-        for _ in HEYGEN_AHEAD_MOST..HEYGEN_PER_MINUTE {
-            assert!(minute_place(&answers).is_none());
-        }
-        assert!(minute_place(&cache).is_some());
-        // Those over a minute old, and those of an earlier boot, are let go.
-        let now = monotonic_ms();
-        let old = format!("{}\n{}\n", now.saturating_sub(60_001), now + 60_000);
-        std::fs::write(dir.join("asked"), old).unwrap();
-        assert_eq!(asked_lately(&cache, |asked| asked.len()), 0);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A line made ahead goes after every piece of an answer that is asking or

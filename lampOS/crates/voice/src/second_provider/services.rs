@@ -90,6 +90,12 @@ pub trait Services: Send + Sync + 'static {
         let _ = text;
         Box::pin(async { Ok(false) })
     }
+    /// The speech cache's fixed lines, in the owner's words, when the voice
+    /// they are said in is one only the answers' process makes lines ahead in
+    /// ([`Self::make_ahead`]): the speech cache plays each once it is made.
+    fn speech_cache_lines(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
     /// As [`Services::speak`], a piece of `turn`'s answer, which the voice
     /// may journal ([`net::Tts::speak_for`]).
     fn speak_for(
@@ -225,7 +231,7 @@ pub struct Net {
     /// second failure on, as [`Self::own_gemini`]'s does.
     own_pcm: Option<(Arc<PcmTts>, Arc<net::OwnVoiceLost>)>,
     /// The lines said ahead in the person's own HeyGen voice, each made once
-    /// and kept ([`crate::say::tts_cache::route_lines`]); the lamp's one voice
+    /// and kept ([`crate::say::tts_cache::own_lines`]); the lamp's one voice
     /// says one till then. None for any other voice, which says them itself.
     own_lines: Option<Arc<crate::say::tts_cache::TtsCache>>,
     /// Phonon, the voice on the lamp (`own_phonon.voice`, #8754): first for
@@ -1012,13 +1018,16 @@ impl Net {
             )?),
             net::own_voice_lost(),
         ));
-        let at = own.provider.base_url();
-        self = self.keeping_their_lines_in(&crate::say::tts_cache::route_dir(), at);
+        if own.provider == crate::second_config::PcmProvider::HeyGen {
+            let at = own.provider.base_url();
+            self.own_lines = Some(Arc::new(crate::say::tts_cache::own_lines_here(at, &own)));
+        }
         Ok((self, true))
     }
 
     /// The person's HeyGen lines ([`Self::own_lines`]) made at `base_url` and
-    /// kept in `dir`; nothing for another voice.
+    /// kept in `dir`; nothing for another voice: tests only.
+    #[cfg(test)]
     fn keeping_their_lines_in(mut self, dir: &std::path::Path, base_url: &str) -> Self {
         self.own_lines = self
             .config
@@ -1026,12 +1035,7 @@ impl Net {
             .own_pcm_voice
             .as_ref()
             .filter(|own| own.provider == crate::second_config::PcmProvider::HeyGen)
-            .map(|own| {
-                let language = self.config.stt_language.as_deref().unwrap_or_default();
-                Arc::new(crate::say::tts_cache::route_lines(
-                    dir, base_url, own, language,
-                ))
-            });
+            .map(|own| Arc::new(crate::say::tts_cache::own_lines(dir, base_url, own)));
         self
     }
 
@@ -1806,11 +1810,17 @@ impl Services for Net {
             std::thread::Builder::new()
                 .name("own-lines".into())
                 .spawn(move || {
-                    let _ = made.send(lines.samples(&text).map(|_| lines.kept(&text).is_some()));
+                    let _ = made.send(lines.make(&text));
                 })
                 .map_err(|why| why.to_string())?;
             waited.await.unwrap_or(Err("its thread ended".to_owned()))
         })
+    }
+
+    fn speech_cache_lines(&self) -> Vec<&'static str> {
+        self.their_lines()
+            .map(|lines| lines.warm_lines())
+            .unwrap_or_default()
     }
 
     fn speak_for(
