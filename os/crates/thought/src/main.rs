@@ -671,6 +671,8 @@ fn run(args: Args) -> Result<(), String> {
     // Whether each line called the lamp, as `pai-call` judged it: the line itself goes out before
     // (contract 0.114).
     let mut verdicts = subscribe(CallVerdict::TOPIC, CallVerdict::TYPE)?;
+    // Whether the talk's model answered a line: after failed steps, the way is open again (0.245).
+    let mut decisions = subscribe(pai_msgs::MindDecision::TOPIC, pai_msgs::MindDecision::TYPE)?;
     // What the lamp itself said, as the voice plays it: told in each moment for ten minutes, so
     // the stream doesn't say it again (the PM's 11:53 on #12464).
     let mut said = subscribe(SaidLine::TOPIC, SaidLine::TYPE)?;
@@ -831,6 +833,13 @@ fn run(args: Args) -> Result<(), String> {
                     && verdict.check().is_ok()
                 {
                     fresh.judged(verdict);
+                }
+            }
+            for message in take(&mut decisions) {
+                if let Ok(decision) = message.parse::<pai_msgs::MindDecision>()
+                    && decision.check().is_ok()
+                {
+                    fresh.model_answered |= decision.model_answered();
                 }
             }
             fresh.did.append(&mut not_sent);
