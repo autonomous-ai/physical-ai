@@ -171,10 +171,14 @@ fn forgotten(answer: &Value) -> Replied {
 /// The question for a face known by another name. That they `spelled` this one stays said with the yes; a yes to the new
 /// name is never carried to another question's ask.
 fn known_as(known: &str, spelled: bool) -> String {
-    let too = if spelled { " and spelled true" } else { "" };
+    let with = if spelled {
+        ", new_name true and spelled true"
+    } else {
+        " and new_name true"
+    };
     format!(
         "You know this face as {known}. Ask whether they want to be called by the new name from now on. Only if they say \
-         yes, call this again with new_name true{too}."
+         yes, call this again with the same name{with}."
     )
 }
 
@@ -352,7 +356,7 @@ mod tests {
         assert_eq!((then.accepted, then.why.as_str()), (false, "known_as"));
         let then = words(then);
         assert!(
-            then.ends_with("with new_name true and spelled true."),
+            then.ends_with("with the same name, new_name true and spelled true."),
             "{then}"
         );
         let both = json!({"name": "Bram", "new_name": true, "spelled": true});
