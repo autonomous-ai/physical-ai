@@ -33,9 +33,10 @@ the detector missed: the bridge.
 | `name/heard` | the lamp's name, from `pai-name`: its score, and when it began (read time less `ago_ms`) |
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
-| `voice/state` | whether the lamp speaks: a line begun over its words goes on with them, and a tap while it speaks stops it |
+| `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone |
-| `robot/outcome` | where the lamp's words ended: any act of the voice's (an answer, a fixed line, an asked line), played to its end or cut |
+| `voice/line` | which ask a line that is no reply is said for, as it begins: a hello, a remark, a skill's words. `voice/state` never shows these as speech. Never the words |
+| `robot/outcome` | that an act of the voice's was cut: it ends the carry of a call by name. And where such a line's words ended, played to their end or cut. Not where an answer's did: this comes seconds after a cut |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
 | `thought/listening` | whether the brain took a line as said to the lamp (`for_me`). From `pai-thought` alone, no words |
@@ -79,7 +80,12 @@ A line is called, in this order:
 2. **`window`**: the line began while the lamp spoke, or within 20 s of
    where its words ended, played to their end or cut: a stop keeps the
    window (the product owner, 27 Nov 2026: "any conversation has a 20s
-   window"). Or it began within 15 s of the end of a line with its name
+   window"). The voice cuts its words for a line 1.5 to 8 ms before that line
+   begins, so where they ended is taken from `voice/state`, by the voice's own
+   clock. Until 25 Dec it was taken from `robot/outcome`, 2 to 7 s late: "go on"
+   to a story just cut began "before the words ended", and got no answer. A line
+   said for an ask that `voice/state` never shows as speech has its end on
+   `robot/outcome` alone, and that one counts. Or it began within 15 s of the end of a line with its name
    in it, whatever called that line, or called by a tap, before the lamp spoke ("Hey Lamp, what's the weather" …
    "in Hanoi"). A stop ends that carry. **Only something said goes on with a
    talk.** The call is made as the sound begins, so the voice loses no time; if
