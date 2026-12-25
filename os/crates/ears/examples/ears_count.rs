@@ -13,6 +13,10 @@ use std::{
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -20,7 +24,7 @@ const BLOCK_BYTES: usize = 640;
 const PERIOD: Duration = Duration::from_millis(20);
 
 /// The voice's word that the microphone may be open, every 10 ms, and what it is doing.
-fn voice(bus: &Bus, doing: Voice) -> io::Result<()> {
+fn voice(bus: &Bus, doing: Voice, latest_us: &AtomicU64) -> io::Result<()> {
     let clock_id = pai_bus::kernel_boot_id().ok_or_else(|| io::Error::other("no boot id"))?;
     let mut lease = bus.publisher_declared(
         MicrophonePrivacy::TOPIC,
@@ -29,8 +33,14 @@ fn voice(bus: &Bus, doing: Voice) -> io::Result<()> {
     )?;
     let mut state =
         bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")?;
+    let mut before = None;
     for sequence in 1.. {
         let at_us = pai_ipc::monotonic_us();
+        // From one lease to the next: over 50 ms is this stand-in's fault, not pai-ears'.
+        latest_us.fetch_max(
+            at_us - before.replace(at_us).unwrap_or(at_us),
+            Ordering::Relaxed,
+        );
         let said = MicrophonePrivacy {
             stamp: ClockStamp {
                 clock_id: clock_id.to_owned(),
@@ -80,7 +90,9 @@ fn count(ears: &Path, models: &Path, out: &Path, file: &Path) -> io::Result<Stri
         Voice::Resting
     };
     let voices = bus.clone();
-    std::thread::spawn(move || voice(&voices, doing));
+    let lease_us = Arc::new(AtomicU64::new(0));
+    let gaps = lease_us.clone();
+    std::thread::spawn(move || voice(&voices, doing, &gaps));
     let mut microphone = bus.publisher_declared(Audio::TOPICS[0], &Audio::declaration(), "ears")?;
     let mut sequence = 0;
     let mut send = |bytes: &[u8]| {
@@ -163,8 +175,9 @@ fn count(ears: &Path, models: &Path, out: &Path, file: &Path) -> io::Result<Stri
     let _ = program.wait();
     lines.flush()?;
     Ok(format!(
-        "{name}: {said} messages, {unscored} with no score; the latest block {} ms late",
-        latest.as_millis()
+        "{name}: {said} messages, {unscored} with no score; the latest block {} ms late, the lease at most {} ms after the one before",
+        latest.as_millis(),
+        lease_us.load(Ordering::Relaxed) / 1000
     ))
 }
 
