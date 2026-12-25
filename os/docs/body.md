@@ -4535,10 +4535,11 @@ below, yaw settled 10 counts short and roll 16 to 19 short.
 
 While the encoder stays still, the body uses the smallest step asked
 in this direction over the existing following window. This accounts
-for load feedback arriving after the write. For a proportional servo,
-the distance that would give a resting load is the measured distance
-times `STALL_LOAD` divided by the load. The next step can grow by one
-encoder count toward that estimate, within the tracking allowance.
+for load feedback arriving after the write. The body rounds the
+estimated load per count up and keeps its peak over the same window.
+Dividing `STALL_LOAD` by that peak estimates how far a proportional
+servo can reach under light load. The step can grow one encoder count
+at a time, within the tracking allowance.
 A reversal starts small again. Load above the joint's own bound
 returns the goal to the measured position. A hand carrying the joint
 moves the point of contact with it.

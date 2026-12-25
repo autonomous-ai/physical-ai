@@ -6030,7 +6030,8 @@ enum Grip {
     Free,
     Caught {
         at: u16,
-        recent: [u16; FOLLOW_STEPS],
+        // Written goal and estimated load per count.
+        recent: [(u16, u16); FOLLOW_STEPS],
     },
     Returning,
 }
@@ -6079,20 +6080,20 @@ impl Grip {
     fn caught_at(at: u16) -> Self {
         Self::Caught {
             at,
-            recent: [at; FOLLOW_STEPS],
+            recent: [(at, 0); FOLLOW_STEPS],
         }
     }
 
     fn goal(&mut self, asked: u16, written: u16, read: Sample, bound: u16, tracking: u16) -> u16 {
         if let Self::Caught { at, mut recent } = *self {
             // A guard after this rule may have shortened the last request.
-            recent[0] = recent[0].clamp(at.min(written), at.max(written));
+            let probe = recent[0].0.clamp(at.min(written), at.max(written));
+            recent[0].0 = probe;
             let moved = read.position.abs_diff(at) > STOOD_JITTER;
             let followed = moved
                 && read.load <= STALL_LOAD
-                && read.position.abs_diff(recent[0]) < at.abs_diff(recent[0])
-                && read.position.abs_diff(at)
-                    <= recent[0].abs_diff(at).saturating_add(STOOD_JITTER);
+                && read.position.abs_diff(probe) < at.abs_diff(probe)
+                && read.position.abs_diff(at) <= probe.abs_diff(at).saturating_add(STOOD_JITTER);
             if read.load > bound || (moved && !followed) {
                 // Resistance, or a hand carrying the joint. Unload here.
                 *self = Self::caught_at(read.position);
@@ -6104,7 +6105,7 @@ impl Grip {
                 // reversal starts again at the first small step.
                 let gap = recent
                     .into_iter()
-                    .map(|goal| {
+                    .map(|(goal, _)| {
                         if asked > at {
                             goal.saturating_sub(at)
                         } else {
@@ -6113,15 +6114,19 @@ impl Grip {
                     })
                     .min()
                     .unwrap_or(0);
-                // At rest the servo is proportional. Project the distance
-                // that still gives a resting load, and try at most one more
-                // encoder count. Never wind up past the tracking allowance.
-                let budget = u32::from(gap) * u32::from(STALL_LOAD) / u32::from(read.load.max(1));
-                let reach = budget.min(u32::from(tracking)) as u16;
-                let reach = reach.min(gap.saturating_add(1)).max(FOLLOW_NET);
-                let next = asked.clamp(at.saturating_sub(reach), at.saturating_add(reach));
+                // At rest the servo is proportional. Round the load per
+                // count up and use its peak over the same window. One
+                // light sample must not spend the next count of travel.
                 recent.rotate_right(1);
-                recent[0] = next;
+                recent[0].1 = read.load.div_ceil(gap.max(1));
+                let peak = recent.iter().map(|&(_, load)| load).max().unwrap_or(0);
+                let budget = STALL_LOAD / peak.max(1);
+                let reach = budget
+                    .min(tracking)
+                    .min(gap.saturating_add(1))
+                    .max(FOLLOW_NET);
+                let next = asked.clamp(at.saturating_sub(reach), at.saturating_add(reach));
+                recent[0].0 = next;
                 *self = Self::Caught { at, recent };
                 return next;
             }

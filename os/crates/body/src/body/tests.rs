@@ -32887,6 +32887,29 @@ fn a_quiet_grip_probes_from_contact_and_yields_to_pressure_or_a_carried_joint() 
 }
 
 #[test]
+fn a_quiet_grip_keeps_a_delayed_load_from_asking_one_count_too_far() {
+    // Model the lag seen on dance_twist. At six counts the load still
+    // reads 81 from the five-count step. A seventh count gave 112.
+    let at = 1_729;
+    let mut grip = Grip::caught_at(at);
+    let limits = Limits::FOLDED;
+    let mut written = at;
+    let mut furthest = 0;
+    for load in [0, 65, 65, 81, 97] {
+        for _ in 0..FOLLOW_STEPS {
+            let sample = Sample {
+                position: at,
+                load,
+                ..Sample::default()
+            };
+            written = grip.goal(at + 40, written, sample, limits.load[0], limits.tracking);
+            furthest = furthest.max(written.abs_diff(at));
+        }
+    }
+    assert_eq!(furthest, 6);
+}
+
+#[test]
 fn a_base_stopped_mid_turn_is_not_driven_again_when_the_load_falls() {
     let ms = Duration::from_millis;
     let (_, free) = held_lift_run(Some(&HELD_LIFT_TURN), |_| {});
