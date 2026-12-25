@@ -638,12 +638,14 @@ def in_32_bits(value):
     return struct.unpack("f", struct.pack("f", value))[0] if isinstance(value, float) and abs(value) < 3e38 else value
 
 
-def signals_as_said(messages, report):
-    """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count."""
+def signals_as_said(messages, report, speed=1):
+    """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count.
+    The times are the scene's, and the lamp works at its own pace: at 10 times speed it has 10 times as much of the scene's."""
+    within_us, again_us = HAPPENED_WITHIN_US * speed, SAID_AGAIN_US * speed
     views = [m for m in on(messages, "world/state") if m.payload.get("signals")]
     if not views:
         return
-    until = views[-1].at_us - HAPPENED_WITHIN_US
+    until = views[-1].at_us - within_us
     lost, took, soon = [], [], 0
     for name, topic in SIGNALS.items():
         timed = name in SAID_AT
@@ -655,7 +657,7 @@ def signals_as_said(messages, report):
                 k += 1
             told = None
             for view in views[k:]:
-                if view.at_us > m.at_us + HAPPENED_WITHIN_US:
+                if view.at_us > m.at_us + within_us:
                     break
                 held = view.payload["signals"].get(name)
                 if held is not None and what(held) == what(m.payload):
@@ -663,7 +665,7 @@ def signals_as_said(messages, report):
                     break
             if told is not None:
                 took.append((told.at_us - m.at_us) / 1e3)
-            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us <= SAID_AGAIN_US:
+            elif i + 1 < len(said) and said[i + 1].at_us - m.at_us <= again_us:
                 soon += 1
             else:
                 lost.append(topic)
@@ -774,7 +776,7 @@ def common(messages, report, speed=1.0):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")
     # A check that finds nothing to look at says so: `happened-once` once looked for the wrong program and passed in silence.
     idle = []
-    for name, check_it in (("happened-once", happened_once), ("signals-as-said", signals_as_said), ("talks-heard", talks_heard), ("turns-whole", turns_whole)):
+    for name, check_it in (("happened-once", happened_once), ("signals-as-said", lambda messages, report: signals_as_said(messages, report, speed)), ("talks-heard", talks_heard), ("turns-whole", turns_whole)):
         before = report.said
         check_it(messages, report)
         if report.said == before:
