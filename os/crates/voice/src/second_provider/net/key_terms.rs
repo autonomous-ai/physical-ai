@@ -273,6 +273,8 @@ mod tests {
             line: "What Leo asked for on Sunday.".into(),
             digest: "0".repeat(64),
             open: false,
+            voice: None,
+            voice_only: false,
         };
         let library = ActLibrary {
             acts: names.iter().map(act).collect(),
