@@ -199,13 +199,14 @@ class Play:
         for line in self.others["sockets.tsv"]:
             at, what, topic, name = line.rstrip("\n").split("\t")
             if what == "there":
-                self.listens[topic][name] = [min(float(at), self.bound.get(name, float("inf"))), float("inf")]
+                self.listens[topic][name] = [self.bound.get(name, float(at)), float("inf")]
             elif name in self.listens[topic]:
                 self.listens[topic][name][1] = float(at)
-        # The folder is looked at ten times a second: a reader that let go of its socket itself says when to the microsecond.
+        # The folder is looked at ten times a second, and the look is stamped before it: the kernel's word on a socket's coming and going, to the
+        # microsecond, goes before it.
         for names in self.listens.values():
             for name, times in names.items():
-                times[1] = min(times[1], self.gone.get(name, float("inf")))
+                times[1] = self.gone.get(name, times[1])
 
     def situations(self):
         """When it talked, by its voice's own word, when it danced, by the ends and starts told on `act/progress`, and when each program
