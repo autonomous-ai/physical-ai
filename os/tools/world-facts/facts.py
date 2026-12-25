@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Of the facts in the contract, how many does `world/state` tell? python3 facts.py REC [REC...] [--all]
+
+REC is a recording by `pai-bus record-all`, of the virtual lamp or of a lamp. Each fact is compared, at each
+`world/state`, with what its own sender last said on the bus, so a fact that is told wrongly isn't counted as told.
+It prints counts and the facts' names, never a word a person said.
+
+A fact comes out as one of:
+  right     its sender said it, and world/state told the same
+  WRONG     world/state told another thing in more than 2% of the states
+  MISSING   its sender said it, and world/state left it out in more than 2% of them
+  NOT BUILT the contract has it, and no program tells it yet
+  not seen  it did not come up in the recording: neither shown nor refuted
+A change reaches world/state after its sender said it, so what the sender said in the last 1.5 s counts as well."""
+import base64, bisect, collections, json, sys
+
+LAG_US, SLACK = 1_500_000, 0.02
+NONE = object()          # the sender says there is nothing to tell
+ANY = object()           # it says there is, and world/state tells it in another shape: only its being there is checked
+EVER = 1e9
+
+
+def read(path):
+    for raw in open(path, encoding="utf-8"):
+        try:
+            row = json.loads(raw)
+            yield (row.get("recv_us") or row["header"]["at_us"], row["header"]["topic"] if "topic" in row["header"] else row["topic"],
+                   json.loads(base64.b64decode(row["payload_b64"])))
+        except (ValueError, KeyError, TypeError):
+            continue
+
+
+def at(d, path):
+    for key in path.split("."):
+        d = d.get(key) if isinstance(d, dict) else None
+        if d is None:
+            return None
+    return d
+
+
+def pick(*keys):
+    return lambda d: {k: d.get(k) for k in keys} if isinstance(d, dict) else d
+
+
+def same(a, b):
+    if b is ANY:
+        return True
+    if isinstance(a, set):
+        return b in a
+    if isinstance(a, dict) and isinstance(b, dict):
+        return all(same(a.get(k), b.get(k)) for k in set(a) | set(b))
+    if isinstance(a, float) or isinstance(b, float):
+        return a is not None and b is not None and abs(a - b) < 0.011
+    return a == b
+
+
+# A fact: its name; how to read it in world/state; the topic it comes from; what that topic's message says of it
+# (NONE: nothing to tell). A fact with no topic is pai-world's own and is only looked for.
+F = []
+def fact(name, get, topic=None, said=None, good_for=3.0): F.append((name, get, topic, said, good_for))
+def path(p): return lambda w: at(w, p)
+
+fact("how many people are in view", path("people_in_view"), "humans/faces/tracked", lambda p: min(255, len(p["faces"])), 1.0)
+fact("each person in view, near and turned to it or not", lambda w: sorted(p["facing"] for p in w.get("people") or []) or None,
+     "humans/faces/tracked", lambda p: sorted(f.get("facing") is True for f in p["faces"]) if 0 < len(p["faces"]) < 5 else NONE, 1.0)
+fact("who a known person is (memory's id)", lambda w: next((q["person"] for q in w.get("people") or [] if q.get("person")), None))
+fact("how familiar they are", lambda w: next((q["familiar"] for q in w.get("people") or [] if q.get("familiar")), None))
+fact("how long each has been there", lambda w: next((q["here_s"] for q in w.get("people") or []), None))
+fact("whether somebody is here, and since when", path("here.someone"), "room/presence",
+     lambda p: p["someone"] or NONE)       # it holds "someone" 60 s longer on purpose, so only a yes can be compared
+fact("who it attends to, and why", lambda w: pick("track", "why")(w.get("focus")), "attention/focus",
+     lambda p: pick("track", "why")(p) if p.get("track") else NONE)
+fact("where a person's line is (speaking, pausing)", path("turn.state"), "hearing/turn",
+     lambda p: p["state"] if p.get("state") in ("speaking", "pausing", "resumed") else NONE, 0.5)
+fact("somebody is talking", path("someone_talking"))
+fact("whether they talk to the lamp or to each other", lambda w: w.get("talking_to") if w.get("talking_to") != "unknown" else None)
+fact("a talk is open, and for how long yet", lambda w: w.get("conversation_open") or None)
+fact("when the lamp last spoke, and what kind", path("lamp_last_spoke_ms_ago"), "voice/line", lambda p: ANY, EVER)
+fact("when words were last heard", path("heard.spoke_ms_ago"), "hearing/line", lambda p: ANY if p.get("words") else NONE, EVER)
+fact("when it was last called", path("heard.called_ms_ago"))
+fact("a laugh", path("heard.laughed_ms_ago"))
+fact("music, and its style", path("heard.music_playing_s"))
+fact("when and where a face was last seen", path("seen.face_ms_ago"))
+fact("a raised hand", path("seen.raised_hand_ms_ago"))
+fact("the last touch", path("touch.kind"), "controls/touch", lambda p: p.get("kind") or NONE, EVER)
+fact("what the room sounds like", lambda w: w.get("room") if w.get("room") != "unknown" else None, "room/state", lambda p: p["state"])
+fact("the air", path("air.feel"), "air/state", lambda p: p.get("feel") or NONE, 15.0)
+fact("somebody at the desk or away", path("signals.desk.state"), "room/activity",
+     lambda p: p["state"] if p.get("state") in ("at_desk", "away") else NONE)
+fact("how long they have sat", path("signals.desk.sitting_since_us"), "room/activity",
+     lambda p: ANY if p.get("sitting_s") else NONE)
+fact("the time zone, once a person gave it", path("zone"), "setup/zone", lambda p: p.get("zone") or NONE, EVER)
+fact("the camera's slide", path("signals.slide"))
+fact("muted", path("muted"), "voice/mute", lambda p: p["muted"])
+fact("quiet hours", path("quiet_hours"))
+fact("what is held back, and why", lambda w: sorted(h["scope"] for h in w.get("hold") or []) or None, "gate/hold",
+     lambda p: sorted(s if isinstance(s, str) else s["scope"] for s in p["scopes"]) or NONE)
+fact("what changed just now, in words", path("news"))
+fact("how long it has watched", path("watching_s"))
+fact("what happened, in order: the newest line heard is in it", lambda w: {e["ref"] for e in at(w, "happened.entries") or [] if e["kind"] == "heard"} or None,
+     "hearing/line", lambda p: p["line"], 30.0)
+fact("the newest picture's time", path("happened.picture.at_us"))
+fact("its stand and height", lambda w: pick("stand", "share", "since_us", "by_hand")(at(w, "self.posture")), "body/posture",
+     pick("stand", "share", "since_us", "by_hand"))
+fact("whether a hand pushes it", path("self.hand.pushed"), "body/hand", lambda p: p["pushed"], 1.0)
+fact("its motors' heat", lambda w: [m["temperature_c"] for m in at(w, "self.motors.motors") or []] or None, "body/motors",
+     lambda p: [m["temperature_c"] for m in p["motors"]])
+fact("the light it shows", lambda w: pick("on", "colour", "level")(at(w, "self.light")), "light/show",
+     lambda p: pick("on", "colour", "level")(p) if p.get("on") is not None else NONE)
+fact("whose that light is", path("self.light.whose"))
+fact("its mood", lambda w: at(w, "self.mood.energy"), "mood/state", lambda p: p.get("energy"), 2.5)
+fact("whether it sleeps", path("signals.asleep"), "mood/state", lambda p: p.get("asleep") if p.get("asleep") is not None else NONE, 2.5)
+fact("whether it can think, and why not", path("signals.mind.thinking"), "mind/state", lambda p: p["thinking"])
+fact("its health", path("self.health"), "robot/health", lambda p: ANY, 15.0)
+fact("what its voice does now", lambda w: next((d["what"] for d in at(w, "self.doing") or [] if d["who"] == "voice"), None), "voice/state",
+     lambda p: p["state"] if p["state"] in ("listening", "thinking", "speaking") else NONE)
+fact("what its body does now", lambda w: next((d["what"] for d in at(w, "self.doing") or [] if d["who"] == "body"), None), "body/gesture",
+     lambda p: NONE)
+fact("what waits for its turn", lambda w: (at(w, "self.waiting") or [None])[0], "skills/impulses",
+     lambda p: ANY if p.get("impulses") else NONE)
+fact("what it did, and how it ended", lambda w: {x["ask"] for x in at(w, "self.last") or []} or None, "robot/outcome",
+     lambda p: p["ask"] if p.get("outcome") != "dropped" else NONE, EVER)
+fact("what it passed over, and why", lambda w: {x["ask"] for x in at(w, "self.passed") or []} or None, "robot/outcome",
+     lambda p: p["ask"] if p.get("outcome") == "dropped" else NONE, EVER)
+fact("a reminder that is due", path("signals.due"), "schedule/due", lambda p: ANY if p.get("oldest") else NONE)
+fact("how many tasks run", path("tasks_running"))
+fact("each task: its goal, how it goes, whose it is (0.184)", lambda w: at(w, "self.tasks"), "tasks/progress", lambda p: p or NONE)
+fact("each timer and reminder ahead, and whose (0.189)", lambda w: at(w, "self.timers"), "schedule/next", lambda p: p or NONE)
+
+
+def judge(messages):
+    by = collections.defaultdict(lambda: ([], []))
+    for t, topic, payload in messages:
+        by[topic][0].append(t); by[topic][1].append(payload)
+    states = list(zip(*by["world/state"]))
+    # The first 5 s after a start tell little: the senses are still coming up.
+    states = [s for s in states if s[0] - states[0][0] > 5_000_000]
+    out = {}
+    for name, get, topic, said, good in F:
+        n = collections.Counter()
+        times, values = by.get(topic, ([], []))
+        for t, w in states:
+            value = get(w)
+            if topic is None or not times:
+                n["told" if value is not None else "none"] += 1
+                continue
+            last = bisect.bisect_right(times, t) - 1
+            first = max(0, bisect.bisect_left(times, t - LAG_US) - 1)
+            if last < 0 or t - times[last] > good * 1e6:
+                n["silent"] += 1; continue
+            could = []
+            for payload in values[first:last + 1]:
+                try: could.append(said(payload))
+                except (KeyError, TypeError): pass
+            real = [c for c in could if c is not NONE and c is not None]
+            if value is None:
+                n["none" if len(real) < len(could) or not real else "missing"] += 1
+            elif not real: n["told"] += 1
+            elif any(same(value, c) for c in real) or len(real) < len(could): n["right"] += 1
+            else: n["wrong"] += 1
+        out[name] = (n, bool(times), topic)
+    return out, len(states), (states[-1][0] - states[0][0]) / 1e6 if states else 0
+
+
+def word(n):
+    judged = n["right"] + n["wrong"] + n["missing"]
+    if judged and n["missing"] / judged > SLACK: return "MISSING"
+    if judged and n["wrong"] / judged > SLACK: return "WRONG"
+    if n["right"] or n["told"]: return "right" if n["right"] else "told"
+    return "not seen"
+
+
+if __name__ == "__main__":
+    paths = [a for a in sys.argv[1:] if not a.startswith("--")]
+    total = collections.defaultdict(collections.Counter)
+    for p in paths:
+        out, states, seconds = judge(read(p))
+        print(f"{p.split('/')[-2] if '/' in p else p}: {states} states in {seconds:.0f} s")
+        for name, (n, _, _) in out.items(): total[name] += n
+    kinds = collections.defaultdict(list)
+    for name, get, topic, _, _ in F:
+        n, w = total[name], word(total[name])
+        if w == "not seen" and ("(0.184)" in name or "(0.189)" in name): w = "NOT BUILT"
+        kinds[w].append(name)
+        if "--all" in sys.argv or w in ("WRONG", "MISSING"): print(f"{w:9} {name}  {dict(n)}  {topic or '-'}")
+    print(f"\n{len(F)} facts: " + ", ".join(f"{k} {len(v)}" for k, v in kinds.items()))
+    for k in ("WRONG", "MISSING", "NOT BUILT", "not seen"):
+        if kinds[k]: print(f"  {k}: " + "; ".join(kinds[k]))
