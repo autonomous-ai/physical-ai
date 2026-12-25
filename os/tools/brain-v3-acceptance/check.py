@@ -45,7 +45,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -893,6 +893,17 @@ def aims_the_focus(messages, report, speed=1.0):
         return [f.payload.get("track") for f in focuses.found
                 if f.at_us <= at_us][-1:] + [f.payload.get("track") for f in focuses.found
                                              if at_us < f.at_us <= at_us + lag_us]
+    received = sorted({m.recv_us for m in messages}) if stepped else []
+
+    def stood_still(aim):
+        """On a slow machine the scene's clock skips a step, and the focus is said a step late. It counts for the aim before the skip
+        when it tells that it stood by then (`since_us`) and nothing at all was received between the two."""
+        after = next((f for f in focuses.found if f.recv_us > aim.recv_us), None)
+        if not received or after is None or (after.payload.get("since_us") or aim.at_us + 1) > aim.at_us:
+            return []
+        i = bisect.bisect_right(received, aim.recv_us)
+        return [after.payload.get("track")] if received[i:i + 1] == [after.recv_us] else []
+
     def read_from(aim):
         """The looks an aim may be from: pai-attention aims from the newest look it has read, and reads a look within
         the aim's bound (`aim-each-look`), so at ten times a look read a step late is aimed at the next step's stamp.
@@ -922,7 +933,7 @@ def aims_the_focus(messages, report, speed=1.0):
         if not looks_read:
             continue
         # The focus as it stood at the aim, or one said within the least gap after it (a step at least on a scene).
-        tracks = tracks_at(aim.at_us)
+        tracks = tracks_at(aim.at_us) + stood_still(aim)
         if not any(fits(aim, look, tracks) for look in looks_read):
             wrong.append(aim)
     report.check(not wrong, "aims-the-focus",
@@ -2022,8 +2033,10 @@ def scene_seam_record(messages, report, args, requests):
                  not without else f"{len(without)} have no facts: {', '.join(map(str, without[:6]))}")
     # The way back: an act's id begins with its step's or decision's (`4520-0`, `d-9-a1`), whose own rows say the rest.
     askers = {name for name, _ in asked}
-    mine = {row["id"] for row in kept("turn") if row.get("from") in ("thought", "talk")}
-    adrift = sorted(name for name in mine if name.rsplit("-", 1)[0] not in askers)
+    # A piece of an act of the library's has an id of `pai-act`'s own, and names the act as its cause (contract 0.197).
+    mine = {row["id"]: row.get("cause") for row in kept("turn") if row.get("from") in ("thought", "talk")}
+    leads = lambda name: name.rsplit("-", 1)[0] in askers
+    adrift = sorted(name for name, cause in mine.items() if not leads(name) and not (cause in mine and leads(cause)))
     report.check(bool(mine) and not adrift, "way-back", f"each of the {len(mine)} acts a model wanted leads back to its ask"
                  if mine and not adrift else f"{len(adrift)} of {len(mine)} lead nowhere: {', '.join(adrift[:6])}" if mine
                  else "no act of a model's in the record")
@@ -3475,6 +3488,58 @@ def scene_thought_skill_asked(messages, report, args, requests):
                      f"the agent's work ended {ends[0].payload.get('outcome')}, {after:.1f} s after his stop")
 
 
+NOISE_ANSWER_READY_US = 1_500_000   # `first_ms` in answer-noise.model.json: from the ask to the model's first word
+
+
+def scene_answer_noise(messages, report, args, requests):
+    """Short noises after a question, one as the answer gets ready: with no word in them the answer is said whole, at once, with its nod."""
+    lines = [m for m in heard_lines(messages) if "capital of peru" in m.payload["text"].lower()]
+    if not need(report, lines, "the-question", "his question"):
+        return
+    t0 = lines[0].at_us
+    noises = [m for m in on(messages, "hearing/line") if m.payload.get("final") and not m.payload.get("words") and m.at_us > t0]
+    asks = [r for r in requests or [] if any("capital of peru" in t for t in texts(r, newest=True))]
+    if not need(report, noises, "the-noises", "a noise with no words after it"):
+        return
+    if not report.check(len(asks) == 1, "asked-once", f"the talk was asked {len(asks)} time(s) on his question"):
+        return
+    ready = asks[0]["scene_us"] + NOISE_ANSWER_READY_US
+    inside = [m for m in noises if m.payload.get("start_us") < ready < m.at_us]
+    report.check(bool(inside), "case-in-it", "a noise went on as the answer got ready" if inside else "no noise went on as the answer got ready: the scene's case never came")
+    said = [m for m in on(messages, "voice/line") if m.at_us > t0 and m.payload.get("source") == "reply"]
+    whole = [m for m in said if "lima" in m.payload["text"].lower() and not m.payload.get("cut")]
+    report.check(len(said) == 1 and len(whole) == 1, "said-whole", "the answer was said once, whole" if len(said) == 1 and whole
+                 else f"{len(said)} answer(s) said, {len(whole)} of them whole")
+    spoke = [m for m in voice_says(messages) if m.at_us > t0 and m.payload.get("state") == "speaking"]
+    if need(report, spoke, "spoke", "the voice speaking after it"):
+        waited = (spoke[0].at_us - ready) / 1e6
+        report.check(waited <= args.speed, "at-once", f"the voice began {waited:.1f} s after the answer was ready")
+    nods = [m for m in on(messages, "act/request") if m.at_us > t0 and m.payload.get("from") == "talk" and act_what(m) == "nod"]
+    if need(report, nods, "nod-asked", "the talk's nod on `act/request`"):
+        ends = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == nods[0].payload.get("id")]
+        hows = [str(m.payload.get("outcome")) for m in ends]
+        report.check(hows == ["did"], "nod-made", f"the nod ended {', '.join(hows) or 'never'}")
+
+
+def scene_act_two_marks(messages, report, args, requests):
+    """The next mark of an answer takes the place of the one before: the first act is cut by it, the second is made, neither is `busy`."""
+    lines = [m for m in heard_lines(messages) if "in the rain" in m.payload["text"].lower()]
+    if not need(report, lines, "the-question", "his question"):
+        return
+    asks = {act_what(m): m.payload.get("id") for m in on(messages, "act/request") if m.at_us >= lines[0].at_us and m.payload.get("from") == "talk" and act_kind(m) == "act"}
+    if not report.check(set(asks) == {"nod", "headshake"}, "both-marked", f"the talk marked {', '.join(sorted(map(str, asks))) or 'nothing'}"):
+        return
+    ends = {name: [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == ident] for name, ident in asks.items()}
+    turns = {name: [m.payload for m in on(messages, "act/turns") if m.payload.get("id") == ident] for name, ident in asks.items()}
+    went = {name: ", ".join(str(t.get("turn")) + (f" ({t.get('why')})" if t.get("why") else "") for t in told) or "no turn" for name, told in turns.items()}
+    how = {name: [str(m.payload.get("outcome")) for m in told] for name, told in ends.items()}
+    due = [m for m in on(messages, "voice/phrase") if m.payload.get("mark")]
+    begun = ends["nod"] and due[1:] and ends["nod"][0].at_us - int(ends["nod"][0].payload.get("took_ms") or 0) * 1000 < due[1].at_us
+    report.check(bool(begun), "case-close", "the second mark's phrase came with the nod begun" if begun else "the nod had not begun by the second mark's phrase: the scene's case never came")
+    report.check(how["headshake"] == ["did"], "second-made", f"the second act ended {', '.join(how['headshake']) or 'never'}; its turn: {went['headshake']}")
+    report.check(how["nod"] == ["cut"], "first-cut", f"the first act ended {', '.join(how['nod']) or 'never'}; its turn: {went['nod']}")
+
+
 def scene_act_nod_called(messages, report, args, requests):
     """A nod marked on the answer to a call, asked while the lamp still turns to who called: it waits that turn out and is made."""
     lines = [m for m in heard_lines(messages) if "nod" in m.payload["text"].lower()]
@@ -4692,6 +4757,10 @@ def scene_seam_stand_fold(messages, report, args, requests):
         shares = [int(n) for r in sent for t in texts(r, newest=True) for n in re.findall(r"your body: \w+, (\d+)% up", t)]
         report.check(bool(shares) and max(shares) <= low + SAT_SHARE / 2, "told-low", f"the stream was asked {len(sent)} time(s) in that time, and told "
                      + (f"{min(shares)} to {max(shares)}% up" if shares else "no height"))
+        # Why it shouldn't get up by itself: the height, or the fold, is told as a person's.
+        lines = [l for r in sent for t in texts(r, newest=True) for l in re.findall(r"your body: [^\n]*", t)]
+        whose = sum("a person asked" in l for l in lines)
+        report.check(bool(lines) and whose == len(lines), "told-he-asked", f"{whose} of the {len(lines)} time(s) it was told of its body then, it was told that a person asked for it")
     up = did(ups, "chose-to-stand", "the stream's stand on `robot/outcome`")
     if up:
         told("told-its-own", "because you chose to", up, went[0])

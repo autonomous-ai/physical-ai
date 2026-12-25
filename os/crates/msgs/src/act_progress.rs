@@ -55,6 +55,10 @@ pub struct ActProgress {
     pub what: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// The line, touch or app's ask in which a person asked for it, by `pai-act` as an act starts or
+    /// waits. Absent: the lamp's own idea, or one marked in its words, of which nobody knows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
     /// For an act nobody asked for by an id: what it came from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<OutcomeFrom>,
@@ -88,6 +92,17 @@ impl ActProgress {
     pub const TYPE: &str = "pai_msgs/ActProgress";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "act/progress";
+    /// The parts that do the acts, `pai-act`, and `pai-world` for the voice's lines and the receipts it
+    /// still turns into ends, as the kernel names them.
+    pub const WRITERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new("pai-body.service", "pai"),
+        pai_bus::Writer::new("pai-light.service", "pai"),
+        pai_bus::Writer::new("pai-voice.service", "root"),
+        pai_bus::Writer::new("pai-actions.service", "pai"),
+        pai_bus::Writer::new("pai-schedule.service", "pai"),
+        pai_bus::Writer::new("pai-act.service", "pai"),
+        pai_bus::Writer::new("pai-world.service", "pai"),
+    ];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -154,6 +169,7 @@ impl ActProgress {
             kind,
             what: end.what.clone(),
             cause: end.cause.clone(),
+            asked_by: None,
             from: end.from,
             task: None,
             heard: end.heard,
@@ -184,6 +200,9 @@ impl ActProgress {
         };
         if self.heard.is_some() && self.kind != ActSort::Speech {
             return invalid("only speech is heard");
+        }
+        if let Some(asked_by) = &self.asked_by {
+            crate::check_id("asked_by", asked_by)?;
         }
         if self.task == Some(0) {
             return invalid("a work's number is positive");

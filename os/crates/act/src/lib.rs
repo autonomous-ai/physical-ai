@@ -864,7 +864,7 @@ impl Act {
         // ring is told on a topic. An act is played here.
         let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Pose { .. } | turns::Ask::Act(_)));
         let reply = match &taken {
-            turns::Taken::Given(_) | turns::Taken::Renewed(_) => given(),
+            turns::Taken::Given(_) | turns::Taken::Renewed(_) | turns::Taken::Voiced => given(),
             turns::Taken::Follows | turns::Taken::Waits => ActAskReply {
                 turn: "waits".into(),
                 behind: self.turns.ahead_of(&request),
@@ -1045,6 +1045,13 @@ impl Act {
                     self.send(ask, now_us);
                 }
             }
+            turns::Taken::Voiced => {
+                self.tell(request, "given", None, now_us);
+                if let Some(ended) = Ended::of(request) {
+                    let who = pai_msgs::Actor::Voice;
+                    self.end(Ended { who, ..ended }, Went::Did, "", now_us);
+                }
+            }
             turns::Taken::Follows => self.tell(request, "follows", None, now_us),
             turns::Taken::Waits => self.tell(request, "waits", None, now_us),
             turns::Taken::Passed(why) => {
@@ -1171,15 +1178,28 @@ impl Act {
     }
 
     /// An act taken that can't go yet: only here is it known.
-    fn waits(&mut self, act: Ended, now_us: u64) {
-        let task = self.turns.task_of(&act.ask);
+    fn waits(&mut self, act: Ended, asked_by: Option<String>, now_us: u64) {
         let ask = (act.ask.as_str(), act.cause.as_deref());
-        let Some(told) = ActProgress::waits(ask, act.who, act.what, now_us) else {
+        let waits = ActProgress::waits(ask, act.who, act.what, now_us);
+        self.going(waits, asked_by);
+    }
+
+    /// An act that waits or started, on `act/progress`, with the work and the person it is for.
+    fn going(&mut self, told: Option<ActProgress>, asked_by: Option<String>) {
+        let Some(told) = told else {
             return;
         };
-        let told = ActProgress { task, ..told };
+        let task = self.turns.task_of(&told.id);
+        let told = ActProgress {
+            task,
+            asked_by,
+            ..told
+        };
         if told.check().is_err() || self.ended.goes_on(&told).is_err() {
-            (self.note)(format!("act/progress {}: not said to wait", told.id));
+            (self.note)(format!(
+                "act/progress {}: not said {:?}",
+                told.id, told.status
+            ));
         }
     }
 
@@ -1198,7 +1218,7 @@ impl Act {
         if ["waits", "follows"].contains(&turn)
             && let Some(ended) = Ended::of(request)
         {
-            self.waits(ended, now_us);
+            self.waits(ended, request.asked_by.clone(), now_us);
         }
         self.record.turn(request, turn, why, now_us);
         let told = ActTurn {

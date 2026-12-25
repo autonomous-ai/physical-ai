@@ -19,7 +19,7 @@ pub struct Now {
     /// Where the line someone is saying is, and since when. To whom isn't known until it is over.
     pub turn: Option<(pai_msgs::TurnState, u64)>,
     /// The lamp's acts under way: whose (body, light...), what, and since when.
-    pub doing: Vec<(String, String, u64)>,
+    pub doing: Vec<(String, String, u64, bool)>,
     /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
     /// says it, #12703), and the share a person asked it to hold, if any.
     pub posture: Option<Posture>,
@@ -94,6 +94,7 @@ impl Now {
                             act["who"].as_str()?.to_owned(),
                             act["what"].as_str()?.to_owned(),
                             since(act)?,
+                            act["asked_by"].is_string(),
                         ))
                     })
                     .collect()
@@ -225,7 +226,14 @@ impl Now {
             let acts: Vec<String> = self
                 .doing
                 .iter()
-                .map(|(who, what, since)| format!("{what} ({who}, for {})", long(*since)))
+                .map(|(who, what, since, asked)| {
+                    let asked = if *asked {
+                        ", a person asked for it"
+                    } else {
+                        ""
+                    };
+                    format!("{what} ({who}, for {}{asked})", long(*since))
+                })
                 .collect();
             text.push_str(&format!("What you are doing now: {}.\n", acts.join("; ")));
         }
