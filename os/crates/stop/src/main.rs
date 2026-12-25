@@ -5,7 +5,7 @@
 use pai_bus::{Bus, Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     Acting, Audio, BodyPosture, Diagnostic, Level, LineSource, SaidLine, SkillEvent, Speech,
-    StopHeard, Voice as VoiceIs, VoicePlayout, VoiceState,
+    StopHeard, Voice as VoiceIs, VoicePlayout, VoiceSentence, VoiceState,
 };
 use pai_name::{
     follows::{Follows, Source},
@@ -58,6 +58,7 @@ struct Voice {
     said: Subscriber,
     lines: Subscriber,
     playout: Subscriber,
+    sentences: Subscriber,
     state: Subscriber,
     posture: Subscriber,
     skills: Subscriber,
@@ -76,6 +77,7 @@ impl Voice {
             said: bus.subscribe_typed(SAID, NAME, Speech::TYPE)?,
             lines: bus.subscribe_typed(SaidLine::TOPIC, NAME, SaidLine::TYPE)?,
             playout: bus.subscribe_typed(VoicePlayout::TOPIC, NAME, VoicePlayout::TYPE)?,
+            sentences: bus.subscribe_typed(VoiceSentence::TOPIC, NAME, VoiceSentence::TYPE)?,
             state: bus.subscribe_typed(VoiceState::TOPIC, NAME, VoiceState::TYPE)?,
             posture: bus.subscribe_typed(BodyPosture::TOPIC, NAME, BodyPosture::TYPE)?,
             skills: bus.subscribe_typed(SkillEvent::TOPIC, NAME, SkillEvent::TYPE)?,
@@ -137,6 +139,13 @@ impl Voice {
             }) = message.parse()
             {
                 own.said(request, &text);
+            }
+        });
+        take(&mut self.sentences, |message| {
+            if let Ok(sentence) = message.parse::<VoiceSentence>()
+                && sentence.check().is_ok()
+            {
+                own.sentence(sentence);
             }
         });
         take(&mut self.playout, |message| {
@@ -345,8 +354,8 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                                 if let Some(own) = voice.own.word_at(monotonic_us()) {
                                     counts.own += 1;
                                     log(&format!(
-                                        "its own word: score={score:.3} heard_s={:.1} due_s={:.1} pace_learnt={}",
-                                        own.heard_s, own.due_s, own.learnt
+                                        "its own word: score={score:.3} heard_s={:.1} due_s={:.1} pace_learnt={} placed={}",
+                                        own.heard_s, own.due_s, own.learnt, own.placed
                                     ));
                                     continue;
                                 }

@@ -269,13 +269,15 @@ pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
 
 /// `pai-sim run --new`: a lamp nobody has talked with yet.
 pub const NEW_FLAG: &str = "--new";
+/// `--met FILE` with it: what that lamp had kept when its power went, for one that starts again before its first talk is over.
+pub const MET_FLAG: &str = "--met";
 /// The real pai-setup's program name.
 pub const SETUP_PROGRAM: &str = "pai-setup";
 
 /// The real `pai-setup meeting` on the lamp's bus, as `pai-setup-meeting.service` starts it, its files in a `setup` folder
-/// beside the bus that a run begins with nothing in: so it says `setup/meeting` of a lamp that has met nobody. It is started
-/// only by [`NEW_FLAG`]: without it the lamp has met its person, and nothing is said.
-pub fn new_lamp(bin: &Path, bus_root: &Path) -> io::Result<Part> {
+/// beside the bus that a run begins with nothing in: so it says `setup/meeting` of a lamp that has met nobody, or with what
+/// `met` has ([`MET_FLAG`]). It is started only by [`NEW_FLAG`]: without it the lamp has met its person, and nothing is said.
+pub fn new_lamp(bin: &Path, bus_root: &Path, met: Option<&Path>) -> io::Result<Part> {
     let program = bin.join(SETUP_PROGRAM);
     if !program.is_file() {
         return Err(io::Error::other(format!(
@@ -287,6 +289,11 @@ pub fn new_lamp(bin: &Path, bus_root: &Path) -> io::Result<Part> {
     match std::fs::remove_file(folder.join("meeting.json")) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
+    }
+    if let Some(met) = met {
+        let kept = std::fs::read(met)
+            .map_err(|error| io::Error::other(format!("{MET_FLAG} {}: {error}", met.display())))?;
+        std::fs::write(folder.join("meeting.json"), kept)?;
     }
     let config = folder.join("serve.json");
     let text = serde_json::json!({
@@ -698,12 +705,25 @@ mod tests {
     #[test]
     fn a_new_lamp_has_met_nobody_and_says_so_as_its_unit_does() {
         let dir = folder("new");
-        let missing = new_lamp(&dir, &dir.join("bus")).unwrap_err().to_string();
+        let missing = new_lamp(&dir, &dir.join("bus"), None)
+            .unwrap_err()
+            .to_string();
         assert!(missing.contains("--new needs pai-setup"), "{missing}");
         std::fs::write(dir.join(SETUP_PROGRAM), "#!/bin/sh\n").unwrap();
         std::fs::create_dir(dir.join("setup")).unwrap();
         std::fs::write(dir.join("setup/meeting.json"), "{}").unwrap();
-        let part = new_lamp(&dir, &dir.join("bus")).unwrap();
+        // One whose power went in its first talk has what it had kept, and no file named is an error.
+        let kept = include_str!("../scenes/new-lamp-restarted.met.json");
+        std::fs::write(dir.join("met.json"), kept).unwrap();
+        new_lamp(&dir, &dir.join("bus"), Some(&dir.join("met.json"))).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("setup/meeting.json")).unwrap(),
+            kept
+        );
+        let met: pai_msgs::SetupMeeting = serde_json::from_str(kept).unwrap();
+        assert!(met.began_ms.is_some() && met.ended_ms.is_none());
+        assert!(new_lamp(&dir, &dir.join("bus"), Some(&dir.join("none.json"))).is_err());
+        let part = new_lamp(&dir, &dir.join("bus"), None).unwrap();
         assert!(!dir.join("setup/meeting.json").exists());
         assert_eq!(
             (part.args[0].as_str(), part.args[1].as_str()),

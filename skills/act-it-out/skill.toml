@@ -1,6 +1,6 @@
 # Act it out (#12831): "be a cat waking up", "act out a storm at sea". The agent chooses the moves and
 # the light for it by the page, SKILL.md, with the robot's own tools (`start_task {skill}`, contract
-# 0.201). No step of its own, and no camera.
+# 0.217). No step of its own, and no camera.
 page = true
 needs = ["body", "light"]
 kind = "core"

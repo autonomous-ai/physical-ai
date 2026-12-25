@@ -2930,6 +2930,9 @@ fn service_speaker_control_inner(
                         let token = owner.playback_started(now(), pending.permit)?;
                         current.playback = Some(token);
                         current.sounded = true;
+                        if let Some(say) = &current.say {
+                            say.sounded(observed_at_us);
+                        }
                         // The news this turn tells has begun: its finished
                         // task's harness is closed now, not once the turn is
                         // heard whole (#6530).
@@ -5183,6 +5186,9 @@ fn conversation_with_gate_inner(
     // (`PAI_SAID_AS_HEARD=on`, `crate::said_as_heard`).
     let said_as_heard = crate::said_as_heard::from_environment();
     let mut stop_cut: Option<(crate::said_as_heard::HeardOfCut, u64)> = None;
+    // The last block of a word that stopped the lamp's voice and had no line:
+    // the line that has it was said over that voice, silent by then.
+    let mut stopped_by: Option<u64> = None;
     let mut spoke_in_turn: Option<u64> = None;
     // The head tap's "hm?" (#711): its sound, made once for the cycle when
     // the head is read, and when it last played, so it plays at most once
@@ -5220,12 +5226,14 @@ fn conversation_with_gate_inner(
     let sleep_line_on = controls.as_ref().is_some_and(HandControls::sleep_line);
     let sleep_line_cache = if sleep_breath.is_some() && sleep_line_on {
         #[cfg(test)]
-        let cache = TEST_SPEECH_CACHE.with(|cache| cache.borrow_mut().take());
+        let store = TEST_SPEECH_CACHE
+            .with(|cache| cache.borrow_mut().take())
+            .into();
         #[cfg(not(test))]
-        let cache = crate::say::tts_cache::from_environment();
-        cache
+        let store = crate::say::tts_cache::Store::Lamps;
+        store
     } else {
-        None
+        crate::say::tts_cache::Store::Off
     };
     let mut sighed_for: Option<u64> = None;
     // A replug ended a sleep at this start (#9036): the first conversation
@@ -5396,8 +5404,10 @@ fn conversation_with_gate_inner(
     #[cfg(not(test))]
     if let Some(says) = says.as_ref() {
         crate::body_ask::start_from_environment(says.own_asks());
-        // A language changed since the last start, said once (#4473).
+        // A language changed since the last start, or while the voice runs,
+        // said once (#4473).
         crate::language::announce(says.own_asks());
+        crate::language::announce_changes(says.own_asks());
     }
     // A skill typed in the app is answered by
     // a socket bound once at the voice's start, before the privacy wait
@@ -6120,7 +6130,7 @@ fn conversation_with_gate_inner(
             // In the quiet hours, or with the line not kept yet, the breath
             // plays in its place, as for a hand's hold (#6028), and the sleep
             // is owed to it all the same.
-            let line = sleep_line_now(sleep_line_cache.as_ref(), "the button's hold")
+            let line = sleep_line_now(sleep_line_cache.now().as_ref(), "the button's hold")
                 .map(|(line, words)| (sleep_sound(line, Some(words)), "button_sleep_line"))
                 .or_else(|| {
                     sleep_breath
@@ -6314,6 +6324,7 @@ fn conversation_with_gate_inner(
                         record_input_rejection(trace, rejection)?;
                     }
                 }
+                let over_its_voice = lamps_voice_heard(reply.as_ref());
                 let observed_at_us = monotonic_us();
                 let physical_evidence = if stop || (head_stop && head_touch_at_us.is_some()) {
                     trace
@@ -6336,6 +6347,10 @@ fn conversation_with_gate_inner(
                     monotonic_us,
                 )?;
                 if !said.is_empty() {
+                    stopped_by = said
+                        .last()
+                        .filter(|_| over_its_voice)
+                        .map(|block| block.sequence);
                     detector.hold_back(&said);
                     detector.begin_held();
                     eprintln!(
@@ -6355,6 +6370,13 @@ fn conversation_with_gate_inner(
                     .reply
                     .as_ref()
                     .map(|current| current.cloud.session);
+                // What was said of it is told now: no line may come.
+                if let (Some(bus), Some(cut)) = (bus_out.as_mut(), &cancellation.reply) {
+                    if cut.sounded {
+                        bus.sounded(cut.owner.turn());
+                    }
+                    bus.cut(cut.owner.turn(), monotonic_us());
+                }
                 // How much of that answer was played, for the next line on
                 // its session (`PAI_SAID_AS_HEARD`).
                 if let Some(cut) = stop_cut_of(said_as_heard, cancellation.reply.as_ref()) {
@@ -7104,7 +7126,7 @@ fn conversation_with_gate_inner(
                     made_run_now(request, &skill, trace)?;
                     // Its name said about 1 s on, unless it speaks first
                     // (#8475); in English only.
-                    if crate::made_run::names_runs_in(crate::language::at_start()) {
+                    if crate::made_run::names_runs_in(crate::language::now()) {
                         run_name_line = Some(crate::made_run::NameLine::after_ran(
                             &skill,
                             ran_at,
@@ -7122,8 +7144,7 @@ fn conversation_with_gate_inner(
                     // place of the model's own words. The model's turn is
                     // cut as the shutdown's last words cut it, and the sleep
                     // is owed as a hold's is, until that cue has played.
-                    let line = sleep_line_cache
-                        .as_ref()
+                    let line = sleep_line_cache.now()
                         .filter(|_| {
                             reply
                                 .as_ref()
@@ -8295,6 +8316,10 @@ fn conversation_with_gate_inner(
                             };
                             accepted
                         }
+                        Some(veto) if fresh => {
+                            veto.another_line();
+                            accepted
+                        }
                         _ => accepted,
                     };
                     // Recheck priority immediately before admitting a new owner.
@@ -8416,6 +8441,10 @@ fn conversation_with_gate_inner(
                         accepted.candidate.trigger_read_at_us,
                     );
                     keep_rest_of_line(&phrases, reply.as_ref());
+                    let stopped_its_voice = stopped_by.take().is_some_and(|last| {
+                        let first = accepted.audio.first();
+                        first.is_some_and(|block| block.sequence <= last)
+                    });
                     let heard_of_cut = heard_of_cut(
                         said_as_heard,
                         reply.as_ref(),
@@ -8434,6 +8463,7 @@ fn conversation_with_gate_inner(
                         took_over,
                         stop_untold.take_for(provider_session, monotonic_us()),
                         heard_of_cut,
+                        stopped_its_voice,
                         follows_on,
                         // Read as the input is admitted, not as the detector
                         // started it: still that start's, since no new start
@@ -9425,6 +9455,10 @@ fn conversation_with_gate_inner(
                 });
             let turn = reply.as_ref().map(|current| current.owner.turn());
             bus.phrases(phrases.tick(turn, playing, clock), clock);
+            // The first route's text comes apart from its sound, so it says no sentence's place.
+            if agent_route(&rig.provider.role) {
+                bus.sentences(phrases.sentences(turn), clock);
+            }
             bus.answers(phrases.answering(turn), clock);
         }
         if let Some(out) = expression_out.as_mut() {
@@ -10423,7 +10457,7 @@ fn conversation_with_gate_inner(
                 // The recorded line in the breath's place (#3748), but not in
                 // the quiet hours, where the breath and the asleep face alone
                 // show it (#6028).
-                let sleep_line = sleep_line_now(sleep_line_cache.as_ref(), "a hand's hold");
+                let sleep_line = sleep_line_now(sleep_line_cache.now().as_ref(), "a hand's hold");
                 let (cue, basis) = match sleep_line {
                     Some((line, words)) => {
                         eprintln!(
@@ -10628,7 +10662,7 @@ fn conversation_with_gate_inner(
                     owner,
                     reply,
                     &mut provider_queue,
-                    &crate::photo_faces::turn(&name, crate::language::at_start()),
+                    &crate::photo_faces::turn(&name, crate::language::now()),
                     "photo_face_ask",
                     provider_session,
                     rig.playout_start,
@@ -13080,6 +13114,8 @@ fn commit_admitted_input(
     // How much was played of the reply it, or the Stop before it, cut
     // (`PAI_SAID_AS_HEARD`).
     heard_of_cut: Option<crate::said_as_heard::HeardOfCut>,
+    // It has the word that stopped the lamp's voice before any line began.
+    stopped_its_voice: bool,
     // Begun soon after the lamp's words finished (`crate::follows_on`).
     follows_on: bool,
     // The detector began it ordinarily, not as a yield's reach back or as
@@ -13097,7 +13133,7 @@ fn commit_admitted_input(
         began_ordinarily,
     );
     let replacing = reply.is_some();
-    let over_the_lamps_voice = lamps_voice_heard(reply.as_ref());
+    let over_the_lamps_voice = lamps_voice_heard(reply.as_ref()) || stopped_its_voice;
     // News none of which played, cut by this line: offered once more, and
     // that cut not counted if the line ends with no words (#10162).
     let cut_news = reply.as_ref().and_then(|current| {

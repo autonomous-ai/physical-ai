@@ -105,6 +105,9 @@ fn exercise(cut: bool, from: Answers) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     let bus = pai_bus::Bus::new(&root).unwrap();
     let mut told = bus.subscribe(pai_msgs::VoicePhrase::TOPIC, "test").unwrap();
     let mut answers = bus.subscribe(pai_msgs::VoiceNow::TOPIC, "test").unwrap();
+    let mut places = bus
+        .subscribe(pai_msgs::VoiceSentence::TOPIC, "test")
+        .unwrap();
     let out = crate::bus_out::BusOut::on(&bus).unwrap();
     TEST_PHRASES.with(|slot| *slot.borrow_mut() = Some((out, phrases)));
     let of_the_mind = (from == Answers::Mind).then(|| marks.to_vec());
@@ -157,6 +160,28 @@ fn exercise(cut: bool, from: Answers) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     };
     assert_eq!(lines, asked, "{answered:?}");
     assert_eq!(answered.last(), Some(&None), "{answered:?}");
+    // Where its one sentence lies: from its first sound, and to its last once all of it has come.
+    let mut placed = Vec::new();
+    while let Some(message) = places.recv(Duration::from_millis(20)).unwrap() {
+        placed.push(message.parse::<pai_msgs::VoiceSentence>().unwrap());
+    }
+    placed.retain(|sentence| sentence.request == 1);
+    let ends = ANSWER_SAMPLES as u64 * 1_000 / u64::from(pai_audio::RENDER_RATE);
+    let begun = pai_msgs::VoiceSentence {
+        request: 1,
+        at: 0,
+        characters: 11,
+        from_ms: 0,
+        to_ms: None,
+    };
+    let whole = pai_msgs::VoiceSentence {
+        to_ms: Some(ends),
+        ..begun
+    };
+    assert_eq!(placed.first(), Some(&begun), "{placed:?}");
+    if !cut {
+        assert_eq!(placed, [begun, whole]);
+    }
     let _ = std::fs::remove_dir_all(&root);
     assert!(phrases.iter().all(|phrase| phrase.of == "line-1"));
     (run, phrases)
@@ -299,12 +324,24 @@ fn a_said_lines_marked_phrases_are_told_as_they_play() {
         "{ended:?}: {}",
         run.summary()
     );
+    // Its first sound is told once, after its turn began and as its first phrase plays.
+    let [
+        crate::say::Answer::Begun(began_us),
+        crate::say::Answer::Sounded(sounded_us),
+        crate::say::Answer::Done(_),
+    ] = ended[..]
+    else {
+        panic!("{ended:?}");
+    };
     let mut phrases = Vec::new();
     while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
         phrases.push(message.parse::<pai_msgs::VoicePhrase>().unwrap());
     }
     let _ = std::fs::remove_dir_all(&root);
     assert!(phrases.iter().all(|phrase| phrase.of == "mind.7.say-1"));
+    assert!(began_us <= sounded_us);
+    let apart_us = phrases[0].at_us.abs_diff(sounded_us);
+    assert!(apart_us < 250_000, "{apart_us} us apart");
     let told: Vec<_> = phrases
         .iter()
         .map(|phrase| {

@@ -19,6 +19,12 @@ pub struct WorldHappened {
     /// lamp started again and so did the count.
     pub n: u64,
     pub entries: Vec<Happened>,
+    /// Which forget of memory's this knows of (contract 0.238), by when memory told it: the header
+    /// time of its `memory/forgot` or `memory/forgot_one`, the newest `pai-world` was told of. A
+    /// `pai-world` begun after it says when it began. Nothing said by then is in the list, or in
+    /// `signals.line`. A program that keeps what was made of this keeps the time beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
 }
 
 /// A picture by its time, never its bytes.
@@ -104,6 +110,10 @@ pub struct HappenedSaid {
     /// It was cut short: `text` is what was written, not all of it said.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub cut: bool,
+    /// How it was cut, as its ask's end said it (contract 0.234); the entry's `at_us` is then when.
+    /// Absent when the voice told no such end, or later: that is then an `outcome` of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended: Option<HappenedCut>,
     pub by: LineBy,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
@@ -112,6 +122,32 @@ pub struct HappenedSaid {
     /// It answers a line with `care`, or is the voice's own care line.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+}
+
+/// How the lamp's words were cut.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HappenedCut {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Who cut it: `person` for a sound the voice took as somebody's, or a part's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_ask: Option<String>,
+    /// How many of its characters were played, to the last word before the cut, spaces left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
+}
+
+impl From<&RobotOutcome> for HappenedCut {
+    fn from(outcome: &RobotOutcome) -> Self {
+        Self {
+            why: outcome.why.clone(),
+            by: outcome.by.clone(),
+            by_ask: outcome.by_ask.clone(),
+            heard: outcome.heard,
+        }
+    }
 }
 
 /// What an act came to, as `robot/outcome` said it.
@@ -128,6 +164,9 @@ pub struct HappenedAct {
     pub by_ask: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+    /// Of a talk: how many of its characters were played, spaces left out (contract 0.234).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heard: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub undone: Vec<Undone>,
 }
@@ -142,6 +181,7 @@ impl From<&RobotOutcome> for HappenedAct {
             by: outcome.by.clone(),
             by_ask: outcome.by_ask.clone(),
             cause: outcome.cause.clone(),
+            heard: outcome.heard,
             undone: outcome.undone.clone(),
         }
     }
@@ -226,6 +266,9 @@ impl Happened {
             called.check()?;
         }
         if let Some(said) = &self.said {
+            if said.ended.is_some() && !said.cut {
+                return invalid("ended says how it was cut".into());
+            }
             if said.text.trim().is_empty() && said.own != Some(OwnLine::Care) {
                 return invalid("only the care line has no text".into());
             }

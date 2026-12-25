@@ -560,3 +560,56 @@ fn a_talk_taken_back_while_no_turn_says_it_is_over_at_once() {
     let end = phrases.talk("h-1").unwrap().ended.unwrap();
     assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
 }
+
+/// What is told of `7`'s sentences, as (characters before it, its own, from ms, to ms).
+fn places(phrases: &Phrases) -> Vec<(u32, u32, u64, Option<u64>)> {
+    let told = phrases.sentences(Some(7));
+    told.iter()
+        .map(|told| {
+            assert_eq!((told.check(), told.request), (Ok(()), 7));
+            (told.at, told.characters, told.from_ms, told.to_ms)
+        })
+        .collect()
+}
+
+#[test]
+fn each_sentence_is_told_as_its_sound_begins_and_once_more_with_its_end() {
+    let phrases = Phrases::default();
+    phrases.piece(7, Some("Oh, hello. "));
+    phrases.samples(7, SECOND);
+    let (playing, now) = at(0);
+    phrases.tick(Some(7), None, now);
+    assert_eq!(
+        places(&phrases),
+        [],
+        "nobody has heard it: it may be let go"
+    );
+    phrases.tick(Some(7), playing, now);
+    assert_eq!(places(&phrases), [(0, 11, 0, None)]);
+    phrases.samples(7, SECOND / 2);
+    assert_eq!(places(&phrases), [], "nothing new");
+    // Said with no sound yet: only the first one's end is news.
+    phrases.piece(7, Some("It stopped."));
+    assert_eq!(places(&phrases), [(0, 11, 0, Some(1_500))]);
+    phrases.samples(7, SECOND);
+    assert_eq!(places(&phrases), [(11, 11, 1_500, None)]);
+    phrases.piece_over(7);
+    assert_eq!(places(&phrases), [(11, 11, 1_500, Some(2_500))]);
+    assert_eq!(places(&phrases), []);
+    assert_eq!(phrases.sentences(Some(8)), [], "another reply is in hand");
+}
+
+#[test]
+fn a_wait_sound_moves_the_sentences_after_it() {
+    let phrases = Phrases::default();
+    phrases.piece(7, None);
+    phrases.samples(7, SECOND);
+    // One that could not be started is said with the next, as one.
+    phrases.piece(7, Some("One. "));
+    phrases.piece(7, Some("Two."));
+    phrases.samples(7, SECOND);
+    phrases.piece_over(7);
+    let (playing, now) = at(0);
+    phrases.tick(Some(7), playing, now);
+    assert_eq!(places(&phrases), [(0, 9, 1_000, Some(2_000))]);
+}

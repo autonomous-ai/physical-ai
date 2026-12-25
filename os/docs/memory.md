@@ -209,7 +209,8 @@ here reads it back.
   then finds. A file that can't go is tried again each minute, and no row is
   written until it has.
 - **`withheld` on a row** says why it has no words: `care`, `forgot` (it began
-  before the last forget) or `restart` (it began before this process did).
+  before the last forget, or was told from what didn't know of it yet: its
+  `forgot_us`, [0.238](contract/0.238.md)) or `restart` (it began before this process did).
 - **Written on a thread of its own,** so no other caller waits for the disk.
   With 64 rows waiting, the next is refused as `full`.
 

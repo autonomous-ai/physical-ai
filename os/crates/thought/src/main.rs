@@ -9,7 +9,8 @@ use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, Online, RobotOutcome, SaidLine,
-    SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind, WorldState,
+    SkillsChanged, TasksRequest, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
+    WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -229,10 +230,17 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 }
 
 /// The skills' list as the opening tells it, one line a skill, from `skills/brief`'s reply
-/// (`{skills: [{skill, does, on, takes}]}`). None for none.
+/// (`{skills: [{skill, does, page, on, takes}]}`): those that run at once, then those done as work,
+/// by their page (contract 0.217), each kind with how a step asks for it. None for none.
 fn skills_told(reply: &Value) -> Option<String> {
-    let mut lines = Vec::new();
+    let (mut lines, mut works) = (Vec::new(), Vec::new());
     for listed in reply["skills"].as_array()? {
+        if listed["page"] == true {
+            if let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) {
+                works.push(format!("- {skill}: {does}"));
+            }
+            continue;
+        }
         // Those a person can ask for by name; the others start by themselves, and told of them the
         // stream starts one beside what it means to say (core-loop-m2's count, c8057695509).
         if listed["asked"] != true {
@@ -267,15 +275,23 @@ fn skills_told(reply: &Value) -> Option<String> {
         }
         lines.push(line);
     }
-    if lines.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "The skills on this lamp. A skill runs only when a step asks for it: an action of kind \
-         skill names it in `what`, for one with steps `args.on` names the step, and what a skill \
-         takes goes in `args` by its name.\n{}",
-        lines.join("\n")
-    ))
+    let runs = (!lines.is_empty()).then(|| {
+        format!(
+            "The skills on this lamp. A skill runs only when a step asks for it: an action of kind \
+             skill names it in `what`, for one with steps `args.on` names the step, and what a skill \
+             takes goes in `args` by its name.\n{}",
+            lines.join("\n")
+        )
+    });
+    let works = (!works.is_empty()).then(|| {
+        format!(
+            "The skills that take you a while. A step starts one, at once, by an action of kind \
+             task: what it is to do, in a few words, then its name in `args.skill`.\n{}",
+            works.join("\n")
+        )
+    });
+    let told: Vec<String> = runs.into_iter().chain(works).collect();
+    (!told.is_empty()).then(|| told.join("\n\n"))
 }
 
 /// What is waiting on `subscriber`, without waiting.
@@ -442,6 +458,15 @@ fn view(bus: &Bus, known: &mut Known) -> View {
         view.now.chosen(&act);
         view.now.waits(&act);
     }
+    // Said each second: one that has stopped is no `pai-tasks` to wait for.
+    let heard = |said: &Message| {
+        let ago_us = pai_mind::clock::now_us().saturating_sub(said.header.at_us);
+        !said.expired && ago_us < pai_ipc::start_asks::STALE_US
+    };
+    view.works = (bus.latest(pai_msgs::TasksProgress::TOPIC).ok().flatten())
+        .filter(heard)
+        .and_then(|said| said.parse::<pai_msgs::TasksProgress>().ok())
+        .filter(|works| works.check().is_ok());
     view
 }
 
@@ -461,6 +486,8 @@ fn run_mark(boot: &str, wall_ms: u64) -> String {
 }
 
 fn main() -> ExitCode {
+    // A line of its log never holds it up (`pai_ipc::log_relay`).
+    let _log = pai_ipc::log_relay::guard();
     let args = match args(std::env::args().skip(1)) {
         Ok(args) => args,
         Err(why) => {
@@ -631,6 +658,8 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgot::TOPIC))?;
     let mut forgets_one = pai_thought::day::forgets_one(&bus, SOURCE)
         .map_err(|error| format!("{}: {error}", pai_msgs::MemoryForgotOne::TOPIC))?;
+    // The newest forget it has let go for, for the day's record: it holds nothing from before now.
+    let mut knows_us = pai_mind::clock::now_us();
     let subscribe = |topic: &str, kind: &str| {
         bus.subscribe_typed(topic, SOURCE, kind)
             .map_err(|error| format!("{topic}: {error}"))
@@ -656,6 +685,12 @@ fn run(args: Args) -> Result<(), String> {
     let mut acts = bus
         .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
+    // The skills a step starts, for `pai-tasks`, also as soon as it is up.
+    let mut starts = bus
+        .clone()
+        .rescan_every(Duration::ZERO)
+        .publisher_declared(TasksRequest::TOPIC, &TasksRequest::declaration(), SOURCE)
+        .map_err(|error| format!("{}: {error}", TasksRequest::TOPIC))?;
     // Whether a line was for the lamp, for `pai-call`: no words, beside the record.
     let mut listening = bus
         .publisher_declared(
@@ -741,6 +776,8 @@ fn run(args: Args) -> Result<(), String> {
         // The rule's wakes: a fresh conversation on each.
         let mut alive_us: Option<u64> = None;
         let mut known = Known { model: stepping, ..Known::default() };
+        // The skills a step asked for that reached nobody: told as any other ask that never began.
+        let mut not_sent: Vec<stream::Did> = Vec::new();
         while !stop.load(Ordering::Relaxed) {
             tokio::time::sleep(TICK).await;
             let now = pai_mind::clock::now_us();
@@ -798,6 +835,7 @@ fn run(args: Args) -> Result<(), String> {
                     fresh.judged(verdict);
                 }
             }
+            fresh.did.append(&mut not_sent);
             for message in take(&mut outcomes) {
                 if let Ok(outcome) = message.parse::<RobotOutcome>()
                     && outcome.check().is_ok()
@@ -819,9 +857,10 @@ fn run(args: Args) -> Result<(), String> {
             }
             // One thing's forget is as everything's here: the conversation may hold it anywhere, so
             // it all goes (the PM's yes, #12831, 24 Dec 14:47).
-            let one_forgotten = !take(&mut forgets_one).is_empty();
-            let all_forgotten = !take(&mut forgets).is_empty();
-            if one_forgotten || all_forgotten {
+            let (one, all) = (take(&mut forgets_one), take(&mut forgets));
+            let (one_forgotten, all_forgotten) = (!one.is_empty(), !all.is_empty());
+            if let Some(told_us) = one.iter().chain(&all).map(|told| told.header.at_us).max() {
+                knows_us = knows_us.max(told_us);
                 eprintln!("pai-thought: memory forgot: the conversation starts afresh");
                 // What was said before the forget goes: this look's, and what is queued now,
                 // before memory is asked again (up to a second). What comes during that ask
@@ -966,6 +1005,7 @@ fn run(args: Args) -> Result<(), String> {
                 ));
             }
             let mut view = view(&bus, &mut known);
+            view.knows_us = knows_us;
             view.awake &= stepping;
             for message in take(&mut permits) {
                 if let Ok(said) = message.parse::<pai_msgs::CameraPermit>() {
@@ -1078,6 +1118,30 @@ fn run(args: Args) -> Result<(), String> {
                                     ActRequest::TOPIC,
                                     act.id
                                 );
+                            }
+                        }
+                        for start in stream::skill_requests(&step, now) {
+                            let sent = start.check().map_err(|why| why.to_string());
+                            let sent = sent.and_then(|()| {
+                                starts.publish_json(now, &start).map_err(|e| e.to_string())
+                            });
+                            let sent = sent.and_then(|sent| match sent.delivered {
+                                0 => Err("nobody is there to take it".to_owned()),
+                                _ => Ok(()),
+                            });
+                            if let Err(error) = sent {
+                                eprintln!(
+                                    "pai-thought: step {}: {} {} not sent: {error}",
+                                    step.id,
+                                    TasksRequest::TOPIC,
+                                    start.id
+                                );
+                                not_sent.push(stream::Did {
+                                    at_us: now,
+                                    ask: start.id,
+                                    what: start.skill,
+                                    went: format!("dropped, {error}, your ask"),
+                                });
                             }
                         }
                         for ask in pai_thought::lookup::asked(&step) {
@@ -1402,7 +1466,11 @@ mod tests {
                 "- posture: Says which part to ease. Steps: neck, trunk.",
                 "- dance: Dances to the music.",
                 "- pose: Changes the height. Takes `pose` (normal, sit): How tall to stand. \
-                 Takes `slowly` (true or false): Whether to take its time."
+                 Takes `slowly` (true or false): Whether to take its time.",
+                "",
+                "The skills that take you a while. A step starts one, at once, by an action of kind \
+                 task: what it is to do, in a few words, then its name in `args.skill`.",
+                "- find: Looks for a thing."
             ]
         );
         assert_eq!(skills_told(&serde_json::json!({"brief": null})), None);

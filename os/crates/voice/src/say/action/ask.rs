@@ -15,7 +15,7 @@ use crate::say::{
     STREAM_REPLACED, TURNED_AWAY,
 };
 use pai_bus::Bus;
-use pai_msgs::{Actor, Claim, Priority, RobotOutcome, Went};
+use pai_msgs::{ActProgress, Actor, Claim, Priority, RobotOutcome, Went};
 use serde_json::Value;
 use std::{
     sync::{
@@ -289,11 +289,17 @@ fn reason(why: &str, fallback: &str) -> String {
     code.to_owned()
 }
 
+/// What is told of a say: its first sound, or its end.
+pub(super) enum Told {
+    Started(ActProgress),
+    End(RobotOutcome),
+}
+
 /// The voice's teller of `robot/outcome`: one thread does the bus I/O,
 /// fed by a queue of at most [`QUEUE`]. [`Teller::tell`] only tries the
 /// queue, so it never waits; one that does not fit is counted lost.
 pub(super) struct Teller {
-    queue: Option<mpsc::SyncSender<RobotOutcome>>,
+    queue: Option<mpsc::SyncSender<Told>>,
     lost: Arc<AtomicU64>,
     worker: Option<thread::JoinHandle<()>>,
 }
@@ -303,9 +309,13 @@ impl Teller {
     /// is said once, and the say action goes on without telling.
     pub(super) fn start(bus: &Bus) -> Self {
         match pai_ipc::act_ends::ActEnds::on(bus, crate::bus_out::SOURCE) {
-            Ok(mut ends) => Self::with(move |outcome: &RobotOutcome| {
-                if ends.tell(outcome.at_us, outcome).is_err() {
-                    eprintln!("pai-voice: a say's robot/outcome was not published");
+            Ok(mut ends) => Self::with(move |told: &Told| {
+                let written = match told {
+                    Told::Started(act) => ends.goes_on(act),
+                    Told::End(outcome) => ends.tell(outcome.at_us, outcome),
+                };
+                if written.is_err() {
+                    eprintln!("pai-voice: how a say goes was not published");
                 }
             }),
             Err(error) => {
@@ -316,13 +326,13 @@ impl Teller {
     }
 
     /// A teller that hands each outcome to `sink` on its own thread.
-    pub(super) fn with(mut sink: impl FnMut(&RobotOutcome) + Send + 'static) -> Self {
-        let (queue, outcomes) = mpsc::sync_channel::<RobotOutcome>(QUEUE);
+    pub(super) fn with(mut sink: impl FnMut(&Told) + Send + 'static) -> Self {
+        let (queue, outcomes) = mpsc::sync_channel::<Told>(QUEUE);
         let worker = thread::Builder::new()
             .name("voice-say-outcome".into())
             .spawn(move || {
-                for outcome in outcomes {
-                    sink(&outcome);
+                for told in outcomes {
+                    sink(&told);
                 }
             });
         match worker {
@@ -346,19 +356,33 @@ impl Teller {
         }
     }
 
+    /// The first sound of `ask`, asked at `asked_us`, was heard at `at_us`.
+    pub(super) fn started(&self, ask: &Ask, asked_us: u64, at_us: u64) {
+        let took_ms = at_us.saturating_sub(asked_us) / 1_000;
+        let ids = (ask.id.as_str(), ask.cause.as_deref());
+        let act = ActProgress::started(ids, Actor::Voice, WHAT.into(), at_us, took_ms);
+        if let Some(act) = act {
+            self.hand(Told::Started(act));
+        }
+    }
+
     /// Hand `outcome` to the bus thread, never waiting: one that does not
     /// pass its check, or does not fit, is said and counted, and lost.
     pub(super) fn tell(&self, outcome: RobotOutcome) {
-        let Some(queue) = &self.queue else {
-            return;
-        };
         let checked = outcome.check();
         debug_assert!(checked.is_ok(), "{outcome:?}");
         if checked.is_err() {
             eprintln!("pai-voice: a say's outcome did not pass its check; not told");
             return;
         }
-        if queue.try_send(outcome).is_err() {
+        self.hand(Told::End(outcome));
+    }
+
+    fn hand(&self, told: Told) {
+        let Some(queue) = &self.queue else {
+            return;
+        };
+        if queue.try_send(told).is_err() {
             let lost = self.lost.fetch_add(1, Ordering::Relaxed) + 1;
             if lost.is_power_of_two() {
                 eprintln!("pai-voice: robot/outcome's queue is full; {lost} outcomes not told");

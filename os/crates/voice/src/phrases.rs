@@ -10,7 +10,7 @@
 //! mark's place is its share of what the piece takes to say ([`spoken`]). A
 //! piece's first word is exact.
 use crate::provider_worker::ProviderOutput;
-use pai_msgs::{PhrasesEnd, VoicePhrase, WordMark};
+use pai_msgs::{PhrasesEnd, VoicePhrase, VoiceSentence, WordMark};
 use std::{
     collections::VecDeque,
     sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError},
@@ -32,6 +32,8 @@ struct Piece {
     samples: u64,
     /// All of its sound has come.
     over: bool,
+    /// Its place is told (`voice/sentence`), and whether with its end.
+    told: Option<bool>,
 }
 
 impl Piece {
@@ -747,6 +749,43 @@ impl Phrases {
                 break;
             }
             told.push(Answer::phrase(&of, answer.marks.remove(0).id, at_us));
+        }
+        told
+    }
+
+    /// What is told now of where the sentences of the reply in hand (`reply`) lie in its sound: each
+    /// as its sound begins to come, and with its end once all of it has. Of none before the reply is
+    /// heard, as until then it may be let go unsaid.
+    pub fn sentences(&self, reply: Option<u64>) -> Vec<VoiceSentence> {
+        let mut held = self.held();
+        let answer = held.answer.as_mut();
+        let Some(answer) = answer.filter(|answer| answer.sounded && reply == Some(answer.request))
+        else {
+            return Vec::new();
+        };
+        let ms = |samples: u64| samples * 1_000 / u64::from(pai_audio::RENDER_RATE);
+        let mut told = Vec::new();
+        let (mut at, mut from) = (0, 0);
+        for piece in &mut answer.pieces {
+            let to = from + piece.samples;
+            let characters = piece.words.chars().count() as u32;
+            let news = piece.told.is_none_or(|whole| piece.over && !whole);
+            if news && ms(to) > ms(from) && !piece.words.trim().is_empty() {
+                piece.told = Some(piece.over);
+                told.push(VoiceSentence {
+                    request: answer.request,
+                    at,
+                    characters,
+                    from_ms: ms(from),
+                    to_ms: piece.over.then(|| ms(to)),
+                });
+            }
+            // Where the next one begins is known once this one has all its sound.
+            if !piece.over {
+                break;
+            }
+            at += characters;
+            from = to;
         }
         told
     }
