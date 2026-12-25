@@ -2603,6 +2603,39 @@ def made_settings_test():
     expect("made-settings: the app's own asked of a program is bad", run(4, end="did"), 1, "CASE bad setting-4")
 
 
+def made_new_lamp_test():
+    lines = [{"words": "who are you", "answer": "I'm Lamp.", "first_talk": True}, {"words": "good morning", "answer": "Good morning to you.", "first_talk": False}]
+
+    def run(ended=31.0, says=(1, 1), new=(True, False), known=False, lose=None, hear=True):
+        r, met = Recording().world(4.0), {"updating": False}
+        r.add(4.0, "setup/meeting", dict(met, **({"began_ms": 1} if known else {})))
+        met.update(began_ms=10000, seen_ms=9000, called_ms=10000)
+        for k, (line, at) in enumerate(zip(lines, (10.0, 45.0))):
+            if hear or k == 0:
+                r.add(at, "voice/heard", {"text": f"Hey Lamp, {line['words']}.", "finished": True})
+            for again in range(says[k]):
+                r.add(at + 2 + again, "voice/line", {"text": line["answer"], "by": "lamp"})
+        r.add(10.5, "setup/meeting", dict(met))
+        if ended:
+            r.add(ended, "setup/meeting", {k: v for k, v in dict(met, ended_ms=30000).items() if k != lose})
+        r.rows[1:] = sorted(r.rows[1:], key=lambda row: row["recv_us"])
+        told = {True: "You are new here: nobody has talked with you yet.", False: "You have not yet learned anybody's face."}
+        asks = [{"scene_us": int((at + 0.1) * S), "body": {"messages": [{"role": "system", "content": told[n]}, {"role": "user", "content": f"Hey Lamp, {line['words']}."}]}}
+                for line, at, n in zip(lines, (10.0, 45.0), new)]
+        r.files = {"cases.json": json.dumps({"cases": [{"lines": lines}]}), "asked.jsonl": stream_asked(asks)}
+        return r.world(60.0).run("made-new-lamp", "--cases", "{dir}/cases.json", "--asked", "{dir}/asked.jsonl")
+    expect("made-new-lamp: a first talk and the one after it passes", run(), 0, "CASE ok new-lamp: 1 line(s) in its first talk, 1 after")
+    expect("made-new-lamp: not new at first is bad", run(known=True), 1, "CASE bad new-lamp: before the first line it wasn't new")
+    expect("made-new-lamp: a first talk that never ends is bad", run(ended=None), 1, "the first talk never ended")
+    expect("made-new-lamp: one that ends in the next talk is bad", run(ended=46.0), 1, "the first talk ended at the wrong time")
+    expect("made-new-lamp: a line not answered is bad", run(says=(0, 1)), 1, "line 1 answered 0 time(s)")
+    expect("made-new-lamp: a line answered twice is bad", run(says=(1, 2)), 1, "line 2 answered 2 time(s)")
+    expect("made-new-lamp: told new at the next talk is bad", run(new=(True, True)), 1, "with line 2, of the next talk, it was told that it is new")
+    expect("made-new-lamp: not told new in the first is bad", run(new=(False, False)), 1, "with line 1, of the first talk, it was told that it is not new")
+    expect("made-new-lamp: a fact lost is bad", run(lose="seen_ms"), 1, "lost: seen_ms")
+    expect("made-new-lamp: a line never heard is bad", run(hear=False), 1, "CASE bad new-lamp: a line was never heard")
+
+
 def made_mutes_test():
     def run(shut=20.4, opens=26.4, slip=None, says=None, mutes=((20.0, 26.0),)):
         r = Recording().world(4.0)
@@ -3302,6 +3335,7 @@ def main():
     made_timers_test()
     made_mutes_test()
     made_settings_test()
+    made_new_lamp_test()
     same_ask_test()
     need_focus_test()
     repeat_test()

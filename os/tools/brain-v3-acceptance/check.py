@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4721,6 +4721,48 @@ def scene_made_settings(messages, report, args, requests):
         if len(answers) != 1 or tells not in answers[0].lower():
             wrong.append(f"the lamp said {answers or after or 'nothing'}")
         one_case(report, f"setting-{number}", [f"{name} {value}: {why}" for why in wrong], f"{name} {value}: {was} to {now}, and it said so" if kept else f"{name} {value}: not changed, and it said so")
+
+
+def scene_made_new_lamp(messages, report, args, requests):
+    """One new lamp, one test: before the first line it has talked with nobody; each line is answered once; the mind is told that it is new
+    with every line of the first talk and with none after; that talk ends before the next one; and what it has met is never lost."""
+    met, heard, said, wrong = on(messages, "setup/meeting"), heard_lines(messages), lines_of_its_own(messages), []
+    cases = the_cases(report, args)
+    if not cases:
+        return
+    asked, found = cases[0]["lines"], []
+    for line in asked:
+        words = line["words"].lower()
+        found.append(next((m for m in heard if words in m.payload["text"].lower()), None))
+    if None in found or not met:
+        one_case(report, "new-lamp", ["a line was never heard" if met else "nothing on `setup/meeting`"], "")
+        return
+    before = [m for m in met if m.at_us < found[0].at_us]
+    if not before or any(m.payload.get("began_ms") or m.payload.get("called_ms") for m in before):
+        wrong.append("before the first line it wasn't new")
+    for number, (line, m) in enumerate(zip(asked, found), 1):
+        times = sum(line["answer"].lower() in s.payload["text"].lower() for s in said)
+        if times != 1:
+            wrong.append(f"line {number} answered {times} time(s)")
+        told = next((r for r in requests or [] if any(line["words"].lower() in t for t in texts(r, newest=True))), None)
+        if told is None:
+            wrong.append(f"the mind was never asked with line {number}")
+            continue
+        new, left = ("you are new here" in " ".join(texts(told))), ("you have not yet" in " ".join(texts(told)))
+        if new != line["first_talk"] or left == line["first_talk"]:
+            wrong.append(f"with line {number}, of the {'first' if line['first_talk'] else 'next'} talk, it was told that it is {'new' if new else 'not new'}")
+    next_talk = next(m for line, m in zip(asked, found) if not line["first_talk"])
+    last_first = [m for line, m in zip(asked, found) if line["first_talk"]][-1]
+    ended = next((m for m in met if m.payload.get("ended_ms")), None)
+    if ended is None or not last_first.at_us < ended.at_us < next_talk.at_us:
+        wrong.append("the first talk never ended" if ended is None else "the first talk ended at the wrong time")
+    names = ("began_ms", "seen_ms", "called_ms", "ended_ms")
+    lost = {name for one, two in zip(met, met[1:]) for name in names if one.payload.get(name) and not two.payload.get(name)}
+    if lost:
+        wrong.append(f"lost: {', '.join(sorted(lost))}")
+    if not met[-1].payload.get("called_ms"):
+        wrong.append("never known as called by its name")
+    one_case(report, "new-lamp", wrong, f"{sum(line['first_talk'] for line in asked)} line(s) in its first talk, {sum(not line['first_talk'] for line in asked)} after")
 
 
 def scene_power_gone(messages, report, args, requests):
