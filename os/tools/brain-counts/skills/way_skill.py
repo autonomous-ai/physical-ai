@@ -37,7 +37,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
     for d in ("skills", "skills-state", "store", "tasks"): os.mkdir(f"{folder}/{d}", 0o700)
     shutil.copytree(SKILL, f"{folder}/skills/{NAME}")
     open(f"{folder}/skills-state/camera", "w").write(NAME + "\n")
-    sim, bus = b.lamp(folder, 8961); g = tasks = eyes = None
+    sim, bus = b.lamp(folder, 8961); g = tasks = eyes = body = None; taps = []
     try:
         print("the lamp stands; the door:", os.path.exists(door))
         g = H(lambda k, w: None, others=False, tools=("robot",), eager=True, server="x", folders=(folder,))
@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
                     since = time.monotonic()
                     if os.environ.get("DIRECT"):  # started at pai-tasks by another program than the running pai-act
                         starter = subprocess.Popen([f"{BIN}/q2_ask_skill", bus_dir, NAME], stdout=open(f"{folder}/start.log", "ab"), stderr=subprocess.STDOUT); got = {"turn": "started elsewhere"}
-                    else: got = bus.call("act/ask", "pai_msgs/ActAsk", {"id": f"k{n}", "at_us": now_us(), "cause": line, "from": "talk", "action": {"kind": "task", "what": "work", "args": {"skill": NAME}}, "work": WORDS})
+                    else: got = bus.call("act/ask", "pai_msgs/ActAsk", {"id": f"k{n}", "at_us": now_us(), "cause": line, "asked_by": line, "from": "talk", "action": {"kind": "task", "what": "work", "args": {"skill": NAME}}, "work": WORDS})
                     took = round(time.monotonic() - since, 3)
                     heads = lambda: [(t, (v.get("head") or {}).get("now") or {}) for t, m, v in events if m == "act/now" and t > since]
                     ends = lambda: [(v["what"], v["outcome"], v.get("why"), round(t - since, 2)) for t, m, v in events if m == "robot/outcome" and t > since and v["what"] != "move.look_at_face"]
@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix="ow", ignore_cleanup_errors=True, dir=os
             print("first moved:", (body.first_moved(at) or float("nan")) - at)
         print("told:", *said, sep="\n  "); print("robot:", *[(round(t - t0, 2), n, {k: v.get(k) for k in ("from", "what", "outcome", "why", "task", "action")}) for t, n, v in events if n != "act/now"][:int(os.environ.get("SHOW", "20"))], sep="\n  ")
     finally:
-        for p in (tasks, eyes):
+        for p in (tasks, eyes, *taps, *(body.taps if body else [])):
             if p: p.terminate()
         if g: g.close()
         if os.environ.get("LOGS"):
