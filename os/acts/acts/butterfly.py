@@ -1,29 +1,56 @@
+import math
 import random
+
+from pai_act.flow import Flow, burst, glow, over, twinkle
+
+
+def wings(beat, pixel):
+    # Four wings unfold from their roots, leaving purple between them.
+    span = 2.2 - 1.6 * math.cos(math.pi * beat)
+    edge = min(1, max(0, span + 0.5 - abs(pixel % 8 - 3.5)))
+    return (0.13 + 0.87 * edge, 0.26 * edge, 0.48 + 0.29 * edge)
 
 
 async def butterfly(robot, size=1.0, speed=1.0):
     """Flutters up in a zigzag, pink wings opening and closing, then dips to land."""
     side = random.choice((-1, 1))
-    flight = (
-        # Bank, turn, lift. Two small wing beats, a high crossing, then settle.
-        (14, 8, 9), (-5, 12, 4), (15, 12, 15), (-9, 2, 10),
-        (-16, -11, 19), (4, -14, 12), (-13, -10, 8), (5, -3, -3),
+    poised = {"turn": 13 * side, "tilt": -10 * side, "elbow": 4, "shoulder": 2, "nod": -5}
+    flight = Flow(
+        body=[
+            (1.2, {"turn": -8 * side, "tilt": 13 * side, "shoulder": -8, "elbow": -12, "nod": -6}),
+            (2.7, {"turn": 6 * side, "tilt": -13 * side, "shoulder": 6, "elbow": 13, "nod": 6}),
+            (3.7, {"turn": 12 * side, "tilt": 3 * side, "shoulder": 0, "elbow": 2, "nod": -7}),
+            (4.8, {"turn": 16 * side, "tilt": -15 * side, "shoulder": 8, "elbow": 16, "nod": 2}),
+            (5.9, poised),
+            (6.5, poised),
+            (8, {"turn": -14 * side, "tilt": 17 * side, "shoulder": 16, "elbow": 28, "nod": 8}),
+            (9.2, {"turn": -17 * side, "tilt": -3 * side, "shoulder": 7, "elbow": 13, "nod": -3}),
+            (10.3, {"turn": -8 * side, "tilt": 12 * side, "shoulder": 3, "elbow": 6, "nod": 4}),
+            (11.5, {"turn": 3 * side, "tilt": -6 * side, "shoulder": -6, "elbow": -10, "nod": -9}),
+            (13, {}),
+        ],
+        light=[
+            (0, glow("warm", 0.4)),
+            (0.1, wings, 0.9),
+            (7.5, over(wings, burst("yellow", 1.3)), 0.4),
+            (9, wings, 0.6),
+            (10.8, twinkle("pink", beats=2), 0.9),
+            (11.6, glow("warm", 0.4), 1.5),
+        ],
+        beat=max(0.42, random.uniform(0.51, 0.55) / speed),
+        size=size * random.uniform(0.94, 1.03),
     )
-    poses = [
-        {
-            "tilt": bank * side * size,
-            "turn": turn * side * size,
-            "elbow": lift * size,
-            "nod": -lift * size / 2,
-            "seconds": 0.46,
-        }
-        for bank, turn, lift in flight
-    ]
-    move = robot.move(*poses, hold=0, pace=speed)
-    # Two pairs of wings open and close together on the ring.
-    wings = [
-        [(230, 72, 158) if abs(i % 8 - 3.5) < width else (28, 10, 61) for i in range(32)]
-        for width in (1, 2, 4, 3, 2)
-    ]
-    robot.light("pink", frames=wings * 7, step_ms=round(160 / speed), beside=move)
-    await move
+    flying = flight.play(robot, "pink")
+    if hasattr(robot, "say"):
+        await flight.at(1.3)
+        if flying.done():
+            return
+        if side == 1:
+            robot.say("[whispers, airy] Frrr... frrr!")
+        else:
+            robot.say("[soft, playful] Prrr... prrr!")
+        await flight.at(6.6)
+        if flying.done():
+            return
+        robot.say("[breathy, rising] Fwooo!")
+    await flying
