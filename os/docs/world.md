@@ -138,6 +138,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 | `turn` | the line being said, and the newest one once it ended, until the voice goes or begins again: its id, state and, at its end, whether it had words | `hearing/turn` |
 | `line` | the line being said, with its words so far, so that the mind can begin on it (contract 0.158). Gone once its final words are there: those are in `happened`, and only they count | `hearing/line`, not final |
 | `name` | `{began_us, at_us, sure}`: the lamp's name, from its first sign. `sure` once it was the name; a near miss stays unsure | `name/rising`, `name/heard` |
+| `nearly_name` | `{began_us, at_us}`: something like its name, from its first sign, whatever it became (contract 0.259). Never a call | `name/nearing` |
 | `verdict` | the newest word on a line, an early one too | `call/verdict`, from `pai-mind` alone |
 | `stop` | `{id, by, said_us, at_us}`: the newest stop asked for, `said` or `touch`. It ends what was asked before `said_us`, and nothing asked after: when the press began, or, for one said, when its line ended, or when it was heard in a line still open; never when its line began. What to do about it is `pai-gate`'s, which takes each `id` once | `call/verdict`, `controls/state` |
 | `stop_heard` | `{at_us, score, ago_ms, word}`: the stop model's newest hearing | `stop/heard`, from `pai-stop` alone |

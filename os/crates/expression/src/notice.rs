@@ -35,7 +35,8 @@
 //!
 //! **A call** (contract 0.258) is answered over every light, also the one they work by, and over a
 //! dance's: it is for the lamp and for nobody else. The ring lifts at its name's first sign, while
-//! it is still being said, for a moment; and for as long as a line is named that its name called, or
+//! it is still being said, or that of something so like it that it may be it (`name/nearing`),
+//! for a moment; and for as long as a line is named that its name called, or
 //! that is said in an open conversation with it. At the two brightest, where one level more is
 //! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
@@ -82,7 +83,7 @@ pub struct Said {
     pub line: Option<String>,
     /// The line is a call: by the lamp's name, or in an open conversation with it.
     pub calls: bool,
-    /// When its name was last heard, from its first sign on.
+    /// When its name was last heard, or something that may be it, from the first sign on.
     pub name: Option<u64>,
 }
 
@@ -97,7 +98,10 @@ impl Said {
         Self {
             line: line.map(str::to_owned),
             calls: line.is_some() && (view.state.conversation_open || by_name),
-            name: signals.and_then(|now| now.name).map(|name| name.at_us),
+            name: signals.and_then(|now| {
+                let nearly = now.nearly_name.map(|near| near.at_us);
+                nearly.max(now.name.map(|name| name.at_us))
+            }),
         }
     }
 }

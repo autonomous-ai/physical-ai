@@ -58,6 +58,7 @@ end it with 1 before it listens to anything.
 | `name/rising` | `pai_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
 | `name/heard` | `pai_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
 | `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone: `pai-mind` takes it with words that nearly open with the call |
+| `name/nearing` | `pai_msgs/NameHeard` | Publishes, with `--nearing` (0.85 on a lamp): the first sign of a hearing at that score, while the word is still being said. Never a call: `pai-world` passes it on, and the light lifts at it and lets go ([alive.md](alive.md)) |
 | `name/step` | `pai_msgs/NameHeard` | Publishes, with `--steps`: each step's score at that bar or over, and how long before the message its sound was. Never a call, and no hearing: many a second while the name is said |
 | `diagnostics` | `pai_msgs/Diagnostic` | Publishes: how it is, about once a second, as `name` |
 
