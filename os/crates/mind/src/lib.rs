@@ -1352,8 +1352,12 @@ impl Mind {
             .cut
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
-        let held = self.held.for_the_next(judged.as_ref());
-        if let Some(held) = held.or(unheard) {
+        let (paused, over) = match self.held.for_the_next(judged.as_ref()) {
+            Some(held::Cut::Paused(note)) => (Some(note), None),
+            Some(held::Cut::Off(note)) => (None, Some(note)),
+            None => (None, None),
+        };
+        if let Some(held) = paused.or(unheard).or(over) {
             system.push_str("\n\n");
             system.push_str(&held);
         } else if cut {
