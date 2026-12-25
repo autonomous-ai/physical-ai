@@ -192,9 +192,9 @@ impl Mind {
         let senses = self.senses.clone();
         let found = tokio::task::spawn_blocking(move || senses.think_back(&asked)).await;
         let found = found.unwrap_or(Err(why::AWAY));
-        // Its words are never logged: only how many came.
+        // Its words are never logged: only of how many days they are.
         let how = found.as_ref().map(|found| found.lines.len());
-        eprintln!("pai-mind: line {}: recall: {how:?}", line.line);
+        eprintln!("pai-mind: line {}: recall, days: {how:?}", line.line);
         match found {
             Ok(found) if found.lines.is_empty() => json!({"ok": false, "why": why::NOTHING_FOUND}),
             Ok(found) => {
