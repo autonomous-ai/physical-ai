@@ -6,8 +6,7 @@
 //! - `peek`: a quick small turn toward something new, the head a little up,
 //!   and straight back, about 0.85 s at level 1. One side, then the other.
 //! - `tilt`: the head tipped to one side as a listener's is, held about a
-//!   second. One side, then the other. A unit whose roll reach is 1 count
-//!   (the product's `--reach 150,15,1,250`) shows only its small lift.
+//!   second. One side, then the other.
 //! - `perk_up`: the head lifts quickly, as when someone comes, holds, and
 //!   eases back.
 //! - `bob`: two small quick dips of the head, playful.
@@ -52,8 +51,7 @@ const PEEK: Shape = Shape {
     back: 7,
     times: 1,
 };
-/// 10 degrees, and turned 8 to the same side: a head that doesn't tilt standing (the product's) leaves the roll out,
-/// and on the film of one nothing showed at all.
+/// 10 degrees, and turned 8 to the same side.
 const TILT: Shape = Shape {
     to: [-15, 115, 90, 0, 0],
     out: 8,
