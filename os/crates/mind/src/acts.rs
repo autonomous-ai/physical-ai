@@ -1097,8 +1097,9 @@ pub fn settings() -> Vec<Value> {
             .into_iter()
             .filter_map(pai_msgs::RobotTool::named)
             .filter_map(|tool| {
-                Some(json!({"name": tool.name, "description": tool.line,
-                            "parameters": tool.inputs(pai_msgs::ToolCaller::Talk)?}))
+                let talk = pai_msgs::ToolCaller::Talk;
+                Some(json!({"name": tool.name, "description": tool.line(talk)?,
+                            "parameters": tool.inputs(talk)?}))
             }),
     );
     settings.extend(offered);
