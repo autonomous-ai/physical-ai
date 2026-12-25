@@ -7963,6 +7963,24 @@ fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
             (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
             "{name}: the pitch went {pitch_least}..{pitch_most}"
         );
+        // Up and down are told apart from the stand (its pitch: fewer counts look higher), all the way
+        // the reach lets them go.
+        let looked = |step: &Step| {
+            let [arm, elbow] = step.3.map(f32::from);
+            crate::aim::camera([2_048.0, arm, elbow, 2_048.0, f32::from(step.2[0])]).0[2]
+        };
+        let ways = after.iter().map(|step| looked(step));
+        match name {
+            "aim_up" => assert!(
+                ways.fold(-1.0, f64::max) > 0.68,
+                "{name}: not 43 degrees up"
+            ),
+            "aim_down" => assert!(
+                ways.fold(1.0, f64::min) < -0.47,
+                "{name}: not 28 degrees down"
+            ),
+            _ => {}
+        }
         turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
     }
     // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand
@@ -21167,6 +21185,47 @@ fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
             assert!(report.stalls[1] >= 1, "{what}: {report:?}");
             assert!(hands > 0, "{what}: never said a hand");
             assert_eq!(least, lowest.max(2_018), "{what}");
+        }
+    }
+}
+
+/// The same hand, there from the start as a lamp let go wakes from power-up: listening as well as resting
+/// (eighth's case on #12831: a joint given way is commanded where it is read, 2018, and its goal went there).
+#[test]
+fn a_lamp_that_wakes_with_a_hand_past_the_end_of_a_joints_range_goes_on() {
+    let s = Duration::from_secs;
+    for mood in [Mood::Resting, Mood::Listening] {
+        for lowest in [2_010, 2_018, 2_020, 2_022, 2_024] {
+            let what = format!("{mood:?}, the range from {lowest}");
+            let (mut lamp, mut clock) = folded(s(30));
+            lamp.may_take_hold = true;
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            for (servo, at) in
+                (lamp.servos.iter_mut()).zip([1_958.0, 2_045.0, 2_083.0, 2_100.0, 2_034.0])
+            {
+                (servo.position, servo.goal, servo.torque, servo.status) = (at, 0, 0, 0);
+            }
+            lamp.hand = Some((s(0), s(60), ROLL, 2_018.0));
+            lamp.strains = vec![(s(0), s(60), ROLL, 116)];
+            lamp.servos[ROLL].range = (lowest, 4_095);
+            let mut least = u16::MAX;
+            let report = run_standing(
+                &mut lamp,
+                &mut clock,
+                Limits {
+                    torque_on: true,
+                    wake: true,
+                    own_ranges: true,
+                    ..giving_way(GiveWay::Return)
+                },
+                Some(HOME),
+                Some(standing(100, 60)),
+                || Some((mood, 100)),
+                |glimpse| least = least.min(glimpse.goals[1]),
+            );
+            assert_eq!(report.stop, Stop::Cancelled, "{what}: {report:?}");
+            assert!(least >= lowest, "{what}: asked for {least}");
         }
     }
 }
