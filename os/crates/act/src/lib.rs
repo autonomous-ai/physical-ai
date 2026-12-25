@@ -1974,6 +1974,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
     let (asks_in, asks) = mpsc::channel::<turns::Ask>();
     let _ = thread::Builder::new().name(name.into()).spawn(move || {
         let mut body = None::<Client>;
+        let mut theirs = None::<u8>;
         let mut skills = None::<Client>;
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
@@ -2038,6 +2039,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             };
             let clients = Clients {
                 body: &mut body,
+                theirs: &mut theirs,
                 skills: &mut skills,
                 mind: &mut mind,
                 actions: &mut actions,
@@ -2070,6 +2072,8 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
 /// fails.
 struct Clients<'a> {
     body: &'a mut Option<Client>,
+    /// The height a person asked for, the lamp's own while nobody did; none until the first `stand`.
+    theirs: &'a mut Option<u8>,
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
@@ -2137,6 +2141,10 @@ fn keep_height(bus: &Bus, share: u8) -> io::Result<()> {
         .map(drop)
 }
 
+/// Why the lamp's own `stand`, its minds' or an agent's, isn't made at a height over the one a
+/// person asked for: somebody who has it sit finds it so.
+const PERSON_ASKED_LOWER: &str = "person_asked_lower";
+
 /// One act asked of its part: taken, or refused with a short code.
 fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
     use turns::Ask;
@@ -2147,6 +2155,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             name,
             level,
             share,
+            theirs,
             priority,
             drawn,
             asked_at_us,
@@ -2158,11 +2167,27 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             // The height first: the body reads it as it takes the `stand`, and is there once the
             // lamp is.
             let mut before = None;
-            if let Some(share) = share {
-                match height(bus).and_then(|was| keep_height(bus, share).map(|()| was)) {
-                    Ok(was) => before = Some(was),
+            if name == pai_msgs::BodyMoveRequest::STAND && drawn.is_none() {
+                let was = match height(bus) {
+                    Ok(was) => was,
                     Err(error) => return Replied::failed(&error),
+                };
+                // After a restart, the height there is taken for theirs.
+                let person = *clients.theirs.get_or_insert(was);
+                // One that names no height is at the person's.
+                let to = share.unwrap_or(person);
+                if to > person && !theirs {
+                    return Replied::refused(PERSON_ASKED_LOWER);
                 }
+                if to != was
+                    && let Err(error) = keep_height(bus, to)
+                {
+                    return Replied::failed(&error);
+                }
+                if theirs {
+                    *clients.theirs = Some(to);
+                }
+                before = Some((was, person, to));
             }
             // A move holds its claim long enough to play whole from a fold.
             let mut claim = claim_for(priority, turns::MOVE_HOLDS_US);
@@ -2188,10 +2213,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let replied = taken(reply, clients.body);
             // A `stand` the body doesn't take leaves the height as it was, unless another asked since.
             // One it didn't answer may have been taken.
-            if let Some(was) = before.filter(|_| !replied.accepted && replied.why != NO_ANSWER)
-                && height(bus).is_ok_and(|kept| Some(kept) == share)
+            let refused = !replied.accepted && replied.why != NO_ANSWER;
+            if let Some((was, person, to)) = before.filter(|_| refused)
+                && height(bus).is_ok_and(|kept| kept == to)
             {
-                let _ = keep_height(bus, was);
+                *clients.theirs = Some(person);
+                if to != was {
+                    let _ = keep_height(bus, was);
+                }
             }
             replied
         }
@@ -3970,7 +3999,8 @@ mod tests {
     }
 
     /// A `stand` at a height: the height is kept for the body before the body is asked to stand, and
-    /// the ask is the body's own, whose end is the body's to tell.
+    /// the ask is the body's own, whose end is the body's to tell. One the body refuses leaves the
+    /// height, and whose it is, as they were.
     #[test]
     fn a_height_is_kept_before_the_body_is_asked_to_stand() {
         let root = std::path::PathBuf::from(format!("/tmp/pact-hgt-{}", std::process::id()));
@@ -3999,15 +4029,22 @@ mod tests {
             }),
             ..turns::Gate::default()
         };
-        // One without a height leaves the last one kept.
-        for (n, share, kept, takes) in [
-            (1, Some(60), 60, true),
-            (2, None, 60, true),
-            (3, Some(100), 100, true),
-            (4, Some(30), 30, false),
+        // A person's height is theirs: one of the lamp's own over it isn't asked of the body, and one
+        // that names none is at it.
+        for (n, from, line, share, kept, takes) in [
+            (1, "skill", None, Some(60), 60, true),
+            (2, "thought", None, None, 100, true),
+            (3, "talk", Some("sit down"), Some(30), 30, true),
+            (4, "agent", Some("be a cat"), Some(20), 20, true),
+            (5, "agent", Some("be a cat"), Some(60), 20, false),
+            (6, "agent", Some("be a cat"), None, 30, true),
+            (7, "thought", None, Some(100), 30, false),
+            (8, "app", Some("stand up"), Some(100), 100, true),
+            (9, "talk", Some("sit down"), Some(30), 30, false),
+            (10, "thought", None, Some(100), 100, true),
         ] {
             let mut request: ActRequest = serde_json::from_value(json!({
-                "id": format!("w-{n}"), "at_us": 5, "cause": "w", "from": "skill",
+                "id": format!("w-{n}"), "at_us": 5, "cause": "w", "from": from, "asked_by": line,
                 "action": {"kind": "body", "what": "stand"}
             }))
             .unwrap();
@@ -4018,6 +4055,21 @@ mod tests {
             let taken = act.weigh(&request, &gate, 7);
             assert!(matches!(taken, turns::Taken::Given(_)), "{n}: {taken:?}");
             act.taken(&request, taken, 7);
+            let own = !takes && from != "talk";
+            if own {
+                // An earlier one's answer may still be there.
+                let answer = loop {
+                    let answer = act.answers.recv_timeout(Duration::from_secs(5)).unwrap();
+                    if answer.id == request.id {
+                        break answer;
+                    }
+                };
+                assert_eq!(answer.replied.why, PERSON_ASKED_LOWER);
+                assert!(!answer.replied.accepted);
+                assert_eq!(height(&bus).unwrap(), kept);
+                act.turns.outcome(&request.id, &Went::Dropped, &gate, 7);
+                continue;
+            }
             let call = body
                 .recv(Duration::from_secs(5))
                 .unwrap()
@@ -4037,16 +4089,6 @@ mod tests {
             body.reply(call, Ok(reply)).unwrap();
             // Over, so that the next has the head.
             act.turns.outcome(&request.id, &Went::Did, &gate, 7);
-        }
-        // The last wasn't taken, so the height is again what it was.
-        let until = std::time::Instant::now() + Duration::from_secs(5);
-        while height(&bus).unwrap() != 100 {
-            assert!(
-                std::time::Instant::now() < until,
-                "still {:?}",
-                height(&bus)
-            );
-            thread::sleep(Duration::from_millis(10));
         }
         let _ = std::fs::remove_dir_all(&root);
     }

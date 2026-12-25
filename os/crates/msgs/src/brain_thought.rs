@@ -857,7 +857,7 @@ impl ActRequest {
     }
 
     /// The height a `stand` is asked at, in percent of the lamp's own, kept until the next (contract
-    /// 0.194). None leaves the height as it is.
+    /// 0.194). None is the height a person asked for last, else the lamp's own (0.222).
     pub fn share(&self) -> Option<u8> {
         let share = self
             .action
