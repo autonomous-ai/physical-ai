@@ -1245,7 +1245,7 @@ impl Senses for BusSenses {
                 cut: line.cut,
                 as_is: false,
                 of: line.of.clone(),
-                misnamed: false,
+                misnamed: "",
             })
             .collect()
     }

@@ -284,7 +284,7 @@ mod tests {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
+            misnamed: "",
         };
         assert_eq!(
             carried_to(at, &[line(9)], at + 11 * minute),

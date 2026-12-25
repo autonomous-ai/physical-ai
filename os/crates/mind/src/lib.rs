@@ -263,11 +263,7 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
             } else {
                 ""
             },
-            if misnamed(earlier.called.why, &earlier.words) {
-                MISNAMED
-            } else {
-                ""
-            }
+            misnamed(earlier.called.why, &earlier.words)
         ));
     }
     text
@@ -394,24 +390,40 @@ fn person_with(n: Option<u64>, world: Option<&Value>) -> Option<String> {
     pai_msgs::known::is_person_id(person).then(|| person.to_owned())
 }
 
-/// Beside an earlier line that [`misnamed`] is true of.
-const MISNAMED: &str = " (they called you by your name, which was written down wrong)";
-
-/// Whether the lamp's name was heard in a line whose `words` don't have it: its sound was known
-/// (`why`), and speech to text wrote it as another word, or left it out.
-fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
-    why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
+/// What is told beside a line said before, when its `words` don't have the lamp's name: that it was
+/// called by it, when the sound of it was known, or that it may have been, when the line was only
+/// taken as said to it. Nothing for any other.
+fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> &'static str {
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    match why {
+        Some(Name | ForMe) if call::names_the_lamp(words) => "",
+        Some(Name) => " (they called you by your name, which was written down wrong)",
+        Some(ForMe) => {
+            " (they may have called you by your name, which is often written down wrong)"
+        }
+        _ => "",
+    }
 }
 
 /// What the model is told of a line called by the lamp's name when its words don't have it. Told
 /// nothing of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp,
-/// 25 Dec). Nothing for any other.
+/// 25 Dec). A line taken as said to it by its words alone may have the name in it too: "Hey Lamp"
+/// was written as another word 35 of 37 times, and told nothing of that, it said that it is no Helen
+/// (26 Dec). There it isn't sure, and is told so, as the judge is ([`for_me`]).
 fn name_note(line: &Line) -> &'static str {
-    if misnamed(line.why, &line.words) {
-        "\n\nThey called you by your name as they began this line: you know the sound of it. Its \
-         words have another word there, or none, because your name was written down wrong."
-    } else {
-        ""
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    match line.why {
+        Some(Name | ForMe) if call::names_the_lamp(&line.words) => "",
+        Some(Name) => {
+            "\n\nThey called you by your name as they began this line: you know the sound of it. Its \
+             words have another word there, or none, because your name was written down wrong."
+        }
+        Some(ForMe) => {
+            "\n\nThis line was said to you, and your name isn't in its words. They may have said it: \
+             your name is often written down wrong, as somebody else's name or as another word that \
+             sounds a bit like it. Then that word is your name, and they called you."
+        }
+        _ => "",
     }
 }
 
@@ -543,8 +555,9 @@ pub struct Own {
     pub as_is: bool,
     /// The line and the ask it was said for, as the voice names them.
     pub of: Vec<String>,
-    /// The lamp was called by its name in it, and `text` has another word there, or none.
-    pub misnamed: bool,
+    /// What is told beside `text` when it doesn't have the lamp's name, and the lamp was called by it
+    /// or may have been.
+    pub misnamed: &'static str,
 }
 
 impl Own {
@@ -573,7 +586,7 @@ struct LineKept {
     words: String,
     by: Sayer,
     /// As [`Own::misnamed`].
-    misnamed: bool,
+    misnamed: &'static str,
     at_us: u64,
 }
 
@@ -677,7 +690,7 @@ pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> Stri
             },
             words.replace('"', "'").replace(['\n', '\r'], " "),
             if line.cut { " (cut short)" } else { "" },
-            if line.misnamed { MISNAMED } else { "" }
+            line.misnamed
         ));
     }
     text
@@ -2927,7 +2940,7 @@ impl Mind {
                 cut: false,
                 as_is: !just.whole,
                 of: Vec::new(),
-                misnamed: false,
+                misnamed: "",
             }));
         }
         self.held.forget(forgot_us);

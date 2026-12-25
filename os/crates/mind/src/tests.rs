@@ -2929,7 +2929,7 @@ impl Senses for Aware {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
+            misnamed: "",
         }]
     }
 }
@@ -3047,7 +3047,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 cut: false,
                 as_is: false,
                 of: Vec::new(),
-                misnamed: false,
+                misnamed: "",
             })
             .into_iter()
             .collect()
@@ -5809,7 +5809,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
                 cut: false,
                 as_is: false,
                 of: vec!["l-4".to_owned(), "l-3".to_owned()],
-                misnamed: false,
+                misnamed: "",
             })
             .into_iter()
             .collect()
@@ -9559,7 +9559,7 @@ impl Senses for Room {
             cut: false,
             as_is: false,
             of: Vec::new(),
-            misnamed: false,
+            misnamed: "",
         };
         self.quiet_now.then_some(said).into_iter().collect()
     }
@@ -11692,20 +11692,34 @@ async fn a_line_of_early_words_is_told_as_one() {
 }
 
 /// A line called by the lamp's name, which speech to text wrote as another word, is told as one that
-/// says its name, and so it is in what was said before the next line. One whose words have the name,
-/// or that something else called, is told as nothing of it.
+/// says its name, and so it is in what was said before the next line. One only taken as said to the
+/// lamp may be such a line, and is told as that. One whose words have the name, or that a hand or a
+/// computer called, is told as nothing of it.
 #[tokio::test]
 async fn a_name_written_wrong_is_told_as_the_name() {
-    use pai_msgs::CalledWhy::{ForMe, Name};
+    use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
+    let sure = Some((
+        "your name was written down wrong",
+        "(they called you by your name",
+    ));
+    let maybe = Some((
+        "your name is often written down wrong",
+        "(they may have called you by your name",
+    ));
     for (words, why, told) in [
-        ("Hey Halen, what time is it?", Name, true),
-        ("What time is it?", Name, true),
-        ("Hey Lamp, what time is it?", Name, false),
-        ("Lamp, what time is it?", Name, false),
-        ("So, hey Lamp, what time is it?", Name, false),
-        ("Hey, hey Lamp, what time is it?", Name, false),
-        ("What time is it, Lamp?", Name, false),
-        ("Halen called, what time is it?", ForMe, false),
+        ("Hey Halen, what time is it?", Name, sure),
+        ("What time is it?", Name, sure),
+        ("Hey Lamp, what time is it?", Name, None),
+        ("Lamp, what time is it?", Name, None),
+        ("So, hey Lamp, what time is it?", Name, None),
+        ("Hey, hey Lamp, what time is it?", Name, None),
+        ("What time is it, Lamp?", Name, None),
+        ("Helen.", ForMe, maybe),
+        ("Hey, ma'am.", ForMe, maybe),
+        ("What's the weather tomorrow?", ForMe, maybe),
+        ("Hey Lamp, what time is it?", ForMe, None),
+        ("Helen.", Touch, None),
+        ("Helen.", Typed, None),
     ] {
         let turns = vec![Turn::says(&["Ten past four."]), Turn::says(&["A Friday."])];
         let (mind, model, _) = lamp(turns);
@@ -11717,10 +11731,13 @@ async fn a_name_written_wrong_is_told_as_the_name() {
         hear(&mind, line("l-2", "Hey Lamp, what day is it?")).await;
         let asked = model.asked();
         assert_eq!(asked[0].words, words, "the words stay as they were heard");
-        let now = asked[0].system.contains("your name was written down wrong");
-        assert_eq!(now, told, "{words}: {}", asked[0].system);
-        let before = format!("{words}\" (they called you by your name");
-        assert_eq!(asked[1].system.contains(&before), told, "{words}");
+        for of in [sure, maybe] {
+            let (now, before) = of.unwrap();
+            let so = asked[0].system.contains(now);
+            assert_eq!(so, told == of, "{words}: {}", asked[0].system);
+            let before = format!("{words}\" {before}");
+            assert_eq!(asked[1].system.contains(&before), told == of, "{words}");
+        }
     }
 }
 
@@ -12331,7 +12348,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 id: "h-1.2-2".to_owned(),
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
-                misnamed: false,
+                misnamed: "",
                 at_us: crate::clock::now_us(),
             });
         }
