@@ -1,6 +1,7 @@
 """Recheck the downloaded plays from their recorded inputs and outputs without another run.
 
-python3 -I os/tools/brain-v3-acceptance/controls-audit.py DOWNLOADED > controls.csv
+python3 -I os/tools/brain-v3-acceptance/controls-audit.py DOWNLOADED > controls-touch.csv
+python3 -I os/tools/brain-v3-acceptance/controls-audit.py DOWNLOADED --repeats > controls-repeats.csv
 """
 import csv
 import json
@@ -10,26 +11,29 @@ import runpy
 import sys
 
 
-def main(root):
+def main(root, repeats=False):
     here = Path(__file__).resolve().parent
     judge = runpy.run_path(str(here / "controls-play.py"))["judge"]
     plan = json.loads((here / "plays.json").read_text())
     kinds = runpy.run_path(str(here / "made-scene.py"))["HANDS"]
     writer = csv.writer(sys.stdout, lineterminator="\n")
     writer.writerow(["seed", "machine", "kind", "controls", "reaction", "raw_reaction", "events", "behaviours",
-                     "head_ms", "ring_ms", "sleep_ms", "max_state_gap_ms", "max_logged_pause_ms", "findings"])
+                     "head_ms", "ring_ms", "sleep_ms", "max_state_gap_ms", "max_logged_pause_ms", "max_player_gap_ms", "max_reader_wait_ms", "findings"])
     first = plan["first_seed"]
-    for n in range(plan["machines"] * plan["plays_each"]):
-        seed = first + n
-        machine = n // plan["plays_each"]
-        path = root / f"plays-{machine}" / f"h{seed:03d}"
+    if repeats:
+        runs = [(m, seed) for m in plan["repeat_machines"] for seed in plan["repeat_seeds"]]
+    else:
+        runs = [(n // plan["plays_each"], first+n) for n in range(plan["machines"] * plan["plays_each"])]
+    for machine, seed in runs:
+        path = root / f"plays-{machine}" / (("r" if repeats else "h") + f"{seed:03d}")
         kind = kinds[(seed - 1) % len(kinds)]
         data = json.loads((path / "cases.json").read_text()) if (path / "cases.json").exists() else {}
         if "errors" not in data:
-            writer.writerow([seed, machine, kind, "died", "died", "died", *[""]*7, data.get("died", "missing verdict")])
+            writer.writerow([seed, machine, kind, "died", "died", "died", *[""]*9, data.get("died", "missing verdict")])
             continue
         case = data["cases"][0]
         assert data["seed"] == seed and case["kind"] == kind
+        assert data.get("repeat", False) == repeats and int(data.get("machine", machine)) == machine
         with (path / "rec.jsonl").open() as lines:
             metrics, bad = judge(list(map(json.loads, lines)), case)
         if bad != data["errors"]:
@@ -39,8 +43,10 @@ def main(root):
         writer.writerow([seed, machine, kind, int(metrics["reader_ok"]), int(not bad), int(not data["errors"]),
                          " ".join(metrics["events"]), " / ".join(metrics["behaviours"]),
                          metrics.get("head_ms"), metrics.get("ring_ms"), metrics.get("sleep_ms"), metrics["gap_ms"],
-                         max(map(int, pauses), default=""), " / ".join(bad)])
+                         max(map(int, pauses), default=""),
+                         max((gap for _, gap in case.get("wake_gaps_ms", [])), default=""),
+                         max((wait for _, wait in case.get("reader_wait_ms", [])), default=""), " / ".join(bad)])
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), "--repeats" in sys.argv[2:])

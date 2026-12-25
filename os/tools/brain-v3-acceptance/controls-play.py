@@ -1,6 +1,6 @@
 """One made hand per simulator boot, with the binaries of the specified scenes build.
 
-Input and timing follow Touch's touch/head-played (08b22bff), with the stock
+Input and timing follow Touch's touch/head-played (885f5bdcab), with the stock
 binary's file readers and a privacy switch too. Keep every scheduled number.
 """
 import base64
@@ -11,6 +11,7 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import traceback
 
@@ -32,18 +33,26 @@ def prepare(folder):
     pins.pop("reset", None)
     (folder / "pins.json").write_text(json.dumps(pins))
     (folder / "slide").write_text("open")
-    (folder / "pads").write_text("none")
     parts = folder / "parts"
     parts.mkdir()
     for part in BIN.iterdir():
         if part.name != "pai-controls":
             (parts / part.name).symlink_to(part)
     reader = parts / "pai-controls"
-    reader.write_text('''#!/bin/sh
-set -eu
-export PAI_PRIVACY_CONTROLS=on
-exec "$PROGRAMS/pai-controls" "$@" --touch --config "$SETTINGS/controls.json" --pins "$PLAY/pins.json" \\
-    --touch-from "$PLAY/pads" --privacy-from "$PLAY/slide"
+    # --pads supplies the product config and touch reader. The simulator
+    # omits privacy from its generated pins. Retain our original physical
+    # slide input on every replay, including those without a slide movement.
+    reader.write_text('''#!/usr/bin/python3 -I
+import os, sys
+args = sys.argv[1:]
+assert "--touch-from" in args and "--touch" in args
+args[args.index("--pins") + 1] = os.environ["PLAY"] + "/pins.json"
+args.extend(["--privacy-from", os.environ["PLAY"] + "/slide"])
+os.environ["PAI_PRIVACY_CONTROLS"] = "on"
+with open(os.environ["PLAY"] + "/reader.pid", "w") as f:
+    print(os.getpid(), file=f)
+program = os.environ["PROGRAMS"] + "/pai-controls"
+os.execv(program, [program, *args])
 ''')
     reader.chmod(0o700)
     return parts
@@ -62,7 +71,7 @@ def stop(proc):
 def play(folder, case):
     parts = prepare(folder)
     env = dict(os.environ, PAI_SIM_SPEAKER="silent", PATH=str(BIN) + os.pathsep + os.environ["PATH"],
-               PROGRAMS=str(BIN), SETTINGS=str(SETTINGS), PLAY=str(folder))
+               PROGRAMS=str(BIN), PLAY=str(folder))
     env.pop("XDG_RUNTIME_DIR", None)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -74,9 +83,39 @@ def play(folder, case):
             if proc.poll() is not None:
                 raise RuntimeError(f"{proc.args[0].name} exited {proc.returncode}")
 
+    # Independent of the lamp, record scheduling gaps of the input player.
+    # Host timing is diagnostic only. It cannot rescue a failed verdict.
+    finished = threading.Event()
+    case["wake_gaps_ms"] = []
+    case["reader_wait_ms"] = []
+
+    def heartbeat():
+        # Linux schedstat field 2 records time runnable but waiting for a CPU.
+        # Only observe the reader which this simulator started.
+        previous = time.monotonic()
+        stats = last_wait = None
+        while not finished.wait(.025):
+            now = time.monotonic()
+            wall = time.time_ns() // 1000000
+            if now - previous >= .05:
+                case["wake_gaps_ms"].append([wall, round((now-previous)*1000)])
+            previous = now
+            try:
+                if stats is None:
+                    pid = int((folder / "reader.pid").read_text())
+                    stats = Path(f"/proc/{pid}/schedstat")
+                wait = int(stats.read_text().split()[1])
+                if last_wait is not None and wait - last_wait >= 1000000:
+                    case["reader_wait_ms"].append([wall, round((wait-last_wait) / 1e6, 1)])
+                last_wait = wait
+            except (OSError, IndexError, ValueError):
+                pass
+
+    probe = threading.Thread(target=heartbeat, daemon=True)
     with (folder / "sim.log").open("w") as log:
+        probe.start()
         try:
-            command = [BIN / "pai-sim", "run", folder, "--bin-dir", parts, "--brain", "--ring-film", "--listen", addr]
+            command = [BIN / "pai-sim", "run", folder, "--bin-dir", parts, "--brain", "--pads", "--ring-film", "--listen", addr]
             running.append(subprocess.Popen(command, env=env, stdout=log, stderr=log))
             until = time.monotonic() + 24
             while not (folder / "bus/controls/touch_state/latest").exists():
@@ -99,6 +138,8 @@ def play(folder, case):
             time.sleep(3.5)
             alive()
         finally:
+            finished.set()
+            probe.join()
             for proc in reversed(running):
                 stop(proc)
 
@@ -228,15 +269,17 @@ def judge(rows, case):
     return metrics, bad
 
 
-def main(root, seed):
-    folder = Path(root).resolve() / f"h{int(seed):03d}"
+def one(root, seed, repeat=False):
+    folder = Path(root).resolve() / (("r" if repeat else "h") + f"{int(seed):03d}")
     folder.mkdir(mode=0o700)
-    result = folder / "check.log"
+    result = folder / ("repeat.log" if repeat else "check.log")
     result.write_text(f"DIED {seed} before verdict\n")
     data = {"seed": int(seed)}
     try:
         subprocess.run([sys.executable, "-I", HERE / "made-scene.py", "controls", seed, folder], check=True)
         data = json.loads((folder / "cases.json").read_text())
+        data["repeat"] = repeat
+        data["machine"] = os.environ.get("MACHINE")
         case = data["cases"][0]
         play(folder, case)
         rows = sorted(read(folder), key=lambda row: row[0])
@@ -255,6 +298,20 @@ def main(root, seed):
     result.write_text(text)
     print(text, data.get("metrics", {}), flush=True)
     return int(not text.startswith("CASE ok"))
+
+
+def main(root, seed):
+    result = one(root, seed)
+    plan = json.loads((HERE / "plays.json").read_text())
+    machine = int(os.environ.get("MACHINE", -1))
+    last = plan["first_seed"] + (machine+1)*plan["plays_each"] - 1
+    # After the 30 scored scenes on each of two independent runners. Keep
+    # their evidence in rNNN/cases.json, outside the workflow's check.log count.
+    if machine in plan["repeat_machines"] and int(seed) == last:
+        for number in plan["repeat_seeds"]:
+            print("Separate machine check", machine, number, flush=True)
+            one(root, str(number), repeat=True)
+    return result
 
 
 if __name__ == "__main__":

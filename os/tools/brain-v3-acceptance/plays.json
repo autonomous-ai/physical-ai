@@ -1,9 +1,30 @@
 {
-  "build_run": 51824253926,
-  "build": "9ae03697d5b579cfa253c3e16a971c87c2af6790",
+  "build_run": 51827607303,
+  "build": "885f5bdcab7037f060d7e09bb60e90961576e1dd",
   "row": "You touch it, and it reacts",
   "scene": "made-controls",
   "machines": 4,
   "plays_each": 30,
-  "first_seed": 1
+  "first_seed": 1,
+  "repeat_machines": [
+    1,
+    2
+  ],
+  "repeat_seeds": [
+    4,
+    6,
+    7,
+    8,
+    10,
+    15,
+    16,
+    17,
+    18,
+    20,
+    25,
+    26,
+    28,
+    29,
+    30
+  ]
 }
