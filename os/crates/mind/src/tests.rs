@@ -8932,6 +8932,32 @@ async fn the_prompts_of_the_count() {
         tools.push(search::tool());
         told.insert(case.into(), json!({"system": system, "tools": tools}));
     }
+    // The known one at the desk for 50 min.
+    let mut world = standing();
+    world["at_ms"] = json!(10_000_000);
+    world["people_in_view"] = json!(1);
+    world["known_in_view"] = json!(1);
+    world["people"] = json!([two[0]]);
+    world["here"] = json!({"someone": true, "since_us": 1_000_000_000});
+    world["heard"] = json!({"spoke_ms_ago": 1_000});
+    world["signals"] = json!({"desk": {"state": "at_desk", "since_us": 1,
+        "sitting_since_us": 7_000_000_000_u64}});
+    let aware = "You feel calm.\n4 s ago: They are working.\nWhat you saw 5 s ago, and all you \
+                 saw (the rest you haven't seen yet): A person at a desk with a mug.";
+    let model = Scripted::new(vec![Turn::says(&["Hm."])]);
+    let senses = Arc::new(Evening(world, Some(aware)));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), senses, kept, Arc::new(Stage::default()));
+    let mut said = line("l-1", "hi");
+    (said.who, said.face) = (Some(0), Some("f1".to_owned()));
+    hear(&mind, said).await;
+    let mut tools = acts::tools(&[], &[]);
+    tools.push(search::tool());
+    let system = &model.asked()[0].system;
+    told.insert(
+        "at the desk".into(),
+        json!({"system": system, "tools": tools}),
+    );
     let to = std::env::var("WHO_PROMPTS").unwrap();
     std::fs::write(to, serde_json::to_string_pretty(&told).unwrap()).unwrap();
 }

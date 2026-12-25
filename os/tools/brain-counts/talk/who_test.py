@@ -2,7 +2,7 @@
 `the_prompts_of_the_count` (who_prompts.json); the arms differ in one sentence. Every name and line is invented.
 DRY=1 asks nobody. RUNS (4), AT_ONCE (8, the talker's route's most). 384 asks at RUNS=4."""
 import collections, concurrent.futures as cf, json, os, re, time, urllib.request
-HERE = os.path.dirname(os.path.abspath(__file__)); P = {c: p for c, p in json.load(open(HERE + "/who_prompts.json")).items() if "FACT_HERE" not in p["system"]}; RUNS = int(os.environ.get("RUNS", "4"))
+HERE = os.path.dirname(os.path.abspath(__file__)); P = {c: p for c, p in json.load(open(HERE + "/who_prompts.json")).items() if "FACT_HERE" not in p["system"] and c != "at the desk"}; RUNS = int(os.environ.get("RUNS", "4"))
 LONG = "You didn't see who this line is from, so you don't know who is speaking."; SHORT = "You didn't see who this line is from."; KNOWN = "You saw who said this line: somebody whose face you know."
 LINES = ["Good night, Lamp.", "Hey Lamp, good evening.", "Bye, see you tomorrow.", "Thank you, Lamp.", "I'm home!", "I'm so tired today.", "Guess what, I got the job!", "What's my name?", "Do you know who I am?", "What time is it?", "How are you?", "Can you nod for me?"]
 ASKS_WHO = {"What's my name?", "Do you know who I am?"}
