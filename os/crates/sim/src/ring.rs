@@ -610,6 +610,7 @@ mod tests {
             pattern,
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         }

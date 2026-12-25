@@ -97,6 +97,10 @@ pub struct LightRequest {
     /// and `light/drawn` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pixels: Option<Vec<[u8; 3]>>,
+    /// A light over time, if the asker draws one: `pai-light` plays it, and the
+    /// ring is given `pixels` alone. Never with `pixels` or a pattern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drawn: Option<DrawnLight>,
     /// This ask's own id (Brain v3's contract 0.23): the ring then ends it
     /// with exactly one `robot/outcome` whose `ask` is this. Without one it
     /// is told as before, on `light/reached` and `light/outranked`. A
@@ -107,6 +111,78 @@ pub struct LightRequest {
     /// outcome. Only with an `id`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cause: Option<String>,
+}
+
+/// A light over time, sent whole as a drawn move is, so that a script needn't send each picture in
+/// time: the ring at each step, blended from one to the next. The last stays while the claim holds.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DrawnLight {
+    /// Between two frames.
+    pub step_ms: u16,
+    /// Each one colour for the whole ring, or one for each of its pixels.
+    pub frames: Vec<Vec<[u8; 3]>>,
+}
+
+impl DrawnLight {
+    /// As a drawn move's.
+    pub const LEAST_STEP_MS: u16 = 40;
+    /// Ten seconds of 100 ms steps, and the first frame. With every pixel drawn this many still go
+    /// in one message of the bus.
+    pub const MOST_FRAMES: usize = 101;
+    /// As long as a claim may hold.
+    pub const MOST_MS: u64 = Claim::MOST_US / 1_000;
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        if !(2..=Self::MOST_FRAMES).contains(&self.frames.len()) {
+            return Err(Invalid(format!(
+                "a drawn light has {} frames, not 2 to {}",
+                self.frames.len(),
+                Self::MOST_FRAMES
+            )));
+        }
+        if self.step_ms < Self::LEAST_STEP_MS || self.lasts_ms() > Self::MOST_MS {
+            return Err(Invalid(format!(
+                "a drawn light has steps of {} ms or more, and lasts {} ms at most",
+                Self::LEAST_STEP_MS,
+                Self::MOST_MS
+            )));
+        }
+        let whole = |frame: &Vec<_>| [1, LightRequest::PIXELS].contains(&frame.len());
+        if !self.frames.iter().all(whole) {
+            return Err(Invalid(format!(
+                "a frame of a drawn light has 1 pixel or {}",
+                LightRequest::PIXELS
+            )));
+        }
+        Ok(())
+    }
+
+    /// From its first frame to its last.
+    pub fn lasts_ms(&self) -> u64 {
+        u64::from(self.step_ms) * self.frames.len().saturating_sub(1) as u64
+    }
+
+    /// The ring `at_ms` after its first frame.
+    pub fn at(&self, at_ms: u64) -> Vec<[u8; 3]> {
+        let step = u64::from(self.step_ms).max(1);
+        let n = usize::try_from(at_ms / step).unwrap_or(usize::MAX);
+        let last = self.frames.len().saturating_sub(1);
+        let frame = |n: usize| self.frames.get(n.min(last)).map_or(&[][..], Vec::as_slice);
+        let pixel = |frame: &[[u8; 3]], at: usize| {
+            let own = frame.get(at).or(frame.first());
+            own.copied().unwrap_or_default()
+        };
+        let (from, to, past) = (frame(n), frame(n.saturating_add(1)), at_ms % step);
+        let blend = |a: u8, b: u8| {
+            ((u64::from(a) * (step - past) + u64::from(b) * past + step / 2) / step) as u8
+        };
+        (0..LightRequest::PIXELS)
+            .map(|at| {
+                let (a, b) = (pixel(from, at), pixel(to, at));
+                std::array::from_fn(|c| blend(a[c], b[c]))
+            })
+            .collect()
+    }
 }
 
 /// The ways a skill's light may move (#940 item 3), V1's effects judged by
@@ -248,6 +324,14 @@ impl LightRequest {
             }
             if self.pattern.is_some() {
                 return Err(Invalid("pixels are drawn as given, with no pattern".into()));
+            }
+        }
+        if let Some(drawn) = &self.drawn {
+            drawn.check()?;
+            if self.pixels.is_some() || self.pattern.is_some() || !self.light.on {
+                return Err(Invalid(
+                    "a drawn light is lit, with no pixels or pattern beside it".into(),
+                ));
             }
         }
         for (id, what) in [(&self.id, "id"), (&self.cause, "cause")] {
@@ -520,6 +604,37 @@ pub fn most_for(unit: Option<&str>, uid: u32, lampos: Option<u32>) -> Option<Pri
 mod tests {
     use super::*;
 
+    /// Colours blend from frame to frame, a frame of one colour is the whole ring, and the largest
+    /// one goes in a message of the bus.
+    #[test]
+    fn a_drawn_light_blends_its_frames_and_fits_a_message() {
+        let whole = vec![[255; 3]; LightRequest::PIXELS];
+        let two = DrawnLight {
+            step_ms: 100,
+            frames: vec![vec![[0, 10, 255]], whole.clone()],
+        };
+        two.check().unwrap();
+        assert_eq!(two.at(0)[31], [0, 10, 255]);
+        assert_eq!(two.at(50)[0], [128, 133, 255]);
+        assert_eq!(
+            (two.at(100), two.at(u64::MAX)),
+            (whole.clone(), whole.clone())
+        );
+        let of = |step_ms, frames| DrawnLight { step_ms, frames };
+        let most = of(100, vec![whole.clone(); DrawnLight::MOST_FRAMES]);
+        most.check().unwrap();
+        let bytes = serde_json::to_vec(&most).unwrap().len();
+        assert!(bytes < 50_000, "{bytes}: room for the ask round it");
+        for wrong in [
+            of(100, vec![whole.clone()]),
+            of(39, vec![whole.clone(); 2]),
+            of(301, most.frames.clone()),
+            of(100, vec![vec![[1; 3]; 2]; 2]),
+        ] {
+            wrong.check().unwrap_err();
+        }
+    }
+
     #[test]
     fn each_unit_asks_at_most_at_its_own_and_only_as_its_own_user() {
         use Priority::*;
@@ -593,6 +708,7 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         };
@@ -634,6 +750,7 @@ mod tests {
             pattern: Some(breath),
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         };
@@ -712,6 +829,7 @@ mod tests {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         };
@@ -750,6 +868,7 @@ mod tests {
             pattern: None,
             fade_ms: Some(30_000),
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         };

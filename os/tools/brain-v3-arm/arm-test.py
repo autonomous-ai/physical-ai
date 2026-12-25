@@ -37,7 +37,7 @@ class Fixture:
         os.makedirs(os.path.join(self.root, "os", "crates", "thought"))
         sums = []
         for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other",
-                     "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood"):
+                     "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood", "pai-act"):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
                 f.write(data)
@@ -48,6 +48,11 @@ class Fixture:
             f.write("ab" * 20 + "\n")
         for name in ("pai-world", "pai-voice"):
             self.unit(os.path.join("os", "deploy", "product"), name)
+        product = os.path.join("os", "deploy", "product")
+        self.unit(product, "pai-act")
+        self.unit(product, "pai-act-run@", UNIT % ("one act", "act", "pai-act"))
+        with open(os.path.join(self.root, product, "pai-act-run.socket"), "w") as f:
+            f.write("# A comment\n[Socket]\nListenStream=/run/pai-act-run/run.sock\nAccept=yes\n")
         self.unit(os.path.join("os", "crates", "mind"), "pai-mind")
         self.unit(os.path.join("os", "crates", "thought"), "pai-thought")
 
@@ -199,7 +204,8 @@ bad = []  # the starts refused, as at the start limit
 args = [a for a in sys.argv[1:] if a != "--value"]
 verb, rest = args[0], args[1:]
 def text(name):
-    paths = [p for p in (os.path.join(d, name + ".service") for d in (etc, run)) if os.path.isfile(p)]
+    unit = name if name.endswith(".socket") else name + ".service"
+    paths = [p for p in (os.path.join(d, unit) for d in (etc, run)) if os.path.isfile(p)]
     if not paths:
         return None
     drops = {f: os.path.join(d, name + ".service.d", f) for d in (etc, run)
@@ -209,6 +215,8 @@ def text(name):
 def flag(name):
     return os.path.join(up, name)
 def stop(name):
+    if name.endswith("@"):
+        sys.exit(1)  # a template has no instance to stop
     if os.path.exists(flag(name)):
         os.remove(flag(name))
 def start(name):
@@ -226,6 +234,9 @@ def start(name):
             r = subprocess.run(l.split("=", 1)[1].lstrip("-@:+!|"), shell=True).returncode
             if r not in (0, 255):
                 return
+    if name.endswith(".socket"):
+        open(flag(name), "w").write("listening")
+        return
     line = [l for l in unit.splitlines() if l.startswith("ExecStart=/")][-1]
     open(flag(name), "w").write(line[len("ExecStart="):].split()[0])
 if verb == "cat":
@@ -336,6 +347,27 @@ class OnTheLamp(unittest.TestCase):
         checked = self.run_script("check", stop=("pai-policy",))
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         done = self.run_script("back", stop=("pai-policy",))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.running(), before)
+        self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
+
+    def test_an_added_parts_socket_comes_and_goes_with_it(self):
+        """pai-act starts each act by a socket of its own (contract 0.197): its two units go on with
+        pai-act and run from B's folder, `check` sees the socket, and a later B that doesn't know it
+        still takes it off."""
+        before = self.running()
+        with_act = dict(new=("pai-mind", "pai-act"))
+        done = self.run_script("on", **with_act)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.running()["pai-act-run.socket"], "listening")
+        with open(os.path.join(self.lamp, "run", "pai-act-run@.service")) as f:
+            self.assertIn("ExecStart=%s/pai-act " % os.path.join(self.lamp, "bin"), f.read())
+        checked = self.run_script("check", **with_act)
+        self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
+        self.systemctl("stop", "pai-act-run.socket")
+        self.assertIn("pai-act-run.socket is inactive", self.run_script("check", **with_act).stderr)
+        self.assertIn("pai-act-run", self.run_script("on").stderr)
+        done = self.run_script("back")
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.running(), before)
         self.assertEqual(os.listdir(os.path.join(self.lamp, "run")), [])
@@ -639,6 +671,10 @@ class TheRepo(unittest.TestCase):
             self.assertRaises(arm.Refused, arm.unit_file, arm.ROOT, name)
         for name in arm.NEW:
             self.assertIn("ExecStart=%s/%s" % (arm.BIN, name), arm.unit_text(arm.ROOT, name))
+            for socket in arm.SOCKETS.get(name, []):
+                (_, listens), (_, runs) = arm.socket_texts(arm.ROOT, socket, name)
+                self.assertIn("ListenStream=/run/%s/" % socket, listens)
+                self.assertIn("ExecStart=%s/%s " % (arm.BIN, name), runs)
 
     def test_every_program_that_takes_an_added_parts_asks_runs_from_b(self):
         """A program whose code names the unit of a part that asks (pai-mind.service or

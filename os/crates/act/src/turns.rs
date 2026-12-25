@@ -26,7 +26,8 @@
 
 use pai_msgs::{
     ActFor, ActFrom, ActHeld, ActNow, ActQueue, ActRequest, ActionKind, Actor, BodyMoveRequest,
-    DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, Went, memory_note::Note, rank,
+    Drawn, DrawnLight, DrawnMove, GateHold, Output, Priority, RobotOutcome, Stand, Went,
+    memory_note::Note, rank,
 };
 use serde_json::{Map, Value};
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -169,6 +170,8 @@ pub enum Ask {
         from: ActFrom,
         source: Option<String>,
         pixels: Option<Value>,
+        /// A light over time.
+        drawn: Option<DrawnLight>,
         cause: Option<String>,
         light: Map<String, Value>,
         pattern: Option<Value>,
@@ -233,13 +236,20 @@ pub enum Ask {
         args: Map<String, Value>,
         by: AskedBy,
         priority: Priority,
-        /// As a skill's: a stop asked no later leaves a light that ends by itself.
+        /// When a person asked for this itself; none, nobody did, and a stop ends a light with a
+        /// time. What an agent or a skill does in the work they asked for is its own.
         said_us: Option<u64>,
     },
     /// An act of the library's: its file is run, and asks for the rest ([`Turns::step`]).
     Act(Box<ActRequest>),
     /// Ends the move `of`, which its asker took back.
     End { id: String, of: String },
+    /// Puts out the light with a time that `source` asked for: `of`, or none, whichever it has.
+    Unlight {
+        id: String,
+        source: String,
+        of: Option<String>,
+    },
     /// A note memory keeps (`memory/note`).
     Note(Note),
     /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
@@ -290,6 +300,7 @@ impl Ask {
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
+            | Self::Unlight { id, .. }
             | Self::Task { id, .. } => id,
             Self::Note(note) => &note.id,
             Self::Act(request) => &request.id,
@@ -687,7 +698,7 @@ impl Turns {
             return Taken::Passed("not_a_turn");
         }
         if action.kind == ActionKind::Body
-            && request.drawn.is_none()
+            && drawn_move(request).is_none()
             && body_word(&action.what).is_none()
         {
             return Taken::Passed(if action.what.trim().is_empty() {
@@ -860,16 +871,17 @@ impl Turns {
     ) -> Taken {
         let kind = request.action.kind;
         let move_ = kind == ActionKind::Body;
-        if !matches!(
-            kind,
-            ActionKind::Body | ActionKind::Light | ActionKind::Call
-        ) {
+        if !matches!(kind, ActionKind::Body | ActionKind::Light) {
             return Taken::Passed("not_carried");
         }
         if request.action.check().is_err() || !pai_msgs::is_id(&request.id) {
             return Taken::Passed("empty");
         }
-        if (request.drawn.as_ref()).is_some_and(|drawn| !move_ || drawn.check().is_err()) {
+        let fits = |drawn: &Drawn| match drawn {
+            Drawn::Move(drawn) => move_ && drawn.check().is_ok(),
+            Drawn::Light(drawn) => kind == ActionKind::Light && drawn.check().is_ok(),
+        };
+        if (request.drawn.as_ref()).is_some_and(|drawn| !fits(drawn)) {
             return Taken::Passed("unknown_move");
         }
         if let Some(why) = held(request, gate) {
@@ -1477,13 +1489,13 @@ impl Turns {
         let whose = request.source().map(str::to_owned);
         match action.kind {
             ActionKind::Act => Some(Ask::Act(Box::new(request.clone()))),
-            ActionKind::Body if request.drawn.is_some() => Some(Ask::Move {
+            ActionKind::Body if drawn_move(request).is_some() => Some(Ask::Move {
                 id,
                 cause,
                 name: what.to_owned(),
                 level: None,
                 priority,
-                drawn: request.drawn.clone(),
+                drawn: drawn_move(request).cloned(),
                 asked_at_us: request.at_us,
                 said_us: line_us,
                 instead: None,
@@ -1521,6 +1533,7 @@ impl Turns {
                     pixels: (action.args.get("pixels"))
                         .filter(|_| whose.is_some())
                         .cloned(),
+                    drawn: (request.drawn.as_ref()).and_then(Drawn::a_light).cloned(),
                     source: whose,
                     cause,
                     light,
@@ -1568,7 +1581,7 @@ impl Turns {
                 priority,
             }),
             ActionKind::Call if !what.is_empty() => Some(Ask::Call {
-                source: whose,
+                source: whose.or_else(|| request.task.map(ActRequest::agents)),
                 id,
                 cause,
                 name: what.to_owned(),
@@ -1581,7 +1594,9 @@ impl Turns {
                     person: None,
                 },
                 priority,
-                said_us: line_us,
+                // A written line has no end: as it is asked, then.
+                said_us: (line_us.or_else(|| by_a_person(request).then_some(request.at_us)))
+                    .filter(|_| !of_a_program(request)),
             }),
             ActionKind::Talk
             | ActionKind::Skill
@@ -1756,7 +1771,7 @@ fn claim_of(request: &ActRequest) -> Priority {
 fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
     let action = &request.action;
     let what = match action.kind {
-        ActionKind::Body if request.drawn.is_none() => body_word(&action.what),
+        ActionKind::Body if drawn_move(request).is_none() => body_word(&action.what),
         ActionKind::Act | ActionKind::Body | ActionKind::Skill => {
             Some(action.what.trim().to_owned())
         }
@@ -1860,6 +1875,22 @@ fn by_a_person(request: &ActRequest) -> bool {
     request.asked_by.is_some() || request.action.answers.is_some()
 }
 
+/// Whether `one` has a higher rank than `other`.
+pub(crate) fn ranks_above(one: &ActRequest, other: &ActRequest) -> bool {
+    rank_of(one) < rank_of(other)
+}
+
+/// The move its asker drew itself, if it did.
+fn drawn_move(request: &ActRequest) -> Option<&DrawnMove> {
+    request.drawn.as_ref().and_then(Drawn::a_move)
+}
+
+/// Whether an agent, a skill or a computer's program asks it, in work a person may have asked for.
+fn of_a_program(request: &ActRequest) -> bool {
+    use ActFrom::{Agent, Computer, Skill};
+    matches!(request.from, Agent | Computer | Skill)
+}
+
 /// A remark the lamp makes by itself, asked for by nobody.
 fn own_remark(request: &ActRequest) -> bool {
     request.action.kind == ActionKind::Talk && request.when.is_none() && !by_a_person(request)
@@ -1871,9 +1902,14 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if matches!(request.from, ActFrom::App | ActFrom::Computer) {
         return None;
     }
-    // The light that stays is the person's own: the thinking may light it for a while (contract 0.188).
-    if request.from == ActFrom::Thought
-        && !by_a_person(request)
+    // The light that stays is the person's own: the thinking and an agent's work may light it for a
+    // while (contract 0.188).
+    let not_theirs = match request.from {
+        ActFrom::Thought => !by_a_person(request),
+        ActFrom::Agent => true,
+        _ => false,
+    };
+    if not_theirs
         && request.action.kind == ActionKind::Call
         && crate::of_the_light(&request.action.what)
         && !request.action.args.contains_key("seconds")
@@ -2000,7 +2036,7 @@ mod tests {
             hand_over_at_ms: Some(40),
             path: Default::default(),
         };
-        wave.drawn = Some(drawn.clone());
+        wave.drawn = Some(Drawn::Move(drawn.clone()));
         assert_eq!(wave.check(), Ok(()));
         let mut turns = Turns::new();
         let taken = turns.request(&wave, &open(), &unjudged, 1);
@@ -3197,6 +3233,11 @@ mod tests {
         assert_eq!(held(&blue, &holding("light")), None);
         blue.action.args.remove("seconds");
         assert_eq!(held(&blue, &holding("light")), None);
+        // An agent's work says for how long, also what a person asked for: they asked for the work.
+        blue.from = ActFrom::Agent;
+        assert_eq!(held(&blue, &open()), Some("not_theirs"));
+        blue.action.args.insert("seconds".into(), json!(20));
+        assert_eq!(held(&blue, &open()), None);
     }
 
     /// A skill a person asked for in `line`.

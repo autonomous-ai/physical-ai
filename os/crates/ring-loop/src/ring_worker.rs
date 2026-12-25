@@ -1532,6 +1532,7 @@ mod drawn_tests {
                     pattern: None,
                     fade_ms: None,
                     pixels: None,
+                    drawn: None,
                     id: None,
                     cause: None,
                 },

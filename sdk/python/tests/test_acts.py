@@ -31,7 +31,7 @@ FASTEST, CEILING = numbers("FASTEST"), numbers("CEILING")
 def taken_by_the_body(frames, step_ms=motion.STEP_MS):
     """moves.rs' check_reach, as a lamp with its own reach map takes a move."""
     assert frames[0] == frames[-1] == [0] * 5
-    assert 1500 <= (len(frames) - 1) * step_ms <= 10_000
+    assert 1500 <= (len(frames) - 1) * step_ms <= 20_000
     for a, b in zip(frames, frames[1:]):
         for joint in range(5):
             assert isinstance(b[joint], int) and abs(b[joint]) <= CEILING[joint]
@@ -85,6 +85,25 @@ def test_any_two_poses_fit_one_move_and_long_holds_get_shorter(lamp):
         one(lamp, {"pose": a, "hold": 6}, {"pose": b, "hold": 6})
 
 
+def test_what_a_file_asks_for_is_what_comes(lamp):
+    at = motion.counts(motion.STILL | {"turn": 30})
+    held = lamp.moves([{"left": -30, "hold": 12}])[0]
+    assert 12_000 <= held.count(at) * motion.STEP_MS <= 12_200
+    slow = lamp.moves([{"left": -30, "seconds": 8}])[0]
+    assert 7_600 <= slow.index(at) * motion.STEP_MS <= 8_000  # the last tenths of a degree round off
+    small, big = (lamp.moves([{"with": {"hips": much}}])[0] for much in (0.5, 2))
+    assert max(map(max, big)) > 2 * max(map(max, small))
+    with pytest.raises(ValueError, match="beat"):
+        lamp.moves([{"with": "hips", "beat": 0}])
+
+
+def test_a_hold_that_gets_shorter_is_said(lamp, capsys):
+    lamp.moves([{"left": 30, "hold": 3}, {"right": 30, "hold": 3}, {"up": 10, "hold": 3}])
+    assert not capsys.readouterr().err
+    lamp.moves([{"left": 30, "hold": 30}])
+    assert "20 s at most" in capsys.readouterr().err
+
+
 def test_any_pose_takes_any_rhythms(lamp):
     for pose in lamp.files("poses"):
         for some in itertools.combinations(lamp.files("rhythms"), 2):
@@ -115,7 +134,7 @@ def test_a_recording_plays_as_it_is_or_smaller_and_quicker(tmp_path):
 
 
 def test_more_than_one_move_holds_is_parted(lamp):
-    poses = [{"turn": side * 100} for side in (1, -1, 1, -1)]
+    poses = [{"turn": side * 100} for side in (1, -1) * 4]
     moves = lamp.moves(poses)
     assert len(moves) > 1
     for frames in moves:

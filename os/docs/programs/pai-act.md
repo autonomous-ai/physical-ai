@@ -54,7 +54,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-mind`, `pai-skills` |
+| `act/ask` | `pai-cloud`, `pai-mind`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|

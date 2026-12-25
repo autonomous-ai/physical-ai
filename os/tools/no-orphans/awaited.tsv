@@ -9,3 +9,4 @@ policy/decisions	reader	none on the lamp: the why tool and the rc12 SDK's apps r
 humans/seems	reader	none since pai-mood went (23 Dec 2026): the eyes' owner takes the read out, or pai-thought takes it (asked on #12464)
 voice/stt	reader	tests-9674's split scenes: which model heard a line, and a re-read's time (#12779)
 thought/listening	reader	Core Loop: nobody reads it since pai-mind asks the model itself (step 3 of the one mind, #12831); it goes out with the other old topics, in the last commit of that step
+act/library	reader	Brain Loop: both minds read the acts from it (brain-loop/acts-in-minds, contract 0.197); that join takes this row out
