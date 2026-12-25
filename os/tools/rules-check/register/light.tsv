@@ -3,3 +3,4 @@ light/jobs.rs MOST_SECONDS	plumbing	the longest time the light tool takes, a day
 light/jobs.rs PATTERNS	plumbing	the names of the ways a light may move, as the model is offered them (LightPattern's kinds)
 light/jobs.rs WARMTH	plumbing	the names of the three warm-to-cool shades a step moves along when somebody asks for warmer or cooler
 light/jobs.rs WAYS	plumbing	the words the light tool takes beside the colours and levels, as the model is offered them
+light/requests.rs SDK_UNITS	plumbing	the two services whose requests may name a paired computer: pai-control, and pai-act since every ask goes through it (contract 0.194)
