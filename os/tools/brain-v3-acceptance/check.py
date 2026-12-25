@@ -4683,19 +4683,18 @@ def one_case(report, name, wrong, right):
         report.check(False, f"case-{name}", "; ".join(wrong))
 
 
-def begun_again(messages, topic):
-    """When the writer of `topic` was first heard after each start of its own but the first (its header's `boot` is a new one), on the
-    recording's clock."""
-    first = {}
+def lives(messages, topic):
+    """When the writer of `topic` was first and last heard in each of its lives (its header's `boot`), on the recording's clock."""
+    heard = {}
     for m in on(messages, topic):
         if m.boot:
-            first.setdefault(m.boot, m.at_us)
-    return sorted(first.values())[1:]
+            heard[m.boot] = (heard.get(m.boot, (m.at_us,))[0], m.at_us)
+    return sorted(heard.values())
 
 
 def never_begun_again(messages, case):
     """What a case of a restart lacks to show anything: `restarted` says how many times the writer of each topic starts again."""
-    seen = {topic: len(begun_again(messages, topic)) for topic in case.get("restarted") or {}}
+    seen = {topic: max(len(lives(messages, topic)) - 1, 0) for topic in case.get("restarted") or {}}
     return [f"the writer of `{topic}` started again {seen[topic]} time(s), not {times}: nothing shown"
             for topic, times in (case.get("restarted") or {}).items() if seen[topic] != times]
 
@@ -5033,7 +5032,8 @@ def scene_made_forgets(messages, report, args, requests):
     for case in the_cases(report, args):
         thing, wrong = case["thing"], never_begun_again(messages, case)
         name = f"{case['case']}, {thing}" if "case" in case else thing
-        again_us = max((at for topic in case.get("restarted") or {} for at in begun_again(messages, topic)), default=0)
+        # The last heard of any of them before its last start: `pai-mind` is heard again only by its answer to what it is asked.
+        again_us = max((last for topic in case.get("restarted") or {} for _, last in lives(messages, topic)[:-1]), default=0)
         for mind, asks in minds.items():
             if not any(r["scene_us"] > again_us for r in asks):
                 wrong.append(f"the {mind} wasn't asked after the restart: nothing shown")

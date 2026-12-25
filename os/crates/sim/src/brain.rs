@@ -12,10 +12,10 @@
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
-    CallKind, CallVerdict, Called, FACED_BEFORE_US, FacedLooks, Faces, HeardSound, HearingLine,
-    HearingTurn, LineBy, LineSource, MicrophonePrivacy, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
-    SpeakingState, Speech, TurnState, TurnVerdict, Voice, VoicePhrase, VoiceState, VoiceTurn,
-    WordMark, WorldView,
+    CallKind, CallVerdict, Called, ControlsState, FACED_BEFORE_US, FacedLooks, Faces, HeardSound,
+    HearingLine, HearingTurn, LineBy, LineSource, MicrophonePrivacy, OpenedBy, PersonSlot,
+    PhrasesEnd, SaidLine, SpeakingState, Speech, TurnState, TurnVerdict, Voice, VoicePhrase,
+    VoiceState, VoiceTurn, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -532,6 +532,10 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     turns.stamp_monotonic_clock();
     let mut told = bus.publisher_declared(VoiceTurn::TOPIC, &VoiceTurn::declaration(), "voice")?;
     told.stamp_monotonic_clock();
+    // The button's stop, which the real voice reads for itself too (`hand_controls`), and the last one taken.
+    let mut controls =
+        bus.subscribe_typed(ControlsState::TOPIC, "sim_hear_lines", ControlsState::TYPE)?;
+    let mut pressed_us = 0;
     // Each line's number, and the lines whose verdict hasn't come: the voice says each verdict by its line's number.
     let mut number = 0;
     let mut unjudged_lines: Vec<(String, u64)> = Vec::new();
@@ -589,6 +593,16 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         while let Some(lease) = leases.recv(Duration::ZERO)? {
             if let Ok(lease) = lease.parse::<MicrophonePrivacy>() {
                 shut = !lease.permitted || lease.physical_muted == Some(true);
+            }
+        }
+        while let Some(state) = controls.recv(Duration::ZERO)? {
+            let press = state.parse::<ControlsState>().ok();
+            let press = press.and_then(|state| state.latest_stop);
+            if let Some(press) = press.filter(|press| press.stamp.at_us > pressed_us) {
+                pressed_us = press.stamp.at_us;
+                if let Err(error) = stop_saying(say_socket, false) {
+                    eprintln!("pai-sim: a press did not reach the voice ({error})");
+                }
             }
         }
         while let Some(verdict) = verdicts.recv(Duration::ZERO)? {
