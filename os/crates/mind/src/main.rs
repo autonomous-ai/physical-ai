@@ -1,6 +1,6 @@
 //! `pai-mind --bus-root DIR [--listen ADDR] [--second-config FILE [--key-file FILE]] [--models FILE] [--own-keys DIR] [--skills-dir ABSOLUTE_DIR] [--login-callers]`: Brain v3's mind
 //! (`crates/mind/README.md`). The voice hands it a line on the loopback chat door (`--listen`,
-//! default 127.0.0.1:18454) or by `mind/hear`; it answers with the fast model the second route's
+//! default 127.0.0.1:18454) or as `call/verdict` settles it; it answers with the fast model the second route's
 //! settings name (`--second-config`, the voice's `second.json`), or the person's own when its key is
 //! in `--own-keys` (`pai_mind::own`). Without settings it runs, and
 //! every line fails at once, saying so. It acts through the actors' asks; the settings it may
@@ -12,7 +12,7 @@
 //! (`docs/call.md`). It asks the stream's model about a line no name and no hand called; without one it
 //! still hears its name and a stop. It runs until SIGTERM or SIGINT.
 use pai_mind::acts::BusActors;
-use pai_mind::bus_door::{self, BusDecisions, BusSenses};
+use pai_mind::bus_door::{BusDecisions, BusSenses};
 use pai_mind::call::run::Asking;
 use pai_mind::model::{ChatModel, Model, Unset};
 use pai_mind::own::OwnFirst;
@@ -225,7 +225,7 @@ fn run(args: Args) -> Result<(), String> {
         }
         runtime.spawn(warm_ahead(bus.clone(), first));
     }
-    // On its own: the voice asks on the bus, and the judge, which hears a stop, runs here too.
+    // On its own: the judge, which hears a stop, runs here too.
     runtime.spawn(chat_door(
         args.listen,
         Arc::clone(&mind),
@@ -243,18 +243,27 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("mind/moment thread: {error}"))?;
     }
-    {
-        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+    // Each ends the program when it stops, so that it is started again and no line goes unheard.
+    let notes = {
+        let (mind, handle, asks) = (mind.clone(), runtime.handle().clone(), asks.clone());
         std::thread::Builder::new()
-            .name("mind-for-me".into())
+            .name("mind-notes".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                if let Err(error) = pai_mind::aloud::serve(&bus, mind, handle, &stop) {
-                    eprintln!("pai-mind: a line the stream took is not answered: {error}");
-                }
+                pai_mind::aloud::serve_notes(&asks, mind, handle, &stop)
             })
-            .map_err(|error| format!("call/verdict thread: {error}"))?;
-    }
+            .map_err(|error| format!("mind/hear thread: {error}"))?
+    };
+    let harm = {
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-harm".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                pai_mind::aloud::serve_harm(&bus, mind, handle, &stop)
+            })
+            .map_err(|error| format!("hearing/line thread: {error}"))?
+    };
     {
         let (mind, bus) = (mind.clone(), bus.clone());
         std::thread::Builder::new()
@@ -268,14 +277,14 @@ fn run(args: Args) -> Result<(), String> {
             .map_err(|error| format!("schedule/due thread: {error}"))?;
     }
     let hear = {
-        let (mind, handle) = (mind.clone(), runtime.handle().clone());
+        let (mind, handle, bus) = (mind.clone(), runtime.handle().clone(), bus.clone());
         std::thread::Builder::new()
             .name("mind-hear".into())
             .spawn(move || {
                 let stop = AtomicBool::new(false);
-                bus_door::serve_hear(&asks, mind, handle, &stop)
+                pai_mind::aloud::serve(&bus, mind, handle, &stop)
             })
-            .map_err(|error| format!("mind/hear thread: {error}"))?
+            .map_err(|error| format!("call/verdict thread: {error}"))?
     };
     let ended = runtime.block_on(async {
         tokio::select! {
@@ -283,11 +292,9 @@ fn run(args: Args) -> Result<(), String> {
                 Ok(judged) => judged.map_err(|error| format!("call/verdict: {error}")),
                 Err(_) => Err("call/verdict: it panicked".to_owned()),
             },
-            ended = tokio::task::spawn_blocking(move || hear.join()) => match ended {
-                Ok(Ok(Ok(()))) => Ok(()),
-                Ok(Ok(Err(error))) => Err(format!("mind/hear: {error}")),
-                _ => Err("mind/hear stopped".to_owned()),
-            },
+            ended = over("call/verdict", hear) => ended,
+            ended = over("hearing/line", harm) => ended,
+            ended = over("mind/hear", notes) => ended,
         }
     });
     // Dropped, it would wait for `mind/hear`'s thread, which never ends: the program would stay,
@@ -348,6 +355,18 @@ fn judge(
         })
         .map_err(|error| format!("call/verdict thread: {error}"))?;
     Ok(how)
+}
+
+/// The reader of `topic` is over: with its error, or as one that broke.
+async fn over(
+    topic: &str,
+    reader: std::thread::JoinHandle<std::io::Result<()>>,
+) -> Result<(), String> {
+    match tokio::task::spawn_blocking(move || reader.join()).await {
+        Ok(Ok(Ok(()))) => Ok(()),
+        Ok(Ok(Err(error))) => Err(format!("{topic}: {error}")),
+        _ => Err(format!("{topic} stopped")),
+    }
 }
 
 /// Says how the person's own model is, once a second while they have one, for the lamp's health

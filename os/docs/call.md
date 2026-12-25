@@ -103,7 +103,7 @@ question's own time limit is the model client's; other lines are judged meanwhil
 
 A line with no word in it is settled at once as not called: there is nothing to ask about. Its name heard
 in it, or a tap, still calls it. A sound that cut the lamp's answer is asked about all the same
-(`mind/hear`'s `cut`), for that asks no call, only no stop. A tap that comes while a line waits for its
+(the mind starts on its verdict), for that asks no call, only no stop. A tap that comes while a line waits for its
 answer is for the next line, never this one. `score` is the
 best hearing of the name in the line's window, at the bar or not, so a near
 miss shows: real calls scored 0.56 to 0.93 on the base microphone on
@@ -128,7 +128,7 @@ soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
 
 A line whose words or verdict come after a newer one has begun is still asked if
 it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
-beside it as a line of its own (`mind/hear`'s `earlier`), or alone when that one
+beside it as a line of its own (the mind's `earlier`), or alone when that one
 isn't called or had none. It is asked while the newer sound is still open, and
 said over it once the answer can begin, if that sound has no word of its own so
 far. A line in a care turn waits for the newer line's end. A stop, a pause or a
