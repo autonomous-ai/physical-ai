@@ -8456,9 +8456,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut wanted_of = commanded;
     // The joints as read over the last seconds, for a picture's own pose.
     let mut poses = crate::placed::Poses::default();
-    // What Expression's sway and a long thinking's wander had in `wanted_of`:
-    // they pass, so no turn to a face is measured from them.
-    let mut passing = [0.0f32; 3];
+    // Where the gaze's own look has the head, by its home, its pose and that look. Not where
+    // the joints were last asked to be: a glance, a rest or a stall leaves the base turned while the
+    // look goes home. And without Expression's sway and a long thinking's wander, which pass.
+    let mut look_has = commanded;
     // While resting after a hand, the arm keeps its overload protection.
     let trip_at = Joint::ALL.map(|joint| match report.force {
         Some(force) if joint == Joint::BaseYaw || (standing.is_some() && ARM.contains(&joint)) => {
@@ -8551,16 +8552,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 },
             );
         }
-        // Where the face stands for a head already where it is asked to be,
-        // a sway or a wander apart, when the picture's age says which pose it
-        // was taken from.
+        // Where the face stands for a head already where its look has it, when
+        // the picture's age says which pose it was taken from: a turn to them is
+        // counted from that look.
         let mut placed = false;
         let goal = [
-            wanted_of[2] - passing[2],
+            look_has[2],
             f32::from(arm_written[0]),
             f32::from(arm_written[1]),
-            wanted_of[1] - passing[1],
-            wanted_of[0] - passing[0],
+            look_has[1],
+            look_has[0],
         ];
         if let (Some(seen), Some(age), Some(lens)) = (asked_now.seen, asked_now.seen_age, looking)
             && let Some(seen) = poses.place(seen, age, now, goal, lens)
@@ -9701,6 +9702,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             written = COMMANDED.map(|joint| now[joint.index()].position);
             commanded = written.map(f32::from);
             (wanted_of, velocity, goals) = (commanded, [0.0; 3], written);
+            look_has = commanded;
             arm_written = ARM.map(|joint| now[joint.index()].position);
             if arm_rests {
                 arm_goals = arm_written;
@@ -11864,7 +11866,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         } else {
             std::array::from_fn(|index| pose[index] + wander[index])
         };
-        passing = std::array::from_fn(|index| extra[index] + wander[index]);
         // A joint that met resistance is asked nothing for now, at rest or not.
         let held = easing.map(|left| left > 0);
         for left in &mut easing {
@@ -11908,6 +11909,34 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if blind {
                 continue;
             }
+            // On the app's reach (#8983) a holder's look pitches the head of a lamp at its full height as far as a
+            // computer's move may (`app_reach_mapped`'s pitch, from the pose; never under the floor), the lamp's reach
+            // map still holding the goal below. Otherwise the pose's own bounds.
+            let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
+                (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
+                    low[0].min((home_now[0] - f32::from(reach.low[0])).max(floor_at(stand))),
+                    high[0].max((home_now[0] + f32::from(reach.high[0])).min(4_095.0)),
+                ),
+                _ => (low[index], high[index]),
+            };
+            // The head's own posture (the mood's lift, the look, Expression) keeps
+            // `MOVE_HEADROOM` under its upward bound for a move laid over it, never
+            // pushing the head below its home: at the product's reach a listening lift
+            // took all the room a stood lamp has up to its floor, and every `perk_up` and
+            // `look_up` was cut to nothing (Builder 4 on #12464, c7995803831; the PM's 21:18).
+            // Only stood, where the floor bounds it (folded, the pitch window does). A
+            // holder's look keeps its whole reach.
+            let posture_low = if index == 0 && aimed.is_none() && head_share(stand) > 0.0 {
+                (low_bound + MOVE_HEADROOM)
+                    .min(home_now[0])
+                    .max(low_bound)
+                    .min(high_bound)
+            } else {
+                low_bound
+            };
+            let unbounded = home_now[index] + kept[index] + offset;
+            look_has[index] =
+                unbounded.clamp(posture_low, high_bound) - extra[index] - wander[index];
             // Held from the test input (`--hold-from`): the head's pitch
             // keeps the goal it has, as a hand's hold pins it, and is asked
             // nothing. Its command is kept under that goal, so that once
@@ -11929,16 +11958,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // base is asked as if no glance were under way. Run 5 on lamp-75c9 (10 Nov): every move
             // after the first was taken, the gesture layer wanted 683 counts of yaw, and the base's
             // goal stayed where the look had it; with this, run 6 played them (to 88.9 degrees).
-            // On the app's reach (#8983) a holder's look pitches the head of a lamp at its full height as far as a
-            // computer's move may (`app_reach_mapped`'s pitch, from the pose; never under the floor), the lamp's reach
-            // map still holding the goal below. Otherwise the pose's own bounds.
-            let (low_bound, high_bound) = match (index, app, aimed.is_some()) {
-                (0, Some(reach), true) if stand >= 1.0 && !fold_waits_for_head => (
-                    low[0].min((home_now[0] - f32::from(reach.low[0])).max(floor_at(stand))),
-                    high[0].max((home_now[0] + f32::from(reach.high[0])).min(4_095.0)),
-                ),
-                _ => (low[index], high[index]),
-            };
             let glancing = glance_from.filter(|_| !(index == 2 && gesturing));
             // Only while the glance goes on. Stopped partway (kept still for
             // someone, someone arrives, just after an asked move), the base
@@ -11974,23 +11993,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 None => {
                     commanded[index] += carried[index];
-                    let unbounded = home_now[index] + kept[index] + offset;
-                    // The head's own posture (the mood's lift, the look, Expression) keeps
-                    // `MOVE_HEADROOM` under its upward bound for a move laid over it, never
-                    // pushing the head below its home: at the product's reach a listening lift
-                    // took all the room a stood lamp has up to its floor, and every `perk_up` and
-                    // `look_up` was cut to nothing (Builder 4 on #12464, c7995803831; the PM's 21:18).
-                    // Only stood, where the floor bounds it (folded, the pitch window does). A
-                    // holder's look keeps its whole reach.
-                    let low_bound = if index == 0 && aimed.is_none() && head_share(stand) > 0.0 {
-                        (low_bound + MOVE_HEADROOM)
-                            .min(home_now[0])
-                            .max(low_bound)
-                            .min(high_bound)
-                    } else {
-                        low_bound
-                    };
-                    let wanted = unbounded.clamp(low_bound, high_bound);
+                    let wanted = unbounded.clamp(posture_low, high_bound);
                     // At its bound the wander moves nothing: the joint
                     // rests as before (a head roll of one count's reach).
                     wander_awake[index] &= wanted == unbounded;
@@ -12007,13 +12010,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             };
             // Under a gesture the look gives way as far as the lamp's map needs, and comes back after
-            // it. In passing, so that the gaze doesn't follow the face up again. An app's own look
+            // it: `look_has` leaves it out, so that the gaze doesn't follow the face up again. An app's own look
             // stays where its holder has it.
             let wanted = match head_room {
                 Some((least, most)) if index == 0 && playing.is_some() && aimed.is_none() => {
-                    let given = wanted.clamp(least, most);
-                    passing[0] += given - wanted;
-                    given
+                    wanted.clamp(least, most)
                 }
                 _ => wanted,
             };
@@ -14118,6 +14119,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             written = goals;
             commanded = written.map(f32::from);
             wanted_of = commanded;
+            look_has = commanded;
             (easing, over_load, off_track, hot, in_hand) = ([0; 3], [0; 3], [0; 3], [0; 3], [0; 3]);
             (kept, asleep, arriving) = ([0.0; 3], [false; 3], [0; 3]);
             (arm_over, arm_off, arm_hot) = ([0; 2], [0; 2], [0; 2]);

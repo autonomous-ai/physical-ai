@@ -5609,6 +5609,106 @@ fn a_breathing_lamp_turns_to_someone_arriving_and_breathes_on() {
     assert!(!still, "the breath did not go on after the look");
 }
 
+/// The lamp turned to somebody as it listened, and rests: Expression's glance leaves the base where it
+/// is while the look goes home. They call again from farther round, and the head ends on them, not as far beside
+/// them as the base stood from home.
+#[test]
+fn a_second_call_during_a_rest_glance_ends_on_the_caller() {
+    let (mut lamp, mut clock) = folded(Duration::from_secs(30));
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    let (told_at, asked_at, seen_at) = (clock.time.clone(), clock.time.clone(), clock.time.clone());
+    let yaws: Rc<std::cell::RefCell<Vec<(Duration, u16)>>> = Rc::default();
+    let (taken_from, went) = (yaws.clone(), yaws.clone());
+    let mut last = Duration::ZERO;
+    let mut asked = false;
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        Limits {
+            rest_glance: true,
+            ..gesture_limits()
+        },
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([342, 200], [250, 120]).unwrap()),
+        move || {
+            let listens = (5..9).contains(&told_at.get().as_secs());
+            Some((
+                if listens {
+                    Mood::Listening
+                } else {
+                    Mood::Resting
+                },
+                60,
+            ))
+        },
+        move || {
+            let now = asked_at.get();
+            // How far round they are: 110 counts at first, out of view, then 220.
+            let round = match now.as_secs() {
+                5..9 => Some(110.0),
+                20.. => Some(220.0),
+                _ => None,
+            };
+            let ask = !asked && now >= Duration::from_millis(20_300);
+            asked |= ask;
+            let age = Duration::from_millis(180);
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                let yaw = taken_from
+                    .borrow()
+                    .iter()
+                    .rev()
+                    .find(|(at, _)| *at + age <= now)
+                    .map_or(2_015.0, |(_, yaw)| f32::from(*yaw));
+                Seen {
+                    face: round.map(|round| crate::gaze::Sight {
+                        x: (2_015.0 + round - yaw) / 342.0,
+                        y: 0.0,
+                        size: 0.2,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            Asked {
+                seen,
+                seen_age: seen.map(|_| age),
+                expression: Some([(now.as_secs_f32() * 1.2).sin() * 4.0, 0.0, 0.0]),
+                someone: Some(round.is_some()),
+                gesture: ask.then_some(&crate::clips::FACE_LOOK),
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            yaws.borrow_mut()
+                .push((seen_at.get(), glimpse.positions[2]));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let went = went.borrow();
+    let between = |from: u64, to: u64| {
+        let yaws = went
+            .iter()
+            .filter(|(at, _)| (from..to).contains(&at.as_secs()))
+            .map(|(_, yaw)| i32::from(*yaw) - 2_015);
+        (yaws.clone().min().unwrap(), yaws.max().unwrap())
+    };
+    // What the fault needs: the base still turned once the look is home.
+    let before = between(18, 20);
+    assert!(before.0 >= 60 && before.1 <= 120, "{before:?}");
+    let farthest = between(20, 25).1;
+    assert!((210..=240).contains(&farthest), "{farthest}");
+}
+
 /// Someone sits still, 137 counts round, from `there` on, and a look at them is
 /// asked at each time `asks` says. The eyes see as a camera in the head does,
 /// 180 ms late. How many looks played, how far round the base went, the most it
@@ -7661,6 +7761,23 @@ fn a_resting_head_dipped_by_a_glance_is_led_back_up_where_it_stops_short_lifting
         after.abs_diff(before) <= 12,
         "back at {after}, rested at {before}"
     );
+}
+
+/// A standing head with 102 counts free above it glances 49 up, led by `GLANCE_LIFT_LEAD`, and gets there:
+/// the room the head's own posture leaves for a move (`MOVE_HEADROOM`) is no bound of a glance. As a
+/// bound it leaves 12 of the 49.
+#[test]
+fn a_resting_head_glances_up_into_the_room_its_posture_leaves() {
+    let until = GLANCE_FROM + Duration::from_secs(2);
+    let (report, seen) = rest_glances(
+        |_, limits| limits.pitch_up = 102.0,
+        vec![(GLANCE_FROM, until, -49.0)],
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let at = |when: Duration| i32::from(seen.iter().rfind(|step| step.0 < when).unwrap().2);
+    let up = at(GLANCE_FROM) - at(until);
+    let led = 49 + GLANCE_LIFT_LEAD as i32;
+    assert!((led - 9..=led + 9).contains(&up), "{up} up of {led}");
 }
 
 /// How far the goal is above where the head was read: led, it is more than

@@ -2153,9 +2153,10 @@ between them:
 - **A sight whose picture's age is known counts at once,** however the lamp
   moves (`body/gaze_command`'s `age_ms`, `src/placed.rs`). The body keeps its
   joints for 8 s, looks up the pose the picture was taken in, and works out
-  where the face stands for a head that is where it has been asked to be. All
-  five joints are in it, since the arm tilts the camera too. A sway or a
-  thinking's wander passes, so neither is measured from.
+  where the face stands for a head that is where the gaze's own look has it, as
+  the turn is counted from there: a glance at rest leaves the base turned while
+  that look goes home. All five joints are in it, since the arm tilts the camera
+  too. A sway or a thinking's wander passes, so neither is measured from.
 - A sight with no age counts only if no joint has been asked to move for
   0.4 s: a picture taken while the head moved shows where the face was. The
   gaze socket's sights have none. Neither kind counts folded or folding.
