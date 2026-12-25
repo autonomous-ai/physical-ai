@@ -19,7 +19,7 @@ qualification work.
 | Fresh retained input admitted to the current turn | The lamp's own light, as at rest (`RingFrame::own_light`, contract 0.258). `pai-expression` lifts it for a call ([alive.md](alive.md)); the voice draws no face for it. |
 | A line in hand that no one called the lamp for, or a skill's sound | The same: the lamp's own light goes on, and shows what is asked for meanwhile. |
 | The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. The voice still draws this one. |
-| Local input ended; the turn is unfinished without active playback | The thinking face: an amber point circling the ring once every 1.15 s with a fading tail. No spoken waiting filler. |
+| Local input ended; the turn is unfinished without active playback | The lamp's own light, in which `pai-expression` lets an amber point go round once every 1.15 s with a fading tail, for as long as `voice/state` says `thinking` (contract 0.264). It goes on where the turn is over and its answer hasn't begun. No spoken waiting filler. |
 | Matched speaker acceptance followed by `playback_started` | The speaking face: warm, or the colour of what the lamp feels (below), as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
 | Playback's actual final sample retired | End the speaking phase; completion clears the owner and cue, and in `serve` the resting face eases back in. |
@@ -47,11 +47,9 @@ speaker. It shapes a frame and grants nothing: when a frame is requested, and
 whether it may be written, are decided exactly as before. In the face the
 level rises within 20 ms and falls over about 170 ms.
 
-One sequence has a look of its own. When thinking ends in rest with nothing
-said in between (the service chose not to answer, or the speech was not for
-the lamp), the face closes for a moment: it goes dark over the first fifth of
-0.9 s and opens again over the rest, as eyes close on "not for me". A turn
-that was answered never does this.
+When thinking ends with nothing said (the service chose not to answer, or the
+speech was not for the lamp), the point is asked for no more, and the ring is
+back in its light within a second.
 
 A level between two brightness steps is shown by rounding each pixel at its
 own fixed point, so some pixels sit one step higher. That keeps a dim breath
@@ -905,7 +903,7 @@ that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
   after a self-test over it, is reached afresh. A turn's face has colours
   of its own and never shows the lamp's light, so nothing is reached under
   one (the reviewer on #1166); in a turn that shows no face, as while the lamp
-  listens, it is (contract 0.258). Nor for a light the privacy switch keeps
+  listens or thinks, it is (contracts 0.258, 0.264). Nor for a light the privacy switch keeps
   off the ring, the person's light ends, or that lapses first. A waiter
   subscribes before it asks and bounds its wait. A skill waits for it before
   the step that speaks, never after: its own say is a turn, so its light is
@@ -935,7 +933,9 @@ that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
   up to a third brighter going once around in 3–6 s (4 s by default, far
   slower than the thinking face's point), then the light as it rests with
   no pattern, its own slow breath and all, only at level 2 and up, where
-  the arc can be seen. The ring
+  the arc can be seen; `circle`, a point at the light's level going round
+  and round with a tail fading behind it, 1–2 s a round, for as long as it
+  is asked: the lamp thinks, and no skill is offered it (contract 0.264). The ring
   plays one pulse a minute from an asker, counted from what it drew: a
   second within it is drawn as already played and said in the voice's log
   (the first builder on #940: "something came" twice is a nag), and a pulse

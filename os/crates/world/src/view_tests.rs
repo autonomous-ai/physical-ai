@@ -2522,6 +2522,53 @@ fn the_light_says_whose_it_is_since_when_and_whether_it_is_drawn() {
     );
 }
 
+/// The light's answer to a call, and that it thinks, lie over a light and are nobody's: asked "what
+/// colour is your light?", the talk is told the one under them, at each ask and however long the
+/// sign is up. A light set while it is up is told at once.
+#[test]
+fn a_sign_over_the_light_is_not_told_as_the_light() {
+    let light_of = |colour: &str| json!({"on": true, "colour": colour, "level": 2});
+    let show = |under: &str, asked_ms: u64, over: Option<(&str, &str)>, taken: u64| {
+        let mut show = json!({"person": light_of(under), "person_at_ms": asked_ms});
+        if let Some((source, colour)) = over {
+            show["request"] = json!({"claim": {"source": source, "priority": "conversation",
+                "clock_id": "boot", "until_us": taken + 10 * S}, "light": light_of(colour), "id": "a1"});
+            show["taken_at_us"] = json!(taken);
+        }
+        show
+    };
+    let sign = Some(("expression-called", "white"));
+    let (first, then) = (1_899_999_940_000_u64, 1_899_999_990_000_u64);
+    let skill = Some(("skill:calm", "green"));
+    for (under, whose, colour) in [
+        (None, LightOwner::Person, "blue"),
+        (skill, LightOwner::Skill, "green"),
+    ] {
+        let mut run = Replay::new();
+        let mut at = T0 + 100 * S;
+        let mut told = |over, person: (&str, u64)| {
+            at += S;
+            run.feed(
+                Input::LightShow,
+                "light",
+                at,
+                show(person.0, person.1, over, at),
+            );
+            let light = run.world.view(at, false).lamp.unwrap().light.unwrap();
+            (light.whose, light.light.colour, light.since_us)
+        };
+        let before = told(under, ("blue", first));
+        assert_eq!((before.0, before.1.as_str()), (whose, colour));
+        for _ in 0..6 {
+            assert_eq!(told(sign, ("blue", first)), before);
+        }
+        let set = told(sign, ("red", then));
+        assert_eq!((set.0, set.1.as_str()), (LightOwner::Person, "red"));
+        assert_eq!(told(sign, ("red", then)), set);
+        assert_eq!(told(None, ("red", then)), set);
+    }
+}
+
 #[test]
 fn each_scope_the_gate_holds_is_a_hold_while_it_is_renewed() {
     let mut run = Replay::new();

@@ -980,7 +980,7 @@ mod tests {
         controller.input_ended(t(13), owner).unwrap();
         let waiting = policy.prepare(&mut controller, t(13)).unwrap().unwrap();
         assert!(waiting.attending);
-        assert_eq!(waiting.mood(), Mood::Thinking);
+        assert_eq!(waiting.mood(), Mood::Resting);
         acknowledge(&mut policy, &mut controller, waiting, 15);
         let speech = speaking_permit(&mut controller, owner, 16);
         controller.playback_started(t(17), speech).unwrap();

@@ -1034,7 +1034,25 @@ impl World {
     /// `light/show`: the light at rest, and whose it is by the claim that
     /// asked for it.
     pub fn light_show(&mut self, show: &LightShow, at_us: u64, now_us: u64, now_unix_ms: u64) {
-        let light = if let Some(request) = &show.request {
+        let lit = self.grown.person_lit;
+        if let Some(asked_ms) = show.person_at_ms
+            && lit.is_none_or(|(at_ms, _)| at_ms != asked_ms)
+        {
+            let age_us = now_unix_ms.saturating_sub(asked_ms) * 1_000;
+            self.grown.person_lit = Some((asked_ms, now_us.saturating_sub(age_us)));
+        }
+        let sign = (show.request.as_ref())
+            .is_some_and(|request| LightOwner::is_a_sign(&request.claim.source));
+        if sign
+            && let Some((at, Some(under))) = &mut self.grown.light
+            && under.whose != LightOwner::Person
+            && lit == self.grown.person_lit
+        {
+            // Someone else's light is under it, and the person has set none since.
+            *at = at_us;
+            return;
+        }
+        let light = if let Some(request) = show.request.as_ref().filter(|_| !sign) {
             let source = request.claim.source.as_str();
             let mut asked = WorldLight {
                 light: request.light.clone(),
@@ -1058,12 +1076,9 @@ impl World {
                 }
             }
             Some(asked)
-        } else if let (Some(light), Some(asked_ms)) = (&show.person, show.person_at_ms) {
-            let since_us = match self.grown.person_lit {
-                Some((at_ms, since_us)) if at_ms == asked_ms => since_us,
-                _ => now_us.saturating_sub(now_unix_ms.saturating_sub(asked_ms) * 1_000),
-            };
-            self.grown.person_lit = Some((asked_ms, since_us));
+        } else if let (Some(light), Some(_), Some((_, since_us))) =
+            (&show.person, show.person_at_ms, self.grown.person_lit)
+        {
             Some(WorldLight {
                 light: light.clone(),
                 pattern: None,

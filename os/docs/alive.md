@@ -261,14 +261,20 @@ the light answers first (`crates/expression/src/notice.rs`).
   work light and a dance's too. The ring lifts at its name's first sign (`name/rising`, in
   `signals.name`), while it is still being said, for 1 s, and as soon at something so like the name that
   it may be it (`name/nearing`, 0.85 and over, `signals.nearly_name`, contract 0.259): a person looks up
-  at that too. It stays up for as long as a line is named that its
-  name called, or that is said in an open conversation. One level up; at the two brightest, where one
+  at that too. It stays up for as long as a line is said that calls it: by its verdict, or in an open
+  conversation unless the last line judged was for somebody else. The line is `signals.turn`'s and not a
+  face's, so who calls from behind the lamp, or with the camera shut, sees it too. It is a person's, so
+  no hold on the lamp's own light is on it: the first call after a stop is answered. One level up; at the two brightest, where one
   more is hardly seen over the ring's own breath, white turns warm and a colour opens to white, at the
   brightest. A light they put out comes on warm at its lowest. It is asked with `cause: "called"`, and
   `pai-act` ranks it with the head's turn to who called, so it goes to the ring at `conversation` as
   `expression-called`.
-- **One place draws it.** While the lamp listens the voice draws no face of its own: the ring goes on in
-  the lamp's own light, in a turn as at rest, and shows this lift.
+- **That it thinks** (contract 0.264): from the line's end on, while `voice/state` says `thinking`, an
+  amber point goes round (`pattern: circle`, every 1.15 s), over every light, asked under the same
+  `cause`. It needs no turn of the voice's. Called again meanwhile, the ring lifts for that first.
+- **One place draws them.** While the lamp listens and thinks the voice draws no face of its own: the
+  ring goes on in the lamp's own light, in a turn as at rest, and shows these. `world/state`'s
+  `self.light` stays the light under them.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
   step warm and a colour they chose has none. Before anyone set a light (a
   lamp untouched since it started, and the virtual lamp, which never says

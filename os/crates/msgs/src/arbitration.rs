@@ -206,7 +206,7 @@ pub enum PatternKind {
     Pulse,
     /// A point of the light's colour goes round and round with a tail fading
     /// behind it, for as long as the light is asked: the lamp thinks
-    /// (contract 0.261). No skill is offered it, so it says that and nothing else.
+    /// (contract 0.264). No skill is offered it, so it says that and nothing else.
     Circle,
 }
 

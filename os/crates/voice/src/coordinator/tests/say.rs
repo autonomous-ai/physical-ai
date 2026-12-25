@@ -2008,36 +2008,27 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
 /// head tap's "hm?" is shown.
 #[test]
 fn a_skill_sound_leaves_the_ring_in_the_lamps_own_light() {
-    // Without telling the ring, a skill's sound turn gets a face: the
-    // control.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
-    assert!(
-        !frame.own_light,
-        "the control shows the face the sound must not have"
-    );
-    // Told as the loop tells it: the lamp's own light.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let origin = reply.as_ref().unwrap().notice.origin();
-    assert_eq!(origin, SpeechOrigin::SkillSound);
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false);
-    let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
-    assert!(frame.own_light);
-    assert_eq!(ring.shown(frame.snapshot, 1), pai_msgs::RingTurn::default());
+    // Told as the loop tells it, and not told: the control.
+    for told in [true, false] {
+        let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![4_000; 4_800]);
+        let mut owner = resting_owner();
+        let (mut reply, mut pending, mut trace) = (None, None, SessionState::default());
+        let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
+        assert!(take_sound(
+            &mut says, &now_is, &mut owner, &mut reply, &mut trace
+        ));
+        let origin = reply.as_ref().unwrap().notice.origin();
+        assert_eq!(origin, SpeechOrigin::SkillSound);
+        let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
+        let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+        if told {
+            tell_ring_of_turn(&mut ring, Some(origin), false);
+        }
+        let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+        assert_eq!(frame.phase, crate::ring_wire::RingPhase::Speaking);
+        assert_eq!(frame.own_light, told);
+        assert_eq!(ring.shown(frame.snapshot, 1).face.is_none(), told);
+    }
 }
 
 /// The local leader's lamp-29e7 finding, 4 Nov: a computer's exact line
