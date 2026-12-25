@@ -167,7 +167,7 @@ unknown move, your ask)`.
 
 **How long things have been so** is told in words under the picture (`pai_mind::now::Now`, the one function that tells the talk too, from the
 same `world/state`, on the host's monotonic clock): `Someone has been here with you for 40 min.`
-(`here`, which `pai-world` holds 20 s so a turn away is no leaving), and with nobody at the desk by the eyes (`signals.desk` is `away`: no near face for 20 s; while the eyes say nothing, with `here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
+(`here`, which `pai-world` holds 20 s so a turn away is no leaving; with `here.nobody_since_us` it goes on `; before that nobody for 3 min.`, contract 0.271), and with nobody at the desk by the eyes (`signals.desk` is `away`: no near face for 20 s; while the eyes say nothing, with `here.someone` false), `You see no face now. The last one you saw was 12 min ago. Someone last spoke here 2 s ago.`
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
 contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is at the desk and only their face is out of view
 (they look down, or the head turned), nothing is said of the face: told so, the model took its coming back for theirs and

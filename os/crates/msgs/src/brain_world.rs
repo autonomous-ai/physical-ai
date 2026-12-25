@@ -389,8 +389,8 @@ pub struct WorldHere {
     pub someone: bool,
     /// Since when it has been so, on the host's monotonic clock.
     pub since_us: u64,
-    /// With someone here: since when nobody had been, before they came. Absent when `pai-world` saw
-    /// nobody leave since it started, as it can't say then.
+    /// With someone here: since when nobody had been, before they came (contract 0.271). Absent
+    /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nobody_since_us: Option<u64>,
 }
