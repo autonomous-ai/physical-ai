@@ -3972,6 +3972,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         told_acts: None,
         called: 0,
         ask_first: false,
+        pictured: false,
         first: None,
         rounds: Vec::new(),
         reads: None,
@@ -7820,6 +7821,63 @@ async fn after_a_picture_or_a_memory_work_waits_for_the_persons_word() {
         }
         hear(&mind, line("l-2", "yes, do")).await;
         assert_eq!(handed.asks().len(), usize::from(hands) + 1, "{first}");
+    }
+}
+
+/// After a picture nothing is forgotten and no app is asked in the same answer: the model is told to
+/// ask them first. After what memory brought, a forget goes as before.
+#[tokio::test]
+async fn after_a_picture_a_forget_and_an_app_wait_for_the_persons_word() {
+    let given = Given {
+        world: Some(standing()),
+        recalled: Vec::new(),
+        recall_wait: Duration::ZERO,
+    };
+    let eyed: Arc<dyn Senses> = Arc::new(Eyed(given, Ok(b"a note"), AtomicU64::new(0)));
+    let looks = (see::NAME, json!({}), eyed);
+    let recall = json!({"words": "sister"});
+    let thinks: Arc<dyn Senses> = Arc::new(Remembers::default());
+    for (first, args, senses) in [looks, (crate::remembered::RECALL, recall, thinks)] {
+        let model = Scripted::new(vec![
+            Turn::says(&[]).calling(first, args),
+            Turn::says(&[])
+                .calling(acts::FORGET, json!({"words": "the pizza"}))
+                .calling("gym_coach_set_plan", json!({"days": 3})),
+            Turn::says(&["Shall I?"]),
+        ]);
+        let stage = Stage {
+            apps: Some(app_tools::tests::Played {
+                running: vec![app_tools::tests::coach()],
+                answer: Ok(json!({"saved": "three days a week"})),
+                asked: Mutex::default(),
+            }),
+            ..Stage::default()
+        }
+        .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 1})));
+        let stage = Arc::new(stage);
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses, kept, stage.clone());
+        hear(&mind, line("l-3", "what does this say?")).await;
+        let goes = usize::from(first != see::NAME);
+        let forgets = stage
+            .asked()
+            .iter()
+            .filter(|asked| asked.0 == acts::MEMORY_FORGET.name)
+            .count();
+        assert_eq!(forgets, goes, "{first}");
+        let apps = stage.apps.as_ref().unwrap().asked.lock().unwrap().len();
+        assert_eq!(apps, goes, "{first}");
+        if goes == 0 {
+            let told = model.asked()[2].messages.clone();
+            for told in told.iter().rev().take(2) {
+                assert!(
+                    told["content"]
+                        .as_str()
+                        .unwrap()
+                        .contains(crate::tasks::ASK_FIRST)
+                );
+            }
+        }
     }
 }
 

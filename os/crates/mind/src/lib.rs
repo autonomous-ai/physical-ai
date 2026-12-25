@@ -1558,6 +1558,7 @@ impl Mind {
             told_acts: None,
             called: 0,
             ask_first: false,
+            pictured: false,
             first: None,
             rounds: Vec::new(),
             reads: None,
@@ -1797,11 +1798,12 @@ impl Mind {
                     "function": {"name": call.name, "arguments": call.args.to_string()},
                 })).collect::<Vec<_>>(),
             }));
-            let brought = |(call, result): (&Call, &Value)| {
-                [see::NAME, remembered::RECALL].contains(&call.name.as_str())
-                    && result["ok"] == true
-            };
-            answer.ask_first |= calls.iter().zip(&results).any(brought);
+            for (call, result) in calls.iter().zip(&results) {
+                let brought = result["ok"] == true;
+                answer.pictured |= brought && call.name == see::NAME;
+                answer.ask_first |=
+                    brought && [see::NAME, remembered::RECALL].contains(&call.name.as_str());
+            }
             let mut pictures = std::mem::take(&mut answer.pictures);
             for (call, result) in calls.iter().zip(results) {
                 let content = match pictures.remove(&call.id) {
@@ -2275,7 +2277,11 @@ impl Mind {
                 Some(rules::why::CUT)
             } else if !promised && self.newest.load(Ordering::SeqCst) != turn {
                 Some(rules::why::SUPERSEDED)
-            } else if answer.ask_first && tasks::hands_over(&call.name) {
+            } else if answer.ask_first && tasks::hands_over(&call.name)
+                || answer.pictured
+                    && (call.name == acts::FORGET
+                        || apps.iter().any(|app| app.function == call.name))
+            {
                 Some(tasks::ASK_FIRST)
             } else if rules::is_held(&call.name, &rules::hold(self.world().await.as_ref())) {
                 Some(rules::why::HELD)
@@ -2950,6 +2956,8 @@ struct Answer {
     called: usize,
     /// It has seen a picture or thought back: no work is handed over in it ([`tasks::hands_over`]).
     ask_first: bool,
+    /// It has seen a picture: nothing is forgotten in it either, and no app asked.
+    pictured: bool,
     /// Each ask of the model, in order.
     rounds: Vec<Round>,
     /// How long each read before the first ask of the model took, as [`READS`] names them.
