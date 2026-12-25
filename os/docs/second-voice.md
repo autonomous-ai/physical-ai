@@ -6004,11 +6004,10 @@ after a take-over, but now for every turn:
   neither name there is no owner and no reply is named; the journal says so
   once, at the first reply of each stretch with none ("pai-voice second: no
   owner: nobody to name by default (PAI_PERSON_NAME_BY_DEFAULT)", #5139:
-  on a tester's lamp-0c4e on 3 Nov it was skipped with no word). Any face
-  forgotten by voice, whoever's, clears it at once
-  (`known_faces::owner_forgotten`) and the walk drops the mark from the file;
-  one the eyes answer they no longer know (removed in the app, or any other
-  way) loses the mark at the next refresh, so a later face saved under that
+  on a tester's lamp-0c4e on 3 Nov it was skipped with no word). Nobody
+  is made the owner for being the one face known, which may be a guest's. An
+  owner the eyes answer they no longer know (forgotten by voice, removed in
+  the app, or any other way) loses the mark at the next refresh, so a later face saved under that
   name is never taken for the owner (the eyes' ids can't tell the two apart:
   a forgotten name gets the same id back); a whole redo or a reset drops it
   too. A rename of the owner's own face is no forget: a `remember_my_face`

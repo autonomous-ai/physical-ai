@@ -20,28 +20,15 @@ pub fn of(file: &Path) -> Option<String> {
 
 /// The owner's face is kept under `to` now: moved only while the owner is still `from`.
 pub fn renamed(file: &Path, from: &str, to: &str) {
-    if let Err(error) = change(file, false, |kept| moved(kept, from, to)) {
+    if let Err(error) = change(file, |kept| moved(kept, from, to)) {
         eprintln!("pai-voice: owner: the owner's face renamed, not kept: {error}");
     }
 }
 
 /// The eyes no longer know `owner`: let go, unless the owner is somebody else by now.
 pub fn gone(file: &Path, owner: &str) {
-    if let Err(error) = change(file, false, |kept| let_go(kept, Some(owner))) {
+    if let Err(error) = change(file, |kept| let_go(kept, Some(owner))) {
         eprintln!("pai-voice: owner: a face forgotten, not kept: {error}");
-    }
-}
-
-/// `name` is the owner from now, only while nobody is: whether they were made it. The file is made if there is none.
-pub fn first(file: &Path, name: &str) -> bool {
-    match change(file, true, |kept| made(kept, name)) {
-        Ok(changed) => changed,
-        Err(error) => {
-            eprintln!(
-                "pai-voice: owner: the first face remembered, not kept as the owner: {error}"
-            );
-            false
-        }
     }
 }
 
@@ -62,7 +49,7 @@ pub fn take_left(file: &Path) {
         let lines = text
             .lines()
             .filter_map(|line| serde_json::from_str::<Value>(line).ok());
-        let done = change(file, false, |kept| {
+        let done = change(file, |kept| {
             lines.fold(false, |changed, line| {
                 let told = if line["face_forgotten"] == true {
                     let_go(kept, line["owner"].as_str())
@@ -147,20 +134,17 @@ fn bounded(file: &Path) -> io::Result<Option<Vec<u8>>> {
     Ok(Some(bytes))
 }
 
-/// `file` as `edit` leaves it, whole or not at all: whether `edit` changed it. With no file there is nothing to change,
-/// unless it may be made. More than one of the voice's processes does this, so the folder is held over the read and
+/// `file` as `edit` leaves it, whole or not at all: whether `edit` changed it. With no file there is nothing to change.
+/// More than one of the voice's processes does this, so the folder is held over the read and
 /// the write.
-fn change(file: &Path, make: bool, edit: impl FnOnce(&mut Kept) -> bool) -> io::Result<bool> {
+fn change(file: &Path, edit: impl FnOnce(&mut Kept) -> bool) -> io::Result<bool> {
     let folder = file
         .parent()
         .ok_or_else(|| io::Error::other("the owner's file has no folder"))?;
     let held = std::fs::File::open(folder)?;
     rustix::fs::flock(&held, rustix::fs::FlockOperation::LockExclusive)?;
-    let mut kept = match read(file)? {
-        Some(kept) => kept,
-        // With the one field an older voice needs to read it.
-        None if make => Map::from_iter([("steps".to_owned(), Map::new().into())]),
-        None => return Ok(false),
+    let Some(mut kept) = read(file)? else {
+        return Ok(false);
     };
     if !edit(&mut kept) {
         return Ok(false);
@@ -250,22 +234,6 @@ mod tests {
             gone(&file, "Name A");
             assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
         }
-    }
-
-    #[test]
-    fn the_first_is_made_the_owner_once_and_nobody_after_them() {
-        let file = kept("first", KEPT);
-        assert!(!first(&file, "Name B"));
-        assert_eq!(of(&file).as_deref(), Some("Name A"));
-        std::fs::remove_file(&file).unwrap();
-        assert!(!first(&file, " "));
-        assert!(!file.exists());
-        assert!(first(&file, "Name B"));
-        assert!(!first(&file, "Name C"));
-        assert_eq!(
-            whole(&file),
-            serde_json::json!({"steps": {}, "owner": "Name B"})
-        );
     }
 
     #[test]

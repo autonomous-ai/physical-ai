@@ -1027,21 +1027,11 @@ fn among(names: &[String], owner: &str) -> bool {
 }
 
 /// How often [`keep_owner_fresh`] reads the owner mark and asks the eyes:
-/// a save is seen within it; a forget clears the owner at once
-/// ([`owner_forgotten`]).
+/// a face forgotten or renamed is seen within it.
 pub const OWNER_EVERY: Duration = Duration::from_secs(10);
 
-/// The owner as [`keep_owner_fresh`] last found them, and how many forgets
-/// there have been, so a refresh begun before a forget never brings back
-/// the name it cleared.
-struct OwnerCache {
-    name: Option<String>,
-    revision: u64,
-}
-static OWNER_NOW: std::sync::Mutex<OwnerCache> = std::sync::Mutex::new(OwnerCache {
-    name: None,
-    revision: 0,
-});
+/// The owner as [`keep_owner_fresh`] last found them.
+static OWNER_NOW: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 #[cfg(test)]
 thread_local! {
@@ -1101,7 +1091,6 @@ pub fn owner_snapshot() -> Option<OwnerSnapshot> {
     let name = OWNER_NOW
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .name
         .clone()?;
     let person = SEEN_IDS
         .lock()
@@ -1111,18 +1100,6 @@ pub fn owner_snapshot() -> Option<OwnerSnapshot> {
         name,
         person: Some(person),
     })
-}
-
-/// A face forgotten, whoever's: the owner is named no more from now
-/// (Reviewer-three's P3 on #4290).
-pub fn owner_forgotten() {
-    let mut now = OWNER_NOW
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    *now = OwnerCache {
-        name: None,
-        revision: now.revision.wrapping_add(1),
-    };
 }
 
 /// The owner named (`now`, [`OWNER_NOW`]'s) follows a rename from `from`
@@ -1226,8 +1203,7 @@ fn owner_counted(file: Option<&Path>, socket: Option<&Path>) -> bool {
     true
 }
 
-/// One refresh of [`owner_now`]: dropped if a forget came while the eyes
-/// were asked. An owner the eyes answer they no longer know loses the mark
+/// One refresh of [`owner_now`]. An owner the eyes answer they no longer know loses the mark
 /// for good, however they were forgotten (the app's face removal too), so
 /// a face saved later under that name is never taken for the owner (the
 /// Reviewer-lead's and Reviewer-two's P2 on #4290). The eyes' ids can't
@@ -1236,24 +1212,12 @@ fn owner_counted(file: Option<&Path>, socket: Option<&Path>) -> bool {
 /// The drop names the owner it drops ([`crate::owner::gone`]), so
 /// one read before another process moved the mark leaves the new name.
 ///
-/// While nobody is the owner, the one person the eyes remember is made it;
-/// with two or more, nobody.
+/// It makes nobody the owner: the one face known may be a guest's.
 // ponytail: a forget and a save of the same name within one OWNER_EVERY
 // keeps the mark; the eyes would need to say when a face was added.
 fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
-    let forgets = OWNER_NOW
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .revision;
-    let mut owner = file.and_then(crate::owner::of);
+    let owner = file.and_then(crate::owner::of);
     let people = file.and(socket).and_then(people_reached);
-    if owner.is_none()
-        && let (Some(file), Some(Some(people))) = (file, &people)
-        && let [(only, _)] = &people[..]
-        && crate::owner::first(file, only)
-    {
-        owner = Some(only.clone());
-    }
     // The same person under a new name, however they were given it: the mark goes with them.
     if let (Some(file), Some(owner), Some(Some(people))) = (file, &owner, &people)
         && let Some(to) = renamed_owner(file, owner, people)
@@ -1262,8 +1226,7 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
         renamed_in(
             &mut OWNER_NOW
                 .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .name,
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
             owner,
             &to,
         );
@@ -1280,8 +1243,7 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
             None
         }
         // Eyes reached but slow to answer take nothing back: the mark
-        // stands as kept, and a forget by voice still clears it at once
-        // ([`owner_forgotten`]) (lamp-29e7, 29 Oct, #4118). Eyes that can't
+        // stands as kept (lamp-29e7, 29 Oct, #4118). Eyes that can't
         // be reached at all name nobody, as before: nothing could then
         // tell a stranger is there (the Reviewer-lead's P2 on #4325).
         // ponytail: a slow-eyes outage keeps the mark as long as it lasts;
@@ -1289,12 +1251,9 @@ fn refresh_owner(file: Option<&Path>, socket: Option<&Path>) {
         (Some(owner), Some(None)) => Some(owner),
         _ => None,
     };
-    let mut now = OWNER_NOW
+    *OWNER_NOW
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if now.revision == forgets {
-        now.name = found;
-    }
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = found;
 }
 
 /// The key the eyes' answers to who is known are read by for the eyes at
@@ -2468,7 +2427,7 @@ mod tests {
         ]);
         let file = socket.join("progress.json");
         std::fs::write(&file, r#"{"steps":{},"owner":"Example Name"}"#).unwrap();
-        // Other tests' forgets share the count: a refresh they cut is tried again.
+        // The kept owner is shared with other tests' refreshes: one they changed is tried again.
         for _ in 0..2 {
             refresh_owner(Some(&file), Some(&socket));
             if owner_now().is_some() {
@@ -2476,9 +2435,16 @@ mod tests {
             }
         }
         assert_eq!(owner_now().as_deref(), Some("Example Name"));
-        // Forgotten: named no more at once, not at the next refresh.
-        owner_forgotten();
-        assert_eq!(owner_now(), None);
+    }
+
+    /// Nobody is made the owner for being the one face the eyes know: it may be a guest's.
+    #[test]
+    fn the_one_person_known_is_not_made_the_owner() {
+        let (socket, asked) = eyes(vec![serde_json::json!({"people": ["Name A"]})]);
+        let file = socket.join("progress.json");
+        refresh_owner(Some(&file), Some(&socket));
+        asked.join().unwrap();
+        assert!(!file.exists());
     }
 
     /// The Reviewer-lead's and Reviewer-two's P2 on #4290: an owner the
@@ -2532,32 +2498,6 @@ mod tests {
         );
         assert_eq!(after(vec![known, people(&[("Rosa", "id-2")])]), None);
         assert_eq!(after(vec![people(&[("Name B", "id-1")])]), None);
-    }
-
-    /// With no owner kept, the first person the eyes remember becomes it, and stays it once there is a second. Two
-    /// people and no owner: nobody.
-    #[test]
-    fn the_first_person_remembered_becomes_the_owner() {
-        let known = |names: &[&str]| serde_json::json!({"people": names});
-        let after = |answers: Vec<Value>| {
-            let looks = answers.len();
-            let (socket, asked) = eyes(answers);
-            let file = socket.join("progress.json");
-            for _ in 0..looks {
-                refresh_owner(Some(&file), Some(&socket));
-            }
-            asked.join().unwrap();
-            crate::owner::of(&file)
-        };
-        assert_eq!(after(vec![known(&[])]), None);
-        let first = known(&["Name A"]);
-        assert_eq!(after(vec![first.clone()]).as_deref(), Some("Name A"));
-        let second = known(&["Name B", "Name A"]);
-        assert_eq!(
-            after(vec![first, second.clone()]).as_deref(),
-            Some("Name A")
-        );
-        assert_eq!(after(vec![second]), None);
     }
 
     /// The owner the voice names follows the owner's own rename at once,
