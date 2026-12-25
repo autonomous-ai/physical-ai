@@ -267,9 +267,7 @@ pub(crate) async fn call(
         Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
         Service::SkillsCall => tool_call(&sockets.skills, request).await,
         Service::SkillsTools => tools(&sockets.skills).await,
-        Service::ScheduleCall => {
-            one_line(&sockets.schedule, &Value::Object(request), LINE_WITHIN).await
-        }
+        Service::ScheduleCall => schedule_call(shared.config.bus.root(), sockets, request).await,
         // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.
         Service::MemoryCall => Err(MEMORY_CLOSED.to_owned()),
@@ -530,6 +528,72 @@ async fn moved(
     timers(root, sockets, name, args).await
 }
 
+/// What a line of the schedule's can ask without changing anything.
+const SCHEDULE_READS: [&str; 4] = ["status", "list", "list_set", "get"];
+
+/// The one name under which a program's own line of a change is asked of `act/ask`.
+const SCHEDULE_CHANGE: &str = "schedule_change";
+
+/// `schedule/call`: a line that only reads goes to the schedule's socket, and so does every line
+/// on an older lamp. Any other is a change, asked of `act/ask` whole, so that the schedule checks
+/// its guard and answers it as it would on its socket.
+async fn schedule_call(
+    root: &Path,
+    sockets: &Sockets,
+    line: Map<String, Value>,
+) -> Result<Value, String> {
+    use pai_schedule::tools as schedule;
+    let op = line.get("op").and_then(Value::as_str).unwrap_or_default();
+    let reads = SCHEDULE_READS.contains(&op)
+        || (op == "call" && line.get("name").and_then(Value::as_str) == Some(schedule::LIST));
+    if reads || actions_has(&sockets.actions, "set_timer").await {
+        return one_line(&sockets.schedule, &Value::Object(line), LINE_WITHIN).await;
+    }
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || change_of_the_schedule(&root, Value::Object(line)))
+        .await
+        .map_err(|_| "the ask for the schedule was lost".to_owned())?
+}
+
+/// `line` asked of `act/ask` as a person's own app asks: the schedule's own reply, or its refusal
+/// with the code it gave.
+fn change_of_the_schedule(root: &Path, line: Value) -> Result<Value, String> {
+    use pai_msgs::ActAskReply;
+    const ACT: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "pai")];
+    let id = pai_ipc::actions_call::call_id(VOLUME_SOURCE);
+    let request = json!({"id": id, "at_us": pai_ipc::monotonic_us().max(1), "cause": null,
+        "asked_by": id, "from": "app",
+        "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": line}});
+    let fits = serde_json::from_value::<pai_msgs::ActRequest>(request.clone())
+        .is_ok_and(|request| request.check().is_ok());
+    if !fits {
+        return Ok(json!({"ok": false, "code": "bad_request",
+            "error": "that line is too long for the lamp to take"}));
+    }
+    let unsure = |_| "no answer came: the change may have been made".to_owned();
+    let reply = pai_ipc::private_call::ask(
+        root,
+        ActAskReply::SERVICE,
+        ActAskReply::STEM,
+        ACT,
+        VOLUME_SOURCE,
+        &request,
+        pai_schedule::door::WITHIN,
+    )
+    .map_err(unsure)?;
+    let mut reply: ActAskReply =
+        serde_json::from_value(reply).map_err(|_| "the lamp's answer can't be read".to_owned())?;
+    let result = reply.result.take().unwrap_or_default();
+    if result["ok"].is_boolean() {
+        return Ok(result);
+    }
+    match (reply.turn.as_str(), reply.why) {
+        ("refused", Some(code)) => Ok(json!({"ok": false, "code": code,
+            "error": result["error"].as_str().unwrap_or("the lamp didn't change its timers")})),
+        _ => Err("no answer came: the change may have been made".to_owned()),
+    }
+}
+
 /// Whether `pai-actions` lists `name` among its functions: on a lamp from before the timers and
 /// reminders became `pai-schedule`'s own (contract 0.173) it does.
 async fn actions_has(folder: &Path, name: &str) -> bool {
@@ -748,6 +812,13 @@ async fn any_socket(
         Some(value) => value.to_string().into_bytes(),
         None => return Err("line is what to send: JSON, or a string sent as it is".into()),
     };
+    // A change of the schedule's asked of its socket itself goes where `schedule/call`'s does.
+    if path == &sockets.schedule {
+        if let Ok(Value::Object(asked)) = serde_json::from_slice(&line) {
+            let reply = schedule_call(root, sockets, asked).await?;
+            return Ok(json!({"lines": [reply]}));
+        }
+    }
     // The same asked of `pai-actions`' socket itself goes where `actions/call`'s does.
     if *path == sockets.actions.join("call.sock")
         && let Ok(asked) = serde_json::from_slice::<Value>(&line)
@@ -983,6 +1054,45 @@ mod tests {
         assert_eq!(asked[0]["from"], "app");
         assert_eq!(asked[0]["action"]["what"], "set_timer");
         assert!(asked[0].get("caller").is_none());
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A change on the schedule's line is asked whole under one name and the schedule's reply
+    /// handed back; a read goes to its socket, which isn't there here.
+    #[test]
+    fn a_schedules_own_change_is_asked_whole() {
+        use pai_ipc::private_call::fake_server;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let sockets = Sockets::under(&root.join("run"));
+        let ask = |line: Value| {
+            let Value::Object(line) = line else {
+                unreachable!()
+            };
+            runtime.block_on(schedule_call(&root, &sockets, line))
+        };
+        assert!(ask(json!({"op": "status"})).is_err());
+        let said = json!({"ok": false, "code": "conflict", "error": "read again"});
+        let answer = json!({"turn": "given", "result": said});
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            move |_| Some(answer.clone()),
+        );
+        let line = json!({"op": "cancel", "id": 3,
+            "guard": {"store_id": "s", "revision": 1, "request_id": "r"}});
+        assert_eq!(ask(line.clone()), Ok(said));
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["action"]["what"], SCHEDULE_CHANGE);
+        assert_eq!(asked[0]["action"]["args"], line);
+        assert_eq!(asked[0]["from"], "app");
         let _ = std::fs::remove_dir_all(root);
     }
 
