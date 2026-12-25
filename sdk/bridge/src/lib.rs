@@ -36,6 +36,7 @@ mod channels;
 mod client;
 mod dance;
 mod feeds;
+mod gestures;
 mod http;
 mod light;
 mod names;
@@ -158,6 +159,8 @@ pub(crate) struct Shared {
     pub slow: slow::Jobs,
     /// A program's dance under way.
     pub dancing: dance::Dancing,
+    /// The program's gesture that plays now ([`gestures`]).
+    pub(crate) gestures: Arc<gestures::Book>,
     /// This run's id, `sessionId` in `serverInfo`.
     pub session: String,
     /// The deployed apps.
@@ -180,6 +183,7 @@ impl Shared {
             feeds: feeds::Feeds::default(),
             slow: slow::Jobs::default(),
             dancing: dance::Dancing::default(),
+            gestures: Arc::default(),
             session,
             apps: apps::Apps::default(),
             lamp,

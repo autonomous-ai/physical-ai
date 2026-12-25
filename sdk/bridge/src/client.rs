@@ -455,6 +455,11 @@ impl Client {
             return;
         };
         let held = match channel.source {
+            Source::Bus if channel.topic == pai_msgs::BodyGesture::TOPIC => self
+                .shared
+                .feeds
+                .gestures(&self.shared.config.bus, self.shared.gestures.clone())
+                .map(Some),
             Source::Bus => self
                 .shared
                 .feeds

@@ -261,7 +261,11 @@ pub(crate) async fn call(
     let skills = &shared.config.skills;
     match service {
         Service::VoiceSay => say(&sockets.say, request).await,
-        Service::BodyMood => datagram(&sockets.mood, &Value::Object(request)).await,
+        // A gesture or an own move is `pai-act`'s to ask of the body; a mood is the body's.
+        Service::BodyMood => match crate::gestures::call(shared, &request).await? {
+            Some(reply) => Ok(reply),
+            None => datagram(&sockets.mood, &Value::Object(request)).await,
+        },
         Service::BodyGaze => datagram(&sockets.gaze, &Value::Object(request)).await,
         Service::ActionsCall => actions_call(shared.config.bus.root(), sockets, request).await,
         Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,

@@ -177,6 +177,15 @@ pub struct Feed {
 }
 
 impl Feed {
+    /// A message of the bridge's own to every client of this feed, kept for none.
+    pub(crate) fn say(&self, payload: Vec<u8>) {
+        let _ = self.told.sender.send(Arc::new(Frame {
+            at_ns: now_ns(),
+            payload,
+            key: None,
+        }));
+    }
+
     /// Listen from now on, and the newest kept value the feed has had unless
     /// it has expired by `now`: both under the lock the feed tells under.
     pub fn join(&self, now: &Now<'_>) -> (broadcast::Receiver<Arc<Frame>>, Option<Arc<Frame>>) {
@@ -237,6 +246,7 @@ enum Held {
     Topic(String),
     Camera,
     Mood,
+    Gestures,
 }
 
 /// A feed as the bridge keeps it: its holders' handle, and what lets it be
@@ -313,6 +323,31 @@ impl Feeds {
                             if let Some(message) = mood.of(&message, Instant::now()) {
                                 told.tell(&message);
                             }
+                        }
+                        Ok(None) => {}
+                        Err(_) => thread::sleep(WAIT),
+                    }
+                }
+            }))
+        })
+    }
+
+    /// The feed of `body/gesture`, what a program's gesture is asked as told under the program's
+    /// name ([`crate::gestures`]).
+    pub(crate) fn gestures(
+        &self,
+        bus: &Bus,
+        book: Arc<crate::gestures::Book>,
+    ) -> io::Result<Arc<Feed>> {
+        self.hold(Held::Gestures, |_| {
+            let mut subscriber = bus.subscribe(pai_msgs::BodyGesture::TOPIC, NAME)?;
+            Ok(Box::new(move |told, stop| {
+                while !stop.now() {
+                    match subscriber.recv(WAIT) {
+                        Ok(Some(message)) => {
+                            let mut frame = Frame::of(&message);
+                            book.told(&mut frame.payload);
+                            let _ = told.sender.send(Arc::new(frame));
                         }
                         Ok(None) => {}
                         Err(_) => thread::sleep(WAIT),
