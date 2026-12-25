@@ -901,6 +901,9 @@ if [[ $rc == 3 || ${CALIBRATE:-no} == yes ]]; then
   [[ -s $DIR/cal-touch.json ]] && touch_args=(--touch-from "$DIR/cal-touch.json")
   sleep 10                                   # the arm folded down, as asked
 else
+  # A card flashed again has no record of the calibration the servos still have. A later lampOS asks it for the head's limits before it
+  # repairs a v2 arm's stand (migration/host/body_v2.rs, pitch_limits).
+  grep -q '^SERVO_CAL=[1-5]:' "$REC" || { r=$(sed -n 's/^servo-calibrate: stored //p' <<<"$out" | tail -1); [[ -z $r ]] || rec "SERVO_CAL=$r (read from the servos: calibrated before this record)"; }
   speak_id
   speak factory_cal_ok
   # A rerun soon after a calibration (a stand that stopped, the accel-50

@@ -234,6 +234,9 @@ def check():
     if os.path.exists(BEGUN_FILE):
         need.append("the last calibration was not finished")
     print("servo-calibrate: limits " + ", ".join(f"{NAMES[i]} {a}-{b}" for i, (a, b) in lim.items()))
+    off = {i: read(i, 31, 2) for i in lim}     # as a calibration records them, for a card that has no record of one (factory-run.sh)
+    if None not in off.values():
+        print("servo-calibrate: stored " + " ".join(f"{i}:{sm_get(off[i])}/{a}-{b}" for i, (a, b) in lim.items()))
     # Kept for reference (#7946): each servo's maximum acceleration (register
     # 85, new servos ship 50 or 254) and its firmware (registers 0-1) and
     # servo version (3-4), so a batch can be traced later. Read only.
