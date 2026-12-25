@@ -92,6 +92,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
+CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 CUT_BY_SOUND = os.path.join(SCENE_FILES, "cut-by-sound.model.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
 THOUGHT_FINDS_THING = os.path.join(SCENE_FILES, "thought-finds-thing.thought.json")
@@ -224,6 +225,7 @@ SCENES = {
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
+    "cut-then-go-on": dict(file="cut-then-go-on.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_THEN_GO_ON)),
     "cut-by-sound": dict(file="cut-by-sound.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_BY_SOUND)),
     "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
     # What he does after the lamp's moves is noted by `pai-learn`, and the stream is told (`docs/learn.md`).

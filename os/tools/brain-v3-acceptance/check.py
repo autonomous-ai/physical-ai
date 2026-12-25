@@ -44,7 +44,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound",
+           "living-heard", "cut-by-sound", "cut-then-go-on",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3033,8 +3033,10 @@ def scene_cut_by_sound(messages, report, args, requests):
                         f"no answer was cut by the sound, {len(begun)} begun before it: the scene shows nothing"):
         return
     cut, story = cuts[0], cuts[0].payload["text"].strip().lower()
-    report.check(cut.at_us - since <= STOP_WITHIN_US * args.speed, "cut-within-1s",
-                 f"the voice stopped {(cut.at_us - since) / 1000:.0f} ms after the sound began")
+    quiet = next((m for m in on(messages, "voice/state") if m.at_us >= begun[-1].at_us and m.payload.get("state") != "speaking"), None)
+    stopped = quiet.at_us if quiet else cut.at_us   # the answer's own end is told only once the sound is over
+    report.check(stopped - since <= STOP_WITHIN_US * args.speed, "cut-within-1s",
+                 f"the voice was quiet {max(0, stopped - since) / 1000:.0f} ms after the sound began")
     asks = [t for r in requests or [] for t in texts(r, newest=True) if "no words could be made out in it" in t]
     if not report.check(len(asks) == 1, "asked-once", f"the talking half was asked {len(asks)} time(s) what to say after the sound"):
         return
@@ -3049,13 +3051,50 @@ def scene_cut_by_sound(messages, report, args, requests):
         heard, rest = (part.strip() for part in parts.groups())
         whole = "".join((heard + rest).split()) == "".join(story.split())
         report.check(whole, "all-of-it", "the two are the whole story" if whole else "the two together aren't the story")
-        said = max(0, cut.at_us - begun[-1].at_us - SAID_AFTER_US) / A_CHARACTER_US
+        said = max(0, stopped - begun[-1].at_us - SAID_AFTER_US) / A_CHARACTER_US
         report.check(abs(len(heard) - said) <= A_WORD_AND_A_LOOK, "to-the-last-word",
                      f"told that {len(heard)} characters were heard, and the voice had said about {said:.0f}")
         report.check(heard[-1:] not in tuple(".!?"), "in-a-sentence", "the story was cut inside a sentence, as the case needs"
                      if heard[-1:] not in tuple(".!?") else "what it is told as heard ends with a sentence: the count, or the case, is wrong")
     more = [m for m in on(messages, "voice/said") if m.at_us > cut.at_us]
     report.check(not more, "leaves-it", "nothing more is said" if not more else f"it speaks again at {ns(more)}")
+
+
+TOLD_LONG_US = 21_000_000    # a story this long has outlasted every window open before it (`pai-call`'s 20 s, and a call's 15 s)
+CALLED_WITHIN_US = 1_000_000
+
+
+def scene_cut_then_go_on(messages, report, args, requests):
+    """He says "go on" into a story the lamp has told for half a minute, and it goes quiet a moment before his line begins: the line is called at
+    once, by the window, told as said over the lamp's words, and answered."""
+    lines = [m for m in on(messages, "hearing/line") if (m.payload.get("words") or "").strip().lower() == "go on"]
+    if not need(report, lines, "the-go-on", "a heard \"go on\""):
+        return
+    line, since = lines[0], lines[0].payload.get("start_us")
+    begun = [m for m in on(messages, "voice/said") if m.at_us < since]
+    cuts = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("cut") and m.at_us >= since]
+    told = since - begun[-1].at_us if begun else 0
+    if not report.check(bool(cuts) and told >= TOLD_LONG_US, "case-long-story", f"his line cut a story told for {told / 1e6:.0f} s" if cuts and told >= TOLD_LONG_US
+                        else f"no story of {TOLD_LONG_US / 1e6:.0f} s was cut by his line: {told / 1e6:.0f} s told, {len(cuts)} cut"):
+        return
+    states = [m for m in on(messages, "voice/state") if m.n < next((t.n for t in on(messages, "hearing/turn") if t.payload.get("line") == line.payload["line"]), line.n)]
+    quiet = bool(states) and states[-1].payload.get("state") != "speaking"
+    report.check(quiet, "case-quiet-first", "the voice was quiet before the line began, as on the lamp" if quiet
+                 else "the voice still spoke as the line began: the scene doesn't make the lamp's case")
+    verdicts = [m for m in on(messages, "call/verdict") if m.payload.get("line") == line.payload["line"] and m.payload.get("settled")]
+    if not need(report, verdicts, "settled", "a settled verdict on it"):
+        return
+    verdict = verdicts[0]
+    called, took = verdict.payload.get("called") or {}, verdict.at_us - line.at_us
+    report.check(called.get("open") is True and called.get("why") == "window", "called-by-the-window",
+                 "the line is called, by the window" if called.get("open") and called.get("why") == "window"
+                 else f"the line is {'called by ' + str(called.get('why')) if called.get('open') else 'not called'}: nobody told `pai-call` that the lamp had just been speaking")
+    report.check(took <= CALLED_WITHIN_US * args.speed, "called-at-once", f"settled {took / 1e6:.1f} s after its words")
+    over = "words" in (verdict.payload.get("over") or [])
+    report.check(over, "told-as-over-its-words", f"the verdict {'says' if over else 'does not say'} that the line came over the lamp's words")
+    after = [m for m in on(messages, "voice/said") if m.at_us > line.at_us]
+    report.check(bool(after), "answered", f"the lamp speaks again {(after[0].at_us - line.at_us) / 1e6:.1f} s after his words" if after
+                 else "the lamp says nothing more: he waits in silence")
 
 
 LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has

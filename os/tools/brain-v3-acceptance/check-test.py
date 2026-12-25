@@ -1505,7 +1505,8 @@ def cut_by_sound_test():
         # At 70 ms a character after the first second: 52 characters by the cut.
         r.add(18.6, "voice/said", {"text": first + rest, "finished": True}, source="voice")
         r.add(23.8, "hearing/line", {"line": "l2", "final": True, "called": {"open": False}, "start_us": 23 * S}, source="voice")
-        r.add(cut_s, "voice/line", {"text": first + rest, "by": "lamp", "source": "reply", "cut": cut}, source="voice")
+        r.add(18.6, "voice/state", {"state": "speaking"}, source="voice").add(cut_s, "voice/state", {"state": "listening"}, source="voice")
+        r.add(max(cut_s, 23.9), "voice/line", {"text": first + rest, "by": "lamp", "source": "reply", "cut": cut}, source="voice")
         if again:
             r.add(26.0, "voice/said", {"text": rest, "finished": True}, source="voice")
         told = (f'(Nobody\'s words: No words could be made out in it. Of that sound you know: {lasted}They heard: "{heard.strip()}" '
@@ -1521,6 +1522,32 @@ def cut_by_sound_test():
     expect("cut-by-sound: a voice that goes on for 3 s fails", run(cut_s=26.0), 1, "FAIL cut-within-1s")
     expect("cut-by-sound: a story said whole is no case", run(cut=False), 1, "FAIL cut:")
     expect("cut-by-sound: speaking again after its silence fails", run(again=True), 1, "FAIL leaves-it")
+
+
+def cut_then_go_on_test():
+    def run(began_s=17.0, called=True, why="window", settled_s=53.1, over=("words",), again=True, quiet_first=True):
+        r = Recording().world(4.0)
+        r.add(began_s, "voice/said", {"text": "A long story.", "finished": True}, source="voice").add(began_s, "voice/state", {"state": "speaking"}, source="voice")
+        turn = {"line": "l2", "state": "speaking", "since_us": 52 * S}
+        if quiet_first:
+            r.add(51.99, "voice/state", {"state": "listening"}, source="voice").add(52.0, "hearing/turn", turn, source="voice")
+        else:
+            r.add(52.0, "hearing/turn", turn, source="voice").add(52.01, "voice/state", {"state": "listening"}, source="voice")
+        r.add(53.0, "hearing/line", {"line": "l2", "final": True, "words": "go on", "called": {"open": False}, "start_us": 52 * S}, source="voice")
+        r.add(53.05, "voice/line", {"text": "A long story.", "by": "lamp", "source": "reply", "cut": True}, source="voice")
+        verdict = {"line": "l2", "called": {"open": called, "why": why if called else None}, "settled": True, "over": list(over), "waited_ms": 0}
+        r.add(settled_s, "call/verdict", verdict, source="call")
+        if again:
+            r.add(54.0, "voice/said", {"text": "From then on.", "finished": True}, source="voice")
+        return r.world(72.0).run("cut-then-go-on")
+    expect("cut-then-go-on: called by the window and answered, passes", run(), 0, "PASS answered")
+    expect("cut-then-go-on: not called, as on the lamp, fails", run(called=False, settled_s=59.3, over=(), again=False), 1, "FAIL called-by-the-window: the line is not called")
+    expect("cut-then-go-on: silence after it fails", run(called=False, again=False), 1, "FAIL answered")
+    expect("cut-then-go-on: called after six seconds fails", run(settled_s=59.0), 1, "FAIL called-at-once")
+    expect("cut-then-go-on: called for another reason isn't this fact", run(why="for_me"), 1, "FAIL called-by-the-window: the line is called by for_me")
+    expect("cut-then-go-on: not told as over its words fails", run(over=()), 1, "FAIL told-as-over-its-words")
+    expect("cut-then-go-on: a story of ten seconds is no case", run(began_s=42.0), 1, "FAIL case-long-story")
+    expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
 
 
 def learned_test():
@@ -2543,6 +2570,7 @@ def main():
     idle_feeling_test()
     living_heard_test()
     cut_by_sound_test()
+    cut_then_go_on_test()
     learned_test()
     note_test()
     first_minute_test()

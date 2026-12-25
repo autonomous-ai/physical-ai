@@ -345,6 +345,10 @@ jobs:
         if: matrix.part == 1 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py cut-by-sound --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "go on, said into a long story: the line is called at once and answered (fails until pai-call knows when the words stopped)"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py cut-then-go-on --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-offer-yes --root "$HOME/.lampsim" --no-build
