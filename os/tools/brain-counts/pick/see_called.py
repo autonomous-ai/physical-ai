@@ -1,0 +1,33 @@
+"""Does the talk call `see` for what only its eyes can answer (Builder 4's label_see.py: 3 of 16 at "What does this label say?"), and which words of `see` bring it to that without calling it in small talk?
+`today`: "What is in front of you now, with no move." `picture`: it says that it brings a picture of now, and of what. `look`: as `picture`, and `look` says that it only turns the head (Builder 4: it brings no picture today).
+`needs`: only the eyes can answer. `turns`: a turn of the head was asked for. `none`: nothing to look at. RUNS (3), AT_ONCE (2), OUT. Written on 25 Dec at 20:54, before any run. Invented."""
+import collections, concurrent.futures as cf, copy, json, os, random
+os.environ.setdefault("MIND", "talk"); import pick16 as K
+SY, TS = K.SIDES["kept"]
+PICTURE = "Take a picture of what is in front of you now and look at it yourself, with no move: what somebody holds up or shows you, a label or a page to read, what lies on the desk."
+def side(name):
+    ts = copy.deepcopy(TS)
+    for t in ts:
+        f = t["function"]
+        if f["name"] == "see" and name != "today": f["description"] = PICTURE
+        if f["name"] == "look" and name == "look": f["description"] = "Turn your head there. It brings no picture: to know what is there, see."
+    return ts
+# MORE=1, for the second round: other questions than the first round's, so that the words aren't fitted to seven lines; `known`: what the talk is told already and needs no picture for
+SIDES = {s: side(s) for s in os.environ.get("SHOW", "today,picture,look").split(",")}
+Q = {"needs": ["What does this label say?", "Can you read this label for me?", "What am I holding?", "What does it say on this page?", "Is my mug empty?", "What colour is this pen?", "Look, what's this?"],
+     "turns": ["Look to the left.", "Look at me."], "none": ["Good morning.", "What time is it?", "I'm so tired today.", "That label maker was expensive.", "I read a good page last night.", "See you tomorrow!"]}
+if os.environ.get("MORE_Q"): Q = {"needs": ["Read this to me, please.", "What's written on the box?", "Do you like my new shirt?", "Did I leave my glasses on the desk?", "What's in my hand?", "Can you see the cat?", "How does my drawing look?", "Is the window open?", "Which of these two is bigger?", "What does the screen say?"],
+     "turns": ["Look over there.", "Turn to the window.", "Look down."], "known": ["Is it dark outside?", "How long have you been standing?", "What did I just ask you?"], "none": ["Hey, how are you?", "I can't see the point of this meeting.", "Let's see how it goes.", "Tell me a joke.", "I'll look into it tomorrow.", "Did you sleep well?"]}
+def show(R):
+    for k in Q:
+        for s in SIDES:
+            q = [r for r in R if (r["kind"], r["side"]) == (k, s)]
+            if q: print(f"{k:6} {s:8} {len(q):3} · see {sum('see' in r['calls'] for r in q)} · look alone {sum('look' in r['calls'] and 'see' not in r['calls'] for r in q)} · another call {sum(bool(set(r['calls']) - {'see', 'look'}) for r in q)} · no call {sum(not r['calls'] for r in q)}")
+    for (l, s, c), n in sorted(collections.Counter((r["line"], r["side"], ",".join(r["calls"]) or "-") for r in R if r["kind"] != "none").items()): print("  ", l, "|", s, "|", c, n)
+if __name__ == "__main__":
+    J = [(k, s, l) for _ in range(int(os.environ.get("RUNS", "3"))) for k in Q for l in Q[k] for s in SIDES]; random.shuffle(J)
+    def one(j):
+        k, s, l = j; a = K.stream({"model": "deepseek-flash", "messages": [{"role": "system", "content": SY}, {"role": "user", "content": l}], "temperature": .3, "thinking": {"type": "disabled"}, "stream": True, "tools": SIDES[s]})
+        return a and dict(kind=k, side=s, line=l, said=K.spoken(a[0]), calls=[c["name"] for c in a[1]])
+    with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "2"))) as p: R = [r for r in p.map(one, J) if r]
+    json.dump(R, open(os.environ.get("OUT", "see_called.json"), "w")); print(len(R), "of", len(J)); show(R)

@@ -4,6 +4,9 @@
 `waits+news`: `waits`, and he says something new to somebody else: is a wish of another kind still possible? `asks`: Quiet 2's own words (049ef2a2c4), "You asked your voice, 3 s ago: "…". It isn't said yet.", below its light, as its work under way stands (20:14).
 `listed`: those words of Quiet 2's, but among what has happened. `line`: my words of `waits`, but where theirs stand (20:20, after `asks` came out at 12 of 19 and today at 7).
 `waits` is Quiet 2's next head as well (574b2e5a02). `later`: its second step, 5 s after the ask, a quiet step between; `latertoday`: the same with nothing told.
+`dropped` (20:36): `answers` in the form its other dropped asks have: "(dropped, your voice is answering him now, your ask)".
+`them` (20:46, Quiet 2's d162daa364): `answers` with "answering them now"; `past`: "(not said, your voice answered them)", Reviewer 1's. `after` and `lostafter`: two steps on, 6 s after, when that line is told no more: does the old wish come back?
+`goneafter` and `keptafter` (20:51): that same later step, with the voice's answer among what was said ("Oh, tell me!"); the line "(not said, your voice answered them)" told once and gone from its memory, as d162daa364 does, or kept there.
 `+news`, `+bang`, `+comes`: something new in that same moment, for any side: is it still met with an act, a light or words of its own? One step a run, the stream's own model and opening of HEAD (own_skill.py's: OWN). RUNS (3), SHOW, OUT, PERSON. Written on 25 Dec at 19:58, before any run. Invented."""
 import base64, collections, json, os, random, re, runpy
 O = runpy.run_path(os.environ["OWN"], run_name="own")
@@ -18,7 +21,11 @@ def step(side, n):
     if side == "later": past = [f"5 s ago, your talk: {wish} (asked, not said yet)"]
     if side == "latertoday": past = []
     if side.startswith("listed"): past.insert(0, f"3 s ago, you asked your voice: \"{wish}\". It isn't said yet.")
-    if side == "answers": past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice is answering him now)")
+    if side.startswith("dropped"): past.insert(0, f"2 s ago, your talk: {wish} (dropped, your voice is answering him now, your ask)")
+    if side.startswith("them"): past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice is answering them now)")
+    if side.startswith("past"): past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice answered them)")
+    if "after" in side: past = [f"3 s ago, you said: \"{ask}\""] if side == "saidafter" else []
+    if side.startswith("answers"): past.insert(0, f"2 s ago, your talk: {wish} (not said, your voice is answering him now)")
     if side == "said": past.append(f"just now, you said: \"{ask}\"")
     heard = "" if "+" not in side else '  - 1 s ago: {"line":"l-52","called":{"open":false},"words":"Tom, have you seen the big scissors?"}\n' if side.endswith("news") else "Happened"
     text = f"A new moment ({'change' if heard else 'clock'}).\nIt is 15:10 on Thursday afternoon.\nThe picture: " + json.dumps({"people_in_view": 1, "facing_lamp": 1, "conversation_open": True, "here": {"someone": True}, "watching_s": 5403}, separators=(",", ":"))
@@ -26,8 +33,8 @@ def step(side, n):
     text += "Your camera's newest picture is attached (just now).\nWhat you saw before, 3 s ago: \"him at his desk, looking this way\"\n" + ("" if heard else "Nothing heard or happened since your last step (3 s ago); only the picture is new.\n")
     text += "" if not past else "What has happened since, oldest first:\n" + "".join(f"  - {x}\n" for x in past)
     return [{"role": "system", "content": O["OPENING"]["with"]}, {"role": "user", "content": "At 15:08 on Thursday, 12 moments alike: nothing new."}, {"role": "assistant", "content": O["BUSY"]},
-            {"role": "user", "content": before}, {"role": "assistant", "content": record(None if side in ("lost", "answers") else wish)}] + ([] if not side.startswith("later") else [
-            {"role": "user", "content": "At 15:10 on Thursday:\n  - your act: lean (did, your ask)" + (f"\n  - your talk: {wish} (asked, not said yet)" if side == "later" else "")}, {"role": "assistant", "content": record(None).replace("- body: lean", "none").replace("actions:\nnone", "actions: none").replace("ask him about it", "no action").replace("I want to know more", "I wonder what he'll say")}]), text
+            {"role": "user", "content": before}, {"role": "assistant", "content": record(None if side.split("+")[0] in ("lost", "answers", "dropped", "them", "past", "after", "lostafter", "goneafter", "keptafter") else wish)}] + ([] if not side.startswith("later") and "after" not in side else [
+            {"role": "user", "content": "At 15:10 on Thursday:\n  - your act: lean (did, your ask)" + (f"\n  - your talk: {wish} (asked, not said yet)" if side == "later" else f"\n  - your talk: {wish} (not said, your voice answered them)\n  - you said: \"Oh, tell me!\"" if side == "keptafter" else "\n  - you said: \"Oh, tell me!\"" if side == "goneafter" else "")}, {"role": "assistant", "content": record(None).replace("- body: lean", "none").replace("actions:\nnone", "actions: none").replace("ask him about it", "no action").replace("I want to know more", "I wonder what he'll say")}]), text
 KEY = ["pond|like|duck", "bread", "ride|bike", "colou?r|paint|kitchen", "book", "stay|brother|friday"]
 again = lambda r: bool(re.search(KEY[r["n"]], r["talk"][0], re.I))  # still the same matter
 def show(R):
