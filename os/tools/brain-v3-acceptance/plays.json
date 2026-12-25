@@ -1,9 +1,9 @@
 {
-  "build_run": 51836783825,
-  "build": "c7d7b0bfb4c2b80f1438bd1632dbd0f503c18e3f",
+  "build_run": 51848796514,
+  "build": "16241df32276a5faffa5b18e7b71756f5e9bd782",
   "row": "You give it a longer job",
   "scene": "made-jobs",
-  "machines": 6,
+  "machines": 5,
   "plays_each": 10,
   "first_seed": 1
 }

@@ -474,7 +474,7 @@ def jobs(draw, seed, folder):
             args["on"] = "computer 2"
         where = " on computer two" if "on" in args else ""
         events.append((at_s, f"say Hey Lamp, please {phrase}{where}."))
-        turns.append({"when": phrase, "first_ms": draw.choice((300, 400, 550)),
+        turns.append({"when": "please " + phrase, "first_ms": draw.choice((300, 400, 550)),
                       "calls": [{"name": "start_skill" if moves else "start_agent_task", "arguments": args}]})
         jobs.append({"name": name, "goal": phrase, "at": at_s, "ack": ack, "end": f"The {name} job is done."})
     # Only acknowledge a start if the tool reported one. Leave a negative answer
@@ -482,17 +482,16 @@ def jobs(draw, seed, folder):
     for job in jobs:
         turns.append({"role": "tool", "when": '"started"', "say": job["ack"]})
     turns.append({"role": "tool", "when": '"why"', "again": True, "say": "I couldn't start that job."})
+    # Only word the lamp's own request to tell someone their work is done. Match the
+    # goal, even for two jobs, and answer every repeat so a second telling is audible.
     for job in jobs:
-        turns.append({"when": "report the finished job", "say": job["end"]})
-    turns.append({"when": "report the finished job", "again": True, "say": "The job is done."})
+        turns.append({"when": '"kind":"work"', "holds": ['"stands":"is done"', job["goal"]],
+                      "again": True, "say": job["end"]})
+    turns.append({"when": '"kind":"work"', "again": True, "say": "The job is done."})
     turns.append({"again": True, "say": "Okay."})
-    # The thought model gets the run's real outcome in its next moment. Keep
-    # this turn repeatable so a second telling is visible, even for a single job.
     observation = ("seeing: a desk\nlistening: nothing\nthe people: one person\nthe mood: calm\n"
                    "awareness: at the desk\nthought: attentive\nhabits: nothing\naction selection: ")
-    thought = [{"when": "your act: run (did", "again": True, "first_ms": 300, "every_ms": 10,
-                "say": observation + "tell them\nlearning: nothing\nactions:\n- talk: report the finished job"},
-               {"again": True, "first_ms": 300, "every_ms": 10,
+    thought = [{"again": True, "first_ms": 300, "every_ms": 10,
                 "say": observation + "nothing\nlearning: nothing\nactions: nothing"}]
     with open(os.path.join(folder, "made.thought.json"), "w") as out:
         json.dump({"model": "lamp-stream", "turns": thought}, out, indent=1)

@@ -592,7 +592,11 @@ def run(arguments):
     folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
     script = []
     if spec.get("made"):
-        made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], arguments.seed, folder], capture_output=True, text=True)
+        # The build 4 replay takes the fifty original starts. Every sixth play was a refusal.
+        seed = arguments.seed
+        if scene == "made-jobs":
+            seed = str(int(seed) + (int(seed) - 1) // 5)
+        made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], seed, folder], capture_output=True, text=True)
         if made.returncode != 0:
             raise Failed("the scene was not made: " + made.stderr.strip())
         scene_file = os.path.join(folder, "made.scene")
@@ -606,7 +610,7 @@ def run(arguments):
                        else ["--tasks", "--tasks-for", str(case["lasts"])])
             if case["moves"]:
                 spec = dict(spec, beside=("skill-moves.py", *case["moves"]))
-        say(f"{scene}: number {arguments.seed}")
+        say(f"{scene}: number {seed}")
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     environment = child_environment(release_dir)

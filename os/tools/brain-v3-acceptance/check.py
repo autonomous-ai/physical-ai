@@ -4872,14 +4872,25 @@ def scene_made_jobs(messages, report, args, requests):
             wrong.append(f"{label} told {len(told)} times")
             continue
         line = told[0]
-        if line.n <= end.n or line.payload.get("cut"):
+        # For a spoken reply, voice/said is the beginning and voice/line is the end.
+        # Match both words and request. An exact line is recorded when it starts.
+        began = [m for m in on(messages, "voice/said") if normal(m.payload.get("text") or "") == normal(order["end"])]
+        if line.payload.get("source") == "reply":
+            if len(began) != 1:
+                wrong.append(f"{label} began {len(began)} times")
+            elif began[0].n > line.n or began[0].payload.get("request") != line.payload.get("request"):
+                wrong.append(f"{label} mismatched speech")
+        start = began[0] if began else line
+        if start.n <= end.n or line.payload.get("cut"):
             wrong.append(f"{label} early or cut")
-        if inside(spans, line.at_us):
+        if any(start.at_us < b and a <= line.at_us for a, b in spans):
             wrong.append(f"{label} talked over them")
         # As for timers, allow ten seconds from the first quiet moment.
         free = next((b for a, b in spans if a <= end.at_us < b), end.at_us)
         if line.at_us > free + TIMER_TOLD_WITHIN_US:
             wrong.append(f"{label} late")
+    if not fault and len(said) != 2 * run_count:
+        wrong.append(f"{len(said)} spoken lines for {run_count} jobs")
     if lines("The job is done.") or (not fault and lines("I couldn't start that job.")):
         wrong.append("extra or contradictory result")
     one_case(report, name, wrong, "refusal heard once" if fault else "started, acknowledged and told once each")
