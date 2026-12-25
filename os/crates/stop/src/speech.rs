@@ -20,8 +20,8 @@ pub struct Speech {
     vad: VoiceActivityDetectorWrapper,
     /// Sound short of a frame.
     rest: Vec<f32>,
-    /// Whether each of the last [`BACK`] frames was speech.
-    frames: VecDeque<bool>,
+    /// Of each of the last [`BACK`] frames: whether it was speech, and whether it was somebody's sound.
+    frames: VecDeque<(bool, bool)>,
 }
 
 impl Default for Speech {
@@ -39,15 +39,16 @@ impl Speech {
         Self::default()
     }
 
-    /// The next of the microphone's sound, and whether it may be somebody's: the lamp's own is nobody speaking.
-    pub fn hear(&mut self, samples: &[i16], somebodys: bool) {
+    /// The next of the microphone's sound, and whether it is the lamp's `own`. Where that isn't known, speech in it is
+    /// somebody's.
+    pub fn hear(&mut self, samples: &[i16], own: Option<bool>) {
         // The detector takes samples at their 16-bit size, not from -1 to 1.
         self.rest.extend(samples.iter().map(|&s| f32::from(s)));
         let whole = self.rest.len() / FRAME * FRAME;
         for frame in self.rest[..whole].chunks_exact(FRAME) {
-            // The detector hears all of it, as it goes by what came before.
             let speech = self.vad.analyze(frame) >= LEAST;
-            self.frames.push_back(speech && somebodys);
+            self.frames
+                .push_back((speech, own.map_or(speech, |own| !own)));
             if self.frames.len() > BACK {
                 self.frames.pop_front();
             }
@@ -55,11 +56,17 @@ impl Speech {
         self.rest.drain(..whole);
     }
 
-    /// Whether someone spoke just now.
+    /// Whether someone spoke just now, and not the lamp alone. The two are asked apart, never of the same 10 ms: an "s"
+    /// is somebody's sound and no speech, and the detector is some frames late.
     pub fn spoke(&self) -> bool {
+        self.lasts(|&(speech, _)| speech) && self.lasts(|&(_, somebodys)| somebodys)
+    }
+
+    /// Whether [`RUN`] of the frames on end are so.
+    fn lasts(&self, so: impl Fn(&(bool, bool)) -> bool) -> bool {
         let mut run = 0;
-        self.frames.iter().any(|&speech| {
-            run = if speech { run + 1 } else { 0 };
+        self.frames.iter().any(|frame| {
+            run = if so(frame) { run + 1 } else { 0 };
             run >= RUN
         })
     }
@@ -76,7 +83,7 @@ mod tests {
 
     fn with(frames: &[bool]) -> Speech {
         Speech {
-            frames: frames.iter().copied().collect(),
+            frames: frames.iter().map(|&speech| (speech, speech)).collect(),
             ..Speech::default()
         }
     }
@@ -91,15 +98,15 @@ mod tests {
     #[test]
     fn silence_and_a_click_are_not_speech_and_it_looks_back_so_far_only() {
         let mut speech = Speech::new();
-        speech.frames.extend([true; RUN]);
+        speech.frames.extend([(true, true); RUN]);
         let mut click = vec![0i16; 320];
         click[100..110].fill(20_000);
-        speech.hear(&click, true);
+        speech.hear(&click, None);
         assert!(speech.spoke());
         // In pieces that are no whole frame, as long as it looks back.
         for _ in 0..BACK {
-            speech.hear(&[0; 100], true);
-            speech.hear(&[0; 60], true);
+            speech.hear(&[0; 100], None);
+            speech.hear(&[0; 60], None);
         }
         assert_eq!((speech.frames.len(), speech.rest.len()), (BACK, 0));
         assert!(!speech.spoke());
@@ -125,14 +132,27 @@ mod tests {
 
     #[test]
     fn the_lamps_own_sound_is_nobody_speaking() {
-        let heard = |own: bool| {
+        let heard = |own: &dyn Fn(usize) -> Option<bool>| {
             let mut speech = Speech::new();
-            for block in voice(600).chunks(320) {
-                speech.hear(block, !own);
+            for (at, block) in voice(600).chunks(320).enumerate() {
+                speech.hear(block, own(at));
             }
             speech.spoke()
         };
-        assert!(heard(false));
-        assert!(!heard(true));
+        assert!(heard(&|_| None), "not known, as from the old voice");
+        assert!(heard(&|_| Some(false)));
+        assert!(!heard(&|_| Some(true)));
+        // One block of 20 ms that seems somebody's is no word over the lamp's; two on end are.
+        assert!(!heard(&|at| Some(at != 20)));
+        assert!(heard(&|at| Some(at != 20 && at != 21)));
+    }
+
+    #[test]
+    fn somebodys_sound_counts_though_the_speech_beside_it_is_the_lamps() {
+        let mut speech = Speech::new();
+        speech.frames.extend([(false, true); RUN]);
+        assert!(!speech.spoke(), "a knock");
+        speech.frames.extend([(true, false); RUN]);
+        assert!(speech.spoke());
     }
 }

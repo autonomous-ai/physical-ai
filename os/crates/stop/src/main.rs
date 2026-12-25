@@ -266,8 +266,7 @@ fn run(models: &Path, root: PathBuf) -> std::io::Result<()> {
                         .chunks_exact(2)
                         .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
                         .collect();
-                    // Not known counts as somebody's: the old voice never says it.
-                    speaks.hear(&block, own != Some(true));
+                    speaks.hear(&block, own);
                     match hearer.hear(&block) {
                         Ok(given) => {
                             counts.busy += now.elapsed();

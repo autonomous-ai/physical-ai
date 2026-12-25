@@ -1,4 +1,4 @@
-//! `mic2/audio` (contract 0.266) and `mic2/over_voice` (0.274) as `pai-sound` writes them: the sound, and whether it was the lamp's own.
+//! `mic2/audio` (contract 0.266) and `mic2/over_voice` (0.276) as `pai-sound` writes them: the sound, and whether it was the lamp's own.
 use crate::Audio;
 use serde::{Deserialize, Serialize};
 use std::io;

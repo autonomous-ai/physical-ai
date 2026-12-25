@@ -1,11 +1,11 @@
 //! Which of the stop words the model takes in a recording count, by what `mic2/audio`'s `own` says of the sound.
 //!
 //! ```text
-//! whose MODELS_DIR SOUND.wav OWN.tsv
+//! whose MODELS_DIR SOUND.wav OWN.tsv [BAR]
 //! ```
 //!
 //! OWN.tsv is what `pai-sound`'s example `own` prints of the same recording, 20 ms to a line. A line for each word at the
-//! bar over the lamp's own voice: when, the score, and whether it counts with the lamp's own sound being nobody speaking.
+//! BAR, the one over the lamp's own voice without it: when, the score, and whether it counts with the lamp's own sound being nobody speaking.
 use pai_name::{
     hear::Hearer,
     quiet::{LEAD, Quiet},
@@ -33,17 +33,27 @@ fn main() {
     let mut hearer = Quiet::new(hearer.expect("the models"));
     let mut readings = [(); 2].map(|()| Speech::new());
     let mut words = Once::default();
+    let bar = args
+        .get(3)
+        .map_or(LEAST_OVER_ITS_VOICE, |bar| bar.parse().expect("a bar"));
     let began = Instant::now();
     for (at, (block, own)) in samples.chunks_exact(320).zip(own).enumerate() {
         let now = began + Duration::from_millis(20 * at as u64);
-        let somebodys = [true, own != "yes"];
-        for (speech, somebodys) in readings.iter_mut().zip(somebodys) {
-            speech.hear(block, somebodys);
+        let told = [
+            None,
+            match own {
+                "yes" => Some(true),
+                "no" => Some(false),
+                _ => None,
+            },
+        ];
+        for (speech, own) in readings.iter_mut().zip(told) {
+            speech.hear(block, own);
         }
         for score in hearer.hear(block).expect("heard").scores {
             let spoke = readings.each_ref().map(Speech::spoke);
             let with_speech = if spoke[0] { score.name } else { 0.0 };
-            if words.score(with_speech, LEAST_OVER_ITS_VOICE, now) {
+            if words.score(with_speech, bar, now) {
                 let at_s = (at + 1) as f64 * 0.02;
                 println!("{at_s:.2}\t{:.3}\t{}", score.name, spoke[1]);
             }
