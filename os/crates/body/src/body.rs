@@ -6037,50 +6037,58 @@ impl Grip {
         matches!(self, Self::Caught(_))
     }
 
-    /// A free shoulder waits for a blocked elbow and vice versa.
-    /// The hand may lift the arm as it catches it. That is still
-    /// contact. Only following the fold shows that the way is clear.
-    fn retreat(&mut self, written: u16, read: Sample, down: u16) -> u16 {
-        let Self::Caught(at) = *self else {
-            return written;
-        };
-        if read.position.abs_diff(down) <= STOOD_JITTER {
-            *self = Self::Free;
-            return down;
+    /// Only the three commanded axes use this rule. The shoulder and
+    /// elbow can carry this much load in an ordinary pose.
+    fn catch(
+        grips: &mut [Self; COMMANDED.len()],
+        stalls: &[Stall; 5],
+        previous: &[Sample; 5],
+        samples: &[Sample; 5],
+        bounds: [u16; 3],
+    ) -> [bool; 3] {
+        let mut stopped = [false; 3];
+        // Pitch and roll yield together. Base yaw is independent.
+        for part in [0..2, 2..3] {
+            let blocked = part.clone().find(|&i| {
+                let joint = COMMANDED[i].index();
+                let (before, now) = (previous[joint], samples[joint]);
+                let stall = &stalls[i];
+                // A repeated read of the same high load is not a rise.
+                let rising = before.position.abs_diff(now.position) <= STOOD_JITTER
+                    && before.load < now.load;
+                !grips[i].caught()
+                    && stall.steps != 0
+                    && now.load > bounds[i]
+                    && (rising
+                        || (stall.steps >= u16::from(CONTACT_STEPS)
+                            && stall.at.abs_diff(now.position) <= STOOD_JITTER))
+            });
+            if let Some(i) = blocked {
+                for axis in part {
+                    grips[axis] = Self::Caught(samples[COMMANDED[axis].index()].position);
+                }
+                stopped[i] = true;
+            }
         }
-        if read.position.abs_diff(down) > at.abs_diff(down) {
-            *self = Self::Caught(read.position);
-        }
-        self.goal(down, written, read, Some(down))
+        stopped
     }
 
-    fn goal(&mut self, asked: u16, written: u16, read: Sample, fold: Option<u16>) -> u16 {
+    fn goal(&mut self, asked: u16, written: u16, read: Sample) -> u16 {
         if let Self::Caught(at) = *self {
             // Keep the next goal within a following step of the point of
             // contact, even across a reversal or a change of clip. Never
             // accumulate steps from the last goal while the encoder is still.
             let free = read.position.abs_diff(at) > STOOD_JITTER
-                && match fold {
-                    Some(_) => read.load <= ARM_CARRIES_MOST,
-                    None => {
-                        read.load <= STALL_LOAD && read.position.abs_diff(written) <= STALL_SLACK
-                    }
-                };
+                && read.load <= STALL_LOAD
+                && read.position.abs_diff(written) <= STALL_SLACK;
             if !free {
                 // A hand carrying the head beyond the small demand takes
                 // the point of contact with it. Do not pull it back.
-                if fold.is_none()
-                    && read.position.abs_diff(written) > STALL_SLACK
+                if read.position.abs_diff(written) > STALL_SLACK
                     && read.position.abs_diff(at) > STOOD_JITTER
                 {
                     *self = Self::Caught(read.position);
                     return read.position;
-                }
-                // A held arm already has its weight to take up when the
-                // hand goes away. A lead can exactly balance that weight
-                // and leave a released arm looking stuck.
-                if fold.is_some_and(|down| asked.abs_diff(down) > at.abs_diff(down)) {
-                    return at;
                 }
                 return asked.clamp(at.saturating_sub(FOLLOW_NET), at.saturating_add(FOLLOW_NET));
             }
@@ -6102,7 +6110,6 @@ impl Grip {
 /// One joint pushing at a goal it does not reach, under `--give-way`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Stall {
-    grip: Grip,
     /// Steps in a row it has pushed without moving, and where it was when
     /// they began.
     steps: u16,
@@ -6216,32 +6223,6 @@ impl KeptStop {
 }
 
 impl Stall {
-    fn blocked(&self, index: usize, is: Sample, before: Sample, limits: &Limits) -> bool {
-        if self.grip.caught() {
-            return false;
-        }
-        // A rise in pressure at the same encoder position is fresh
-        // evidence. A repeated read of one high load is not.
-        let rising = before.position.abs_diff(is.position) <= STOOD_JITTER && before.load < is.load;
-        let Some(&bound) = limits.load.get(index) else {
-            // The lead already knows this much load is a hand. Below
-            // that, require rising pressure above the arm's own weight.
-            return is.load >= LEAD_HAND_LOAD
-                || (self.steps != 0
-                    && is.load > ARM_CARRIES_MOST
-                    && (rising || is.load.saturating_sub(before.load) > ARM_STALL_MARGIN));
-        };
-        // A pitch can stop below a goal under its own weight. Roll and
-        // yaw carry no weight. Keep the pitch's own contact bound.
-        let firm = is.load > bound;
-        self.steps != 0
-            && (firm || COMMANDED[index] != Joint::WristPitch)
-            && (rising
-                || (firm
-                    && self.steps >= u16::from(CONTACT_STEPS)
-                    && self.at.abs_diff(is.position) <= STOOD_JITTER))
-    }
-
     /// One step of a joint whose goal is `goal` and of which `wanted` is
     /// wanted; `moving`, while a move plays, is that with the move's offset
     /// laid over. True when it has just been told to stop pushing; `again`
@@ -8477,8 +8458,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut over_full = [false; 3];
     let mut kept = [0.0f32; 3];
     let mut stalls = [Stall::default(); 5];
-    // Where a protective fold can start once the hand lets the arm go.
-    let mut retreat_from: Option<([u16; 2], f32)> = None;
+    let mut grips = [Grip::Free; COMMANDED.len()];
     stalls[0].least = Some(limits.head_stall_load);
     let contact_floor = [
         CONTACT_FLOOR[0],
@@ -9149,9 +9129,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // lamp (23 Dec) every one of the 10 stops its recording shows was
         // such a one, at 132 to 180, and a move asked within two seconds of
         // one was dropped as `a hand holds it`.
-        let caught = stalls
+        let caught = grips
             .iter()
-            .any(|stall| stall.grip.caught() && stall.pressed);
+            .zip(&stalls)
+            .any(|(grip, stall)| grip.caught() && stall.pressed);
         let in_hand_now = caught
             || (0..3)
                 .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
@@ -9370,19 +9351,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.steps
             );
         }
-        // A retreat ends the gesture. The hand can still be there.
-        // Do not advance the fold through an arm that hasn't moved: its
-        // goals would run on ahead and erase the grip. Leave shutdown,
-        // heat, unplug and the independent overload stop in charge.
-        let arm_caught = (tired || rest_waits.is_some())
-            && leaving.is_none()
-            && !unplug_latched
-            && !slumped
-            && stand_velocity == 0.0
-            && arm_hot
-                .iter()
-                .all(|&hot| hot < limits.temperature_steps.max(1))
-            && stalls[COMMANDED.len()..].iter().any(|s| s.grip.caught());
         // Folded for a reason of its own whatever its window says: resting
         // after a load, heat or tracking retreat, unplugged, unable to lift,
         // seated, or a rest that ends folded (#7313's predicate, #7344).
@@ -9611,7 +9579,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
             going_to = smooth(wanted);
-            if !blind && !arm_caught {
+            if !blind {
                 let rate = 1.0 / up.seconds;
                 let pull = FOLLOW * FOLLOW * (wanted - stand) - 2.0 * FOLLOW * stand_velocity;
                 stand_velocity = (stand_velocity + pull.clamp(-rate * 2.0, rate * 2.0) * step)
@@ -9683,22 +9651,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 });
             }
-            if arm_caught && lift > 0.0 {
-                retreat_from = Some((arm_written, lift));
-            } else if wanted > 0.0 || lift == 0.0 || slumped || leaving.is_some() || unplug_latched
-            {
-                retreat_from = None;
-            }
             if !arm_rests {
-                // Start down from the pose that was caught. Rejoining the
-                // usual stand path first could lift a released arm back up.
-                let (top, share) = retreat_from
-                    .map_or(([up.pose[3], up.pose[4]], lift), |(at, height)| {
-                        (at, lift / height)
-                    });
                 arm_goals = std::array::from_fn(|index| {
-                    let (from, to) = (f32::from(up.folded[index]), f32::from(top[index]));
-                    (from + (to - from) * share).round() as u16
+                    let (from, to) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
+                    (from + (to - from) * lift).round() as u16
                 });
             }
             // A base that ran from where a hand left it comes home once the head is
@@ -9827,6 +9783,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             (resting_steps, relaxed, asleep, arriving) = (0, false, [false; 3], [0; 3]);
             stalls = [Stall::default(); 5];
+            grips.fill(Grip::Free);
             eprintln!(
                 "pai-body: step {}: taken up again from its rest (torque on)",
                 report.steps
@@ -12434,30 +12391,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         // Keep contact through a changing pose, before anti-tip, reach and
-        // the wire's range guards. A blocked retreat still asks down,
-        // but only a following step from the point of contact.
+        // the wire's range guards. A safety fold always owns the joints.
         let can_yield = in_a_hand && !arm_rests && stand_velocity == 0.0 && !slumped;
         if !can_yield {
-            for stall in &mut stalls {
-                stall.grip = Grip::Free;
-            }
+            grips.fill(Grip::Free);
         } else if !blind && let Some(last) = report.last {
             for (i, joint) in COMMANDED.into_iter().enumerate() {
-                goals[i] = stalls[i]
-                    .grip
-                    .goal(goals[i], written[i], last[joint.index()], None);
-            }
-            if let Some(up) = standing {
-                for (i, joint) in ARM.into_iter().enumerate() {
-                    let grip = &mut stalls[COMMANDED.len() + i].grip;
-                    let read = last[joint.index()];
-                    if arm_caught {
-                        arm_goals[i] = grip.retreat(arm_written[i], read, up.folded[i]);
-                    } else {
-                        arm_goals[i] =
-                            grip.goal(arm_goals[i], arm_written[i], read, Some(up.folded[i]));
-                    }
-                }
+                goals[i] = grips[i].goal(goals[i], written[i], last[joint.index()]);
             }
         }
         // The pose a move is laid over, before the arm's own bounds: what the
@@ -13236,29 +13176,15 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
-        // The wrist and the arm each turn on two axes. If one stops
-        // against a hand, do not drive the other into the same hand on
-        // the next beat. Each axis comes back on its own encoder.
         if can_yield
             && gesturing
             && let Some(previous) = previous_samples
         {
-            let joints = [COMMANDED[0], COMMANDED[1], COMMANDED[2], ARM[0], ARM[1]];
-            for part in [0..2, 2..3, 3..5] {
-                let blocked = part.clone().find(|&i| {
-                    let joint = joints[i];
-                    stalls[i].blocked(i, samples[joint.index()], previous[joint.index()], &limits)
-                });
-                if let Some(i) = blocked {
-                    for axis in part {
-                        stalls[axis].grip = Grip::Caught(samples[joints[axis].index()].position);
-                    }
-                    stopped_pushing[joints[i].index()] = true;
-                    if i >= COMMANDED.len() {
-                        report.stalls[i] = report.stalls[i].saturating_add(1);
-                    } else {
-                        report.eased[i] = report.eased[i].saturating_add(1);
-                    }
+            let stopped = Grip::catch(&mut grips, &stalls, &previous, &samples, limits.load);
+            for (i, joint) in COMMANDED.into_iter().enumerate() {
+                if stopped[i] {
+                    stopped_pushing[joint.index()] = true;
+                    report.eased[i] = report.eased[i].saturating_add(1);
                 }
             }
         }
@@ -13852,7 +13778,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         load: is.load,
                     });
                 } else {
-                    commanded[index] = if stalls[index].grip.caught() && !stay {
+                    commanded[index] = if grips[index].caught() && !stay {
                         f32::from(bus.hold_at(*joint, is.position))
                     } else {
                         f32::from(is.position).clamp(
@@ -13939,7 +13865,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     pinned[index] = touched;
                     eased_at.rotate_left(1);
                     eased_at[EASES_ALLOWED - 1] = report.steps;
-                    if !stalls[index].grip.caught() {
+                    if !grips[index].caught() {
                         report.eased[index] = report.eased[index].saturating_add(1);
                     }
                 }
@@ -14310,6 +14236,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (kept, asleep, arriving) = ([0.0; 3], [false; 3], [0; 3]);
             (arm_over, arm_off, arm_hot) = ([0; 2], [0; 2], [0; 2]);
             stalls = [Stall::default(); 5];
+            grips.fill(Grip::Free);
             contact = [0; 3];
             (resting_steps, relaxed, still_steps, down_steps) = (0, false, 0, 0);
             arm_rests = stand <= 0.0;
