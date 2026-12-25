@@ -707,10 +707,10 @@ pub struct HeardSound {
     /// missing (contract 0.133).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub early: bool,
-    /// Whose voice it was, among those heard lately (contract 0.215): the same number for one
-    /// plainly heard before, a new one for one plainly another. A passing number, never a name, and
-    /// never used again after a mute or the camera shut. Absent when nobody can say: too short a
-    /// line, one said over the lamp's own voice, or a voice neither the same nor another.
+    /// Whose voice it was, among those heard lately (contract 0.215): the number of the likest
+    /// of them, or a new one for a voice plainly another than all. A passing number, never a name,
+    /// and never used again after a mute or the camera shut. Two alike voices can have one number.
+    /// Absent when no print was made of it: too short a line, or one said over the lamp's own voice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voice: Option<u32>,
 }

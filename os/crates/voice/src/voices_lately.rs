@@ -1,7 +1,7 @@
 //! A number for each voice heard lately (`hearing/line`'s `sound.voice`), so that who said a line
 //! can be told apart with no face seen saying it. From the prints `pai-same-voice` makes
 //! ([`crate::same_voice`]); the prints stay here, in memory only.
-use crate::same_voice::{DIFFERENT_BELOW, SAME_FROM, cosine};
+use crate::same_voice::{DIFFERENT_BELOW, cosine};
 use std::collections::VecDeque;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -26,8 +26,9 @@ impl Lately {
         }
     }
 
-    /// Whose voice `print` is: one heard lately it is plainly the same as, or, plainly another than
-    /// all of them, a new one. None when it is neither: a line nobody can say this of.
+    /// Whose voice `print` is: the likest of those heard lately, or, plainly another than all of
+    /// them, a new one. A stricter bar for the same voice left 4 of 5 lines in a room without a
+    /// number (`os/docs/same-voice.md`). None for a print that can't be held against them.
     fn number(&mut self, print: Vec<f32>) -> Option<u32> {
         let likest = self
             .prints
@@ -35,9 +36,7 @@ impl Lately {
             .filter_map(|(voice, kept)| Some((*voice, cosine(kept, &print)?)))
             .max_by(|(_, a), (_, b)| a.total_cmp(b));
         let voice = match likest {
-            Some((voice, like)) if like >= SAME_FROM => voice,
-            Some((_, like)) if like >= DIFFERENT_BELOW => return None,
-            // Prints are kept, and this one can't be held against any.
+            Some((voice, like)) if like >= DIFFERENT_BELOW => voice,
             None if !self.prints.is_empty() => return None,
             _ => {
                 let new = self.next;
@@ -105,15 +104,13 @@ mod tests {
     }
 
     #[test]
-    fn a_print_neither_the_same_nor_another_has_no_number_and_teaches_nothing() {
+    fn a_print_like_two_voices_is_the_likest_ones() {
         let mut lately = Lately::new();
         assert_eq!(lately.number(at(0.0)), Some(1));
-        // cos 60 = 0.5: between the two bars.
-        assert_eq!(lately.number(at(60.0)), None);
-        // Held against the unsure one, this would be the same voice as it.
-        assert_eq!(lately.number(at(61.0)), None);
+        assert_eq!(lately.number(at(80.0)), Some(2));
+        assert_eq!(lately.number(at(35.0)), Some(1));
+        assert_eq!(lately.number(at(65.0)), Some(2));
         assert_eq!(lately.number(vec![0.0, 0.0]), None);
-        assert_eq!(lately.number(at(120.0)), Some(2));
     }
 
     #[test]
