@@ -12,6 +12,7 @@ Off the lamp, the bodies pretended; nothing here is the product's. The pages are
 | `three.py` | one ask of the robot, which way costs the least time: the talk's own tools, an agent with the SDK's tool server (tools searched for, told whole, or Builder #2's short list of twelve, `three/` through `twelve.py`), a page with its own script, a Python program the agent writes. Three asks: one act, six fixed moves, looking twice and telling. Model calls, tokens in, seconds to the first word, first act and the end |
 | `find.py` | the first skill moved over as a page, "look for things", with the twelve tools: the page opened by the agent, or sent along with the words. Model calls, tokens in, seconds to the first look and the end |
 | `halt.py` | a run stopped halfway through a dance: when it ends, what the body still does, when the next run can act (a made-up model) |
+| `whose.py` | two sessions of one Hermes at once: whether a tool call says whose it is, as Hermes is and with a small hook (a made-up model) |
 | `task_start.py` | from a bus recording: how long `pai-tasks` takes from a start to its engine's first step |
 | `test_five.py` | their own tests: no route, no Hermes |
 
