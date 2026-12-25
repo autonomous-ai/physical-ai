@@ -1757,8 +1757,8 @@ cầu; ở mọi chỗ khác, ai nói cũng được.
   ghi, và mô hình chuẩn bị lại. Lần gửi của chính yêu cầu đó, sau những lời
   như "Sure, sending it now.", vẫn đi. Một câu không có từ nào (một tiếng
   ồn), hoặc một câu mà câu trả lời chỉ từ chối nên những lời nó cắt ngang
-  được trả lời thay cho nó (`PAI_CUT_ASK_ANSWERED`), không phải là câu trả
-  lời như thế (`services::answered_in_place`, `Pending.in_place`, như lời
+  được trả lời thay cho nó, không phải là câu trả lời
+  như thế (`services::answered_in_place`, `Pending.in_place`, như lời
   đèn hỏi lại cũng không phải): trên đèn của một người thử ngày 11/11, một
   tiếng ồn 0 từ đã cắt câu trả lời của đèn cho câu đồng ý, được trả lời thay
   cho nó, và câu đồng ý kế tiếp đã bỏ lần ghi. Một câu không có từ nào được

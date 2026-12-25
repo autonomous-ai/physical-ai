@@ -150,10 +150,9 @@ lamp-4ace since 2026-10-14 17:43: CO2 1,856 to 1,872 ppm ("stuffy"), PM2.5
 
 ## What the creature does with it
 
-See [creature.md](creature.md). The voice's part, behind
-`PAI_AIR_FACTS=on` in its unit (off unless set, and set in the product's
-voice unit; `crates/voice/src/air_told.rs`;
-on lamp-4ace since 2026-10-14, 18:46, when the room read 1,560 ppm, "stuffy";
+See [creature.md](creature.md). The voice's own part went with its
+own chat (24 Dec 2026): the mind reads the air from `world/state`. What follows is
+how the voice did it (on lamp-4ace since 2026-10-14, 18:46, when the room read 1,560 ppm, "stuffy";
 first told at 19:45 that evening, beside a played request for a story, and
 the model ended the story with "By the way, the air here is getting pretty
 stale; should we open a window for some fresh air?"):

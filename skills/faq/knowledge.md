@@ -21,7 +21,6 @@ Say "Hey Lamp", then ask in your own words. I can:
 - point the light (`point-light`) at something on your desk in front of me.
 - turn my volume up or down, or mute.
 - look things up, like tomorrow's weather.
-<!-- PAI_SECOND_SEARCH=deepseek in the product -->
 - dance, when you ask (`dance`).
 - read and, once you say yes, write in the accounts you link in the app, such as Gmail and Google Calendar.
 <!-- PAI_SERVICES: on in the product -->
