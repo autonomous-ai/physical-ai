@@ -424,25 +424,27 @@ impl Call {
     }
 
     /// Whom the model says the words at that pause were said to: kept for the line over with the
-    /// same words, or, if that has come already, its answer.
-    pub fn answered_at_a_pause(&mut self, line: &str, until_us: u64, answer: Answer) {
+    /// same words, or, if that has come already, its answer. False when it is of another pause than
+    /// the line's newest: it says nothing any more.
+    pub fn answered_at_a_pause(&mut self, line: &str, until_us: u64, answer: Answer) -> bool {
         let Some(line) = self.lines.iter_mut().find(|known| known.id == line) else {
-            return;
+            return false;
         };
         let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us) else {
-            return;
+            return false;
         };
         if answer == Answer::NobodyKnows {
             pause.to = ToWhom::NotKnown;
             if line.waits {
                 self.to_ask.push(line.id.clone());
             }
-            return;
+            return true;
         }
         pause.to = ToWhom::Said(answer);
         if line.heard {
             line.answer.get_or_insert(answer);
         }
+        true
     }
 
     /// The settled verdict on `line` if it is the lamp's, by what called it already or else as the

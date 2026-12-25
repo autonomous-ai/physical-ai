@@ -1601,8 +1601,8 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
         call.finished("l-1", 102 * S, QUIET, Finished::Yes, 106 * S),
         None
     );
-    call.answered_at_a_pause("l-1", 102 * S, Answer::NotForIt);
-    call.answered_at_a_pause("l-1", 106 * S, Answer::ForTheLamp);
+    assert!(!call.answered_at_a_pause("l-1", 102 * S, Answer::NotForIt));
+    assert!(call.answered_at_a_pause("l-1", 106 * S, Answer::ForTheLamp));
     words(
         &mut call,
         "l-1",

@@ -499,12 +499,13 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                     until_us: Some(until_us),
                     answer,
                 } => {
-                    if answer == Answer::NotForIt
+                    // Of a pause before, the talk begun since is another.
+                    if call.answered_at_a_pause(&line, until_us, answer)
+                        && answer == Answer::NotForIt
                         && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
                     {
                         mind.drop_begun(&line, "not_called");
                     }
-                    call.answered_at_a_pause(&line, until_us, answer);
                 }
                 Told::ToWhom { line, answer, .. } => call.answered(&line, answer),
                 Told::Finished {
