@@ -4260,6 +4260,90 @@ fn a_line_whose_words_are_not_known_says_so() {
     assert_eq!(unknown, [(true, true), (true, false)]);
 }
 
+/// The first reader made nothing of a line and the second found words (contract 0.265): it is told
+/// once, with those, as said when it was over, and marked when they are of a care turn. A sound stays a
+/// sound, and a line that had words is told at once.
+#[test]
+fn a_line_whose_words_the_second_reading_found_is_told_once_with_them() {
+    let read = |id: &str, words: Option<&str>, again: &str| {
+        let mut line = over(id, words, T0);
+        line["again"] = json!(again);
+        line["faced"] = json!(true);
+        line
+    };
+    let told = |run: &mut Replay| -> Vec<(String, u64, Option<String>, bool, bool)> {
+        let entries = run.world.happened().entries;
+        let heard = entries.into_iter().filter_map(|entry| {
+            let heard = entry.heard?;
+            let judged = heard.called.is_some();
+            Some((entry.r#ref?, entry.at_us, heard.words, heard.care, judged))
+        });
+        heard.collect()
+    };
+    let mut run = Replay::new();
+    run.feed(Input::HearingLine, "voice", T0, read("l-1", None, "coming"));
+    run.feed(Input::Verdict, "call", T0, verdict("l-1", true, true, T0));
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        read("l-2", None, "coming"),
+    );
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + S,
+        read("l-3", Some("Yes."), "coming"),
+    );
+    let first = (
+        "l-3".to_owned(),
+        T0 + S,
+        Some("Yes.".to_owned()),
+        false,
+        false,
+    );
+    assert_eq!(told(&mut run), std::slice::from_ref(&first));
+    assert_eq!(run.world.grown.spoke_at, Some(T0 + S));
+
+    let mut better = read("l-1", Some("what time is it"), "better");
+    better["care"] = json!(true);
+    for again in 2..5 {
+        let at = T0 + again * S;
+        run.feed(Input::HearingLine, "voice", at, better.clone());
+        run.feed(Input::HearingLine, "voice", at, read("l-2", None, "none"));
+    }
+    assert_eq!(run.counts.unreadable, 0);
+    let words = Some("what time is it".to_owned());
+    let found = ("l-1".to_owned(), T0, words, true, true);
+    let sound = ("l-2".to_owned(), T0 + S, None, false, false);
+    assert_eq!(told(&mut run), [first, found, sound]);
+    // Nobody spoke later than that, and who faced the lamp then is told once.
+    assert_eq!(run.world.grown.spoke_at, Some(T0 + S));
+    let faced = run.world.take_events();
+    let faced = faced
+        .iter()
+        .filter(|event| event.kind == WorldEventKind::FacedLine);
+    assert_eq!(faced.count(), 3);
+
+    // With no line since, it is when somebody last spoke.
+    let mut run = Replay::new();
+    run.feed(Input::HearingLine, "voice", T0, read("l-1", None, "coming"));
+    assert_eq!(run.world.grown.spoke_at, None);
+    run.feed(Input::HearingLine, "voice", T0 + S, better);
+    assert_eq!(run.world.grown.spoke_at, Some(T0));
+    // A forget in between: it was said before it.
+    let mut run = Replay::new();
+    run.feed(Input::HearingLine, "voice", T0, read("l-1", None, "coming"));
+    run.world.forget(T0 + S, T0 + S);
+    run.feed(
+        Input::HearingLine,
+        "voice",
+        T0 + 2 * S,
+        read("l-1", Some("my key"), "better"),
+    );
+    assert_eq!(told(&mut run), []);
+}
+
 /// A line is told at once, and `pai-call`'s word on it when it comes: the stream may have to read
 /// the line first. An early word is not the last one; a line judged before it is read has it.
 #[test]
