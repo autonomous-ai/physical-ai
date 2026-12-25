@@ -649,6 +649,7 @@ fn run(args: Args) -> Result<(), String> {
         .map_err(|error| format!("what changed: {error}"))?;
     let mut pages_had = pai_thought::day::Follow::<pai_thought::day::PagesMark>::new();
     let mut told_now = pai_thought::day::Told::new(&first_day);
+    let mut people = pai_thought::people::People::new(&bus, &asks);
     type Asking = tokio::task::JoinHandle<pai_thought::day::Day>;
     let mut asking: Option<(pai_thought::day::PagesMark, Asking)> = None;
     // A forget in memory, of everything or of one thing (`memory/forgot`, `memory/forgot_one`, from
@@ -914,7 +915,9 @@ fn run(args: Args) -> Result<(), String> {
                 .as_ref()
                 .map(|pages| &pages.forgot)
                 .filter(|mark| seen.as_ref().is_some_and(|seen| seen.missed(mark)));
+            let memory_spoke = heard.is_some();
             if all_forgotten || one_forgotten || missed.is_some() {
+                people.forget();
                 glimpses.forget();
                 describer.let_go();
                 moments.forget();
@@ -1087,11 +1090,9 @@ fn run(args: Args) -> Result<(), String> {
                     view.due = pai_thought::day::due(&routines, minute, weekday);
                 }
             }
-            view.who = pai_thought::who::told(&view.world, clock, |person| {
-                let kept = bus.latest(&pai_msgs::person_topic(person)?).ok().flatten()?;
-                let kept = kept.parse::<pai_msgs::MemoryOfPerson>().ok()?;
-                kept.check().is_ok().then_some(kept)
-            });
+            let in_view = pai_thought::people::in_view(&view.world);
+            people.follow(&in_view, memory_spoke).await;
+            view.who = pai_thought::who::told(&view.world, clock, |person| people.of(person));
             let said = stream.poll(now, &view, fresh);
             // Before the record, so a line's answer is there when its talk is weighed.
             for heard in stream.lines_answered() {

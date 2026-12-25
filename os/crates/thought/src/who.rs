@@ -6,8 +6,7 @@
 //!   told the same facts (the PM's 8070432540 on #12964).
 //! - **What it remembers of somebody** is told only while they are alone in view, as the talk has it
 //!   (contract 0.239): with somebody else there, only who came and how long they had been away.
-//! - **Read anew for every moment** from `memory/people/<person>`, and none of it is kept here, so a
-//!   forget holds from the very next step.
+//! - **As memory last said it** ([`crate::people`]); a forget holds from the very next step.
 use crate::stream::time_told;
 use pai_local_time::LocalTime;
 use pai_msgs::{MemoryOfPerson, WorldPerson};

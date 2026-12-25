@@ -6468,6 +6468,14 @@ fn a_new_lamp_is_told_what_it_has_not_met_yet() {
     assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
     let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
     assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
+    // Whose a face is, and how long they had been away before (0.245), is for the programs and the
+    // thinking.
+    let world = json!({"people": [{"track": "f1", "ids": ["f1"], "near": true,
+        "person": "p-0123456789abcdef", "away_s": 3_600}]});
+    assert_eq!(
+        told_world(&world),
+        json!({"people": [{"track": "f1", "near": true}]})
+    );
 }
 
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or

@@ -413,10 +413,13 @@ impl Server {
             }
             return false;
         }
-        // All that is told (contract 0.239), as it is now: to the talk alone, from the pages and
-        // the store. The unit is checked again here, as for a page.
+        // All that is told (contract 0.239), as it is now: to the talk, and to the thinking for
+        // whoever is in view (0.245), from the pages and the store. The unit is checked again here,
+        // as for a page.
         if op == Operation::Page
-            && request.caller.unit.as_deref() == Some(MIND.unit)
+            && [MIND.unit, THOUGHT.unit]
+                .map(Some)
+                .contains(&request.caller.unit.as_deref())
             && let Some(who) = pai_msgs::MemoryTold::asked(&request.body)
         {
             if let (Some(id), Some(told)) = (&who, self.told.as_mut()) {

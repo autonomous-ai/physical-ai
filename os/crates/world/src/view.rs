@@ -656,6 +656,10 @@ impl Grown {
             (self.tracks.iter().find(|kept| kept.face == face)).map(|kept| kept.came)
         {
             self.tell_as(face, face, came);
+            // How long the lost one was away is not theirs.
+            for kept in self.tracks.iter_mut().filter(|kept| kept.face == face) {
+                kept.away = None;
+            }
         }
     }
 

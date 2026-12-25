@@ -11,6 +11,7 @@ pub mod find;
 pub mod glimpse;
 pub mod lookup;
 pub mod moment;
+pub mod people;
 pub mod record;
 pub mod seen;
 pub mod stream;

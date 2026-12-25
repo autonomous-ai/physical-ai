@@ -1036,8 +1036,10 @@ fn told_world(world: &Value) -> Value {
     }
     if let Some(people) = told.get_mut("people").and_then(Value::as_array_mut) {
         for person in people.iter_mut().filter_map(Value::as_object_mut) {
-            person.remove("ids");
-            person.remove("person");
+            // How long they had been away is the thinking's, in words (contract 0.245).
+            for field in ["ids", "person", "away_s"] {
+                person.remove(field);
+            }
         }
     }
     told

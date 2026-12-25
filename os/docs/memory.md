@@ -446,7 +446,7 @@ wrote it, and what they asked). Everything longer stays in memory, and
   from an earlier run is looked at too, and emptied when memory no longer knows
   them.
 - **Asked for:** `memory/page` with `{page: "told", who?}` answers the same in
-  one reply, read at the ask, to `pai-mind` alone (contract 0.239).
+  one reply, read at the ask, to `pai-mind` (contract 0.239) and `pai-thought` (0.245) alone.
 - **A lamp whose clock isn't set** says no day.
 - **A bus that can't be written to:** the journal says "what is remembered could
   not all be told on the bus", and it is tried again at the next look.

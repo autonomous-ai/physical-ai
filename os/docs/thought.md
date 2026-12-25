@@ -338,8 +338,9 @@ moment, like a frame, and never makes a step a change.
 name when memory has it; whether they are the one it lives with, somebody it knows, or somebody whose face it has not recognised; how long they have been
 there; and how long it had not seen them before that (`people[].away_s`). For one alone in view also what the
 two said last before they came, with how long ago, and what memory has of them when they are not the owner,
-whose page is in the opening. It comes from `memory/people/<person>`, read anew for each moment and kept
-nowhere, so a forget holds from the next step. Beside somebody else only the name, and how long they
+whose page is in the opening. Memory is asked for them once, as they first come into view, and then
+followed on `memory/people/<person>` from `pai-memory` alone (`src/people.rs`); a forget lets go of all of
+it, so it holds from the next step. Beside somebody else only the name, and how long they
 were away, is told. These are facts; whether it says hello is the model's.
 
 A line is told with `called` only once `pai-mind` has said something of it, or when the voice
