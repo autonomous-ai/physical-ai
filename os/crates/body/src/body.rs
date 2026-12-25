@@ -10826,9 +10826,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.tipping.last_close = at;
             }
             // Mood's sums on the same pose: counted, refusing nothing (#12611).
-            let ceiling = limits.clip_ceiling().unwrap_or(f32::MAX);
+            let (ceiling, path) = (limits.clip_ceiling().unwrap_or(f32::MAX), clip.path());
             if let Some(moving) = cog::worst_moving(pose, clip.frames, |frame| {
-                clip.step_within_us(frame, ceiling)
+                clip.step_within_us(frame, ceiling, path)
             }) {
                 let tipping = &mut report.tipping;
                 if moving.margin_mm < 0.0 {

@@ -353,7 +353,7 @@ mod tests {
                 for level in 1..=5 {
                     let played = crate::energy::livelier(clip, level);
                     let moving = worst_moving(stand, played.frames, |frame| {
-                        played.step_within_us(frame, SERVO_SPEED)
+                        played.step_within_us(frame, SERVO_SPEED, played.path())
                     })
                     .unwrap();
                     let still = worst_moving(stand, played.frames, |_| 10_000_000).unwrap();

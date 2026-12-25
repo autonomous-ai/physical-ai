@@ -150,6 +150,19 @@ của chính nó, kể cả mười hai tên theo hợp đồng. Động tác Bo
 các động tác nhận được riêng với socket, mỗi bên có giới hạn riêng (`MOST_MOVES`
 tên, `MOST_REPLACED_BYTES` cho các động tác đã đổi).
 
+**Động tác vẽ tay đi mượt qua các khung của nó** (`Clip::path`). Các khung là
+những tư thế người soạn chọn, thường cách nhau một phần tư hay nửa giây, nên
+động tác đi theo một đường cong mượt qua chúng chứ không đi thẳng từ khung này
+sang khung kia: mỗi khớp qua đúng từng khung vào đúng lúc của nó, đổi chiều ở
+nơi các khung đổi chiều mà không gãy góc, và bắt đầu, kết thúc khi đứng yên.
+Giữa hai khung, khớp luôn nằm giữa hai khung đó, không bao giờ vượt quá khung
+nào (đường bậc ba đơn điệu, độ dốc của Fritsch và Butland), nên tầm với mà các
+khung giữ cũng được giữ ở giữa chúng. Đường cong nhanh nhất bằng một rưỡi bước
+thẳng. Dưới mức trần tốc độ của mức năng lượng (`Limits::clip_ceiling`), mỗi bước
+được kéo dài theo điểm nhanh nhất của nó trên đường cong, nên không khớp nào
+chạy nhanh hơn tốc độ của servo. Clip có sẵn là bản ghi, cứ khoảng 50 ms một
+tư thế, vẫn đi thẳng từ khung này sang khung kia như lúc ghi (`clips::Path`).
+
 **Hướng nhìn bằng cả cánh tay, khi chạy** (hợp đồng 0.71, piece Q; `aim` của Builder 4, phần của vòng chạy ở `aim_run`): `aim_desk`, `aim_user`, `aim_wall`, `aim_left` và `aim_right` hướng camera như các tư thế ngắm của v1.
 - **Cách tạo:** cửa nhận một dấu đứng yên cho mỗi hướng, và vòng motor đổi nó, như với `look_at_face`, thành động tác mà `aim::frames` tạo từ tư thế hiện tại của đèn. Tầm với được giữ trong:
   - đế trong dải riêng của thân quanh vị trí gốc (`own_yaw_reach`, tới 42°);

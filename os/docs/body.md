@@ -3232,7 +3232,22 @@ Each frame is offsets in encoder counts for head pitch, head roll, base
 yaw, shoulder and elbow, as the clips above. A move is asked for by name on
 the mood socket as they are (`{"gesture":"wiggle"}`) and played exactly as a
 gesture: only on a standing lamp, with the same bounds, drop rules and
-report counts. It is held to what the generator promises the clips:
+report counts.
+
+**A move goes smoothly through its frames** (`Clip::path`). Its frames are
+the poses its author chose, often a quarter or half a second apart, so it
+plays along a smooth path through them, not straight from one to the next:
+each joint passes every frame at its time, turns where the frames turn
+without a corner, and starts and ends still. Between two frames a joint
+stays between them, never past either (a monotone cubic, Fritsch and
+Butland's slopes), so every reach a frame keeps holds between them too. The
+path is at most half as fast again as a straight step; under the energy
+level's ceiling (`Limits::clip_ceiling`) each step is stretched by its
+fastest point on the path, so no joint goes faster than the servo's speed.
+A built-in clip is a recording, a pose every 50 ms or so, and still plays
+straight from one to the next, as recorded (`clips::Path`).
+
+It is held to what the generator promises the clips:
 
 - an optional `"hand_over_at_ms"` (whole steps, more than 0, at most the
   move's length): where its way home begins, from which a newer gesture of a
