@@ -446,8 +446,8 @@ impl Cut {
         match self {
             Self::Paused(note) => note.clone(),
             Self::Off { was, began } => {
-                let by_stop =
-                    line.is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words));
+                let by_stop = line
+                    .is_some_and(|line| line.stop_sound && line.over.contains(&OverWhat::Words));
                 cut_off(was, began.elapsed(), by_stop)
             }
         }
