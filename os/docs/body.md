@@ -2192,9 +2192,10 @@ between them:
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
-- **While the gate holds the head still** (a person's stop) it turns nothing, but still sees who is there. A call
-  that ends the hold asks for a look, and the head stays with them. Test:
-  `a_call_as_a_stops_hold_ends_keeps_the_head_on_them`. Not yet run on a lamp.
+- **While something else has the head**, the gate's hold (a person's stop) or a whole-arm look (`aim_right`), it turns
+  nothing, but still sees who is there. A call that ends the hold asks for a look, and the head stays with them. A
+  call during the look brings the head back at once. Tests: `a_call_as_a_stops_hold_ends_keeps_the_head_on_them`,
+  `a_call_while_it_looks_elsewhere_as_asked_turns_to_them_at_once`. Not yet run on a lamp.
 - After three such sights in a row with a face in them it takes the middle
   one, across and down separately (their mean until 2026-10-13, when one
   stray face at the corner of a picture moved lamp-4ace's head).

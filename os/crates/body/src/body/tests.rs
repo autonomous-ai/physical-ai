@@ -5815,6 +5815,109 @@ fn a_call_as_a_stops_hold_ends_keeps_the_head_on_them() {
     }
 }
 
+/// Called while it looks to the right as asked, the lamp turns back to them at
+/// once. The gaze went on following their face through that look, so the base
+/// was held against the end of its reach: on the virtual lamp nothing moved
+/// for 0.8 s, and the head was on them after 3.6 s.
+#[test]
+fn a_call_while_it_looks_elsewhere_as_asked_turns_to_them_at_once() {
+    let s = Duration::from_secs;
+    let (mut lamp, mut clock) = folded(s(34));
+    for (servo, at) in lamp
+        .servos
+        .iter_mut()
+        .zip([2_015, 2_650, 2_600, 2_044, 1_900])
+    {
+        servo.position = f32::from(at);
+        servo.goal = at;
+    }
+    lamp.arm_moves = true;
+    lamp.overload_clears = 1;
+    let (asked_at, seen_at) = (clock.time.clone(), clock.time.clone());
+    let yaw_now = Rc::new(Cell::new(HOME[2]));
+    let taken = yaw_now.clone();
+    let mut last = Duration::ZERO;
+    let there = Rc::new(Cell::new(None));
+    let looks_there = there.clone();
+    let called = Rc::new(Cell::new(None));
+    let calls = called.clone();
+    let mut look = Some(s(15));
+    let mut aim = crate::aim_run::marker("aim_right");
+    let mut yaws: Vec<(Duration, i32)> = Vec::new();
+    // A lamp's own camera and reach, and someone to its left.
+    let bearing = -116.0;
+    let report = run_alive(
+        &mut lamp,
+        &mut clock,
+        gesture_limits(),
+        Some(HOME),
+        Some(standing(100, 60)),
+        Some(Looking::new([760, 555], [480, 120]).unwrap()),
+        || Some((Mood::Resting, 0)),
+        move || {
+            let now = asked_at.get();
+            let seen = (now.saturating_sub(last) >= Duration::from_millis(150)).then(|| {
+                last = now;
+                let x = (f32::from(HOME[2]) + bearing - f32::from(taken.get())) / 760.0;
+                Seen {
+                    face: (x.abs() <= 1.0).then_some(crate::gaze::Sight {
+                        x,
+                        y: 0.0,
+                        size: 0.4,
+                        turned: 0.0,
+                    }),
+                }
+            });
+            let gesture = if look.is_some_and(|at| now >= at) {
+                look = None;
+                Some(&crate::clips::FACE_LOOK)
+            } else if now >= s(20) && aim.is_some() {
+                aim.take()
+            } else if calls.get().is_none() && looks_there.get().is_some_and(|at| now >= at + s(1))
+            {
+                calls.set(Some(now));
+                Some(&crate::clips::FACE_LOOK)
+            } else {
+                None
+            };
+            Asked {
+                seen,
+                seen_age: seen.map(|_| Duration::ZERO),
+                someone: Some(true),
+                gesture,
+                ..Asked::default()
+            }
+        },
+        |glimpse| {
+            yaw_now.set(glimpse.positions[2]);
+            if glimpse.gesture_there && there.get().is_none() {
+                there.set(Some(seen_at.get()));
+            }
+            yaws.push((
+                seen_at.get(),
+                i32::from(glimpse.positions[2]) - i32::from(HOME[2]),
+            ));
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let called = called.get().expect("the look to the right got there");
+    let at = |after: u64| {
+        let at = called + Duration::from_millis(after);
+        yaws.iter().find(|(now, _)| *now >= at).unwrap().1
+    };
+    let path: Vec<i32> = (0..=20).map(|step| at(step * 200)).collect();
+    assert!(path[0] >= 60, "it looked to the right: {path:?}");
+    assert!(at(600) + 15 <= path[0], "it waited: {path:?}");
+    // On them, as near as the look takes a face for being looked at.
+    for after in [2_000, 3_000, 4_000] {
+        let off = at(after) - bearing as i32;
+        assert!(
+            off.abs() <= 60,
+            "{off} beside them after {after} ms: {path:?}"
+        );
+    }
+}
+
 /// #12872, piece 4 (Reviewer 4's two): someone sits there while the stream
 /// attends to a thing (`let_go`). The head lets them go, but they are still
 /// there: the lamp stays up for them, long after one with nobody has folded,
