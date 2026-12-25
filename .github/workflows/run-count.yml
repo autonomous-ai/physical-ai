@@ -1,4 +1,4 @@
-name: pai-stop counted as a program
+name: pai-stop and pai-name counted as programs
 # Only on this branch, which is run and never joined.
 on:
   push:
@@ -73,5 +73,5 @@ jobs:
       - name: count
         run: |
           cd os; ulimit -n 65536
-          PAI_STOP_MODELS="$RUNNER_TEMP/m" PAI_STOP_CLIPS="$RUNNER_TEMP/c/models/stop/try/play" \
-            cargo test --locked --release -p pai-stop --test count -- --ignored --nocapture
+          PAI_NAME_MODELS="$RUNNER_TEMP/m" PAI_NAME_CLIPS="$GITHUB_WORKSPACE/models/name/try/play" \
+            cargo test --locked --release -p pai-name --test count -- --ignored --nocapture
