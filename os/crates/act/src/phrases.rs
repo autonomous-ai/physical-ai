@@ -110,7 +110,7 @@ impl Phrases {
                 .map(|(_, _, at_us)| *at_us);
             if let Some(at_us) = begun {
                 let lead_us = match request.action.kind {
-                    ActionKind::Body => MOVE_LEAD_US,
+                    ActionKind::Act | ActionKind::Body => MOVE_LEAD_US,
                     _ => 0,
                 };
                 if now_us.saturating_add(lead_us) < at_us {

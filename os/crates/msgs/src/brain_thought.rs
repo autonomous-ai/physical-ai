@@ -118,6 +118,10 @@ pub enum ActionKind {
     /// Something to look up on the web (0.180): `search/ask`. `what` is the words to look it up by.
     /// A read: the stream asks for it itself, no part does, and is told what came of it later.
     Search,
+    /// An act of the library's (0.197, [`crate::ActLibrary`]): `what` is its name, `args` what its file takes.
+    /// `pai-act` plays it itself: the file asks for the moves, the light and the settings inside the
+    /// act's one turn, and it has one end.
+    Act,
 }
 
 /// One action of a step.
@@ -559,7 +563,12 @@ impl MindState {
 
 /// Short text: at most `most` bytes, empty only where `may_be_empty`, and
 /// no control characters (one line, as the model's record gives it).
-fn check_text(what: &str, text: &str, most: usize, may_be_empty: bool) -> Result<(), Invalid> {
+pub(crate) fn check_text(
+    what: &str,
+    text: &str,
+    most: usize,
+    may_be_empty: bool,
+) -> Result<(), Invalid> {
     if text.is_empty() && !may_be_empty {
         return invalid(format!("{what} is empty"));
     }
@@ -758,7 +767,12 @@ impl ActRequest {
             if self.asked_by.is_some() || self.action.answers.is_some() || self.when.is_some() {
                 return invalid("an agent says nothing of who asked".into());
             }
-            let kinds = [ActionKind::Body, ActionKind::Light, ActionKind::Withdraw];
+            let kinds = [
+                ActionKind::Act,
+                ActionKind::Body,
+                ActionKind::Light,
+                ActionKind::Withdraw,
+            ];
             if !kinds.contains(&self.action.kind) {
                 return invalid("an agent moves, lights, and takes its own acts back".into());
             }
@@ -772,8 +786,9 @@ impl ActRequest {
         if let Some(when) = &self.when {
             check_id("when.of", &when.of)?;
             check_id("when.mark", &when.mark)?;
-            if !matches!(self.action.kind, ActionKind::Body | ActionKind::Light) {
-                return invalid("only a move or a light goes with a phrase".into());
+            let kinds = [ActionKind::Act, ActionKind::Body, ActionKind::Light];
+            if !kinds.contains(&self.action.kind) {
+                return invalid("only an act, a move or a light goes with a phrase".into());
             }
         }
         if let Some(drawn) = &self.drawn {
