@@ -11,9 +11,10 @@
 //!
 //! A mood, a gesture `pai-act` has no name for, and everything on a lamp with no `pai-act` go to the
 //! body as sent.
+use pai_bus::Bus;
 use pai_ipc::act_ask::{self, NotDone};
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, BodyMoveRequest, Claim, Drawn, DrawnMove, StepAction,
+    ActFrom, ActNow, ActRequest, ActionKind, BodyMoveRequest, Claim, Drawn, DrawnMove, StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -24,6 +25,10 @@ use std::{
 
 /// The bridge's name as it asks.
 const SOURCE: &str = "bridge";
+/// The name it reads `act/now` under.
+const WATCHER: &str = "bridge_gesture";
+/// Whose `body/gesture` calls a move asked through `pai-act`, unless a paired computer's.
+const ACTS: &str = "pai-act";
 /// The longest an ask is waited for, as a part waits for another's act.
 const WITHIN: Duration = Duration::from_secs(2);
 /// The body's gestures `pai-act` knows by the same name.
@@ -61,6 +66,12 @@ const RENAMED: [(&str, &str); 9] = [
 struct Playing {
     program: String,
     bodys: String,
+    /// The `source` the program named, told back on the word of its own move.
+    asker: Option<String>,
+    /// A move of the same name had the head as this one was asked: its end comes first.
+    others: bool,
+    /// Its own end has been told: a later word of the name is another's.
+    done: bool,
 }
 
 #[derive(Default)]
@@ -71,14 +82,14 @@ impl Book {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A `body/gesture` message as a program knows it: what plays is told under its name.
+    /// A `body/gesture` message as a program knows it: what plays is told under its name and, where
+    /// the body says it is `pai-act`'s, under the source the program asked it as: the released
+    /// libraries leave out a word that names somebody else.
     pub(crate) fn told(&self, payload: &mut Vec<u8>) {
-        let Some(playing) = self.playing().clone() else {
+        let mut playing = self.playing();
+        let Some(playing) = playing.as_mut() else {
             return;
         };
-        if playing.program == playing.bodys {
-            return;
-        }
         let Ok(Value::Object(mut event)) = serde_json::from_slice(payload) else {
             return;
         };
@@ -86,7 +97,39 @@ impl Book {
             return;
         }
         event.insert("name".into(), json!(playing.program));
+        let through_act = event.get("source").and_then(Value::as_str) == Some(ACTS);
+        // A word that names another, a paired computer say, is left as it is.
+        if through_act || !event.contains_key("source") {
+            let ends = matches!(event["state"].as_str(), Some("over" | "dropped"));
+            if ends && playing.others {
+                playing.others = false;
+            } else if !playing.done {
+                if let (true, Some(asker)) = (through_act, &playing.asker) {
+                    event.insert("source".into(), json!(asker));
+                }
+                playing.done = ends;
+            }
+        }
         *payload = Value::Object(event).to_string().into_bytes();
+    }
+}
+
+/// Whether a move named `name` has the head now, by `act/now`'s newest word.
+fn has_the_head(bus: &Bus, name: &str) -> bool {
+    let listening = bus.subscribe(ActNow::TOPIC, WATCHER);
+    let newest = listening.and_then(|mut listening| listening.latest());
+    match newest {
+        Ok(Some(message)) if !message.expired => serde_json::from_slice::<ActNow>(&message.payload)
+            .is_ok_and(|now| {
+                now.head
+                    .now
+                    .is_some_and(|held| held.what.as_deref() == Some(name))
+            }),
+        Ok(_) => false,
+        Err(why) => {
+            eprintln!("pai-bridge: act/now not read: {why}");
+            false
+        }
     }
 }
 
@@ -143,7 +186,16 @@ fn asked(request: &Map<String, Value>) -> Option<Asked> {
         _ => return None,
     };
     Some(Asked {
-        playing: Playing { program, bodys },
+        playing: Playing {
+            program,
+            bodys,
+            asker: request
+                .get("source")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
+            others: false,
+            done: false,
+        },
         args,
         drawn,
     })
@@ -203,7 +255,10 @@ pub(crate) async fn call(
             feed.say(dropped(&asked.playing.program, None));
             return sent;
         }
-        *playing = Some(asked.playing.clone());
+        *playing = Some(Playing {
+            others: has_the_head(&shared.config.bus, &asked.playing.bodys),
+            ..asked.playing.clone()
+        });
     }
     let request = act(&asked);
     let root = shared.config.bus.root().to_path_buf();
@@ -294,6 +349,50 @@ mod tests {
         let mut other = br#"{"name":"nod","state":"over"}"#.to_vec();
         book.told(&mut other);
         assert_eq!(other, br#"{"name":"nod","state":"over"}"#);
+    }
+
+    #[test]
+    fn a_program_that_names_itself_hears_its_own_drop_and_nobody_elses() {
+        let book = Book::default();
+        let told = |book: &Book, word: Value| {
+            let mut payload = word.to_string().into_bytes();
+            book.told(&mut payload);
+            serde_json::from_slice::<Value>(&payload).unwrap()
+        };
+        let drop = json!({"name": "happy_wiggle", "state": "dropped", "source": "pai-act",
+            "why": "dropped: held by a hand"});
+        let plays = |request: Value, others| {
+            let asked = asks(request).unwrap();
+            *book.playing() = Some(Playing {
+                others,
+                ..asked.playing
+            });
+        };
+        let named = json!({"gesture": "happy", "source": "skill:hello"});
+
+        plays(named.clone(), false);
+        // A paired computer's move of the name keeps its own.
+        let paired = json!({"name": "happy_wiggle", "state": "dropped", "source": "control:c"});
+        assert_eq!(told(&book, paired)["source"], "control:c");
+        let heard = told(&book, drop.clone());
+        assert_eq!(heard["name"], "happy");
+        assert_eq!(heard["source"], "skill:hello");
+        // Its end is told: the next word of the name is another's.
+        assert_eq!(told(&book, drop.clone())["source"], "pai-act");
+
+        // The lamp's own of the name had the head: it goes first, and then the program's.
+        plays(named, true);
+        assert_eq!(told(&book, drop.clone())["source"], "pai-act");
+        let began = json!({"name": "happy_wiggle", "state": "began"});
+        assert_eq!(
+            told(&book, began),
+            json!({"name": "happy", "state": "began"})
+        );
+        assert_eq!(told(&book, drop.clone())["source"], "skill:hello");
+
+        // One that named nobody gets the body's word as it is.
+        plays(json!({"gesture": "happy"}), false);
+        assert_eq!(told(&book, drop)["source"], "pai-act");
     }
 
     #[test]
