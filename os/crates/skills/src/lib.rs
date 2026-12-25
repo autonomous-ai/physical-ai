@@ -13766,7 +13766,12 @@ pub fn replayed_calls(dir: &Path, case: &str) -> Result<Vec<Call>, String> {
 /// [`run_tests`] with the character's energy level set (#6893): a `lively`
 /// trigger's cooldown and rearm follow it. A watch is replayed as ever.
 pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
-    let watches = load_with(dir, false)?.watch.is_some();
+    let skill = load_with(dir, false)?;
+    if skill.page {
+        // An agent does it by its page: it makes no call here to replay.
+        return Ok((0, 0));
+    }
+    let watches = skill.watch.is_some();
     let mut cases: Vec<PathBuf> = fs::read_dir(dir.join("tests"))
         .map_err(|error| format!("tests/: {error}"))?
         .flatten()
