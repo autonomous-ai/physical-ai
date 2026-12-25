@@ -11,6 +11,10 @@ read -r h e <<<"$(sshpass -p orangepi ssh -n $O orangepi@$IP 'echo "$(hostname) 
 [ "$h" = "lamp-$ID" ] || { echo "lamp-$ID not reset: at $IP is '${h:-no answer}'"; exit 1; }
 known=${END0:-$(sed -n 's/^MAC_END0=//p' "${STATE:-$HOME/.factory-lamp}/records/lamp-$ID/lamp-test/factory.env" 2>/dev/null | tail -1)}
 [ -z "$known" ] || [ "$e" = "$known" ] || { echo "lamp-$ID not reset: the one at $IP is another board of that name, its end0 is ${e:-not readable} and $([ -n "$END0" ] && echo "END0 says" || echo "this Mac's last results are of") $known. If it is the one: END0=$e and again"; exit 1; }
+# A lamp for internal use never goes to a customer. Its own record says so (INTERNAL_USE, lamp-guard.sh), and this list by the
+# board, as a new card has no record: one line each, its end0 address first. any, the lead's word for a reset, goes on.
+IL=${STATE:-$HOME/.factory-lamp}/lists/internal-lamps.txt
+if [ "$MODE" != any ] && [ -n "$e" ] && w=$(grep -m1 -i "^$e " "$IL" 2>/dev/null); then echo "lamp-$ID not reset: it is on this Mac's list of internal lamps, which never ship ($w)"; exit 1; fi
 python3 "$D/../tools/results.py" save "$ID" "$IP"
 # 2: the backend gets them later. 3, no record on the lamp, is refused in every mode: a lamp with nothing
 # saved is never reset, the lead's order (any) included

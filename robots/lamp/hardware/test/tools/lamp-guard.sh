@@ -279,6 +279,8 @@ lead_since() {
 
 record() {
   local r v at kit mac now
+  # An internal lamp never goes to a customer, whatever it passed and whoever asks (the hardware lead, 25 Dec, lamp-a024).
+  v=$(get INTERNAL_USE); [ -z "$v" ] || ship "marked in its record as an internal lamp, it never ships (${v:0:120})"
   r=$(get RESULT_UNSET); at=$(get RESULT_UNSET_AT); kit=$(get KIT)
   # The kit that gave the PASS, not one named by another run: an older copy of the kit says nothing of itself.
   if [ "$r" != PASS ]; then
