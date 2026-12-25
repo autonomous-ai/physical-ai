@@ -314,19 +314,25 @@ lamps' flags was 318), is not eased toward: the guard refuses it at once
 A hand may carry a joint farther than that, and past its window (the laptop
 team's push on #12831). Going back from a hold, how far is told from the
 nearer of the hold and the goal the joint had of its own as the hold took it.
-**So after a hand the window is looser:** a joint a hand carried away from its
-fold past its window (a stall's hold made `carried`, `Bus::hand_hold`) may be
+**So after a hand the window is looser:** a joint a hand carried against its
+weight past its window (a stall's hold made `carried`, `Bus::hand_hold`) may be
 held where the hand left it and come back from there, inside its stored range
 and never farther out, as a head joint may. That is forgotten once it reads
 inside its window again, and when the lamp slumps. Before, the lamp let go of
-all five joints there. Toward its fold a hand reads as weight does, so a joint
-past its window on that side, or one that came there any other way (its
-weight, a fall, a slow sag), has its window alone, as before; an arm found
-past its window at the start is still not taken hold of (#6834)
+all five joints there. Which way its weight turns a joint where it reads, the
+lamp's model says (`cog::weight_turns_nm`, on `lean-cad.json`): the elbow
+toward its fold wherever it stands, the shoulder so too under its balance,
+about 2,610, and forward past it, as at its stand (Reviewer 4 on #12831). The
+way its weight goes a hand reads as weight does, so a joint past its window on
+that side, or one that came there any other way (its weight, a fall, a slow
+sag), has its window alone, as before; an arm found past its window at the
+start is still not taken hold of (#6834)
 (`an_arm_held_where_a_hand_carried_it_far_eases_back_toward_its_own_goal`,
-`an_arm_is_held_past_its_window_only_where_a_hand_carried_it_from_its_fold`,
+`an_arm_is_held_past_its_window_only_where_a_hand_carried_it_against_its_weight`,
 `a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds`,
-`a_weight_with_no_hand_takes_no_arm_goal_past_its_window`).
+`a_weight_with_no_hand_takes_no_arm_goal_past_its_window`,
+`a_slow_weight_with_no_hand_takes_no_arm_goal_past_its_window`,
+`a_shoulder_its_weight_takes_forward_is_caught_and_no_goal_goes_past_its_window`).
 Nor is any goal of a folded arm at rest: it has no hold to let go, and its
 way back from a hand is ramped already
 (`a_resting_arm_goal_more_than_a_step_away_is_refused_not_eased_toward`). On lamp-52e6 on 2026-10-17 a standing shoulder held at 2,609, short of
@@ -1234,14 +1240,16 @@ does not droop as unwell. Until 24 Oct the third time was for the rest of the
 run: lamp-4ace sat down for three strains of the elbow (loads 572, 573 and
 586 against 560) in half an hour on 20 Oct and never stood again in a
 five-day run, its gestures all dropped as "not standing". Only an arm still over its load or off its goal two seconds
-later ends the run, held where it is. Off its goal means the way its weight takes it, toward its fold.
-A joint carried the other way while it reads pressed (its stall's load bound) is held up by something,
-most likely a hand: it gives way as to any hand and is held where the hand leaves it, and nothing sits
-down. Until 25 Dec that sat the lamp down and, two seconds on, ended the run and let go of all five
-joints. Toward its fold a hand reads as weight does, and is caught as weight is: of eighth's 324
-simulated pushes on #12831, 58 take the joint that way and may end the run, none of the others does
-(`a_hand_that_pushes_the_arm_as_it_rises_away_from_its_fold_never_ends_the_run`,
-`a_hand_that_pushes_the_standing_arm_away_from_its_fold_never_ends_the_run`,
+later ends the run, held where it is. Off its goal means the way its weight turns it where it reads,
+as the lamp's model says (`cog::weight_turns_nm`): toward its fold, but forward for a shoulder past its
+balance. A joint carried against its weight while it reads pressed (its stall's load bound) is held up
+by something, most likely a hand: it gives way as to any hand and is held where the hand leaves it, and
+nothing sits down. Until 25 Dec that sat the lamp down and, two seconds on, ended the run and let go of
+all five joints. The way its weight goes a hand reads as weight does, and is caught as weight is, as on
+Build B: of eighth's 324 simulated pushes on #12831, 74 take the joint that way and may end the run,
+none of the others does
+(`a_hand_that_pushes_the_arm_as_it_rises_against_its_weight_never_ends_the_run`,
+`a_hand_that_pushes_the_standing_arm_against_its_weight_never_ends_the_run`,
 `a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds`). The load bound is high on purpose:
 the old runtime's notes say these two joints read 830 to 1,000 in free
 motion on another lamp, so following and warmth are the real guards.

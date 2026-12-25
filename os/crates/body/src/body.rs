@@ -3916,16 +3916,25 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
     }
 
     /// One step of an arm joint's hold (`Stall::hold`, and whether it was `carried` there while
-    /// pressed), with its `folded` count. Where a hand left it is kept for `arm_reach`, and forgotten
-    /// once it reads inside its window. Only a hold carried away from its fold is a hand's: its weight
-    /// takes it toward the fold, and a sag reads as pressed and carried as well. Past its window on the
-    /// fold's side an arm is never held, so whatever put it there is let go of, as before (a finger
-    /// caught in the fold is freed so: the laptop team on #12831, 8060660503).
-    fn hand_hold(&mut self, index: usize, hold: Option<(u16, u16)>, carried: bool, folded: u16) {
+    /// pressed), with which way its weight turns it where it reads (`cog::weight_turns_nm`, positive
+    /// toward more counts). Where a hand left it is kept for `arm_reach`, and forgotten once it reads
+    /// inside its window. Only a hold carried against its weight is a hand's: a sag reads as pressed
+    /// and carried as well, and goes the weight's way, whether that is toward the fold or, for a
+    /// shoulder past its stand, forward (Reviewer 4 on #12831, 8061321436), and however far the goal
+    /// has followed it (the laptop team's slow sag, 8061388310). So the weight's way, or with no
+    /// model, an arm is never held past its window, and whatever put it there is let go of, as before
+    /// (a finger caught in the fold is freed so: the laptop team, 8060660503).
+    fn hand_hold(
+        &mut self,
+        index: usize,
+        hold: Option<(u16, u16)>,
+        carried: bool,
+        weight_nm: Option<f64>,
+    ) {
         let joint = ARM[index];
         let (low, high) = self.window(joint);
         match hold {
-            Some((was, at)) if carried && (at < was) == (folded < was) => {}
+            Some((was, at)) if carried && weight_nm.is_none_or(|nm| (at > was) == (nm > 0.0)) => {}
             Some((_, at)) if carried => self.hand_left[index] = Some(at),
             _ if self.good[joint.index()].is_some_and(|at| (low..=high).contains(&at)) => {
                 self.hand_left[index] = None;
@@ -12506,9 +12515,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 if let Some((was, _)) = stalls[3 + index].hold {
                     arm_own_goal[index] = Some(was);
                 }
-                if let Some(up) = standing {
+                if standing.is_some() {
                     let stall = &stalls[3 + index];
-                    bus.hand_hold(index, stall.hold, stall.carried, up.folded[index]);
+                    let weight = report.last.and_then(|last| {
+                        cog::weight_turns_nm(last.map(|is| f32::from(is.position)))
+                    });
+                    let weight = weight.map(|nm| nm[joint.index()]);
+                    bus.hand_hold(index, stall.hold, stall.carried, weight);
                 }
                 let wanted = arm_goals[index];
                 arm_goals[index] = bus.eased(
@@ -13229,6 +13242,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         if let Some(up) = standing {
+            let weight_now = cog::weight_turns_nm(samples.map(|is| f32::from(is.position)));
             for (index, joint) in ARM.iter().enumerate() {
                 let is = samples[joint.index()];
                 report.arm_peak_load[index] = report.arm_peak_load[index].max(is.load);
@@ -13311,14 +13325,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 } else {
                     Standing::TRACKING
                 };
-                // Astray is an arm that can't hold itself up, which its weight takes toward its
-                // fold. Carried the other way while pressed, something holds it up, most likely a
-                // hand: it gives way as to any hand, and nothing sits down or ends the run (the
-                // laptop team's push on #12831, 8059696444). Toward the fold a hand reads as weight
-                // does, so it is caught as weight is (their HOLD, 8060900145).
+                // Astray is an arm that can't hold itself up, which its weight takes off its goal:
+                // which way, the lamp's model says where it reads (`cog::weight_turns_nm`), as it
+                // isn't always toward the fold (a shoulder past its stand leans forward: Reviewer 4
+                // on #12831, 8061321436). Carried against its weight while pressed, something holds
+                // it up, most likely a hand: it gives way as to any hand, and nothing sits down or
+                // ends the run (the laptop team's push, 8059696444). The way its weight goes, a hand
+                // reads as weight does, so it is caught as weight is (their HOLD, 8060900145), and
+                // so is a joint the model can't say.
                 let goal = arm_written[index];
-                let toward_fold = (is.position < goal) == (up.folded[index] < goal);
-                let held_up = !toward_fold && stalls[3 + index].pressed;
+                let with_weight =
+                    weight_now.is_none_or(|nm| (is.position > goal) == (nm[joint.index()] > 0.0));
+                let held_up = !with_weight && stalls[3 + index].pressed;
                 arm_off[index] = if goal.abs_diff(is.position) > astray && !held_up {
                     arm_off[index].saturating_add(1)
                 } else {

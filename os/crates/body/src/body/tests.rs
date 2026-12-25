@@ -72,7 +72,8 @@ struct Lamp {
     /// does against its own friction.
     short: Option<(usize, f32)>,
     /// A servo that settles under its goal, toward fewer counts, as under a weight it can't
-    /// hold: from when, counts a second, at most, and the load it then reads.
+    /// hold: from when, counts a second, at most, and the load it then reads. At most under 0, it
+    /// settles over its goal, toward more counts, as a shoulder past its stand does.
     weight: Option<(usize, Duration, f32, f32, u16)>,
     /// One servo lifting a drooped head: while above this position and
     /// asked to go lower it stops this many counts short of its goal, and
@@ -398,7 +399,7 @@ impl Lamp {
                 && weighed == index
                 && now >= from
             {
-                wanted -= (grows * (now - from).as_secs_f32()).min(most);
+                wanted -= (grows * (now - from).as_secs_f32()).min(most.abs()) * most.signum();
                 servo.load = load;
             }
             if let Some((lifted, above, by, load)) = self.heavy
@@ -17568,8 +17569,12 @@ fn an_arm_held_where_a_hand_carried_it_far_eases_back_toward_its_own_goal() {
 /// shoulder, then the elbow, 400 or 500 counts up from its stand (about 35 or 44 degrees) in 0.4 s,
 /// holds it two seconds and lets go; at 500 it is past its window. Before, the body took the arm for
 /// one that can't hold itself up and sat down, and the hold's way back or the hold past the window
-/// was refused: the lamp let go of all five joints (`Stop::Window`). Now nothing sits down: the joint
-/// is held where the hand left it, as the give-way holds, the run goes on and every joint is held.
+/// was refused: the lamp let go of all five joints (`Stop::Window`). Now the run goes on and every
+/// joint is held. The elbow, carried up against its weight, is held where the hand left it, as the
+/// give-way holds, and nothing sits down. The shoulder carried forward past its balance goes the way
+/// its weight turns it there (`cog::weight_turns_nm`), so it reads as weight, as on Build B (Reviewer
+/// 4 on #12831, 8061321436): the lamp sits down at 400, and at 500, past its window, the run ends
+/// there and all five are let go, as weight's would.
 #[test]
 fn a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds() {
     for (joint, by) in [(1usize, 400.0f32), (2, 400.0), (1, 500.0), (2, 500.0)] {
@@ -17616,9 +17621,20 @@ fn a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds() {
         let (report, lamp) = (&powered.report, &powered.lamp);
         let case = format!("joint {joint} by {by}");
         assert!(report.stood, "{case}: {:?}", report.stop);
+        if joint == 1 {
+            // As weight: it sits down, and past its window the run ends there.
+            let past = matches!(report.stop,
+                Stop::Window { joint: 2, goal, window: (_, high), .. } if goal > high);
+            assert!(
+                !report.retreats.is_empty() || past,
+                "{case}: {:?}",
+                report.stop
+            );
+            continue;
+        }
         assert_eq!(report.stop, Stop::Cancelled, "{case}");
-        assert!(report.retreats.is_empty(), "{case}: {:?}", report.retreats);
         assert!(held_with_torque_on(lamp), "{case}");
+        assert!(report.retreats.is_empty(), "{case}: {:?}", report.retreats);
         let id = u8::try_from(joint + 1).unwrap();
         // The last goal it was given before the run is asked to end: where the hand left it.
         let held = lamp
@@ -17641,11 +17657,12 @@ fn a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds() {
 }
 
 /// The laptop team's HOLD on #12831 (8060660503, 8060900145): past its window an arm joint is held
-/// only where a hand left it, carried away from its fold (`Bus::hand_hold`), never farther out, and
-/// that is forgotten once it reads inside its window again (and when the lamp slumps). Carried toward
-/// its fold, as weight takes it, or read past its window any other way, the window alone holds.
+/// only where a hand left it, carried against its weight (`Bus::hand_hold`), never farther out, and
+/// that is forgotten once it reads inside its window again (and when the lamp slumps). Carried the
+/// way its weight turns it, or read past its window any other way, the window alone holds. The
+/// weight is given here as the lamp's model gives it (`cog::weight_turns_nm`).
 #[test]
-fn an_arm_is_held_past_its_window_only_where_a_hand_carried_it_from_its_fold() {
+fn an_arm_is_held_past_its_window_only_where_a_hand_carried_it_against_its_weight() {
     let (mut lamp, mut clock) = folded(Duration::from_secs(1));
     lamp.servos[2].status = 0;
     lamp.servos[2].position = 3_100.0;
@@ -17654,21 +17671,27 @@ fn an_arm_is_held_past_its_window_only_where_a_hand_carried_it_from_its_fold() {
     let elbow = Joint::ElbowPitch;
     // Read past its window (3,022) with no hand that put it there: not held there.
     assert!(bus.goal_refused(elbow, 3_100).is_some());
-    // Carried toward its fold (2,069) past the low end: weight's way, not kept.
-    bus.hand_hold(1, Some((2_600, 1_500)), true, 2_069);
+    // The elbow's weight turns it toward fewer counts, its fold's way.
+    let down = Some(-0.5);
+    // Carried down past the low end: weight's way, not kept; nor with no model to say.
+    bus.hand_hold(1, Some((2_600, 1_500)), true, down);
+    bus.hand_hold(1, Some((2_600, 3_100)), true, None);
+    assert_eq!(bus.hand_left, [None; 2]);
+    // Its weight turning it up, as a shoulder's does past its stand: carried up is weight's way too.
+    bus.hand_hold(1, Some((2_600, 3_100)), true, Some(0.4));
     assert_eq!(bus.hand_left, [None; 2]);
     // A stall's hold that wasn't carried there: not kept.
-    bus.hand_hold(1, Some((2_600, 3_100)), false, 2_069);
+    bus.hand_hold(1, Some((2_600, 3_100)), false, down);
     assert_eq!(bus.hand_left, [None; 2]);
-    // A hand carried it up, away from its fold: held there, and no farther out.
-    bus.hand_hold(1, Some((2_600, 3_100)), true, 2_069);
+    // A hand carried it up, against its weight: held there, and no farther out.
+    bus.hand_hold(1, Some((2_600, 3_100)), true, down);
     assert!(bus.goal_refused(elbow, 3_100).is_none());
     assert!(bus.goal_refused(elbow, 3_150).is_some());
     // Still past its window, it is kept; read inside it again, it is forgotten.
-    bus.hand_hold(1, None, false, 2_069);
+    bus.hand_hold(1, None, false, down);
     assert_eq!(bus.hand_left, [None, Some(3_100)]);
     bus.good[elbow.index()] = Some(2_990);
-    bus.hand_hold(1, None, false, 2_069);
+    bus.hand_hold(1, None, false, down);
     assert_eq!(bus.hand_left, [None; 2]);
     bus.good[elbow.index()] = Some(3_100);
     assert!(bus.goal_refused(elbow, 3_100).is_some());
@@ -32770,11 +32793,13 @@ fn a_moves_pitch_past_the_servos_window_does_not_end_the_body() {
 /// counts at `speed` counts a second in 20 ms steps, and holds it there for 6 s. Every case in which
 /// the body ends the run of its own, so that the whole lamp is let go, is named.
 ///
-/// Only a hand that takes the joint away from its fold, against what the joint's goal is, must never
-/// end the run: weight can't do that. Toward the fold a hand reads as weight does (the laptop team's
-/// HOLD on #12831, 8060900145, and their `a_weight_with_no_hand_takes_no_arm_goal_past_its_window`),
-/// so there the run may end as it does for weight: by `Tracking` with the joint under its goal, or by
-/// `Window` with a goal under the window. Those are counted and named, and allowed (Peter-actor).
+/// Only a hand that takes the joint against its weight must never end the run: weight can't do that.
+/// The way its weight turns it, by the lamp's model where it ends (`cog::weight_turns_nm`), a hand
+/// reads as weight does (the laptop team's HOLD on #12831, 8060900145, and their
+/// `a_weight_with_no_hand_takes_no_arm_goal_past_its_window`): toward the fold, and a shoulder pushed
+/// forward past its balance (Reviewer 4, 8061321436). There the run may end as it does for weight: by
+/// `Tracking` with the joint off its goal that way, or by `Window` with a goal past the window on
+/// that side. Those are counted and named, and allowed (Peter-actor).
 ///
 /// Run: `cargo test -p pai-body --lib -- pushes_the` (two tests, both failing until the mend).
 ///
@@ -32822,17 +32847,29 @@ fn pushed_arm_ends_no_run(froms: &[u64]) {
                         |_| {},
                     );
                     cases += 1;
-                    // Toward the fold (`up.folded` is under the stand on both joints): as weight.
-                    let toward_fold = match report.stop {
-                        Stop::Tracking { goal, position, .. } => position < goal,
-                        Stop::Window {
+                    // The way its weight turns it where it ends, by the lamp's model: as weight.
+                    let weight = |id: u8, at: u16| {
+                        let mut counts = lamp.servos.each_ref().map(|servo| servo.position);
+                        counts[usize::from(id) - 1] = f32::from(at);
+                        crate::cog::weight_turns_nm(counts).map(|nm| nm[usize::from(id) - 1])
+                    };
+                    let with_weight = match report.stop {
+                        Stop::Tracking {
+                            joint,
                             goal,
-                            window: (low, _),
+                            position,
+                        } => weight(joint, position)
+                            .is_some_and(|nm| (position > goal) == (nm > 0.0)),
+                        Stop::Window {
+                            joint,
+                            goal,
+                            window: (low, high),
                             ..
-                        } => goal < low,
+                        } => weight(joint, goal)
+                            .is_some_and(|nm| if nm > 0.0 { goal > high } else { goal < low }),
                         _ => false,
                     };
-                    if toward_fold {
+                    if with_weight {
                         as_weight += 1;
                     } else if report.stop != Stop::Cancelled {
                         let off = lamp.servos.iter().all(|servo| servo.torque == 0);
@@ -32845,22 +32882,22 @@ fn pushed_arm_ends_no_run(froms: &[u64]) {
             }
         }
     }
-    eprintln!("{as_weight} of {cases} pushes toward the fold ended the run as weight does");
+    eprintln!("{as_weight} of {cases} pushes with the arm's weight ended the run as weight does");
     assert!(
         let_go.is_empty(),
-        "{} of {cases} pushes ended the run away from the fold ({as_weight} toward it, as weight):\n{}",
+        "{} of {cases} pushes ended the run against the arm's weight ({as_weight} with it):\n{}",
         let_go.len(),
         let_go.join("\n")
     );
 }
 
 #[test]
-fn a_hand_that_pushes_the_arm_as_it_rises_away_from_its_fold_never_ends_the_run() {
+fn a_hand_that_pushes_the_arm_as_it_rises_against_its_weight_never_ends_the_run() {
     pushed_arm_ends_no_run(&[1_000, 2_000, 3_000, 4_000]);
 }
 
 #[test]
-fn a_hand_that_pushes_the_standing_arm_away_from_its_fold_never_ends_the_run() {
+fn a_hand_that_pushes_the_standing_arm_against_its_weight_never_ends_the_run() {
     pushed_arm_ends_no_run(&[10_000, 14_000]);
 }
 
@@ -32870,12 +32907,69 @@ fn a_hand_that_pushes_the_standing_arm_away_from_its_fold_never_ends_the_run() {
 /// may be written past its window.
 #[test]
 fn a_weight_with_no_hand_takes_no_arm_goal_past_its_window() {
+    weight_takes_no_arm_goal_past_its_window(&[5.0, 100.0], 120_000);
+}
+
+/// The laptop team's slow sag (#12831, 8061388310): 1 count a second, so slow that the goal followed
+/// it past the fold's own count, and the fold then seemed to lie the other way.
+#[test]
+fn a_slow_weight_with_no_hand_takes_no_arm_goal_past_its_window() {
+    weight_takes_no_arm_goal_past_its_window(&[1.0], 300_000);
+}
+
+/// Reviewer 4's shoulder (#12831, 8061321436): past its balance its weight turns it forward, away
+/// from its fold. Weighed so from a stand at 100%, with no hand, it is caught as on Build B: no goal
+/// past its window, and the lamp sits down or the run ends by `Tracking`, never held where the weight
+/// took it.
+#[test]
+fn a_shoulder_its_weight_takes_forward_is_caught_and_no_goal_goes_past_its_window() {
+    let ms = Duration::from_millis;
+    let mut failed = Vec::new();
+    for droop in [200.0f32, 400.0, 1_500.0] {
+        for (grows, load) in [(5.0f32, 250u16), (100.0, 250), (100.0, 500)] {
+            let (mut lamp, mut clock) = folded(ms(120_000));
+            lamp.arm_moves = true;
+            lamp.overload_clears = 1;
+            lamp.weight = Some((1, ms(10_000), grows, -droop, load));
+            let report = run_standing(
+                &mut lamp,
+                &mut clock,
+                giving_way(GiveWay::Return),
+                Some(HOME),
+                Some(standing(100, 600)),
+                || Some((Mood::Listening, 100)),
+                |_| {},
+            );
+            let most = lamp
+                .goals
+                .iter()
+                .zip(&lamp.goal_times)
+                .filter(|(_, at)| **at >= ms(10_000))
+                .flat_map(|(goals, _)| goals)
+                .filter(|(of, _)| *of == 2)
+                .map(|(_, goal)| *goal)
+                .max();
+            let case = format!("settling {droop:.0} over at {grows:.0}/s, load {load}");
+            if let Some(most) = most.filter(|goal| *goal > 3_070) {
+                failed.push(format!("{case}: goal {most}, window to 3070"));
+            }
+            let caught = !report.retreats.is_empty()
+                || matches!(report.stop, Stop::Tracking { joint: 2, .. });
+            if !caught {
+                failed.push(format!("{case}: not caught, {:?}", report.stop));
+            }
+        }
+    }
+    assert!(failed.is_empty(), "{failed:#?}");
+}
+
+fn weight_takes_no_arm_goal_past_its_window(rates: &[f32], run_ms: u64) {
     let ms = Duration::from_millis;
     let mut failed = Vec::new();
     for (joint, low) in [(1usize, 1_630u16), (2, 1_627)] {
         for droop in [200.0f32, 400.0, 1_500.0] {
-            for grows in [5.0f32, 100.0] {
-                let (mut lamp, mut clock) = folded(ms(120_000));
+            for &grows in rates {
+                let (mut lamp, mut clock) = folded(ms(run_ms));
                 lamp.arm_moves = true;
                 lamp.overload_clears = 1;
                 lamp.weight = Some((joint, ms(10_000), grows, droop, 250));

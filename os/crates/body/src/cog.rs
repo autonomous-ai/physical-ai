@@ -117,6 +117,23 @@ pub fn lean_back_mm(counts: [f32; JOINT_COUNT]) -> f64 {
     -centre_mm(radians)[0]
 }
 
+/// Which way its own weight turns each joint where the lamp is, as the encoder counts, by the body
+/// study's masses (`lean-cad.json`): positive toward more counts, newton metres, at rest. Counts by
+/// servo ID 1..5; None with a count outside 0..=4,095. Of the arm it tells whether a joint off its
+/// goal went the way its weight takes it, or against it: a shoulder past its stand leans forward,
+/// away from its fold (Reviewer 4 on #12831, 8061321436).
+pub fn weight_turns_nm(counts: [f32; JOINT_COUNT]) -> Option<[f64; JOINT_COUNT]> {
+    if !in_range(counts) {
+        return None;
+    }
+    let angles = Angles::new(radians(counts)).ok()?;
+    let check = STUDY
+        .check_moving(angles, [0.0; JOINT_COUNT], [0.0; JOINT_COUNT])
+        .ok()?;
+    // What the motor must give holds the weight: the weight turns it the other way.
+    Some(check.torque_nm.map(|motor| -motor))
+}
+
 /// `target` cut short so the lamp leans back no farther than `ceiling_mm`,
 /// and the share of the step from `start` that was kept (V1
 /// `limit_lean_back`). A pose already past the ceiling may only come
@@ -767,5 +784,28 @@ mod tests {
         }
         let listed: Vec<_> = crate::energy::WHOLE_TRIM.to_vec();
         assert_eq!(listed, found);
+    }
+
+    /// Which way the lamp's weight turns its arm (Reviewer 4 on #12831, 8061321436): the elbow
+    /// toward fewer counts, its fold's way, wherever it stands; the shoulder so too under its balance,
+    /// about 2,610, and forward, toward more counts, past it, as at its stand (2,657).
+    #[test]
+    fn the_weight_turns_a_shoulder_past_its_stand_forward_and_the_elbow_toward_its_fold() {
+        let at = |shoulder: f32, elbow: f32| {
+            weight_turns_nm([2_035.0, shoulder, elbow, 2_035.0, 1_772.0]).unwrap()
+        };
+        for shoulder in [2_200.0, 2_400.0, 2_550.0] {
+            assert!(at(shoulder, 2_602.0)[1] < 0.0, "{shoulder}");
+        }
+        for shoulder in [2_657.0, 2_900.0, 3_077.0] {
+            assert!(at(shoulder, 2_602.0)[1] > 0.0, "{shoulder}");
+        }
+        for elbow in [1_500.0, 1_627.0, 2_047.0, 2_602.0, 3_000.0] {
+            assert!(at(2_657.0, elbow)[2] < 0.0, "{elbow}");
+        }
+        assert_eq!(
+            weight_turns_nm([2_035.0, 2_657.0, 4_096.0, 2_035.0, 1_772.0]),
+            None
+        );
     }
 }
