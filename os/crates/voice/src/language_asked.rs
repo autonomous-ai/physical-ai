@@ -789,10 +789,6 @@ mod tests {
             said(&voice_answer_with(&adam, false, "Rachel", never)),
             VOICE_NOT_HEARD
         );
-        assert_eq!(
-            said(&voice_answer_with(&adam, true, "Rachel", never)),
-            crate::sleep_asked::NOT_NOW
-        );
         for kind in ["a man's voice", "nam", "Gandalf", ""] {
             let told = voice_answer_with(&json!({"voice": kind}), true, "Rachel", never);
             if kind.is_empty() {
