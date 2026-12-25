@@ -108,7 +108,7 @@ step's request appends a new moment, made of:
   on its days, and never across midnight (`day::due`). Qwen with thinking off doesn't match a page's
   times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
   what, if anything, to do;
-- the picture (the newest `world/state`, cut down to who is in view, `here`, `turn`, focus, touch, air,
+- the picture (the newest `world/state`, cut down to who is in view, `here`, focus, touch, air,
   a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
   and `pai-world`'s one line of what is new);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
@@ -171,7 +171,9 @@ same `world/state`, on the host's monotonic clock): `Someone has been here with 
 (`seen.face_ms_ago`, `heard.spoke_ms_ago`, `touch.ms_ago`; the talker's words, `pai_mind::unseen`,
 contract 0.123): never that nobody is here, since someone out of its sight looks the same. While someone is at the desk and only their face is out of view
 (they look down, or the head turned), nothing is said of the face: told so, the model took its coming back for theirs and
-greeted them, in 7 of 16 made talks against none. While somebody sits there, `Someone has been sitting at the desk for 50 min.` (`signals.desk`, contract 0.170). Then `Their line to you: speaking, for 2 s.` (`turn`), and `What you are doing now:
+greeted them, in 7 of 16 made talks against none. While somebody sits there, `Someone has been sitting at the desk for 50 min.` (`signals.desk`, contract 0.170). Then `Someone is speaking, for 2 s.` (`turn`; or
+`has paused in the middle of speaking`, or `is speaking again after a pause`: never the state's own name, as "resumed" was taken
+for a word they had said, nor "to you", which isn't known until the line is over), and `What you are doing now:
 move.look_at_face (body, for 4 s); light.warm (light, for 2 min).` (`self.doing`). **The body's posture** too (`self.posture`, the PM's 18:08 on #12464:
 "why is my lamp sitting down? Does it even know it's sitting?"): `Your body: standing, 30% up,
 for 3 h 5 min (holding the 30% a person asked for).`, its `since_us` and `asked` once `pai-body`
@@ -182,7 +184,7 @@ that is still why: once the lamp has been the other way since, nobody is named. 
 **What was asked and still waits** is told last (`Now::waits`, from `act/now`'s three `waiting`): `Asked
 for and still waiting for its turn: dance (a person asked for it, for 4 s); something to say (your own
 idea, for 2 s).`, so it isn't asked again.
-The picture itself keeps `here` and `turn` without their `since_us` and leaves `doing` out: a
+The picture itself keeps `here` without its `since_us` and leaves `turn` and `doing` out: a
 monotonic time means nothing to the model. So it doesn't greet someone who has been there all
 along, nor ask again for what it is already doing (the PM's 17:34 plan on #12464, B1 and C1; the
 product owner heard "you're back" after he had been there a while).

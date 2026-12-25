@@ -2509,7 +2509,6 @@ pub fn picture(world: &Value) -> String {
         "room",
         "people",
         "here",
-        "turn",
         "focus",
         "touch",
         "air",
@@ -2538,12 +2537,10 @@ pub fn picture(world: &Value) -> String {
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
         picture.insert("mood".to_owned(), mood.clone());
     }
-    // What the lamp is doing, and the times of `here` and `turn`, are told in words ([`Now`]):
-    // a monotonic time means nothing to the model.
-    for field in ["here", "turn"] {
-        if let Some(Value::Object(kept)) = picture.get_mut(field) {
-            kept.remove("since_us");
-        }
+    // What the lamp is doing, the line someone is saying (`turn`) and the time of `here` are told
+    // in words ([`Now`]): a monotonic time means nothing to the model.
+    if let Some(Value::Object(here)) = picture.get_mut("here") {
+        here.remove("since_us");
     }
     // Which passing ids a face has had, and memory's id for them, are for the programs that match
     // a line to its person.

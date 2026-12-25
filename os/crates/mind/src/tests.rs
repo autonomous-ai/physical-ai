@@ -6010,7 +6010,7 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
     let words = now::Now::of(&world).words(100_000_000);
     assert_eq!(
         words,
-        "Someone has been here with you for 1 min.\nTheir line to you: speaking, for 2 s.\n\
+        "Someone has been here with you for 1 min.\nSomeone is speaking, for 2 s.\n\
          Your body: folded, 0% up, for 30 s.\nA hand is pushing your body, for 4 s.\n\
          Your light now: warm at level 3, the light you asked for, since 40 s ago.\n\
          What you are doing now: move.nod (body, for 1 s).\n"
@@ -6019,6 +6019,12 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
     assert!(told.ends_with(&format!("\n{}", words.trim_end())), "{told}");
     assert!(!told.contains("since_us"), "{told}");
     assert_eq!(told.matches("move.nod").count(), 1);
+    // A line's state is never told by its name, which reads as something they said.
+    let mut resumed = world.clone();
+    resumed["turn"]["state"] = json!("resumed");
+    let told = prompt(Some(&resumed), None, &[]);
+    assert!(told.contains("\nSomeone is speaking again after a pause, for 2 s."));
+    assert!(!told.contains("resumed"), "{told}");
 }
 
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or

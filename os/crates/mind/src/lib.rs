@@ -834,7 +834,7 @@ const NOT_TOLD: [&str; 11] = [
     "/self/motors",
     "/focus/line",
     "/here/since_us",
-    "/turn/since_us",
+    "/turn",
     "/self/doing",
     "/self/posture",
     "/self/light",

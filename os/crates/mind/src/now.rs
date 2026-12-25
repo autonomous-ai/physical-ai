@@ -16,8 +16,8 @@ pub struct Now {
     /// With nobody at the desk, by the eyes: when it last saw a face, and when someone last spoke
     /// or touched it ([`crate::unseen`], contract 0.123).
     pub unseen: Option<String>,
-    /// The person's line to the lamp, its state, and since when.
-    pub turn: Option<(String, u64)>,
+    /// Where the line someone is saying is, and since when. To whom isn't known until it is over.
+    pub turn: Option<(pai_msgs::TurnState, u64)>,
     /// The lamp's acts under way: whose (body, light...), what, and since when.
     pub doing: Vec<(String, String, u64)>,
     /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
@@ -77,9 +77,8 @@ impl Now {
         let here = (world["here"]["someone"] == true)
             .then(|| since(&world["here"]))
             .flatten();
-        let turn = world["turn"]["state"]
-            .as_str()
-            .map(str::to_owned)
+        let turn = serde_json::from_value(world["turn"]["state"].clone())
+            .ok()
             .zip(since(&world["turn"]));
         let doing = world["self"]["doing"]
             .as_array()
@@ -169,10 +168,17 @@ impl Now {
             text.push('\n');
         }
         if let Some((state, since)) = &self.turn {
-            text.push_str(&format!(
-                "Their line to you: {state}, for {}.\n",
-                long(*since)
-            ));
+            // Never the state's own name: told "resumed", the model took it for their word, and
+            // asked them three times what they had meant by it (a lamp, 25 Dec).
+            let what = match state {
+                pai_msgs::TurnState::Speaking => Some("is speaking"),
+                pai_msgs::TurnState::Pausing => Some("has paused in the middle of speaking"),
+                pai_msgs::TurnState::Resumed => Some("is speaking again after a pause"),
+                pai_msgs::TurnState::Ended => None,
+            };
+            if let Some(what) = what {
+                text.push_str(&format!("Someone {what}, for {}.\n", long(*since)));
+            }
         }
         if let Some(posture) = &self.posture {
             text.push_str(&format!(
