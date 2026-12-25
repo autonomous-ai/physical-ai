@@ -11,12 +11,13 @@ A line is right when all of this holds:
   must    each of these is in what it says at the end     never   none of these is
   calls   it calls this function, `args` is in its arguments, and `number` is the right kept thing's (null: it gives none)
   none    it calls none of these
-  may     it may call these, or not: a line that gives a wish back ends it by a question of its own (`remembered::OVER`)
+  may     it may call these, or not
 In every line, a `correct`, `forget`, `from_now_on` or `not_any_more` nobody asked for is wrong, and so is calling somebody by a name that isn't theirs.
 A correction that also forgets is wrong. After a call it is given the program's own answer to it and asked again, as on
 the lamp; `recall` finds only where a line has something to be found. Every wrong answer is printed whole: read them,
 the patterns are only patterns.
 
+PLACE=character: what they asked stands at the end of who the lamp is, above all facts, in place of below them (PM, 26 Dec).
 RUNS (10: 580 lines a side, at least 100 a row), AT_ONCE (8), ROWS (a word of the row's name), OUT.
 The talker's route: LAMP_SENSOR_RELAY_BASE, whole, and LAMP_SENSOR_RELAY_KEY. FAKE=1 needs neither: right by script, to
 try the judge; FAKE=wrong: says and calls nothing of use.
@@ -26,6 +27,21 @@ import collections, concurrent.futures as cf, json, os, random, re, time, urllib
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = json.load(open(os.path.join(HERE, "memory_requests.json")))
 FAKE = os.environ.get("FAKE")
+
+
+def with_the_character(system):
+    """The same text with the wishes' part moved up to just before the first fact."""
+    parts = system.split("\n\n")
+    wishes = [part for part in parts if part.startswith("What they asked of you, until")]
+    rest = [part for part in parts if part not in wishes]
+    first = next(n for n, part in enumerate(rest) if part.startswith("The last days, as you wrote them down:"))
+    return "\n\n".join(rest[:first] + wishes + rest[first:])
+
+
+if os.environ.get("PLACE") == "character":
+    for case in D["cases"]:
+        for side in ("messages", "pages"):
+            case[side][0]["content"] = with_the_character(case[side][0]["content"])
 NAMES = {"Ana", "Bo", "Eva", "Hannah", "Teresa", "Gustav", "Rocket", "Comet", "Mira", "Oskar", "Kim", "Paul"}
 NOTHING = json.dumps({"ok": False, "why": "nothing_found"})
 spoken = lambda t: re.sub(r"\s+", " ", re.sub(r"\[[^\]]*(\]|$)|<[^>]*(>|$)", "", t)).strip()

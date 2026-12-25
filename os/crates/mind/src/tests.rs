@@ -12349,8 +12349,8 @@ async fn the_memory_counts_requests() {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
             world["people"] = match self.known {
-                true => json!([{"track": "7", "person": ANA}]),
-                false => json!([{"track": "7"}]),
+                true => json!([{"track": "7", "face": {"n": 7, "ids": ["7"]}, "person": ANA}]),
+                false => json!([{"track": "7", "face": {"n": 7, "ids": ["7"]}}]),
             };
             Some(world)
         }
@@ -12498,6 +12498,11 @@ async fn the_memory_counts_requests() {
         let own = json!(asked[0].tools);
         assert!(tools.is_null() || tools == own, "one set of functions");
         tools = own;
+        // What the case says they asked before must be in what the talk is told, or it counts nothing.
+        for wish in case["asked"].as_array().into_iter().flatten() {
+            let told = json!(asked[0].messages).to_string();
+            assert!(!known || told.contains(wish.as_str().unwrap()), "{wish}");
+        }
         let mut one = case.clone();
         one["messages"] = json!(asked[0].messages);
         one["pages"] = json!(bare.1.lock().unwrap()[0].messages);
