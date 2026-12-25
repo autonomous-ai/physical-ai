@@ -402,7 +402,8 @@ pub struct Turns {
     /// a newer one is what the lamp would say now, so it takes the older one's place.
     remark: Option<ActRequest>,
     /// What the stream asks for a line it heard, a talk that answers it or an
-    /// act asked for in it, waiting for its verdict, each since when.
+    /// act asked for in it, waiting for its verdict, each since when; and the turn to who called
+    /// or is heard while a hold keeps the lamp still ([`waits_for_the_lift`]).
     waiting_verdict: VecDeque<(ActRequest, u64)>,
     seen: VecDeque<String>,
     /// The light last asked, while its claim holds: `dim` and `lift` go from it.
@@ -577,6 +578,16 @@ impl Turns {
             // An agent is told what held it: its work may go on without the robot.
             let agent = request.from == ActFrom::Agent;
             return self.passed_new(request, if agent { "stopped" } else { "held" });
+        }
+        if waits_for_the_lift(request, gate) && !self.seen.contains(&request.id) {
+            self.saw(request);
+            // It turns to the newest.
+            let (older, kept): (Vec<_>, Vec<_>) =
+                (self.waiting_verdict.drain(..)).partition(|(waiting, _)| turns_to_a_line(waiting));
+            self.waiting_verdict = kept.into();
+            (self.passed_over).extend(older.into_iter().map(|(look, _)| (look, "withdrawn")));
+            self.waiting_verdict.push_back((request.clone(), now_us));
+            return Taken::Waits;
         }
         if let Some(why) = held(request, gate) {
             return self.passed_new(request, why);
@@ -1397,7 +1408,8 @@ impl Turns {
     }
 
     /// At `now_us`: turns past their claim let go; each talk whose verdict
-    /// came, or whose wait ran out, decided; and the head's next waiting move
+    /// came, or whose wait ran out, decided; a turn that waits for the hold
+    /// given once it lifts; and the head's next waiting move
     /// sent if its turn lapsed. Returns each, with the request it answers
     /// when it was one that waited.
     pub fn poll(
@@ -1411,6 +1423,10 @@ impl Turns {
         for (request, since) in waiting {
             // Never judged is not called.
             let late = now_us.saturating_sub(since) >= VERDICT_WITHIN_US;
+            if !late && waits_for_the_lift(&request, gate) {
+                self.waiting_verdict.push_back((request, since));
+                continue;
+            }
             let by = |line: &str| verdict(line).or(late.then_some(false));
             let Some(settled) = settled(&request, &by) else {
                 self.waiting_verdict.push_back((request, since));
@@ -2024,6 +2040,23 @@ fn act_of(request: &ActRequest, since_us: u64) -> ActHeld {
 fn called(request: &ActRequest) -> bool {
     request.from == ActFrom::Attention
         && request.action.args.get("why").and_then(Value::as_str) == Some("called")
+}
+
+/// Whether a turn to who called, or to who is heard, waits for the hold on the lamp's own moves to
+/// lift. After a stop the call itself ends the quiet, but attention reads its verdict as soon as the
+/// gate does, and asks before the lift is said, by the gate or by the world after it: the look was
+/// lost, and what played went on (the laptop team on #12831, 8066403812). One who called before the
+/// stop too is turned to as their new line is `heard`, before it has a verdict at all. The body
+/// keeps still by the same `gate/hold`, so the look goes after the lift, and not past the hold. It
+/// waits as long as a talk does for its line's verdict.
+fn waits_for_the_lift(request: &ActRequest, gate: &Gate) -> bool {
+    turns_to_a_line(request) && held(request, gate).is_some()
+}
+
+/// Attention's turn to someone for what they say: their call, or their line as it is heard.
+fn turns_to_a_line(request: &ActRequest) -> bool {
+    let why = request.action.args.get("why").and_then(Value::as_str);
+    request.from == ActFrom::Attention && matches!(why, Some("called" | "heard"))
 }
 
 /// The speech a request is marked in: the line it answers, or the lamp's own say.
@@ -3786,6 +3819,102 @@ mod tests {
                 "{line}: {done:?}"
             );
         }
+    }
+
+    /// "Hey Lamp." after a stop: attention asks for the turn before the gate, and the world after
+    /// it, have said that the quiet is over. It waits for both, and then goes. One who called
+    /// before the stop too is asked for as `heard`. A turn to someone who only came is held.
+    #[test]
+    fn the_turn_to_who_called_waits_for_the_hold_to_lift() {
+        let no = &judged;
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("stop".into()),
+            }),
+            world_holds: vec!["all".into()],
+            ..open()
+        };
+        let the_world_later = Gate {
+            world_holds: vec!["all".into()],
+            ..open()
+        };
+        let stopped = || {
+            let mut turns = Turns::new();
+            turns.stop(1, 2);
+            turns
+        };
+        let asked = |id: &str, why: &str| {
+            let mut look = turn_to(id, Some(why));
+            look.at_us = 10;
+            look
+        };
+        for why in ["arrived", "speaking"] {
+            for (gate, code) in [(&quiet, "held"), (&the_world_later, "world_holds")] {
+                assert_eq!(
+                    stopped().request(&asked("a0", why), gate, no, 10),
+                    Taken::Passed(code),
+                    "{why}"
+                );
+            }
+        }
+        let look = asked("a1", "called");
+        for look in [look.clone(), asked("a1", "heard")] {
+            let mut turns = stopped();
+            assert_eq!(turns.request(&look, &quiet, no, 10), Taken::Waits);
+            assert_eq!(
+                turns.request(&look, &quiet, no, 11),
+                Taken::Passed("seen"),
+                "said again"
+            );
+            assert!(turns.poll(&quiet, no, 20).is_empty());
+            assert!(turns.poll(&the_world_later, no, 25).is_empty());
+            let done = turns.poll(&open(), no, 30);
+            assert!(
+                matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "a1"),
+                "{done:?}"
+            );
+            assert!(turns.poll(&open(), no, 40).is_empty(), "once");
+            // The gate has said it as the ask comes, and the world not yet.
+            assert_eq!(
+                stopped().request(&look, &the_world_later, no, 10),
+                Taken::Waits
+            );
+        }
+
+        // A second call meanwhile: one turn, to the newer.
+        let mut turns = stopped();
+        turns.request(&look, &quiet, no, 10);
+        let newer = asked("a2", "called");
+        assert_eq!(turns.request(&newer, &quiet, no, 12), Taken::Waits);
+        let over: Vec<_> = turns.passed_over().into_iter().collect();
+        assert!(
+            matches!(&over[..], [(older, "withdrawn")] if older.id == "a1"),
+            "{over:?}"
+        );
+        let done = turns.poll(&open(), no, 30);
+        assert!(
+            matches!(&done[..], [(Some(request), Taken::Given(_))] if request.id == "a2"),
+            "{done:?}"
+        );
+
+        // Never lifted, as after a name heard in a noise: no turn, and it doesn't wait for good.
+        let mut turns = stopped();
+        turns.request(&look, &quiet, no, 10);
+        let late = 10 + VERDICT_WITHIN_US;
+        assert!(turns.poll(&quiet, no, late - 1).is_empty());
+        let done = turns.poll(&quiet, no, late);
+        assert!(
+            matches!(&done[..], [(Some(_), Taken::Passed("held"))]),
+            "{done:?}"
+        );
+
+        // "Hey Lamp, stop": the stop ends the turn that waits.
+        let mut turns = stopped();
+        turns.request(&look, &quiet, no, 10);
+        let over = turns.stop(20, 21);
+        assert!(matches!(&over[..], [look] if look.id == "a1"), "{over:?}");
+        assert!(turns.poll(&open(), no, 30).is_empty());
     }
 
     /// What a person asked for is never held: a hold on the lamp's own moves that comes while it
