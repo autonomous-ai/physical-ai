@@ -58,6 +58,9 @@ NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai
 # pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
 STOP = ["pai-policy", "pai-mood", "pai-call"]
+# What does the old voice's job without it (docs/hear-and-speak.md): its microphone and speaker, its hearing, its
+# speech. With --new-voice they are added and it is stopped, as both want the same devices and topics.
+NEW_VOICE = ["pai-sound", "pai-hear", "pai-speak"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -231,8 +234,12 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
             raise Refused("%s is not swapped, so it has no start line to choose" % name)
     for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
                       ("pai-thought", "the voice on the lamp may not say hearing/line")):
-        if part in new and "pai-voice" not in swap:
+        if part in new and "pai-voice" not in swap + stop:
             raise Refused("%s needs pai-voice swapped: %s" % (part, why))
+    # All of them or none: one alone leaves the lamp deaf or dumb, and with the old voice each fights it for its place.
+    there = [b for b in NEW_VOICE if b in new]
+    if there != (NEW_VOICE if "pai-voice" in stop else []):
+        raise Refused("pai-voice is stopped for %s together, and for nothing less" % ", ".join(NEW_VOICE))
     # A swapped program's helpers go with it, as tools do.
     tools = tools + [h for b in swap for h in HELPERS.get(b, []) if h not in swap + new + tools]
     for name in swap + new + tools + stop:
@@ -283,12 +290,17 @@ def main(argv):
     p.add_argument("--swap", nargs="*", default=SWAP, help="today's programs run from B's binaries")
     p.add_argument("--new", nargs="*", default=NEW, help="Brain v3's own parts, added with their units")
     p.add_argument("--stop", nargs="*", default=STOP, help="today's programs kept down while B is on")
+    p.add_argument("--new-voice", action="store_true",
+                   help="%s in pai-voice's place" % ", ".join(NEW_VOICE))
     p.add_argument("--own-line", nargs="*", default=[], metavar="PROGRAM",
                    help="swapped programs that start with the build's own arguments, not the lamp's")
     p.add_argument("--tools", nargs="*", default=TOOLS, help="carried with no unit")
     p.add_argument("--root", default=ROOT, help="the repo at the artifact's commit (default: this one)")
     p.add_argument("--out", help="write here (default: standard output)")
     args = p.parse_args(argv)
+    if args.new_voice:
+        args.swap = [b for b in args.swap if b != "pai-voice"]
+        args.new, args.stop = NEW_VOICE + args.new, args.stop + ["pai-voice"]
     try:
         text = make(args.artifact, args.root, args.swap, args.new, args.tools, args.stop, args.own_line)
     except (Refused, OSError) as error:
