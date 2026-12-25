@@ -618,7 +618,15 @@ def run(arguments):
         scene_file = os.path.join(WAITING, spec["file"])
     if not os.path.isfile(scene_file) and not spec.get("made"):
         raise Failed(f"{scene_file} is missing")
-    folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
+    integrated = scene == "made-new-lamp" and 201 <= int(arguments.seed) <= 240
+    if integrated:
+        folder = os.environ["PHONE_FOLDER"]
+        if not os.path.isfile(os.path.join(folder, "etc", "setup-done")):
+            raise Failed("the phone never completed setup")
+        with open(os.path.join(folder, "scene"), "w") as file:
+            file.write(scene + "\n")
+    else:
+        folder = make_folder(os.path.abspath(os.path.expanduser(arguments.root)), scene)
     script = []
     if spec.get("made"):
         made = subprocess.run([sys.executable, "-B", "-I", MADE, spec["made"], arguments.seed, folder], capture_output=True, text=True)
@@ -626,6 +634,8 @@ def run(arguments):
             raise Failed("the scene was not made: " + made.stderr.strip())
         scene_file = os.path.join(folder, "made.scene")
         script = ["--mind-script", os.path.join(folder, "made.model.json")]
+        if integrated:
+            script += ["--met", os.path.join(folder, "etc", "meeting.json")]
         if os.path.isfile(os.path.join(folder, "made.thought.json")):
             script += ["--thought-script", os.path.join(folder, "made.thought.json")]
         say(f"{scene}: number {arguments.seed}")
@@ -667,6 +677,10 @@ def run(arguments):
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
+        if integrated:
+            eyes = start(pids, "eyes", [os.path.join(release_dir, "setup-test-eyes"), folder, arguments.seed],
+                         "eyes.log", environment, folder)
+            wait_alive(eyes, 0.5, "the synthetic camera", folder, "eyes.log")
         if spec.get("beside"):
             script, *its = spec["beside"]
             beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script), folder,
@@ -681,6 +695,14 @@ def run(arguments):
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
         time.sleep(arguments.settle_after)
+        if integrated:
+            pids.stop("eyes")
+            with open(os.path.join(folder, "cases.json")) as handle:
+                evidence = json.load(handle)
+            evidence["cases"][0]["meeting"] = json.loads(read(folder, "setup/meeting.json"))
+            evidence["cases"][0]["probes"] = read(folder, "eyes.log").splitlines()
+            with open(os.path.join(folder, "cases.json"), "w") as handle:
+                json.dump(evidence, handle, indent=1)
         pids.stop("beside")
         pids.stop("recorder")
         pids.stop("lamp")
