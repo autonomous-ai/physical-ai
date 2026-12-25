@@ -192,10 +192,6 @@ pub const SCHEDULE_CALL: Service = Service {
     stem: pai_schedule::client::TYPE,
     private: true,
 };
-/// `pai-schedule`, as the kernel names it.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub(crate) const SCHEDULE: &[pai_bus::Writer] =
-    &[pai_bus::Writer::new("pai-schedule.service", "pai")];
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",

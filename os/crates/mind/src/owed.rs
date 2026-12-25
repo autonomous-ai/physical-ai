@@ -291,7 +291,7 @@ pub fn serve(bus: &pai_bus::Bus, mind: &Arc<Mind>, stop: &AtomicBool) -> std::io
 #[cfg(all(target_os = "linux", not(test)))]
 fn subscribe(bus: &pai_bus::Bus) -> std::io::Result<pai_bus::Subscriber> {
     let (topic, kind) = (ScheduleDue::TOPIC, ScheduleDue::TYPE);
-    bus.subscribe_from(topic, "mind_due", kind, crate::acts::SCHEDULE)
+    bus.subscribe_from(topic, "mind_due", kind, pai_schedule::client::SERVER)
 }
 
 #[cfg(not(all(target_os = "linux", not(test))))]
