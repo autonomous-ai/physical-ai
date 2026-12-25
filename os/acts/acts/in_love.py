@@ -1,21 +1,56 @@
+import math
 import random
+
+from pai_act.flow import Flow, burst, glow, over, run
 
 
 async def in_love(robot, size=1.0, speed=1.0):
-    """Draws a heart in the air, then leans close with its head tipped and its pink light beating in pairs."""
+    """Traces a heart, blushes in double beats and tips its head to give a kiss."""
     side = random.choice((-1, 1))
-    # Trace a heart from its point, then lean in and rest on one cheek.
-    point = {"turn": 0, "tilt": 0, "elbow": -12 * size, "nod": -8 * size}
+    point = {"turn": 0, "shoulder": 8, "elbow": -17, "nod": -12, "tilt": 0}
 
-    def lobe(sign):
-        return {"turn": sign * 14 * size, "elbow": 11 * size, "nod": 10 * size, "tilt": -sign * 10 * size}
+    def cheek(sign):
+        return {"turn": sign * 18, "tilt": -sign * 21, "shoulder": 21, "elbow": 4, "nod": 4}
 
-    sway = robot.move(
-        point, lobe(side), {"turn": 0, "tilt": 0, "elbow": 4 * size, "nod": 0}, lobe(-side), point,
-        {"shoulder": 12 * size, "elbow": -5 * size, "nod": 10 * size, "tilt": 22 * size, "hold": 1.1},
-        hold=0.1, pace=speed,
+    def crown(sign):
+        return {"turn": sign * 13, "tilt": -sign * 12, "shoulder": 21, "elbow": 16, "nod": 14}
+
+    def heartbeat(t, i):
+        # A strong beat and a little echo. Two pink arcs meet at the point of the heart.
+        phase = t % 3.5
+        pulse = sum(strength * math.exp(-10 * (phase - at) ** 2) for at, strength in ((1, 1), (2, 0.7)))
+        return (0.38 + 0.62 * pulse, 0.03 + 0.18 * pulse, 0.1 + 0.31 * pulse)
+
+    blush = Flow(
+        body=[
+            (1.6, point),
+            (3.6, cheek(side)),
+            (5, crown(side)),
+            (6.3, {"turn": 0, "tilt": 0, "nod": 4, "shoulder": 14, "elbow": 6}),
+            (7.6, crown(-side)),
+            (9, cheek(-side)),
+            (11, point),
+            (11.8, point),
+            (13.6, {"turn": side * 8, "shoulder": 21, "elbow": -6, "tilt": -side * 27, "nod": 15}),
+            (14.7, {"shoulder": 16, "tilt": -side * 23, "nod": 10}),
+            (17, {}),
+        ],
+        light=[
+            (0, glow("warm", 0.4)),
+            (0.2, over(heartbeat, run("pink", 3.5), run("pink", 3.5, way=-1)), 1.4),
+            (11, glow("red", 0.45), 0.8),
+            (13.3, burst((1, 0.45, 0.65), 2.8, low=0.3, start=16), 0.35),
+            (14.9, glow("warm", 0.4), 2.3),
+        ],
+        beat=random.uniform(0.415, 0.45) / speed,
+        size=size * random.uniform(0.93, 1.0),
     )
-    blush, glow = [(125, 10, 45)], [(255, 86, 160)]
-    pulse = [glow, blush, glow, blush, blush, blush, blush, blush]
-    robot.light("pink", frames=[blush] + pulse * 6, step_ms=180, beside=sway)
-    await sway
+    going = blush.play(robot, "pink")
+    await blush.at(5)
+    if random.choice((True, False)):
+        robot.say("[giggles] Hee hee!")
+    else:
+        robot.say("[shyly] Aww.")
+    await blush.at(12.9)
+    robot.say("[softly] Mwah!")
+    await going
