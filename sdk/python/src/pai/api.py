@@ -301,6 +301,10 @@ class topics:
     """The voice's answer: what its microphone made of the lamp's own last speaking turn; nothing is played (speaker-check.md)"""
     selftest_speaker_request = Topic("selftest/speaker/request")
     """pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md)"""
+    services_linked_reply = Topic("services/linked/reply")
+    """`{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again."""
+    services_linked_request = Topic("services/linked/request")
+    """A person asked which of their accounts are linked (contract 0.191): `pai-mind` alone asks, `{line}`"""
     setup_language = Topic("setup/language")
     """The owner's language as setup keeps it (`{language: 'en' | 'vi' | 'ja' | 'zh' | 'ko' | 'fr' | 'da' | 'es' | null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`…"""
     setup_voice = Topic("setup/voice")

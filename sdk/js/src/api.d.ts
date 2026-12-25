@@ -294,6 +294,10 @@ export declare const topics: {
   readonly selftest_speaker: Topic<"selftest/speaker", SpeakerCheck>;
   /** pai-selftest asks the voice for its speaker check: an `id` the answer repeats and the `occasion`, `factory` or `on_demand` (speaker-check.md) */
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
+  /** `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. */
+  readonly services_linked_reply: Topic<"services/linked/reply", ServicesLinkedReply>;
+  /** A person asked which of their accounts are linked (contract 0.191): `pai-mind` alone asks, `{line}` */
+  readonly services_linked_request: Topic<"services/linked/request", ServicesLinkedRequest>;
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   readonly setup_language: Topic<"setup/language", SetupLanguage>;
   /** The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… */
@@ -981,6 +985,9 @@ export type Link = "ready" | "unavailable";
 /** Why the provider cannot be reached, as a kind of trouble and never as the provider's own words. */
 export type LinkFault = "timeout" | "authentication" | "limited" | "server" | "transport" | "protocol" | "local";
 
+/** One linked account. */
+export type LinkedAccount = { name: string; ended?: boolean };
+
 /** One bounded operational summary. */
 export type Log = { part: string; level: LogLevel; code: string; message: string; attempt: number; created_unix_ms: number };
 
@@ -1202,6 +1209,12 @@ export type SelfTest = { occasion: Occasion; started: number; took: number; verd
 export type ServiceCall = { started_us: number; duration_us: number; result: ServiceResult };
 
 export type ServiceResult = 0 | 1 | 2 | 3;
+
+/** The answer: every one, each service once. */
+export type ServicesLinkedReply = { linked: Array<LinkedAccount> };
+
+/** Asked for a person's line, by the mind alone. */
+export type ServicesLinkedRequest = { line: string };
 
 /** The owner's language as setup keeps it. */
 export type SetupLanguage = { language?: string | null };
