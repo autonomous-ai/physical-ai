@@ -2369,6 +2369,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "correct",
             "forget",
             "look",
+            "go_to_sleep",
             "set_setting",
             search::NAME,
             status::NAME,
@@ -3752,7 +3753,8 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "not_any_more",
             "correct",
             "forget",
-            "look"
+            "look",
+            "go_to_sleep"
         ]
     );
     let settings = [
@@ -3773,6 +3775,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "correct",
             "forget",
             "look",
+            "go_to_sleep",
             "set_setting"
         ]
     );
@@ -4066,6 +4069,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "correct",
             "forget",
             "look",
+            "go_to_sleep",
             "set_setting",
             "light",
             "set_timer",
@@ -9883,6 +9887,51 @@ async fn a_mute_ends_the_answers_to_all_that_was_heard_before_it() {
         asked.iter().all(|(_, _, ask)| ask["op"] != "remember"),
         "{asked:?}"
     );
+}
+
+/// "Go to sleep": the gate is asked when the answer has been said, or a mute would end it. A cut leaves
+/// the lamp awake, and so does a gate that refuses: the next line is told so in words.
+#[tokio::test]
+async fn a_lamp_told_to_sleep_says_good_night_first() {
+    for (went, shuts, told) in [
+        (Went::Did, true, None),
+        (
+            Went::Did,
+            false,
+            Some("you said you would sleep and did not"),
+        ),
+        (Went::Cut, true, Some("your answer was cut before its end")),
+    ] {
+        let turns = vec![
+            Turn::says(&[]).calling(acts::GO_TO_SLEEP, json!({})),
+            Turn::says(&["Good night. Tap my head to wake me."]),
+            Turn::says(&["Yes?"]),
+        ];
+        let (mind, model, _, stage, _) = in_a_room(Room::default(), Some(went), turns);
+        let reply = shuts.then(|| json!({})).ok_or("not_there".to_owned());
+        (stage.replies.lock().unwrap()).insert(acts::GATE_MUTE.name, reply);
+        mind.hear_aloud(said_ago("h-1.2-3", "go to sleep", 1)).await;
+        assert_eq!(stage.said.lock().unwrap().len(), 1, "{went:?}");
+        let asked = stage.asked();
+        let mutes: Vec<_> =
+            (asked.iter().filter(|(service, ..)| *service == "gate/mute")).collect();
+        assert_eq!(mutes.is_empty(), went == Went::Cut, "{went:?}: {mutes:?}");
+        let ask = json!({"muted": true, "reason": "sleep", "muted_by": "sleep", "by": "said"});
+        assert!(mutes.iter().all(|(_, _, body)| *body == ask), "{mutes:?}");
+        mind.hear_aloud(said_ago("h-1.2-4", "are you there?", 0))
+            .await;
+        // How it is woken comes back with the call, never before it: a good night that tells it is one
+        // that was called for.
+        let asks = model.asked();
+        assert!(!format!("{:?}", asks[0]).contains("a tap on your head"));
+        assert!(format!("{:?}", asks[1]).contains("a tap on your head"));
+        // What it was told, not the names of the tools it was offered.
+        let asked = model.asked();
+        let last = asked.last().unwrap();
+        let heard = format!("{} {}", last.system, last.words);
+        assert!(told.is_none_or(|told| heard.contains(told)), "{heard}");
+        assert_eq!(heard.contains("still awake"), told.is_some(), "{heard}");
+    }
 }
 
 /// Only going shut ends anything: a gate shut from the start, or one that says it again each second,

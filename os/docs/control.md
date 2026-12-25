@@ -137,7 +137,7 @@ pai-control reads each topic on its own thread. A state topic's message that say
 | `turn.start` | `prompt` (optional) | `say.sock` `{turn: "start"}`, with its prompt as `text` ("Turns and listening") | `speak`, `hear` | no |
 | `turn.end` | | `say.sock` `{turn: "end", id}`, the id of this computer's own turn | `speak` | no |
 | `agent.task` | `text` | pai-tasks: its `status` and `targets` read on the bus's private `tasks/status` and `tasks/targets` (#10152; on `request.sock` without a bus), then the task prepared and confirmed on its app socket, on the lamp's own agent ("A task for the lamp's agent") | `agent` | no |
-| `listen.set` | `on` | `say.sock` `{listen}` on one connection the door holds for the computer | `hear` | no |
+| `listen.set` | `on` | the gate's `gate/mute`, as the computers' own mute | `hear` | no |
 | `stop` | | ends the client's own actions now (not its mute): gives its light back, ends its hand follow, and cancels each `say` of its own still waiting or playing (`{"cancel":true}` on the say socket connection that asked it; the voice lets a waiting one go and cuts a playing one, that turn alone), its `done` then `dropped`, "dropped: stopped by its asker". Never another computer's say, the person's turn or the voice's own words | none | no |
 
 **Gestures** offered to programs: `nod`, `headshake`, `greeting`, `laugh`,
@@ -957,8 +957,8 @@ listening. The person wins over each, as "Who wins" says.
 - **No touch is faked.** The ops go to the voice over its say socket, as
   new request kinds beside `say`, under the same gates. A voice that
   doesn't know them refuses them, and the door answers `refused`, "the
-  voice here doesn't take turns from a computer" (for `listen.set`, "the
-  voice here doesn't take a computer's mute"). A `turn.start` has been
+  voice here doesn't take turns from a computer". `listen.set` goes to the gate, and one it
+  didn't take is `refused`, "the lamp didn't take this computer's mute". A `turn.start` has been
   answered by then, so its `done` says it: `dropped`, "refused: the voice
   here doesn't take turns from a computer".
 
@@ -1003,24 +1003,22 @@ listening. The person wins over each, as "Who wins" says.
   heard whole. The end closes the conversation: what was said in the turn
   no longer counts as a conversation going on, so the next room line needs
   the lamp's name, a new turn or a tap to be answered.
-- **`listen.set false`** opens one say socket connection for the computer
-  and sends `{"skill":"control","listen":false}` on it; the reply waits for
-  the voice's `muted`: `{"mute":"held"}`. The door keeps that connection,
-  and the voice holds the mute while it is open. Asked again while held:
-  `{"mute":"held"}`, nothing new; asked while the voice is still taking the
-  first, `busy`. **`listen.set true`** sends `{"skill":"control",
-  "listen":true}` on that connection and closes it: `{"mute":"lifted"}`; with
-  nothing held, `{"mute":"nothing_held"}` and the voice isn't asked.
-- **A computer gone lifts it.** The door closes the held connection when the
-  computer's last connection to the door closes and when it is revoked,
-  and the voice lifts the mute as its connection closes. A `stop` doesn't
-  lift it.
-- **A hand on the head lifts it** in the voice, which says `lifted`, "a hand
-  on the head", and closes the connection. The door forgets it and tells the
-  computer with a `done` naming the `listen.set` that held it:
-  `{"ev":"done","re":20,"how":"cut_short","why":"a hand on the head"}` (or
-  "the voice let it go", if the voice closed it without a word).
-- **Replies that wait on the voice** (`turn.end`, `listen.set false`) are
+- **`listen.set false`** asks `pai-gate`, which keeps the lamp's mute, to hold
+  the computers' one (`gate/mute`, `by: "computer"`): `{"mute":"held"}` once
+  the gate has it. Asked again while held: the same, nothing new; asked while
+  the first is still being taken, `busy`. **`listen.set true`** lets it go:
+  `{"mute":"lifted"}`, and the gate is asked to lift it when no other computer
+  holds one; with nothing held, `{"mute":"nothing_held"}`. The gate keeps the
+  computers' mute beside the person's, so its lift never lifts theirs.
+- **A computer gone lets it go,** when its last connection to the door closes
+  and when it is revoked. A lift the gate couldn't take is asked again when it
+  next says its mute. A `stop` doesn't lift it. If `pai-control` itself stops
+  while a computer holds one, the mute stays, as no restart lifts a mute: a
+  hand at the lamp, the app, or the next `listen.set true` does.
+- **A hand on the head, a press of the button,** or the app's `mic.set` lifts it. The door
+  tells the computer with a `done` naming the `listen.set` that held it:
+  `{"ev":"done","re":20,"how":"cut_short","why":"lifted at the lamp"}`.
+- **Replies that wait on the voice** (`turn.end`), and on the gate (`listen.set`), are
   waited for off the door's lock and sent on the asking connection only,
   and the journal gives each a second line, "answered ok" or the refusal's
   code. A command's own line says "handed to the voice, by say.sock".
@@ -1146,9 +1144,9 @@ A connection that says hello journals one line when it closes: the events it had
 - `light` goes to the ring, by `act/ask`.
 - `gesture` and `move` go to the body, by `act/ask`.
 - `express` goes to both.
-- `say`, `turn.start`, `turn.end` and `listen.set` go to the voice, by
-  `say.sock`. A `turn.end` or `listen.set` whose reply waits on the voice is
-  "handed to the voice, by say.sock", and a second line, "answered ok" or
+- `say`, `turn.start` and `turn.end` go to the voice, by
+  `say.sock`, and `listen.set` to the gate. A `turn.end` or `listen.set` whose reply waits is
+  "handed to" it, and a second line, "answered ok" or
   "answered refused: busy", says how it ended.
 - `look` goes to the body, by `lease.sock`, once it is routed; until then
   it's refused, and a refusal names no place.
