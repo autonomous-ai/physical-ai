@@ -154,6 +154,20 @@ impl Line {
         self.why == Some(pai_msgs::CalledWhy::Computer)
     }
 
+    /// Whether an answer to `other` is told the same: all of the line but when it ended, and its words
+    /// but for their marks. A talk is begun at a pause, before anybody knows that the line ends there.
+    fn tells_as(&self, other: &Self) -> bool {
+        let told = |line: &Self| Self {
+            words: String::new(),
+            was: line.was.clone().map(|was| LineWas {
+                ended_us: None,
+                ..was
+            }),
+            ..line.clone()
+        };
+        aloud::same_words(&self.words, &other.words) && told(self) == told(other)
+    }
+
     /// Whether words of it came.
     fn worded(&self) -> bool {
         !self.words.trim().is_empty()

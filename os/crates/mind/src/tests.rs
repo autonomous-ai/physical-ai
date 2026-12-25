@@ -11380,6 +11380,27 @@ async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
     }
 }
 
+/// Begun at a pause, before anybody knew that the line ends there: when it ended is no new thing to
+/// be told, but what the lamp was at as it was said is.
+#[tokio::test]
+async fn a_talk_begun_before_the_line_was_over_is_its_answer() {
+    for (over, asks) in [(Vec::new(), 1), (vec![pai_msgs::OverWhat::Move], 2)] {
+        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let mut keys = said_ago("h-1.2-3", "where are my keys?", 1);
+        keys.was = Some(LineWas::default());
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        keys.was = Some(LineWas {
+            over,
+            ended_us: Some(crate::clock::now_us()),
+            ..LineWas::default()
+        });
+        mind.hear_aloud(keys).await.expect("answered");
+        assert_eq!(model.asked().len(), asks);
+    }
+}
+
 /// A line said to somebody else: its begun talk leaves nothing behind, in what is said, in what is
 /// told, or in what the next line is told.
 #[tokio::test]

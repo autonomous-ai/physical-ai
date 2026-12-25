@@ -443,3 +443,44 @@ async fn a_line_over_before_no_answer_came_is_asked_once_more() {
     assert!(lamp.settled("l-1").await.called.open);
     assert_eq!(to_whom.asked().len(), 2);
 }
+
+/// The answer is begun at the pause, beside both questions. The line that ends there with the same
+/// words goes on with it, and the talker's model is asked once; one that went on is asked anew, of the
+/// whole line.
+#[tokio::test]
+async fn the_talk_is_begun_at_the_pause_the_line_ends_at() {
+    for (name, whole, asks) in [
+        ("pause-talk", "What time is it?", 1),
+        ("pause-more", "What time is it in London?", 2),
+    ] {
+        let model = Arc::new(AtAPause {
+            to_whom: Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["lamp"])]),
+            finished: Scripted::new(vec![Turn::says(&["done"])]),
+        });
+        let turns = vec![Turn::says(&["Half past nine."]); 2];
+        let talker = Scripted::new(turns);
+        let mut lamp = Lamp::with_talker(name, Some(model), Some(talker.clone()));
+        let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+        let mut decisions = lamp.bus.subscribe(crate::DECISION_TOPIC, "test").unwrap();
+        let answering = lamp.answering();
+        let (until_us, _) = paused(&mut lamp, &mut pauses).await;
+        talk_begun(&talker).await;
+        let over = json!({"line": "l-1", "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": until_us - 900_000, "words": whole});
+        lamp.lines.publish_json(monotonic_us(), &over).unwrap();
+        let by = Instant::now() + Duration::from_secs(10);
+        let decision = loop {
+            assert!(Instant::now() < by, "never answered");
+            if let Some(message) = decisions.recv(Duration::from_millis(1)).unwrap() {
+                break message.parse::<Decision>().unwrap();
+            }
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        };
+        assert_eq!(decision.cause_id, "l-1");
+        let asked = talker.asked();
+        assert_eq!(asked.len(), asks, "{whole}");
+        assert!(crate::aloud::same_words(&asked[asks - 1].words, whole));
+        lamp.stop.store(true, Ordering::Relaxed);
+        answering.join().unwrap().unwrap();
+    }
+}

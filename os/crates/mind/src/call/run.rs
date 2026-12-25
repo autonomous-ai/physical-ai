@@ -496,7 +496,14 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                     line,
                     until_us: Some(until_us),
                     answer,
-                } => call.answered_at_a_pause(&line, until_us, answer),
+                } => {
+                    if answer == Answer::NotForIt
+                        && let Some(mind) = asking.and_then(|asking| asking.talk.as_ref())
+                    {
+                        mind.drop_begun(&line, "not_called");
+                    }
+                    call.answered_at_a_pause(&line, until_us, answer);
+                }
                 Told::ToWhom { line, answer, .. } => call.answered(&line, answer),
                 Told::Finished {
                     line,
@@ -518,8 +525,18 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         for pause in call.pauses_to_ask() {
             let (line, until_us) = (&pause.line, pause.until_us);
             let asks = |with: &dyn Fn(&Asking) -> bool| asking.is_some_and(with);
-            if pause.to_whom && !asks(&|asking| asking.ask(bus, line, now_us, &told, None)) {
+            // The answer is begun beside the questions, once for each pause.
+            let talk = (call.if_for_me(&line.line, now_us))
+                .filter(|_| pause.waited.is_empty())
+                .and_then(|yes| aloud::line_of(line.clone(), &yes));
+            if pause.to_whom
+                && !asks(&|asking| asking.ask(bus, line, now_us, &told, talk.clone()))
+            {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
+            } else if let Some((asking, talk)) = asking.zip(talk)
+                && let Some(mind) = &asking.talk
+            {
+                mind.begin(talk, &asking.runtime);
             }
             let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
             // The voice waits for what is said of a pause. A model that gave no answer the last time

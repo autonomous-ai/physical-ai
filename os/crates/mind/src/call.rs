@@ -445,15 +445,22 @@ impl Call {
         }
     }
 
-    /// The settled verdict on `line` if the model says yes: what its answer would be told of it.
+    /// The settled verdict on `line` if it is the lamp's, by what called it already or else as the
+    /// model says yes: what its answer would be told of it. None for a stop or a pause.
     pub fn if_for_me(&self, line: &str, now_us: u64) -> Option<CallVerdict> {
-        let line = self.lines.iter().find(|known| known.id == line)?;
+        let line = (self.lines.iter()).find(|known| known.id == line && known.asked.is_none())?;
+        let verdict = verdict_on(line, true, now_us);
+        let for_me = Called {
+            open: true,
+            why: Some(CalledWhy::ForMe),
+        };
         Some(CallVerdict {
-            called: Called {
-                open: true,
-                why: Some(CalledWhy::ForMe),
+            called: if verdict.called.open {
+                verdict.called
+            } else {
+                for_me
             },
-            ..verdict_on(line, true, now_us)
+            ..verdict
         })
     }
 

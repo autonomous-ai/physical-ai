@@ -1,6 +1,7 @@
 //! The talk begun beside the question "was it said to me?" (`docs/mind.md`), so that a yes costs the
 //! person no second wait. While the model is asked whom a line was said to, the talker's first ask of
-//! its own model goes out too, made of what it would be made of after the yes. It only reads: nothing
+//! its own model goes out too, made of what it would be made of after the yes. That is at a pause in the
+//! line already, where the same is asked of the words so far (`docs/call.md`). It only reads: nothing
 //! is said, done, kept or let go for it. The settled verdict decides. On a yes the answer goes on
 //! from what the model has written by then; anything else drops the call, and the journal says why.
 //! A yes to a room that has changed meanwhile drops it too, and the line is asked anew.
@@ -120,6 +121,8 @@ impl Mind {
         let (mind, id) = (Arc::clone(self), line.line.clone());
         let task = runtime.spawn(async move { mind.begun(line).await });
         if let Ok(mut begun) = self.begun.lock() {
+            // More was said since it was begun at a pause: that one answers half a line.
+            begun.retain(|begun| begun.line != id);
             begun.push_back(Beginning { line: id, task });
             // Each line's verdict takes its own out: this only bounds what a lost one leaves.
             while begun.len() > LINES_KEPT {
@@ -196,7 +199,7 @@ impl Mind {
         let care = self.care_for(line);
         let changed = if begun.forgot_us != self.senses.forgot_us() {
             Some("a_forget")
-        } else if begun.line != *line {
+        } else if !begun.line.tells_as(line) {
             Some("another_line")
         } else if begun.left != left || !nothing_new(&begun.own, &own) {
             Some("something_said")
