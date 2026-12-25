@@ -216,7 +216,7 @@ pub enum LightOwner {
     Person,
     /// The lamp itself, through `pai-act`; `ask` says which act.
     Lamp,
-    /// Its feeling (`pai-expression`).
+    /// Its feeling (`pai-mood`).
     Mood,
     Skill,
     /// A paired computer.
@@ -790,7 +790,7 @@ impl WorldEventKind {
 
 /// Something that happened, or a change in the picture (`world/events`).
 /// Each also shows in the kept state, so a lost event costs nothing. Written
-/// by `pai-world`; `pai-thought` steps at once on some
+/// by `pai-world`; `pai-think` steps at once on some
 /// ([`WorldEventKind::starts_a_step`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorldEvent {
@@ -881,7 +881,7 @@ impl GateSenses {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StopBy {
-    /// A line `pai-mind` judged a stop (`call/verdict`'s `kind: "stop"`).
+    /// A line `pai-talk` judged a stop (`call/verdict`'s `kind: "stop"`).
     Said,
     /// A press the controls read as a stop (`controls/state`'s
     /// `latest_stop`).
@@ -1029,7 +1029,7 @@ impl GateAskStopRequest {
     pub const TOPIC: &str = "gate/ask_stop/request";
     /// Its one asker, as the kernel names it: the talker, for a line that was
     /// called.
-    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-talk.service", "pai")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -1203,7 +1203,7 @@ impl GateHold {
 
 /// What the person at the lamp is doing (`world/doing`, contract 0.5, the
 /// vision owner's rule on #10529): the kind the eyes read on
-/// `humans/doing_now`, passed on by `pai-world` for `pai-mind` alone. Kept,
+/// `humans/doing_now`, passed on by `pai-world` for `pai-talk` alone. Kept,
 /// said on change and each second while the reading is fresh (15 s at most)
 /// and the owner's seen-activity yes holds; cleared at once (`kind` `none`)
 /// when either ends. It never leaves the lamp
@@ -1290,7 +1290,7 @@ pub enum AheadState {
 }
 
 /// Whether memory holds a recall for the line now open (`memory/ahead`,
-/// contract 0.5): kept, from `pai-memory`, for `pai-mind`. No words and no
+/// contract 0.5): kept, from `pai-memory`, for `pai-talk`. No words and no
 /// person's id: what was recalled is fetched by the private ask
 /// `memory/recall {ahead: line}`, the caller's own line, answered at once
 /// from what is kept. Only for a line placed on the one known person in

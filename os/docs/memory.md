@@ -46,17 +46,17 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or an `asked`, below |
-| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
-| `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
+| `memory/remember` | same | pai-talk.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or an `asked`, below |
+| `memory/remember` | same | pai-talk.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
+| `memory/recall` | same | pai-talk.service as pai (Brain v3) | The same |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
-| `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
-| `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
+| `memory/forget` | same | pai-talk.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
+| `memory/forget` | same | pai-talk.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages") |
-| `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-think.service and pai-learn.service as root, pai-talk.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages") |
+| `memory/remember` | same | pai-think.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the lists' mark, and `{op: learned, from: mark, list: [text]}`, at most 40, with `person` for one person's: that `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
 | `memory/recall` | same | pai-learn.service as root (contract 0.100) | Only `{op: exchanges_after, after, limit, person?}`: the talk after an exchange's id, oldest first (`memory-days.md`); the room's when no person is named |
 
@@ -79,7 +79,7 @@ a retry cannot recover text that was forgotten. A failed call returns an
 error code. The caller's unit and UID come from the kernel.
 
 **Whose a recall is** (the PM's 21:18 item 3 on #12464): each entry of a recall's reply on the
-bus also says `speaker`, where `pai-mind` reads it. Every request is for one person, so all of an
+bus also says `speaker`, where `pai-talk` reads it. Every request is for one person, so all of an
 answer is one person's: `"this"` when the ask names a person (every entry is theirs), `"unknown"`
 when it names none, `everyone` or every person (`null`), since the room's lines carry no speaker.
 Memory never says `"other"` yet. The socket's answers are unchanged.
@@ -162,7 +162,7 @@ They start with `--bus-root`.
   `learned` op from `pai-learn.service` alone, to a new file renamed over the
   old one, so a reader sees one list whole. An empty list removes it.
 - **Moments kept for good** (contract 0.103), in `moments/`: a birthday or big
-  news, as `pai-thought` hands it over while it still has the picture. Each is
+  news, as `pai-think` hands it over while it still has the picture. Each is
   the picture and a page (when, what the lamp felt, what happened, the full
   description, the owner's name as "the person"). `--keep-days` never reaches
   them. At 512 MiB one more is refused, and none kept is dropped. The page
@@ -178,8 +178,8 @@ They start with `--bus-root`.
   day), with memory's count of forgets, which the write hands back: a write after
   any forget since the read is refused (`forgotten`). The tidy itself is `pai-tasks`' night run ([tasks.md](tasks.md), "The
   night's tidy for routines").
-- **Read for the opening** through `memory/page` (contract 0.40), by `pai-thought.service`
-  and `pai-learn.service` (contract 0.100) as root, and by `pai-mind.service` as `pai`:
+- **Read for the opening** through `memory/page` (contract 0.40), by `pai-think.service`
+  and `pai-learn.service` (contract 0.100) as root, and by `pai-talk.service` as `pai`:
   `yesterday` (the newest day before today with a page), `today`, `place`,
   `self`, `learned` (the room's, or one person's with their id as `who`), `moments`, or
   `person` with memory's id for them. The answer is the page as
@@ -199,7 +199,7 @@ They start with `--bus-root`.
 ### The day's record
 
 What the lamp did today and why (contract 0.124), a row at a time, on the
-private ask `memory/record` from `pai-thought.service`, `pai-mind.service` and
+private ask `memory/record` from `pai-think.service`, `pai-talk.service` and
 `pai-act.service` alone (`crate::day_record`; the sender is
 `pai_ipc::day_record`). `Record/day.<hour>.jsonl` under `--dir`, a line of JSON
 a row, at most 24 hours and 256 MiB. It never touches the store, and nothing
@@ -410,7 +410,7 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   line's id, `{"ahead": true}`, or not confirmed lately), `not_ready` (still
   recalling) or `bad_ahead`. A caller that names whose turn it is
   (`"person": "<id>"`, as the voice can) gets it only if it is that same
-  person. The store is not asked. pai-voice and pai-mind may ask.
+  person. The store is not asked. pai-voice and pai-talk may ask.
 
 ## What is remembered, told on the bus
 
@@ -464,7 +464,7 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   request that forgets: `forget_last`, `exchanges_forget`) is told on
   `memory/forgot_one` instead (`pai_msgs::MemoryForgotOne`, contract 0.108),
   with nothing in it, once it is done and whether or not memory held any of
-  it: what `pai-thought` saw that day may hold it, or a line `pai-mind` heard
+  it: what `pai-think` saw that day may hold it, or a line `pai-talk` heard
   in the room, and memory can't tell. A
   moment whose picture is from before the last forget of any kind is refused
   (`forgotten`), as far back as this start of memory.

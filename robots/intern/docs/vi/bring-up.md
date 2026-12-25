@@ -15,7 +15,7 @@ mở đúng thiết bị đó. Tuy nhiên [cấu hình Intern v1](https://github
 dùng 32. Trước khi khai báo `[light]`, cần cho bộ mã hóa dùng `light.pixels`
 kể cả khi tắt đèn, giữ mặc định của Lamp và kiểm tra dây nối, số đèn, độ sáng
 cùng khả năng tắt hẳn khi dừng. Nếu xác nhận đúng, dùng `pixels = 16` và
-`spi = "/dev/spidev3.0"`. Chưa bật `pai-expression`.
+`spi = "/dev/spidev3.0"`. Chưa bật `pai-mood`.
 
 ## Dùng chung phần nào với Lamp?
 

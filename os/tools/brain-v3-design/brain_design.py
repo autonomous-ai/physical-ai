@@ -82,7 +82,7 @@ def table_after(lines, header_start):
 
 
 def without_asides(text):
-    """"`pai-world`, for `self.light`, which `pai-thought` and `pai-mind` tell": the last two are no ends of the topic."""
+    """"`pai-world`, for `self.light`, which `pai-think` and `pai-talk` tell": the last two are no ends of the topic."""
     return re.sub(r"\bwhich `pai-[a-z]+`(?:(?:,| and) `pai-[a-z]+`)*", "which", text)
 
 
@@ -442,7 +442,7 @@ class Design:
             return
         if re.search(r"\bread", text) or "draws" in text:
             for p in progs:
-                if not (p == "pai-mind" and "obeys" in text):
+                if not (p == "pai-talk" and "obeys" in text):
                     self.end(name, "r", p, "today", "table", note="today")
         elif re.search(r"\bfrom\b|makes it|made by|says|'s\b", text):
             for p in progs:
@@ -556,7 +556,7 @@ def git(repo, *args):
 # "`reader` (only from the units it names: ...)", and every unit on it the topic's
 # writer by the contract. A new allow list gets a line here.
 ALLOW_LISTS = [
-    ("robot/outcome", "pai-mind", "os/crates/mind/src/outcomes.rs", "ACTORS"),
+    ("robot/outcome", "pai-talk", "os/crates/talk/src/outcomes.rs", "ACTORS"),
     ("body/gaze_command", "pai-body", "os/crates/body/src/targets.rs", "GAZE"),
     ("gate/senses", "pai-voice", "os/crates/msgs/src/brain_world.rs", "WRITERS"),
 ]

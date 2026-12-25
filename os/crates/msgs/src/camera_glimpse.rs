@@ -2,7 +2,7 @@
 //! "stream images directly to Qwen 4 every few seconds"): the camera's newest
 //! picture, small, for the stream to show its model, and for an agent at its
 //! work that asks what the lamp sees (`see`, `crate::robot_tools`). A private
-//! call (`docs/bus.md`, "Private calls"): `pai-eyes` serves it, `pai-thought`
+//! call (`docs/bus.md`, "Private calls"): `pai-eyes` serves it, `pai-think`
 //! and the agents' door, `pai-control`, alone may ask ([`CALLERS`]), and each
 //! takes the answer only from the eyes ([`SERVER`]), as the kernel names each
 //! sender. The eyes judge every ask alike, whoever's it is. The picture goes as the
@@ -24,8 +24,8 @@ use std::time::Duration;
 pub const SERVICE: &str = "camera/glimpse";
 /// Its message type.
 pub const TYPE: &str = "pai_msgs/CameraGlimpse";
-/// `pai-thought`, run as root: the stream.
-pub const STREAM: Writer = Writer::new("pai-thought.service", "root");
+/// `pai-think`, run as root: the stream.
+pub const STREAM: Writer = Writer::new("pai-think.service", "root");
 /// Who may ask: the stream, and `pai-control`, run as `pai`, for an agent.
 pub const CALLERS: &[Writer] = &[STREAM, Writer::new("pai-control.service", "pai")];
 /// `pai-eyes`, run as `pai`: the only server whose answers the stream takes.

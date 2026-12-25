@@ -279,7 +279,7 @@ pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 
 The breath begins where the plain one is and moves on at the pace, so a
 change of pace never makes it jump. With no fresh `world/state` the ring goes back to the
-plain breath. Tests: `held.rs` in `pai-expression`, `ring_mood.rs`,
+plain breath. Tests: `held.rs` in `pai-mood`, `ring_mood.rs`,
 `alive_engine.rs` and `one_breath.rs` in `pai-voice-eval`.
 
 Which way the ring counts was measured on lamp-4ace on 2026-10-14 at 19:54:
@@ -582,7 +582,7 @@ looks; it fails if the slide's state isn't kept or isn't given to the face
 
 A dozing creature looks the same whichever way it fell asleep (CLAUDE.md
 rule 8). A hand's sleep mutes the voice, and its wait paints the asleep face
-(above). The sleep `pai-thought` says
+(above). The sleep `pai-think` says
 ([alive.md](alive.md)), mutes nothing: the ring worker keeps the ring.
 It reads `expression/state` every 100 ms, twice as often as
 Expression says it, on a thread of its own (`ring_night::RingNight`). While

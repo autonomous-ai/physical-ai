@@ -10,7 +10,7 @@ about half a second long; a call of some seconds was a question that was lost.
 
        cd os
        export CALL_ASKS=/some/new/file.jsonl
-       cargo test -p pai-mind --test program requests_for_the_call -- --ignored
+       cargo test -p pai-talk --test program requests_for_the_call -- --ignored
 
 2. **Send them,** with the model and base the lamp's door names:
 

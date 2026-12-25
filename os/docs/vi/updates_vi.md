@@ -1132,7 +1132,7 @@ kiểm tra nội dung. Tệp `.harness.lampos-pin` của trình cài vẫn đư�
 
 Với `pai-controls.service`, trình cập nhật kiểm tra
 `/etc/pai/controls/controls-pins.json` cùng `pai-voice.service`,
-`pai-expression.service` và `pai-body.service`. Các biến tương ứng là
+`pai-mood.service` và `pai-body.service`. Các biến tương ứng là
 `PAI_HEAD_TOUCH`, `PAI_PRIVACY_CONTROLS` và `PAI_BUS_ROOT` (mặc định
 `/run/pai-bus`). Với `lamp-controls.service`, trình cập nhật dùng bộ tên cũ.
 

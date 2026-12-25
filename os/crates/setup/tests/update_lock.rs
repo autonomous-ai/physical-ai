@@ -1277,7 +1277,7 @@ fn a_model_key_change_restarts_the_voice_then_lamp_cloud_once_quiet() {
         let mut want = vec![("try-restart pai-voice.service".to_owned(), true)];
         if cloud {
             // A model key: the mind's too, just before the voice.
-            want.insert(0, ("try-restart pai-mind.service".to_owned(), true));
+            want.insert(0, ("try-restart pai-talk.service".to_owned(), true));
             want.push(("try-restart pai-cloud.service".to_owned(), true));
         }
         assert_eq!(units.calls, want, "{line}");
@@ -1393,7 +1393,7 @@ fn lamp_cloud_restarts_5_s_after_the_voice_even_while_the_room_keeps_sounding() 
         assert_eq!(
             units.calls,
             vec![
-                ("try-restart pai-mind.service".to_owned(), S, true),
+                ("try-restart pai-talk.service".to_owned(), S, true),
                 ("try-restart pai-voice.service".to_owned(), S, true),
                 ("try-restart pai-cloud.service".to_owned(), 6 * S, true),
             ],
@@ -1721,7 +1721,7 @@ fn an_owed_restart_is_paid_once_and_leaves_nothing_owed() {
     assert_eq!(
         readers.calls,
         [
-            "try-restart pai-mind.service",
+            "try-restart pai-talk.service",
             "try-restart pai-voice.service",
             "try-restart pai-cloud.service"
         ]
@@ -1801,7 +1801,7 @@ struct Lamp {
 
 const UNITS: [&str; 4] = [
     "pai-phonon.service",
-    "pai-mind.service",
+    "pai-talk.service",
     "pai-voice.service",
     "pai-cloud.service",
 ];
@@ -2223,9 +2223,9 @@ fn a_key_starts_a_unit_that_gave_up_and_leaves_a_stopped_one_stopped() {
     };
     assert_eq!(
         calls(true),
-        ["reset-failed pai-mind.service", "restart pai-mind.service"]
+        ["reset-failed pai-talk.service", "restart pai-talk.service"]
     );
-    assert_eq!(calls(false), ["try-restart pai-mind.service"]);
+    assert_eq!(calls(false), ["try-restart pai-talk.service"]);
 }
 
 /// P2 2 on #9846, two helpers at once with mixed units: the first owes
@@ -2304,7 +2304,7 @@ fn a_request_waiting_for_the_update_lock_keeps_its_own_restart_owed() {
     // Phonon paid for the first change; the mind, the voice and pai-cloud on the second.
     assert_eq!(lamp.holds("pai-phonon.service"), Some("first"));
     assert_eq!(lamp.holds("pai-voice.service"), Some("second"));
-    assert_eq!(lamp.holds("pai-mind.service"), Some("second"));
+    assert_eq!(lamp.holds("pai-talk.service"), Some("second"));
     assert_eq!(lamp.holds("pai-cloud.service"), Some("second"));
     assert_eq!(lamp.count("restart pai-phonon.service"), 1);
     assert_eq!(lamp.count("try-restart pai-voice.service"), 2);

@@ -3,7 +3,7 @@
 switch, every 30 minutes until 09:30, as counts and kinds only, never words.
 
 Each window runs watch_side.py on the lamp (as root, read-only), which taps `thought/step`
-and `robot/outcome` and reads `pai-thought`'s journal. It prints one post:
+and `robot/outcome` and reads `pai-think`'s journal. It prints one post:
 
 - steps per minute by cause;
 - acts per hour by kind, and the body's and light's words;

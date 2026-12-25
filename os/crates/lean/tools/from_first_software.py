@@ -41,7 +41,7 @@ worst = 0.0; rows = []
 for label, counts in poses:
     frame = {j: (c - mid[j]) * 360 / 4095 for j, c in zip(order, counts)}
     v1mm = v1.cog_offset_mm(frame, geo)
-    r = subprocess.run([check, out, wt + "/os/crates/expression/behaviours.json", ",".join(map(str, counts))], capture_output=True, text=True)
+    r = subprocess.run([check, out, wt + "/os/crates/mood/behaviours.json", ",".join(map(str, counts))], capture_output=True, text=True)
     d = json.loads(r.stdout); c = d["baseline"]["centre_of_mass_m"]; mm = math.hypot(c[0], c[1]) * 1000
     worst = max(worst, abs(mm - v1mm)); rows.append((label, counts, v1mm, mm, d["baseline"]["clearance_m"] * 1000, r.returncode, d.get("model_within_margin_all_checks")))
 for row in rows[:8]: print("%-22s %s first %.3f mm  lean %.3f mm  clearance %+.2f mm  exit %d all16 %s" % row)

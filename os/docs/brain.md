@@ -32,7 +32,7 @@ section here when it is written.
 | Spinal cord, brainstem | Reflexes: act before thinking | look up at its name, startle, stop talking on a tap, the privacy slide's cut | strong |
 | Hypothalamus | Body clock, balance, drives (hunger, tiredness) | `pai-health` and the self-test, night limits, night sleep; no drives | partly |
 | Amygdala | Fast feelings, before thought | the startle only; reading a person's mood is in progress | missing |
-| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `pai-expression`, as `world/state`'s `self.mood` ([mood.md](mood.md)); the breath and the light read it | partly |
+| Dopamine, noradrenaline, serotonin | Global dials: energy, mood, alertness | `pai-mood`, as `world/state`'s `self.mood` ([mood.md](mood.md)); the breath and the light read it | partly |
 | Hippocampus | Records the day, replays it in sleep | `pai-memory`'s nightly pass and weekly chapters, partly on ([memory.md](memory.md)) | partly |
 | Cortex memory | Facts, faces, voices | kept facts about a person, known faces, voice prints | strong |
 | Procedural memory | Skills and habits | skills and moves; no habits | partly |
@@ -44,7 +44,7 @@ section here when it is written.
 | Basal ganglia | Go or no-go on each action; learns from reward | `pai-policy` and its small decision model, used only for the hello | partly |
 | Anterior cingulate | Notices "that went wrong" | only our tests notice, afterwards (the awkward-moments measure) | missing |
 | Cerebellum | Timing, smooth movement, prediction | motion playback and the lean check; turn-end timing | partly |
-| Motor cortex | Movement programs | `pai-body` (21 moves), `pai-expression` (glances, nods, [expression.md](expression.md)), the breath ([alive.md](alive.md)) | strong |
+| Motor cortex | Movement programs | `pai-body` (21 moves), `pai-mood` (glances, nods, [expression.md](expression.md)), the breath ([alive.md](alive.md)) | strong |
 | Social brain | Reading others' attention and feelings | who faces the lamp and whose mouth moves; mood reading in progress | partly |
 | Default mode network | The mind at rest: daydreams, plans | nothing: idle is only the breath | missing |
 | The predictive brain | Always predicting; surprise grabs attention | a snapshot of now, with no expectations | missing |

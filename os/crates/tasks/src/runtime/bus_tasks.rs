@@ -41,7 +41,7 @@ const ACT_OPS: &[&str] = &[
     "remote_default_clear",
 ];
 /// The talker, for a person's question about their computers: this read alone (contract 0.188).
-const MIND: &str = "pai-mind.service";
+const MIND: &str = "pai-talk.service";
 const MIND_READS: &[&str] = &["targets"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[

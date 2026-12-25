@@ -20,7 +20,7 @@ def turn(at, request=7, last=250, came=20, asked=90, begun=900, first=None, piec
     return [
         stamp(0) + voice + "heard 6 words, the last %d ms after the line ended" % last,
         stamp(piece) + voice + "first piece to the voice %d ms after the words were heard, 5 words" % piece,
-        stamp(came + end) + "pai-mind: line l-%d: whole; first words %d ms, the end %d ms after it came; 0 acts; "
+        stamp(came + end) + "pai-talk: line l-%d: whole; first words %d ms, the end %d ms after it came; 0 acts; "
         "model 1: asked at %d ms, begun at %d ms, done at %d ms" % (request, first, end, asked, begun, end),
         stamp(audio) + voice + "first answer audio %d ms after the words were heard%s" % (audio, fixed),
     ]
@@ -68,7 +68,7 @@ class Hops(unittest.TestCase):
 
     def test_a_fixed_line_or_one_the_mind_never_had_is_left_out_and_told(self):
         fixed = turn(1000.0, fixed=": its fixed line, said now")
-        elsewhere = [line for line in turn(2000.0, 8) if "pai-mind" not in line]
+        elsewhere = [line for line in turn(2000.0, 8) if "pai-talk" not in line]
         self.assertEqual(hops.turns(fixed + elsewhere), ([], 2))
 
     def test_a_line_heard_and_not_answered_is_no_turn(self):
@@ -101,7 +101,7 @@ class Hops(unittest.TestCase):
                      "first answer audio {first_ms} ms after the words were heard",
                      "first answer audio {} ms after the words were heard: its fixed line"):
             self.assertIn(said, voice)
-        for said in ("pai-mind: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
+        for said in ("pai-talk: line {}: {ended}; first words {}, the end {} ms after it came; {} acts{}",
                      '"; model {}: {}, {}, {}"', '"{name} at {} ms"'):
             self.assertIn(said, mind)
 

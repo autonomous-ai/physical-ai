@@ -7,7 +7,7 @@
 //!   service `memory/note`: each adds one line to today's page, `- HH:MM what`, at the lamp's local
 //!   time, or to the page of the person it is about. Nothing else of a step comes here.
 //! - **Read for the opening** through the private service `memory/page`
-//!   (`pai_msgs::memory_page`), whose one caller is `pai-thought`: yesterday's
+//!   (`pai_msgs::memory_page`), whose one caller is `pai-think`: yesterday's
 //!   page, today's, the place's, its own, or one person's.
 //! - **Kept as long as memory's journal days** (`--keep-days`): an older
 //!   day's page is removed, once a day.

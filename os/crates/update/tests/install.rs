@@ -1490,7 +1490,7 @@ const HARDWARE_UNITS: [(&str, &str); 14] = [
     ("pai-waking.service", "light"),
     ("pai-air.service", "air"),
     ("pai-air-clock.service", "air"),
-    ("pai-expression.service", "expression"),
+    ("pai-mood.service", "expression"),
     ("pai-controls.service", "controls"),
 ];
 
@@ -1671,9 +1671,9 @@ fn every_part_of_the_lamp_waits_for_setups_marker_itself() {
     // 38 since pai-addons and pai-policy, two of them, were retired (Brain v3,
     // 20 Dec 2026), with pai-choice added; 40 with pai-light and the owner's language
     // published at boot (pai-setup-language, #10709's A41); 39 since pai-mood
-    // was retired (23 Dec 2026); 42 with pai-mind, pai-thought and pai-call in the
+    // was retired (23 Dec 2026); 42 with pai-talk, pai-think and pai-call in the
     // product by ruling 1 of 23 Dec 2026, and pai-act in pai-choice's place; 43 with
-    // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-mind.
+    // pai-search, the mind's web look-ups; 42 since pai-call runs inside pai-talk.
     assert_eq!(gated.len(), 42, "{gated:?}");
     for outside in ["lamp-update.service", "pai-records.timer"] {
         assert!(!gated.contains(&outside), "{outside}");
@@ -1793,7 +1793,7 @@ fn time_of_day_parts_wait_for_the_kernel_to_say_the_clock_is_set() {
     };
     let schedule = exec("pai-schedule.service");
     assert!(schedule.contains(" --kernel-clock") && !schedule.contains("--trust-clock"));
-    assert!(exec("pai-expression.service").contains(" --kernel-clock"));
+    assert!(exec("pai-mood.service").contains(" --kernel-clock"));
     let voice = section(unit("pai-voice.service"), "Service");
     assert!(voice.contains(&"Environment=PAI_KERNEL_CLOCK=on"));
 }
@@ -3579,11 +3579,11 @@ fn the_linked_accounts_are_told_in_the_private_room_too() {
     }
 }
 
-/// `pai-act` sends the minds' reminder calls and `pai-mind` is told what is still to come: they hear
+/// `pai-act` sends the minds' reminder calls and `pai-talk` is told what is still to come: they hear
 /// what the voice's do.
 #[test]
 fn the_minds_reminders_are_in_the_private_room_too() {
-    for unit in ["pai-act.service", "pai-mind.service"] {
+    for unit in ["pai-act.service", "pai-talk.service"] {
         let text = (install::PRODUCT.iter().find(|(name, _)| *name == unit)).unwrap();
         let service = section(text.1, "Service");
         assert!(
@@ -3807,7 +3807,7 @@ fn the_product_folds_for_an_unplug_in_every_part_that_reads_it() {
     assert!(section(publish, "Install").contains(&"WantedBy=pai.target"));
     for name in [
         "pai-body.service",
-        "pai-expression.service",
+        "pai-mood.service",
         "pai-skills.service",
         "pai-voice.service",
     ] {
@@ -4433,7 +4433,7 @@ fn head_touch_comes_whole_and_never_beside_the_old_engines_head() {
     let voice = service("pai-voice.service");
     let voice_head = voice.contains(" Environment=PAI_HEAD_TOUCH=on ");
     let sleep_mute = voice.contains(" --controls-mute ");
-    let face_head = service("pai-expression.service").contains(" --head-touch ");
+    let face_head = service("pai-mood.service").contains(" --head-touch ");
     assert!(
         !face_head || (voice_head && sleep_mute),
         "Expression's --head-touch without the voice's head touch and sleep mute"
@@ -7720,7 +7720,7 @@ fn the_parts_that_keep_local_time_read_the_zone_setup_saves() {
             .1
     };
     for name in [
-        "pai-expression.service",
+        "pai-mood.service",
         "pai-memory.service",
         "pai-skills.service",
     ] {
@@ -8444,7 +8444,7 @@ fn install_review_head_drop_in(disables_head: bool) {
     const PINS: &str = "/etc/pai/controls/controls-pins.json";
     const DROP_IN: &str = "/etc/systemd/system/pai-voice.service.d/30-local.conf";
     const VOICE: &str = "/etc/systemd/system/pai-voice.service";
-    const EXPRESSION: &str = "/etc/systemd/system/pai-expression.service";
+    const EXPRESSION: &str = "/etc/systemd/system/pai-mood.service";
     let mut lamp = Lamp::new(188, &[]);
     let mut pins: serde_json::Value =
         serde_json::from_str(SETTINGS.iter().find(|(path, _)| *path == PINS).unwrap().1).unwrap();
@@ -8491,7 +8491,7 @@ fn install_review_head_drop_in(disables_head: bool) {
         assert_eq!(after_pins["review_owned_marker"], "keep this local value");
         for (name, installed) in [
             ("pai-voice.service", voice),
-            ("pai-expression.service", expression),
+            ("pai-mood.service", expression),
         ] {
             assert_eq!(
                 installed,
@@ -8516,7 +8516,7 @@ fn install_review_head_pair_refuses_a_removed_mute_before_mutation() {
     const PINS: &str = "/etc/pai/controls/controls-pins.json";
     const DROP_IN: &str = "/etc/systemd/system/pai-voice.service.d/40-local-command.conf";
     const VOICE: &str = "/etc/systemd/system/pai-voice.service";
-    const EXPRESSION: &str = "/etc/systemd/system/pai-expression.service";
+    const EXPRESSION: &str = "/etc/systemd/system/pai-mood.service";
     let mut lamp = Lamp::new(188, &[]);
     let product_voice = PRODUCT
         .iter()
@@ -8581,7 +8581,7 @@ fn install_review_head_pair_refusal_precedes_state_and_host_mutation() {
             "[Service]\nEnvironment=PAI_HEAD_TOUCH=off\n",
         ),
         (
-            "/run/systemd/system/pai-expression.service.d/30-local.conf",
+            "/run/systemd/system/pai-mood.service.d/30-local.conf",
             "[Service]\nEnvironment=PAI_BUS_ROOT=/run/isolated\n",
         ),
         (
@@ -8669,8 +8669,8 @@ fn second_review_body_head_off_refuses_before_bundle_mutation() {
     let pins = fs::read_to_string(lamp.on(PINS)).ok();
     let voice =
         fs::read_to_string(lamp.on("/etc/systemd/system/pai-voice.service")).unwrap_or_default();
-    let expression = fs::read_to_string(lamp.on("/etc/systemd/system/pai-expression.service"))
-        .unwrap_or_default();
+    let expression =
+        fs::read_to_string(lamp.on("/etc/systemd/system/pai-mood.service")).unwrap_or_default();
     eprintln!(
         "install_ok={}, kept_body_off={}, voice_head_on={}, expression_head_on={}, pins_written={}",
         result.is_ok(),
@@ -9117,7 +9117,7 @@ mod head_touch_preflight_files {
             symlink("b".repeat(64), &current).unwrap();
             for name in [
                 "pai-voice.service",
-                "pai-expression.service",
+                "pai-mood.service",
                 "pai-controls.service",
                 "pai-body.service",
             ] {

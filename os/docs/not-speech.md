@@ -544,8 +544,8 @@ one is chosen) and kept in the thread as the lamp's:
   answered). So is a stop said again within 20 s, the lamp having said nothing
   since (`spoken_stop::said_again`): it was answered as a follow-up. When a caller hold would
   suppress a stop over playback, a bare stop word or pair (`wait_words::only_a_stop`, including "Quiet."
-  and "Hold on.") also ends the reply. A line `pai-mind` judged a pause is no stop: it goes to the mind
-  with nothing said back ([mind.md](mind.md), "A pause holds the answer"). The coordinator cuts playback
+  and "Hold on.") also ends the reply. A line `pai-talk` judged a pause is no stop: it goes to the mind
+  with nothing said back ([talk.md](talk.md), "A pause holds the answer"). The coordinator cuts playback
   before the caller check. `StopAnswered` lets it retire a reminder
   ring cut by this request and cancel a voice-started run. The window is
   lamp-29e7's case (Sixth's item 6 on #4710): a stop said as the story's
@@ -657,7 +657,7 @@ one is chosen) and kept in the thread as the lamp's:
   said). The sound's line goes out final with no words, and the talk's
   `robot/outcome` has how much of the answer was heard (contract 0.153);
   the mind starts on its verdict, and its model chooses: the rest of it, a short question, or nothing
-  (mind.md). What it writes is an answer as any: cut in its turn by a line
+  (talk.md). What it writes is an answer as any: cut in its turn by a line
   with no words, the mind is asked again, told of that one. The journal: "a
   line with no words cut request N's answer from the agent: the agent is
   asked what is said now". A line the mind says of its own
@@ -697,7 +697,7 @@ one is chosen) and kept in the thread as the lamp's:
   answered with its own"; 22 Dec 01:45, request 593); the mind asks none of the old answer's
   acts meanwhile, as it waits on any newer line still under way and on the
   voice's verdict on it (`hearing/turn`, `voice/turn`, contract 0.20,
-  [mind.md](mind.md) "A newer line under way holds the acts"), so a person
+  [talk.md](talk.md) "A newer line under way holds the acts"), so a person
   who says it again gets one timer, not two. So does a stop, a forget, or
   any of the answer having been heard: then the agent hears its answer cut
   at the newer line's start, as before; nothing saves an answer partly
@@ -731,10 +731,10 @@ one is chosen) and kept in the thread as the lamp's:
   said"). Other interim words allow the usual repeat question. The model
   never receives them as a completed request.
 - **Words on the way, on the agent's route** (hear-m2 on #12831, 24 Dec: 13
-  lines `pai-mind` had said were for the lamp lost their words here): when
+  lines `pai-talk` had said were for the lamp lost their words here): when
   the final is empty, the words speech to text had on the way are the line's
   own, over the lamp's voice or in the clear. They are told on
-  `hearing/line` as any line's, `pai-mind` says who they were for (contract
+  `hearing/line` as any line's, `pai-talk` says who they were for (contract
   0.114), and the voice does as it says. A segment's last result stands in
   the place of its earlier ones. The journal: "its final words came back
   empty; its N words on the way are told as its own". The two bullets

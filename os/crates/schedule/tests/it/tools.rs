@@ -1389,7 +1389,7 @@ fn a_timer_asked_with_its_id_cause_and_claim_is_set() {
     let schedule = Schedule::new();
     let actions = schedule.actions();
     let ask = json!({"op":"call","name":"set_timer","args":{"text":"Stretch","seconds":60},
-        "id":"d-1-a1","cause":"l-70","claim":{"source":"pai-mind","priority":"person",
+        "id":"d-1-a1","cause":"l-70","claim":{"source":"pai-talk","priority":"person",
         "clock_id":"boot-1","until_us":11_000_000}});
     let set = actions.raw(ask.clone());
     assert_eq!(set["result"]["status"], "committed", "{set}");

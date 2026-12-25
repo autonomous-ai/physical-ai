@@ -1,5 +1,5 @@
 //! What the lamp feels, for the speed and the height of its breath (`crate::breath`):
-//! `world/state`'s `self.mood`, which `pai-expression` holds. Read from the topic's kept value at
+//! `world/state`'s `self.mood`, which `pai-mood` holds. Read from the topic's kept value at
 //! most four times a second. Taken only while the world is fresh and the feeling holds; else the
 //! lamp breathes as with none. On a virtual lamp's scene, a value stamped on the scene's clock is
 //! judged by that clock ([`FeltIn::on_scene`]).

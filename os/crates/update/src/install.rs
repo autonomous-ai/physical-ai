@@ -58,9 +58,9 @@ macro_rules! embedded {
 /// gone too (the owner's ruling, 23 Dec 2026: the brain decides, and each
 /// part takes its own action from the stream's step). `pai-mood` is gone
 /// too (the PM's 09:08 and 09:40, 23 Dec 2026): the feeling is
-/// `pai-expression`'s. It kept nothing on disk.
+/// `pai-mood`'s. It kept nothing on disk.
 /// `pai-call`, the judge of whether a line was for the lamp, runs inside
-/// `pai-mind` (24 Dec 2026); it kept nothing on disk either.
+/// `pai-talk` (24 Dec 2026); it kept nothing on disk either.
 pub const RETIRED: &[(&str, &[&str])] = &[
     ("pai-addons.service", &["/opt/pai/addons"]),
     (
@@ -85,7 +85,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-body-port.service"),
     embedded!("pai-eyes.service"),
     embedded!("pai-name.service"),
-    embedded!("pai-expression.service"),
+    embedded!("pai-mood.service"),
     embedded!("pai-actions.service"),
     embedded!("pai-memory.service"),
     // The lamp on the company broker, for the Autonomous app (#1396); off
@@ -122,11 +122,11 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-act-run.socket"),
     embedded!("pai-act-run@.service"),
     // Brain v3's mind: the talker, which answers every line said to the lamp
-    // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
-    embedded!("pai-mind.service"),
-    // The Dec 22 design's stream, which thinks all the time (docs/thought.md).
-    embedded!("pai-thought.service"),
-    // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
+    // (docs/talk.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
+    embedded!("pai-talk.service"),
+    // The Dec 22 design's stream, which thinks all the time (docs/think.md).
+    embedded!("pai-think.service"),
+    // Quick web look-ups for the mind and the voice (docs/talk.md, "Quick web searches").
     embedded!("pai-search.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
@@ -237,7 +237,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-control.service",
     "pai-controls.service",
     "pai-ears.service",
-    "pai-expression.service",
+    "pai-mood.service",
     "pai-eyes-camera-helper.service",
     "pai-eyes.service",
     "pai-gate.service",
@@ -246,7 +246,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-learn.service",
     "pai-light.service",
     "pai-memory.service",
-    "pai-mind.service",
+    "pai-talk.service",
     "pai-name.service",
     "pai-npu.service",
     "pai-peek.service",
@@ -271,7 +271,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-skills-manage@.service",
     "pai-skills.service",
     "pai-tasks.service",
-    "pai-thought.service",
+    "pai-think.service",
     "lamp-update-apply.service",
     "lamp-update-back.service",
     "lamp-update.service",

@@ -12,18 +12,18 @@ lamp-52e6 with Gemini made unreachable (the last kept in
 second route answered eight of eight questions there. A switch mid-line and
 Gemini's return have run on the host only.
 
-## `pai-mind` answers (#10529)
+## `pai-talk` answers (#10529)
 
 The voice hears and speaks; it has no chat of its own for what is said to the
 lamp or typed on it. (Texts from the app, `PAI_MESSAGES`, off in the product,
 still have theirs: [messages.md](messages.md).) Every line it
-lets through is answered by `pai-mind`, on the bus:
+lets through is answered by `pai-talk`, on the bus:
 `PAI_SECOND_AGENT_URL=bus:voice/say`, the one value taken. Without it, or
 without the bus, the voice does not start: it never falls back to another mind.
 
 The voice asks the mind for nothing: the mind hears the line on `hearing/line`
 and answers it by `voice/say`, a piece at a time as it writes (contract 0.153;
-[mind.md](mind.md), "What it answers"). The door hands each piece to this route
+[talk.md](talk.md), "What it answers"). The door hands each piece to this route
 by the voice's own private ask `voice/talk`, and the talk's `robot/outcome`
 says how much of it was heard. A line only the stream called (`for_me` on
 `call/verdict`) and a remark have no turn of the voice: one is opened for
@@ -31,7 +31,7 @@ their talk. A typed line is said on `hearing/line` by the process that hears,
 which the typing door asks by `voice/talk`.
 
 A note of the lamp's own (an app's words to be worded, a task's news) is on no
-`hearing/line`, as nobody said it: the voice hands it to `pai-mind` by the
+`hearing/line`, as nobody said it: the voice hands it to `pai-talk` by the
 private ask `mind/hear`, under an id of the voice's own, and its answer comes
 back as any talk.
 
@@ -106,7 +106,7 @@ refused (unknown fields are refused).
 | `search_extra` | no | fields of the search request of its own (Exa's `type`, say) |
 | `openrouter_model` | no | still accepted, and used by no switch since `PAI_SECOND_CHAT=openrouter` was removed |
 | `openrouter_reasoning_effort` | no | as `openrouter_model`: still accepted, not used |
-| `deepseek_model` | no | the model the memory's nightly pass asks; `pai-mind` reads it here too ([mind.md](mind.md), "The model"); absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
+| `deepseek_model` | no | the model the memory's nightly pass asks; `pai-talk` reads it here too ([talk.md](talk.md), "The model"); absent: `deepseek-flash` (DeepSeek-V4.1-Flash-1017). DeepSeek's peak hours, 01:00–04:00 and 06:00–10:00 UTC on weekdays, cost double; no switch for them |
 | `deepseek_base_url` | no | the relay these go through instead of DeepSeek's own API (#1934): `<base>/chat/completions`, `<base>/v1/tools/search` and `/v1/tools/fetch`, with the relay's credential (`llm_credential_file`) as the bearer, and no `deepseek.key`; absent: the company relay's own DeepSeek (`llm_base_url` on `campaign-api.autonomous.ai` gives `…/api/v1/ai/v1/deepseek`, #2978) when `llm_base_url` is on the company relay, else DeepSeek's own API with `deepseek.key`. `PAI_SECOND_DEEPSEEK_BASE_URL` in the unit's environment goes over it. The product unit no longer sets that variable, so the relay's routes may take the chat to a nearer address (#2882) |
 
 Always (#2882; its switch removed on 11 Dec) the second worker asks the relay which
@@ -454,7 +454,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
 
 - **Text model** (`net/chat.rs`): `POST <base>/chat/completions`,
   `Authorization: Bearer <key>`, `"stream": true`. It answers nobody who
-  speaks to the lamp: `pai-mind` does ("`pai-mind` answers", above). It is for
+  speaks to the lamp: `pai-talk` does ("`pai-talk` answers", above). It is for
   texts from the app, a skill made in the app, the memory's nightly pass and
   the probes.
   The answer is read as server-sent events and cut into sentences as it
@@ -478,7 +478,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   failure) rather than leaving a half answer as the whole one.
 - **When the mind can't answer** (`second_provider/agent_reply.rs`): one
   failure line a turn, said to a person who spoke.
-  - **At its model's usage limit** `pai-mind` says so on `mind/words`
+  - **At its model's usage limit** `pai-talk` says so on `mind/words`
     (`why: "usage_limit"`, and `back_at` when the service gave a time;
     contract 0.93), and the voice says it (`say_the_limit`): "I've hit my
     usage limit. It comes back at 7 AM.", in the lamp's local time and the
@@ -562,7 +562,7 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   look asked of it is told it saw nothing (`Services::sees`).
 
 The voice searches nothing any more: `net/search.rs` and `PAI_SECOND_SEARCH`
-went with its chat. `pai-mind` looks things up ([mind.md](mind.md)).
+went with its chat. `pai-talk` looks things up ([talk.md](talk.md)).
 
 A service's answer becomes the turn's failure reason (`fault`): 401 and 403
 Authentication, 402 QuotaExceeded, 429 RateLimited, 5xx ServerUnavailable,
@@ -573,7 +573,7 @@ timeout ResponseTimeout.
 
 > **History since 24 Dec 2026.** Much of this section tells how the voice's own
 > chat answered: its rounds, tools, looks, lead-ins and the lines it said when it
-> was slow. That chat is gone and `pai-mind` answers ("`pai-mind` answers",
+> was slow. That chat is gone and `pai-talk` answers ("`pai-talk` answers",
 > above). What it says of hearing, speaking, cut-ins and the switch between
 > workers still holds. Where it names a function or a `PAI_*` setting the code
 > no longer has, the code is right.
@@ -1351,7 +1351,7 @@ order is kept. A written turn is the same from the chat on.
     #4285); a line said by the name is answered as before. Then the
     wait of the name alone (not of a short line begun with it, which is
     still answered) is the stir's hold, `NIGHT_NAME_CARRIES_FOR` (5 s,
-    `pai_expression::STIR_HOLD_US`), not 2.5 s: a person who says
+    `pai_mood::STIR_HOLD_US`), not 2.5 s: a person who says
     "Lamp.", sees the head lift and asks "What time is it?" 3 s later is
     answered, the line said by the name as below, and the answer wakes the
     lamp (the reviewer's P2 on #4285: past 2.5 s the line was judged fresh
@@ -2228,8 +2228,8 @@ that follows their cut care turn, below), never on its own.
   line word for word, no other number, unless a note says the lamp says it
   itself. So a line the check misses, and the Live route, still get it from
   the model. Built when the worker starts.
-  `pai-mind` tells its model the same, with the line and whether the lamp says
-  it after this answer from `voice/care` (`Care::tell_on`, `crates/mind/src/care.rs`).
+  `pai-talk` tells its model the same, with the line and whether the lamp says
+  it after this answer from `voice/care` (`Care::tell_on`, `crates/talk/src/care.rs`).
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
@@ -2242,7 +2242,7 @@ that follows their cut care turn, below), never on its own.
   30 s is not caught.
 - **A care turn on the second route.** The line caught (or, within the
   hold, one asking who they can call, `care_line::asks_who_to_call`) is
-  noted beside its words by `pai-mind`, from `voice/care` (when the line was
+  noted beside its words by `pai-talk`, from `voice/care` (when the line was
   said in the last 5 min: don't repeat it unless they ask), kept out of memory
   (`remember::keep_out`) and held from the running summary and its talk
   note (`care_line::hold_from_summary`, `Thread::held_for`), across a
@@ -2867,7 +2867,7 @@ and its authority kept fresh during the rest of startup.
 
 > **History since 24 Dec 2026.** Much of this section tells how the voice's own
 > chat answered: its rounds, tools, looks, lead-ins and the lines it said when it
-> was slow. That chat is gone and `pai-mind` answers ("`pai-mind` answers",
+> was slow. That chat is gone and `pai-talk` answers ("`pai-talk` answers",
 > above). What it says of hearing, speaking, cut-ins and the switch between
 > workers still holds. Where it names a function or a `PAI_*` setting the code
 > no longer has, the code is right.
@@ -2899,8 +2899,8 @@ it: `PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json`,
 `PAI_SECOND_SPEECH_MODEL=eleven_v4_turbo`, the down-line and the wait cue.
 **Since ruling 1 of 23 Dec 2026 the product unit's lines are answered by the mind:**
 `PAI_SECOND_AGENT_URL=bus:voice/say`. The mind hears every line on `hearing/line`
-and the voice speaks its words as they come on `voice/say`; `pai-mind` is a product unit
-beside it ([mind.md](mind.md)). The voice's own chat, and `PAI_SECOND_CHAT` with it, was
+and the voice speaks its words as they come on `voice/say`; `pai-talk` is a product unit
+beside it ([talk.md](talk.md)). The voice's own chat, and `PAI_SECOND_CHAT` with it, was
 removed on 24 December.
 
 **A product lamp needs nothing a person adds** (the first builder at 21:08
@@ -5271,7 +5271,7 @@ after a take-over, but now for every turn:
     product's switches too), `with_hey_only_a_call_whose_greeting_speech_to_text_lost_is_kept`
     (lamp-74ff's switches), `with_hey_only_words_call_the_lamp_only_after_a_greeting`.
   - **One simple rule, with `PAI_SIMPLE_CALL=on`** (on in the product).
-    - **`pai-mind` says which lines are answered** (`settled.rs`;
+    - **`pai-talk` says which lines are answered** (`settled.rs`;
       [call.md](call.md)): the turn waits for its line's settled verdict. One
       that comes after a newer line began is asked in that line's turn. The
       rule below is the voice's own copy, used only where there is no bus.
@@ -6424,7 +6424,7 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
   ([memory.md](memory.md), [switches.md](switches.md)).
 - **A look's picture is no longer the voice's** (24 Dec 2026): its look,
   `look_topic.rs` and the still it kept (`/run/pai-voice/look.jpg`) went with
-  its chat. `pai-mind` asks the eyes ([mind.md](mind.md)). The voice only says
+  its chat. `pai-talk` asks the eyes ([talk.md](talk.md)). The voice only says
   when the camera may be open, on `voice/camera_permit`
   (`PAI_EYES_PERMIT_SOCKET`, `body_link::EyesLink`). Gone from the eyes since (#10152):
   their own still for a look. A `{"look_full":ID}` (or
@@ -7006,7 +7006,7 @@ service.
 
 The owner, 19 October (08:5x and 09:0x): test DeepSeek's models and its web
 search. The chat they chose, `PAI_SECOND_CHAT=deepseek`, is gone with the voice's
-own chat; `pai-mind` asks the same model ([mind.md](mind.md)). What is left here:
+own chat; `pai-talk` asks the same model ([talk.md](talk.md)). What is left here:
 
 - **`PAI_SECOND_SEARCH`:** `deepseek` (DeepSeek's Search & Fetch as
   `web_search` and `fetch_page`, with any chat) or `exa` (`search_url`). The
@@ -8131,7 +8131,7 @@ running, nothing changes; pai-control's side is always on too.
 
 A spoken line that is a running app's manifest trigger, word for word, is sent
 to that app in code before any model is asked, on this chat and when lines go to
-`pai-mind` (`app_triggers::said`, `second_provider::app_took_the_line`). Case,
+`pai-talk` (`app_triggers::said`, `second_provider::app_took_the_line`). Case,
 punctuation and the lamp's name in front don't matter; any other word does, and
 such a line is answered as ever. The app has 3 s to take it. Taken, nothing else
 answers; not taken, the line is answered. Not matched: a trigger made solely
@@ -8348,7 +8348,7 @@ asked, and the stream hears it.
   refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
   talks over a person.
 - **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
-  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one. It is
+  it comes, though the lamp speaks, and `pai-talk` judges it as it does a spoken one. It is
   accepted with no `request`, since a stop is not answered.
 - **What it says:** its words go on `voice/heard` as one finished piece with its request, so
   `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,

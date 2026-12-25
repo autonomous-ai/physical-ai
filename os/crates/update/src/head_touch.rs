@@ -61,7 +61,7 @@ const ORIGINAL: Layout = Layout {
 const PRODUCT: Layout = Layout {
     controls: "pai-controls.service",
     voice: "pai-voice.service",
-    expression: "pai-expression.service",
+    expression: "pai-mood.service",
     body: "pai-body.service",
     pins: NEW_PINS,
     touch: "PAI_HEAD_TOUCH",

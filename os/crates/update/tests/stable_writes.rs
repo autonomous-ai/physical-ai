@@ -326,10 +326,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // Ruling 1 of 23 Dec 2026: the mind moves from its crate's folder into the
         // product, as the B arm ran it. It judges each line too.
-        "product/pai-mind.service" => {
+        "product/pai-talk.service" => {
             Some("d0c24a053f43090c72e5c20e60354db22967a21bb4436d1513d6657710cd8844")
         }
-        "product/pai-thought.service" => {
+        "product/pai-think.service" => {
             Some("57b4a5235766ec686b8ae246d9fe59d32775d6ebfd5cdabbb57aafdb5ac6a260")
         }
         // The mind's web look-ups, from its crate's folder (#12578).
@@ -412,7 +412,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // watch-you-leave and smoky-air's skill.toml say the choice weighs
         // what a skill starts by itself. Text and comments only: no key or
         // value changes, so an update or a rollback runs every skill as before.
-        // #12537 (Brain v3): night-sleep's SKILL.md says `pai-thought` holds the
+        // #12537 (Brain v3): night-sleep's SKILL.md says `pai-think` holds the
         // lamp's sleep now. Text only: no key or value changes.
         // #12713 (Brain v3): pose has no "okay" of its own: its say step and
         // `speak = true` are gone, so the stand is asked at once.
@@ -598,12 +598,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         " --bus-root",
     ),
     // Brain v3 (contract 0.191): which accounts are linked, by name alone,
-    // answered to pai-mind on the bus, for whoever speaks in the private room.
+    // answered to pai-talk on the bus, for whoever speaks in the private room.
     (
         "product/pai-services.service",
         "Environment=PAI_SKILL_SECRETS=on\n",
         "Environment=PAI_SKILL_SECRETS=on\n\
-         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
+         # Which accounts are linked, by name alone, answered to pai-talk on the bus (services/linked, docs/contract/0.191.md).\n\
          # In the private room whoever asks is the owner, as in pai-voice.service.\n\
          Environment=PAI_PRIVATE_ROOM=on\n",
     ),
@@ -628,7 +628,7 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/lamp-journal -/var/lib/pai-journal -/var/lib/pai/voice -/var/lib/pai/consent -/var/lib/pai/light\n\
          # A person's mute, kept by the gate (brain-v3-contract.md 0.19).\n\
          InaccessiblePaths=-/var/lib/pai-gate\n\
-         # The day's descriptions of what the lamp saw (thought.md).\n\
+         # The day's descriptions of what the lamp saw (think.md).\n\
          InaccessiblePaths=-/var/lib/pai-thought\n",
     ),
     // ACTS (contract 0.197): the socket that starts one act of the library is pai-act's alone.
@@ -1494,9 +1494,9 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // Brain v3's six new parts on `first/brain-v3` (`added_digest`), and
     // `pai-addons.service` and `pai-policy.service` gone (#11935, #11999).
     // #10709's A41: `pai-setup-language.service` (`added_digest`).
-    // `pai-mood.service` retired (#12577). `pai-mind`, `pai-thought` and
+    // `pai-mood.service` retired (#12577). `pai-talk`, `pai-think` and
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
-    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
+    // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-talk`. The unit of one act and
     // its socket (contract 0.197).
     assert_eq!(install::PRODUCT.len(), 75);
     let mut errors = Vec::new();
@@ -1535,9 +1535,9 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // and `pai-addons.service` and `pai-policy.service` gone (#11935, #11999),
     // and the owner's language one-shot
     // (`pai-setup-language.service`, #10709's A41). `pai-mood.service` retired
-    // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
+    // (#12577). `pai-talk`, `pai-think` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
-    // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
+    // `pai-call` retired: it runs inside `pai-talk`. The unit of one act and its socket (contract 0.197).
     assert_eq!(build.units.len(), 63);
     compare(
         "lamp-product-skills",

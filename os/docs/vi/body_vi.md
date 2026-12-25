@@ -120,7 +120,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 - **Giới hạn.** Ở mọi mức, mỗi động tác nằm trong giới hạn của bộ sinh clip về tốc độ nhanh nhất của từng khớp và khoảng cách xa nhất khỏi tư thế. Khi chạy, Body vẫn giữ nó trong tầm với, tốc độ và quy tắc chống đổ của V1.
 - Kiểm thử: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, và `every_named_move_plays_and_reports_once` (mọi tên theo hợp đồng).
 
-**Các động tác riêng của một cảm xúc** (hợp đồng 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` và `hide`, do `pai-expression` yêu cầu khi đèn ngạc nhiên, sợ hoặc ngượng ở mức vừa, và `droop`, `startle`, `delight` và `cower` khi đèn rất buồn, rất ngạc nhiên, rất vui và rất sợ. Không model nào được mời dùng chúng, dù dòng suy nghĩ có đọc tên chúng khi được báo một động tác đã kết thúc ra sao.
+**Các động tác riêng của một cảm xúc** (hợp đồng 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` và `hide`, do `pai-mood` yêu cầu khi đèn ngạc nhiên, sợ hoặc ngượng ở mức vừa, và `droop`, `startle`, `delight` và `cower` khi đèn rất buồn, rất ngạc nhiên, rất vui và rất sợ. Không model nào được mời dùng chúng, dù dòng suy nghĩ có đọc tên chúng khi được báo một động tác đã kết thúc ra sao.
 
 | động tác | |
 |---|---|
@@ -385,7 +385,7 @@ hết hạn. Chủ đề này chỉ cho biết thân đèn có đang bị giữ 
 ## Khi người bảo dừng (trên `act/request`; hợp đồng 0.57 và 0.151)
 
 Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `pai-gate` báo việc này trên
-`act/request`, từ phán quyết loại `stop` của `pai-mind` hoặc từ cú bấm. Body chỉ nhận nó từ
+`act/request`, từ phán quyết loại `stop` của `pai-talk` hoặc từ cú bấm. Body chỉ nhận nó từ
 `pai-gate.service`, qua datagram, không bao giờ từ giá trị đã lưu (`stop_in.rs`), và không chờ
 `pai-act`, Voice hay bộ chọn. Ngay trong bước nhận được (`Asked::stopped`):
 

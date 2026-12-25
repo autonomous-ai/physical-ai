@@ -972,7 +972,7 @@ skill's say, so the voice's loop never waits for it, and checked as a
 socket client's `text` is (1 to 900 bytes, no control characters): one that
 fails is refused, never queued. Like any say, it does not ask the Policy. It
 is said once when the body first lets go, not for each report; again only
-when the lamp is called by name (`call/verdict`'s `start`, `pai-mind`'s word), at most
+when the lamp is called by name (`call/verdict`'s `start`, `pai-talk`'s word), at most
 once in 2 minutes from when it was last handed over, longer than its minute's
 expiry so a second is never queued while the first may wait, and so a lamp
 named again and again in a meeting does not repeat its plea at each mention;
@@ -1018,11 +1018,11 @@ a stop. A goal whose call has less than 20 ms left when the voice reads it
 is refused, `too_late`, and nothing is said: its answer could otherwise reach
 the caller after it stopped waiting, with no goal id to cancel while the line
 is said. A bus call is answered in about 0.1 ms ([bus.md](bus.md)).
-`pai-body`, `pai-seen` and `pai-cloud` give a goal 5 s; `pai-mind` gives a
+`pai-body`, `pai-seen` and `pai-cloud` give a goal 5 s; `pai-talk` gives a
 moment's first line the time left to the moment plus 150 ms, and every
 later line 3 s.
 
-**An answer waits for a pause, not for quiet.** `pai-mind`'s exact line marked
+**An answer waits for a pause, not for quiet.** `pai-talk`'s exact line marked
 `answers`, its answer to a person's line, starts once no line is open and
 nobody has been heard for 0.3 s, and may wait 8 s for that. So does what a
 person asked to be told of, as a reminder that is due (a claim at `person`,
@@ -1047,7 +1047,7 @@ it. The voice checks a Brain v3 ask at the door, as `pai-body` checks
 
 - the call id and the cause are ids, and the claim's source is a code;
 - the claim is within its caller's priority, by the unit the kernel names,
-  as `pai-body` takes one: `pai-mind` up to `conversation`, or `person` with
+  as `pai-body` takes one: `pai-talk` up to `conversation`, or `person` with
   a cause (the line said to the lamp); `pai-skills` up to `skill`;
   `pai-controls`, which speaks for a person, any. No other unit carries a
   claim. The contract's third part that may say `person`, the app's bridge,
@@ -1074,10 +1074,10 @@ the voice says only whose the say is, and its output is speech, so `own`,
 
 | Whose say | Who, by the unit the kernel names | Held? |
 |---|---|---|
-| A person's | `pai-cloud` and `pai-control` (the app), the voice's own parts, or a claim at `person` from `pai-mind` (the line said to the lamp) or `pai-controls` | never |
+| A person's | `pai-cloud` and `pai-control` (the app), the voice's own parts, or a claim at `person` from `pai-talk` (the line said to the lamp) or `pai-controls` | never |
 | Owed | `pai-seen` (the opt-in said back) | never |
-| Weighed already | `pai-skills`, which weighs each run before it begins, and `pai-mind` at `skill`, whose go the choice weighed | not here |
-| The lamp's own | every other: `pai-body`'s seat line, `pai-mind` at any other priority | by `own`, `all` or `speak` |
+| Weighed already | `pai-skills`, which weighs each run before it begins, and `pai-talk` at `skill`, whose go the choice weighed | not here |
+| The lamp's own | every other: `pai-body`'s seat line, `pai-talk` at any other priority | by `own`, `all` or `speak` |
 
 The hold is read as each goal is read, on the action's own thread: one read
 of a kept topic, never on the speaking path. A hold that has lapsed (the gate

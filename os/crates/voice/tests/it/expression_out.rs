@@ -1,12 +1,12 @@
 //! What the voice says of its own timing, taken by the part it is said
-//! for: Expression's planner (`pai_expression::Engine`), which refuses
+//! for: Expression's planner (`pai_mood::Engine`), which refuses
 //! anything out of order, stale, or belonging to a turn that is over.
 //!
 //! One made-up minute of the voice's loop, passed through
 //! `pai_voice::expression_out::Timing` every 10 ms and into the planner
 //! as it would arrive on the bus. Nothing may be refused, and the planner
 //! must make of it the behaviours it was written for.
-use pai_expression::{Catalogue, Engine, Input};
+use pai_mood::{Catalogue, Engine, Input};
 use pai_voice::{
     expression_out::{Said, Seen, Timing, sounds},
     ring_wire::RingPhase,
@@ -361,7 +361,7 @@ fn said_ahead_the_lamps_sound_reaches_the_planner_in_time() {
 fn the_held_turn_pair_is_taken_whole_by_the_rest_catalogue() {
     use pai_voice::expression_out::{Resumable, ResumableSaid};
     let catalogue =
-        Catalogue::from_json(include_str!("../../../expression/rest-behaviours.json")).unwrap();
+        Catalogue::from_json(include_str!("../../../mood/rest-behaviours.json")).unwrap();
     let mut engine = Engine::new(catalogue, true, BOOT).unwrap();
     let mut timing = Timing::new(BOOT, "voice-run-1");
     let mut second = Resumable::default();

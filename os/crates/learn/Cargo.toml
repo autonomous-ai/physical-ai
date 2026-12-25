@@ -12,14 +12,14 @@ pai-msgs = { path = "../msgs" }
 serde.workspace = true
 serde_json.workspace = true
 signal-hook = "0.4"
-# The list engine's model (`pai-learn list`, docs/learn.md "The list"): asked as pai-mind and
-# pai-thought ask theirs, from the second route's settings file, so no new package.
-pai-mind = { path = "../mind" }
+# The list engine's model (`pai-learn list`, docs/learn.md "The list"): asked as pai-talk and
+# pai-think ask theirs, from the second route's settings file, so no new package.
+pai-talk = { path = "../talk" }
 tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
 tempfile = "3"
-# A scripted OpenAI-compatible model for `pai-learn list`'s program test, as pai-thought's uses.
+# A scripted OpenAI-compatible model for `pai-learn list`'s program test, as pai-think's uses.
 pai-model-standin = { path = "../model-standin" }
 
 [lints]

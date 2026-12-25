@@ -8,7 +8,7 @@ each step:
     impulse   a skill or the mood wanted something (skills/impulses, mood/impulses)
     line      or a person said something to the lamp (hearing/line)
     choice    pai-policy's verdict on the impulse, and why (policy/decisions)
-    mind      pai-mind's decision (mind/decision)
+    mind      pai-talk's decision (mind/decision)
     ask       the ask to an actor, from its outcome: when the actor began it
     outcome   how it went (robot/outcome)
 

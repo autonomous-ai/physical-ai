@@ -35,7 +35,7 @@
 //! to be away then, so the last value runs out and a reader knows nothing.
 //! Looks are 250 to 600 ms apart while the camera is open, so none for
 //! [`BLIND_AFTER_US`] is not looking, as Expression counts the eyes quiet
-//! (`crates/expression/src/alive.rs`, `EYES_QUIET_US`). When looks come back
+//! (`crates/mood/src/alive.rs`, `EYES_QUIET_US`). When looks come back
 //! after that, the count of nobody begins again from then: what happened
 //! while the eyes were shut is not known.
 use pai_msgs::{RoomPresence, SeenBy};

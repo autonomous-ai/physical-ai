@@ -18,7 +18,7 @@ sounds only with a person's yes to room sounds. It keeps no sound.
 - It does not hear words, or when a person's turn starts and ends. `pai-voice`
   does, on microphone 2.
 - It does not hear the name (`pai-name`) or "stop" (`pai-stop`).
-- It does not react to a knock. `pai-expression` glances, and `pai-thought`
+- It does not react to a knock. `pai-mood` glances, and `pai-think`
   decides anything more, from what `pai-world` tells it.
 - It does not decide if it may listen. `pai-voice` gives the lease, and
   `pai-gate` holds the mute.

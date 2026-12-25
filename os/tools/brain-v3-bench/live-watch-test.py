@@ -38,13 +38,13 @@ def act(kind, what, answers=None):
 
 
 JOURNAL = [
-    "pai-thought: step s1: clock, 0 actions, 1800 ms",
-    "pai-thought: step s2: change, 2 actions, 2400 ms",
-    "pai-thought: step s3: change, 1 actions, 3100 ms",
-    "pai-thought: step s4: refused: an action of a kind not on the list",
-    "pai-thought: step s5: failed: the model's answer didn't come",
-    "pai-thought: step s6: cut by a new moment",
-    "pai-thought: step s7: not published: bus",
+    "pai-think: step s1: clock, 0 actions, 1800 ms",
+    "pai-think: step s2: change, 2 actions, 2400 ms",
+    "pai-think: step s3: change, 1 actions, 3100 ms",
+    "pai-think: step s4: refused: an action of a kind not on the list",
+    "pai-think: step s5: failed: the model's answer didn't come",
+    "pai-think: step s6: cut by a new moment",
+    "pai-think: step s7: not published: bus",
 ]
 
 
@@ -135,14 +135,14 @@ class BodyMoves(unittest.TestCase):
 class Follow(unittest.TestCase):
     def test_a_followed_command_is_read_as_it_writes_until_stopped(self):
         lines = []
-        proc, reader = side.follow(["sh", "-c", "echo 'pai-thought: step a: clock, 0 actions, 900 ms'; echo two; exec sleep 30"], lines)
+        proc, reader = side.follow(["sh", "-c", "echo 'pai-think: step a: clock, 0 actions, 900 ms'; echo two; exec sleep 30"], lines)
         deadline = time.time() + 5
         while len(lines) < 2 and time.time() < deadline:
             time.sleep(0.05)
         proc.terminate()
         proc.wait()
         reader.join(timeout=5)
-        self.assertEqual(lines, ["pai-thought: step a: clock, 0 actions, 900 ms", "two"])
+        self.assertEqual(lines, ["pai-think: step a: clock, 0 actions, 900 ms", "two"])
         self.assertEqual(side.count([], [], lines, 60)["step_ms"]["n"], 1)
 
 

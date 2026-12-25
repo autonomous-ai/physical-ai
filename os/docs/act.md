@@ -2,7 +2,7 @@
 
 The Curious Lamp's design (23 Dec 2026, the design page's row 19) puts one
 program between the lamp's own minds and its parts. The stream
-(`pai-thought`), the reflexes (`pai-attention`, `pai-expression`) and the
+(`pai-think`), the reflexes (`pai-attention`, `pai-mood`) and the
 talker each say what they want done on `act/request`. `pai-act` gives each
 device one turn at a time, by one fixed rank, and is the one writer of what
 those minds ask the parts. It is the mirror of the shared picture
@@ -60,8 +60,8 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   one clock and never passes the flag.
 - **It reads:**
   - `act/request`, from its writers alone, as the kernel names them
-    (`ActRequest::WRITERS`): `pai-thought` (root), `pai-attention` and
-    `pai-expression` (pai), and the talker (`pai-mind`, pai);
+    (`ActRequest::WRITERS`): `pai-think` (root), `pai-attention` and
+    `pai-mood` (pai), and the talker (`pai-talk`, pai);
   - `gate/senses` and `gate/hold`, and the stops on `act/request`, from `pai-gate` alone, and `body/lease`
     and `body/now`, from `pai-body` alone: what holds the lamp, the head's
     lease, and the body's own look to someone who called, count only from their
@@ -69,7 +69,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - `world/state`'s `signals.mind`: whether the mind can think
     ([below](#a-lamp-nobody-can-think-for));
   - `world/state`, and `light/state`, the person's own light: what a `dim` goes down from;
-  - `call/verdict` from `pai-mind` alone, and `robot/outcome`.
+  - `call/verdict` from `pai-talk` alone, and `robot/outcome`.
 - **It writes:** `body/move`, `light/request`, the talker's `mind/moment`
   `talk`, `skills/run`, `tasks/prepare` and `tasks/run`, plus `act/turns`, what became of each request,
   `act/now`, what holds the head, the voice and the skills and what waits for
@@ -169,7 +169,7 @@ before that.
   volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
   (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
   makes of the seven light functions of `actions/call`, which programs already out call by name.
-- **An ask that answers a person comes by `act/ask`** (private; `pai-mind`,
+- **An ask that answers a person comes by `act/ask`** (private; `pai-talk`,
   person keeps, `pai-control` for a computer or an agent, `pai-tasks` for an agent, `pai-cloud` for the app, and
   `pai-voice`, `pai-control` and `pai-bridge` for a volume, a light, a timer or a reminder a person changes another way), with an `act/request` as its body, and is answered: `given` once its
   part took it, with the part's `next` and `result` as they came; `waits`, with
@@ -390,7 +390,7 @@ before that.
   alone), once by its id. It moves nothing and says nothing aloud, so it waits
   for no turn and no verdict, and no stop or hold keeps it off its page. One
   memory doesn't keep (`full`, `none`, `failed`) is in the journal by its code.
-- **What the lamp feels goes to `pai-expression` at once** (kind `feel`, `expression/feel`, contract 0.175;
+- **What the lamp feels goes to `pai-mood` at once** (kind `feel`, `expression/feel`, contract 0.175;
   [mood.md](mood.md)), once by its id. It moves nothing itself, so like a note it takes no turn, and no stop
   or hold keeps it back. What shows of it, a light or a move, Expression asks for by itself, and goes by them.
   One it doesn't take (`too_soon`) is in the journal by its code.
@@ -439,9 +439,9 @@ Only safety and privacy, never a pace:
   lamp's own. A `gate/hold` holds its scope.
 - A talk waits while `gate/senses` is shut, and the voice's mute and the slide
   (`world/state`) hold the lamp's own speech.
-- A talk that answers a line waits for `pai-mind`'s verdict on that line,
+- A talk that answers a line waits for `pai-talk`'s verdict on that line,
   which comes just after the stream's step, and goes only if the line was for
-  the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
+  the lamp. A pause `pai-talk` is still `unsure` of is no verdict: "Hey Lamp"
   itself can sound like a stop, so the talk waits for the next one. With no
   verdict within 8 s it's passed over.
 - A person's own app (`from: app`) and a paired computer (`from: computer`) are

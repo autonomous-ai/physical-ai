@@ -382,7 +382,7 @@ impl Outcomes {
         self.line = Some((ask, kind.into(), at_us));
     }
 
-    /// `mind/decision` (`pai-mind`): one that said something to a person's
+    /// `mind/decision` (`pai-talk`): one that said something to a person's
     /// line is the cause of the reply to that line. What it says of its own
     /// accord goes by `voice/say`, and carries its cause itself.
     pub fn decision(&mut self, decision: &MindDecision) {

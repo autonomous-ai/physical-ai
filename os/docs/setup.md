@@ -160,7 +160,7 @@ person's light kept across a restart `/var/lib/pai/light` (emptied)
 voice's software mute and sleep from the head (`/var/lib/pai/voice/mute`,
 `--controls-mute`, #711) and the same mute as the gate keeps it
 (`/var/lib/pai-gate`, brain-v3-contract.md 0.19), what the stream saw today, in
-words (`/var/lib/pai-thought`, [thought.md](thought.md#what-it-saw-today)), the
+words (`/var/lib/pai-thought`, [think.md](think.md#what-it-saw-today)), the
 policy's log `/var/lib/pai-policy`, the person's parts of Harness under
 the tasks part's home (`/var/lib/pai-tasks/.harness/` `auth`,
 `connections`, `computer-id`, `cli/data`, `agent-messages`, `hook-routes`
@@ -1054,7 +1054,7 @@ The voice the lamp speaks in goes with them, as `setup/voice`
 (`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
 or the person's own with its service in `own`. The change helper publishes it
 after each new language and each new voice, and the keys helper after each change of
-a person's own keys. `pai-mind` reads it for `status`, and the voice before it
+a person's own keys. `pai-talk` reads it for `status`, and the voice before it
 takes another, which would never be heard over a person's own.
 
 The value has no lifespan and nothing renews it, since setup has no resident

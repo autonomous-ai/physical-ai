@@ -582,7 +582,7 @@ when the slide closes ([ring-choreography.md](ring-choreography.md), "A
 hand's sleep", #1362). Controls never opens microphones or clears a
 software mute.
 
-**Expression's head touch.** `pai-expression serve --head-touch` reads
+**Expression's head touch.** `pai-mood serve --head-touch` reads
 `voice/privacy` and counts a valid lease as the switch open when it says
 `physical_muted: false`, or `no_slide` (`runtime::privacy_muted_in`): a lamp
 with no slide has no switch to close, so a head tap looks up as on a lamp
@@ -633,7 +633,7 @@ pai-ears.
 **What a face tells a skill stays off without a yes.** The eyes do not read
 how a face seems, yes or no (taken out on 24 Dec 2026, eyes.md), so the
 face-expressions yes gates nothing in them: the camera, the gaze, presence,
-who is there and the speaking read run without it. `pai-thought` judges the
+who is there and the speaking read run without it. `pai-think` judges the
 feeling from the pictures it sends the model, and reads no yes for it: a kept
 no to face expressions doesn't stop that (asked on #12464). Current eyes omit gaze and pitch estimates. Skills, which
 can send what they read off the lamp, see neither `looking` nor `pitch`

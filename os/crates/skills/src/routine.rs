@@ -1018,7 +1018,7 @@ impl Manager {
 /// Why the lamp must not be moved: put to sleep by hand (the voice's mute,
 /// reason `sleep`), or kept private (the voice's own mute, or the privacy
 /// switch closed on `voice/privacy`), as Expression reads them
-/// (`crates/expression/src/alive.rs`, `runtime.rs`'s `privacy_muted_in`).
+/// (`crates/mood/src/alive.rs`, `runtime.rs`'s `privacy_muted_in`).
 /// The newest word on each, however old: a muted voice that went quiet is
 /// still muted, and a privacy word that is not a valid open lease counts as
 /// closed. Never said is awake: a lamp without either route.

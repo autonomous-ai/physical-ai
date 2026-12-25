@@ -1,5 +1,5 @@
 # A strong feeling moves the lamp by an act's file (contract 0.197): someone sits and works; the stream is calm while the lamp
-# stands up, then names happy, scared and sad, each of them big. `pai-expression` asks `pai-act` for one act at each, by its file's
+# stands up, then names happy, scared and sad, each of them big. `pai-mood` asks `pai-act` for one act at each, by its file's
 # name, and it plays to its end. Run it with `pai-sim run DIR --brain --thought-script thought-feeling-acts.thought.json`.
 0:05 arrive
 0:08 sit

@@ -26,7 +26,7 @@ Yêu cầu mà lần gọi còn dưới 20 ms khi giọng nói đọc tới bị
 sau khi bên gửi đã thôi chờ, khiến bên gửi không có mã yêu cầu để hủy trong
 khi câu vẫn được nói. Bus trả lời một lần gọi trong khoảng 0,1 ms
 ([bus.md](../bus.md)). `pai-body`, `pai-seen` và `pai-cloud` cho mỗi yêu
-cầu 5 giây; `pai-mind` cho câu đầu của một khoảnh khắc thời gian còn lại
+cầu 5 giây; `pai-talk` cho câu đầu của một khoảnh khắc thời gian còn lại
 của khoảnh khắc đó cộng 150 ms, và mỗi câu sau 3 giây.
 
 **Yêu cầu Brain v3** (chỉ trên `first/brain-v3`; mục
@@ -40,7 +40,7 @@ nhận, như `pai-body` kiểm tra `body/move`:
 
 - mã lần gọi và `cause` là mã hợp lệ, và `source` của claim là một mã;
 - claim nằm trong mức ưu tiên của bên gửi, theo dịch vụ mà nhân hệ điều
-  hành xác định, như `pai-body` nhận claim: `pai-mind` tới `conversation`,
+  hành xác định, như `pai-body` nhận claim: `pai-talk` tới `conversation`,
   hoặc `person` kèm `cause` (câu người đó nói với đèn); `pai-skills` tới
   `skill`; `pai-controls`, phần nói thay một người, mọi mức. Không dịch vụ
   nào khác mang claim. Phần thứ ba mà hợp đồng cho phép nói `person`, cầu
@@ -70,10 +70,10 @@ nó, còn `move` và `light` thì không (`say/action/gate.rs`):
 
 | Câu của ai | Ai, theo dịch vụ mà nhân hệ điều hành xác định | Bị giữ? |
 |---|---|---|
-| Của một người | `pai-cloud` và `pai-control` (ứng dụng), các phần của chính giọng nói, hoặc claim ở mức `person` từ `pai-mind` (câu người đó nói với đèn) hay `pai-controls` | không bao giờ |
+| Của một người | `pai-cloud` và `pai-control` (ứng dụng), các phần của chính giọng nói, hoặc claim ở mức `person` từ `pai-talk` (câu người đó nói với đèn) hay `pai-controls` | không bao giờ |
 | Còn nợ | `pai-seen` (câu nói lại khi người dùng đồng ý) | không bao giờ |
-| Đã được cân nhắc | `pai-skills`, phần cân nhắc mỗi lần chạy trước khi bắt đầu, và `pai-mind` ở mức `skill`, mà lựa chọn đã cân nhắc lệnh đi của nó | không cân nhắc lại ở đây |
-| Của chính đèn | mọi bên khác: câu báo ngồi nghỉ của `pai-body`, `pai-mind` ở mọi mức khác | bởi `own`, `all` hoặc `speak` |
+| Đã được cân nhắc | `pai-skills`, phần cân nhắc mỗi lần chạy trước khi bắt đầu, và `pai-talk` ở mức `skill`, mà lựa chọn đã cân nhắc lệnh đi của nó | không cân nhắc lại ở đây |
+| Của chính đèn | mọi bên khác: câu báo ngồi nghỉ của `pai-body`, `pai-talk` ở mọi mức khác | bởi `own`, `all` hoặc `speak` |
 
 Lệnh giữ được đọc mỗi khi đọc một yêu cầu, trên luồng riêng của tác vụ: một
 lần đọc một chủ đề được giữ, không bao giờ trên đường nói. Lệnh giữ đã hết
@@ -126,7 +126,7 @@ Kiểm thử: `say::action::tests`.
 
 ## Câu trả lời chờ một quãng ngắt, không chờ im lặng
 
-Dòng nguyên văn có `answers` của `pai-mind` (câu trả lời cho lời một người)
+Dòng nguyên văn có `answers` của `pai-talk` (câu trả lời cho lời một người)
 bắt đầu khi không còn câu nào đang mở và 0,3 giây không nghe ai nói; nó được
 chờ tối đa 8 giây. Lời khác của lamp vẫn cần trọn một giây không ai nói.
 Ngày 23/12 trong phòng có người nói liên tục, giây im lặng đó không đến và

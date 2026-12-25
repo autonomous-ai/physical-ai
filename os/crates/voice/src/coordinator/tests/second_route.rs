@@ -324,7 +324,7 @@ struct Run {
     exits: Vec<(&'static str, bool)>,
     /// What the voice said for Expression, as Expression takes it, in the
     /// order it was said (`Script::expression`).
-    expression: Vec<pai_expression::Input>,
+    expression: Vec<pai_mood::Input>,
 }
 
 fn dedup<T: PartialEq + Clone>(items: &[T]) -> Vec<T> {
@@ -1437,7 +1437,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         // (Second's read on #1722, 20 Oct 00:01; Eighth's 4 of 6 on Linux).
         let keep = |stop: Arc<AtomicBool>,
                     mut subscriber: pai_bus::Subscriber,
-                    input: fn(pai_bus::Message) -> pai_expression::Input| {
+                    input: fn(pai_bus::Message) -> pai_mood::Input| {
             std::thread::spawn(move || {
                 let mut kept = Vec::new();
                 loop {
@@ -1452,10 +1452,10 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
             })
         };
         let progress = keep(done.clone(), progress, |message| {
-            pai_expression::Input::Progress(message.parse().unwrap())
+            pai_mood::Input::Progress(message.parse().unwrap())
         });
         let sound = keep(done.clone(), sound, |message| {
-            pai_expression::Input::Sound(message.parse().unwrap())
+            pai_mood::Input::Sound(message.parse().unwrap())
         });
         let keeper = std::thread::spawn(move || {
             let mut kept = progress.join().unwrap();
@@ -4116,7 +4116,7 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
     let sounds = run
         .expression
         .iter()
-        .filter(|input| matches!(input, pai_expression::Input::Sound(_)))
+        .filter(|input| matches!(input, pai_mood::Input::Sound(_)))
         .count();
     assert!(sounds > 100, "{sounds} pieces of sound said for Expression");
     // Pieces lost between the voice and this test, by their stamps'
@@ -4126,14 +4126,14 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
         .expression
         .iter()
         .filter_map(|input| match input {
-            pai_expression::Input::Sound(sound) => Some(sound.playout.stamp.sequence),
+            pai_mood::Input::Sound(sound) => Some(sound.playout.stamp.sequence),
             _ => None,
         })
         .collect();
     sequences.sort_unstable();
     let lost = sequences.windows(2).map(|w| w[1] - w[0] - 1).sum::<u64>();
     // Through Expression's planner, with the product's speaking section.
-    let mut catalogue = pai_expression::Catalogue::from_json(include_str!(
+    let mut catalogue = pai_mood::Catalogue::from_json(include_str!(
         "../../../../../deploy/product/settings/expression.json"
     ))
     .unwrap();
@@ -4141,16 +4141,15 @@ fn the_second_routes_answer_nods_and_sways_the_head_as_it_is_spoken() {
     // says its sound ahead: the speaking motion takes the farthest piece
     // said (#1759, 20 Oct). At 0 here, it once hid that no lamp nodded.
     if catalogue.speaking.is_none() {
-        catalogue.speaking = pai_expression::Catalogue::from_json(include_str!(
-            "../../../../expression/alive-behaviours.json"
-        ))
-        .unwrap()
-        .speaking;
+        catalogue.speaking =
+            pai_mood::Catalogue::from_json(include_str!("../../../../mood/alive-behaviours.json"))
+                .unwrap()
+                .speaking;
     }
-    let mut engine = pai_expression::Engine::new(catalogue, true, EXPRESSION_CLOCK).unwrap();
-    let at_of = |input: &pai_expression::Input| match input {
-        pai_expression::Input::Progress(p) => p.timing.stamp.at_us,
-        pai_expression::Input::Sound(s) => s.playout.stamp.at_us,
+    let mut engine = pai_mood::Engine::new(catalogue, true, EXPRESSION_CLOCK).unwrap();
+    let at_of = |input: &pai_mood::Input| match input {
+        pai_mood::Input::Progress(p) => p.timing.stamp.at_us,
+        pai_mood::Input::Sound(s) => s.playout.stamp.at_us,
         _ => 0,
     };
     let mut inputs = run.expression.clone();

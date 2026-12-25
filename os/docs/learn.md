@@ -6,13 +6,13 @@ talks with. It reads the talk from `pai-memory`, asks a model, and gives the lis
 happened, it takes one thing: that somebody was heard, so it can wait for a quiet.
 
 What a person did just after one of the lamp's acts is told to the thinking itself, in order
-(`pai-thought`); the notes this program made of it are gone (contract 0.181).
+(`pai-think`); the notes this program made of it are gone (contract 0.181).
 
 ## Running it
 
 The product unit `pai-learn.service` starts `pai-learn --bus-root /run/pai-bus
 --second-config /etc/pai/voice/second.json` as root, with `pai.target`, after
-`pai-world`. It runs as root, as `pai-thought` does, to read the voice's
+`pai-world`. It runs as root, as `pai-think` does, to read the voice's
 private settings and key for the list's model, with `/etc/pai/voice` read-only
 and the network allowed. Without `--second-config` it doesn't start. It reports on `diagnostics`
 once a second as `learn`, with `received`, `unreadable` and `failing`, and it says that it stops
@@ -92,7 +92,7 @@ such list, the status is 1, nothing is written, and the old list stands. Status 
 line. One line on stderr gives how many entries came back, from which model, and how long it
 took, never the words.
 
-**The model** is asked as `pai-mind` asks its own, from the second route's settings file
+**The model** is asked as `pai-talk` asks its own, from the second route's settings file
 (`docs/second-voice.md`, "The configuration"). On a lamp that's DeepSeek through the relay,
 `deepseek-flash` unless the file's `deepseek_model` names another, with thinking off; a
 `deepseek_base_url` in the file takes DeepSeek there instead. With neither, it's the file's

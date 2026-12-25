@@ -1932,7 +1932,7 @@ A mood datagram with `quiet` in it is refused whole, as any unknown field is.
 ### A person's stop (on `act/request`; contracts 0.57 and 0.151)
 
 A person who says stop, or presses the button for it, is answered by the motors at once:
-`pai-gate` asks it on `act/request` (from `pai-mind`'s verdict of kind `stop`, or the press), and the
+`pai-gate` asks it on `act/request` (from `pai-talk`'s verdict of kind `stop`, or the press), and the
 body takes it from `pai-gate.service` alone, by datagram, never from the kept value
 (`stop_in.rs`). It never waits on `pai-act`, the voice or the choice. In the step it comes
 (`Asked::stopped`):
@@ -5297,7 +5297,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 - **Bounds.** Every level stays inside the generator's bounds for the fastest a joint may be asked and the farthest from the pose. The body still holds each to its reach, speeds and V1's anti-tip rule as it plays.
 - Tests: `curious::tests::*`, `a_curious_move_plays_at_the_level_asked`, and `every_named_move_plays_and_reports_once` (every contract name).
 
-**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-expression` for a surprise, a fright and shyness of medium strength, and `droop`, `startle`, `delight` and `cower` for a big sadness, a big surprise, a big joy and a big fright. Each has its file in `os/acts/acts/` (contract 0.197), so `pai-expression` asks for it as an act and a mind may name it as any other.
+**A feeling's own moves** (contract 0.164, #12872; `crate::felt_moves`): `recoil`, `shrink` and `hide`, asked by `pai-mood` for a surprise, a fright and shyness of medium strength, and `droop`, `startle`, `delight` and `cower` for a big sadness, a big surprise, a big joy and a big fright. Each has its file in `os/acts/acts/` (contract 0.197), so `pai-mood` asks for it as an act and a mind may name it as any other.
 
 | move | |
 |---|---|

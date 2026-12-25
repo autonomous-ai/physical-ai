@@ -361,7 +361,7 @@ mod world;
 pub use world::*;
 
 /// `camera/glimpse`: the camera's newest picture, small, for the stream,
-/// the eyes' private service with `pai-thought` its one caller.
+/// the eyes' private service with `pai-think` its one caller.
 pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
@@ -466,7 +466,7 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
 
-/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
+/// What `pai-talk` asks the voice to say for a timer that is due, before the timer's own text, when
 /// no model words it (contract 0.177). The voice says it in the owner's language
 /// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
 pub const RING_TIMER_DONE: &str = "Your timer is done.";

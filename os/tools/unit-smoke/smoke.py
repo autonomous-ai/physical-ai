@@ -9,7 +9,7 @@ import time
 
 ROOT = Path("/smoke")
 PRODUCT = ROOT / "product"
-DAEMONS = """act actions control expression health light memory npu
+DAEMONS = """act actions control mood health light memory npu
 schedule seen skills tasks update world
 attention gate learn posture""".split()
 ONESHOTS = "apps-folders apps-start region".split()
@@ -29,8 +29,8 @@ EXCLUDED = {
     "eyes-camera-helper": "USB camera (the eyes' camera helper, #11729)",
     "name": "mic2 and wake models",
     "voice": "ALSA capture, playback and provisioned voice",
-    "mind": "provisioned voice settings and key (second.json)",
-    "thought": "provisioned voice settings and key (second.json)",
+    "talk": "provisioned voice settings and key (second.json)",
+    "think": "provisioned voice settings and key (second.json)",
     "waking": "boot LED ring",
     "bridge": "developer kit only, no developer drop-in",
     "cloud": "paired backend, voice credential and installed build state",

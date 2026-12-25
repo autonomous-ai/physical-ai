@@ -17,10 +17,10 @@ impl ServicesLinkedRequest {
     pub const TYPE: &str = "pai_msgs/ServicesLinkedRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "services/linked/request";
-    /// Its two askers, as the kernel names them: `pai-mind` for the line a person asks in, and
+    /// Its two askers, as the kernel names them: `pai-talk` for the line a person asks in, and
     /// `pai-control` for an agent, with the line its work was asked for in.
     pub const CALLERS: &'static [Writer] = &[
-        Writer::new("pai-mind.service", "pai"),
+        Writer::new("pai-talk.service", "pai"),
         Writer::new("pai-control.service", "pai"),
     ];
 

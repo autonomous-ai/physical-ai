@@ -1,14 +1,14 @@
 # What the lamp feels: one program holds it
 
-The mind names a feeling. `pai-expression` holds it, lets it fade and shows it
-(`crates/expression/src/held.rs`, contract [0.175](contract/0.175.md)). It
+The mind names a feeling. `pai-mood` holds it, lets it fade and shows it
+(`crates/mood/src/held.rs`, contract [0.175](contract/0.175.md)). It
 needs no model and no network once it is named.
 
-1. A step's `mood` answer names a feeling ([thought.md](thought.md#what-the-lamp-feels-is-asked-for)).
-   `pai-thought` asks for it on `act/request`: the act `feel`, its id `<step>-feel`.
+1. A step's `mood` answer names a feeling ([think.md](think.md#what-the-lamp-feels-is-asked-for)).
+   `pai-think` asks for it on `act/request`: the act `feel`, its id `<step>-feel`.
 2. `pai-act` passes it on at once to `expression/feel`, a private service. It has
    no turn and waits for nothing, and no hold or stop keeps it back: it moves nothing itself.
-3. `pai-expression` holds it and shows it in the same step of its loop, 20 ms: the head,
+3. `pai-mood` holds it and shows it in the same step of its loop, 20 ms: the head,
    the light it asks for and the move it makes ([expression.md](expression.md#the-feeling-in-the-head-brain-v3)).
 4. It is said as `expression/state`'s `mood`, in that same step. `pai-world` passes it on
    whole as `world/state`'s `self.mood`, and every other program reads it there.
@@ -82,7 +82,7 @@ The talker is told what the lamp feels in the words of its line, not from here.
 
 ## What went with `pai-mood` and `mood/state`
 
-`pai-mood` wrote a topic of its own, `mood/state`, until 23 Dec 2026, and `pai-thought` after it until 0.175
+`pai-mood` wrote a topic of its own, `mood/state`, until 23 Dec 2026, and `pai-think` after it until 0.175
 took the topic out (the PM's 09:40 and 11:46 on
 [#12464](https://github.com/autonomous-ai/physical-ai/issues/12464)). An
 install takes its unit and program off a lamp that has them

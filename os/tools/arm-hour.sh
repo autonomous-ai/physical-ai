@@ -119,8 +119,8 @@ watch | A nods on most words; B about once a sentence, on a word that stands out
 sheet | #2034, Thirteen, 20 Oct 04:13 (#2030 in the build; #1759's speaking-ab.sh, 7b19b8bba or later)
 need | merged | 2030
 tell | The build has #2030. Take the lamp's own speaking section out of its catalogue first, as Thirteen's sheet says.
-tell | Arm A, dense: jq '.speaking += {"sentence_nods":0,"stress_step":0,"nod_spacing_us":0}' crates/expression/alive-behaviours.json >dense.json, then speaking-ab.sh --arms on --seconds 200 --speaking dense.json with "Hey Lamp, tell me a two-minute story about a cat who loved the rain."
-tell | Arm B, sparse: speaking-ab.sh --arms on --seconds 200 --speaking crates/expression/alive-behaviours.json, the same line. Note each arm's starts=, ends= and offsets= lines.
+tell | Arm A, dense: jq '.speaking += {"sentence_nods":0,"stress_step":0,"nod_spacing_us":0}' crates/mood/alive-behaviours.json >dense.json, then speaking-ab.sh --arms on --seconds 200 --speaking dense.json with "Hey Lamp, tell me a two-minute story about a cat who loved the rain."
+tell | Arm B, sparse: speaking-ab.sh --arms on --seconds 200 --speaking crates/mood/alive-behaviours.json, the same line. Note each arm's starts=, ends= and offsets= lines.
 question | Which reads as alive, A or B? (and both arms' starts=)
 end
 row | 3 | "Look for my keys" | moves | 5 min

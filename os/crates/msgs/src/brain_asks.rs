@@ -55,7 +55,7 @@ fn service_declaration(type_name: &str) -> Declaration {
 }
 
 /// A note the lamp or one of its programs wrote for the talker to word (`mind/hear`, asked by
-/// `pai-voice`, served by `pai-mind`): an app's `voice/say` to be worded, a task's news, a write
+/// `pai-voice`, served by `pai-talk`): an app's `voice/say` to be worded, a task's news, a write
 /// read back for a yes. Nobody said it, so it is on no `hearing/line`; a person's line never comes
 /// here (contract 0.153). Private, as it carries words. Its answer is a talk whose `answers_line`
 /// is `line`. The one thing said here of a person's line is its second reading (`again`).
@@ -195,7 +195,7 @@ impl TalkPiece {
 }
 
 /// Everything waiting, at an opening (`mind/moment`, asked by `pai-policy`,
-/// served by `pai-mind`).
+/// served by `pai-talk`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MindMomentRequest {
     /// The impulses let through to the mind, by id.
@@ -217,7 +217,7 @@ pub struct MindTalk {
     pub id: String,
     /// What to say, as the stream wrote it ("greet him").
     pub what: String,
-    /// The person's line it answers, asked only when `pai-mind` said that
+    /// The person's line it answers, asked only when `pai-talk` said that
     /// line was for the lamp; none for the lamp's own line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<String>,
@@ -378,7 +378,7 @@ impl MindMomentReply {
     }
 }
 
-/// Run a skill (`skills/run`, asked by `pai-policy` and `pai-mind`, served
+/// Run a skill (`skills/run`, asked by `pai-policy` and `pai-talk`, served
 /// by `pai-skills`). Its arguments are numbers, states and yes or no only.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SkillsRunRequest {
@@ -453,7 +453,7 @@ impl SkillsRunReply {
     }
 }
 
-/// Play a named move (`body/move`, asked by `pai-mind` and `pai-skills`,
+/// Play a named move (`body/move`, asked by `pai-talk` and `pai-skills`,
 /// served by `pai-body`). Later than the first loop: until then the body's
 /// present entrances stay.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -675,7 +675,7 @@ impl BodyMoveRequest {
         Self::FELT[6],
     ];
     /// What a surprise, a fright, shyness, a deep sadness, a great surprise, a great joy and a terror each do by themselves (contract 0.164), drawn for one
-    /// feeling each and asked by `pai-expression`. No model is offered them: it names the
+    /// feeling each and asked by `pai-mood`. No model is offered them: it names the
     /// feeling. The stream reads by these names how the lamp's own act ended, and one it writes is played.
     pub const FELT: [&str; 7] = [
         "recoil", "shrink", "hide", "droop", "startle", "delight", "cower",
@@ -751,13 +751,13 @@ impl BodyMoveReply {
 }
 
 /// A skill's brief for the mind (`skills/brief`, contract 0.7, asked by
-/// `pai-mind`, served by `pai-skills`): the skill's own line on how its
+/// `pai-talk`, served by `pai-skills`): the skill's own line on how its
 /// impulses are to be worded, from its manifest. It is words, so a private
 /// service (`Server::bind_private`, `Client::new_private`): no observer sees
 /// it. The mind keeps it for the skill until the skill changes.
 ///
 /// `all` (contract 0.36, the stream): the list of every skill on the lamp
-/// for the stream's opening, asked by `pai-thought` with `skill` empty. The
+/// for the stream's opening, asked by `pai-think` with `skill` empty. The
 /// stream picks when a skill runs (`skills/run`); this list says what each
 /// does and the steps a run may name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

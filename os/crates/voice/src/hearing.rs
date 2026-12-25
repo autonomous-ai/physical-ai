@@ -41,7 +41,7 @@
 //! - **Every line heard while awake is said**, to the lamp or not: the final
 //!   one carries what was said (`words`) and how it
 //!   sounded (`sound`: how long, and how far over the room's quiet by
-//!   `ears/level`), for `pai-thought`. What is answered is not decided here.
+//!   `ears/level`), for `pai-think`. What is answered is not decided here.
 //!   The lamp's own words heard back are taken out before they come here
 //!   (`second_provider`'s `persons_words`).
 //! - **A mute and the privacy slide stop it** ([`Hearing::shut`]): the open

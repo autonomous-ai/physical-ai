@@ -13,7 +13,7 @@ Group=pai
 Slice=pai-parts.slice
 LoadCredential=search-token:/var/lib/pai-cloud/search-token
 # Only the owner of a private service's listening folder, request/subs, may bind it (docs/bus.md), and /run is kept
-# until a reboot. Root can make both before pai-search does: pai-mind makes `request` when it asks its first web
+# until a reboot. Root can make both before pai-search does: pai-talk makes `request` when it asks its first web
 # search, and `pai-bus record-all`, run as root on a bench, then makes `subs` in it. pai-search would then be
 # refused at every start (PermissionDenied). As root, before the program: both folders, if they are there, are
 # given to pai, the same inodes, so an open client keeps sending to them. The shell goes into `request` first and

@@ -6,7 +6,7 @@ use std::{fs, path::PathBuf, time::Instant};
 
 const WAIT: Duration = Duration::from_secs(4);
 const UNIT: &str = "pai-voice.service";
-const MIND: &str = "pai-mind.service";
+const MIND: &str = "pai-talk.service";
 
 mod talk;
 
@@ -1124,12 +1124,12 @@ fn a_persons_an_owed_and_a_weighed_say_are_never_held() {
     }
 }
 
-/// The talker's own ask, as `pai-mind` makes it, read by the voice's own reader: a field one side
+/// The talker's own ask, as `pai-talk` makes it, read by the voice's own reader: a field one side
 /// adds and the other doesn't know refuses the whole line, and the lamp says nothing (Reviewer 4
 /// on #12775).
 #[test]
 fn the_talkers_own_say_is_one_the_voice_reads() {
-    use pai_mind::acts::Actors as _;
+    use pai_talk::acts::Actors as _;
     let path = PathBuf::from(format!("/tmp/vsaym{}", std::process::id()));
     fs::create_dir(&path).unwrap();
     let _root = Root(path.clone());
@@ -1139,15 +1139,15 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
         "voice/say",
         "pai_msgs/Say",
         "voice",
-        &[pai_bus::service::Writer::new("pai-mind.service", "root")],
+        &[pai_bus::service::Writer::new("pai-talk.service", "root")],
         pai_bus::caller::Caller {
             pid: 1,
             uid: 0,
-            unit: Some("pai-mind.service".into()),
+            unit: Some("pai-talk.service".into()),
         },
     )
     .unwrap();
-    let actors = pai_mind::acts::BusActors::with_outcomes(bus, Default::default());
+    let actors = pai_talk::acts::BusActors::with_outcomes(bus, Default::default());
     let asked = std::thread::spawn(move || {
         actors.say(
             "d-1-s1",
@@ -1157,7 +1157,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
                 id: "m1".into(),
                 at: 3,
             }],
-            pai_mind::acts::SaidFor::Line("h-1.2-3"),
+            pai_talk::acts::SaidFor::Line("h-1.2-3"),
             Duration::from_secs(3),
         )
     });
@@ -1171,7 +1171,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
     let (mut body, _, _) = ask::split(&goal.body).unwrap();
     assert_eq!(marks(&mut body).unwrap().len(), 1);
     assert_eq!(answers_line(&mut body).as_deref(), Some("h-1.2-3"));
-    assert!(line(&body, "pai-mind.service").is_ok(), "{body}");
+    assert!(line(&body, "pai-talk.service").is_ok(), "{body}");
     server.accept(goal).unwrap();
     assert!(asked.join().unwrap().is_ok());
 }

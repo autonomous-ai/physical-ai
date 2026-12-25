@@ -165,10 +165,10 @@ fn list(args: &[String]) -> ExitCode {
     }
 }
 
-/// The engine's model, from the second route's settings file, as `pai-mind` reaches its own:
+/// The engine's model, from the second route's settings file, as `pai-talk` reaches its own:
 /// `model` over its name, asked at [`pai_learn::list::TEMPERATURE`].
-fn chat(config: &Path, model: Option<String>) -> Result<pai_mind::model::ChatModel, String> {
-    use pai_mind::model::{ChatModel, Settings};
+fn chat(config: &Path, model: Option<String>) -> Result<pai_talk::model::ChatModel, String> {
+    use pai_talk::model::{ChatModel, Settings};
     let settings = Settings::read(config).map_err(|error| error.to_string())?;
     let mut route = settings.route().map_err(|error| error.to_string())?;
     if let Some(model) = model {
@@ -189,10 +189,10 @@ fn chat(config: &Path, model: Option<String>) -> Result<pai_mind::model::ChatMod
 /// [`LIST_WITHIN`], read by [`pai_learn::list::read`].
 fn ask_list(
     runtime: &tokio::runtime::Runtime,
-    chat: &pai_mind::model::ChatModel,
+    chat: &pai_talk::model::ChatModel,
     input: &serde_json::Value,
 ) -> Result<Vec<String>, String> {
-    use pai_mind::model::{Ask, Model, Piece};
+    use pai_talk::model::{Ask, Model, Piece};
     let messages = pai_learn::list::ask(input)?;
     let answer = runtime.block_on(async {
         let mut pieces = chat.ask(Ask {
@@ -207,7 +207,7 @@ fn ask_list(
                     Piece::Done => return Ok(()),
                     Piece::Failed(why) => return Err(why),
                     Piece::UsageLimit(_) => {
-                        return Err(pai_mind::model::USAGE_LIMIT_WHY.to_owned());
+                        return Err(pai_talk::model::USAGE_LIMIT_WHY.to_owned());
                     }
                     Piece::Calls(_) => {}
                 }
@@ -310,8 +310,8 @@ fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<
         }
         tried = Some(now);
         let started = std::time::Instant::now();
-        lamp.told = pai_mind::time::zone_now().map(|(zone, _)| {
-            Box::new(move |at| pai_mind::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
+        lamp.told = pai_talk::time::zone_now().map(|(zone, _)| {
+            Box::new(move |at| pai_talk::time::told(&zone, at)) as Box<dyn Fn(u64) -> String>
         });
         match learner.round(&mut lamp) {
             Ok(Some(made)) => {
@@ -352,7 +352,7 @@ fn memory(
     body: serde_json::Value,
 ) -> Result<serde_json::Value, String> {
     client
-        .call(&pai_mind::new_id("learn"), &body, MEMORY_WITHIN)
+        .call(&pai_talk::new_id("learn"), &body, MEMORY_WITHIN)
         .map_err(|error| format!("memory: {error}"))
 }
 
@@ -371,7 +371,7 @@ impl pai_learn::learner::World for Lamp {
     }
     fn told(&self, at_unix_ms: Option<u64>) -> Option<String> {
         match at_unix_ms {
-            None => pai_mind::time::told_now(),
+            None => pai_talk::time::told_now(),
             Some(at) => self.told.as_ref().map(|told| told(at)),
         }
     }

@@ -1,6 +1,6 @@
 //! `pai-act`, the shared action layer (the design page's row 19, the
 //! Curious Lamp, 23 Dec 2026). The lamp's own minds, the stream
-//! (`pai-thought`), the reflexes (`pai-attention`, `pai-expression`) and the
+//! (`pai-think`), the reflexes (`pai-attention`, `pai-mood`) and the
 //! talker, each say what they want done on `act/request`. `pai-act` gives
 //! each device one turn at a time by one fixed rank ([`pai_msgs::rank`],
 //! [`turns`]) and is the one writer of what the lamp's minds ask the parts:
@@ -164,7 +164,7 @@ impl Replied {
         }
     }
 
-    /// The call itself failed: its code, as `pai-mind` names them for its model.
+    /// The call itself failed: its code, as `pai-talk` names them for its model.
     fn failed(error: &io::Error) -> Self {
         Self::refused(match error.kind() {
             io::ErrorKind::NotConnected => "not_there",
@@ -1887,7 +1887,7 @@ fn answered(replied: Replied) -> ActAskReply {
 /// Who may call `act/ask`: the talker ([`ActAskReply::CALLERS`]), and off a
 /// lamp, where no kernel or no unit names a caller (a Mac, the virtual lamp's
 /// container: `LAMPOS_CONTAINER=1`, which no product unit sets), this
-/// process's own user, as pai-mind takes its own private asks.
+/// process's own user, as pai-talk takes its own private asks.
 fn callers() -> Vec<pai_bus::Writer> {
     let mut callers = ActAskReply::CALLERS.to_vec();
     let container = std::env::var("LAMPOS_CONTAINER").as_deref() == Ok("1");
@@ -2461,10 +2461,10 @@ fn held(
     Ok(slot.as_mut().expect("made above"))
 }
 
-/// `mind/moment` is private: on a lamp only pai-mind's answer is taken, as
+/// `mind/moment` is private: on a lamp only pai-talk's answer is taken, as
 /// the kernel names it (it runs as `pai`).
 fn mind_client(bus: &Bus) -> io::Result<Client> {
-    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+    const MIND: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-talk.service", "pai")];
     pai_ipc::private_call::client(bus, MIND_MOMENT_SERVICE, MIND_MOMENT_TYPE, BUS_NAME, MIND)
 }
 
@@ -2499,9 +2499,9 @@ fn named_setting(args: &serde_json::Map<String, Value>) -> String {
         .unwrap_or_else(|| pai_msgs::SET_SETTING.to_owned())
 }
 
-const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-expression.service", "pai")];
+const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mood.service", "pai")];
 
-/// `expression/feel` is private: on a lamp only pai-expression's answer is taken.
+/// `expression/feel` is private: on a lamp only pai-mood's answer is taken.
 fn expression_client(bus: &Bus) -> io::Result<Client> {
     pai_ipc::private_call::client(
         bus,
@@ -2751,11 +2751,11 @@ mod tests {
             ActAskReply::SERVICE,
             ActAskReply::STEM,
             BUS_NAME,
-            &[pai_bus::Writer::new("pai-mind.service", "root")],
+            &[pai_bus::Writer::new("pai-talk.service", "root")],
             pai_bus::caller::Caller {
                 pid: 1,
                 uid: 0,
-                unit: Some("pai-mind.service".into()),
+                unit: Some("pai-talk.service".into()),
             },
         )
         .unwrap();
@@ -3004,8 +3004,8 @@ mod tests {
             ActAskReply::SERVICE,
             ActAskReply::STEM,
             BUS_NAME,
-            &[pai_bus::Writer::new("pai-mind.service", "root")],
-            caller("pai-mind.service"),
+            &[pai_bus::Writer::new("pai-talk.service", "root")],
+            caller("pai-talk.service"),
         )
         .unwrap();
         let mut body = Server::bind_for_test(
@@ -3228,8 +3228,8 @@ mod tests {
             ActAskReply::SERVICE,
             ActAskReply::STEM,
             BUS_NAME,
-            &[pai_bus::Writer::new("pai-mind.service", "root")],
-            caller("pai-mind.service"),
+            &[pai_bus::Writer::new("pai-talk.service", "root")],
+            caller("pai-talk.service"),
         )
         .unwrap();
         let mut voice = action::Server::bind_private_for_test(
@@ -3837,13 +3837,13 @@ mod tests {
 
     /// Expression is named as its unit runs, or a lamp would take no answer of its.
     #[test]
-    fn the_user_named_for_pai_expression_is_its_units() {
-        let unit = include_str!("../../../deploy/product/pai-expression.service");
+    fn the_user_named_for_pai_mood_is_its_units() {
+        let unit = include_str!("../../../deploy/product/pai-mood.service");
         let user = unit.lines().find_map(|line| line.strip_prefix("User="));
         assert_eq!(Some(EXPRESSION[0].user), user);
     }
 
-    /// A feeling is asked of `pai-expression` with the step it is felt by, on a lamp a person has just
+    /// A feeling is asked of `pai-mood` with the step it is felt by, on a lamp a person has just
     /// stopped too: it moves nothing itself.
     #[test]
     fn a_feeling_is_asked_of_expression_whatever_holds_the_lamp() {

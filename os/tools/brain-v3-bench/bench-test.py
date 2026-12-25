@@ -916,7 +916,7 @@ class LivePass(unittest.TestCase):
 class DesignAgainstTheLamp(unittest.TestCase):
     """Each design link's state on the lamp: who sent in the pass, and who listens now."""
 
-    PIDS = {1: "pai-voice", 2: "pai-world", 3: "pai-mind", 4: "pai-policy", 5: "pai-body"}
+    PIDS = {1: "pai-voice", 2: "pai-world", 3: "pai-talk", 4: "pai-policy", 5: "pai-body"}
     INFO = """topic world/state
 declaration type=pai_msgs/WorldState version=1 kind=latest period_ms=1000 lifespan_ms=3000
 publisher lamp_world pid=2 boot=7521a4a202ef348b alive_ms=1068
@@ -938,7 +938,7 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
 
     def test_flowing_silent_and_a_stale_reader(self):
         infos = {"world/state": side.bus_info(self.INFO)}
-        to_mind, to_policy = ["world/state", "pai-world", "pai-mind", "design", True], ["world/state", "pai-world", "pai-policy", "design", True]
+        to_mind, to_policy = ["world/state", "pai-world", "pai-talk", "design", True], ["world/state", "pai-world", "pai-policy", "design", True]
         out = self.judge([to_mind, to_policy], {"world/state": {"lamp_world": 60}}, infos)
         self.assertEqual([x["state"] for x in out["links"]], ["flowing", "no_reader"])
         self.assertEqual(out["counts"], {"flowing": 1, "silent": 0, "no_publisher": 0, "no_reader": 1, "not_yet": 0, "no_reader_maybe": 1,
@@ -962,9 +962,9 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
 
     def test_a_kept_topic_its_reader_s_code_names_is_read_when_needed(self):
         infos = {"world/state": ({"lamp_world": 2}, [])}
-        named, not_named = ["world/state", "pai-world", "pai-mind", "design", True, True], ["world/state", "pai-world", "pai-mind", "design", True, False]
+        named, not_named = ["world/state", "pai-world", "pai-talk", "design", True, True], ["world/state", "pai-world", "pai-talk", "design", True, False]
         out = self.judge([named], {"world/state": {"lamp_world": 60}}, infos)
-        self.assertEqual(out["links"][0], {"topic": "world/state", "w": "pai-world", "r": "pai-mind", "state": "flowing", "maybe": False, "when_needed": True})
+        self.assertEqual(out["links"][0], {"topic": "world/state", "w": "pai-world", "r": "pai-talk", "state": "flowing", "maybe": False, "when_needed": True})
         self.assertEqual((out["counts"]["no_reader"], out["counts"]["no_reader_maybe"], out["counts"]["read_when_needed"]), (0, 0, 1))
         self.assertEqual(self.state([named], {}, infos), "silent")
         # not named, an event, or the reader not running: still no reader
@@ -975,7 +975,7 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
         self.assertEqual(self.state([named[:5]], {"world/state": {"lamp_world": 60}}, infos), "no_reader")
 
     def test_a_link_the_design_calls_not_yet_counts_once_it_is_there(self):
-        link = ["mood/state", "pai-mind", "pai-policy", "awaited", True]
+        link = ["mood/state", "pai-talk", "pai-policy", "awaited", True]
         self.assertEqual(self.state([link], {}, {}), "not_yet")
         self.assertEqual(self.state([link], {"mood/state": {"mind": 2}}, {"mood/state": ({"mind": 3}, [("policy", 4)])}), "flowing")
 
@@ -985,7 +985,7 @@ latest source=lamp_world seq=9101 age_ms=71 expired=no
         self.assertIsNone(side.program_named("lease", programs))
         self.assertIsNone(side.program_named("mind_world", programs))
         # the process wins over the word
-        link = ["x/y", "pai-body", "pai-mind", "design", False]
+        link = ["x/y", "pai-body", "pai-talk", "design", False]
         infos = {"x/y": ({"world_moves": 5}, [("mind", 3)])}
         self.assertEqual(self.state([link], {"x/y": {"world_moves": 1}}, infos), "flowing")
         self.assertEqual(self.judge([link], {"x/y": {"lease": 1}}, infos)["unknown_senders"], ["lease"])

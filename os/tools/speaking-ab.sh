@@ -9,7 +9,7 @@
 #                  [--arms off,on] [--levels-only]
 #
 #   --ssh         where ssh reaches the lamp (an alias, or user@host)
-#   --expression  the pai-expression binary to run for both (one that reads
+#   --expression  the pai-mood binary to run for both (one that reads
 #                 #1067's sway_yaw), copied to the lamp
 #   --bus         a pai-bus binary for the lamp, from the same ARM64 build
 #   --speaking    a catalogue whose `speaking` section is added for "on"
@@ -30,9 +30,9 @@
 #                 taps with it, so the counts can be read again; remove it
 #                 by hand (sudo rm -r /var/lib/thirteen-ab) when done
 #
-# Off is the catalogue pai-expression runs with now; on is that plus the
+# Off is the catalogue pai-mood runs with now; on is that plus the
 # section, checked to differ by nothing else. Both run the same binary, put in
-# by a runtime drop-in (/run/systemd/system/pai-expression.service.d/), so the
+# by a runtime drop-in (/run/systemd/system/pai-mood.service.d/), so the
 # unit keeps every setting of its own and nothing in /opt or /etc changes.
 # pai-body and pai-voice are not touched. Each run: Expression restarted,
 # `pai-bus tap expression/state` kept on the lamp, the request said here,
@@ -55,7 +55,7 @@
 #                    many frames reach the speaking and stressed-word bars as
 #                    Expression scales them by that mean (#1953, #1976: each
 #                    bar times mean/0.34, the stress bar at most 0.9)
-# On any exit the drop-in goes and pai-expression restarts on its own
+# On any exit the drop-in goes and pai-mood restarts on its own
 # catalogue. Ctrl-C (or SIGTERM) first sends pai-body SIGTERM, which eases the
 # arm back (it then stays stopped), for when the person says stop.
 #
@@ -106,14 +106,14 @@ on_lamp() {
     "$SSH" "$TARGET" "sudo -n bash -c $(printf '%q' "$1")" </dev/null
   fi
 }
-DROPIN=${UNIT_DIR:-/run/systemd/system}/pai-expression.service.d/thirteen-ab.conf
+DROPIN=${UNIT_DIR:-/run/systemd/system}/pai-mood.service.d/thirteen-ab.conf
 INCOMING=${INCOMING:-/tmp}
 
 restore() {
   trap - EXIT INT TERM
-  say_ "restoring pai-expression to its own catalogue"
-  on_lamp "rm -f $DROPIN; systemctl daemon-reload; systemctl restart pai-expression; sleep 2; systemctl is-active pai-expression; systemctl cat pai-expression | grep -c thirteen-ab || true" \
-    || echo "speaking-ab: could not restore pai-expression: remove $DROPIN on the lamp and restart it" >&2
+  say_ "restoring pai-mood to its own catalogue"
+  on_lamp "rm -f $DROPIN; systemctl daemon-reload; systemctl restart pai-mood; sleep 2; systemctl is-active pai-mood; systemctl cat pai-mood | grep -c thirteen-ab || true" \
+    || echo "speaking-ab: could not restore pai-mood: remove $DROPIN on the lamp and restart it" >&2
 }
 stop_body() {
   trap - INT TERM
@@ -136,35 +136,35 @@ pause() {
 
 # The lamp as it runs now: units up, and the catalogue Expression reads.
 say_ "preflight"
-pre=$(on_lamp 'for u in pai-body pai-voice pai-expression; do printf "%s=%s " $u "$(systemctl is-active $u)"; done; echo
-line=$(systemctl cat pai-expression | grep "^ExecStart=/" | tail -1)
+pre=$(on_lamp 'for u in pai-body pai-voice pai-mood; do printf "%s=%s " $u "$(systemctl is-active $u)"; done; echo
+line=$(systemctl cat pai-mood | grep "^ExecStart=/" | tail -1)
 echo "exec=${line#ExecStart=}"
 echo "catalogue=$(grep -oE -- "--catalogue [^ ]+" <<<"$line" | cut -d" " -f2)"
-systemctl show -p PrivateTmp pai-expression') || { echo "speaking-ab: preflight failed" >&2; exit 1; }
+systemctl show -p PrivateTmp pai-mood') || { echo "speaking-ab: preflight failed" >&2; exit 1; }
 echo "$pre"
 if [[ $LEVELS_ONLY == 1 ]]; then
-  grep -q "pai-voice=active pai-expression=active" <<<"$pre" \
-    || { echo "speaking-ab: pai-voice and pai-expression must be active" >&2; exit 1; }
+  grep -q "pai-voice=active pai-mood=active" <<<"$pre" \
+    || { echo "speaking-ab: pai-voice and pai-mood must be active" >&2; exit 1; }
 else
-  grep -q "pai-body=active pai-voice=active pai-expression=active" <<<"$pre" \
-    || { echo "speaking-ab: pai-body, pai-voice and pai-expression must all be active" >&2; exit 1; }
+  grep -q "pai-body=active pai-voice=active pai-mood=active" <<<"$pre" \
+    || { echo "speaking-ab: pai-body, pai-voice and pai-mood must all be active" >&2; exit 1; }
 fi
 EXEC=$(sed -n 's/^exec=//p' <<<"$pre")
 CATALOGUE=$(sed -n 's/^catalogue=//p' <<<"$pre")
-[[ -n $EXEC && -n $CATALOGUE ]] || { echo "speaking-ab: pai-expression's ExecStart or --catalogue not found" >&2; exit 1; }
+[[ -n $EXEC && -n $CATALOGUE ]] || { echo "speaking-ab: pai-mood's ExecStart or --catalogue not found" >&2; exit 1; }
 
 # The files, and the two catalogues built from the lamp's own.
 jq '.speaking' "$SPEAKING" >"${TMPDIR:-/tmp}/speaking-ab-section.json"
 on_lamp "install -d -m 0755 $STAGE" || exit 1
 "$SCP" -q "$EXPRESSION" "$BUS" "${TMPDIR:-/tmp}/speaking-ab-section.json" "$TARGET:$INCOMING/" || { echo "speaking-ab: copy failed" >&2; exit 1; }
-built=$(on_lamp "install -m 0755 $INCOMING/$(basename "$EXPRESSION") $STAGE/pai-expression
+built=$(on_lamp "install -m 0755 $INCOMING/$(basename "$EXPRESSION") $STAGE/pai-mood
 install -m 0755 $INCOMING/$(basename "$BUS") $STAGE/pai-bus
 install -m 0644 $INCOMING/speaking-ab-section.json $STAGE/section.json
 install -m 0644 $CATALOGUE $STAGE/off.json
 jq --slurpfile s $STAGE/section.json '.speaking = \$s[0]' $STAGE/off.json >$STAGE/on.json && chmod 0644 $STAGE/on.json
 cmp -s <(jq -S 'del(.speaking)' $STAGE/off.json) <(jq -S 'del(.speaking)' $STAGE/on.json) && echo same-but-speaking
 jq -r 'has(\"speaking\")' $STAGE/off.json
-sha256sum $STAGE/pai-expression $STAGE/pai-bus $STAGE/off.json $STAGE/on.json | cut -c1-16") \
+sha256sum $STAGE/pai-mood $STAGE/pai-bus $STAGE/off.json $STAGE/on.json | cut -c1-16") \
   || { echo "speaking-ab: could not build the catalogues on the lamp" >&2; exit 1; }
 echo "$built"
 grep -q same-but-speaking <<<"$built" || { echo "speaking-ab: off and on differ by more than speaking" >&2; exit 1; }
@@ -173,13 +173,13 @@ grep -qx false <<<"$built" || say_ "note: the lamp's catalogue already has a spe
 # One run: Expression on CATALOGUE, the request said, then counted.
 run() {
   local name=$1 exec_line since
-  exec_line=$(sed -E "s#^[^ ]+#$STAGE/pai-expression#; s#--catalogue [^ ]+#--catalogue $STAGE/$name.json#" <<<"$EXEC")
+  exec_line=$(sed -E "s#^[^ ]+#$STAGE/pai-mood#; s#--catalogue [^ ]+#--catalogue $STAGE/$name.json#" <<<"$EXEC")
   # Levels only: shadow, so Expression asks the body for nothing.
   [[ $LEVELS_ONLY == 1 ]] && exec_line=$(sed -E 's/ --enable( |$)/\1/g' <<<"$exec_line")
   on_lamp "install -d -m 0755 $(dirname $DROPIN)
 printf '[Service]\nExecStart=\nExecStart=%s\n' $(printf '%q' "$exec_line") >$DROPIN
-systemctl daemon-reload && systemctl restart pai-expression && sleep 4 && systemctl is-active pai-expression" \
-    || { echo "speaking-ab: pai-expression did not start for $name" >&2; return 1; }
+systemctl daemon-reload && systemctl restart pai-mood && sleep 4 && systemctl is-active pai-mood" \
+    || { echo "speaking-ab: pai-mood did not start for $name" >&2; return 1; }
   since=$(on_lamp 'date +%s') || return 1
   local topic
   for topic in expression/state voice/sound expression/body voice/timing; do

@@ -1,7 +1,7 @@
 //! Finite, read-only arithmetic check. This example has no actuator connection.
 
-use pai_expression::Catalogue;
 use pai_lean::{Angles, Clip, Geometry, Measurement, Model, MovementCheck, OffsetFrame, PoseCheck};
+use pai_mood::Catalogue;
 use pai_msgs::Voice;
 use serde::Serialize;
 use std::{

@@ -718,7 +718,7 @@ jobs:
         run: |
           cargo build --locked --release -p pai-schedule --example schedule_check \
             --target-dir target/lampos-artifact-examples --message-format=json-render-diagnostics > arm64-schedule-example.jsonl
-          cargo build --locked --release -p pai-expression --example replay_cost \
+          cargo build --locked --release -p pai-mood --example replay_cost \
             --target-dir target/lampos-artifact-examples --message-format=json-render-diagnostics > arm64-expression-example.jsonl
       - name: publication CLI rehearsal (local test key and simulated GitHub only)
         run: python3 -I .github/scripts/lampos-publish-cli-test.py --updater os/target/release/lamp-update

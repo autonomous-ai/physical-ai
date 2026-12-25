@@ -6,10 +6,10 @@ When nobody has talked for a while, it asks a model for a short list of who each
 
 ## What it never does
 
-- It does not change what the lamp does. `pai-thought` reads the notes and decides.
-- It does not judge whether a line was said to the lamp. That is `pai-mind`.
+- It does not change what the lamp does. `pai-think` reads the notes and decides.
+- It does not judge whether a line was said to the lamp. That is `pai-talk`.
 - It does not store the talk or the list. That is `pai-memory`.
-- It does not say what a person did after an act. `pai-thought` is told that itself, in order.
+- It does not say what a person did after an act. `pai-think` is told that itself, in order.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -17,7 +17,7 @@ When nobody has talked for a while, it asks a model for a short list of who each
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `mind/thread` (not yet) | kept | not yet: `pai-mind` |
+| `mind/thread` (not yet) | kept | not yet: `pai-talk` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes

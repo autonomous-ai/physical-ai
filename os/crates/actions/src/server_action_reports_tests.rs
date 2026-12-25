@@ -190,7 +190,7 @@ fn private_calls_take_pai_act_and_refuse_a_stranger() {
         TYPE,
         "actions",
         CALLERS,
-        as_unit("pai-mind.service"),
+        as_unit("pai-talk.service"),
     )
     .unwrap();
     let denied = ask("stranger");

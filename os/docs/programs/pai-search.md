@@ -2,11 +2,11 @@
 
 ## What it owns
 
-One quick web lookup at a time, for `pai-mind`, `pai-voice`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
+One quick web lookup at a time, for `pai-talk`, `pai-voice`, `pai-think` and an agent at its work (through `pai-control`), on the private service `search/ask`.
 
 - **The answer's shape:** at most three results, each a title, a link and a short text, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
 - **The deadline:** a lookup is cut at 1.4 s, or sooner if the asker's own time runs out. A second question during a lookup gets `busy`; it never waits in a queue.
-- **Whose comes first:** someone waits for the answer of `pai-mind` or `pai-voice`, and nobody for the thinking's own or an agent's. A question of the first two takes the place of one of theirs, which gets `busy`.
+- **Whose comes first:** someone waits for the answer of `pai-talk` or `pai-voice`, and nobody for the thinking's own or an agent's. A question of the first two takes the place of one of theirs, which gets `busy`.
 
 It keeps nothing between questions.
 
@@ -31,7 +31,7 @@ No topic.
 
 | It answers | Asked by |
 |---|---|
-| `search/ask` | `pai-control`, `pai-mind`, `pai-thought`, `pai-voice` |
+| `search/ask` | `pai-control`, `pai-talk`, `pai-think`, `pai-voice` |
 
 ## Its code and tests
 
@@ -76,4 +76,4 @@ No acceptance scene exercises it: `run-scene.py` does not build it.
 - `os/crates/search/src/main.rs`: the whole program. Read `serve_one` (one question at a time), then `answer` and `results` (the deadline and the shape), then `Proxy`.
 - `os/crates/search/src/tests.rs`: a slow proxy, two questions at once, a caller who may not ask.
 - `os/deploy/product/pai-search.service`: where its credential comes from on a lamp.
-- It has no long page of its own: see "Quick web searches" in [mind.md](../mind.md).
+- It has no long page of its own: see "Quick web searches" in [talk.md](../talk.md).

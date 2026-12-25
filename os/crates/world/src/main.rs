@@ -122,7 +122,7 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         bus.publisher_declared(WorldState::TOPIC, &WorldState::declaration(), PUBLISHER)?;
     let mut outcomes =
         bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), OUTCOMES)?;
-    // What the person at the desk is doing, for pai-mind alone (contract
+    // What the person at the desk is doing, for pai-talk alone (contract
     // 0.5): it stays on the lamp and no skill reads it.
     let mut doing_out =
         bus.publisher_declared(WorldDoing::TOPIC, &WorldDoing::declaration(), PUBLISHER)?;

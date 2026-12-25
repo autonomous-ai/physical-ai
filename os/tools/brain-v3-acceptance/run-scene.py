@@ -49,11 +49,11 @@ FEATURES = "pai-bus/sim-paths,pai-sim/sim-paths"
 # `-p` of the others) and pai-update (the bundle builds it in a later, separate step, for `lamp-update`;
 # one build is simpler and no less correct).
 PACKAGES = ("pai-sim", "pai-body", "pai-control", "pai-skills", "lamp-bridge", "pai-actions", "pai-schedule",
-            "pai-expression", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
-            "pai-mind", "pai-memory", "pai-bus", "pai-update")
+            "pai-mood", "pai-controls", "pai-world", "pai-posture", "pai-gate", "pai-light", "pai-attention",
+            "pai-talk", "pai-memory", "pai-bus", "pai-update")
 # The stream (the Dec 22 design): built once its crate is on the branch, so the scenes before it still build.
-if os.path.isfile(os.path.join(OS, "crates", "thought", "Cargo.toml")):
-    PACKAGES += ("pai-thought",)
+if os.path.isfile(os.path.join(OS, "crates", "think", "Cargo.toml")):
+    PACKAGES += ("pai-think",)
 # The shared action layer (the Curious Lamp): built once its crate is on the branch.
 if os.path.isfile(os.path.join(OS, "crates", "act", "Cargo.toml")):
     PACKAGES += ("pai-act",)
@@ -171,7 +171,7 @@ SCENES = {
     "task-stop-late": dict(file="task-stop-late.scene", at="10:00", speed=1,
                            run=("--brain", "--tasks", "--tasks-for", "60", "--tasks-stop-after", "10",
                                 "--mind-script", TASK_STOP_LATE)),
-    # The stream's flows (the Dec 22 design, piece 5): pai-thought beside the mind, its model scripted.
+    # The stream's flows (the Dec 22 design, piece 5): pai-think beside the mind, its model scripted.
     "thought-step": dict(file="thought-step.scene", at="10:00", speed=1,
                          run=("--brain", "--thought-script", THOUGHT_STEP)),
     "thought-hey": dict(file="thought-hey.scene", at="10:00", speed=1, run=("--brain",)),
@@ -323,7 +323,7 @@ SCENES = {
 STREAM_SCENES = tuple(name for name in SCENES if name.startswith(("thought-", "first-", "seam-", "repeat-", "mind-")))
 # A Unix socket's name holds 103 bytes on a Mac, and the lamp adds up to 64 to the folder's: the reply socket of a
 # caller that cancels an action, `/bus/voice/say/cancel/reply/subs/rpc.PID.<16 hex>.sock`. Past that a part can't
-# ask, and may say little of it: `pai-thought` got no picture and said "0 given" (24 Dec).
+# ask, and may say little of it: `pai-think` got no picture and said "0 given" (24 Dec).
 LONGEST_FOLDER = 39
 
 

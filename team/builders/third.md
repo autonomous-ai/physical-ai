@@ -32,7 +32,7 @@ Never `main`, and never another builder's branch.
 
 ## What it owns
 
-- Crates: `crates/controls`, `crates/surround`, `crates/msgs` (the message types; another part may add a module of its own there, as the ears and controls do), `crates/expression` (with the first builder, who wires it on the lamp and added the glance at a sudden sound), and the new crates of its tasks (reminders and timers; a task out through Harness)
+- Crates: `crates/controls`, `crates/surround`, `crates/msgs` (the message types; another part may add a module of its own there, as the ears and controls do), `crates/mood` (with the first builder, who wires it on the lamp and added the glance at a sudden sound), and the new crates of its tasks (reminders and timers; a task out through Harness)
 - Deploy folders: none
 - Log: [os/docs/work-log-third.md](https://github.com/autonomous-ai/physical-ai/blob/lamp-third/os/docs/work-log-third.md) on `lamp-third`
 - Tasks: the `builder:third` issues, in the order of the Queue issue

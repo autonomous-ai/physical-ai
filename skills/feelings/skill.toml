@@ -1,6 +1,6 @@
 # Feelings (#3691, from #3504's design): what the lamp felt, shown in a small
 # head move, as a creature would and not a performance. Its light is
-# pai-expression's, which shows it with the head as the feeling begins
+# pai-mood's, which shows it with the head as the feeling begins
 # (docs/alive.md, "The feeling in the head and the ring"). The mind
 # names the feeling and world/state says it as `self.mood.felt` (docs/mood.md).
 # Written to pai-skills' schema (docs/skills.md, "The

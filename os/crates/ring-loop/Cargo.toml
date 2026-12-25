@@ -22,7 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
-pai-expression = { path = "../expression" }
+pai-mood = { path = "../mood" }
 # The light at rest as the real program settles it.
 pai-light = { path = "../light" }
 

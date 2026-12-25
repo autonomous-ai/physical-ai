@@ -35,7 +35,7 @@
 #   The skills folder is never made here: a --dir that isn't a folder writes nothing. On a lamp
 #   not yet moved, a /var/lib/pai/skills made by hand would stop its move (the move refuses a
 #   store whose new name is already there: Reviewer 4 on #11593).
-# After --apply, restart the parts that read the folders at start (pai-voice, pai-expression;
+# After --apply, restart the parts that read the folders at start (pai-voice, pai-mood;
 # pai-skills reloads once the folder is said) and check their journals for "skill.toml: No such file".
 # Runs on bash 3.2 (a Mac's) as well; the lamp's side needs only POSIX sh and its own tools.
 set -euo pipefail
@@ -282,4 +282,4 @@ fi
 echo "written: $((adds + changes)) files; ${said:-not said on skills/folder}."
 [[ $said == "skills/folder said"* || $said == "skills/folder already said"* ]] \
   || echo "pai-skills loads them at lamp-update's next round (at most 15 minutes) or its next restart."
-echo "Restart pai-voice and pai-expression, then check their journals for \"skill.toml: No such file\"."
+echo "Restart pai-voice and pai-mood, then check their journals for \"skill.toml: No such file\"."

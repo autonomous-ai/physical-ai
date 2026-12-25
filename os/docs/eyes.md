@@ -336,7 +336,7 @@ People standing at lamp-4ace on 2026-10-13 asked it "What you see in front of
 you?" within their first minutes, and it answered that it could not see.
 
 Since 24 Dec 2026 the voice takes no look itself: its look went with its own
-chat, and `pai-mind` asks these eyes ([mind.md](mind.md)). What this page tells
+chat, and `pai-talk` asks these eyes ([talk.md](talk.md)). What this page tells
 of "the voice's look" is how it was. The eyes keep no frame of their own for it, nor for any
 other program: by the topic rule (#10152) every reader takes its picture
 from `camera/image` ("The camera stream", below). The camera's frames are
@@ -3738,7 +3738,7 @@ off nothing is declared, written or said. Code:
 The stream shows its model the camera's newest pictures at every step while
 it is awake, and asks for one every third of a second (the product owner's "stream images directly to Qwen 4 every few
 seconds... like human vision", the PM's 15:15 and 15:17 on #12464). The
-picture reaches `pai-thought` by a private call, never on a topic:
+picture reaches `pai-think` by a private call, never on a topic:
 
 - **The camera loop keeps the newest frame** in this process's memory, as the
   camera made it, in place of the one before. It is kept under the
@@ -3767,7 +3767,7 @@ picture reaches `pai-thought` by a private call, never on a topic:
   `consent/state`. After that yes is taken back the next ask, a third of a
   second later, is refused `no picture`, and the stream lets go of those it
   kept. No yes heard for 3 s is no, as for every reader of it.
-- **Only `pai-thought.service` as root, and `pai-control.service` as `pai` for
+- **Only `pai-think.service` as root, and `pai-control.service` as `pai` for
   an agent that asks to `see` (contract 0.204), may ask**, as the kernel names
   the caller (`pai_msgs::camera_glimpse::CALLERS`), and each takes the
   answer only from `pai-eyes.service` as `pai` (`SERVER`). The camera's
@@ -3778,7 +3778,7 @@ picture reaches `pai-thought` by a private call, never on a topic:
 
 The eyes' faces, people and gaze stay as they are: the fast reflexes, and the
 labels in the stream's moment. The stream decides when to ask and what it
-does with the picture (`docs/thought.md`).
+does with the picture (`docs/think.md`).
 
 ### Gestures: `humans/gestures` and `humans/hands/tracked` (the hands on the NPU)
 
@@ -4235,7 +4235,7 @@ stop with no level after it. `--visits` taken once and ignored
 
 The eyes do not read how a face seems. The read (#1671: FER+, then Blendshape
 V2 with the NPU's expression model, said on `humans/seems`) was taken out on
-24 December 2026 by the lampOS PM's ruling on #12464: pai-thought sees the
+24 December 2026 by the lampOS PM's ruling on #12464: pai-think sees the
 pictures and judges the feeling itself, and nothing had read `humans/seems`
 since `pai-mood` went the day before (#12577). The eyes load no model for it,
 ask pai-npu for none and say nothing on the topic. `--seems` and

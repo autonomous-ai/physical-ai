@@ -6,13 +6,13 @@
 - **Which move plays now,** whether the lamp stands or is folded, and how each move is eased in and out.
 - **Its own protection:** reach, speed and tip limits, strain, heat, and a hand on the lamp.
 - **The hold:** `pai-control` may take the body for a while, and gives it back.
-- **Life at rest in the arm:** the breath and the small shifts. The head's breath is `pai-expression`'s.
+- **Life at rest in the arm:** the breath and the small shifts. The head's breath is `pai-mood`'s.
 
 ## What it never does
 
 - It doesn't choose where to look: `pai-attention` says it on `body/gaze_command`.
 - It shouldn't choose whose turn it is: that is `pai-act`'s job. Today it still ranks moves itself (see "Rules to go").
-- It doesn't plan the listening posture, the nods or the feeling in the head: `pai-expression` does.
+- It doesn't plan the listening posture, the nods or the feeling in the head: `pai-mood` does.
 - It doesn't say "standing" or "folded" to the others, or decide a stop: `pai-posture` and `pai-gate` do.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -22,7 +22,7 @@
 | Topic | Kind | Written by |
 |---|---|---|
 | `act/now` | – | `pai-act` |
-| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `act/request` | event | `pai-attention`, `pai-gate`, `pai-mood`, `pai-talk`, `pai-think` |
 | `body/gaze_command` | kept | `pai-attention` |
 | `body/mood_command` | – | – |
 | `body/request` | – | `pai-act` |
@@ -33,7 +33,7 @@
 | `character/energy` | – | `pai-cloud` |
 | `controls/state` | – | `pai-controls` |
 | `controls/touch_state` | – | `pai-controls` |
-| `expression/body` | – | `pai-expression`, `pai-selftest` |
+| `expression/body` | – | `pai-mood`, `pai-selftest` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
@@ -55,13 +55,13 @@ From the hardware: the servos' own readings.
 |---|---|---|
 | `body/gesture` | – | `pai-world` |
 | `body/hand` | – | `pai-control`, `pai-controls`, `pai-posture`, `pai-selftest`, `pai-skills`, `pai-voice`, `pai-world` |
-| `body/joint_states` | – | `pai-control`, `pai-expression`, `pai-eyes`, `pai-peek`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-voice` |
-| `body/lease` | kept | `pai-act`, `pai-mind` |
+| `body/joint_states` | – | `pai-control`, `pai-eyes`, `pai-mood`, `pai-peek`, `pai-posture`, `pai-selftest`, `pai-setup`, `pai-voice` |
+| `body/lease` | kept | `pai-act`, `pai-talk` |
 | `body/limits` | – | `pai-control`, `pai-posture`, `pai-skills`, `pai-voice` |
 | `body/motors` | – | `pai-world` |
-| `body/now` | – | `pai-act`, `pai-mind`, `pai-world` |
-| `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `body/now` | – | `pai-act`, `pai-talk`, `pai-world` |
+| `body/unplug_state` | – | `pai-mood`, `pai-skills`, `pai-voice` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-think`, `pai-world` |
 
 To the hardware: the servos.
 
@@ -98,11 +98,11 @@ The ruling is in [design-rules.md](../design-rules.md). Marked by the program's 
 | A waiting move is dropped after 3 s (`GESTURE_WAIT`) | It waits until the lamp stands, or ends `failed` and says why |
 | The ranks (`wins`, `socket_rank`, `by_the_person_again`), `FILLS`, `held_while_answering`, and dropping a waiting move on a new energy level | `pai-act` alone gives turns |
 | `CALLED_EVERY` 10 s, `ASKED_MOVE_REST` 15 s, `GLANCE_AFTER_TALK` 2.5 s | `act/now`: what the lamp is doing |
-| Its own test of a call: `HEARD_WITHIN`, `OPENED_AFTER`, `OPENED_ALONE_EVERY` | `pai-mind`'s settled verdict |
+| Its own test of a call: `HEARD_WITHIN`, `OPENED_AFTER`, `OPENED_ALONE_EVERY` | `pai-talk`'s settled verdict |
 | The shifts and their waits, `LIVELY_FOR`, `SHIFT_QUIET`, the energy levels, `EXPRESSION_REACH`, `LET_GO_US`, `MOVE_HEADROOM` | The stream asks for each small move, with its size and pace |
 | Fold after 90 s (`--awake-seconds`) or 15 min (`QUIET_STAND`); stand after 6 looks (`COMPANY_SIGHTS`) | The stream decides to stand or fold |
 
-The idle life's builder marked some of the same rules that day, and differs on one: the shifts are life, not judgment, and should move to `pai-expression`. That is still open.
+The idle life's builder marked some of the same rules that day, and differs on one: the shifts are life, not judgment, and should move to `pai-mood`. That is still open.
 
 **What stays:** reach, speed and acceleration limits, the tip checks, strain, heat, a hand on the lamp (safety); the look on a call (a reflex); retries and sizes. The heat reason behind the 15 min must stay, as a safety rule of its own.
 

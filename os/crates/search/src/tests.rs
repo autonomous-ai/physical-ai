@@ -9,9 +9,9 @@ use std::{
 /// The callers with the mind and the agents' door as root: these tests name their caller by uid 0,
 /// as a host that builds this has no `pai`.
 fn rooted() -> Vec<Writer> {
-    assert!(CALLERS.contains(&Writer::new("pai-mind.service", "pai")));
+    assert!(CALLERS.contains(&Writer::new("pai-talk.service", "pai")));
     let root = |writer: &Writer| match writer.unit {
-        "pai-mind.service" | "pai-control.service" => Writer::new(writer.unit, "root"),
+        "pai-talk.service" | "pai-control.service" => Writer::new(writer.unit, "root"),
         _ => *writer,
     };
     CALLERS.iter().map(root).collect()
@@ -96,7 +96,7 @@ async fn a_slow_body_is_cut_off_inside_the_service_budget() {
 
 #[tokio::test]
 async fn private_mind_call_uses_cloud_bearer_and_searxng_shape() {
-    private_lookup("pai-mind.service", "mind").await;
+    private_lookup("pai-talk.service", "mind").await;
 }
 
 #[tokio::test]
@@ -106,7 +106,7 @@ async fn private_voice_call_uses_the_same_proxy() {
 
 #[tokio::test]
 async fn the_thinkings_own_call_uses_the_same_proxy() {
-    private_lookup("pai-thought.service", "thought").await;
+    private_lookup("pai-think.service", "thought").await;
 }
 
 #[tokio::test]
@@ -173,9 +173,9 @@ async fn private_lookup(unit: &str, source: &'static str) {
 async fn only_authorized_units_and_users_can_trigger_a_lookup() {
     denied_lookup("pai-other.service", 0).await;
     denied_lookup("pai-voice.service", 1000).await;
-    denied_lookup("pai-thought.service", 1000).await;
+    denied_lookup("pai-think.service", 1000).await;
     // The mind runs as pai, so its name as root is not it.
-    denied_lookup("pai-mind.service", 0).await;
+    denied_lookup("pai-talk.service", 0).await;
 }
 
 async fn denied_lookup(unit: &str, uid: u32) {
@@ -217,7 +217,7 @@ async fn an_overlap_is_answered_while_the_first_lookup_is_in_flight() {
     let caller = Caller {
         pid: 1,
         uid: 0,
-        unit: Some("pai-mind.service".into()),
+        unit: Some("pai-talk.service".into()),
     };
     let mut server =
         Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", &rooted(), caller).unwrap();
@@ -342,7 +342,7 @@ async fn the_talks_question_comes_before_the_thinkings_own() {
     let caller = Caller {
         pid: 1,
         uid: 0,
-        unit: Some("pai-thought.service".into()),
+        unit: Some("pai-think.service".into()),
     };
     let mut server =
         Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", &rooted(), caller).unwrap();

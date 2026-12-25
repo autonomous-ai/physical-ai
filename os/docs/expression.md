@@ -1,6 +1,6 @@
 # Expression
 
-`pai-expression` (`crates/expression`) plans posture, small gestures
+`pai-mood` (`crates/mood`) plans posture, small gestures
 and the light on one injected clock. It opens no hardware. It starts in
 **shadow mode**; only `serve --enable` publishes actuator requests. Body has
 an opt-in consumer, `PAI_EXPRESSION_BODY=on`, used by First on lamp-4ace
@@ -11,11 +11,11 @@ Since 2026-10-14 the voice publishes the three inputs it owes
 (`voice/timing`, `voice/activity`, `voice/playout`) when its unit has
 `PAI_EXPRESSION_OUT=on`: see "What the voice says, as built" below.
 Task 18 adds the separate `voice/progress` and `voice/sound` contract and
-the optional [`rest-behaviours.json`](../crates/expression/rest-behaviours.json)
+the optional [`rest-behaviours.json`](../crates/mood/rest-behaviours.json)
 catalogue. The voice publishes the new pair beside the original three
 (`crates/voice/src/expression_out.rs`, `ExpressionOut::on`), and the
 product's catalogue selects it (`"resumable_voice": true`).
-The separate [`playout-behaviours.json`](../crates/expression/playout-behaviours.json)
+The separate [`playout-behaviours.json`](../crates/mood/playout-behaviours.json)
 catalogue adds bounded recent-level sampling to today's original Voice
 protocol. Selecting it does not enable the finishing nod, rest or new protocol.
 
@@ -102,13 +102,13 @@ at most 24 behaviors and 64 keyframes per behavior; catalogues are at most
 interval, or the explicitly enabled bounded recent level described below.
 
 A catalogue reads one release forward (#1680): a field this build does not
-know, at any depth, is read past, and `pai-expression` names it once at
+know, at any depth, is read past, and `pai-mood` names it once at
 start ("fields this build does not read, ignored: speaking.sway_pitch"), so a
 roll back after a newer build wrote the catalogue never stops it. A known
 field with a bad value, an unknown value of a known field (a new trigger)
 or a `version` other than 1 is still refused. A missing field the build
 writes only when set (an empty list, `false`, none) is not named. Tests:
-`crates/expression/tests/it/forward.rs`.
+`crates/mood/tests/it/forward.rs`.
 
 | Initial behavior | Built-in plan |
 |---|---|
@@ -126,7 +126,7 @@ clearance, calibration and acoustic onset remain the hardware owners' checks.
 
 ## Optional finishing nod and quiet rest
 
-Select `--catalogue crates/expression/rest-behaviours.json` explicitly for
+Select `--catalogue crates/mood/rest-behaviours.json` explicitly for
 the task 18 plan. It also selects the new Voice protocol described below;
 `serve --enable` remains a separate requirement for actuator requests. No
 installed lamp setting or hardware owner is changed by this catalogue.
@@ -201,7 +201,7 @@ writer, and preserve Body's local safety and privacy rules. See
 Added by the first builder on 2026-10-14 for the ears ([ears.md](ears.md)).
 Since #2822 its move is the Startle skill's own file
 ([`skills/startle/skill.toml`](../../skills/startle/skill.toml), `[startle]`),
-not the catalogue's: `pai-expression serve` reads
+not the catalogue's: `pai-mood serve` reads
 `/var/lib/pai/skills/startle/skill.toml` once when it starts (or the file
 `--startle` names; `replay` reads one only with `--startle`), adds it to the
 catalogue as the clip "glance at a sound" (`src/startle.rs`), and the journal
@@ -243,7 +243,7 @@ catalogue's own sudden clip is never played, and a file without a bounded
 A remark on `voice/remarked` no longer triggers motion. The normal sudden sound response is unchanged.
 ## The feeling in the head (Brain v3)
 
-What the lamp feels shows in how it holds its head (`crates/expression/src/feeling.rs`,
+What the lamp feels shows in how it holds its head (`crates/mood/src/feeling.rs`,
 [brain-v3.md](brain-v3.md), the amygdala's row). The mind names the feeling, and
 Expression holds it itself, for 90 s after it was last named (`held.rs`, [mood.md](mood.md)): it is shown in the
 same step it is taken in, and says it as `expression/state`'s `mood`.
@@ -308,7 +308,7 @@ feeling nothing.
 ### The move a feeling makes
 
 A `medium` or a `big` feeling (`felt.strength`) makes one move as it
-begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
+begins (`crates/mood/src/moves.rs`, the living lamp, #12872). A `small` one makes none.
 
 - **Which, at `big`:** one of v1's recorded gestures, the one nearest to the feeling's dials
   (`gesture::nearest`) that wasn't the last one played. A gesture's warmth and direction are
@@ -337,7 +337,7 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
 ## Optional idle layer, sleep and waking
 
 Task 36 (#714), in [alive.md](alive.md): with an `alive` part in the
-catalogue ([`alive-behaviours.json`](../crates/expression/alive-behaviours.json),
+catalogue ([`alive-behaviours.json`](../crates/mood/alive-behaviours.json),
 lamp-4ace's catalogue with one), a resting lamp's head lifts and settles
 with the ring's own breath and now and then drifts a little (none of it
 while a face stays close and still under the light, but only with the
@@ -385,7 +385,7 @@ only movement while speaking was the `follow played sound` clip: a fixed
 scaled by the sound's level, and only in a quiet room. Usually well under a
 degree.
 
-A catalogue with a `speaking` section (`crates/expression/src/speaking.rs`;
+A catalogue with a `speaking` section (`crates/mood/src/speaking.rs`;
 in `alive-behaviours.json` since #933) adds three things from the lamp's own
 sound, as the body meets it: the playout said ahead, sampled at
 `body_lag_us`, or, when the voice has not said that far, the farthest piece
@@ -477,14 +477,14 @@ The thinking glance (`look away and back`, 0.065 rad of yaw, out in 0.25 s and
 held until just before the first word) was already there. It is too short to
 show in stills 4.5 s apart.
 
-Tests: `crates/expression/src/speaking.rs` (a stressed word nods and a steady
+Tests: `crates/mood/src/speaking.rs` (a stressed word nods and a steady
 voice does not; nods keep their gap and differ; over ten sentences, for
 ten counts, not every pause sways, both sides and both first sides occur,
 each sway is 75% to 100% of `sway_yaw`, eased, without rolling the head,
 and the base is at centre before each pause ends and after the answer; an
 answer that ends mid-sway eases back to centre, never further out; a
 short breath does not sway; a long answer settles and a short one does not; held or cut in on, nothing moves;
-poses outside the limits are refused). `crates/expression/tests/it/speaking_engine.rs`
+poses outside the limits are refused). `crates/mood/tests/it/speaking_engine.rs`
 runs an eight-second answer with stressed words every 1.1 s and a half-second
 pause every 3 s through the engine, in a quiet and a busy room. It expects
 2 or 3 nods (one a sentence), the base turned out by more than 0.055 rad, over 0.02 rad
@@ -541,7 +541,7 @@ or between receipt and Expression's next 20 ms tick.
 `Timing.recent_playout_us` defaults to **0**, preserving strict current
 interval sampling in both existing catalogues. It accepts 0 or
 20,000–200,000 microseconds. Select
-`--catalogue crates/expression/playout-behaviours.json` to use **100,000**
+`--catalogue crates/mood/playout-behaviours.json` to use **100,000**
 with the original Voice protocol and original clips. This is an initial
 tuning choice, not a measured optimum. To combine it with the resumable
 protocol and longer nod/rest, copy `rest-behaviours.json` and explicitly add
@@ -741,8 +741,8 @@ of the hold (9.4 s) rather than of the next turn (9.7 s)
 publisher on a real bus (`while_speaking_the_held_sound_reaches_both_sound_topics`)
 sees the held sound on both sound topics.
 
-**On lamp-4ace since 14:27 the same day, acting:** `pai-expression serve
---enable --catalogue /opt/pai/expression/catalogues/rest-behaviours.json`,
+**On lamp-4ace since 14:27 the same day, acting:** `pai-mood serve
+--enable --catalogue /opt/pai/mood/catalogues/rest-behaviours.json`,
 the body taking its requests (`PAI_EXPRESSION_BODY=on`, within the
 body's reach and speed). In the first three played questions, in a busy
 office, it planned the glance while each answer was awaited, 0.13 s after
@@ -903,7 +903,7 @@ listening to its end with its first sound foretold, the repeats, the three
 endings, the listening after a cut-off, nothing a reader would refuse, the
 person's speech and pauses, the stretches of sound, the dating of a write),
 and one test that passes twelve made-up seconds of the voice's loop through
-`Timing` into `pai_expression::Engine` as the bus would
+`Timing` into `pai_mood::Engine` as the bus would
 (`crates/voice/tests/it/expression_out.rs`): 155 timing, 39 activity and 70
 playout messages, none refused and no warning, and the planner planned
 the nod in the pause (120 ms into it), the glance while the answer was
@@ -940,7 +940,7 @@ exception.
 
 ### On a virtual lamp's scene
 
-`pai-expression serve --clock-file FILE --boot-id ID` runs on a scene's clock
+`pai-mood serve --clock-file FILE --boot-id ID` runs on a scene's clock
 (`pai-sim scene-clock`, the contract's "On a scene's clock"). Everything it
 reads and says follows the scene: the arrival, faces and presence its light
 answers come stamped on the scene's clock and boot, and a reader on the host's
@@ -1028,12 +1028,12 @@ trajectory are measured. Never hold speech to make an animation finish.
 Run from the standalone `os/` directory:
 
 ```sh
-cargo run -p pai-expression -- catalogue
-cargo run -p pai-expression -- clock --clock-id development
-cargo run -p pai-expression -- serve --clock-id development --bus-root /tmp/expression-bus --seconds 5
-cargo run -p pai-expression -- replay --input crates/expression/fixtures/five-behaviours.jsonl --clock-id written-scenario --enable --until-us 2000000 --output /tmp/expression-plan.jsonl
-cargo run --offline -p pai-expression -- replay --input crates/expression/fixtures/held-resumed.jsonl --clock-id expression-rest-fixture --catalogue crates/expression/rest-behaviours.json --enable
-cargo run --offline -p pai-expression -- replay --input crates/expression/fixtures/recent-playout.jsonl --clock-id recent-playout-fixture --catalogue crates/expression/playout-behaviours.json --enable --until-us 400000
+cargo run -p pai-mood -- catalogue
+cargo run -p pai-mood -- clock --clock-id development
+cargo run -p pai-mood -- serve --clock-id development --bus-root /tmp/expression-bus --seconds 5
+cargo run -p pai-mood -- replay --input crates/mood/fixtures/five-behaviours.jsonl --clock-id written-scenario --enable --until-us 2000000 --output /tmp/expression-plan.jsonl
+cargo run --offline -p pai-mood -- replay --input crates/mood/fixtures/held-resumed.jsonl --clock-id expression-rest-fixture --catalogue crates/mood/rest-behaviours.json --enable
+cargo run --offline -p pai-mood -- replay --input crates/mood/fixtures/recent-playout.jsonl --clock-id recent-playout-fixture --catalogue crates/mood/playout-behaviours.json --enable --until-us 400000
 ```
 
 The server above is shadow-only. `serve --enable` enables planner output,
@@ -1048,7 +1048,7 @@ a bus. Equal-time inputs are applied before that tick; inputs between ticks
 are applied before the next 20 ms tick. Output is `{ "at_us": TICK_US,
 "output": OUTPUT }` per tick, with a summary on standard error.
 
-`pai-expression import --clock-id ID FILE...` reads `pai-bus record` files
+`pai-mood import --clock-id ID FILE...` reads `pai-bus record` files
 and writes replay input to standard output. It needs a new typed timestamp
 as a wall/shared-clock anchor. Legacy header `at_us` is ignored. Imported
 arrival times are estimates: recordings lack receipt times; wall-clock steps,
@@ -1081,17 +1081,17 @@ The task 18 fixtures all use `expression-rest-fixture` and the explicit
 
 | Authored fixture | Case to inspect |
 |---|---|
-| [`held-resumed.jsonl`](../crates/expression/fixtures/held-resumed.jsonl) | Listening on hold, then new sound on resume; four deliberately refused old, held or pre-resume intervals |
-| [`held-cancelled.jsonl`](../crates/expression/fixtures/held-cancelled.jsonl) | A held turn ends with `Interrupted`; three deliberately refused revival attempts. The separate test also checks `Cancelled` |
-| [`finish-nod.jsonl`](../crates/expression/fixtures/finish-nod.jsonl) | One qualified nod continues from Listening into Thinking without new activity heartbeats |
-| [`no-concentration.jsonl`](../crates/expression/fixtures/no-concentration.jsonl) | No concentration publisher and no concentration warning |
-| [`rest-quiet.jsonl`](../crates/expression/fixtures/rest-quiet.jsonl) | 140 authored seconds: first rest at 45 seconds, completion at 49, next start at 139 |
-| [`rest-busy.jsonl`](../crates/expression/fixtures/rest-busy.jsonl) | 50 authored seconds with no rest in Busy |
-| [`rest-concentrating.jsonl`](../crates/expression/fixtures/rest-concentrating.jsonl) | 50 authored seconds with no rest during explicit concentration |
-| [`rest-expired.jsonl`](../crates/expression/fixtures/rest-expired.jsonl) | Quiet-room evidence expires at 47 seconds, cancelling the active rest clip |
+| [`held-resumed.jsonl`](../crates/mood/fixtures/held-resumed.jsonl) | Listening on hold, then new sound on resume; four deliberately refused old, held or pre-resume intervals |
+| [`held-cancelled.jsonl`](../crates/mood/fixtures/held-cancelled.jsonl) | A held turn ends with `Interrupted`; three deliberately refused revival attempts. The separate test also checks `Cancelled` |
+| [`finish-nod.jsonl`](../crates/mood/fixtures/finish-nod.jsonl) | One qualified nod continues from Listening into Thinking without new activity heartbeats |
+| [`no-concentration.jsonl`](../crates/mood/fixtures/no-concentration.jsonl) | No concentration publisher and no concentration warning |
+| [`rest-quiet.jsonl`](../crates/mood/fixtures/rest-quiet.jsonl) | 140 authored seconds: first rest at 45 seconds, completion at 49, next start at 139 |
+| [`rest-busy.jsonl`](../crates/mood/fixtures/rest-busy.jsonl) | 50 authored seconds with no rest in Busy |
+| [`rest-concentrating.jsonl`](../crates/mood/fixtures/rest-concentrating.jsonl) | 50 authored seconds with no rest during explicit concentration |
+| [`rest-expired.jsonl`](../crates/mood/fixtures/rest-expired.jsonl) | Quiet-room evidence expires at 47 seconds, cancelling the active rest clip |
 
 These are written inputs, not lamp recordings. The
-[`rest_replay` tests](../crates/expression/tests/it/rest_replay.rs) also exercise
+[`rest_replay` tests](../crates/mood/tests/it/rest_replay.rs) also exercise
 loss, expiry, shadow mode, real local bus adaptation and the built CLI.
 Their isolated healthy-status case supplies an authored zero body lag;
 the shipped catalogue then left lag unknown, so the CLI reported that
@@ -1100,12 +1100,12 @@ the intended result, not permission to ignore refusals in a lamp recording.
 
 The recent-level addendum uses the separate `recent-playout-fixture` clock:
 
-- [`recent-playout.jsonl`](../crates/expression/fixtures/recent-playout.jsonl)
+- [`recent-playout.jsonl`](../crates/mood/fixtures/recent-playout.jsonl)
   supplies authored 20 ms pieces with publication 1.7 ms after onset. Some
   arrive then and end before the next tick; others have an explicitly
   authored transport delay and arrive after their end. Use
   `playout-behaviours.json` for this legacy-protocol fixture.
-- [`recent-playout-generation.jsonl`](../crates/expression/fixtures/recent-playout-generation.jsonl)
+- [`recent-playout-generation.jsonl`](../crates/mood/fixtures/recent-playout-generation.jsonl)
   exercises recent levels across hold/resume, delayed stale-generation
   sound and a terminal event. It requires a catalogue with both
   `resumable_voice: true` and `timing.recent_playout_us: 100000`.
@@ -1123,7 +1123,7 @@ The zero-level report then takes precedence; future sound begins at its
 committed time, and the last recent level expires at 320,000 us even though
 Voice heartbeats continue. These are exact injected-clock assertions.
 
-`cargo run --offline --release --locked -p pai-expression --example recent_playout_cost`
+`cargo run --offline --release --locked -p pai-mood --example recent_playout_cost`
 runs one first iteration and 100 warm iterations per mode on the same
 15-record, 21-tick authored trace. It compares strict mode with the optional
 100 ms window in this build, in that order. Timing includes catalogue clone,
@@ -1178,7 +1178,7 @@ Expression/message checks, including a doctest. The initial parallel run's
 Voice failures and the successful serial rerun are retained in the
 [host evidence](verification/expression-host-20261014/results.json).
 
-`cargo run --offline --release -p pai-expression --example replay_cost -- 100`
+`cargo run --offline --release -p pai-mood --example replay_cost -- 100`
 measured construction, parsing, 101 planned ticks over two simulated seconds
 and serialization to a sink for the 42-record written fixture. In the final
 100-run series, the first iteration took 0.284349 ms, the median 0.192103 ms
@@ -1188,7 +1188,7 @@ disk recording, scheduler jitter and physical response. Both 100-run series
 are retained in the evidence; no lamp or before/after improvement is claimed.
 
 For the new catalogue, run
-`cargo run --release --locked -p pai-expression --example rest_cost -- 100`.
+`cargo run --release --locked -p pai-mood --example rest_cost -- 100`.
 It measures one first run and 100 warm runs of each held/resumed and finishing
 nod fixture: Engine construction, JSONL parsing, injected-clock planning and
 JSON serialization to a sink. Catalogue parsing, I/O, hardware and physical
@@ -1228,7 +1228,7 @@ built-CLI replay also produced the expected 16 ticks, 14 accepted inputs and
 four intentional refusals; its exact requested output is retained with the
 evidence. No Linux/ARM64 or Rust 1.91 MSRV run was made by Third.
 
-First can run the written fixture with the built `pai-expression` binary
+First can run the written fixture with the built `pai-mood` binary
 and compare the JSONL to the host's replay. Then record the lamp's real bus,
 including whichever complete Voice protocol is selected, and import/replay
 it. Before enabling a changed plan on the lamp, inspect requested offsets
@@ -1373,7 +1373,7 @@ or privacy sleep. Existing Body fold, pause, range and motor guards remain
 authoritative; Expression does not infer unfolding from joint angles.
 
 When Expression ends an active rest itself, its journal says why once:
-`pai-expression: ended a skill's rest: <why>`, the first shut gate (the
+`pai-mood: ended a skill's rest: <why>`, the first shut gate (the
 voice listening or in a turn, privacy, a pause, a held body, a stale voice),
 a changed Voice turn, a stronger reflex, rest no longer allowed, or the
 lease running out. Let go while Mood says
@@ -1402,7 +1402,7 @@ The optional `expression/rest_state` Latest topic
 carries `reason`, a short line of why (lost input, a stale, future or expired
 observation, the owner unavailable or privacy-muted, or the transition
 unavailable), absent from the JSON otherwise, so an older reader is
-unchanged; the journal says `pai-expression: refused a rest (N so far):
+unchanged; the journal says `pai-mood: refused a rest (N so far):
 <why>` once for each new reason, not at every renewal. It is a planning receipt,
 not proof of applied motion or unfolding. Cancelled and completed receipts
 can retain their last accepted operation, so consumers correlate terminals

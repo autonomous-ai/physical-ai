@@ -17468,7 +17468,7 @@ mod tests {
                     ("PAI_VOICE_ROUTE", "second"),
                     ("PAI_VOICE_SECOND_CONFIG", "/nonexistent/second.json"),
                 ],
-                "PAI_SECOND_AGENT_URL must be bus:voice/say: pai-mind alone answers",
+                "PAI_SECOND_AGENT_URL must be bus:voice/say: pai-talk alone answers",
             ),
         ] {
             let output = dir.path.join("session");

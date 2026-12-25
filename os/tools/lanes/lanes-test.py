@@ -20,7 +20,7 @@ OWNERS = """# Who builds what
 |---|---|---|
 | `pai-voice`, `pai-name` | the voice team (the Vision lead) | #1 |
 | the SDK, the virtual lamp (`pai-sim`), the bridge | the laptop team | #2 |
-| `pai-mind`, `pai-learn`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | #3 |
+| `pai-talk`, `pai-learn`, the bus, the message types (`pai_msgs`) and the updater | the PM's builders | #3 |
 | `pai-cloud` and the app's side | the app team | #4 |
 
 ## The rules
@@ -32,7 +32,7 @@ CRATES = {
     "os/crates/voice": ('pai-voice', 'pai-voice'),
     "os/crates/name": ('pai-name', 'pai-name'),
     "os/crates/sim": ('pai-sim', 'pai-sim'),
-    "os/crates/mind": ('pai-mind', 'pai-mind'),
+    "os/crates/talk": ('pai-talk', 'pai-talk'),
     "os/crates/learn": ('pai-learn', 'pai-learn'),
     "os/crates/msgs": ('pai-msgs', None),
     "os/crates/bus": ('pai-bus', 'pai-bus'),
@@ -87,7 +87,7 @@ class Lanes(unittest.TestCase):
         )
         self.assertEqual(rows[1][1], ["pai-sim"])
         self.assertEqual(rows[1][2], ["the SDK", "the bridge"])
-        self.assertEqual(rows[2][1], ["pai-mind", "pai-learn", "pai_msgs"])
+        self.assertEqual(rows[2][1], ["pai-talk", "pai-learn", "pai_msgs"])
         self.assertEqual(rows[2][2], ["the bus", "the updater"])
 
     def test_files_go_to_the_program_whose_crate_or_unit_they_are(self):

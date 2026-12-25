@@ -1,14 +1,14 @@
-//! Brain v3's first loop on the virtual lamp (`--brain`, `docs/brain-v3-mvp.md`, `docs/brain-v3-try.md`): `pai-mind` beside
+//! Brain v3's first loop on the virtual lamp (`--brain`, `docs/brain-v3-mvp.md`, `docs/brain-v3-try.md`): `pai-talk` beside
 //! the lamp, and the voice's hand-over pointed at it.
 //!
-//! - `pai-mind` answers each line `pai-mind` settles as said to the lamp, and has its words said by `voice/say`, a piece at a time.
+//! - `pai-talk` answers each line `pai-talk` settles as said to the lamp, and has its words said by `voice/say`, a piece at a time.
 //!   The real voice takes them so (`PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:voice/say`), and the stand-in.
 //! - The rest of the loop runs on every virtual lamp, `--brain` or not: the grown `pai-world` (`kit_parts::world_view`),
 //!   `pai-posture` (#11807). Each part takes its own action from the stream's step: there is no choice between them.
 //!
 //! With the real voice (`--real-voice=second` on the team's relay key or the developer's own keys) the voice hears the lines and says the answers. With no
 //! key, the stand-in's lines are said by [`hear_lines`], in a process of its own that the parts' table names as `pai-voice`: so
-//! `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-mind` settles as called is answered by the mind, spoken on
+//! `pai-sim hear TEXT DIR` puts the line on `hearing/line`, and one `pai-talk` settles as called is answered by the mind, spoken on
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
@@ -34,26 +34,26 @@ pub const CHAT_ENVIRONMENT: &str = "PAI_SECOND_CHAT";
 pub const AGENT_URL_ENVIRONMENT: &str = "PAI_SECOND_AGENT_URL";
 /// The mind's answers on the lamp's own bus, as pai-voice names them (`second_config::TALKS_ON_THE_BUS`).
 pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
-pub const MIND_PROGRAM: &str = "pai-mind";
+pub const MIND_PROGRAM: &str = "pai-talk";
 /// The parts that run on a scene's clock when they are given it (`--clock-file FILE --boot-id ID`), as the acceptance's step 1
 /// asks (`docs/brain-v3-acceptance.md`, "How a scene is run"). A part joins this list in the same change that gives it the flag;
 /// one not in it is never handed a flag it would refuse. A test reads each one's source for the flag. `pai-body` takes it for its
 /// `robot/outcome` alone: its door, claims, pose and joints stay on the host's clock. So does `pai-light`: every claim on a light
 /// stays on the host's. `pai-memory` (with `--full`) takes it for
-/// its watcher, `memory/ahead` and the forgets it tells: its store and its services stay on the host's clock. `pai-thought` takes it for
+/// its watcher, `memory/ahead` and the forgets it tells: its store and its services stay on the host's clock. `pai-think` takes it for
 /// its steps: it reads `world/events` and the world view on the scene's clock, so without it a scene's stream never stepped.
-/// `pai-expression` takes it for what it reads and says; what it asks of the light and the body, and the body's joints, stay on the host's.
+/// `pai-mood` takes it for what it reads and says; what it asks of the light and the body, and the body's joints, stay on the host's.
 pub const SCENE_CLOCK_PARTS: &[&str] = &[
     "pai-world",
     "pai-posture",
     "pai-attention",
     "pai-gate",
-    "pai-mind",
+    "pai-talk",
     "pai-body",
     "pai-light",
     "pai-memory",
-    "pai-thought",
-    "pai-expression",
+    "pai-think",
+    "pai-mood",
     // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
     // nothing (Stop's find, 23 Dec); its claims stay on the host's.
     "pai-act",
@@ -149,7 +149,7 @@ pub fn on_scene_clock(name: &str, args: &mut Vec<String>, clock: Option<&Path>) 
     }
 }
 
-/// The voice's settings for the hand-over to the mind, over its route's own chat: `pai-mind` answers, and speech to
+/// The voice's settings for the hand-over to the mind, over its route's own chat: `pai-talk` answers, and speech to
 /// text and text to speech stay the route's.
 pub fn voice_environment() -> Vec<(String, String)> {
     vec![
@@ -176,10 +176,10 @@ pub struct Part {
     pub env: &'static [(&'static str, &'static str)],
 }
 
-/// `pai-mind`'s switches, as its product unit has them.
+/// `pai-talk`'s switches, as its product unit has them.
 pub const MIND_ENVIRONMENT: &[(&str, &str)] = &[("PAI_PRIVATE_ROOM", "on")];
 
-/// `pai-mind` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
+/// `pai-talk` on the lamp's bus, listening on `mind`, its model from `second_config` (the second route's settings file), as
 /// its product unit starts it, with the tools of the lamp in `dir`, when its binary is in `bin`; else nothing and the line that says so.
 pub fn parts(
     bin: &Path,
@@ -223,7 +223,7 @@ pub fn parts(
     )
 }
 
-/// A real voice answers nothing of itself: `pai-mind` answers each line it hears, so `--real-voice` is refused in these words
+/// A real voice answers nothing of itself: `pai-talk` answers each line it hears, so `--real-voice` is refused in these words
 /// without it, as it is without `pai-gate`.
 pub fn mind_for_real_voice(bin: &Path) -> Result<(), String> {
     if bin.join(MIND_PROGRAM).is_file() {
@@ -325,7 +325,7 @@ impl ScriptedFiles {
         asked: "model.asked.jsonl",
         settings: "second.json",
     };
-    /// The stream's (`pai-thought`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
+    /// The stream's (`pai-think`): `thought.token`, `thought.asked.jsonl` and `thought.json`.
     const THOUGHT: Self = Self {
         token: "thought.token",
         asked: "thought.asked.jsonl",
@@ -390,9 +390,9 @@ fn scripted(
     })
 }
 
-/// Brain v3's stream (the Dec 22 design): `pai-thought`, one conversation with its model that answers each moment with a
+/// Brain v3's stream (the Dec 22 design): `pai-think`, one conversation with its model that answers each moment with a
 /// nine-line record and its actions, published on `thought/step`.
-pub const THOUGHT_PROGRAM: &str = "pai-thought";
+pub const THOUGHT_PROGRAM: &str = "pai-think";
 /// The stream's scripted model when `--thought-script FILE` names none: a record for each moment.
 const DEFAULT_THOUGHT_SCRIPT: &str = include_str!("../../model-standin/scripts/stream.json");
 
@@ -404,7 +404,7 @@ pub fn thought_script(args: &[String]) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// The stream's line in the robot's own door, built into `pai-thought` as well: the virtual lamp asks the path it names.
+/// The stream's line in the robot's own door, built into `pai-think` as well: the virtual lamp asks the path it names.
 const ROBOT_DOOR: &str = include_str!("../../../deploy/robots/lamp/models");
 /// Where the company relay answers the stream's chat. The stand-in answers there alone, so a door line that writes another path
 /// gets the 404 a lamp would (23 Dec: the line lacked `/api/v1`). This is our own copy of the path: it catches a line that
@@ -446,8 +446,8 @@ pub fn thought_missing(bin: &Path) -> Option<String> {
         .then(|| format!("no {THOUGHT_PROGRAM} beside pai-sim: no stream, and no thought/step"))
 }
 
-/// `pai-thought` on the lamp's bus, its key from `model`'s settings (the same shape as the mind's `--second-config`), and its
-/// door an owner's file (`--models`, `thought.md`, "The door") made from the robot's own line with only the scheme and host the
+/// `pai-think` on the lamp's bus, its key from `model`'s settings (the same shape as the mind's `--second-config`), and its
+/// door an owner's file (`--models`, `think.md`, "The door") made from the robot's own line with only the scheme and host the
 /// stand-in's, when its binary is in `bin`; else the line that says the lamp runs without the stream.
 pub fn thought(bin: &Path, bus_root: &Path, model: &Model) -> Result<Part, String> {
     if let Some(line) = thought_missing(bin) {
@@ -517,7 +517,7 @@ fn words(list: &[&str]) -> Vec<String> {
 
 /// The stand-in voice's hearing, for a lamp with no voice key: each finished line heard on `voice/heard` (`pai-sim hear TEXT DIR`,
 /// the page's phrase, a scene's `say` when `bus` is on the scene's clock) is said on `hearing/turn` and `hearing/line` as the real
-/// voice says it, for `pai-mind` to judge and `pai-mind` to answer. A stop or a pause judged over the lamp's words cuts them. Runs
+/// voice says it, for `pai-talk` to judge and `pai-talk` to answer. A stop or a pause judged over the lamp's words cuts them. Runs
 /// until the bus goes.
 pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut heard = bus.subscribe_typed(Speech::TOPICS[0], "sim_hear_lines", Speech::TYPE)?;
@@ -629,7 +629,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
         }
-        // The sound is over and no word came of it (a scene's `sound`): `pai-mind` asks what to say now if it cut an answer.
+        // The sound is over and no word came of it (a scene's `sound`): `pai-talk` asks what to say now if it cut an answer.
         if line.finished
             && line.text.trim().is_empty()
             && let Some(turn) = begun.take()
@@ -665,7 +665,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             continue;
         }
         // Every line heard reaches the stream. Whether it was for
-        // the lamp is `pai-mind`'s to say, once it has read the words.
+        // the lamp is `pai-talk`'s to say, once it has read the words.
         let unjudged = Called {
             open: false,
             why: None,
@@ -689,7 +689,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             eprintln!("pai-sim: a heard line of {bytes} bytes is passed over ({why})");
             continue;
         }
-        // Its turn before its words, under the same id, so `pai-mind` judges it.
+        // Its turn before its words, under the same id, so `pai-talk` judges it.
         let turn = HearingTurn {
             line: line.line.clone(),
             state: TurnState::Speaking,
@@ -710,7 +710,7 @@ const TURN_OPEN: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
 const PAUSE_FRESH_US: u64 = 1_000_000;
 
-/// A pause or a stop `pai-mind` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
+/// A pause or a stop `pai-talk` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
 /// the stop from `act/request`): nothing is said back.
 fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
@@ -1161,7 +1161,7 @@ mod tests {
 
         let bin = folder("thought-bin");
         let line = thought(&bin, Path::new("/bus"), &model).unwrap_err();
-        assert!(line.contains("no pai-thought beside pai-sim"), "{line}");
+        assert!(line.contains("no pai-think beside pai-sim"), "{line}");
         std::fs::write(bin.join(THOUGHT_PROGRAM), "").unwrap();
         let part = thought(&bin, Path::new("/bus"), &model).unwrap();
         // The robot's own door line with the stand-in's scheme and host: never the relay from here.
@@ -1182,7 +1182,7 @@ mod tests {
         assert_eq!(
             std::fs::read_to_string(&models).unwrap(),
             format!(
-                "pai-thought {} {}{path}\n",
+                "pai-think {} {}{path}\n",
                 settings["llm_model"].as_str().unwrap(),
                 base.strip_suffix("/v1").unwrap()
             )
@@ -1271,7 +1271,7 @@ mod tests {
             ]
         );
         let mut expression = words(&["serve"]);
-        on_scene_clock("pai-expression", &mut expression, Some(clock));
+        on_scene_clock("pai-mood", &mut expression, Some(clock));
         assert_eq!(
             expression,
             [
@@ -1326,15 +1326,12 @@ mod tests {
             ("pai-posture", include_str!("../../posture/src/main.rs")),
             ("pai-attention", include_str!("../../attention/src/main.rs")),
             ("pai-gate", include_str!("../../gate/src/main.rs")),
-            ("pai-mind", include_str!("../../mind/src/main.rs")),
+            ("pai-talk", include_str!("../../talk/src/main.rs")),
             ("pai-body", include_str!("../../body/src/bin/pai-body.rs")),
             ("pai-light", include_str!("../../light/src/main.rs")),
             ("pai-memory", include_str!("../../memory/src/main.rs")),
-            ("pai-thought", include_str!("../../thought/src/main.rs")),
-            (
-                "pai-expression",
-                include_str!("../../expression/src/main.rs"),
-            ),
+            ("pai-think", include_str!("../../think/src/main.rs")),
+            ("pai-mood", include_str!("../../mood/src/main.rs")),
             ("pai-act", include_str!("../../act/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
@@ -1473,7 +1470,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// `pai-mind` as these tests need it: each line's verdict, `judge`d from its words. A stop or a pause is said first, and
+    /// `pai-talk` as these tests need it: each line's verdict, `judge`d from its words. A stop or a pause is said first, and
     /// the settled verdict after it.
     fn called_by(bus: &Bus, judge: fn(&str) -> (Option<CalledWhy>, Option<CallKind>)) {
         let mut lines = bus
@@ -1531,8 +1528,8 @@ mod tests {
         assert_eq!(heard_of(text, 1_000_000 + 20 * 70_000), 17);
     }
 
-    /// `pai-mind`'s stop or pause over the stand-in voice's answer cuts it at once, and its talk's end says how much of it was heard.
-    /// The line's turn ends under the line's own id, by which `pai-mind` judges it.
+    /// `pai-talk`'s stop or pause over the stand-in voice's answer cuts it at once, and its talk's end says how much of it was heard.
+    /// The line's turn ends under the line's own id, by which `pai-talk` judges it.
     #[test]
     fn a_stop_or_a_pause_cuts_the_answer_and_its_end_says_what_was_heard() {
         const LONG: &str =
@@ -1675,7 +1672,7 @@ mod tests {
         let (parts, missing) = parts(&dir, &dir.join("bus"), address, &config, None, &dir);
         assert!(parts.is_empty());
         assert_eq!(missing.len(), 1);
-        assert!(missing[0].contains("no pai-mind beside pai-sim"));
+        assert!(missing[0].contains("no pai-talk beside pai-sim"));
         let refused = mind_for_real_voice(&dir).unwrap_err();
         assert!(refused.contains(MIND_PROGRAM) && !refused.contains('\n'));
         std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();

@@ -6,7 +6,7 @@
 clock (`_us`); an id is an opaque string that the cause carries to its outcome.
 
 The story is data and two pure functions (`events`, `world`), so a test can check every shape without a bridge. `Feed` plays it
-on a bridge. When the real programs (pai-world, pai-policy, pai-mind) publish these topics on a lamp, this is not needed.
+on a bridge. When the real programs (pai-world, pai-policy, pai-talk) publish these topics on a lamp, this is not needed.
 """
 
 from __future__ import annotations
@@ -119,7 +119,7 @@ def events(n: int, base_us: int) -> list[tuple[float, str, dict]]:
             message["impulse"] = named(message["impulse"])
         if topic == "mind/decision":
             message["acts"] = [dict(each) for each in message["acts"]]
-            if message.get("quiet") is None:  # pai-mind leaves `quiet` out when it spoke (checked on the box, 20 Dec)
+            if message.get("quiet") is None:  # pai-talk leaves `quiet` out when it spoke (checked on the box, 20 Dec)
                 message.pop("quiet", None)
         found.append((second, topic, message))
     return found

@@ -1,5 +1,5 @@
 //! The computers a person's work can go to, as `pai-tasks` answers them on `tasks/targets`, and the
-//! name each is called by. `pai-mind` tells the model of them and `pai-act` finds the one a person
+//! name each is called by. `pai-talk` tells the model of them and `pai-act` finds the one a person
 //! chose; both read this, so "computer 2" is the same one to both.
 use serde_json::Value;
 

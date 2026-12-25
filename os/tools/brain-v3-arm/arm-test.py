@@ -33,10 +33,10 @@ class Fixture:
         self.root = os.path.join(self.dir, "repo")
         os.makedirs(self.artifact)
         os.makedirs(os.path.join(self.root, "os", "deploy", "product"))
-        os.makedirs(os.path.join(self.root, "os", "crates", "mind"))
-        os.makedirs(os.path.join(self.root, "os", "crates", "thought"))
+        os.makedirs(os.path.join(self.root, "os", "crates", "talk"))
+        os.makedirs(os.path.join(self.root, "os", "crates", "think"))
         sums = []
-        for name in ("pai-world", "pai-voice", "pai-mind", "pai-thought", "pai-bus", "pai-other",
+        for name in ("pai-world", "pai-voice", "pai-talk", "pai-think", "pai-bus", "pai-other",
                      "pai-same-voice", "pai-turn-end", "pai-body", "pai-body-measure", "pai-body-mood", "pai-act"):
             data = ("binary " + name).encode()
             with open(os.path.join(self.artifact, name), "wb") as f:
@@ -53,15 +53,15 @@ class Fixture:
         self.unit(product, "pai-act-run@", UNIT % ("one act", "act", "pai-act"))
         with open(os.path.join(self.root, product, "pai-act-run.socket"), "w") as f:
             f.write("# A comment\n[Socket]\nListenStream=/run/pai-act-run/run.sock\nAccept=yes\n")
-        self.unit(os.path.join("os", "crates", "mind"), "pai-mind")
-        self.unit(os.path.join("os", "crates", "thought"), "pai-thought")
+        self.unit(os.path.join("os", "crates", "talk"), "pai-talk")
+        self.unit(os.path.join("os", "crates", "think"), "pai-think")
 
     def unit(self, folder, name, text=None):
         part = name[len("pai-"):]
         with open(os.path.join(self.root, folder, name + ".service"), "w") as f:
             f.write(text if text is not None else UNIT % (name, part, name))
 
-    def make(self, swap=("pai-world", "pai-voice"), new=("pai-mind",), tools=("pai-bus",), stop=()):
+    def make(self, swap=("pai-world", "pai-voice"), new=("pai-talk",), tools=("pai-bus",), stop=()):
         return arm.make(self.artifact, self.root, list(swap), list(new), list(tools), list(stop))
 
     def close(self):
@@ -78,7 +78,7 @@ class Made(unittest.TestCase):
     def test_the_script_names_the_set_and_parses(self):
         text = self.f.make()
         self.assertIn('SWAP="pai-world pai-voice"', text)
-        self.assertIn('NEW="pai-mind"', text)
+        self.assertIn('NEW="pai-talk"', text)
         self.assertIn('TOOLS="pai-bus pai-same-voice pai-turn-end"', text)
         self.assertIn("(DIR holds the six binaries from the artifact)", text)
         self.assertIn("from the artifact of tree " + "ab" * 20, text)
@@ -90,7 +90,7 @@ class Made(unittest.TestCase):
 
     def test_each_sum_is_the_artifacts_and_only_the_set_is_pinned(self):
         text = self.f.make()
-        for name in ("pai-world", "pai-voice", "pai-mind", "pai-bus", "pai-same-voice", "pai-turn-end"):
+        for name in ("pai-world", "pai-voice", "pai-talk", "pai-bus", "pai-same-voice", "pai-turn-end"):
             digest = hashlib.sha256(("binary " + name).encode()).hexdigest()
             self.assertIn("%s  %s\n" % (digest, name), text)
         self.assertNotIn("pai-other", text)
@@ -125,9 +125,9 @@ class Made(unittest.TestCase):
 
     def test_an_added_unit_runs_from_the_trial_folder_without_comments(self):
         text = self.f.make()
-        self.assertIn("cat > $U/pai-mind.service <<'UNIT'\n[Unit]", text)
-        self.assertIn("ExecStart=/opt/pai-brain-trial/bin/pai-mind --bus-root /run/pai-bus\n", text)
-        self.assertNotIn("/opt/pai/mind/current", text)
+        self.assertIn("cat > $U/pai-talk.service <<'UNIT'\n[Unit]", text)
+        self.assertIn("ExecStart=/opt/pai-brain-trial/bin/pai-talk --bus-root /run/pai-bus\n", text)
+        self.assertNotIn("/opt/pai/talk/current", text)
         self.assertNotIn("A comment the script drops", text)
 
     def test_b_drop_ins_sort_after_the_lamps_own(self):
@@ -150,42 +150,42 @@ class Refused(unittest.TestCase):
         self.assertIn(needle, str(caught.exception))
 
     def test_a_binary_that_does_not_match_its_sum(self):
-        with open(os.path.join(self.f.artifact, "pai-mind"), "ab") as f:
+        with open(os.path.join(self.f.artifact, "pai-talk"), "ab") as f:
             f.write(b"!")
-        self.refused("pai-mind does not match")
+        self.refused("pai-talk does not match")
 
     def test_a_binary_the_sums_do_not_list(self):
         self.f.unit(os.path.join("os", "deploy", "product"), "pai-gate")
-        self.refused("pai-gate is not in the artifact's SHA256SUMS", new=("pai-mind", "pai-gate"))
+        self.refused("pai-gate is not in the artifact's SHA256SUMS", new=("pai-talk", "pai-gate"))
 
     def test_a_listed_binary_that_is_absent(self):
         os.remove(os.path.join(self.f.artifact, "pai-bus"))
         self.refused("pai-bus is not in the artifact")
 
     def test_an_added_part_with_no_unit(self):
-        self.refused("pai-other has no unit", new=("pai-mind", "pai-other"))
+        self.refused("pai-other has no unit", new=("pai-talk", "pai-other"))
 
     def test_a_swapped_program_the_product_does_not_have(self):
         self.refused("pai-other has no unit", swap=("pai-world", "pai-voice", "pai-other"))
 
     def test_a_unit_that_does_not_start_from_the_lamps_folder(self):
-        self.f.unit(os.path.join("os", "crates", "mind"), "pai-mind",
-                    "[Service]\nExecStart=/usr/bin/pai-mind\n")
+        self.f.unit(os.path.join("os", "crates", "talk"), "pai-talk",
+                    "[Service]\nExecStart=/usr/bin/pai-talk\n")
         self.refused("does not start it from /opt/pai/<part>/current/")
 
     def test_a_unit_line_that_would_end_the_here_document(self):
-        self.f.unit(os.path.join("os", "crates", "mind"), "pai-mind",
-                    UNIT % ("pai-mind", "mind", "pai-mind") + "UNIT\n")
+        self.f.unit(os.path.join("os", "crates", "talk"), "pai-talk",
+                    UNIT % ("pai-talk", "mind", "pai-talk") + "UNIT\n")
         self.refused("here-document")
 
     def test_a_name_that_is_not_a_program(self):
         self.refused("not a program's name", tools=("pai-bus; reboot",))
 
     def test_the_mind_with_the_voice_on_the_lamp(self):
-        self.refused("pai-mind needs pai-voice swapped", swap=("pai-world",))
+        self.refused("pai-talk needs pai-voice swapped", swap=("pai-world",))
 
     def test_the_stream_with_the_voice_on_the_lamp(self):
-        self.refused("pai-thought needs pai-voice swapped", swap=("pai-world",), new=("pai-thought",))
+        self.refused("pai-think needs pai-voice swapped", swap=("pai-world",), new=("pai-think",))
 
     def test_a_program_named_twice(self):
         self.refused("named twice", new=("pai-world",))
@@ -343,7 +343,7 @@ class OnTheLamp(unittest.TestCase):
         done = self.run_script("on", stop=("pai-policy",))
         self.assertEqual(done.returncode, 0, done.stderr)
         b = os.path.join(self.lamp, "bin")
-        self.assertEqual(self.running(), {n: os.path.join(b, n) for n in ("pai-mind", "pai-voice", "pai-world")})
+        self.assertEqual(self.running(), {n: os.path.join(b, n) for n in ("pai-talk", "pai-voice", "pai-world")})
         checked = self.run_script("check", stop=("pai-policy",))
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
         done = self.run_script("back", stop=("pai-policy",))
@@ -356,7 +356,7 @@ class OnTheLamp(unittest.TestCase):
         pai-act and run from B's folder, `check` sees the socket, and a later B that doesn't know it
         still takes it off."""
         before = self.running()
-        with_act = dict(new=("pai-mind", "pai-act"))
+        with_act = dict(new=("pai-talk", "pai-act"))
         done = self.run_script("on", **with_act)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.running()["pai-act-run.socket"], "listening")
@@ -416,12 +416,12 @@ class OnTheLamp(unittest.TestCase):
         b = os.path.join(self.lamp, "bin")
         self.assertEqual(self.run_script("on").returncode, 0)
         b1 = self.running()
-        for n in ("pai-mind", "pai-voice", "pai-world"):
+        for n in ("pai-talk", "pai-voice", "pai-world"):
             self.assertEqual(b1[n], os.path.join(b, n))
-        two = self.run_script("on", new=("pai-mind", "pai-thought"))
+        two = self.run_script("on", new=("pai-talk", "pai-think"))
         self.assertEqual(two.returncode, 0, two.stderr)
-        self.assertIn("pai-thought", self.running())
-        back = self.run_script("previous", new=("pai-mind", "pai-thought"))
+        self.assertIn("pai-think", self.running())
+        back = self.run_script("previous", new=("pai-talk", "pai-think"))
         self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
         self.assertIn("the previous B is on", back.stdout)
         self.assertEqual(self.running(), b1)
@@ -437,8 +437,8 @@ class OnTheLamp(unittest.TestCase):
         first = os.path.join(self.f.dir, "b1-steps.sh")
         shutil.copy(os.path.join(self.f.dir, "barm-steps.sh"), first)
         shutil.rmtree(os.path.join(self.lamp, "runs"))
-        self.assertEqual(self.run_script("on", new=("pai-mind", "pai-thought")).returncode, 0)
-        named = self.run_script("previous", new=("pai-mind", "pai-thought"), extra=(first, self.f.artifact))
+        self.assertEqual(self.run_script("on", new=("pai-talk", "pai-think")).returncode, 0)
+        named = self.run_script("previous", new=("pai-talk", "pai-think"), extra=(first, self.f.artifact))
         self.assertEqual(named.returncode, 0, named.stdout + named.stderr)
         self.assertEqual(self.running(), b1)
         self.assertEqual(self.run_script("back").returncode, 0)
@@ -499,13 +499,13 @@ class OnTheLamp(unittest.TestCase):
         """A lamp's journal keeps under an hour: on a mind up longer, its start's word on the
         model is gone. The check reads the unit and the newest answer, and does not fail."""
         self.assertEqual(self.run_script("on").returncode, 0)
-        answered = "pai-mind: line h-18d2a.1f3-7: said; first words 812 ms, the end 2140 ms after it came; 1 acts"
-        self.journal("pai-mind: decision 7 for pai-voice: said 1, quiet 0", answered)
+        answered = "pai-talk: line h-18d2a.1f3-7: said; first words 812 ms, the end 2140 ms after it came; 1 acts"
+        self.journal("pai-talk: decision 7 for pai-voice: said 1, quiet 0", answered)
         checked = self.run_script("check")
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertIn("pai-mind: up since Tue 2026-12-22 20:00:00 +07; no word on its model in the journal\n", checked.stdout)
+        self.assertIn("pai-talk: up since Tue 2026-12-22 20:00:00 +07; no word on its model in the journal\n", checked.stdout)
         # The voice's own lines carry their ids too.
-        made = "pai-mind: line voice-18d2b.1f3-2: said; first words none, the end 90 ms after it came; 0 acts"
+        made = "pai-talk: line voice-18d2b.1f3-2: said; first words none, the end 90 ms after it came; 0 acts"
         self.journal(answered, made)
         self.assertIn(made + "\n", self.run_script("check").stdout)
         self.assertIn(answered + "\n", checked.stdout)
@@ -513,7 +513,7 @@ class OnTheLamp(unittest.TestCase):
         self.journal()
         checked = self.run_script("check")
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertIn("pai-mind: no answer in the journal yet\n", checked.stdout)
+        self.assertIn("pai-talk: no answer in the journal yet\n", checked.stdout)
 
     def mute(self, name, text):
         with open(os.path.join(self.lamp, "mute", name), "w") as f:
@@ -568,38 +568,38 @@ class OnTheLamp(unittest.TestCase):
             self.assertIn("mute: muted; B found it asleep\n", self.run_script("check").stdout)
 
     def test_check_reads_the_streams_model_and_newest_step(self):
-        sets = dict(new=("pai-mind", "pai-thought"))
+        sets = dict(new=("pai-talk", "pai-think"))
         self.assertEqual(self.run_script("on", **sets).returncode, 0)
-        self.journal("pai-thought: its model answers (HTTP 200)",
-                     "pai-thought: step s-41: a change (hearing/line); 2 actions, 610 ms",
-                     "pai-thought: step s-42: the clock; 0 actions, 580 ms")
+        self.journal("pai-think: its model answers (HTTP 200)",
+                     "pai-think: step s-41: a change (hearing/line); 2 actions, 610 ms",
+                     "pai-think: step s-42: the clock; 0 actions, 580 ms")
         checked = self.run_script("check", **sets)
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertIn("pai-thought: its model answers (HTTP 200)\n", checked.stdout)
-        self.assertIn("pai-thought: step s-42: the clock; 0 actions, 580 ms\n", checked.stdout)
-        self.journal("pai-thought: its model answers (HTTP 200)")
+        self.assertIn("pai-think: its model answers (HTTP 200)\n", checked.stdout)
+        self.assertIn("pai-think: step s-42: the clock; 0 actions, 580 ms\n", checked.stdout)
+        self.journal("pai-think: its model answers (HTTP 200)")
         checked = self.run_script("check", **sets)
         self.assertEqual(checked.returncode, 0, checked.stdout + checked.stderr)
-        self.assertIn("pai-thought: no step in the journal yet\n", checked.stdout)
-        self.journal("pai-thought: its model can't be reached: HTTP 503")
+        self.assertIn("pai-think: no step in the journal yet\n", checked.stdout)
+        self.journal("pai-think: its model can't be reached: HTTP 503")
         checked = self.run_script("check", **sets)
         self.assertEqual(checked.returncode, 1)
         self.assertIn("B is not fully on: the stream can't reach its model\n", checked.stderr)
-        self.systemctl("stop", "pai-thought")
+        self.systemctl("stop", "pai-think")
         checked = self.run_script("check", **sets)
-        self.assertIn("B is not fully on: pai-thought is not running; its last word: "
-                      "pai-thought: its model can't be reached: HTTP 503\n", checked.stderr)
+        self.assertIn("B is not fully on: pai-think is not running; its last word: "
+                      "pai-think: its model can't be reached: HTTP 503\n", checked.stderr)
 
     def test_a_set_without_the_stream_reads_no_step(self):
         self.assertEqual(self.run_script("on").returncode, 0)
-        self.assertNotIn("pai-thought", self.run_script("check").stdout)
+        self.assertNotIn("pai-think", self.run_script("check").stdout)
 
     def test_check_fails_when_the_mind_cannot_reach_its_model(self):
         self.assertEqual(self.run_script("on").returncode, 0)
-        self.journal("pai-mind: its model answers (HTTP 200)", "pai-mind: its model can't be reached: HTTP 503")
+        self.journal("pai-talk: its model answers (HTTP 200)", "pai-talk: its model can't be reached: HTTP 503")
         checked = self.run_script("check")
         self.assertEqual(checked.returncode, 1)
-        self.assertIn("pai-mind: its model can't be reached: HTTP 503\n", checked.stdout)
+        self.assertIn("pai-talk: its model can't be reached: HTTP 503\n", checked.stdout)
         self.assertIn("B is not fully on: the mind can't reach its model\n", checked.stderr)
 
     def test_a_stopped_program_stays_down_when_something_starts_it(self):
@@ -642,11 +642,11 @@ class OnTheLamp(unittest.TestCase):
 
     def test_a_program_only_the_last_build_names_is_refused_and_back_clears_it(self):
         before = self.running()
-        last = dict(swap=("pai-world", "pai-voice"), new=("pai-mind", "pai-other"), stop=("pai-policy",))
+        last = dict(swap=("pai-world", "pai-voice"), new=("pai-talk", "pai-other"), stop=("pai-policy",))
         self.f.unit(os.path.join("os", "deploy", "product"), "pai-other")
         self.assertEqual(self.run_script("on", **last).returncode, 0)
         during = self.running()
-        this = dict(swap=("pai-voice",), new=("pai-mind",))
+        this = dict(swap=("pai-voice",), new=("pai-talk",))
         done = self.run_script("on", **this)
         self.assertEqual(done.returncode, 1)
         for name in ("pai-other", "pai-policy", "pai-world"):
@@ -677,8 +677,8 @@ class TheRepo(unittest.TestCase):
                 self.assertIn("ExecStart=%s/%s " % (arm.BIN, name), runs)
 
     def test_every_program_that_takes_an_added_parts_asks_runs_from_b(self):
-        """A program whose code names the unit of a part that asks (pai-mind.service or
-        pai-thought.service: a caller it admits) is swapped or added: today's build of it has no
+        """A program whose code names the unit of a part that asks (pai-talk.service or
+        pai-think.service: a caller it admits) is swapped or added: today's build of it has no
         such caller and refuses every ask, as pai-tasks did the mind's agent tasks (#11875). Only
         the askers: pai-cloud's crash reports name every part's unit, and take no ask. Only a
         lamp's programs count, those with a unit as the arm finds it: pai-sim's stand-ins take the
@@ -692,11 +692,11 @@ class TheRepo(unittest.TestCase):
                         continue
                     with open(os.path.join(top, file), encoding="utf-8") as f:
                         code = f.read()
-                    for part in ("pai-mind", "pai-thought"):
+                    for part in ("pai-talk", "pai-think"):
                         # pai-cloud's reports name every product unit and take no ask (the docstring).
                         if crate != "cloud" and part != "pai-" + crate and '"%s.service"' % part in code:
                             takers.setdefault("pai-" + crate, set()).add(part)
-        self.assertIn("pai-mind", takers.get("pai-actions", ()), "the search finds today's takers")
+        self.assertIn("pai-talk", takers.get("pai-actions", ()), "the search finds today's takers")
 
         def on_the_lamp(name):
             try:
@@ -704,10 +704,10 @@ class TheRepo(unittest.TestCase):
             except arm.Refused:
                 return False
 
-        # pai-act names pai-mind.service only as the server it asks (`mind/moment`'s answer is
+        # pai-act names pai-talk.service only as the server it asks (`mind/moment`'s answer is
         # taken from the mind alone), as pai-cloud names units and takes no ask: it is an asker, and
         # it enters the arm with pai-choice's exit, in one switch (#12548), never before it.
-        # pai-setup's keys helper only restarts pai-mind.service when a model key changes.
+        # pai-setup's keys helper only restarts pai-talk.service when a model key changes.
         askers = {"pai-act", "pai-setup"}
         lamp = {name: sorted(parts) for name, parts in takers.items()
                 if on_the_lamp(name) and name not in askers}

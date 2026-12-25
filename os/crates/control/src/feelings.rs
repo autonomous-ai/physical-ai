@@ -3,7 +3,7 @@
 //! `[[do]]`: its move, compiled in from `skills/feelings/moves` (pai-control's
 //! unit reads no skills folder, Nine on #3997), and its light: one step
 //! warmer and one dimmer than the person's own, for the skill's own time. The
-//! lamp's own joy brightens the ring instead (`pai_expression::glow`). The skill's triggers, waits, caps and quiet
+//! lamp's own joy brightens the ring instead (`pai_mood::glow`). The skill's triggers, waits, caps and quiet
 //! hours are the lamp's unprompted life and not carried: a computer asking
 //! is held to `express`'s own rate.
 

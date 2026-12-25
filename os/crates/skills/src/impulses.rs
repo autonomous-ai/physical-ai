@@ -21,7 +21,7 @@
 //! This module holds the impulses and says what each is; the program
 //! publishes them, answers `skills/run` and says the plain words. Ids,
 //! names, numbers and states only go on the topic. A reminder that is due is none of these: the
-//! talk says it (`pai-mind`, `docs/contract/0.177.md`).
+//! talk says it (`pai-talk`, `docs/contract/0.177.md`).
 use crate::{Call, Run};
 use pai_msgs::{RobotOutcome, Undone, Went};
 use serde::Serialize;

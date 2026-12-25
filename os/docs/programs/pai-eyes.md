@@ -19,10 +19,10 @@ one picture for one ask, is.
 ## What it never does
 
 - It does not aim the head at a face. `pai-attention` asks, and `pai-body` moves.
-- It does not decide to greet or to react. `pai-thought` decides, from what
+- It does not decide to greet or to react. `pai-think` decides, from what
   `pai-world` tells it.
-- It does not say in words what a picture shows. The models that `pai-thought`
-  and `pai-mind` ask do.
+- It does not say in words what a picture shows. The models that `pai-think`
+  and `pai-talk` ask do.
 - It does not keep what was seen over the days (`pai-seen`), and it does not run
   the chip that its models use (`pai-npu`).
 
@@ -49,7 +49,7 @@ From the hardware: the camera.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-thought` |
+| `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-think` |
 | `camera/image` | – | `pai-control`, `pai-npu`, `pai-seen` |
 | `eyes/camera_closed` | – | `pai-voice` |
 | `eyes/light` | – | no program |
@@ -68,12 +68,12 @@ From the hardware: the camera.
 
 | It answers | Asked by |
 |---|---|
-| `camera/glimpse` | `pai-control`, `pai-thought` |
+| `camera/glimpse` | `pai-control`, `pai-think` |
 | `camera/reauthorize` | no program |
-| `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
+| `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-think` |
 | `eyes/known` | no program |
 | `eyes/photo` | no program |
-| `eyes/who` | `pai-act`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-mind` |
+| `eyes/who` | `pai-act`, `pai-skills`, `pai-voice`; by the design, not seen in the code: `pai-cloud`; not yet: `pai-memory`, `pai-talk` |
 
 | It asks | Answered by |
 |---|---|

@@ -1,5 +1,5 @@
 //! `memory/record` (contract 0.124): one thing the lamp did or was asked, and why, kept for a day by
-//! `pai-memory`. A private service: `pai-thought`, `pai-mind` and `pai-act` hand each row over as it
+//! `pai-memory`. A private service: `pai-think`, `pai-talk` and `pai-act` hand each row over as it
 //! happens, as the attachment of the ask (`docs/bus.md`, "Attachments"), since a prompt can be longer
 //! than a message. The rows hold people's words: they go to memory alone, and are never logged.
 use pai_bus::Writer;

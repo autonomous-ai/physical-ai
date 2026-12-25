@@ -7,7 +7,7 @@
 //!
 //! - A person's: from a unit that speaks for a person (the voice's line, the
 //!   app, control, an agent's task, setup, a root shell at the lamp), or one
-//!   whose claim says `person` from `pai-mind` or `pai-controls`, the parts
+//!   whose claim says `person` from `pai-talk` or `pai-controls`, the parts
 //!   the contract lets say it. No scope holds it.
 //! - `pai-skills`': passed as it is. An act is weighed once, by the part that
 //!   starts it, and `pai-skills` weighs each run before it begins: its own,
@@ -76,7 +76,7 @@ pub fn for_a_person(unit: Option<&str>, root: bool, priority: Option<&str>) -> b
             | "pai-setup.service",
         ) => true,
         // `pai-act` carries a person's ask from the talker or the stream.
-        Some("pai-mind.service" | "pai-act.service" | "pai-controls.service") => {
+        Some("pai-talk.service" | "pai-act.service" | "pai-controls.service") => {
             priority == Some("person")
         }
         Some(_) => false,
@@ -97,7 +97,7 @@ fn output_of(operation: &str) -> Output {
 /// skill's run by `pai-skills`, and the choice's go that the mind's ask at
 /// `skill` carries.
 fn weighed(unit: Option<&str>, priority: Option<&str>) -> bool {
-    unit == Some(SKILLS) || (unit == Some("pai-mind.service") && priority == Some("skill"))
+    unit == Some(SKILLS) || (unit == Some("pai-talk.service") && priority == Some("skill"))
 }
 
 /// Whether `hold` keeps the act `operation`, asked by `unit` with `priority`,
@@ -160,7 +160,7 @@ mod tests {
                     );
                 }
                 // The mind's setting for a line said to the lamp, itself or by `pai-act`.
-                for unit in ["pai-mind.service", "pai-act.service"] {
+                for unit in ["pai-talk.service", "pai-act.service"] {
                     assert!(!holds(&hold, operation, Some(unit), false, Some("person")));
                 }
                 // A root shell at the lamp is a person.
@@ -169,8 +169,8 @@ mod tests {
         }
         // Only the parts that speak for a person may say `person`.
         for (unit, priority) in [
-            (Some("pai-mind.service"), Some("idle")),
-            (Some("pai-mind.service"), None),
+            (Some("pai-talk.service"), Some("idle")),
+            (Some("pai-talk.service"), None),
             (Some("pai-act.service"), Some("conversation")),
             (Some("pai-learn.service"), Some("person")),
             (None, Some("person")),
@@ -190,7 +190,7 @@ mod tests {
                 assert!(!holds(&hold(scope), operation, Some(SKILLS), false, None));
                 // The choice's go, carried by the mind, and by it alone.
                 let go = Some("skill");
-                let mind = Some("pai-mind.service");
+                let mind = Some("pai-talk.service");
                 assert!(!holds(&hold(scope), operation, mind, false, go));
             }
         }

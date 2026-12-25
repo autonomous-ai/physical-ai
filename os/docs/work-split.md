@@ -399,7 +399,7 @@ face language (light), and create a cohesive experience for lamp. so when
 lamp speak, it's all coordinated." Today the body and the light each
 follow the voice's state by themselves.
 
-**What to build:** a crate `crates/expression` and its process
+**What to build:** a crate `crates/mood` and its process
 `lamp-expression`, as the document designs it. It reads the bus (what the
 voice is doing, said and heard; the faces the eyes track; the name heard;
 how the room is; the body's joints: the topics are listed in
@@ -831,7 +831,7 @@ are fitted on its own records.
 
 ## 18. Expression: holding back for someone, and a lamp at rest
 
-Crate: `crates/expression` and its message types in `crates/msgs`.
+Crate: `crates/mood` and its message types in `crates/msgs`.
 Document: `docs/expression.md`, "What the voice says, as built".
 
 **Why.** Three things showed when the voice's real messages were put
@@ -1511,11 +1511,11 @@ which input it refused and why. What is left of it is task 18.
 now publishes `voice/timing`, `voice/activity` and `voice/playout`
 (`crates/voice/src/expression_out.rs`, `40e9b1c00`; what each is made
 from is in [expression.md](expression.md), "What the voice says, as
-built"). Passed through `pai_expression::Engine` in a test on the Mac
+built"). Passed through `pai_mood::Engine` in a test on the Mac
 before it went on the lamp, twelve made-up seconds of the voice gave 264
 messages, none refused, and the planner planned its nod, glance, sway and
 yield. That test found one fault in the planner, mended in
-`crates/expression/src/engine.rs` with a test of its own: a new turn
+`crates/mood/src/engine.rs` with a test of its own: a new turn
 cleared an interruption's transition, and on a lamp the person who
 interrupts is heard at once as a new turn, so the yield would never have
 shown. On lamp-4ace since 09:26, with `lamp-expression serve` as a unit

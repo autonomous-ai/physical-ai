@@ -3104,12 +3104,12 @@ fn one_line(text: &str) -> Option<String> {
 }
 
 /// Who may ask `skills/brief`: the mind (its unit runs as `pai`) and the stream
-/// (`pai-thought`, for its opening's list); off Linux or in the virtual lamp's container,
+/// (`pai-think`, for its opening's list); off Linux or in the virtual lamp's container,
 /// pai-skills' own user too, as `skills/run` takes it.
 fn skills_brief_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
-        pai_bus::Writer::new("pai-mind.service", "pai"),
-        pai_bus::Writer::new("pai-thought.service", "root"),
+        pai_bus::Writer::new("pai-talk.service", "pai"),
+        pai_bus::Writer::new("pai-think.service", "root"),
     ])
 }
 
@@ -3181,7 +3181,7 @@ fn made_for(
 /// Who may ask `skills/run`: the action layer and the mind, by their units. Off
 /// Linux no kernel names a caller, and the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
-/// no unit: there this program's own user is taken too, as pai-mind takes
+/// no unit: there this program's own user is taken too, as pai-talk takes
 /// `mind/moment` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
@@ -3403,7 +3403,7 @@ fn observe(
 }
 
 fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
-    // The Dec 22 design: in the program, the stream (`pai-thought`) picks when a skill runs,
+    // The Dec 22 design: in the program, the stream (`pai-think`) picks when a skill runs,
     // by `skills/run`. A skill's own trigger starts nothing but what keeps its own clock
     // ([`pai_skills::impulses::keeps_own_clock`]: a warning) and the
     // lamp's own sleep, which is asked of nobody (`ask` none). A test's runner without the
@@ -9585,7 +9585,7 @@ mod tests {
     fn skills_run_takes_the_action_layer_alone() {
         let callers = skills_run_callers();
         assert!(callers.contains(&pai_bus::Writer::new("pai-act.service", "pai")));
-        for other in ["pai-mind.service", "pai-choice.service"] {
+        for other in ["pai-talk.service", "pai-choice.service"] {
             let asks = callers.contains(&pai_bus::Writer::new(other, "pai"));
             assert!(!asks, "{other} still asks skills/run");
         }
@@ -14387,7 +14387,7 @@ mod tests {
     ];
 
     /// `case` with a short breathing light after its move. The skill asks for
-    /// none since pai-expression shows the feeling in the ring; a skill that
+    /// none since pai-mood shows the feeling in the ring; a skill that
     /// reads what stays on the lamp and does ask is hidden all the same.
     fn with_a_light(case: &str) -> Vec<Call> {
         let mut calls = feelings_case(case);

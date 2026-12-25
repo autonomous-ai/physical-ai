@@ -505,7 +505,7 @@ seen on lamp-52e6 on 2026-10-14; lamp-4ace has neither.
   the keeper runs without `AUTONOMOUS_SERVICE_NAME` and masks nothing.
 - **The bus root.** Made by whichever part comes first, `/run/pai-bus`
   was root's on lamp-52e6 (by the voice), and `pai-health` and
-  `pai-expression`, run as `orangepi`, failed on it with "Permission
+  `pai-mood`, run as `orangepi`, failed on it with "Permission
   denied". The keeper makes it as lamp-4ace has it ([bus.md](bus.md), "On
   the lamp"): owner root, group the first `Group=` other than root among
   the release's units, mode 2770, the set-group-ID bit giving everything

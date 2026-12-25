@@ -6,7 +6,7 @@ import tarfile
 from pathlib import Path
 
 PROGRAMS = """pai-sim pai-body pai-control pai-bridge pai-skills pai-actions pai-phonon
-pai-ears pai-name pai-tasks pai-schedule pai-expression pai-controls lamp-forwarder""".split()
+pai-ears pai-name pai-tasks pai-schedule pai-mood pai-controls lamp-forwarder""".split()
 
 
 def check(folder, part, required, commit=None):

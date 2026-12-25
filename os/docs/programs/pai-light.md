@@ -13,7 +13,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 ## What it never does
 
 - It does not draw the ring, or the lights of a turn, the mute and the privacy slide. That is `pai-voice` for now.
-- It does not choose a colour for a feeling or an idea. `pai-expression`, `pai-skills` and `pai-thought` (through `pai-act`) ask for one.
+- It does not choose a colour for a feeling or an idea. `pai-mood`, `pai-skills` and `pai-think` (through `pai-act`) ask for one.
 - It does not give the lamp's minds their turn on the light. That is `pai-act`.
 - It does not understand "make it blue". `pai-actions` turns that into `light/command`.
 
@@ -23,7 +23,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `act/request` | event | `pai-attention`, `pai-gate`, `pai-mood`, `pai-talk`, `pai-think` |
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 | `light/command` | kept | `pai-actions` |
 | `light/drawn` | – | – |
@@ -40,7 +40,7 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 | `light/command` | kept | `pai-peek`, `pai-selftest`, `pai-world` |
 | `light/outranked` | – | `pai-skills` |
 | `light/show` | kept | `pai-act`, `pai-voice`, `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-think`, `pai-world` |
 
 ## Asks
 

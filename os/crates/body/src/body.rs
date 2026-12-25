@@ -1468,7 +1468,7 @@ const GLANCE_LEAD_STILL_STEPS: u8 = 50;
 
 /// A shift at rest and a drift of Expression's rest layer are one layer:
 /// no shift starts this soon after a drift (Expression keeps the same
-/// window after a shift, `pai_expression::BODY_QUIET_US`).
+/// window after a shift, `pai_mood::BODY_QUIET_US`).
 pub const SHIFT_QUIET: Duration = Duration::from_secs(30);
 /// A drift is told from the breath under it by the rest offsets' average
 /// over about one breath (Expression's is 5.2 s): the breath barely moves

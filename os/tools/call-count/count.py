@@ -3,7 +3,7 @@
 
     count.py ASKS.jsonl --base URL --key-file FILE --model NAME [--times 5] [--at-once 6]
 
-ASKS.jsonl holds the requests `pai-mind` really sends for each case of cases.json (README.md says how to make it). Each
+ASKS.jsonl holds the requests `pai-talk` really sends for each case of cases.json (README.md says how to make it). Each
 is sent as it is, but for the model's name. An ask that failed is counted apart. The key is never printed.
 """
 import argparse

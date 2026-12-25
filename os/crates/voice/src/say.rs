@@ -200,7 +200,7 @@ use std::{
 
 /// Where the coordinator reads the switch. `on` only.
 pub const ENVIRONMENT: &str = "PAI_SAY";
-/// The skill name `pai-mind` says its words under (`pai_mind::acts::SAY_SKILL`):
+/// The skill name `pai-talk` says its words under (`pai_talk::acts::SAY_SKILL`):
 /// its lines are part of the conversation going on ([`Says::exact_answers`]),
 /// and with `answers` one is the answer to a person's line ([`Says::mind_answers`]).
 pub const MIND_SKILL: &str = "mind";

@@ -1,5 +1,5 @@
 //! The lamp's own small services the kit's programs read, beside a `--kit` lamp as the container's entrypoint starts them
-//! (`tools/virtual-lamp/entrypoint.sh`): pai-schedule (timers and reminders), pai-expression (`expression/state`) and
+//! (`tools/virtual-lamp/entrypoint.sh`): pai-schedule (timers and reminders), pai-mood (`expression/state`) and
 //! pai-controls (`controls/state`). Each is the product's binary with the product unit's switches, if it is beside
 //! pai-sim; what this computer cannot give is left out, in `LEFT_OUT`. None of them ends the lamp by ending.
 use crate::brain::MIND_PROGRAM;
@@ -12,7 +12,7 @@ use std::{
 
 /// pai-schedule.service's switches.
 const SCHEDULE: &[(&str, &str)] = &[];
-/// pai-expression.service's switches, less `LEFT_OUT`.
+/// pai-mood.service's switches, less `LEFT_OUT`.
 #[cfg(test)]
 const EXPRESSION: &[(&str, &str)] = &[];
 /// The units' switches a desktop lamp does not set, as the container does not: unplugging is set on four parts
@@ -20,9 +20,9 @@ const EXPRESSION: &[(&str, &str)] = &[];
 #[cfg(test)]
 const LEFT_OUT: &[&str] = &["PAI_UNPLUG"];
 
-/// pai-body takes pai-expression's moves only with this (pai-body.service).
+/// pai-body takes pai-mood's moves only with this (pai-body.service).
 pub const BODY: (&str, &str) = ("PAI_EXPRESSION_BODY", "on");
-pub const EXPRESSION_PROGRAM: &str = "pai-expression";
+pub const EXPRESSION_PROGRAM: &str = "pai-mood";
 const SCHEDULE_PROGRAM: &str = "pai-schedule";
 
 /// pai-memory's switches, as its product unit sets them and the container's entrypoint runs it.
@@ -211,7 +211,7 @@ pub fn attention(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
-/// The real pai-mind as a lamp without `--brain` runs it: the judge alone (`docs/call.md`), with no model, its chat
+/// The real pai-talk as a lamp without `--brain` runs it: the judge alone (`docs/call.md`), with no model, its chat
 /// door on `listen`, when its binary is in `bin`; otherwise the line that says the lamp runs without it. It
 /// says `call/verdict`, which the gate stops on and pai-act answers a line by. With `--brain` the whole program does
 /// (`brain::parts`).
@@ -347,7 +347,7 @@ pub fn parts(
         SCHEDULE,
     );
 
-    // pai-expression is started by pai-sim itself (`kit::expression`): the pai-sim that runs the kit, not these parts.
+    // pai-mood is started by pai-sim itself (`kit::expression`): the pai-sim that runs the kit, not these parts.
 
     if controls {
         match crate::controls::launch(bin, bus_root, boot_id) {
@@ -392,7 +392,7 @@ mod tests {
                 SCHEDULE,
             ),
             (
-                include_str!("../../../deploy/product/pai-expression.service"),
+                include_str!("../../../deploy/product/pai-mood.service"),
                 EXPRESSION,
             ),
         ] {
@@ -629,22 +629,22 @@ mod tests {
         let dir = folder("judge");
         let listen = SocketAddr::from(([127, 0, 0, 1], 18455));
         let missing = judge(&dir, &dir.join("bus"), listen).unwrap_err();
-        assert!(missing.contains("no pai-mind beside pai-sim"), "{missing}");
+        assert!(missing.contains("no pai-talk beside pai-sim"), "{missing}");
         std::fs::write(dir.join(MIND_PROGRAM), "#!/bin/sh\n").unwrap();
         let part = judge(&dir, &dir.join("bus"), listen).unwrap();
-        assert_eq!(part.program, dir.join("pai-mind"));
+        assert_eq!(part.program, dir.join("pai-talk"));
         let bus = dir.join("bus").display().to_string();
         assert_eq!(
             part.args,
             ["--bus-root", bus.as_str(), "--listen", "127.0.0.1:18455"]
         );
-        let unit = include_str!("../../../deploy/product/pai-mind.service");
+        let unit = include_str!("../../../deploy/product/pai-talk.service");
         assert_eq!(
             switches(unit),
             part.env,
-            "pai-mind's unit has another switch now: give it to the part"
+            "pai-talk's unit has another switch now: give it to the part"
         );
-        let source = include_str!("../../mind/src/main.rs");
+        let source = include_str!("../../talk/src/main.rs");
         assert!(source.contains("\"--listen\""));
         std::fs::remove_dir_all(&dir).unwrap();
     }

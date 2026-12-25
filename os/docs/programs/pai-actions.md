@@ -12,7 +12,7 @@ It changes the lamp's settings when asked: its light. It takes one named call wi
 - It doesn't set the speaker's volume or keep the night's limits: `pai-voice` does.
 - It doesn't draw the ring: `pai-light` does.
 - It does nothing with timers and reminders: `pai-schedule` does.
-- It doesn't understand speech or choose the words: `pai-mind` picks the call, and `pai-voice` says the answer.
+- It doesn't understand speech or choose the words: `pai-talk` picks the call, and `pai-voice` says the answer.
 - It doesn't move the body: `pai-body` does.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -31,13 +31,13 @@ It changes the lamp's settings when asked: its light. It takes one named call wi
 | Topic | Kind | Read by |
 |---|---|---|
 | `light/command` | kept | `pai-light`, `pai-peek`, `pai-selftest`, `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-think`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `actions/call` | `pai-act`, `pai-mind` |
+| `actions/call` | `pai-act`, `pai-talk` |
 
 ## Its code and tests
 

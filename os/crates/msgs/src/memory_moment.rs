@@ -1,6 +1,6 @@
 //! A moment with strong feeling, a birthday or big news, kept for good with its picture and the
 //! picture's full description (the PM's 23:49 on #12464, point 5; contract 0.103). The stream's
-//! model chooses it, and `pai-thought` hands it to `pai-memory` as it happens, while it still has
+//! model chooses it, and `pai-think` hands it to `pai-memory` as it happens, while it still has
 //! the picture: a private `memory/remember` ask whose body is [`Moment`] and whose attachment is
 //! the JPEG, at most [`MOST_BYTES`] (`docs/bus.md`, "Attachments"). The picture goes to memory
 //! alone, never on a topic. Memory answers once both are kept, or refuses with a short code.

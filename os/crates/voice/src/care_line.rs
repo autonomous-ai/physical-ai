@@ -399,7 +399,7 @@ impl Care {
         }
     }
 
-    /// Tells `pai-mind` the line, and whether it comes, as `voice/care` on `bus`: now, at each
+    /// Tells `pai-talk` the line, and whether it comes, as `voice/care` on `bus`: now, at each
     /// change, and once a second for as long as this route lives.
     pub fn tell_on(self: &std::sync::Arc<Self>, bus: &pai_bus::Bus) -> std::io::Result<()> {
         use pai_msgs::VoiceCare;

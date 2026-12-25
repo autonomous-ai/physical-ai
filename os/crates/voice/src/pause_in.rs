@@ -1,7 +1,7 @@
 //! A pause said over the lamp's words (the brain v3 plan's piece F, #12464):
 //! `pai-call` judges the line one (`call/verdict`'s `kind: "pause"`, contract
 //! 0.56) and the coordinator cuts the speech at once ([`PauseIn`]). That is all
-//! the voice does: `pai-mind` holds what it was saying, and decides at the
+//! the voice does: `pai-talk` holds what it was saying, and decides at the
 //! next line whether to go on with it. A stop said is cut in the same place,
 //! from `pai-gate` (`act/request`, contract 0.151), so one that only `pai-call`
 //! hears ends the speech too; a press the voice reads itself.

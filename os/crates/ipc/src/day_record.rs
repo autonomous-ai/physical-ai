@@ -1,5 +1,5 @@
 //! What a program did, and why, handed to `pai-memory` a row at a time (`memory/record`, contract
-//! 0.124): what `pai-mind`, `pai-thought` and `pai-act` each say of a step, an answer or an act, by
+//! 0.124): what `pai-talk`, `pai-think` and `pai-act` each say of a step, an answer or an act, by
 //! its id. Memory alone keeps them, for a day, and lets them all go at a forget.
 //!
 //! Nothing waits for it: a row goes to a thread of its own by a bounded queue, and one that finds the

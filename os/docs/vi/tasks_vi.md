@@ -57,7 +57,7 @@ cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` v�
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
 không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
-pai-mind chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
+pai-talk chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
 luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act
@@ -4691,7 +4691,7 @@ trợ lý nào thực hiện và xác nhận việc giao như bình thường.
 ## Dừng việc đó (`stop_agent_task`)
 
 Người dùng có thể bảo đèn dừng việc đang giao ("dừng việc đó đi"). Mô hình nói chuyện
-(`pai-mind`) gọi `stop_agent_task`; `pai-act` hỏi việc nào đang chạy rồi gọi `tasks/stop`.
+(`pai-talk`) gọi `stop_agent_task`; `pai-act` hỏi việc nào đang chạy rồi gọi `tasks/stop`.
 Không cần hỏi lại, và ai nói với đèn cũng dừng được. Nếu nhiều việc đang chạy mà chưa rõ
 việc nào thì chưa dừng gì cả: đèn hỏi lại. Đèn chỉ nói đúng điều phần tasks trả lời, không bao
 giờ báo đã dừng khi chưa được xác nhận. Xem [tasks.md](../tasks.md), "Stop that task".

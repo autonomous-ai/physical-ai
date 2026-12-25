@@ -1073,7 +1073,7 @@ pub fn play_with(
                             word: None,
                         };
                         let mut heard = serde_json::to_value(heard)?;
-                        // Which one, when the model can tell: `pai-mind` reads it beside the score.
+                        // Which one, when the model can tell: `pai-talk` reads it beside the score.
                         if let Some(kind) = kind {
                             heard["word"] = serde_json::to_value(kind)?;
                         }

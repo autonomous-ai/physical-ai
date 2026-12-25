@@ -1682,7 +1682,7 @@ fn a_replys_cause_is_the_minds_decision_for_the_line_it_answers() {
     // What the mind says of its own accord is `voice/say`'s, not the next reply's.
     let own = decision("dec-1", "moment", "imp-1", true);
     run.feed(Input::Decision, "mind", T0, own);
-    // The words first, and the decision long after: pai-mind's ids carry
+    // The words first, and the decision long after: pai-talk's ids carry
     // its start tag, capitals included.
     run.feed(Input::Said, "voice", T0 + S, said(1));
     let first = decision("d-7F3A-a1", "line", "line-1", true);

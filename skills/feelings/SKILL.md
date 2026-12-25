@@ -16,7 +16,7 @@ feeling once, small, as a creature would, not as a performance:
 | Low | Someone seems low, with a face near | `low-droop`: the head lowers a little (40 counts, less than Stuffy air's sleepy droop), then eases back slowly in two steps, to 25 counts above rest for a moment and then to rest, so it rises gently instead of stalling and snapping up, 7.2 s |
 
 The skill asks for no light. The ring shows the feeling as it begins,
-together with a small tilt of the head, and `pai-expression` asks for both
+together with a small tilt of the head, and `pai-mood` asks for both
 ([alive.md](../../docs/alive.md), "The feeling in the head and the ring"), so
 the light never goes alone when the body drops this skill's move.
 

@@ -611,7 +611,7 @@ enum Extra {
         about: Vec<Vec<String>>,
     },
     /// The room's own exchanges and kept things about a subject forgotten
-    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-mind`.
+    /// (contract 0.105, `Days::room_forget_about`), asked by `pai-talk`.
     ForgetAbout { about: Vec<Vec<String>> },
     /// The voice's `PAI_SERVICE_CONTACTS` (connector records, PR 1c): a
     /// known person's mail contact saved, new or replacing the address

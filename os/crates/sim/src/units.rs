@@ -43,8 +43,8 @@ const PARTS: &[(&str, &str)] = &[
         include_str!("../../../deploy/product/pai-ears.service"),
     ),
     (
-        "pai-expression",
-        include_str!("../../../deploy/product/pai-expression.service"),
+        "pai-mood",
+        include_str!("../../../deploy/product/pai-mood.service"),
     ),
     (
         "pai-eyes",
@@ -105,13 +105,13 @@ const PARTS: &[(&str, &str)] = &[
     // Brain v3's mind, in the product list since ruling 1 of 23 Dec 2026; the
     // virtual lamp starts it with `--brain`.
     (
-        "pai-mind",
-        include_str!("../../../deploy/product/pai-mind.service"),
+        "pai-talk",
+        include_str!("../../../deploy/product/pai-talk.service"),
     ),
     // The stream (Dec 22); `thought/step` has its unit as its one writer.
     (
-        "pai-thought",
-        include_str!("../../../deploy/product/pai-thought.service"),
+        "pai-think",
+        include_str!("../../../deploy/product/pai-think.service"),
     ),
     // The shared action layer: the parts take its asks by its name.
     (
@@ -167,7 +167,7 @@ pub fn open(bus_root: &Path) -> io::Result<()> {
 
 /// A part another launcher started itself, `pid` running `program` (the
 /// container's entry script, `pai-sim units started BUS PID PROGRAM`, for
-/// pai-schedule, pai-actions, pai-skills, pai-expression, pai-tasks and
+/// pai-schedule, pai-actions, pai-skills, pai-mood, pai-tasks and
 /// pai-memory), or a pai-sim of its own standing for one (the stand-in
 /// scene's `remind`, for pai-voice): its row in the table in the bus root `bus_root`, with the
 /// unit and user its product unit names, as pai-sim's own parts have.
@@ -261,12 +261,12 @@ mod tests {
         assert!(users.contains(&("pai-control", "pai")), "{users:?}");
         assert!(users.contains(&("pai-bridge", "pai")), "{users:?}");
         assert!(users.contains(&("pai-memory", "pai-memory")), "{users:?}");
-        assert!(users.contains(&("pai-mind", "pai")), "{users:?}");
-        assert!(users.contains(&("pai-thought", "root")), "{users:?}");
+        assert!(users.contains(&("pai-talk", "pai")), "{users:?}");
+        assert!(users.contains(&("pai-think", "root")), "{users:?}");
         // The stream's row is what the bus names as `thought/step`'s writer.
         assert_eq!(
-            part_of(&Command::new("/opt/bin/pai-thought")),
-            Some(("pai-thought.service".into(), "root"))
+            part_of(&Command::new("/opt/bin/pai-think")),
+            Some(("pai-think.service".into(), "root"))
         );
         // A part run through the watching shell is its argument.
         let mut watched = Command::new("sh");

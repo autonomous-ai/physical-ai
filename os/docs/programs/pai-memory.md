@@ -12,7 +12,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 
 ## What it never does
 
-- It does not decide what is worth noting. `pai-thought` writes the notes, and `pai-learn` makes the list.
+- It does not decide what is worth noting. `pai-think` writes the notes, and `pai-learn` makes the list.
 - It does not run the language model that sums up a day. `pai-voice` runs that at night, and `pai-tasks` tidies the pages; both hand the result back here.
 - It does not recognise anyone. It asks `pai-eyes` who is at the lamp.
 - It does not keep reminders and timers. That is `pai-schedule`.
@@ -26,30 +26,30 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `hearing/line` | event | `pai-voice` |
 | `memory/today` | kept | – |
 | `memory/week` | kept | – |
-| `mind/thread` (not yet) | kept | not yet: `pai-mind` |
+| `mind/thread` (not yet) | kept | not yet: `pai-talk` |
 | `world/state` | kept | `pai-world` |
 
 ## What it writes
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `memory/ahead` | kept | `pai-mind`, `pai-thought` |
-| `memory/forgot` | – | `pai-mind`, `pai-seen`, `pai-thought`, `pai-voice`, `pai-world` |
-| `memory/forgot_one` | – | `pai-mind`, `pai-thought`, `pai-world` |
-| `memory/pages` | kept | `pai-thought` |
-| `memory/today` | kept | by the design, not seen in the code: `pai-thought` |
-| `memory/week` | kept | by the design, not seen in the code: `pai-thought` |
+| `memory/ahead` | kept | `pai-talk`, `pai-think` |
+| `memory/forgot` | – | `pai-seen`, `pai-talk`, `pai-think`, `pai-voice`, `pai-world` |
+| `memory/forgot_one` | – | `pai-talk`, `pai-think`, `pai-world` |
+| `memory/pages` | kept | `pai-think` |
+| `memory/today` | kept | by the design, not seen in the code: `pai-think` |
+| `memory/week` | kept | by the design, not seen in the code: `pai-think` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `memory/forget` | `pai-cloud`, `pai-control`, `pai-mind` |
+| `memory/forget` | `pai-cloud`, `pai-control`, `pai-talk` |
 | `memory/note` | `pai-act` |
-| `memory/page` | `pai-thought` |
+| `memory/page` | `pai-think` |
 | `memory/person` | `pai-skills` |
-| `memory/recall` | `pai-learn`, `pai-mind`; by the design, not seen in the code: `pai-thought`, `pai-voice` |
-| `memory/remember` | `pai-learn`, `pai-mind` |
+| `memory/recall` | `pai-learn`, `pai-talk`; by the design, not seen in the code: `pai-think`, `pai-voice` |
+| `memory/remember` | `pai-learn`, `pai-talk` |
 | `memory/routines` | `pai-tasks` |
 
 | It asks | Answered by |

@@ -207,7 +207,7 @@ clock. One reader for both, `pai_ipc::clock_synced`. Kind: off unless set.
 The product's schedule unit has `--kernel-clock` in place of `--trust-clock`;
 lamp-4ace's and lamp-52e6's units still have `--trust-clock`.
 
-`pai-expression serve --kernel-clock` gives the alive layer the time of day
+`pai-mood serve --kernel-clock` gives the alive layer the time of day
 only while the kernel says the clock is set; with none it knows no night, so
 it does not fall asleep or wake by a wrong clock, and says once when the
 clock is found not set and again when it is set. Off unless set; the

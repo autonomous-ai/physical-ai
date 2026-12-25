@@ -1,7 +1,7 @@
 # Startle checks
 
 No lamp recording has been collected for this skill, and this directory is
-not evidence of a lamp run. `crates/expression/tests/it/sudden_engine.rs`
+not evidence of a lamp run. `crates/mood/tests/it/sudden_engine.rs`
 reads this skill's `skill.toml` as Expression reads it and plays a sudden
 sound through the planner: the same glance as the catalogue's clip before
 #2822, frame for frame, and none from a catalogue's own sudden clip.
