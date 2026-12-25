@@ -8,12 +8,12 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
-    ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet, Health,
-    HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot,
-    MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard, RoomActivity,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, SetupZone, SoundClasses, Speech, StoodUp,
-    StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
+    ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict,
+    CameraPermit, ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet,
+    Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow,
+    MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard,
+    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, SetupZone, SoundClasses, Speech,
+    StoodUp, StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
     VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -93,6 +93,8 @@ pub enum Input {
     ForgotOne,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
+    /// Brain v3: `act/turns`, which asks are acts of the library's.
+    Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
     /// Brain v3: `mood/state`, the feeling.
@@ -134,7 +136,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 56] = [
+    pub const ALL: [Input; 57] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -174,6 +176,7 @@ impl Input {
         Input::Forgot,
         Input::ForgotOne,
         Input::Outcome,
+        Input::Turns,
         Input::Decision,
         Input::Mood,
         Input::Health,
@@ -205,6 +208,7 @@ impl Input {
             // One that says stop stops every motor: `pai-gate` takes it from here.
             Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
             Input::BodyNow if cfg!(target_os = "linux") => Some(BodyNow::WRITERS),
+            Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
@@ -224,6 +228,7 @@ impl Input {
             Input::HearingTurn => return (HearingTurn::TOPIC, None),
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
+            Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
@@ -543,6 +548,11 @@ pub fn feed(
                 return;
             }
         },
+        Input::Turns => message.parse::<ActTurn>().map(|turn| {
+            if turn.check().is_ok() {
+                world.act_turn(&turn);
+            }
+        }),
         Input::Decision => message.parse::<MindDecision>().map(|v| {
             if v.check().is_ok() {
                 world.decision(&v);

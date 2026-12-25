@@ -449,7 +449,8 @@ it goes no further: `before_ended` when the move before it ended `cut`,
 `dropped` or `failed`, `busy` when a higher rank took the head, or the hold's
 own code. Ids and codes only, never words, so it may leave the lamp. A
 line not for the lamp is said `held` there, and the journal keeps the exact
-reason (`ActTurn::check`). The Stream screen and the live watch read it.
+reason (`ActTurn::check`). The Stream screen and the live
+watch read it, and `pai-world`, to tell an act and not its pieces.
 
 ## A lamp nobody can think for
 

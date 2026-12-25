@@ -136,6 +136,8 @@ struct MusicSeen {
 pub(crate) struct Grown {
     pub(crate) outcomes: Outcomes,
     last: VecDeque<LastAct>,
+    /// The newest acts of the library's, by their ids: what a piece of one names as its cause.
+    acts: VecDeque<String>,
     /// The asks that never began, apart from what the lamp did.
     passed: VecDeque<LastAct>,
     /// Outcomes made by the bridge, for the program to publish.
@@ -348,6 +350,11 @@ impl Grown {
     /// body's own moves at rest, done or cut without a cause, are its life and not
     /// an act: they would fill the last eight within a minute.
     fn outcome(&mut self, outcome: &RobotOutcome) {
+        // A piece of an act (contract 0.197): what the lamp did is the act, which has its own end.
+        let of_an_act = outcome.cause.as_ref();
+        if of_an_act.is_some_and(|cause| self.acts.contains(cause)) {
+            return;
+        }
         if outcome.who == crate::contract::Actor::Body
             && outcome.cause.is_none()
             && matches!(
@@ -1079,6 +1086,18 @@ impl World {
     pub fn action(&mut self, done: &ActionDone, at_us: u64) {
         self.grown.outcomes.action(done, at_us);
         self.grown.settle();
+    }
+
+    /// `act/turns`: an act of the library's begins.
+    pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
+        if turn.kind != pai_msgs::ActionKind::Act || turn.turn != "given" {
+            return;
+        }
+        // One act plays at a time, so an older one than those told has no piece left to end.
+        self.grown.acts.push_back(turn.id.clone());
+        while self.grown.acts.len() > WorldSelf::LAST_MOST {
+            self.grown.acts.pop_front();
+        }
     }
 
     /// `mind/decision`: the cause of the reply to the line it answers.

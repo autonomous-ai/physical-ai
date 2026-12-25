@@ -14,4 +14,3 @@ brain/run	a run as it goes: its phase, and its tools' names
 brain/turn	a turn handed to an agent
 cloud/model_calls	a model call or a search through pai-cloud
 tasks/approvals	an agent's question for a yes, answered
-act/turns	what became of each act/request (given, follows, waits, passed and its code), from pai-act, ids and codes only: read by the Stream screen and the live watch
