@@ -24,6 +24,9 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   - **The dances** are the acts whose names begin with `dance_` or `music_`: the app's Try page is done by one played to
     its end ([cloud.md](cloud.md)). Each lights the lamp warm and low while it plays. `dance_long` is three in a row, for
     when a person asks for a long one.
+  - **Drawn as one:** `pai_act.flow` gives an act its body and its light on one clock: shapes that flow into each other with no
+    corner, the joints following the hips one after the other, a sway with the head against it, a dip on the beat, and paints for
+    the 32 pixels. What it draws is within what every lamp takes, one without a reach map too.
   - **Who runs it:** `pai-act-run@.service`, which systemd starts for each connection of `pai-act`'s to
     `/run/pai-act-run/run.sock`: a user of its own, no bus, no network, nothing to write. Not a child of
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`

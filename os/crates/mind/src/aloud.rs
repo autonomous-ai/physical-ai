@@ -727,6 +727,11 @@ impl Mind {
             .words_of(line)
             .filter(|(_, words)| !words.is_empty() && (whole || said == Said::Cut(None)));
         if let Ok(mut just_said) = self.just_said.lock() {
+            let untold = self.untold([&line.to_owned()]);
+            let words = words.map(|(began_us, text)| {
+                let told = untold.map(|secret| secret.told().to_owned());
+                (began_us, told.unwrap_or(text))
+            });
             *just_said = words.map(|(began_us, text)| crate::JustSaid {
                 said_us,
                 began_us,
@@ -851,6 +856,9 @@ impl Mind {
                 ended: last.then_some(ended),
                 why: limit.map(|_| TalkPiece::USAGE_LIMIT.to_owned()),
                 back_at: limit.flatten(),
+                // Known before any of those words are written ([`Self::may_say_a_sign_in`]).
+                withheld: (self.untold([&talk.answers.to_owned()]))
+                    .map(|_| pai_msgs::memory_record::Withheld::SignIn),
             };
             match self.say_piece(talk, piece).await {
                 Ok(()) if n == 1 => {
@@ -921,6 +929,7 @@ impl Mind {
             ended: Some(AnswerEnd::Whole),
             why: None,
             back_at: None,
+            withheld: None,
         };
         let _ = self.say_piece(&talk, piece).await;
     }

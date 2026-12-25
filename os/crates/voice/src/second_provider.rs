@@ -2588,7 +2588,7 @@ impl Engine {
                         ended: None,
                     },
                 });
-                the_minds_to_keep(request);
+                agent_reply::kept_nowhere(request);
                 if let Some(begun) = &self.shared.each_start {
                     begun(request);
                 }
@@ -2803,7 +2803,7 @@ impl Engine {
                 if !self.begin(request, session) {
                     return;
                 }
-                the_minds_to_keep(request);
+                agent_reply::kept_nowhere(request);
                 let shared = self.shared.clone();
                 let times = Times::new(Instant::now(), shared.measure_stages);
                 let task = tokio::spawn(async move {
@@ -4013,14 +4013,6 @@ async fn spoken(
             })
             .await;
     }
-}
-
-/// `request` is a person's line or the talk that answers one: `pai-mind` writes both to memory, with
-/// who said it. Nothing of it goes to the voice's own journal or its summary, so no line is kept
-/// twice, nor under whoever's face was in view.
-fn the_minds_to_keep(request: u64) {
-    crate::remember::keep_out(request);
-    crate::care_line::hold_from_summary(request);
 }
 
 /// `request`'s words are a care turn's: they are kept from memory and from the

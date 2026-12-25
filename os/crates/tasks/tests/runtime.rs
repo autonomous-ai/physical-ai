@@ -4093,6 +4093,82 @@ fn sign_in_code_claims_share_one_owner_and_keep_legacy_repeats_explicit() {
     assert!(s.counts.sign_in_answers.lock().unwrap().is_empty());
 }
 
+/// The action layer's answer to a sign-in names it: one for another sign-in, or before the question, is
+/// not taken, and it is passed on once.
+#[test]
+fn a_sign_ins_answer_from_the_action_layer_names_it() {
+    use pai_tasks::sign_in::Event;
+    let mut s = Running::unstarted(false, false, false, false);
+    s.config.sign_in_by_code = true;
+    s.start();
+    let bus = pai_bus::Bus::new(&s.config.bus_root).unwrap();
+    // How far it is, on the bus: never the code or the account.
+    let told = |stands: pai_msgs::SignInStands| {
+        let start = Instant::now();
+        loop {
+            let kept = bus.latest(pai_msgs::TaskSignIn::TOPIC).unwrap();
+            if let Some(message) = kept {
+                let words = String::from_utf8(message.payload.clone()).unwrap();
+                assert!(
+                    !words.contains("1234") && !words.contains("someone"),
+                    "{words}"
+                );
+                let said = message.parse::<pai_msgs::TaskSignIn>().unwrap();
+                said.check().unwrap();
+                if said.stands == stands {
+                    return said;
+                }
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "{stands:?}");
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    assert_eq!(told(pai_msgs::SignInStands::None).id, None);
+    let line = |event| s.counts.sign_in_lines.lock().unwrap().push_back(Ok(event));
+    line(Event::Code {
+        code: "12345678".into(),
+        expires_in: 120,
+    });
+    let id = s.trusted(json!({"op":"sign_in_start"}))["id"]
+        .as_u64()
+        .unwrap();
+    let code = told(pai_msgs::SignInStands::Code);
+    assert_eq!(code.id, Some(id));
+    assert!(
+        code.since_us
+            .is_some_and(|at| at <= pai_bus::monotonic_us())
+    );
+    let confirm = |id: u64, answer: &str| {
+        s.trusted(json!({"op":"sign_in_confirm","id":id,"answer":answer,"cause":"line-9"}))
+    };
+    assert_eq!(confirm(id, "yes")["error"], "not_asking");
+    line(Event::Confirm {
+        email: "someone@example.com".into(),
+    });
+    let start = Instant::now();
+    while s.trusted(json!({"op":"sign_in_state"}))["sign_in"] != "asking" {
+        assert!(start.elapsed() < Duration::from_secs(5));
+        thread::sleep(Duration::from_millis(10));
+    }
+    let asking = told(pai_msgs::SignInStands::Asking);
+    assert_eq!(asking.id, Some(id));
+    assert!(asking.since_us > code.since_us);
+    // While nothing changes, neither does its time.
+    thread::sleep(Duration::from_millis(50));
+    assert_eq!(told(pai_msgs::SignInStands::Asking), asking);
+    assert_eq!(confirm(id + 1, "yes")["error"], "not_asking");
+    assert!(s.counts.sign_in_answers.lock().unwrap().is_empty());
+    assert_eq!(confirm(id, "yes")["sign_in"], "answered");
+    assert_eq!(confirm(id, "yes")["error"], "not_asking");
+    assert_eq!(*s.counts.sign_in_answers.lock().unwrap(), [true]);
+    told(pai_msgs::SignInStands::Answered);
+    line(Event::Result(pai_tasks::sign_in::Done::Error {
+        code: "DENIED".into(),
+    }));
+    let failed = told(pai_msgs::SignInStands::Failed);
+    assert_eq!(failed.why.as_deref(), Some("denied"));
+}
+
 /// #1676: Harness's sign-in by a spoken code through the service, on the
 /// trusted route only: started once while open, its code, the question,
 /// the answer passed on only once the voice heard the question told, in a
