@@ -37,9 +37,8 @@ class Count(unittest.TestCase):
         self.line(thread, at, f'execve("/bin/{name}", ["{name}"], 0x7ffd /* 9 vars */) = 0')
 
     def send(self, thread, at, to, given, error=""):
-        """As the bus sends: the reader's socket opened, connected through the handle, and written to."""
-        self.line(thread, at - 0.00003, f'openat(7, "{to}", O_RDONLY|O_NOFOLLOW|O_CLOEXEC|O_PATH) = 98')
-        self.line(thread, at - 0.00002, 'connect(9, {sa_family=AF_UNIX, sun_path="/proc/self/fd/98"}, 19) = 0')
+        """As the bus sends, to each reader on a connection of its own. Which is whose the kernel's words don't say, so `to` is for whoever
+        reads this test."""
         self.line(thread, at, f"write(9, {given}, 300) = "
                   + (f"-1 {error} (Resource temporarily unavailable)" if error else "300"))
 
@@ -48,7 +47,11 @@ class Count(unittest.TestCase):
                   "msg_controllen=0, msg_flags=MSG_CMSG_CLOEXEC}, MSG_CMSG_CLOEXEC) = 300")
 
     def play(self, sockets, begins=100.0, last=200.0):
-        self.line(1, last, "close(3) = 0")
+        self.threads[1] = [f"{last:.6f} +++ exited with 0 +++\n"]
+        for _, name in sockets:
+            _, its, _, _ = name.split(".")
+            if int(its) in self.threads:
+                self.threads[int(its)].insert(1, f'92.000000 bind(5, {{sa_family=AF_UNIX, sun_path="/proc/self/fd/4/{name[:-5]}.new"}}, 40) = 0 <0.00001>\n')
         for thread, lines in self.threads.items():
             with open(os.path.join(self.folder, "trace", f"t.{thread}"), "w") as out:
                 out.writelines(lines)
@@ -80,7 +83,9 @@ class Count(unittest.TestCase):
         for seq in (1, 2, 3):
             if seq != 1:
                 self.send(10, 110 + seq, "mind.20.0.sock", words("schedule/due", seq))
+        self.program(99, 91, "pai-bus")
         self.send(10, 111, "record.99.0.sock", words("schedule/due", 1))
+        self.take(99, 111.001, words("schedule/due", 1))
         self.take(20, 113.1, words("schedule/due", 3))
         self.take(20, 113.11, words("schedule/due", 2))
         row = self.play([("schedule/due", "mind.20.0.sock"), ("schedule/due", "record.99.0.sock")])["schedule/due"]

@@ -113,8 +113,8 @@ jobs:
         run: |
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
           # In memory, as a lamp's bus is: on the machine's disk a program waits for it, and reads late.
-          mkdir -m 700 -p "$HOME/.bc" "$RUNNER_TEMP/traces"
-          sudo mount -t tmpfs -o "size=4g,mode=0700,uid=$(id -u),gid=$(id -g)" tmpfs "$HOME/.bc"
+          mkdir -m 700 -p "$HOME/.bc"
+          sudo mount -t tmpfs -o "size=8g,mode=0700,uid=$(id -u),gid=$(id -g)" tmpfs "$HOME/.bc"
           sudo timeout -k 10 180 apt-get update || true
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends strace libasound2t64
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
@@ -131,21 +131,20 @@ jobs:
           for number in range(first, first + each):
               folder = os.path.expanduser(f"~/.bc/{number}")
               os.mkdir(folder, 0o700)
-              trace = f"{os.environ['RUNNER_TEMP']}/traces/{number}/trace"
               print(f"::group::play {number}", flush=True)
-              played = subprocess.run([sys.executable, "-B", "os/tools/bus-count/play.py", "os/target/release", folder, "--trace", trace, "--play", str(number)]).returncode
-              counted = subprocess.run([sys.executable, "-B", "-I", "os/tools/bus-count/count.py", folder, "--trace", trace, "--json", f"{folder}/count-{number}.json",
+              played = subprocess.run([sys.executable, "-B", "os/tools/bus-count/play.py", "os/target/release", folder, "--play", str(number)]).returncode
+              counted = subprocess.run([sys.executable, "-B", "-I", "os/tools/bus-count/count.py", folder, "--json", f"{folder}/count-{number}.json",
                                         "--build", os.environ["BUILD"]]).returncode
               print("::endgroup::", flush=True)
               failed += bool(played or counted)
               # The traces are large: the first play's alone is kept whole.
               if number != first:
-                  subprocess.run(["rm", "-rf", trace, f"{folder}/rec.jsonl"])
+                  subprocess.run(["rm", "-rf", f"{folder}/trace", f"{folder}/rec.jsonl"])
           sys.exit(bool(failed))
           PY
       - name: pack
         if: always()
-        run: cd "$HOME/.bc" && tar --exclude='*.sock' --exclude='./*/credentials' --exclude='./*/bus' -czf "$RUNNER_TEMP/plays.tgz" . -C "$RUNNER_TEMP/traces" . || true
+        run: cd "$HOME/.bc" && tar --exclude='*.sock' --exclude='./*/credentials' --exclude='./*/bus' -czf "$RUNNER_TEMP/plays.tgz" . || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

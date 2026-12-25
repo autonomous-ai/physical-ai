@@ -22,7 +22,8 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "sim", "scenes")
-CALLS = "trace=write,openat,sendto,sendmsg,recvfrom,recvmsg,connect,bind,linkat,close,execve,clone,clone3,fork,vfork"
+# No more than the count needs: each call asked about waits for `strace`, which is one process, and what that is late with, all are.
+CALLS = "trace=write,sendto,sendmsg,recvfrom,recvmsg,bind,execve,clone,clone3,fork,vfork"
 # The programs started anew, in turn: writers and readers of the page's rows. pai-control and pai-bridge are the kit's doors, whose end is
 # the virtual lamp's end.
 ANEW = ("pai-world", "pai-posture", "pai-act", "pai-mind", "pai-thought", "pai-schedule", "pai-memory", "pai-gate", "pai-light",
@@ -90,7 +91,7 @@ def situation(events, script, draw, words, begin, name):
         gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
         if gone:
             events.append((now, call("forget these", "", [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
-            now += 3.5
+            now = again(now + 3.5)
         events.append((now, call("be a cat waking up", "", [{"name": "start_skill", "arguments": {"skill": "act-it-out", "task": "be a cat waking up"}}])))
         now = again(now + 3.5)
         events.append((now, f"laugh {clock(now + 1.2)}"))
@@ -365,11 +366,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("bin")
     parser.add_argument("folder")
-    parser.add_argument("--trace", help="where strace writes, a new folder: on the disk when FOLDER is in memory, as a lamp's bus is")
     parser.add_argument("--play", default="1", help="which one: another number, other words and another order")
     arguments = parser.parse_args()
     if os.environ.get("BUS_COUNT_TRACED") != "1":
-        trace = arguments.trace or os.path.join(arguments.folder, "trace")
+        trace = os.path.join(arguments.folder, "trace")
         os.makedirs(trace, mode=0o700)
         os.environ["BUS_COUNT_TRACED"] = "1"
         os.execvp("strace", ["strace", "-ff", "--seccomp-bpf", "-ttt", "-T", "-s", "480", "-e", CALLS, "-e", "signal=none", "-o",

@@ -18,5 +18,8 @@ look at least that often) or the message's own lifespan when that is shorter; fo
 Said apart, and no loss of the bus's: what a program had not taken yet as it was ended.
 
 **What it can't tell.** The virtual lamp has stand-ins for the eyes, the ears, the voice, the name, the stop and the air, so what those programs
-lose shows on a lamp alone: `pai-bus drops` there reads each publisher's losses for each reader since it started. `strace` slows each send and
-each receive a little, so an age here is never better than a lamp's own on the same machine.
+lose shows on a lamp alone: `pai-bus drops` there reads each publisher's losses for each reader since it started. `strace` is one process that
+every program waits for, so an age here is never better than a lamp's own. It asks about sends, receives, binds and starts alone, and writes to
+memory: with every file opened and closed asked about too, 42,000 calls a second, all programs stood still together for up to 120 ms, and that
+read as `pai-world` being late (25 Dec). Which connection is whose isn't asked: a reader that took a message was sent it, and what the other
+sends returned is said of the readers that didn't. With two such readers at once it can name the one for the other.
