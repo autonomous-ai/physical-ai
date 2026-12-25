@@ -1,0 +1,25 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {
+      "when": "how many legs",
+      "first_ms": 500,
+      "say": "Eight legs."
+    },
+    {
+      "when": "how tall is a giraffe",
+      "again": true,
+      "status": 503
+    },
+    {
+      "when": "what day is it",
+      "first_ms": 500,
+      "say": "It's Friday."
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "say": "Okay."
+    }
+  ]
+}

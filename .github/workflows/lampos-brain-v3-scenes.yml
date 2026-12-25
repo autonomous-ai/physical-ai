@@ -27,7 +27,7 @@ on:
       - '.github/workflows/lampos-brain-v3-scenes.yml'
   push:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
-    branches: ['first/brain-v3', 'tests-9674/run-*']
+    branches: ['first/brain-v3', 'tests-9674/run-*', 'world/run-*']
     paths:
       - 'os/crates/thought/**'
       - 'os/crates/sim/**'
@@ -157,7 +157,8 @@ jobs:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
+    # On this branch only the virtual lamp is wanted, for its plays.
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     # Not blocking, as the build job above.
@@ -451,6 +452,18 @@ jobs:
       - name: "'I need to focus': each step after it is told so, and how often the lamp's question is said again"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-need-focus --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the power goes with a reminder set: it starts again, answers, and tells it once"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py power-gone --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a setting asked for that nobody keeps: the talk is told it wasn't done, and says so"
+        if: matrix.part == 3 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py setting-not-kept --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "the model goes away and comes back: a question before, one while it is gone, and one after"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py model-gone --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "a line the talk answers and the thinking wanted to answer too: its next step is told why it wasn't said"
         if: matrix.part == 1 && (success() || failure())

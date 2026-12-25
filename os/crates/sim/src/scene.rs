@@ -67,8 +67,10 @@
 //!   A scene with neither word passes on the real `pai-body`'s pose and
 //!   limits, stamped with the scene's clock.
 //! - `mute`, `unmute`: the voice's mute, as a long press of the button
-//!   does it: `voice/mute`, at once and every second. A `say` while muted is
-//!   heard by nobody
+//!   does it: `voice/mute`, at once and every second, from the scene's start
+//!   on. The stand-in voice says none meanwhile ([`Clock::says_the_mute`]), so
+//!   the topic keeps one writer, and `pai-gate` takes it as the voice's. A
+//!   `say` while muted is heard by nobody
 //! - `slide open`, `slide closed`: the lamp's privacy slide, moved. The
 //!   player only leaves the word beside the clock ([`Clock::slide`]); the
 //!   virtual lamp's stand-in voice (`voice/privacy`) and `controls/state`
@@ -91,7 +93,10 @@
 //! [`LOOK_EVERY`] (faces and, while someone is in view, `eyes/near`),
 //! `room/presence` and `room/activity` once a second and at once when they
 //! change. Played as fast as it can go, ten minutes take a few seconds.
-use pai_bus::{Bus, Publisher, Subscriber};
+use pai_bus::service::{Request, Server};
+use pai_bus::{Bus, Publisher, Subscriber, Writer};
+use pai_eyes::known_now::{KnownNow, Of, Waiters};
+use pai_msgs::known::KnownAnswer;
 use pai_msgs::{
     Activity, BodyLimits, CallKind, EyesNear, Face, Faces, FacesAged, JointLimits, JointState,
     MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
@@ -103,7 +108,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often the eyes look, as the stand-in in `people.rs` says it.
 pub const LOOK_EVERY: Duration = Duration::from_millis(200);
@@ -118,6 +123,10 @@ const THERE: f32 = 0.09;
 /// The second face, `another arrives`: its left edge, its top and its size, as shares of the picture. Beside the first one's
 /// place in the middle, and half its size.
 const ANOTHER: [f32; 3] = [0.75, 0.25, 0.2];
+/// What `blur` puts in the picture: its left edge, its top and its size. Its [`BLUR_SURE`] and its size are under what shows
+/// someone (`pai_msgs`), as the faces found on an empty desk are.
+const BLUR: [f32; 3] = [0.05, 0.3, 0.05];
+const BLUR_SURE: f32 = 0.62;
 /// How long a face that came in at the side stays there. The picture moves with the head, which has turned to it by then,
 /// so it is in the middle after.
 const COMES_IN_US: u64 = 1_000_000;
@@ -237,6 +246,26 @@ impl Clock {
         fs::rename(&temporary, &path)
     }
 
+    /// Whether a scene that mutes says `voice/mute` now, in place of the stand-in voice.
+    pub fn says_the_mute(&self) -> bool {
+        self.mute_path().exists()
+    }
+
+    /// Leaves beside the clock whether the scene says `voice/mute`, for [`Self::says_the_mute`].
+    fn leave_mute(&self, says: bool) -> io::Result<()> {
+        if says {
+            return fs::write(self.mute_path(), "");
+        }
+        match fs::remove_file(self.mute_path()) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
+    }
+
+    fn mute_path(&self) -> PathBuf {
+        self.path.with_extension("mute")
+    }
+
     fn slide_path(&self) -> PathBuf {
         self.path.with_file_name("scene-slide")
     }
@@ -324,6 +353,12 @@ pub enum Act {
     LookAway(bool),
     /// The same face under a new id, as the eyes give one they lost and found again.
     NewFace,
+    /// The same for the second one's face: found again, under its next number.
+    AnotherNew,
+    /// Something small the detector takes for a face, and isn't sure of: there, under a number of its own, or gone.
+    Blur(bool),
+    /// From here on the eyes know the one in view: memory's id for them, or nobody they know.
+    Known(Option<String>),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
     /// The lamp's privacy slide, moved.
@@ -391,6 +426,9 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("arrive", "right there") => Act::Arrive(ComesIn::ThereRight),
             ("another", "arrives") => Act::Another(true),
             ("another", "leaves") => Act::Another(false),
+            ("another", "new") => Act::AnotherNew,
+            ("blur", "") => Act::Blur(true),
+            ("blur", "over") => Act::Blur(false),
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
@@ -440,6 +478,13 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
             ("face", "new") => Act::NewFace,
+            ("known", "nobody") => Act::Known(None),
+            ("known", id) if pai_msgs::known::is_person_id(id) => Act::Known(Some(id.to_owned())),
+            ("known", _) => {
+                return Err(bad(
+                    "known takes memory's id for a person, p- and 16 hex digits, or nobody",
+                ));
+            }
             ("slide", "open") => Act::Slide(Slide::Open),
             ("slide", "closed") => Act::Slide(Slide::Closed),
             ("mute", "") => Act::Mute(true),
@@ -451,7 +496,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -514,6 +559,86 @@ struct Person {
     face: u32,
     /// A second face is in the picture too (`another arrives`).
     another: bool,
+    /// Which id the eyes have for the second face: one more at each `another new`.
+    another_face: u32,
+    /// Something that is no face is in the picture (`blur`), and how many there have been.
+    blur: bool,
+    blurs: u32,
+    /// Whose the first face is, by memory's id (`known ID`).
+    known: Option<String>,
+}
+
+/// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
+struct Known {
+    waits: Server,
+    now: KnownNow,
+    waiters: Waiters<Request>,
+    /// Who was in view and known at the last look, and when that was last matched.
+    said: Option<(String, String, Instant)>,
+}
+
+impl Known {
+    fn on(bus: &Bus) -> io::Result<Self> {
+        let (service, kind) = (pai_msgs::known::KNOWN_SERVICE, pai_msgs::known::KNOWN_TYPE);
+        Ok(Self {
+            waits: Server::bind_private(bus, service, kind, "eyes", &[Writer::same_user()])?,
+            now: KnownNow::default(),
+            waiters: Waiters::default(),
+            said: None,
+        })
+    }
+
+    /// One look: whose the face in view is, matched again as often as the eyes do, and the waits that came in or are due.
+    fn look(&mut self, here: Option<(String, String)>) {
+        let same = match (&self.said, &here) {
+            (Some((face, id, at)), Some(here)) => {
+                (face, id) == (&here.0, &here.1) && at.elapsed() < pai_msgs::known::RECOGNISE_EVERY
+            }
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            let (face, id) = here.clone().unzip();
+            // The eyes keep a name with an id. This one is nobody's, and `pai-world` is told none.
+            self.now
+                .keep(id.as_ref().map(|_| "scene"), id.as_deref(), face.as_deref());
+            self.said = here.map(|(face, id)| (face, id, Instant::now()));
+        }
+        let waits = &mut self.waits;
+        let mut answer = |call: Request, said: KnownAnswer| {
+            let said = serde_json::to_value(&said).map_err(|error| error.to_string());
+            let _ = waits.reply(call, said);
+        };
+        self.waiters.turn(&self.now, Instant::now(), &mut answer);
+        while let Ok(Some(call)) = self.waits.recv(Duration::ZERO) {
+            let after = match call.body.get(pai_msgs::known::KNOWN_WAIT) {
+                Some(after) => after.as_u64(),
+                None => {
+                    let _ = self
+                        .waits
+                        .reply(call, Ok(json!({"error": "not_understood"})));
+                    continue;
+                }
+            };
+            let waits = &mut self.waits;
+            let added = self.waiters.add(
+                call,
+                Of::Voice,
+                after,
+                &self.now,
+                Instant::now(),
+                &mut |call, said| {
+                    let said = serde_json::to_value(&said).map_err(|error| error.to_string());
+                    let _ = waits.reply(call, said);
+                },
+            );
+            if let Err(call) = added {
+                let _ = self.waits.reply(call, Ok(json!({"error": "busy"})));
+            }
+        }
+        // No answer is given again: who is known may have changed since.
+        self.waits.forget_kept();
+    }
 }
 
 /// A publisher whose headers say the scene's clock (`clock`: the scene's boot
@@ -908,7 +1033,8 @@ pub struct Options {
     /// The lamp's bus on the host's clock, for a scene with no `lamp` word: the real body's pose is passed on in the
     /// scene's time ([`RealBody`]). None, and nothing says the body.
     pub real_body: Option<Bus>,
-    /// The lamp's bus on the host's clock, for a `camera` word: `camera/glimpse` is answered there. None, and one fails the scene.
+    /// The lamp's bus on the host's clock, for a `camera` word (`camera/glimpse` is answered there) and a `known` one (`eyes/known`).
+    /// None, and one fails the scene.
     pub camera: Option<Bus>,
 }
 
@@ -997,6 +1123,17 @@ pub fn play_with(
             Some(RealBody::on(host)?)
         }
         _ => None,
+    };
+    let mut known = if events
+        .iter()
+        .any(|event| matches!(event.act, Act::Known(_)))
+    {
+        let host = options.camera.as_ref().ok_or_else(|| {
+            io::Error::other("known needs the lamp's bus: run the scene with `pai-sim scene`")
+        })?;
+        Some(Known::on(host)?)
+    } else {
+        None
     };
     std::thread::sleep(warmup);
     let start_us = clock.read()?.monotonic_us;
@@ -1158,6 +1295,12 @@ pub fn play_with(
                 }
                 Act::LookAway(away) => person.looking_away = *away,
                 Act::NewFace => person.face += 1,
+                Act::AnotherNew => person.another_face += 1,
+                Act::Blur(there) => {
+                    person.blur = *there;
+                    person.blurs += u32::from(*there);
+                }
+                Act::Known(id) => person.known.clone_from(id),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
                     if out.mute.is_none() {
@@ -1248,12 +1391,16 @@ pub fn play_with(
         } else {
             Vec::new()
         };
+        if let Some(known) = known.as_mut() {
+            let here = person.in_view.then(|| person.known.clone()).flatten();
+            known.look(here.map(|id| (format!("scene{}", person.face), id)));
+        }
         if person.another {
             let [left, top, size] = ANOTHER;
             faces.push(Face {
                 pitch: None,
                 looking: None,
-                id: "another0".to_owned(),
+                id: format!("another{}", person.another_face),
                 xmin: left,
                 ymin: top,
                 xmax: left + size,
@@ -1266,6 +1413,23 @@ pub fn play_with(
                     score: 0.0,
                     from: Some(SpeakingFrom::Mesh),
                 }),
+                follows: None,
+            });
+        }
+        if person.blur {
+            let [left, top, size] = BLUR;
+            faces.push(Face {
+                pitch: None,
+                looking: None,
+                id: format!("blur{}", person.blurs),
+                xmin: left,
+                ymin: top,
+                xmax: left + size,
+                ymax: top + size,
+                confidence: BLUR_SURE,
+                yaw: None,
+                facing: None,
+                speaking: None,
                 follows: None,
             });
         }
@@ -1465,6 +1629,11 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
+/// Whether the scene mutes (`mute`, `unmute`): it says the mute as the voice does.
+fn mutes(events: &[Event]) -> bool {
+    events.iter().any(|event| matches!(event.act, Act::Mute(_)))
+}
+
 /// Whether the scene has a camera (`camera open`, `camera shut`).
 fn uses_the_camera(events: &[Event]) -> bool {
     events
@@ -1479,7 +1648,7 @@ fn uses_the_camera(events: &[Event]) -> bool {
 /// virtual lamp that attaches to that clock reads the scene's time.
 pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
     let text = fs::read_to_string(file)?;
-    let events = parse(&text).map_err(io::Error::other)?;
+    let mut events = parse(&text).map_err(io::Error::other)?;
     let root = crate::real_voice::bus_root(dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
     fs::create_dir_all(&root)?;
     let clock = match Clock::attach(&clock_path(dir)) {
@@ -1487,10 +1656,20 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         Err(_) => make_clock(dir)?,
     };
     let bus = clock.bus(&root)?;
-    // The schedule takes a reminder only from pai-voice: a scene that sets one
-    // goes in the parts' table as that part (units.rs), as it must on Linux,
-    // where a process pai-sim did not start is in no row and is refused.
-    if sets_a_reminder(&events) {
+    // The schedule takes a reminder only from pai-voice, and pai-gate a mute: a
+    // scene with either goes in the parts' table as that part (units.rs), as it
+    // must on Linux, where a process pai-sim did not start is in no row and is
+    // refused.
+    let mutes = mutes(&events);
+    if mutes {
+        let open = Event {
+            at: Duration::ZERO,
+            act: Act::Mute(false),
+        };
+        events.insert(0, open);
+    }
+    clock.leave_mute(mutes)?;
+    if mutes || sets_a_reminder(&events) {
         crate::units::started_outside(&fs::canonicalize(&root)?, std::process::id(), "pai-voice")?;
     }
     // `stop/heard` is read from pai-stop alone: a scene with a stop sound says it as that part too.
@@ -1536,7 +1715,7 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         real_body: Some(Bus::new(&root)?),
         camera: Some(Bus::new(&root)?),
     };
-    play_with(&events, &clock, &bus, &options, |at| {
+    let played = play_with(&events, &clock, &bus, &options, |at| {
         // At most `speed` times real time: a recorder reading every topic
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
@@ -1547,7 +1726,9 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
             }
         }
         true
-    })
+    });
+    clock.leave_mute(false)?;
+    played
 }
 
 #[cfg(test)]
@@ -1692,6 +1873,43 @@ mod tests {
             ]
         );
         assert_eq!(lines, ["thanks"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A scene that mutes says so from its start, open, and the stand-in voice's word on it rests till the scene is over.
+    #[test]
+    fn a_scene_that_mutes_is_the_one_that_says_the_mute() {
+        let dir = folder("mute-run");
+        let clock = make_clock(&dir).unwrap();
+        let root =
+            crate::real_voice::bus_root(&dir, std::env::var_os("XDG_RUNTIME_DIR").as_deref());
+        fs::create_dir_all(&root).unwrap();
+        let mut mutes = clock
+            .bus(&root)
+            .unwrap()
+            .subscribe_typed(VoiceMute::TOPIC, "scene_test", VoiceMute::TYPE)
+            .unwrap();
+        let file = dir.join("one.scene");
+        fs::write(&file, "0 arrive\n0:03 mute\n0:05 unmute\n0:06 end\n").unwrap();
+        let watched = Clock::attach(&clock_path(&dir)).unwrap();
+        let done = std::sync::atomic::AtomicBool::new(false);
+        let (mut said, mut its_own) = (Vec::new(), false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let played = run(&file, &dir, Some(4.0));
+                done.store(true, std::sync::atomic::Ordering::SeqCst);
+                played.unwrap();
+            });
+            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                its_own |= watched.says_the_mute();
+                while let Some(one) = mutes.recv(Duration::from_millis(5)).unwrap() {
+                    said.push(one.parse::<VoiceMute>().unwrap().muted);
+                }
+            }
+        });
+        said.dedup();
+        assert_eq!(said, [false, true, false]);
+        assert!(its_own && !watched.says_the_mute());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1908,6 +2126,56 @@ mod tests {
         .unwrap();
         assert_eq!(seen, ["scene0", "scene0 another0", "scene0"]);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// `known ID`: whoever waits on `eyes/known` is told whose the face in view is, by its number then,
+    /// and nobody while none is in view or nobody is known.
+    #[test]
+    fn the_scenes_eyes_say_whom_they_know() {
+        let who = "p-00000000000000a1";
+        let text = format!(
+            "0 arrive\n0:02 known {who}\n0:04 leave\n0:06 face new\n0:06 arrive\n0:08 known nobody\n0:10 end\n"
+        );
+        assert!(parse("0 known Ada\n").is_err());
+        let events = parse(&text).unwrap();
+        let dir = folder("known");
+        let clock = Clock::create(&dir.join("clock"), 5_000_000, 0).unwrap();
+        let root = dir.join("bus");
+        let bus = clock.bus(&root).unwrap();
+        let (tell, told) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let (mut rev, mut last) = (None, None);
+            loop {
+                let within = pai_msgs::known::WAIT_WITHIN;
+                let Ok(said) = pai_ipc::eyes_who::wait(&root, "world", rev, within) else {
+                    std::thread::sleep(Duration::from_millis(20));
+                    continue;
+                };
+                let answer = pai_msgs::known::known_answer(&said.to_string()).unwrap();
+                rev = answer.rev;
+                let now = answer.id.zip(answer.face);
+                if last.as_ref() != Some(&now) {
+                    last = Some(now.clone());
+                    if tell.send(now).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+        assert!(play(&events, &clock, &bus, |_| true).is_err());
+        let options = Options {
+            camera: Some(Bus::new(dir.join("bus")).unwrap()),
+            ..Options::default()
+        };
+        play_with(&events, &clock, &bus, &options, |_| {
+            std::thread::sleep(Duration::from_millis(40));
+            true
+        })
+        .unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        let told: Vec<_> = told.try_iter().collect();
+        let known = |face: &str| Some((who.to_owned(), face.to_owned()));
+        assert_eq!(told, [None, known("scene0"), None, known("scene1"), None]);
     }
 
     /// `face new` is the same face in the same place under the next id.
