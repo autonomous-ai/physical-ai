@@ -288,6 +288,9 @@ pub struct Publisher {
     /// fresh look finds another folder there (the bus emptied and made
     /// again).
     subs_held: Option<crate::files::Held>,
+    /// When the folder asked before each message (`asked`) last changed, as of the last look: `None`
+    /// when that look can't tell.
+    asked_changed: Option<(i64, i64)>,
     directory_mode: u32,
     rescan_every: Duration,
     scanned: Option<Instant>,
@@ -372,6 +375,7 @@ impl Publisher {
             root: bus.root.clone(),
             folder: None,
             subs_held: None,
+            asked_changed: None,
             entry: live::entry(&pubs, source, &boot),
             entry_writing: live::writing(&pubs, source, &boot),
             pubs,
@@ -675,10 +679,7 @@ impl Publisher {
         if self.drops_unsaid {
             self.say_drops(now);
         }
-        if self
-            .scanned
-            .is_none_or(|last| now.saturating_duration_since(last) >= self.rescan_every)
-        {
+        if self.looks(now) {
             self.scan(now);
         }
         // A guarded send says only what it sent itself.
@@ -847,9 +848,7 @@ impl Publisher {
         }
         self.trouble = None;
         let now = (self.cadence_now)();
-        let looked = self
-            .scanned
-            .is_none_or(|at| now.saturating_duration_since(at) >= self.rescan_every);
+        let looked = self.looks(now);
         if looked {
             self.scan(now);
         }
@@ -902,21 +901,49 @@ impl Publisher {
         }
     }
 
+    /// Whether to look at `subs/` before this message: when somebody has come or gone since the last
+    /// look, which the folder's own time says, so that a new subscriber is sent the very next message;
+    /// and every `rescan_every` in any case, for a folder put in another's place.
+    fn looks(&self, now: Instant) -> bool {
+        self.scanned
+            .is_none_or(|last| now.saturating_duration_since(last) >= self.rescan_every)
+            || match self.asked() {
+                Some(folder) => {
+                    self.asked_changed.is_none() || folder.changed_at().ok() != self.asked_changed
+                }
+                // The topic had no folder yet at the last look; an entry or a subscriber makes it.
+                None => self.header.kind == wire::Kind::Event,
+            }
+    }
+
+    /// The folder whose time says that somebody came: `subs/`, or the topic's own while nobody has
+    /// ever subscribed, where the first makes `subs/`. A `latest` topic's own changes with each value
+    /// and isn't asked: whoever is first there finds the value in its file.
+    fn asked(&self) -> Option<&crate::files::Held> {
+        let event = self.header.kind == wire::Kind::Event;
+        self.subs_held
+            .as_ref()
+            .or(self.folder.as_ref().filter(|_| event))
+    }
+
     /// Read `subs/` again: forget whoever's socket file has gone, remove
     /// the files nobody is bound to, and give each live newcomer a socket
     /// to be sent on. Says how many are new; they are the last ones in
     /// `links`.
     fn scan(&mut self, now: Instant) -> usize {
         self.scanned = Some(now);
+        self.asked_changed = None;
         let mut present = Vec::new();
         // `subs/` through its handle, from the root one folder at a time:
         // the topic's folder looked at afresh, and `subs/` in it.
         let subs = match crate::files::Held::open(&self.root, &self.directory) {
             Ok(folder) => {
+                // Before `subs/` is looked for: one made meanwhile changes it again.
+                self.asked_changed = folder.changed().ok().flatten();
                 let subs = folder.below("subs");
                 // Held from now on, in place of the one before, where the
-                // topic's value is kept (`replace`).
-                self.folder = (self.header.kind == wire::Kind::Latest).then_some(folder);
+                // topic's value is kept (`replace`), and to be `asked`.
+                self.folder = Some(folder);
                 subs
             }
             Err(error) => {
@@ -936,7 +963,13 @@ impl Publisher {
                     self.links.clear();
                     self.subs_held = Some(found);
                 }
+                // An event keeps no value in the topic's folder, and `subs/` is asked from here on.
+                if self.header.kind == wire::Kind::Event {
+                    self.folder = None;
+                }
                 let held = self.subs_held.as_ref().expect("held just above");
+                // Before the names are read: a subscriber that comes meanwhile changes it again.
+                self.asked_changed = held.changed().ok().flatten();
                 match held.names() {
                     Ok(names) => {
                         for (name, kind) in names {
@@ -952,8 +985,8 @@ impl Publisher {
                     }
                 }
             }
-            // Nobody has subscribed yet.
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            // Nobody has subscribed yet, or the folder has gone with all who were in it.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => self.subs_held = None,
             Err(error) => {
                 self.trouble.get_or_insert(error);
                 return 0;

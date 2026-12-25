@@ -109,7 +109,8 @@ pub fn cause_name(cause: Cause) -> &'static str {
 }
 
 /// A failed step's wait before the next, doubling while failures run, so a relay that refuses
-/// or is down isn't asked once a second.
+/// or is down isn't asked once a second. It ends as the talk's model answers
+/// ([`Fresh::model_answered`]).
 pub const FAILED_WAIT: Duration = Duration::from_secs(5);
 /// The longest wait after failures in a row.
 pub const FAILED_WAIT_MOST: Duration = Duration::from_secs(60);
@@ -137,6 +138,12 @@ pub struct View {
     pub picture: String,
     /// How long things have been as they are, from the same `world/state`.
     pub now: Now,
+    /// The newest forget this program had let go for when it took this view, or when it began to hear
+    /// of them ([`pai_msgs::memory_record::Row::forgot_us`]).
+    pub knows_us: u64,
+    /// The work there is, from `tasks/progress`; none while nobody says. Of it only a skill's name
+    /// is told, and its own words of what it asked for itself: a person's stay on the lamp.
+    pub works: Option<pai_msgs::TasksProgress>,
     /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
     /// while it isn't heard.
     pub voice: Option<(u64, Vec<String>)>,
@@ -209,6 +216,8 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         conversation_open: state["conversation_open"].as_bool().unwrap_or(false),
         picture: picture(state),
         now: Now::of(state),
+        knows_us: 0,
+        works: None,
         voice: None,
         time: String::new(),
         due: Vec::new(),
@@ -258,6 +267,9 @@ pub struct Fresh {
     /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
     /// while there is room, never a change.
     pub found: Vec<crate::lookup::Found>,
+    /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
+    /// a model is open again.
+    pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -832,6 +844,8 @@ struct Running {
     early_line: Option<String>,
     /// Whose words it was told that the day's record may not have ([`Stream::withheld`]).
     withheld: Option<Withheld>,
+    /// The newest forget that all it was told from knows of.
+    forgot_us: u64,
     /// Its rows in the day's record, if one is kept.
     about: Option<About>,
     call: Call,
@@ -851,6 +865,14 @@ impl Running {
         self.ended(pai_mind::clock::now_us(), why, None, None);
         Out::Cut(self.id)
     }
+}
+
+/// A skill a step of its own asked for (`tasks/request`), until `pai-tasks` says something of it.
+#[derive(Clone, Debug)]
+struct Starting {
+    ask: String,
+    skill: String,
+    at_us: u64,
 }
 
 /// Something a step asked its voice to say, until it is said or let go.
@@ -911,6 +933,8 @@ pub struct Stream {
     run: String,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
+    /// When the talk's model last answered ([`Fresh::model_answered`]).
+    model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
     /// Failed steps in a row, for [`failed_wait`].
@@ -922,6 +946,8 @@ pub struct Stream {
     once: Vec<String>,
     /// The words of each act its own steps asked for, by the ask's id, for what came of it.
     asked: std::collections::VecDeque<(String, String)>,
+    /// The skills its own steps asked for, of which nothing has been said yet.
+    starting: Vec<Starting>,
     /// What its steps asked its voice to say that isn't said yet ([`Stream::not_said_yet`]).
     saying: Vec<Saying>,
     /// The `note`s its own published steps wrote, with when, oldest first.
@@ -1048,6 +1074,7 @@ impl Stream {
             next_id: 1,
             run: String::new(),
             due_us: None,
+            model_answered_us: None,
             pending: false,
             failures: 0,
             past: std::collections::VecDeque::new(),
@@ -1064,6 +1091,7 @@ impl Stream {
             heard_us: None,
             once: Vec::new(),
             asked: std::collections::VecDeque::new(),
+            starting: Vec::new(),
             saying: Vec::new(),
             before_waking: Vec::new(),
             before_waking_cause: None,
@@ -1135,9 +1163,18 @@ impl Stream {
                     .get(n)
                     .and_then(|id| self.called.iter().find(|(of, _)| of == id))
                     .and_then(|(_, called)| serde_json::to_value(called).ok());
-                let told = match (serde_json::from_str::<Value>(line), called) {
-                    (Ok(Value::Object(mut fields)), Some(called)) => {
-                        fields.insert("called".to_owned(), called);
+                let told = match serde_json::from_str::<Value>(line) {
+                    Ok(Value::Object(mut fields)) => {
+                        if let Some(called) = called {
+                            fields.insert("called".to_owned(), called);
+                        }
+                        // The talk is given every called line, and does what it asks.
+                        if fields
+                            .get("called")
+                            .is_some_and(|called| called["open"] == true)
+                        {
+                            fields.insert(VOICE_ANSWERS.to_owned(), true.into());
+                        }
                         Value::Object(fields).to_string()
                     }
                     _ => line.clone(),
@@ -1195,6 +1232,7 @@ impl Stream {
             _ => true,
         });
         self.asked.clear();
+        self.starting.clear();
         self.saying.clear();
         for past in &mut self.past {
             if let What::Act(act) = &mut past.what {
@@ -1389,6 +1427,84 @@ impl Stream {
         self.happens(came_us, at_us, What::Act(act));
     }
 
+    /// The skills its own steps asked for that have begun since the last look, each told once, and
+    /// those lost as `pai-tasks` ended: one that began after the ask never had it.
+    fn begun(&mut self, view: &View, now_us: u64) -> Vec<Did> {
+        let Some(works) = &view.works else {
+            return Vec::new();
+        };
+        let mut told = Vec::new();
+        self.starting.retain(|start| {
+            let began = (works.tasks.iter()).any(|work| work.ask.as_ref() == Some(&start.ask));
+            let went = match began {
+                true => format!("began, {}, your ask", start.skill),
+                false if works.since_us > Some(start.at_us) => {
+                    "dropped, lost in a restart, your ask".to_owned()
+                }
+                false => return true,
+            };
+            told.push(Did {
+                at_us: now_us,
+                ask: start.ask.clone(),
+                what: start.skill.clone(),
+                went,
+            });
+            false
+        });
+        told
+    }
+
+    /// Whether a skill it asked for has no answer yet from a `pai-tasks` that is heard. The next step
+    /// of the clock's begins with it: told only that it had asked, it asked again in 11 of 17 runs,
+    /// and told that it began in 1 of 20 (core-loop-m2, #12831 c8064839297). A change waits for none.
+    fn awaits_a_start(&self, view: &View) -> bool {
+        view.works.is_some() && !self.starting.is_empty()
+    }
+
+    /// What a step of its own wrote as it asked for `ask`, its kind first.
+    fn words_of(&self, ask: &str) -> Option<&str> {
+        let asked = self.asked.iter().rev().find(|(id, _)| id == ask);
+        asked.map(|(_, words)| words.as_str())
+    }
+
+    /// The skills under way, for as long as they are: its own by its own words, any other by the
+    /// skill's name alone, as what a person asked for in their words stays on the lamp. One it
+    /// asked for that has no answer yet is told as that.
+    fn under_way(&self, view: &View, now_us: u64) -> String {
+        let going = (view.works.iter())
+            .flat_map(|works| &works.tasks)
+            .filter(|work| work.status == pai_msgs::WorkStatus::Started)
+            .filter_map(|work| {
+                let skill = work.skill.as_deref()?;
+                let since = for_how_long(now_us.saturating_sub(work.line_us));
+                let own = work.ask.as_deref().and_then(|ask| self.words_of(ask));
+                Some(match own {
+                    Some(words) => {
+                        let words = words.strip_prefix("task ").unwrap_or(words);
+                        format!("{} ({skill}, your own idea, for {since})", quoted(words))
+                    }
+                    None if work.cause.is_some() => {
+                        format!("{skill} (a person asked for it, for {since})")
+                    }
+                    None => format!("{skill} (for {since})"),
+                })
+            });
+        let starting = self.starting.iter().map(|start| {
+            let words = self.words_of(&start.ask).unwrap_or(&start.skill);
+            format!(
+                "{} ({}, your own idea, asked for {}, not begun yet)",
+                quoted(words.strip_prefix("task ").unwrap_or(words)),
+                start.skill,
+                ago(now_us.saturating_sub(start.at_us))
+            )
+        });
+        let going: Vec<String> = going.chain(starting).collect();
+        match going.is_empty() {
+            true => String::new(),
+            false => format!("Work of yours under way: {}.\n", going.join("; ")),
+        }
+    }
+
     /// What it asked its voice to say and isn't said to its end yet. The clock's next step begins before
     /// the ask is out: with nothing told of it, it asked the same question in three steps in a row, and
     /// two were heard (Pipeline's record, #12831 c8066171459).
@@ -1526,6 +1642,7 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
+        text.push_str(&self.under_way(view, now_us));
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
@@ -1737,8 +1854,14 @@ impl Stream {
             Cause::Clock => None,
         };
         self.free_words(view.kept_since_us);
+        // The world lets go of what was forgotten a moment after memory does, and says when it has.
+        let world_knows =
+            (!view.world.is_null()).then(|| view.world["happened"]["forgot_us"].as_u64());
+        let forgot_us =
+            (view.knows_us).min(world_knows.map_or(u64::MAX, Option::unwrap_or_default));
         let about = self.record.as_ref().map(|(record, model)| {
             let mut about = record.about(&step_id(&self.run, id));
+            about.knows(forgot_us);
             if let Some(why) = self.withheld {
                 about.withhold(why);
             }
@@ -1776,6 +1899,7 @@ impl Stream {
             newest: seen_at_us.zip(urls.pop()),
             early_line,
             withheld: self.withheld,
+            forgot_us,
             about,
             call: Call::watching(&self.model, ask, STEP_WITHIN, listen),
         });
@@ -1809,6 +1933,11 @@ impl Stream {
             self.carried_us = None;
         }
         self.keep_to_room();
+        if fresh.model_answered {
+            self.model_answered_us = Some(now_us);
+            // Whatever wait a failed step left is over.
+            self.due_us = None;
+        }
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
             self.called.push((line, called));
@@ -1822,7 +1951,12 @@ impl Stream {
             }
             None => self.saying.clear(),
         }
+        for began in self.begun(view, now_us) {
+            self.keep_act(now_us, began);
+        }
         for did in std::mem::take(&mut fresh.did) {
+            // One that never began, or began and ended between two looks.
+            self.starting.retain(|start| start.ask != did.ask);
             self.saying.retain(|say| say.ask != did.ask);
             self.keep_act(now_us, did);
         }
@@ -2101,6 +2235,7 @@ impl Stream {
                                     }
                                 }),
                                 withheld: running.withheld,
+                                forgot_us: Some(running.forgot_us),
                                 cause: running.cause,
                                 cause_id: running.cause_id,
                                 answers: record.answers,
@@ -2130,6 +2265,15 @@ impl Stream {
                                 let words =
                                     format!("{} {}", record::name(action.kind), action.what);
                                 let ask = format!("{}-{n}", step.id);
+                                if let Some(skill) = skill_of(action)
+                                    && step.check().is_ok()
+                                {
+                                    self.starting.push(Starting {
+                                        ask: ask.clone(),
+                                        skill: skill.to_owned(),
+                                        at_us: now_us,
+                                    });
+                                }
                                 if action.kind == ActionKind::Talk && step.check().is_ok() {
                                     self.saying.push(Saying {
                                         ask: ask.clone(),
@@ -2188,15 +2332,14 @@ impl Stream {
             }
             let failed = matches!(out.last(), Some(Out::Failed(..)));
             self.failures = if failed { self.failures + 1 } else { 0 };
-            self.due_us = Some(
-                now_us
-                    + if failed {
-                        failed_wait(self.failures)
-                    } else {
-                        Duration::ZERO
-                    }
-                    .as_micros() as u64,
-            );
+            // Not when the talk's model answered since this step began: the way is open again.
+            let open = self.model_answered_us.is_some_and(|at| at > running.at_us);
+            let wait = if failed && !open {
+                failed_wait(self.failures)
+            } else {
+                Duration::ZERO
+            };
+            self.due_us = Some(now_us + wait.as_micros() as u64);
         }
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
@@ -2205,7 +2348,7 @@ impl Stream {
             let due = self.due_us.is_none_or(|due| now_us >= due);
             if changed || self.pending {
                 self.begin(Cause::Change, view, now_us);
-            } else if due {
+            } else if due && !self.awaits_a_start(view) {
                 self.begin(Cause::Clock, view, now_us);
             }
         }
@@ -2307,6 +2450,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         action,
         when: None,
         asked_by,
+        forgot_us: step.forgot_us,
         drawn: None,
         work: None,
         piece: None,
@@ -2337,6 +2481,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         .filter(|(_, action)| {
             !matches!(action.kind, ActionKind::Intention | ActionKind::Search)
                 && !kept_nowhere(step, action)
+                && skill_of(action).is_none()
         })
         .map(|(n, action)| {
             let mut action = action.clone();
@@ -2364,6 +2509,32 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             ask(format!("{}-{n}", step.id), action, asked_by)
         });
     feels.into_iter().chain(acts).collect()
+}
+
+/// The skill a step's task names: one the lamp starts at once, by itself or for a person.
+fn skill_of(action: &record::Action) -> Option<&str> {
+    let skill = action.args.get(pai_msgs::ActRequest::SKILL);
+    skill.filter(|_| action.kind == ActionKind::Task)?.as_str()
+}
+
+/// The skills a published step starts, asked of `pai-tasks` (`tasks/request`, contract 0.217), each
+/// under the id its act would have. One a person asked for names their line; when that ended is in
+/// the line's verdict, which `pai-tasks` waits for. Any other names none: it is the lamp's own.
+pub fn skill_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::TasksRequest> {
+    let named = step.actions.iter().enumerate();
+    let asked = named.filter_map(|(n, action)| Some((n, action, skill_of(action)?)));
+    asked
+        .map(|(n, action, skill)| pai_msgs::TasksRequest {
+            id: format!("{}-{n}", step.id),
+            at_us,
+            from: pai_msgs::ActFrom::Thought,
+            skill: skill.to_owned(),
+            words: action.what.clone(),
+            cause: action.answers.clone(),
+            line_us: None,
+            person: None,
+        })
+        .collect()
 }
 
 /// Whether a step's failure is the service refusing the request itself (`status 4xx`), not a
@@ -2462,6 +2633,8 @@ fn its_own(
 
 /// What a line's field says of whoever said it, turned to the lamp as they did.
 pub const TURNED_TO_YOU: &str = "said_turned_to_you";
+/// What a called line's field says of the talk, which has the same line and is answering it.
+const VOICE_ANSWERS: &str = "your_voice_is_answering_this";
 
 /// How the model says, at the start of its `listening` answer, that what it heard was said to the
 /// lamp (`deploy/robots/lamp/thought/record.md`).

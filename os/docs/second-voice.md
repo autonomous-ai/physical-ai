@@ -270,7 +270,6 @@ each line plays exactly as before.
 |---|---|---|---|
 | The shutdown's | `pai_msgs::GOING_TO_SLEEP` | speech cache, warmed at start | cached `text` played in the owner's words (`Recordings::cached`) |
 | A hand's hold's sleep line | `pai_msgs::SLEEP_LINE` | speech cache, warmed at start (`PAI_SLEEP_LINE`) | the owner's when kept, else the English kept line, else the breath; the breath in the quiet hours (#6028) |
-| `go_to_sleep`'s line | `pai_msgs::SLEEP_LINE` | the model told to say the words; with `PAI_SLEEP_LINE=on` and the line kept, the hold's cached line in its place | the model told the owner's words (`sleep_asked::told`); the cached line as a hold's, when kept |
 | Offline, service down, back online | `language::PROVIDER_UNAVAILABLE`, `VOICE_SERVICE_UNREACHABLE`, `BACK_ONLINE` | the notices release's English file | the cache's line when kept (`FailureNotices::owners_line`), the English file otherwise |
 | A failed turn | `language::TURN_LOST` ("Sorry, I couldn't answer that. Could you ask me again?", #4883) | the notices release's file (none in the product: the sigh) | the cache's line when kept (`FailureNotices::owners_line`), the release's file or the sigh otherwise |
 | No Wi-Fi, recovery hotspot | `language::WIFI_LOST`, `WIFI_RECOVERING` | the notices release's English file, asked by name through the say service | the same (`Recordings::samples`) |
@@ -322,7 +321,6 @@ Tests: `language::tests::each_fixed_line_has_its_words_in_each_language`,
 `say::tests::the_owners_language_is_played_when_kept_and_english_otherwise`,
 `failure_notice::offline_lines_are_said_in_the_owners_language_when_kept_and_english_otherwise`,
 `notices::loading_tests::the_owners_language_adds_no_notice_kind_and_keys_the_product_words`,
-`sleep_asked::tests::the_model_is_told_the_line_in_the_owners_language`,
 `a_stop_that_ends_a_run_is_answered_in_the_owners_language`. The route reads the
 language at each line (`Shared::language`); a test gives its own
 (`Engine::in_language`).
@@ -2378,22 +2376,6 @@ When the coordinator switches (below):
   `over_the_lamps_voice`, as Live's does. On
   lamp-4ace on 2026-10-16 this route answered "Me." and half a question
   between colleagues while Gemini's session was renewed; both are held now.
-  With `PAI_REPORTS=on`, a held line whose heard words name `report`,
-  `reports`, `sharing`, `sending` or `data` (`attention::HELD_ASKED_WORDS`,
-  #1925; any other is sent nowhere) is still asked once, told only the
-  functions done though a line's answer is held
-  (`attention::DONE_THOUGH_HELD`, today `reports_stop`), with a note that
-  nothing said now is heard (`HELD_NOTE`), as the Live route's model hears
-  every line and its `reports_stop` is done though held (the first builder
-  on #1722, 16:44). That round is
-  told for the line's admitted person or room alone, as every other turn
-  is, never for the session's sticky person
-  ([memory.md](memory.md#second-route-context-scope)). Only those calls are run, with no round after; any
-  words are dropped and nothing is played. The turn ends when that round
-  does, given up after `HELD_WITHIN` (6 s); a line begun meanwhile replaces
-  it, and words carried from a line it cut short are answered beside it.
-  The round costs one more chat request per held line naming reports, only
-  with the switch.
 - **Back to Gemini:** silently, at the next idle moment with Gemini Ready,
   or at the start of the next turn if the room never goes quiet. Nothing
   is said about it.
@@ -4229,9 +4211,8 @@ after a take-over, but now for every turn:
     after a call is timed for it too; one sound a round (a tool's sound
     stands for the round after it, a round's own sound for its tools;
     only a sound that played counts), none
-    once a newer line began, so never over the person's own words, and none
-    for a held line's calls (`attention::DONE_THOUGH_HELD`), whose line the
-    lamp won't answer, nor after the gap's sound in the same wait
+    once a newer line began, so never over the person's own words,
+    nor after the gap's sound in the same wait
     (`GAP_CUE_AFTER`, #8615). Journal: `made a sound while chat
     round N had not begun in 1500 ms (PAI_BUSY_FOLLOW_UP_RENEWS)`.
   Latency: nothing waits for it. The renewal, the note and the question
@@ -8350,11 +8331,16 @@ route's spoken turn:
   again. With no words from Nova within 2.5 s of the line's end, Parakeet's answer.
 - **A sound that cut an answer and in which Parakeet found no word,** as Nova could not be opened for it, is told
   with `words_unknown`: Parakeet misses a faint "stop", so the answer is not taken up again over it.
+- **A sound the stop model took for a stop before any line had begun** cuts the lamp's voice first and becomes the next
+  line after it (`TurnDetector::begin_held`). That line was said over the lamp's voice, though it is silent by then, and
+  its Start says so (`over_the_lamps_voice`, with how much was heard): with no word in it, the answer goes on.
 - **A Parakeet line that is answered and was not taken over was called only once it was over.** Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
   late, Parakeet's words answer, so the line is never held up or dropped. It is read in one
   request, on the relay's route for recorded sound (`net/stt_upload.rs`): 0.5 s for a line of 3 s
-  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. The journal says
+  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. Its connection is
+  opened as a line begins, like the speech's, and no sound goes on it before the line is called:
+  a new one costs 0.15 s in the middle and 0.5 s in the slowest tenth (32 each, from a Mac). The journal says
   `re-read by nova: N words in T ms`, never the words.
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go

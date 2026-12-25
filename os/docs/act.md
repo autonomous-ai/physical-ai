@@ -117,7 +117,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   stop, also when the act is asked after it and however long ago the work was. Nothing here says which
   work is "acting now": the time of the line decides, as for every other act.
 - **The stop ends the work too**, in its agent: the work whose move, light or act of the library it cut,
-  and any skill on the robot (`args.skill`), also between two moves, before its first, or before it has
+  and any skill on the robot (`skill` on `tasks/progress`), also between two moves, before its first, or before it has
   a number. `pai-act` asks `tasks/stop` for each, by its number, and its end is told as any stop's is.
   Other work, with nothing on the robot just then, goes on.
 - **Which work there is** `pai-act` reads on `tasks/progress`, whoever started it: the talk, a computer or
@@ -172,7 +172,9 @@ before that.
 - **One turn per device:** the head, the voice and the skills. A request that ranks before the turn holding its
   device is sent at once, under its higher claim, and the part cuts the one
   before, as it does today. One that doesn't is passed over as `busy`, unless
-  a person asked for it.
+  a person asked for it, or it is the lamp's own remark or a move of the thinking's: these
+  wait behind that, each in one place, and a newer one takes the older's (`withdrawn`). The
+  thinking's move also waits while a skill that moves the head is under way, between two of its moves too.
 - **The developer kit's bridge** (`pai-bridge`) asks `act/ask` too, and `pai-act` takes from it the
   volume's, timers' and reminders' changes and `light {to}` as an app's own, for nobody by name, and nothing else
   (`not_allowed`): a laptop's program gains no talk, move, skill or other call by it. The light is what the bridge
@@ -205,8 +207,8 @@ before that.
   goes as the person's; not called, or never judged, it is the lamp's own idea.
 - **While the body looks to someone who called** (`body/now`'s `reflex`), or a move
   plays that didn't come through here (its `other`: the voice's nod, an app's), the
-  head isn't free: what a person asks waits for that to end, and the lamp's
-  own new idea is passed over as `busy`.
+  head isn't free: what a person asks waits for that to end, and a move of the
+  thinking's behind it.
 - **An answer the voice gives a person has the voice** for as long as
   `voice/now` names its line (contract 0.120). It is told, never asked. Meanwhile
   an answer the stream asks for waits, and so does the lamp's own remark.
@@ -286,13 +288,13 @@ before that.
     reflex's (6) under way is cut: `body/move` has no cancel, so the look is
     asked at attention's claim (`conversation`), and the body's stronger claim
     ends the move playing and turns to the face. What waited behind that move
-    is passed over as `busy`.
+    in its step is passed over as `busy`.
   - A turn for a call that what plays already answers is `busy`: the call's line
     (`args.line`) is the one the act was asked in, or ended before it (0.205).
     Somebody who calls from out of view is found once their dance has begun, and
     the turn would cut it. A newer call takes the head.
-  - Through the turn, their moves are `busy`. It is a turn's length, not a
-    rate: the stream asks again in its next step if it still wants the move.
+  - Through the turn, a move of the thinking's waits, and any other own idea is
+    `busy`. It is a turn's length, not a rate.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
     head from it.
 - **A move or a light marked in the lamp's words waits for its phrase** (the
@@ -423,9 +425,9 @@ turn: `pai-tasks` keeps its own queue.
   and within its 120 s. Refused, `result: {waits}` says whether the offer still stands; if not, the
   work has to be offered again. One that may
   have started is spent, so no work starts twice.
-- **A skill on the robot** is a `task` with `args.skill`, its name, and the person's words
-  (`tasks/run` at once, no offer and no yes; [0.201](contract/0.201.md)). The work's number comes
-  with the first word on how it goes, and lets the skill's own acts through.
+- **A skill on the robot** is no act: either mind asks `pai-tasks` for it on `tasks/request`
+  ([0.217](contract/0.217.md)), and a `task` with `args.skill` is refused here. Its work is on
+  `tasks/progress`, which lets the skill's own acts through.
 - **A stop**, when a person asks, is a `task` with `args.stop`: the work's number, or `true` for the
   only one going. `tasks/tasks_now` says what is going, `tasks/get_task` what each is, then
   `tasks/stop`. Given, `result: {stop, asked_by, work}`. With several going and none named, or a number that

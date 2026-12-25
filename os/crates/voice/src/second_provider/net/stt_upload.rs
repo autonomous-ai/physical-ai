@@ -2,8 +2,16 @@
 //! sound through the relay. Its live socket takes sound hardly faster than it
 //! was spoken: 10.3 s for a line of 12 s, and 0.91 s this way (hear-m2 on
 //! #12831, 25 Dec).
-use super::{CONNECT, Error, Result, STALL, http_client_to, openai_base};
+use super::{
+    CONNECT, Error, Result, STALL, http_client_to, openai_base,
+    tts::{WARM_AFTER, WARM_BYTES},
+    warm_get,
+};
 use crate::second_config::{SecondConfig, Stt};
+use std::{
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
 
 /// The relay's route, on a connection kept between lines.
 #[derive(Clone)]
@@ -13,6 +21,11 @@ pub struct Upload {
     key: crate::second_config::Key,
     language: String,
     key_terms: Vec<String>,
+    /// The relay's models list, asked to open the connection ahead.
+    models: String,
+    /// When the kept connection last carried an answer to its end; none while
+    /// a reading holds it, or after one that failed.
+    used: Arc<Mutex<Option<Instant>>>,
 }
 
 impl Upload {
@@ -29,7 +42,35 @@ impl Upload {
             key: key.clone(),
             language: config.stt_language.clone().unwrap_or_else(|| "en".into()),
             key_terms: super::key_terms::listening(&config.stt_key_terms),
+            models: format!("{}/models", openai_base(base_url)),
+            used: Arc::default(),
         }))
+    }
+
+    /// Opens the connection the next reading takes, as a line begins, unless
+    /// one was used within [`WARM_AFTER`]: the status and how long it took, or
+    /// `None` when not asked or nothing came. No sound is sent.
+    pub async fn warm(&self) -> Option<(u16, Duration)> {
+        let bearer = format!("Bearer {}", self.key.expose());
+        let (status, took, _, ended, keeps) = warm_get(
+            &self.client,
+            &self.used,
+            WARM_AFTER,
+            &self.models,
+            &[("authorization", &bearer)],
+            WARM_BYTES,
+        )
+        .await?;
+        if !(ended && keeps) {
+            self.was_used(None);
+        }
+        Some((status, took))
+    }
+
+    fn was_used(&self, at: Option<Instant>) {
+        if let Ok(mut used) = self.used.lock() {
+            *used = at;
+        }
     }
 
     /// The words of `sound`, 16 kHz mono; empty when it has none.
@@ -44,6 +85,7 @@ impl Upload {
             // As it is called: with the name alone as a hint, it is written less often.
             .append_pair("keyterm", &format!("Hey {}", crate::call_name::name()))
             .extend_pairs(terms.iter().map(|term| ("keyterm", term)));
+        self.was_used(None);
         let asked = self
             .client
             .post(url)
@@ -58,10 +100,12 @@ impl Upload {
         if !answer.status().is_success() {
             return Err(Error::Status(answer.status().as_u16()));
         }
+        let keeps = super::keeps_its_connection(&answer);
         let body = answer
             .bytes()
             .await
             .map_err(|_| Error::Transport("speech-to-text upload"))?;
+        self.was_used(keeps.then(Instant::now));
         words(&body).ok_or(Error::Protocol("speech-to-text upload"))
     }
 }
@@ -133,11 +177,29 @@ mod tests {
             key: crate::second_config::Key::for_test("k-lamp"),
             language: "en".into(),
             key_terms: Vec::new(),
+            models: format!("http://{address}/v1/models"),
+            used: Arc::default(),
         };
         let sound = vec![7i16; 1_600];
         let file = wav(&sound).unwrap();
         let answers = async {
             let (mut asked, _) = server.accept().await.unwrap();
+            // Opened ahead first: the reading goes on the same connection,
+            // the only one this server takes.
+            let mut warmed = Vec::new();
+            while !warmed.ends_with(b"\r\n\r\n") {
+                let mut part = [0; 4_096];
+                let read = asked.read(&mut part).await.unwrap();
+                assert!(read > 0, "the whole request comes");
+                warmed.extend_from_slice(&part[..read]);
+            }
+            let warmed = String::from_utf8_lossy(&warmed).into_owned();
+            assert!(warmed.starts_with("GET /v1/models HTTP/1.1"), "{warmed}");
+            assert!(warmed.contains("authorization: Bearer k-lamp"), "{warmed}");
+            asked
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n{}")
+                .await
+                .unwrap();
             let mut seen = Vec::new();
             while !seen.ends_with(&file) {
                 let mut part = [0; 4_096];
@@ -153,7 +215,17 @@ mod tests {
             asked.write_all(answer.as_bytes()).await.unwrap();
             String::from_utf8_lossy(&seen).into_owned()
         };
-        let (words, seen) = tokio::join!(upload.read(&sound), answers);
+        let reads = async {
+            assert_eq!(upload.warm().await.map(|(status, _)| status), Some(200));
+            assert_eq!(upload.warm().await, None, "opened a moment ago");
+            let words = upload.read(&sound).await;
+            assert_eq!(upload.warm().await, None, "used a moment ago");
+            words
+        };
+        let both = async { tokio::join!(reads, answers) };
+        let (words, seen) = tokio::time::timeout(Duration::from_secs(10), both)
+            .await
+            .expect("the reading takes the connection opened ahead");
         assert_eq!(words.unwrap(), "Hello.");
         let first = seen.lines().next().unwrap();
         assert!(

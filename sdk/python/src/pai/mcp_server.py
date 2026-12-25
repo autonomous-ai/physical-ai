@@ -82,7 +82,7 @@ body/joint_states body/limits body/stand_asked body/unplug_cancel body/unplug_re
 character/energy controls/gesture
 controls/pet controls/state controls/touch controls/touch_state diagnostics ears/classes ears/level
 ears/sudden expression/body expression/rest_request expression/rest_state
-expression/sleep_claim expression/state expression/unplug_state eyes/camera_closed eyes/light eyes/near robot/health robot/online
+expression/sleep_claim expression/state expression/unplug_state eyes/light eyes/near robot/health robot/online
 robot/pause robot/selftest robot/shutdown_request light/command light/drawn light/mark light/mark_drawn
 light/outranked light/reached light/request light/show light/state light/test logs name/heard
 name/near name/rising output/caps peek/monitor privacy/observation privacy/state privacy/switch reports/request
@@ -106,7 +106,7 @@ mind/decision mind/moment/reply mind/moment/request mind/state
 robot/outcome setup/meeting setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events
 act/ask/reply act/ask/request act/now act/progress act/turns body/lease body/motors body/now memory/forgot_one
-memory/pages voice/now voice/phrase voice/stt voice/set/reply voice/set/request
+memory/pages voice/now voice/phrase voice/sentence voice/stt voice/set/reply voice/set/request
 services/linked/reply services/linked/request
 """.split())
 

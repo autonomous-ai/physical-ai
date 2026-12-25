@@ -319,71 +319,6 @@ impl ProviderSlice {
     }
 }
 
-/// A sleep the person asked aloud (#3748): its turn, and the latest it is
-/// asked while its line is still sounding. It is asked only once that turn
-/// is heard whole, or at the cap with its line still sounding; a turn cut by
-/// the person, or one that ends with no audio, drops it (the reviewer-lead
-/// on #3835).
-#[derive(Debug, Default)]
-struct SleepOwed {
-    owed: Option<(u64, u64)>,
-    due: Option<u64>,
-}
-
-impl SleepOwed {
-    fn asked(&mut self, request: u64, now_us: u64) {
-        self.owed = Some((request, now_us + crate::sleep_asked::LINE_PLAYED_WITHIN_US));
-    }
-
-    /// As a turn ends: its sleep is due if its line was heard whole.
-    fn turn_ended(
-        &mut self,
-        current: &Reply,
-        speaker_pending: &Option<PendingSpeaker>,
-        snapshot: Snapshot,
-    ) {
-        let turn = current.owner.turn();
-        if self.owed.is_none_or(|(request, _)| request != turn) {
-            return;
-        }
-        self.owed = None;
-        if current.heard_whole(speaker_pending, snapshot) {
-            self.due = Some(turn);
-        } else {
-            eprintln!(
-                "pai-voice: request {turn}: its line was not heard whole ({}): no sleep",
-                current.delivery_outcome()
-            );
-        }
-    }
-
-    /// At a poll, with the reply in hand: the request to sleep now, if
-    /// any. Its turn gone without being heard whole drops it; at the cap it
-    /// is asked only if its line has sounded.
-    fn due(&mut self, reply: Option<&Reply>, now_us: u64) -> Option<u64> {
-        if let Some((request, latest_us)) = self.owed {
-            match reply.filter(|current| current.owner.turn() == request) {
-                None => {
-                    self.owed = None;
-                    eprintln!(
-                        "pai-voice: request {request}: its line was not heard whole: no sleep"
-                    );
-                }
-                Some(current) if now_us >= latest_us => {
-                    self.owed = None;
-                    if current.sounded {
-                        self.due = Some(request);
-                    } else {
-                        eprintln!("pai-voice: request {request}: its line never sounded: no sleep");
-                    }
-                }
-                Some(_) => {}
-            }
-        }
-        self.due.take()
-    }
-}
-
 /// A reminder's play whose playback had gaps counts as said when its words
 /// are at least this share, in percent, of what the speaker wrote for it,
 /// the rest being the zeros of those gaps (#5258, #5219: on lamp-e82d a
@@ -3320,7 +3255,6 @@ fn observe_provider_output(
         // Asked again by the loop once the turn is over (#926); a tool's
         // look is taken by the loop too (#941).
         ProviderOutput::Unclear { .. }
-        | ProviderOutput::SleepAsked { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::OwnWordsSaid { .. }
@@ -3905,11 +3839,6 @@ fn spawn_rig(
         ProviderSource::Service(_) => None,
     };
     let mut arguments = provider_arguments(source, &options, camera.as_ref())?;
-    // `go_to_sleep` only where a tap on the head can wake it (#3835).
-    crate::sleep_asked::only_with_head_sleep(
-        &mut arguments,
-        controls.as_ref().is_some_and(HandControls::head_sleep),
-    );
     // What the model is told its head does, true for this lamp (#8635).
     crate::without_a_tool::mark_head_sleep(
         &mut arguments,
@@ -5186,6 +5115,9 @@ fn conversation_with_gate_inner(
     // (`PAI_SAID_AS_HEARD=on`, `crate::said_as_heard`).
     let said_as_heard = crate::said_as_heard::from_environment();
     let mut stop_cut: Option<(crate::said_as_heard::HeardOfCut, u64)> = None;
+    // The last block of a word that stopped the lamp's voice and had no line:
+    // the line that has it was said over that voice, silent by then.
+    let mut stopped_by: Option<u64> = None;
     let mut spoke_in_turn: Option<u64> = None;
     // The head tap's "hm?" (#711): its sound, made once for the cycle when
     // the head is read, and when it last played, so it plays at most once
@@ -5440,8 +5372,6 @@ fn conversation_with_gate_inner(
     let mut turn_blocks: Vec<u8> = Vec::new();
     let mut loose_blocks: VecDeque<(u64, u8)> = VecDeque::new();
     let mut floor_turn: Option<u64> = None;
-    // A sleep the person asked aloud (#3748), asked once its line is heard.
-    let mut sleep_owed = SleepOwed::default();
     // A turn held as unclear in a conversation, and when (#926): asked again
     // with a written turn once it is over.
     let mut asking = AskAgainState::default();
@@ -6068,20 +5998,6 @@ fn conversation_with_gate_inner(
                 return Err(Box::new(shut));
             }
         }
-        // A sleep asked aloud whose turn is gone without being heard whole
-        // (cut by the person, or failed), or whose cap has passed: at the
-        // cap it is asked only if its line is still sounding.
-        // A sleep asked aloud, its line heard whole or still sounding at the
-        // cap (#3748): the hand controls ask it at this poll, and the
-        // mute path below takes it.
-        if let Some(request) = sleep_owed.due(reply.as_ref(), monotonic_us()) {
-            match controls.as_mut() {
-                Some(controls) => controls.ask_sleep(),
-                None => eprintln!(
-                    "pai-voice: request {request}: asked to sleep, but there are no hand controls to sleep with"
-                ),
-            }
-        }
         // The hold's sleep cue still sounding (#3748, `PAI_SLEEP_LINE`):
         // an owed sleep waits for it.
         if sleep_line_on
@@ -6321,6 +6237,7 @@ fn conversation_with_gate_inner(
                         record_input_rejection(trace, rejection)?;
                     }
                 }
+                let over_its_voice = lamps_voice_heard(reply.as_ref());
                 let observed_at_us = monotonic_us();
                 let physical_evidence = if stop || (head_stop && head_touch_at_us.is_some()) {
                     trace
@@ -6343,6 +6260,10 @@ fn conversation_with_gate_inner(
                     monotonic_us,
                 )?;
                 if !said.is_empty() {
+                    stopped_by = said
+                        .last()
+                        .filter(|_| over_its_voice)
+                        .map(|block| block.sequence);
                     detector.hold_back(&said);
                     detector.begin_held();
                     eprintln!(
@@ -7127,57 +7048,6 @@ fn conversation_with_gate_inner(
                     } else {
                         eprintln!(
                             "pai-voice: the run of {skill} is not named: its line is English only (#8475)"
-                        );
-                    }
-                }
-                ProviderOutput::SleepAsked { request } => {
-                    // With `PAI_SLEEP_LINE=on` and the line kept (#3748
-                    // part 3): the same recording a hand's hold says, in
-                    // place of the model's own words. The model's turn is
-                    // cut as the shutdown's last words cut it, and the sleep
-                    // is owed as a hold's is, until that cue has played.
-                    let line = sleep_line_cache.now()
-                        .filter(|_| {
-                            reply
-                                .as_ref()
-                                .is_some_and(|current| current.owner.turn() == request)
-                        })
-                        .and_then(|cache| cache.sleep_line());
-                    if let (Some((line, words)), Some(controls)) = (line, controls.as_mut()) {
-                        let (draining, _) = cut_for_last_words(
-                            owner,
-                            reply,
-                            &mut provider_queue,
-                            &mut speaker_pending,
-                            &mut admission,
-                            &mut detector,
-                            trace,
-                            |state| rig.publish(state),
-                        )?;
-                        submission_draining |= draining;
-                        let (now_state, _) = speaker_tone::commit_sound_turn(
-                            owner,
-                            reply,
-                            sleep_sound(line, Some(words)),
-                            "asked_sleep_line",
-                            "the person asked the lamp to sleep: the cached sleep line in the model's place, nothing sent to the provider",
-                            0,
-                            rig.playout_start_now(),
-                            trace,
-                            |state| rig.publish(state),
-                        )?;
-                        snapshot = now_state;
-                        last_publish = monotonic_us();
-                        controls.owe_sleep(monotonic_us());
-                        eprintln!(
-                            "pai-voice: request {request}: asked to sleep; the sleep line plays in the model's place, the sleep once it has played"
-                        );
-                    } else {
-                        // Asked once its line has been heard whole, or at the
-                        // cap while it is still sounding.
-                        sleep_owed.asked(request, monotonic_us());
-                        eprintln!(
-                            "pai-voice: request {request}: asked to sleep; once its line has played"
                         );
                     }
                 }
@@ -8433,6 +8303,10 @@ fn conversation_with_gate_inner(
                         accepted.candidate.trigger_read_at_us,
                     );
                     keep_rest_of_line(&phrases, reply.as_ref());
+                    let stopped_its_voice = stopped_by.take().is_some_and(|last| {
+                        let first = accepted.audio.first();
+                        first.is_some_and(|block| block.sequence <= last)
+                    });
                     let heard_of_cut = heard_of_cut(
                         said_as_heard,
                         reply.as_ref(),
@@ -8451,6 +8325,7 @@ fn conversation_with_gate_inner(
                         took_over,
                         stop_untold.take_for(provider_session, monotonic_us()),
                         heard_of_cut,
+                        stopped_its_voice,
                         follows_on,
                         // Read as the input is admitted, not as the detector
                         // started it: still that start's, since no new start
@@ -9154,7 +9029,6 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
             current.answer_say(&speaker_pending, snapshot);
-            sleep_owed.turn_ended(current, &speaker_pending, snapshot);
             // A long make's news (#6811): its skill goes on, and it is
             // marked told, only once its turn was heard through; cut or
             // talked over, it stays off and is told again next time.
@@ -9442,6 +9316,10 @@ fn conversation_with_gate_inner(
                 });
             let turn = reply.as_ref().map(|current| current.owner.turn());
             bus.phrases(phrases.tick(turn, playing, clock), clock);
+            // The first route's text comes apart from its sound, so it says no sentence's place.
+            if agent_route(&rig.provider.role) {
+                bus.sentences(phrases.sentences(turn), clock);
+            }
             bus.answers(phrases.answering(turn), clock);
         }
         if let Some(out) = expression_out.as_mut() {
@@ -13097,6 +12975,8 @@ fn commit_admitted_input(
     // How much was played of the reply it, or the Stop before it, cut
     // (`PAI_SAID_AS_HEARD`).
     heard_of_cut: Option<crate::said_as_heard::HeardOfCut>,
+    // It has the word that stopped the lamp's voice before any line began.
+    stopped_its_voice: bool,
     // Begun soon after the lamp's words finished (`crate::follows_on`).
     follows_on: bool,
     // The detector began it ordinarily, not as a yield's reach back or as
@@ -13114,7 +12994,7 @@ fn commit_admitted_input(
         began_ordinarily,
     );
     let replacing = reply.is_some();
-    let over_the_lamps_voice = lamps_voice_heard(reply.as_ref());
+    let over_the_lamps_voice = lamps_voice_heard(reply.as_ref()) || stopped_its_voice;
     // News none of which played, cut by this line: offered once more, and
     // that cut not counted if the line ends with no words (#10162).
     let cut_news = reply.as_ref().and_then(|current| {

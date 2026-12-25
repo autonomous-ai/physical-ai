@@ -91,6 +91,8 @@ pub struct BusSenses {
     computers: Mutex<Option<Client>>,
     /// `services/linked`'s client, made at the first question about the accounts.
     accounts: Mutex<Option<Client>>,
+    /// `camera/glimpse`'s client, made at the first picture asked for.
+    eyes: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
     calls: AtomicU64,
@@ -332,6 +334,8 @@ struct SaidLately {
     kept: VecDeque<Kept>,
     /// When the newest forget came, of one thing or of everything: 0 before any.
     forgot_us: u64,
+    /// When it began to hear of forgets: it holds nothing from before.
+    began_us: u64,
 }
 
 /// A line of the lamp's, as `voice/line` told it.
@@ -367,6 +371,7 @@ impl SaidLately {
             forgets,
             kept: VecDeque::new(),
             forgot_us: 0,
+            began_us: crate::clock::now_us(),
         }
     }
 
@@ -382,6 +387,7 @@ impl SaidLately {
             forgets,
             kept,
             forgot_us,
+            began_us: _,
         } = self;
         // The lines heard first, so an answer finds the one it is for.
         if let Some(heard) = heard {
@@ -671,6 +677,7 @@ impl BusSenses {
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
+            eyes: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
@@ -707,6 +714,21 @@ impl BusSenses {
         use crate::search::{SERVER, SERVICE, TYPE};
         #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let client = {
+            let _ = SERVER;
+            Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// `camera/glimpse`'s client: replies taken only from `pai-eyes`' unit.
+    fn eyes_client(&self) -> io::Result<Client> {
+        use pai_msgs::camera_glimpse::{SERVER, SERVICE, TYPE};
+        #[cfg(all(target_os = "linux", not(test)))]
+        let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, SERVER);
         // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
         // would never be taken.
         #[cfg(not(all(target_os = "linux", not(test))))]
@@ -1061,6 +1083,7 @@ impl Senses for BusSenses {
                 text: line.text.clone(),
                 cut: line.cut,
                 as_is: false,
+                misnamed: false,
             })
             .collect()
     }
@@ -1089,6 +1112,13 @@ impl Senses for BusSenses {
 
     fn forgot_us(&self) -> u64 {
         self.said.lock().map_or(0, |said| said.forgot_us)
+    }
+
+    fn knows_us(&self) -> u64 {
+        self.said.lock().map_or(0, |mut said| {
+            said.read();
+            said.forgot_us.max(said.began_us)
+        })
     }
 
     fn step_withheld(&self) -> Option<(u64, Withheld)> {
@@ -1121,14 +1151,14 @@ impl Senses for BusSenses {
         // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
         // virtual lamp, where the host's told every step as 25 s old (24 Dec).
         let now = crate::clock::now_us();
-        // One from before a forget may have what was forgotten in mind.
+        // One told from what didn't know of the last forget may have what was forgotten in mind.
         let forgot_us = self.said.lock().map_or(0, |mut said| {
             said.read();
             said.forgot_us
         });
         newest
             .as_ref()
-            .filter(|step| step.at_us > forgot_us && fresh(step.at_us, now))
+            .filter(|step| step.forgot_us.unwrap_or(0) >= forgot_us && fresh(step.at_us, now))
             .and_then(|step| crate::awareness(step, now))
     }
 
@@ -1175,6 +1205,38 @@ impl Senses for BusSenses {
             },
         )
         .unwrap_or(Err(search::why::UNAVAILABLE))
+    }
+
+    fn see(&self, since_us: u64) -> Result<crate::see::Seen, &'static str> {
+        use crate::see::{FRAME, LONGEST, Seen, WITHIN, refused, why};
+        use pai_msgs::camera_glimpse::{Glimpse, MOST_BYTES, NONE};
+        let (id, asked) = (
+            crate::new_id("see"),
+            serde_json::json!({"longest": LONGEST}),
+        );
+        let given = lent(
+            &self.eyes,
+            || self.eyes_client(),
+            |client| client.call_attached(&id, &asked, None, MOST_BYTES, WITHIN),
+        );
+        let seen = match given {
+            Some(Ok((said, Some(jpeg)))) => serde_json::from_value::<Glimpse>(said)
+                .ok()
+                .filter(Glimpse::check)
+                .map(|glimpse| Seen { glimpse, jpeg })
+                .ok_or(why::AWAY),
+            Some(Err(error)) if error.to_string().contains(NONE) => {
+                Err(refused(self.world().as_ref(), self.consents().as_ref()))
+            }
+            _ => Err(why::AWAY),
+        }?;
+        // One from the way there. A camera that gives no newer one is told as none by the eyes, once
+        // it is older than they give (`camera_glimpse::FRESH`).
+        if seen.glimpse.at_us < since_us {
+            std::thread::sleep(FRAME);
+            return self.see(since_us);
+        }
+        Ok(seen)
     }
 
     fn status(&self, of: &str) -> Value {

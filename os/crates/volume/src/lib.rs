@@ -40,6 +40,15 @@ pub fn setting_asked(args: &Value) -> Option<(&'static str, Value)> {
     })
 }
 
+/// What the change's end is told as on `robot/outcome`: `set_setting.volume` when it was asked as a
+/// setting, as `pai-act` names the others, so that the record says which it was; else its own name.
+pub fn told_as(name: &str, args: &Value) -> String {
+    (name == pai_msgs::SET_SETTING && setting_asked(args).is_some())
+        .then(|| pai_msgs::RobotOutcome::act(name, Some(pai_msgs::VOLUME)))
+        .flatten()
+        .unwrap_or_else(|| name.to_owned())
+}
+
 /// [`call`]'s answer to such a change, told as a setting's: the volume now, and `already` when it
 /// was that `before`.
 pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
@@ -152,6 +161,19 @@ mod tests {
             assert_eq!(changes(name), name != LEVEL, "{name}");
         }
         assert_eq!(pai_msgs::Actor::VOLUME_CALLS.len(), catalog().len() + 3);
+    }
+
+    #[test]
+    fn a_change_asked_as_a_setting_ends_under_the_settings_name() {
+        let louder = json!({"name": "volume", "value": "louder"});
+        assert_eq!(told_as("set_setting", &louder), "set_setting.volume");
+        assert_eq!(
+            told_as("volume_step", &json!({"step": "up"})),
+            "volume_step"
+        );
+        // None of the volume's: it isn't told as the volume's either.
+        let reports = json!({"name": "usage_reports", "value": "off"});
+        assert_eq!(told_as("set_setting", &reports), "set_setting");
     }
 
     /// #1712, lamp-4ace 19 Oct: "yourself" turned down or up is the voice, never the light; "softer"

@@ -18,11 +18,11 @@
 //! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
 //!   activity as `consent/state` holds it now, so taking that yes back ends the
 //!   thinking's pictures too. No yes heard is no, as for every reader of it.
-//! - **Only `pai-thought`, and `pai-control` for an agent that asks to see, may
-//!   ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
+//! - **Only `pai-thought`, `pai-control` for an agent that asks to see, and `pai-mind` for the
+//!   talk, may ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
 //!   the picture goes to who asked alone, attached to the reply: never on a
 //!   topic, never in the journal, which says counts only. All of the above
-//!   holds for both alike.
+//!   holds for all alike.
 use crate::{camera_image, look_decode, permit::Permit};
 use pai_bus::{Bus, service::Server};
 use pai_msgs::camera_glimpse::{self, Glimpse, STREAM};
@@ -59,6 +59,12 @@ fn cells(rgb: &[u8], width: usize, height: usize) -> Cells {
         cell.1 += 1;
     }
     sums.map(|(sum, n)| (sum / n.max(1)) as u8)
+}
+
+/// Whether the stream asks, which alone moves what [`changed_pct`] counts from. No unit is named off
+/// a lamp, where one user runs every part.
+fn is_the_stream(unit: Option<&str>) -> bool {
+    unit.is_none_or(|unit| unit == STREAM.unit)
 }
 
 /// How much changed between two pictures, in percent of the cells: any change at all is at
@@ -202,8 +208,7 @@ pub fn serve(server: &mut Server, shelf: &Shelf, held: &dyn Fn() -> Option<u64>)
         }
         let Some(call) = call else { continue };
         let began = Instant::now();
-        // No unit is named off a lamp, where one user runs every part.
-        let stream = (call.caller.unit.as_deref()).is_none_or(|unit| unit == STREAM.unit);
+        let stream = is_the_stream(call.caller.unit.as_deref());
         let answer = camera_glimpse::longest_asked(&call.body)
             .ok_or_else(|| "a size from 160 to 1280, or none".to_owned())
             .and_then(|longest| {
@@ -421,6 +426,13 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_for_the_talk_or_an_agent_does_not_move_what_changed() {
+        for caller in camera_glimpse::CALLERS {
+            assert_eq!(is_the_stream(Some(caller.unit)), *caller == STREAM);
+        }
+    }
+
+    #[test]
     fn a_frame_is_never_enlarged() {
         let (said, _, _) = glimpse(&jpeg(320, 240), 640, 0, 0).unwrap();
         assert_eq!((said.width, said.height), (320, 240));
@@ -478,12 +490,13 @@ mod tests {
     }
 
     #[test]
-    fn only_the_stream_and_the_agents_door_may_ask_and_only_the_eyes_answer() {
+    fn only_the_stream_the_agents_door_and_the_talk_may_ask_and_only_the_eyes_answer() {
         assert_eq!(
             camera_glimpse::CALLERS,
             &[
                 pai_bus::Writer::new("pai-thought.service", "root"),
                 pai_bus::Writer::new("pai-control.service", "pai"),
+                pai_bus::Writer::new("pai-mind.service", "pai"),
             ]
         );
         assert_eq!(
