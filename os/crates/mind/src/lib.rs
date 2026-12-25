@@ -718,6 +718,11 @@ pub trait Senses: Send + Sync + 'static {
     fn time(&self) -> Option<String> {
         None
     }
+    /// The same time and date with nothing said about them ([`time::at_now`]); none where a clock
+    /// isn't set.
+    fn at(&self) -> Option<String> {
+        None
+    }
     /// What the stream is aware of now: the newest `thought/step`'s awareness answer, while that
     /// step is current. None by default, before the stream has stepped, or where it can't be read.
     fn aware(&self) -> Option<String> {
@@ -1679,9 +1684,10 @@ impl Mind {
             );
         }
         // The line that had something forgotten names it, so it isn't kept either.
+        let still_to_answer = unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line));
         if answer.forgot {
             self.held.forget(clock::now_us());
-        } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
+        } else if !still_to_answer {
             // One still to be answered is kept with that answer.
             let said = if answer.telling.sign_in().is_some() {
                 ""
@@ -1697,7 +1703,10 @@ impl Mind {
             *saying = (answer.said && !answer.forgot && !by_ask)
                 .then(|| (began_us, text.to_owned(), untold));
         }
-        self.wishes_over(&line, std::mem::take(&mut answer.wishes));
+        if !still_to_answer {
+            // Half of what they said ends nothing: the next answer has the whole of it.
+            self.wishes_over(&line, std::mem::take(&mut answer.wishes));
+        }
         let decision = Decision {
             id,
             cause: "line".to_owned(),
@@ -2414,8 +2423,11 @@ impl Mind {
             (self.model.clone(), self.actors.clone(), self.senses.clone());
         let (said, id, forgot_us) = (line.all_words(), line.line.clone(), senses.forgot_us());
         tokio::spawn(async move {
+            let clock = senses.clone();
+            let now = tokio::task::spawn_blocking(move || clock.at()).await;
+            let now = now.ok().flatten();
             for (at, wish) in wishes.into_iter().enumerate() {
-                let asked = remembered::over_of(&wish.text, &said);
+                let asked = remembered::over_of(&wish.text, &said, now.as_deref());
                 let ask = Ask::line(remembered::OVER, &asked, Vec::new());
                 match for_me::one_word(&*model, ask).await {
                     Ok(word) if word.eq_ignore_ascii_case("yes") => {}

@@ -469,7 +469,9 @@ impl Mind {
             }
         }
         let words = if line.worded() {
-            let holds = (!line.is_note()).then(|| read.remembered.still_holds());
+            // How to answer words that may mean harm stands far above; no wish stands nearer to them.
+            let told = !line.is_note() && !line.care;
+            let holds = told.then(|| read.remembered.still_holds());
             format!("{}{}", holds.unwrap_or_default(), line.words)
         } else {
             // Nothing that can be read asks for anything.
