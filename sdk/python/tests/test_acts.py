@@ -428,3 +428,20 @@ def test_every_act_of_the_lamp_has_its_line(capsys):
     names = [act["name"] for act in acts(motion.Library(LAMP))]
     assert names == sorted(file.stem for file in (LAMP / "acts").glob("*.py"))
     assert not capsys.readouterr().err
+
+
+@pytest.mark.parametrize("name", ["bob", "lean", "peek", "tilt"])
+def test_a_feelings_head_move_as_drawn_is_seen_and_fits_every_lamp(name):
+    """pai-expression asks for the drawn ones with no size of its own (moves.rs), so as drawn they have to do."""
+    farthest = 0
+    with Script(LAMP, act=name) as script:
+        while "done" not in (line := script.hear()):
+            assert "failed" not in line
+            if line["action"]["kind"] == "body":
+                taken_by_the_body(line["drawn"]["frames"], line["drawn"]["step_ms"])
+                fits_every_lamp(line["drawn"]["frames"])
+                farthest = max(farthest, *(abs(count) for frame in line["drawn"]["frames"] for count in frame))
+                script.say({"id": line["id"], "went": "did"})
+        assert script.run.wait(10) == 0
+    # Who watched the films saw 11 degrees and more, and not 3 to 6 (#12872).
+    assert farthest * 360 / 4096 >= 11
