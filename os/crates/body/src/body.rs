@@ -3843,6 +3843,13 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
+    /// Where a head or base joint read at `at` is held: there, or at the end of its stored range when
+    /// a hand presses it past that, as a hold past it is refused and ends the run (`hold_refused`).
+    fn hold_at(&self, joint: Joint, at: u16) -> u16 {
+        let (min, max) = self.ranges[joint.index()];
+        at.max(min).min(max)
+    }
+
     /// Whether `goal` may be written to `joint`. A head or base goal must be
     /// inside its joint's window (0..=4095 without `Limits::own_ranges`),
     /// or, for a joint that lies past its window (last read, else last
@@ -7768,7 +7775,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 found = now;
                 let mut goals = to;
                 for (index, joint) in COMMANDED.iter().enumerate() {
-                    let at = found[joint.index()].position;
+                    let at = bus.hold_at(*joint, found[joint.index()].position);
                     if at.abs_diff(to[index]) > limits.tracking {
                         goals[index] = at;
                         let shifted = i32::from(home[index]) + i32::from(at) - i32::from(to[index]);
@@ -7792,7 +7799,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // the arm's too, and a lamp that may stand is held there
                 // (#5693): let go, a raised arm falls.
                 if let Some(last) = report.last {
-                    let hold = COMMANDED.map(|joint| last[joint.index()].position);
+                    let hold =
+                        COMMANDED.map(|joint| bus.hold_at(joint, last[joint.index()].position));
                     let written = match standing {
                         Some(_) => bus.send_holds_where_they_are(
                             hold,
@@ -12607,7 +12615,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             arm_came[index] &= bus.steady[joint.index()];
         }
         if resting_steps >= REST_STEPS && !relaxed {
-            let positions = COMMANDED.map(|joint| samples[joint.index()].position);
+            let positions =
+                COMMANDED.map(|joint| bus.hold_at(joint, samples[joint.index()].position));
             let near = (0..3).all(|index| {
                 rests_on(positions[index], written[index]) && velocity[index].abs() < 3.0
             });
@@ -12653,7 +12662,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 0
             };
-            let position = samples[COMMANDED[index].index()].position;
+            let joint = COMMANDED[index];
+            let position = bus.hold_at(joint, samples[joint.index()].position);
             if arriving[index] >= ARRIVED_STEPS && rests_on(position, written[index]) {
                 let at = f32::from(position).clamp(
                     low[index].min(commanded[index]),
@@ -13824,7 +13834,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // where its joint is now.
                     if let Some(last) = report.last {
                         let at = |joint: Joint| last[joint.index()].position;
-                        let (head, arm) = (COMMANDED.map(at), ARM.map(at));
+                        let head = COMMANDED.map(|joint| bus.hold_at(joint, at(joint)));
+                        let arm = ARM.map(at);
                         if bus.send_holds(head, Some(arm)).is_ok() {
                             report.goal_writes += 1;
                             report.held_at = Some(head);
@@ -13905,7 +13916,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Stop pushing: each goal becomes where its joint is now.
                     let mut hold = None;
                     if let Some(last) = report.last {
-                        let at = COMMANDED.map(|joint| last[joint.index()].position);
+                        let at =
+                            COMMANDED.map(|joint| bus.hold_at(joint, last[joint.index()].position));
                         if bus.send_holds(at, standing.map(|_| arm_written)).is_ok() {
                             report.goal_writes += 1;
                             report.held_at = Some(at);
@@ -13937,7 +13949,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             found = now;
             let mut goals = to;
             for (index, joint) in COMMANDED.iter().enumerate() {
-                let at = found[joint.index()].position;
+                let at = bus.hold_at(*joint, found[joint.index()].position);
                 // A joint left as it is keeps to where it lies, and its home
                 // stays the found one.
                 if bus.left[joint.index()] {
@@ -14140,8 +14152,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Stop pushing: each goal becomes where its joint is now, kept
         // inside the same bounds as every other goal.
         let hold: [u16; 3] = std::array::from_fn(|index| {
-            let position = f32::from(last[COMMANDED[index].index()].position);
-            position
+            let joint = COMMANDED[index];
+            f32::from(bus.hold_at(joint, last[joint.index()].position))
                 .clamp(
                     low[index].min(commanded[index]),
                     high[index].max(commanded[index]),
