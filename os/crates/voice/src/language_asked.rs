@@ -948,17 +948,12 @@ mod tests {
     #[test]
     fn the_voice_journal_never_holds_a_name_said() {
         for helper in [Helper::NotAsked, Helper::Done, Helper::Refused] {
-            let line = voice_journal_line(
-                &json!({"voice": "Zyxwvut Sentinelname"}),
-                true,
-                false,
-                helper,
-            );
+            let line = voice_journal_line(&json!({"voice": "Zyxwvut Sentinelname"}), true, helper);
             assert!(
                 !line.contains("Zyxwvut") && line.contains("asked other"),
                 "{line}"
             );
-            let known = voice_journal_line(&json!({"voice": "huyền"}), true, false, helper);
+            let known = voice_journal_line(&json!({"voice": "huyền"}), true, helper);
             assert!(
                 known.contains("asked Huyen") && !known.contains("huyền"),
                 "{known}"

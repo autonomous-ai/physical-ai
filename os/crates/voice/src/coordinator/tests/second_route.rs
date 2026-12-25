@@ -1368,7 +1368,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     // The clock starts once every child has crossed its startup barrier;
     // the coordinator and the peers share it from here.
     let clock_scope = crate::scenario_clock::Scope::enter(limit * 2).unwrap();
-    let origin = monotonic_us();
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let boot = owner.snapshot(now()).unwrap().boot();
     let mut startup = StartupEvents::default();

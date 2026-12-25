@@ -5,15 +5,7 @@
 //! forget the face in front of the lamp, and reads which of those people is
 //! at the lamp from what the eyes last answered to this process's ask of
 //! them (`crate::eyes_known`, waits on the bus's `eyes/known`, #10152),
-//! so that a skill's note and what a person says can carry their name. With the required-face walk on, the separate v2
-//! observation carries the stable identity and an optional display name. Its
-//! original kernel-clock acquisition expiry is never renewed by a read.
-//! V2 forget runs on the existing tool worker, with two bounded calls on the
-//! bus (500 ms each, `crate::eyes_bus`) and the request's live scope fence,
-//! read before each call and after its answer. No new worker is installed.
-
-#[cfg(test)]
-use serde_json::json;
+//! so that a skill's note and what a person says can carry their name.
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -1952,6 +1944,7 @@ fn note_as(name: &str, owner: Option<bool>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     #[test]
     fn observations_expire_from_source_age_without_renewal_on_reread() {
