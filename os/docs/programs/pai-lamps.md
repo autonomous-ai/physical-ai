@@ -23,6 +23,7 @@ The lamp's word to other lamps on the same network, and theirs to it. The whole 
 |---|---|---|
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `hearing/turn` | kept | `pai-voice` |
+| `lamps/plan` | kept | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 
 ## What it writes

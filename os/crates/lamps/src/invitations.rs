@@ -280,7 +280,6 @@ impl Invitations {
         out
     }
 
-    /// How the plan's acts ended on this lamp.
     /// The plan this program had said when it last ended. Nothing here holds it any more, so it
     /// is off, and the others are told as after a person's stop.
     pub fn left_behind(&self, plan: &LampsPlan, now: Now) -> Vec<Out> {
@@ -297,6 +296,7 @@ impl Invitations {
         vec![send("", "It is off.", stop), Out::Plan(off)]
     }
 
+    /// How the plan's acts ended on this lamp.
     pub fn played(&mut self, code: &str, did: bool, why: &str) -> Vec<Out> {
         if self.mine.as_ref().is_none_or(|m| m.code != code) {
             return Vec::new();
