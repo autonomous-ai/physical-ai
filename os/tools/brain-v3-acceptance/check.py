@@ -5180,6 +5180,36 @@ def scene_made_new_lamp(messages, report, args, requests):
         wrong.append(f"lost: {', '.join(sorted(lost))}")
     if not met[-1].payload.get("called_ms"):
         wrong.append("never known as called by its name")
+    case = cases[0]
+    if case.get("setup_kind"):
+        if not met[-1].payload.get("seen_ms"):
+            wrong.append("never seen")
+        world = on(messages, "world/state")
+        if case["setup_kind"] == "join":
+            def people_at(line):
+                before_line = [m for m in world if m.at_us <= line.at_us]
+                return before_line[-1].payload.get("people", []) if before_line else []
+            counts = [len(people_at(m)) for m in found]
+            if counts != [1, 2, 1]:
+                wrong.append(f"people at the three lines {counts}")
+            if met[-1].payload.get("face_ms"):
+                wrong.append("a guest recorded without a request")
+        else:
+            probes = case.get("probes", [])
+            print("Eyes:", " | ".join(dict.fromkeys(probes))[:600])
+            # Demand a gap and then the same name under a new passing track.
+            seen = [i for i, p in enumerate(probes) if p == "visible 1"]
+            if len(seen) < 2 or "visible 0" not in probes[seen[0]:seen[-1]]:
+                wrong.append("no verified departure and return")
+            elif not any(case["name"] in p for p in probes[seen[-1]:]):
+                wrong.append("no recognition after return")
+            if any(m.payload.get("face_ms") for m in before):
+                wrong.append("face saved before permission")
+            if not met[-1].payload.get("face_ms"):
+                wrong.append("no face_ms in setup/meeting")
+            if not any(any(person.get("known") for person in m.payload.get("people", []))
+                       for m in world if m.at_us >= next_talk.at_us):
+                wrong.append("returning face unknown to world")
     one_case(report, "new-lamp", wrong, f"{sum(line['first_talk'] for line in asked)} line(s) in its first talk, {sum(not line['first_talk'] for line in asked)} after")
 
 

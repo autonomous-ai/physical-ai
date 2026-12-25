@@ -632,6 +632,11 @@ def run(arguments):
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
+        setup_face = scene == "made-new-lamp" and 101 <= int(arguments.seed) <= 120
+        if setup_face:
+            eyes = start(pids, "eyes", [os.path.join(release_dir, "setup-test-eyes"), folder, arguments.seed],
+                         "eyes.log", environment, folder)
+            wait_alive(eyes, 0.5, "the synthetic camera", folder, "eyes.log")
         if spec.get("beside"):
             script, *its = spec["beside"]
             beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), script), folder,
@@ -646,6 +651,13 @@ def run(arguments):
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
         time.sleep(arguments.settle_after)
+        if setup_face:
+            pids.stop("eyes")
+            with open(os.path.join(folder, "cases.json")) as handle:
+                evidence = json.load(handle)
+            evidence["cases"][0]["probes"] = read(folder, "eyes.log").splitlines()
+            with open(os.path.join(folder, "cases.json"), "w") as handle:
+                json.dump(evidence, handle, indent=1)
         pids.stop("beside")
         pids.stop("recorder")
         pids.stop("lamp")
