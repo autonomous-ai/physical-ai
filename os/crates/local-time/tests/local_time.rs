@@ -396,6 +396,10 @@ fn a_zone_names_its_country() {
     assert_eq!(of("Asia/Ho_Chi_Minh").as_deref(), Some("Vietnam"));
     assert_eq!(of("America/Los_Angeles").as_deref(), Some("United States"));
     assert_eq!(of("Europe/Berlin").as_deref(), Some("Germany"));
+    // The names of before, which a phone may still give.
+    assert_eq!(of("Asia/Saigon"), of("Asia/Ho_Chi_Minh"));
+    assert_eq!(of("Asia/Calcutta").as_deref(), Some("India"));
+    assert_eq!(of("Europe/Kiev").as_deref(), Some("Ukraine"));
     for none in ["Etc/UTC", "UTC", "Etc/GMT+7", "", "Asia/Nowhere"] {
         assert_eq!(of(none), None, "{none}");
     }

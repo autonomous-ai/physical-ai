@@ -109,8 +109,9 @@ step's request appends a new moment, made of:
   times to the hour itself (tests-9674 on #12464), so the code does the sum and the model decides
   what, if anything, to do;
 - the picture (the newest `world/state`, cut down to who is in view, `here`, focus, touch, air,
-  a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke
-  and `pai-world`'s one line of what is new);
+  a laugh or a raised hand in the last minute, mood, doing, the needs, how long since anyone spoke,
+  `pai-world`'s one line of what is new, and the country of the time zone a person set, never the
+  zone's name);
 - the `world/events` since the last whole step. Only nine kinds start a step (below); the rest are
   told too and wait for it, so a
   step's own nod doesn't start the next one, and the `talking`, `paused` and `conversation` that

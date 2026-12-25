@@ -430,26 +430,37 @@ impl SystemZone {
 const ZONE_TABLES: &str = "/usr/share/zoneinfo";
 
 /// The country the time zone `name` is of, in English ("Vietnam"), by the system's own tables
-/// (`zone.tab`, `iso3166.tab`). A zone bears one town's name for all that share its clock, so the
-/// name itself misleads whoever wants to know the place. None for a zone of no country (`Etc/UTC`),
-/// an older name, and a system without the tables. Blocking: it reads them.
+/// (`zone.tab`, `iso3166.tab`), an older name (`Asia/Saigon`) by the one it has today (`tzdata.zi`).
+/// A zone bears one town's name for all that share its clock, so the name itself misleads whoever
+/// wants to know the place. None for a zone of no country (`Etc/UTC`) and for a system without the
+/// tables. Blocking: it reads them.
 pub fn country_of(name: &str) -> Option<String> {
     let table = |file: &str| fs::read_to_string(Path::new(ZONE_TABLES).join(file)).ok();
-    country_in(&table("zone.tab")?, &table("iso3166.tab")?, name)
+    let zones = table("zone.tab")?;
+    let code = code_in(&zones, name).or_else(|| {
+        // Each link's line: `L Asia/Ho_Chi_Minh Asia/Saigon`.
+        let links = table("tzdata.zi")?;
+        let today = links.lines().find_map(|line| {
+            let (today, older) = line.strip_prefix("L ")?.split_once(' ')?;
+            (older == name).then_some(today)
+        })?;
+        code_in(&zones, today)
+    })?;
+    let countries = table("iso3166.tab")?;
+    let country = countries.lines().find_map(|line| {
+        let (of, country) = line.split_once('\t')?;
+        (of == code).then_some(country)
+    })?;
+    Some(country.to_owned())
 }
 
-fn country_in(zones: &str, countries: &str, name: &str) -> Option<String> {
-    let code = zones.lines().find_map(|line| {
+/// The code of the country of the zone `name`, of a line of `zone.tab`: code, place, name.
+fn code_in(zones: &str, name: &str) -> Option<String> {
+    zones.lines().find_map(|line| {
         let mut fields = line.split('\t');
-        let (code, _, zone) = (fields.next()?, fields.next()?, fields.next()?);
-        (zone == name).then_some(code)
-    })?;
-    let of = |line: &'_ str| {
-        line.split_once('\t')
-            .filter(|(is, _)| *is == code)
-            .map(|(_, it)| it.to_owned())
-    };
-    countries.lines().find_map(of)
+        let (code, zone) = (fields.next()?, fields.nth(1)?);
+        (zone == name).then(|| code.to_owned())
+    })
 }
 
 /// The count of days since 1970-01-01 of a `YYYY-MM-DD`, as the memory
