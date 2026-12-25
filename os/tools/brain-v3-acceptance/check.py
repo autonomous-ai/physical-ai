@@ -5164,8 +5164,14 @@ def microphone_result(case, events):
     mode, act = case["mode"], case["act"]
     if starts[0]["samples"] != case["word"]["samples"]:
         wrong.append("wrong clip length")
-    if not rows("ask/end") or len(rows("voice/heard")) != 1 or rows("voice/heard", start):
-        wrong.append("expected only the opening question as text")
+    sent, text = rows("transcript/sent"), rows("voice/heard", start)
+    if not rows("ask/end") or len(rows("voice/heard")) != 2 or len(text) != 1 or text[0]["p"].get("text") != "Stop.":
+        wrong.append("expected opening question and Stop. transcript")
+    if len(sent) != 1 or not 600_000 <= sent[0]["us"] - end <= 620_000:
+        wrong.append("transcript outside the 600 ms target plus one microphone frame")
+    lines = [e for e in rows("hearing/line", start) if e["p"].get("words") == "Stop."]
+    if len(lines) != 1:
+        wrong.append("missing or repeated Stop. on hearing/line")
     if events[-1]["us"] < end + 10_000_000:
         wrong.append("less than ten seconds watched after the word")
     detections = rows("stop/heard", start)
@@ -5174,13 +5180,14 @@ def microphone_result(case, events):
     def when(found):
         return f"{(found[0]['us'] - end) / 1000:+.1f}ms" if found else "none"
 
-    if not detections:
-        wrong.append("pai-stop did not report the word")
-    elif not verdicts:
+    # A final word can stop the lamp even when the early detector missed it.
+    if not verdicts:
         wrong.append("pai-mind issued no pause or stop")
     if any(e["us"] < start for e in rows("stop/heard")):
         wrong.append("detector fired before the word")
-    details = [f"heard={when(detections)}", f"verdict={when(verdicts)}", f"hold={when(holds)}"]
+    stops = [e for e in verdicts if e["p"]["kind"] == "stop"]
+    details = [f"heard={when(detections)}", f"sent={when(sent)}", f"line={when(lines)}",
+               f"stop={when(stops)}", f"hold={when(holds)}"]
     if verdicts:
         details.append(verdicts[0]["p"]["kind"])
 
@@ -5196,12 +5203,16 @@ def microphone_result(case, events):
         if off and any(active(e["p"]) for e in timeline if e["us"] > off[0]["us"]):
             wrong.append(f"{what} resumed")
 
-    if not act:
+    if not act or mode == "story":
         speaking = [e for e in rows("voice/state") if e["p"].get("state") == "speaking"]
         if mode == "short" and (not speaking or end - speaking[0]["us"] > 2_000_000):
             wrong.append("word outside the first two seconds")
         falls("voice/state", lambda p: p.get("state") == "speaking", "voice")
-    else:
+    elif any(e["p"].get("state") == "speaking" for e in rows("voice/state", start)):
+        wrong.append("spoke after the interruption")
+    if any(e["p"].get("text") for e in rows("voice/line", end + 600_000)):
+        wrong.append("said words after the transcript")
+    if act:
         activity = [e for e in rows("act/progress") if e["p"].get("what") == act]
         began = [e for e in activity if e["p"]["status"] == "started"]
         if len(began) != 1 or began[0]["us"] >= start:
@@ -5211,13 +5222,13 @@ def microphone_result(case, events):
             def belongs(value):
                 return value == ident or str(value or "").startswith(ident + "-")
 
-            if mode == "dance":
-                # A move has its own ask id. Its cause links it to the dance. During an
+            if mode in ("dance", "story"):
+                # A move has its own ask id. Its cause links it to the act. During an
                 # uncertain pause the ask stays live even while the joints stand still.
                 moves = {e["p"]["id"] for e in rows("act/progress") if e["p"].get("cause") == ident}
                 before = [e for e in rows("body/now") if e["us"] < start]
                 if not before or before[-1]["p"].get("ask") not in moves:
-                    wrong.append("no dance move at the word")
+                    wrong.append("no act move at the word")
                 falls("body/posture", lambda p: p.get("moving"), "body")
             else:
                 def lit(p):
@@ -5238,14 +5249,14 @@ def scene_made_spoken_stop(messages, report, args, requests):
         with open(os.path.join(os.path.dirname(args.cases), "audio.log")) as handle:
             events = [json.loads(line) for line in handle if line.startswith("{") and line.endswith("}\n")]
         wrong, trace = microphone_result(case, events)
-        if not on(messages, "stop/heard") and not wrong:
-            wrong.append("no stop in the bus recording")
+        if not any(m.payload.get("words") == "Stop." for m in on(messages, "hearing/line")):
+            wrong.append("no transcript in the bus recording")
         with open(os.path.join(os.path.dirname(args.cases), "detector.log")) as handle:
             log = handle.read()
         if "listening_to=mic2/over_voice" not in log:
             wrong.append("pai-stop did not load")
-        elif "heard a stop word" not in log and not wrong:
-            wrong.append("pai-stop did not log a detection")
+        elif "heard a stop word" not in log and any(e["t"] == "stop/heard" for e in events):
+            wrong.append("detector log disagrees with bus")
         one_case(report, name, wrong + [trace] if wrong and trace else wrong, trace)
 
 

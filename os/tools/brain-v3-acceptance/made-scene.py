@@ -430,23 +430,27 @@ def arrivals(draw):
 
 
 def spoken_stop(seed, folder):
-    """One real stop word per fresh lamp. Only the opening ask also has a scripted transcript."""
-    row, kind = divmod((int(seed) - 1) % 100, 5)
-    mode = ("short", "dance", "light", "soft", "other")[kind]
+    """Use the same stop clip in each setting. The audio driver sends its transcript 600 ms later."""
+    pair, kind = divmod((int(seed) - 1) % 40, 4)
+    row = 2 * pair
+    mode = ("short", "dance", "light", "story")[kind]
     clips = Path(__file__).with_name("stop-audio")
     info = {c["file"]: c for c in json.loads((clips / "clips.json").read_text())}
-    ask = f"{row:02}-" + {"dance": "dance", "light": "show"}.get(mode, "answer") + ".pcm"
-    speaker = (row + 7) % 20 if mode == "other" else row
-    word = f"{speaker:02}-stop" + ("-12" if mode == "soft" else "") + ".pcm"
+    ask = f"{row:02}-" + {"dance": "dance", "light": "show", "story": "story"}.get(mode, "answer") + ".pcm"
+    word = f"{row:02}-stop.pcm"
     for which, filename in (("ask", ask), ("stop", word)):
         data = (clips / filename).read_bytes()
         assert len(data) == 2 * info[filename]["samples"]
         (Path(folder) / f"{which}.pcm").write_bytes(data)
-    act = {"dance": "dance_body_wave", "light": "light_show"}.get(mode)
+    act = {"dance": "dance_body_wave", "light": "light_show", "story": "scanning"}.get(mode)
     # Stop in the opening two seconds of a short reply, or a few seconds into the act.
     delay = (2200 + 100 * row if act else 1020 + 12 * row) * 1000
     line = info[ask]["text"]
     answer = f"[{act}] Here I go." if act else "As days get shorter, the green fades and the yellow underneath shows through."
+    if mode == "story":
+        answer = ("[scanning] The lighthouse keeper swept the sea for a little green boat. "
+                  "All night the beam crossed empty water, until a green sail rose behind the rocks. "
+                  "A child on the deck waved a lantern, and the keeper waved back.")
     events = [(4, "arrive"), (7, "sit"), (14, f"say {line}"), (39, "end")]
     turns = [{"when": line[10:-1], "first_ms": 300, "say": answer}, {"again": True, "say": "Okay."}]
     case = dict(seed=int(seed), mode=mode, ask_us=14_000_000, delay_us=delay, act="act." + act if act else "",
