@@ -125,6 +125,54 @@ pub fn failed_wait(failures: u32) -> Duration {
 /// it is told in the first step, even when it came just before the rule said so.
 pub const WAKE_KEEPS: Duration = Duration::from_secs(2);
 
+/// The line of a person's its voice is answering, and how far the answer is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Talk {
+    /// What the person said, from `happened`; empty when that isn't told.
+    pub words: String,
+    /// The answer so far; empty before its first words.
+    pub said: String,
+    /// Words of it are ones the record may not have.
+    pub withheld: Option<Withheld>,
+}
+
+impl Talk {
+    /// The talk in `world/state`; none while the voice answers nobody.
+    fn of(state: &Value) -> Option<Self> {
+        let talk =
+            serde_json::from_value::<pai_msgs::WorldTalk>(state["signals"]["talk"].clone()).ok()?;
+        let heard = (state["happened"]["entries"].as_array().into_iter())
+            .flatten()
+            .find(|told| told["kind"] == "heard" && told["ref"] == talk.line.as_str())
+            .map(|told| &told["heard"]);
+        let care = heard.is_some_and(|heard| heard["care"] == true);
+        Some(Self {
+            words: (heard.and_then(|heard| heard["words"].as_str()))
+                .unwrap_or_default()
+                .trim()
+                .to_owned(),
+            said: talk.said.trim().to_owned(),
+            withheld: talk.withheld.or(care.then_some(Withheld::Care)),
+        })
+    }
+
+    /// In words, as core-loop-m2 counted them (#12831): a thought begun meanwhile knows that somebody
+    /// has its attention, and what its own voice is telling them. What to do about it is the model's
+    /// to judge.
+    fn told(&self) -> String {
+        let mut text = "They are talking with you, and your voice is answering them".to_owned();
+        if !self.words.is_empty() {
+            text.push_str(&format!(": \"{}\"", quoted(&self.words)));
+        }
+        text.push('.');
+        if !self.said.is_empty() {
+            text.push_str(&format!(" It has said so far: \"{}\"", quoted(&self.said)));
+        }
+        text.push('\n');
+        text
+    }
+}
+
 /// The lamp as the newest `world/state`, the sleep rule and `robot/online` have it.
 #[derive(Clone, Debug, Default)]
 pub struct View {
@@ -140,6 +188,8 @@ pub struct View {
     /// What has the voice or waits for it, by the ids of the asks, and when `act/now` said so. None
     /// while it isn't heard.
     pub voice: Option<(u64, Vec<String>)>,
+    /// The talk its voice is in now (`world/state`'s `signals.talk`, contract 0.162).
+    pub talk: Option<Talk>,
     /// The lamp's local time ([`time_told`]), "09:32 on Tuesday"; empty when the clock isn't set.
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
@@ -210,6 +260,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         picture: picture(state),
         now: Now::of(state),
         voice: None,
+        talk: Talk::of(state),
         time: String::new(),
         due: Vec::new(),
         kept: Vec::new(),
@@ -929,6 +980,10 @@ pub struct Stream {
     /// beside a new picture, so the stream can tell what in it is new (the PM's 21:18 on #12464,
     /// item 1), and said with a step shown none (contract 0.123). With when that picture was taken.
     last_seeing: Option<(u64, String)>,
+    /// The newest step's awareness that said anything, and when that step began.
+    last_aware: Option<(u64, String)>,
+    /// The newest step that was told of words the record may not have.
+    last_withheld: Option<pai_msgs::MindWithheld>,
     /// The feeling its steps name, and when the first of them began: told in every moment and said
     /// with every step (contract 0.116). None while calm.
     felt: Option<pai_msgs::StepFelt>,
@@ -1051,6 +1106,8 @@ impl Stream {
             notes: std::collections::VecDeque::new(),
             last_whole_us: None,
             last_seeing: None,
+            last_aware: None,
+            last_withheld: None,
             felt: None,
             attends: None,
             attended: std::collections::VecDeque::new(),
@@ -1206,6 +1263,7 @@ impl Stream {
         // What it said it saw describes who was in front of it: a forget drops it too (Reviewer 1
         // on #12745).
         self.last_seeing = None;
+        self.last_aware = None;
         // Nor does it go on saying what it named before (Reviewer 1).
         self.felt = None;
         // What it attended to was in the conversation that is gone.
@@ -1221,6 +1279,20 @@ impl Stream {
     /// What it attends to (`mind/state`'s `attends`): the last one a step named.
     pub fn attends(&self) -> Option<&pai_msgs::ThoughtAttends> {
         self.attends.as_ref().map(|(attends, _)| attends)
+    }
+
+    /// What it noticed, for the talk (`mind/state`, contract 0.162).
+    pub fn noticed(&self) -> crate::back::Noticed {
+        let notice = |(at_us, what): &(u64, String)| pai_msgs::MindNotice {
+            at_us: *at_us,
+            what: what.clone(),
+        };
+        crate::back::Noticed {
+            aware: self.last_aware.as_ref().map(notice),
+            saw: self.last_seeing.as_ref().map(notice),
+            felt: self.felt,
+            withheld: self.last_withheld,
+        }
     }
 
     /// Where its eyes have been, by what its own steps named: `Your eyes: on him for 4 min now.
@@ -1255,6 +1327,7 @@ impl Stream {
         // Its own notes may hold what was forgotten too.
         self.notes.clear();
         self.withheld = None;
+        self.last_withheld = None;
     }
 
     /// When each line was said that came by `until_us` and is still told.
@@ -1517,6 +1590,9 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
+        if let Some(talk) = &view.talk {
+            text.push_str(&talk.told());
+        }
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
@@ -1795,8 +1871,10 @@ impl Stream {
             self.spoke_us = self.spoke_us.max(Some(said.at_us));
             self.happens(now_us, said.at_us, What::Said(said));
         }
-        if fresh.care {
-            self.withheld = Some(Withheld::Care);
+        // The talk's words are told too, and may come here before the line itself does.
+        let talk = view.talk.as_ref().and_then(|talk| talk.withheld);
+        if let Some(why) = fresh.care.then_some(Withheld::Care).or(talk) {
+            self.withheld = Some(why);
             self.carried_us = None;
         }
         self.keep_to_room();
@@ -2099,6 +2177,14 @@ impl Stream {
                                 self.last_seeing =
                                     Some((at_us, step.answers.seeing.trim().to_owned()));
                             }
+                            let aware = step.answers.awareness.trim();
+                            if !aware.is_empty() {
+                                self.last_aware = Some((step.at_us, aware.to_owned()));
+                            }
+                            if let Some(why) = step.withheld {
+                                let at_us = step.at_us;
+                                self.last_withheld = Some(pai_msgs::MindWithheld { at_us, why });
+                            }
                             if step.check().is_ok() {
                                 for action in &step.actions {
                                     if action.kind == record::Kind::Note
@@ -2292,6 +2378,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
         action,
         when: None,
         asked_by,
+        withheld: step.withheld,
         drawn: None,
         work: None,
         piece: None,

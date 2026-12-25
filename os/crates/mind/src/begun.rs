@@ -221,7 +221,7 @@ impl Mind {
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
+        let (world, time, recalled, offered, own, learned) = tokio::join!(
             timed(self.world()),
             timed(self.time()),
             timed(self.recall(&line.line, &words)),
@@ -233,15 +233,15 @@ impl Mind {
                     self.paged()
                 )
             }),
-            timed(self.aware()),
             timed(self.last_lines(&answering)),
             self.learned()
         );
-        let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
+        let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, paged) = offered.0;
         let settings = rules::settings(&offered);
         Read {
+            aware: self.aware(world.0.as_ref()),
             world: world.0,
             time: time.0,
             recalled: recalled.0,
@@ -249,7 +249,6 @@ impl Mind {
             settings,
             running,
             paged,
-            aware: aware.0,
             own: own.0,
             learned,
             took,
