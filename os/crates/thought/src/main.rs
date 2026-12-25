@@ -718,7 +718,14 @@ fn run(args: Args) -> Result<(), String> {
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     // A person's stop, as `pai-gate` asks it of every part: after its three seconds nothing but the
     // model's own judgement keeps the lamp quiet.
-    let mut stops = subscribe(ActRequest::TOPIC, ActRequest::TYPE)?;
+    let mut stops = bus
+        .subscribe_from(
+            ActRequest::TOPIC,
+            SOURCE,
+            ActRequest::TYPE,
+            GateStop::WRITERS,
+        )
+        .map_err(|error| format!("{}: {error}", ActRequest::TOPIC))?;
     let mut out = bus
         .publisher_declared(ThoughtStep::TOPIC, &ThoughtStep::declaration(), SOURCE)
         .map_err(|error| format!("{}: {error}", ThoughtStep::TOPIC))?;
@@ -1308,8 +1315,6 @@ fn run(args: Args) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
-    /// end; the topic says the same again each time it is read.
     /// A stop is told as what happened, by a word or by hand; the stream's own asks on the same topic
     /// are none.
     #[test]
@@ -1334,6 +1339,8 @@ mod tests {
         assert_eq!(GateStop::of(&own), None);
     }
 
+    /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
+    /// end; the topic says the same again each time it is read.
     #[test]
     fn a_sign_ins_change_is_told_once() {
         let at = |stands: &str| -> TaskSignIn {
