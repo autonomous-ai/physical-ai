@@ -2726,6 +2726,29 @@ async fn an_installed_skill_is_offered_by_what_it_is_for_and_run_by_its_name() {
     }
 }
 
+#[tokio::test]
+async fn a_load_failure_is_a_fact_before_the_first_word_and_never_a_tool() {
+    let stage = Stage {
+        skills: json!({
+            "tools": [{"name":"beacon", "description":"Turn on the beacon."}],
+            "skills": {"beacon":"beacon"},
+            "not_loaded": ["wind-down", "/tmp/private", "bad\nline"]
+        }),
+        ..Stage::default()
+    };
+    let (mind, model, ..) = acting(vec![Turn::says(&["It didn't load."])], stage);
+    let _ = hear(&mind, line("l-70", "what happened to my skill")).await;
+    let asked = model.asked();
+    assert!(
+        asked[0]
+            .system
+            .contains("failed to load and cannot run: wind-down.")
+    );
+    assert!(!asked[0].system.contains("/tmp/private"));
+    assert!(asked[0].tools.iter().any(|name| name == "beacon"));
+    assert!(!asked[0].tools.iter().any(|name| name == "wind-down"));
+}
+
 /// With nothing said before the call, the model words what came of it: it is told its own call
 /// back by the name it was offered.
 #[tokio::test]

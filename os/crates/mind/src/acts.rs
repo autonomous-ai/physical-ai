@@ -349,6 +349,27 @@ pub struct SkillFunction {
     pub skill: String,
 }
 
+/// Missing from the tool list alone could mean removed, disabled or broken.
+/// Give the talker only current failed identifiers, never a parser error.
+pub fn load_note(catalog: &Value) -> String {
+    let names: Vec<_> = catalog["not_loaded"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|name| named(name))
+        .take(16)
+        .collect();
+    if names.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\nThese skills failed to load and cannot run: {}.",
+            names.join(", ")
+        )
+    }
+}
+
 /// The installed skills' own functions, from `pai-skills`' `tools.json` (`tools`, and `skills`,
 /// which names the skill each one runs), so the model starts one by what it is for, a developer's
 /// too, and never guesses a name. One whose name is a function here already is left out.

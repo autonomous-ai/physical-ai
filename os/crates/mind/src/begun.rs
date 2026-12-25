@@ -32,6 +32,7 @@ struct Read {
     remembered: Remembered,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
+    load_note: String,
     paged: Vec<tasks::Paged>,
     running: Vec<pai_msgs::AppsTools>,
     aware: Option<String>,
@@ -282,6 +283,7 @@ impl Mind {
             time: time.0,
             recalled: recalled.0,
             remembered,
+            load_note: acts::load_note(&catalog),
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
@@ -434,6 +436,7 @@ impl Mind {
         system.push_str(&over_note(line));
         system.push_str(name_note(line));
         system.push_str(early_note(line));
+        system.push_str(&read.load_note);
         system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.

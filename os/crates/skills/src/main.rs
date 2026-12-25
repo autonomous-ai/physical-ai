@@ -27,13 +27,13 @@ use pai_skills::routine::Permit;
 use pai_skills::stops::{self, Stops};
 use pai_skills::watch::{self, Out, Outs, Watches};
 use pai_skills::{
-    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_all_with, package,
+    Admission, Call, Engine, Permissions, Run, clock, duration_us, load_for_catalog, package,
     run_tests, told, tools_file,
 };
 use serde_json::json;
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BTreeSet, HashMap, HashSet, VecDeque},
     io::{self, BufRead, BufReader, Read, Write},
     os::unix::{
         fs::FileTypeExt,
@@ -1677,6 +1677,7 @@ fn serve(
         }
     }
     let mut subscribers: Vec<Subscriber> = Vec::new();
+    let mut not_loaded = BTreeSet::new();
     let mut seen = None;
     let mut looked: Option<Instant> = None;
     let mut changed = match SkillsTold::on(&bus) {
@@ -1828,7 +1829,9 @@ fn serve(
                     dir,
                     picture_yes: &picture_yes,
                 });
-                let (mut skills, errors) = load_all_with(dir, pushed);
+                let loaded = load_for_catalog(dir, pushed);
+                let mut skills = loaded.skills;
+                not_loaded = loaded.not_loaded;
                 skills.retain(|skill| !skill.prepares_unplug() || pai_body::unplug::enabled());
                 // A partner's add-on stays installed but never runs: their
                 // judge, pai-addons, is gone (Brain v3, 20 Dec), and no lamp
@@ -1849,7 +1852,7 @@ fn serve(
                     }
                 }
                 seen = Some(snapshot);
-                for error in errors {
+                for error in loaded.errors {
                     eprintln!("pai-skills: not loaded: {error}");
                 }
                 // Loaded, though never made so now: its read's order is
@@ -1971,7 +1974,7 @@ fn serve(
                     handle(run, &mut runs, &mut out, &runner);
                 }
                 if let Some(tools) = tools {
-                    write_tools(tools, &engine);
+                    write_tools(tools, &engine, &not_loaded);
                 }
                 let mut topics: Vec<_> = engine
                     .topics()
@@ -2003,7 +2006,7 @@ fn serve(
                 }
             }
             if let Some(tools) = tools {
-                keep_tools(tools, &ask, &engine, &audio, &runner.bus)?;
+                keep_tools(tools, &ask, &engine, &not_loaded, &audio, &runner.bus)?;
             }
             let _ = out.alive();
             if let Some(changed) = &mut changed {
@@ -5063,10 +5066,18 @@ fn tool_call(
 /// The skills' tools for the voice: `tools.json` written beside a
 /// `call.sock` in `dir`, which the voice finds in the actions part's
 /// directory (`docs/tools.md`). No tool, no file.
-fn write_tools(dir: &Path, engine: &Engine) {
-    let file = tools_file(engine.skills());
+fn write_tools(dir: &Path, engine: &Engine, not_loaded: &BTreeSet<String>) {
+    let mut file = tools_file(engine.skills());
+    // Keep the working tools and the load status in one atomic snapshot.
+    // Never let diagnostics crowd working tools out of pai-mind's 64 KiB read.
+    if !not_loaded.is_empty() {
+        file["not_loaded"] = json!(not_loaded.iter().take(16).collect::<Vec<_>>());
+        if file.to_string().len() > 65_536 {
+            file.as_object_mut().unwrap().remove("not_loaded");
+        }
+    }
     let path = dir.join("tools.json");
-    let written = if file["tools"].as_array().is_some_and(Vec::is_empty) {
+    let written = if not_loaded.is_empty() && file["tools"].as_array().is_some_and(Vec::is_empty) {
         std::fs::remove_file(&path).or_else(|error| match error.kind() {
             io::ErrorKind::NotFound => Ok(()),
             _ => Err(error),
@@ -5110,6 +5121,7 @@ fn keep_tools(
     dir: &Path,
     asks: &Waking<ToolAsk>,
     engine: &Engine,
+    not_loaded: &BTreeSet<String>,
     audio: &Arc<Mutex<Authority>>,
     bus: &Bus,
 ) -> io::Result<()> {
@@ -5126,7 +5138,7 @@ fn keep_tools(
         ));
     }
     listen(dir, asks.clone(), audio.clone(), bus.clone())?;
-    write_tools(dir, engine);
+    write_tools(dir, engine, not_loaded);
     eprintln!("pai-skills: {} had no call.sock: made again", dir.display());
     Ok(())
 }
@@ -9430,6 +9442,37 @@ mod act_stand_in;
 mod tests {
     use super::act_stand_in::ActStandIn;
     use super::*;
+
+    #[test]
+    fn only_failed_skill_names_survive_until_repair_even_without_other_tools() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("tools.json");
+        for name in ["wind-down", "bad folder"] {
+            let skill = root.path().join(name);
+            std::fs::create_dir(&skill).unwrap();
+            std::fs::write(skill.join("skill.toml"), "private text [").unwrap();
+            std::fs::write(
+                skill.join("SKILL.md"),
+                format!("---\nname: {name}\ndescription: Dim the light.\n---\n"),
+            )
+            .unwrap();
+        }
+        let reload = || {
+            let loaded = load_for_catalog(root.path(), None);
+            write_tools(dir.path(), &Engine::new(loaded.skills), &loaded.not_loaded);
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(&path).unwrap()).unwrap()
+        };
+        let broken = reload();
+        assert_eq!(broken["not_loaded"], json!(["wind-down"]));
+        assert!(!broken.to_string().contains("private"));
+        assert!(!broken.to_string().contains("bad folder"));
+        std::fs::write(root.path().join("wind-down/skill.toml"),
+            "kind = \"installable\"\nversion = \"1.0.0\"\ntool = \"wind_down\"\n[permissions]\nlight = true\n[[do]]\nlight = { colour = \"warm\" }\n").unwrap();
+        let fixed = reload();
+        assert!(fixed.get("not_loaded").is_none());
+        assert_eq!(fixed["skills"]["wind_down"], "wind-down");
+    }
 
     /// A person's stop ends a run's while and a light held until its trigger
     /// ends, each within a look; with no stop both last.
