@@ -139,7 +139,8 @@ enum ToWhom {
 /// The last pause in a line.
 #[derive(Debug)]
 struct Pause {
-    /// The line as it stood then: its words so far, and `until_us`.
+    /// The line as it stood then: its words so far, and `until_us`. Once it is over with the same
+    /// words, the line as it was over.
     heard: HearingLine,
     until_us: u64,
     to: ToWhom,
@@ -400,6 +401,28 @@ impl Call {
         })
     }
 
+    /// The model is still being asked of that pause, and gave no answer the last time: what the voice
+    /// is told meanwhile. The asking goes on, and what it brings is told too.
+    pub fn no_answer_yet(&self, line: &str, until_us: u64, now_us: u64) -> Option<CallPause> {
+        let line = self.lines.iter().find(|known| known.id == line)?;
+        let paused = (line.pause.as_ref()).is_some_and(|pause| pause.until_us == until_us);
+        (paused && !line.heard && line.ended_us.is_none()).then(|| CallPause {
+            line: line.id.clone(),
+            until_us,
+            finished: Finished::NotKnown,
+            at_us: now_us,
+        })
+    }
+
+    /// The line `id` as it was over, when its words are those of its last pause: for the one that was
+    /// asked about there and got no answer.
+    pub fn over_as_it_paused(&self, id: &str) -> Option<&HearingLine> {
+        let line = self.lines.iter().find(|known| known.id == id)?;
+        (line.pause.as_ref())
+            .map(|pause| &pause.heard)
+            .filter(|heard| heard.r#final)
+    }
+
     /// Whom the model says the words at that pause were said to: kept for the line over with the
     /// same words, or, if that has come already, its answer.
     pub fn answered_at_a_pause(&mut self, line: &str, until_us: u64, answer: Answer) {
@@ -547,8 +570,11 @@ impl Call {
             let before = pause.heard.words.as_deref().unwrap_or_default();
             same_words(before, words)
         });
-        if let Some(ToWhom::Said(answer)) = line.pause.as_ref().map(|pause| pause.to) {
-            line.answer.get_or_insert(answer);
+        if let Some(pause) = &mut line.pause {
+            pause.heard = heard.clone();
+            if let ToWhom::Said(answer) = pause.to {
+                line.answer.get_or_insert(answer);
+            }
         }
         // The sound and the words agree on a stop: what else is in a short
         // line is the name, written wrong.

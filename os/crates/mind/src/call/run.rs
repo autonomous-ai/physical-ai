@@ -524,16 +524,25 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             let asked = asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told));
             // The voice waits for what is said of a pause. A model that gave no answer the last time
             // is asked all the same, and what it says still counts.
-            if !asked || !in_reach {
+            let said = if !asked {
                 let (quiet, nobody) = (Duration::ZERO, Finished::NotKnown);
-                if let Some(said) = call.finished(&line.line, until_us, quiet, nobody, now_us) {
-                    eprintln!("pai-call: line {}: nobody to ask at a pause", line.line);
-                    let _ = pauses.publish_json(now_us, &said);
-                }
+                call.finished(&line.line, until_us, quiet, nobody, now_us)
+            } else if !in_reach {
+                call.no_answer_yet(&line.line, until_us, now_us)
+            } else {
+                None
+            };
+            if let Some(said) = said {
+                eprintln!("pai-call: line {}: no answer at a pause", line.line);
+                let _ = pauses.publish_json(now_us, &said);
             }
         }
         for id in call.to_ask() {
-            let line = over.iter().find(|line| line.r#final && line.line == id);
+            // One asked about at its pause that got no answer was over in an earlier look.
+            let line = (over.iter().find(|line| line.r#final && line.line == id))
+                .or_else(|| call.over_as_it_paused(&id))
+                .cloned();
+            let line = line.as_ref();
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));

@@ -1636,6 +1636,27 @@ fn a_radio_that_goes_on_is_not_the_one_who_paused() {
     assert!(!again[0].to_whom);
 }
 
+/// The model gave nothing the last time, so the voice is told at once that nobody knows, while it is
+/// being asked. That ends no asking: the same pause said again asks no second time beside it.
+#[test]
+fn what_is_told_before_the_answer_ends_no_asking() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let pause = |call: &mut Call| at_a_pause(call, "l-1", "Can you set a timer for", 102 * S);
+    pause(&mut call);
+    assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+    let told = call.no_answer_yet("l-1", 102 * S, 102 * S + 1).unwrap();
+    assert_eq!(told.check(), Ok(()));
+    assert_eq!(told.finished, Finished::NotKnown);
+    assert_eq!(call.no_answer_yet("l-1", 101 * S, 102 * S + 1), None);
+    call.turn("l-1", TurnState::Resumed, 103 * S);
+    pause(&mut call);
+    assert!(call.pauses_to_ask().is_empty(), "it is being asked");
+    let no = call.finished("l-1", 102 * S, QUIET, Finished::No, 104 * S);
+    assert_eq!(no.unwrap().finished, Finished::No);
+    assert_eq!(call.pauses_to_ask().len(), 1);
+}
+
 /// More was said after the pause: the answer for its words is not the line's.
 #[test]
 fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {

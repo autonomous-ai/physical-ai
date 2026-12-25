@@ -424,3 +424,22 @@ async fn a_pause_never_waits_for_a_model_that_failed_the_last_time() {
     };
     assert_eq!((late.until_us, late.finished), (until_us, Finished::Yes));
 }
+
+/// The line was over with the same words before the model failed on them: it is asked once more, with
+/// the line's own words.
+#[tokio::test]
+async fn a_line_over_before_no_answer_came_is_asked_once_more() {
+    let slow = Turn::says(&["la"]).every(Duration::from_millis(400));
+    let to_whom = Scripted::new(vec![slow.ending(End::Failed), Turn::says(&["lamp"])]);
+    let model = Arc::new(AtAPause {
+        to_whom: to_whom.clone(),
+        finished: Scripted::new(vec![Turn::says(&["done"])]),
+    });
+    let mut lamp = Lamp::new("pause-again", Some(model));
+    let mut pauses = lamp.bus.subscribe(CallPause::TOPIC, "test").unwrap();
+    let (_, said) = paused(&mut lamp, &mut pauses).await;
+    assert_eq!(said.finished, Finished::Yes);
+    lamp.says("l-1", "What time is it?");
+    assert!(lamp.settled("l-1").await.called.open);
+    assert_eq!(to_whom.asked().len(), 2);
+}
