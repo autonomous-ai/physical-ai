@@ -340,14 +340,11 @@ pub struct Settings {
     pub make_skill: bool,
     /// Schedule tools may be declared and routed to Actions.
     pub schedule_tools: bool,
-    /// The eyes' bus root, for remembering faces
-    /// ([`crate::known_faces`]).
+    /// The eyes' bus root ([`crate::eyes_bus`]).
     pub who: Option<PathBuf>,
     /// A name is kept only if the person said it, and a face keeps one
     /// name (`PAI_NAMES=checked`, [`crate::known_faces::said_by_them`]).
     pub names_checked: bool,
-    /// Save only the face seen speaking this exact request.
-    pub remember_speaker: bool,
     /// A face added from a photo is asked about, and its person's yes or
     /// no told to the eyes (`PAI_PHOTO_FACES=on`, [`crate::photo_faces`]).
     pub photo_faces: bool,
@@ -630,10 +627,10 @@ pub fn take(flags: &[String]) -> std::io::Result<(Settings, &[String])> {
             settings.names_checked = asked;
             flags = rest;
         }
+        // An older coordinator's flag for a face kept by voice, taken and ignored.
         if let [flag, rest @ ..] = flags
-            && flag == crate::remember_speaker::FLAG
+            && flag == "--remember-speaker"
         {
-            settings.remember_speaker = asked;
             flags = rest;
         }
         if let [flag, rest @ ..] = flags
@@ -1104,14 +1101,6 @@ fn core_tools_within(settings: &Settings, bound: usize, described: usize) -> Vec
         tools.push(crate::made_change::tool());
     }
     if settings.who.is_some() {
-        tools.extend(crate::known_faces::tools_for(face_switches(settings)));
-        // The model's decline of "What should I call you?" (#7876).
-        if crate::onboarding::learn_later::worker_on(
-            settings.names_checked,
-            settings.remember_speaker,
-        ) {
-            tools.push(crate::onboarding::learn_later::tool());
-        }
         // A face added from a photo, asked about at the lamp (#1968).
         if settings.photo_faces {
             tools.extend(crate::photo_faces::tools());
@@ -1256,7 +1245,6 @@ pub(crate) fn voices_own(name: &str) -> bool {
         || name == THE_TIME
         || crate::remember::is_tool(name)
         || crate::agent_tasks::is_tool(name)
-        || crate::known_faces::is_tool(name)
         || crate::photo_faces::is_tool(name)
         || crate::marked::is_tool(name)
         || crate::onboarding::is_tool(name)
@@ -1346,20 +1334,13 @@ pub enum Route {
     Executive(PathBuf),
     /// A Schedule-only Actions exchange with bounded connect/read/write.
     Schedule(PathBuf),
-    /// Ask the memory on this socket; with the eyes on the bus and switches,
-    /// a known person's "forget everything about me" forgets their face too
-    /// ([`crate::remember::forget_everything_face`]); with the executive's
+    /// Ask the memory on this socket; with the executive's
     /// directory when the schedule's tools are on, the reminders they set go
     /// too ([`schedule_whose::forget_reminders`], #4527's P2); with the
     /// tasks part's directory, the owner's "forget everything" removes the
     /// index of the sessions the lamp started too
     /// (`forget_personal_records`, #6274).
-    Memory(
-        PathBuf,
-        Option<(PathBuf, crate::known_faces::FaceSwitches)>,
-        Option<PathBuf>,
-        Option<PathBuf>,
-    ),
+    Memory(PathBuf, Option<PathBuf>, Option<PathBuf>),
     /// The time: answered here, at once.
     Clock,
     /// Work for an agent elsewhere, through the tasks part.
@@ -1369,10 +1350,8 @@ pub enum Route {
     /// (`--skills-dir`): a made skill run now asks it there
     /// ([`crate::made_run`]).
     MakeLocal(Option<PathBuf>),
-    /// Remember or forget a face through
-    /// the eyes on this socket, as switched; with the onboarding file, if
-    /// any, which a face saved tells (#3740).
-    Faces(PathBuf, crate::known_faces::FaceSwitches, Option<PathBuf>),
+    /// A yes or no to a face added from a photo, told to the eyes on this socket.
+    Faces(PathBuf),
     /// Mark the last minute of this session for review.
     Mark(PathBuf),
     /// A step of the first meeting reported, through this onboarding file.
@@ -1421,32 +1400,6 @@ pub enum Route {
 /// does not link `pai-actions`).
 pub const APP_CALLS: [&str; 4] = ["volume_level", "volume_to", "volume_step", "volume_muted"];
 
-/// The face functions' switches.
-fn face_switches(settings: &Settings) -> crate::known_faces::FaceSwitches {
-    crate::known_faces::FaceSwitches {
-        checked: settings.names_checked,
-        remember_speaker: settings.remember_speaker,
-        at_setup: false,
-        // A rename's yes judged by its guards (`PAI_NAMES_RENAME_YES`,
-        // #5485): only with names checked.
-        rename_yes: settings.names_checked && crate::known_faces::rename_yes_on(),
-        // A name the face paths lost on lamp-74ff kept (`PAI_NAME_LEARN_FIX`,
-        // #7331): only with names checked.
-        name_learn_fix: settings.names_checked && crate::known_faces::name_learn_fix_on(),
-        // A new face past setup kept with nothing asked (`PAI_FACE_NO_ASK`,
-        // the first builder 18:50): only with names checked.
-        face_no_ask: settings.names_checked && crate::known_faces::face_no_ask_on(),
-        // A new face's save past the face question on a known answer kept
-        // only for a face the eyes know (`PAI_FACE_SAVE_KNOWN_ONLY`,
-        // #7704): only with names checked.
-        face_save_known_only: settings.names_checked
-            && crate::known_faces::face_save_known_only_on(),
-        // A question whether the lamp knows them is no ask to remember them
-        // (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov).
-        face_question: crate::known_faces::face_question_not_ask_on(),
-    }
-}
-
 pub fn route(settings: &Settings, name: &str) -> Route {
     // The Autonomous app's two volume calls on the executive's socket
     // (`pai-cloud`, #1396) are never the model's: one it names anyway is
@@ -1471,7 +1424,6 @@ pub fn route(settings: &Settings, name: &str) -> Route {
             (Some(socket), true) => Route::Memory(
                 socket.clone(),
                 None,
-                None,
                 settings.tasks.as_ref().map(|place| place.directory.clone()),
             ),
             _ => Route::Nobody,
@@ -1480,10 +1432,6 @@ pub fn route(settings: &Settings, name: &str) -> Route {
     if let (Some(socket), true) = (&settings.memory, crate::remember::is_tool(name)) {
         return Route::Memory(
             socket.clone(),
-            settings
-                .who
-                .clone()
-                .map(|who| (who, face_switches(settings))),
             settings
                 .schedule_tools
                 .then(|| settings.exec.clone())
@@ -1499,13 +1447,8 @@ pub fn route(settings: &Settings, name: &str) -> Route {
     if crate::agent_tasks::is_tool(name) {
         return settings.tasks.clone().map_or(Route::Nobody, Route::Tasks);
     }
-    if crate::known_faces::is_tool(name)
-        || crate::photo_faces::is_tool(name)
-        || name == crate::onboarding::learn_later::DECLINED
-    {
-        return settings.who.clone().map_or(Route::Nobody, |socket| {
-            Route::Faces(socket, face_switches(settings), settings.onboarding.clone())
-        });
+    if crate::photo_faces::is_tool(name) {
+        return settings.who.clone().map_or(Route::Nobody, Route::Faces);
     }
     if crate::marked::is_tool(name) {
         return settings.mark.clone().map_or(Route::Nobody, Route::Mark);
@@ -1843,15 +1786,7 @@ fn answer_inner(
             if !keep_news && matches!(route, Route::Tasks(_)) {
                 let _ = crate::agent_tasks::take_news_key(&mut answer.told);
             }
-            // Worded as the Live route's line, which is read on the lamp. A
-            // refusal the name checks gave here never reached the eyes, so
-            // it is not said to be theirs (the Reviewer-lead's P3 on #5415),
-            // nor an answer given here (`known_faces::answered_here`).
-            let whom = if crate::known_faces::answered_here(&answer.told) {
-                "the name checks here (the eyes not asked)"
-            } else {
-                whom
-            };
+            // Worded as the Live route's line, which is read on the lamp.
             eprintln!(
                 "pai-voice second: request {request} asked for {}; {whom} {} in {} ms; the answer was sent",
                 call.name,
@@ -1916,9 +1851,6 @@ pub fn answer_typed(settings: &Settings, call: &ToolCall, request: u64) -> Value
             json!({"found": false, "reason": crate::service_records::source::NOT_YOURS})
         }
         Route::Memory(socket, ..) => {
-            if crate::remember::is_forget(&call.name) {
-                crate::remember_speaker::forget();
-            }
             let began = std::time::Instant::now();
             // A text names no day the lamp heard: a `remember`'s `on` goes (#1693).
             let call = crate::remember::on::call_as_heard(call, None);
@@ -2248,7 +2180,6 @@ fn run_spoken_call_inner(
     } else {
         let (whom, (mut told, answered)) =
             run_call_routed(route, call, request, heard, lease, false);
-        face_gone_with_everything(settings, route, &told);
         // A similarly named field from another service is never authority and
         // must not leak its private path or ticket into the model's conversation.
         take_requested_audio(&mut told, None);
@@ -2260,21 +2191,6 @@ fn run_spoken_call_inner(
         result
     } else {
         (result.0, ToolAnswer::plain(unavailable()), false)
-    }
-}
-
-/// A person's "forget everything" that forgot their face too
-/// ([`crate::remember::forget_everything_face`], its answer's `face`)
-/// tells the onboarding walk, as `forget_my_face` does, so a face saved
-/// before "who you are" was asked no longer ends it (Reviewer-two's P3 on
-/// #4243).
-fn face_gone_with_everything(settings: &Settings, route: &Route, told: &Value) {
-    if matches!(route, Route::Memory(..))
-        && told["face"] == "forgotten too"
-        && let Some(file) = &settings.onboarding
-    {
-        crate::known_faces::owner_forgotten();
-        crate::onboarding::face_forgotten(file);
     }
 }
 
@@ -2304,30 +2220,6 @@ fn spoken_scope_current(
                 && key.session == context.provider_session
                 && crate::process::boot_text(key.worker) == context.worker_boot
         })
-}
-
-/// The name a `remember_my_face` that saved a face keeps in that person's
-/// own memory: only while the onboarding walk at `onboarding` has not yet
-/// ended "who you are" ([`crate::onboarding::who_you_are_open`]); once it
-/// has (done, skipped, failed, later), or with no walk, none, so a later
-/// save by anyone keeps no "Their name is X." (the Reviewer-lead's P3 on
-/// #4530). The name the eyes kept, else the one asked.
-fn name_kept_with_face<'a>(
-    call: &'a ToolCall,
-    told: &'a Value,
-    onboarding: Option<&Path>,
-) -> Option<&'a str> {
-    (call.name == crate::known_faces::REMEMBER
-        && told["ok"] == true
-        && onboarding.is_some_and(crate::onboarding::who_you_are_open))
-    .then(|| {
-        told["remembered"]
-            .as_str()
-            .or_else(|| call.args.get("name").and_then(Value::as_str))
-    })
-    .flatten()
-    // As the eyes keep it: no Korean vocative ("민수야" is 민수).
-    .map(|name| crate::language::without_vocative(name, crate::language::at_start()))
 }
 
 /// The setup name can be the only owner record. Keep the IDs for this
@@ -2370,7 +2262,7 @@ pub(crate) fn run_call_routed(
     if !scope_current(lease, request) {
         return ("nobody", (unavailable(), false));
     }
-    if let Route::Memory(socket, _, _, tasks) = route
+    if let Route::Memory(socket, _, tasks) = route
         && crate::service_records::source::is_tool(&call.name)
     {
         return (
@@ -2411,10 +2303,7 @@ pub(crate) fn run_call_routed(
         .flatten();
     let mut committed_make = None;
     let mut result = match route {
-        Route::Memory(socket, faces, reminders, tasks) => {
-            if crate::remember::is_forget(&call.name) {
-                crate::remember_speaker::forget();
-            }
+        Route::Memory(socket, reminders, tasks) => {
             // Any memory call but a forget ends what a bare forget could
             // take as the one-face keep just made ([`ONE_FACE_KEPT`]): after
             // a recall on its line, "that" may be what it read (Thirteen's
@@ -2728,20 +2617,6 @@ pub(crate) fn run_call_routed(
                 as_heard.as_ref(),
                 crate::remember::replaces_on(),
             );
-            // "Forget everything about me" said at the lamp by the known
-            // person whose line it is: their face, and the name it keeps,
-            // go too, as "forget my face" empties their memory (#2850). Only
-            // for a request the second route's guard marked as asking for
-            // everything (#3564): Live and texts never mark one, so there
-            // the face is kept.
-            let (told, answered) = match (faces, lease) {
-                (Some((who, switches)), Some(lease))
-                    if heard && model.name == crate::remember::FORGET_EVERYTHING =>
-                {
-                    crate::remember::forget_everything_face((told, answered), who, *switches, lease)
-                }
-                _ => (told, answered),
-            };
             // The owner's own: the place the app set goes too, on the same
             // mark (#4333), its switch on or not (#4356); never for another
             // person's line or the room's.
@@ -2889,165 +2764,7 @@ pub(crate) fn run_call_routed(
         // may keep or forget one, never a request the lamp wrote or a text
         // from the app (the reviewer on #1713), as for marks.
         Route::Faces(..) if !heard => ("the eyes", (json!({"error": FACES_IN_PERSON}), false)),
-        Route::Faces(socket, ..) if crate::photo_faces::is_tool(&call.name) => {
-            ("the eyes", crate::photo_faces::run(socket, call))
-        }
-        Route::Faces(_, _, onboarding) if call.name == crate::onboarding::learn_later::DECLINED => {
-            (
-                "the walk",
-                crate::onboarding::learn_later::declined(call, onboarding.as_deref()),
-            )
-        }
-        Route::Faces(socket, switches, onboarding) => 'faces: {
-            // A name given to "What should I call you?" (#7876): answered.
-            if call.name == crate::known_faces::REMEMBER {
-                crate::onboarding::learn_later::remembered(onboarding.as_deref());
-            }
-            // The owner's "I'm <the typed name>" from their own face kept
-            // under another name links that face as the owner in place of a
-            // rename (`PAI_OWNER_LINK`, #7501); anything else goes on.
-            if let Some(told) =
-                crate::owner_link::taken(call, request, heard, lease, onboarding.as_deref())
-            {
-                break 'faces ("the owner link", told);
-            }
-            let person = lease
-                .and_then(|lease| lease.scope())
-                .and_then(|scope| scope.person());
-            // "Forget my face": nothing heard or saved before it follows
-            // anyone (`PAI_MEMORY_FOLLOWS_FACE`), whatever its outcome.
-            if call.name == crate::known_faces::FORGET {
-                crate::follows_face::forgot();
-                if switches.remember_speaker {
-                    crate::remember_speaker::forget();
-                }
-            }
-            // Who the eyes saw saying this line: a room's "forget my face"
-            // forgets only a face seen saying it (El's P2 on #3018).
-            let line = ((call.name == crate::known_faces::FORGET && person.is_none())
-                || (call.name == crate::known_faces::REMEMBER && switches.remember_speaker))
-                .then(|| crate::speaking_faces::line_seen(request))
-                .flatten();
-            // A rename of the setup owner's face moves the owner with it,
-            // counted in flight before the eyes are asked so the owner's
-            // refresh never drops them meanwhile (`OwnerRename`).
-            let renaming = crate::known_faces::OwnerRename::begin(call, onboarding.as_deref());
-            // The first save at setup, while the walk has not yet ended "who
-            // you are": the name is said back for a yes, or spelled (#5140).
-            // One read of the small local onboarding file, only for a save
-            // with names checked.
-            let switches = crate::known_faces::FaceSwitches {
-                at_setup: switches.checked
-                    && call.name == crate::known_faces::REMEMBER
-                    && onboarding
-                        .as_deref()
-                        .is_some_and(crate::onboarding::who_you_are_open),
-                ..*switches
-            };
-            // Whom the eyes replaced goes to the rename only, never to the
-            // model (Reviewer-three's P1 on #5149).
-            let forget_ticket = (call.name == crate::known_faces::FORGET)
-                .then(|| {
-                    onboarding
-                        .as_deref()
-                        .and_then(crate::onboarding::forget::Ticket::capture)
-                })
-                .flatten();
-            let crate::known_faces::ScopedFaceAnswer {
-                told,
-                replaced,
-                forgotten,
-            } = crate::known_faces::run_scoped_effects(
-                socket,
-                call,
-                switches,
-                person,
-                line.as_ref(),
-                request,
-                lease,
-            );
-            if let Some(renaming) = renaming {
-                renaming.answered(&told.0, replaced.as_deref());
-            }
-            // "Forget my face" by the known person whose line it is: their
-            // memory goes with it (#2850).
-            let told = match lease {
-                Some(lease) if call.name == crate::known_faces::FORGET && person.is_some() => {
-                    crate::remember::forget_face_memory(told, lease, deadline)
-                }
-                _ => told,
-            };
-            // A face saved by this tool: the face cache goes cold at once
-            // (#2807, `FaceCache::face_remembered`), without waiting for the
-            // refresh to see the eyes' known answer change.
-            if call.name == crate::known_faces::REMEMBER
-                && told.0["ok"] == true
-                && let Some(lease) = lease
-            {
-                lease.face_remembered();
-            }
-            // A face saved while the walk leads "who you are" to its end:
-            // the name it was saved under is kept in that person's own
-            // memory, off this call's path (`remember::keep_name_with_face`,
-            // the onboarding forgets report). Read before the mailbox below.
-            if let Some(name) = name_kept_with_face(call, &told.0, onboarding.as_deref()) {
-                crate::remember::keep_name_with_face(name);
-            }
-            // A setup save refused for the read-back, which the voice holds
-            // for its yes: "who you are" stays open for it (the
-            // Reviewer-lead's P1 on #5415), so that yes still saves at setup.
-            if heard
-                && switches.at_setup
-                && crate::known_faces::refused_for_the_read_back(&told.0)
-                && let Some(file) = onboarding.as_deref()
-            {
-                crate::onboarding::face_save_held(file);
-            }
-            // A face saved while the walk leads "who you are" ends that step
-            // (#3740), through the mailbox `setup_step` writes; one saved
-            // before it is asked ends it when it comes up, unless a face is
-            // forgotten first (#3640).
-            if call.name == crate::known_faces::REMEMBER
-                && told.0["ok"] == true
-                && let Some(file) = onboarding
-            {
-                // The name the eyes kept (Fourth on #4290), else the one asked.
-                crate::onboarding::face_saved(
-                    file,
-                    told.0["remembered"]
-                        .as_str()
-                        .or_else(|| call.args.get("name").and_then(Value::as_str)),
-                );
-            }
-            if call.name == crate::known_faces::FORGET
-                && told.0["ok"] == true
-                && let Some(file) = onboarding
-            {
-                if crate::onboarding::walk_v2::on() {
-                    let current =
-                        || crate::known_faces::required_forget_scope(lease, request, person);
-                    if current() {
-                        crate::known_faces::owner_forgotten();
-                        if let (Some(ticket), Some(erased)) = (forget_ticket, forgotten) {
-                            ticket.post(file, erased, current);
-                        }
-                    }
-                } else {
-                    crate::known_faces::owner_forgotten();
-                    crate::onboarding::face_forgotten(file);
-                }
-            }
-            // A face saved in a line of the room's: the caller's own lines
-            // before it follow them (`PAI_MEMORY_FOLLOWS_FACE`, #2176).
-            if call.name == crate::known_faces::REMEMBER
-                && person.is_none()
-                && told.0["ok"] == true
-                && let Some(name) = told.0["remembered"].as_str()
-            {
-                crate::remember::face_saved(request, &crate::known_faces::memory_person(name));
-            }
-            ("the eyes", told)
-        }
+        Route::Faces(socket) => ("the eyes", crate::photo_faces::run(socket, call)),
         Route::Mark(session) => ("the marks", crate::marked::run(session, call, heard)),
         Route::Onboarding(file) => ("the onboarding", crate::onboarding::run(file, call)),
         Route::Devices(read) => (
@@ -3711,7 +3428,7 @@ mod tests {
             name: crate::remember::RECALL.into(),
             args: json!({}),
         };
-        let route = Route::Memory(PathBuf::from("/missing-memory.sock"), None, None, None);
+        let route = Route::Memory(PathBuf::from("/missing-memory.sock"), None, None);
         assert_eq!(
             run_call_routed(&route, &call, 2, true, Some(&lease), false),
             ("nobody", (unavailable(), false))
@@ -3721,82 +3438,6 @@ mod tests {
             run_call_routed(&route, &call, 1, true, Some(&lease), false),
             ("nobody", (unavailable(), false))
         );
-    }
-
-    /// The reviewer on #1713: a face is kept or forgotten only on words
-    /// heard at the lamp. An unheard request, a text from the app or one the
-    /// lamp wrote, never reaches the eyes; a heard one does.
-    #[test]
-    fn a_face_is_kept_or_forgotten_only_on_words_heard_at_the_lamp() {
-        let dir = std::env::temp_dir().join(format!("tools-faces-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        // The eyes on a bus of their own (#10152): what reached them is kept.
-        let (socket, asked) = crate::eyes_bus::test_eyes(|_| Some(json!({"error": "busy"})));
-        let reached_none = || asked.lock().unwrap().is_empty();
-        let route = Route::Faces(socket.clone(), Default::default(), None);
-        for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
-            let call = ToolCall {
-                id: String::new(),
-                name: name.into(),
-                args: json!({"name": "Sam"}),
-            };
-            let (whom, (told, answered)) = run_call_routed(&route, &call, 1, false, None, false);
-            assert_eq!(whom, "the eyes");
-            assert_eq!(told["error"], FACES_IN_PERSON, "{name}");
-            assert!(!answered);
-            assert!(reached_none(), "{name} reached the eyes");
-        }
-        // Heard, on a room's line: Sam's own face must have been seen saying
-        // it (the first builder on #2602, El's P2 on #3018); then it goes to
-        // the eyes (here nobody answers, which is told). Sam at the lamp with
-        // no line seen, or another face seen saying it, is refused.
-        let call = ToolCall {
-            id: String::new(),
-            name: crate::known_faces::FORGET.into(),
-            args: json!({"name": "Sam"}),
-        };
-        let (_, (told, answered)) = run_call_routed(&route, &call, 2, true, None, false);
-        assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
-        assert!(answered);
-        let known = crate::known_faces::known_of(&socket);
-        crate::eyes_known::name(&known, "Sam", None);
-        crate::eyes_known::face(&known, Some("f1"));
-        let (_, (told, _)) = run_call_routed(&route, &call, 2, true, None, false);
-        assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
-        // Request numbers of this test's own: the lines seen are the
-        // process's.
-        let request = 3_018_001;
-        let seen = |request, speaker: &str| {
-            crate::speaking_faces::saw_line(crate::speaking_faces::LineSeen {
-                request,
-                speakers: vec![speaker.to_owned()],
-                known: crate::speaking_faces::known_with_face(&known),
-                enrollment: None,
-            })
-        };
-        seen(request, "f2");
-        let (_, (told, _)) = run_call_routed(&route, &call, request, true, None, false);
-        assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
-        assert!(
-            reached_none(),
-            "a forget not said by that face reached the eyes"
-        );
-        seen(request + 1, "f1");
-        // Each call reads its own request's line, not the newest: the
-        // first line is still another face's (El on #3038).
-        let (_, (told, _)) = run_call_routed(&route, &call, request, true, None, false);
-        assert_eq!(told["error"], crate::known_faces::NOT_THEIRS);
-        assert!(reached_none(), "a call read a later request's line");
-        let (_, (told, _)) = run_call_routed(&route, &call, request + 1, true, None, false);
-        {
-            let asked = asked.lock().unwrap();
-            assert_eq!(asked.len(), 1, "a heard forget never reached the eyes");
-            assert_eq!(asked[0]["forget"], "Sam");
-        }
-        assert_ne!(told["error"], FACES_IN_PERSON);
-        std::fs::remove_dir_all(&dir).unwrap();
-        let _ = std::fs::remove_dir_all(&socket);
     }
 
     /// #11006: a recall its turn waits over with "Let me check."
@@ -3831,7 +3472,7 @@ mod tests {
                 });
             }
         });
-        let route = Route::Memory(socket, None, None, None);
+        let route = Route::Memory(socket, None, None);
         let call = ToolCall {
             id: "c1".into(),
             name: crate::remember::RECALL.into(),
@@ -3867,160 +3508,6 @@ mod tests {
         recall_waits_until(11_006_003, None);
         recall_waits_until(11_006_005, None);
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A face the eyes saved tells the onboarding walk (#3740), through the
-    /// mailbox `setup_step` writes, and so does one forgotten (#3640); a
-    /// refused one tells it nothing.
-    #[test]
-    fn a_face_saved_tells_the_onboarding_walk() {
-        let dir = std::env::temp_dir().join(format!("tools-face-saved-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        // The eyes on a bus of their own (#10152).
-        let (socket, _) = crate::eyes_bus::test_eyes(|line| {
-            let line = line.to_string();
-            Some(if line.contains("\"forget\"") {
-                json!({"forgot": line.contains("Sam")})
-            } else if line.contains("Sam") {
-                json!({"remembered": "Sam"})
-            } else {
-                json!({"error": "busy"})
-            })
-        });
-        let file = dir.join("onboarding.json");
-        let route = Route::Faces(socket.clone(), Default::default(), Some(file.clone()));
-        let remember = |name: &str| ToolCall {
-            id: String::new(),
-            name: crate::known_faces::REMEMBER.into(),
-            args: json!({"name": name}),
-        };
-        let mailbox =
-            || std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default();
-        let (_, (told, _)) = run_call_routed(&route, &remember("Alex"), 1, true, None, false);
-        assert_ne!(told["ok"], true, "{told}");
-        assert_eq!(mailbox(), "", "a refused save tells nothing");
-        let (_, (told, _)) = run_call_routed(&route, &remember("Sam"), 2, true, None, false);
-        assert_eq!(told["ok"], true, "{told}");
-        let lines: Vec<Value> = mailbox()
-            .lines()
-            .map(|line| serde_json::from_str(line).unwrap())
-            .collect();
-        assert_eq!(
-            lines,
-            [
-                json!({"step": "who_you_are", "outcome": "done", "by": "remember_my_face", "name": "Sam"})
-            ]
-        );
-        // A face forgotten tells it too, from the person's own scope (a
-        // forget is theirs only); one refused, or a name the eyes didn't
-        // know, nothing.
-        let forget = |route: &Route, name: &str, request: u64| {
-            use crate::memory_scope::{RequestKey, RequestScope, ScopeSnapshot};
-            let owner = RequestScope::new(
-                RequestKey {
-                    worker: pai_turn_owner::BootId::new([7; 16]).unwrap(),
-                    session: 1,
-                    request,
-                },
-                ScopeSnapshot::of(name),
-            );
-            let call = ToolCall {
-                id: String::new(),
-                name: crate::known_faces::FORGET.into(),
-                args: json!({"name": name}),
-            };
-            run_call_routed(route, &call, request, true, Some(&owner.lease()), false)
-                .1
-                .0
-        };
-        let unscoped = ToolCall {
-            id: String::new(),
-            name: crate::known_faces::FORGET.into(),
-            args: json!({"name": "Sam"}),
-        };
-        let (_, (told, _)) = run_call_routed(&route, &unscoped, 3, true, None, false);
-        assert_ne!(told["ok"], true, "{told}");
-        let told = forget(&route, "Alex", 4);
-        assert_ne!(told["ok"], true, "{told}");
-        assert_eq!(mailbox().lines().count(), 1);
-        let told = forget(&route, "Sam", 5);
-        assert_eq!(told["ok"], true, "{told}");
-        assert_eq!(
-            mailbox()
-                .lines()
-                .nth(1)
-                .map(serde_json::from_str::<Value>)
-                .and_then(Result::ok),
-            Some(json!({"face_forgotten": true}))
-        );
-        // With no onboarding file, a save writes nothing anywhere.
-        let none = Route::Faces(socket.clone(), Default::default(), None);
-        let _ = run_call_routed(&none, &remember("Sam"), 6, true, None, false);
-        let _ = forget(&none, "Sam", 7);
-        assert_eq!(mailbox().lines().count(), 2);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A "forget everything" that forgot the face too tells the onboarding
-    /// walk (Reviewer-two's P3 on #4243); its face kept, another part's
-    /// answer, or no onboarding file tells it nothing.
-    #[test]
-    fn forget_everything_with_the_face_tells_the_onboarding_walk() {
-        let dir = std::env::temp_dir().join(format!("tools-forget-all-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("onboarding.json");
-        let settings = Settings {
-            onboarding: Some(file.clone()),
-            ..Settings::default()
-        };
-        let memory = Route::Memory(dir.join("memory.sock"), None, None, None);
-        let mailbox =
-            || std::fs::read_to_string(crate::onboarding::mailbox_of(&file)).unwrap_or_default();
-        let kept = json!({"forgotten": true, "everything": false,
-            "face": crate::remember::MEMORY_FACE_KEPT});
-        face_gone_with_everything(&settings, &memory, &kept);
-        face_gone_with_everything(&settings, &memory, &json!({"forgotten": true}));
-        let gone = json!({"forgotten": true, "face": "forgotten too"});
-        face_gone_with_everything(&settings, &Route::Clock, &gone);
-        face_gone_with_everything(&Settings::default(), &memory, &gone);
-        assert_eq!(mailbox(), "");
-        face_gone_with_everything(&settings, &memory, &gone);
-        assert_eq!(
-            mailbox()
-                .lines()
-                .map(serde_json::from_str::<Value>)
-                .collect::<Result<Vec<_>, _>>()
-                .unwrap(),
-            [json!({"face_forgotten": true})]
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn retired_visit_tools_are_unavailable_and_not_offered() {
-        use crate::known_faces::{DONT_TELL, FaceSwitches, TELL};
-        let route = Route::Faces(PathBuf::from("/no/eyes"), FaceSwitches::default(), None);
-        let tools = crate::known_faces::tools_checked(true);
-        let call = |name: &str| ToolCall {
-            id: String::new(),
-            name: name.into(),
-            args: json!({"name": "Sam"}),
-        };
-        for name in [TELL, DONT_TELL] {
-            let unheard = run_call_routed(&route, &call(name), 1, false, None, false)
-                .1
-                .0;
-            assert_eq!(unheard["error"], FACES_IN_PERSON, "{name}");
-            assert_eq!(
-                run_call_routed(&route, &call(name), 1, true, None, false)
-                    .1
-                    .0,
-                unavailable()
-            );
-            assert!(tools.iter().all(|tool| tool.name != name));
-        }
     }
 
     /// #799: a function the link would refuse is left out and named; the
@@ -4130,7 +3617,6 @@ mod tests {
             who: Some("/run/pai-bus".into()),
             // The checked `remember_my_face`, with `replace` (#1057).
             names_checked: true,
-            remember_speaker: true,
             photo_faces: false,
             mark: Some("/var/lib/pai-voice/session".into()),
             onboarding: Some("/var/lib/pai-voice/onboarding.json".into()),
@@ -4391,7 +3877,6 @@ mod tests {
                 schedule_tools: true,
                 who: Some("/run/pai-bus".into()),
                 names_checked: false,
-                remember_speaker: false,
                 photo_faces: false,
                 mark: None,
                 onboarding: None,
@@ -4416,8 +3901,6 @@ mod tests {
             crate::agent_tasks::START,
             crate::agent_tasks::CONFIRM,
             crate::agent_tasks::CHECK,
-            crate::known_faces::REMEMBER,
-            crate::known_faces::FORGET,
             "light_on",
         ];
         expected.extend(SCHEDULE_NAMES);
@@ -4450,24 +3933,11 @@ mod tests {
             assert!(declared(&settings).iter().all(|tool| tool.name != name));
         }
         assert_eq!(route(&settings, "volume_up"), Route::Executive(dir.clone()));
-        let eyes = PathBuf::from("/run/pai-bus");
-        for name in [crate::known_faces::REMEMBER, crate::known_faces::FORGET] {
-            assert_eq!(
-                route(&settings, name),
-                Route::Faces(eyes.clone(), Default::default(), None)
-            );
-            let blind = Settings {
-                who: None,
-                ..settings.clone()
-            };
-            assert_eq!(route(&blind, name), Route::Nobody);
-            assert!(declared(&blind).iter().all(|tool| tool.name != name));
-        }
         let schedule_off = Settings {
             schedule_tools: false,
             ..settings.clone()
         };
-        assert_eq!(declared_names(&schedule_off), expected[..11]);
+        assert_eq!(declared_names(&schedule_off), expected[..9]);
         for name in SCHEDULE_NAMES {
             assert_eq!(route(&schedule_off, name), Route::Nobody);
         }
@@ -6044,7 +5514,7 @@ mod tests {
         for name in ["remember", "recall", "forget"] {
             assert_eq!(
                 route(&with, name),
-                Route::Memory("/run/pai-memory/memory.sock".into(), None, None, None)
+                Route::Memory("/run/pai-memory/memory.sock".into(), None, None)
             );
         }
         assert_eq!(route(&with, "light_on"), Route::Executive(dir.clone()));
@@ -6152,14 +5622,14 @@ mod tests {
             crate::known_faces::OLD_FLAG,
             "/x",
             crate::known_faces::NAMES_FLAG,
-            crate::remember_speaker::FLAG,
+            "--remember-speaker",
             crate::photo_faces::FLAG,
             "rest",
         ]
         .map(str::to_owned);
         let (settings, rest) = take(&all).unwrap();
         assert_eq!(rest, ["rest"]);
-        assert!(settings.who.is_none() && !settings.remember_speaker);
+        assert!(settings.who.is_none());
         // The bus's own flag keeps them.
         let bus = [
             crate::known_faces::FLAG,
@@ -8849,52 +8319,6 @@ mod tests {
         assert!(asked.get("person").is_none(), "{asked}");
     }
 
-    /// The Reviewer-lead's P3 on #4530: a face saved while the walk leads
-    /// "who you are" keeps its name in that person's memory; after the walk
-    /// is past that step (done, skipped, failed, later, the file kept), or
-    /// with no walk, a `remember_my_face` by anyone keeps no name.
-    #[test]
-    fn a_face_saved_keeps_its_name_only_while_who_you_are_is_running() {
-        let dir = std::env::temp_dir().join(format!("lamp-name-kept-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("progress.json");
-        let call = ToolCall {
-            id: "face".into(),
-            name: crate::known_faces::REMEMBER.into(),
-            args: json!({"name": "Sam"}),
-        };
-        let saved = json!({"ok": true, "remembered": "Sam"});
-        let walk =
-            |steps: Value| std::fs::write(&file, json!({"steps": steps}).to_string()).unwrap();
-        walk(json!({"where_you_sit": {"outcome": "done", "at_unix_s": 1}}));
-        assert_eq!(
-            name_kept_with_face(&call, &saved, Some(&file)),
-            Some("Sam"),
-            "during the walk"
-        );
-        assert_eq!(
-            name_kept_with_face(&call, &json!({"ok": true}), Some(&file)),
-            Some("Sam"),
-            "the name asked when the eyes name none"
-        );
-        assert_eq!(
-            name_kept_with_face(&call, &json!({"ok": false}), Some(&file)),
-            None,
-            "a refused save"
-        );
-        assert_eq!(name_kept_with_face(&call, &saved, None), None, "no walk");
-        for outcome in ["done", "skipped", "failed", "later"] {
-            walk(json!({"who_you_are": {"outcome": outcome, "at_unix_s": 2}}));
-            assert_eq!(
-                name_kept_with_face(&call, &saved, Some(&file)),
-                None,
-                "{outcome}"
-            );
-        }
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
-
     /// The connected services' folder ([`crate::services`]), faked: one
     /// thread answering each line it is sent with `answer`, and keeping
     /// what it was sent.
@@ -9187,7 +8611,7 @@ mod tests {
         for (route, name) in [
             (&services, crate::services::WRITE),
             (
-                &Route::Memory(PathBuf::from("/missing-memory.sock"), None, None, None),
+                &Route::Memory(PathBuf::from("/missing-memory.sock"), None, None),
                 crate::remember::REMEMBER,
             ),
             (&Route::Executive(dir.clone()), "set_light"),
