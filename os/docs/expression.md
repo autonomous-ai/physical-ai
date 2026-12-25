@@ -327,8 +327,9 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   `tilt` shows. The curious moves (`curious::NAMES`) are asked at the `level` of the feeling's
   energy, 0 to 1 over the body's 1 to 5; the others have one size.
 - **When:** once for each feeling (`since_us`), as the head may first begin to show it at
-  rest. Begun under the lamp's words, it waits for their end. After a restart nothing is
-  played again.
+  rest. Begun under the lamp's words, it waits for their end, and while another's move has
+  the head or waits for it (`act/now`), for that one's, if the feeling is still held then.
+  After a restart nothing is played again.
 - **How:** asked of `pai-act` on `act/request` (`from: expression`, `cause` the step that
   named the feeling), at the lowest rank. A move the person, the talker or the stream asked
   for goes first, and one that comes meanwhile cuts it. Passed over, it isn't asked again.

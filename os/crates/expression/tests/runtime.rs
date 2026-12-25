@@ -1334,8 +1334,8 @@ mod feeling_light {
     use super::*;
     use pai_bus::{Publisher, Subscriber};
     use pai_expression::{feeling, glow, notice};
-    use pai_msgs::{ActFrom, ActRequest, ActionKind, FeltKind, WorldState};
-    use serde_json::json;
+    use pai_msgs::{ActFrom, ActNow, ActRequest, ActionKind, FeltKind, WorldState};
+    use serde_json::{Value, json};
     use std::time::Duration;
 
     const TICK_US: u64 = 100_000;
@@ -1367,6 +1367,9 @@ mod feeling_light {
         world_says: bool,
         /// Whether the voice still says where it is.
         voice_says: bool,
+        /// What `pai-act` says has the head; none, and it says nothing.
+        turns: Option<ActNow>,
+        now: Publisher,
         _root: Root,
     }
 
@@ -1402,6 +1405,7 @@ mod feeling_light {
             };
             let own_light = level.map(|level| Light::new(true, "white", level).unwrap());
             Self {
+                now: publisher(ActNow::TOPIC, ActNow::declaration(), "act"),
                 voice: publisher(VoiceTiming::TOPIC, VoiceTiming::declaration(), "voice"),
                 joints: publisher(JointState::TOPIC, JointState::declaration(), "body"),
                 world: world_from(&bus, WorldState::SOURCE),
@@ -1420,6 +1424,7 @@ mod feeling_light {
                 line_since: None,
                 world_says: true,
                 voice_says: true,
+                turns: Some(ActNow::default()),
                 _root: root,
             }
         }
@@ -1464,6 +1469,9 @@ mod feeling_light {
                 commanded: vec![0.; 5],
             };
             self.joints.publish_json(self.now_us, &joints).unwrap();
+            if let Some(turns) = &self.turns {
+                self.now.publish_json(self.now_us, turns).unwrap();
+            }
             let now = self.now_us;
             let output = self.service.step(|| now, wall);
             let (mut asks, mut lifts) = (Vec::new(), 0);
@@ -1605,6 +1613,43 @@ mod feeling_light {
             ask.action.what,
             pai_expression::gesture::nearest(FeltKind::Happy.dials())[0]
         );
+    }
+
+    /// On the lamp 4 of 71 feelings lost their move as `busy` (Pipeline, 25 Dec): asked beside another's
+    /// move it is passed over, and it is asked once. So it comes as the head is free, if the feeling is
+    /// still held then.
+    #[test]
+    fn a_feelings_move_waits_out_another_that_has_the_head() {
+        let turn = json!({"id": "a-1", "from": "attention", "what": "aim_left", "since_us": 1});
+        let turns = |head: Value| {
+            let none = json!({"now": null, "waiting": []});
+            let turns = json!({"head": head, "voice": none.clone(), "skills": none});
+            Some(serde_json::from_value::<ActNow>(turns).unwrap())
+        };
+        let kept = [
+            turns(json!({"now": turn.clone(), "waiting": []})),
+            turns(json!({"now": null, "waiting": [turn]})),
+            None,
+        ];
+        for kept in kept {
+            let mut lamp = Lamp::new(NOON);
+            lamp.turns = kept.clone();
+            lamp.feel(json!({"id": "t-1", "kind": "happy", "strength": "big"}));
+            lamp.run(20);
+            assert!(lamp.acts.is_empty(), "{kept:?}: {:?}", lamp.acts);
+            lamp.turns = Some(ActNow::default());
+            lamp.run(20);
+            assert_eq!(lamp.acts.len(), 1, "{kept:?}");
+        }
+        // Calm by the time the head is free: nothing is made up for.
+        let mut lamp = Lamp::new(NOON);
+        lamp.turns =
+            turns(json!({"now": {"id": "a-1", "from": "attention", "since_us": 1}, "waiting": []}));
+        lamp.feel(json!({"id": "t-1", "kind": "happy", "strength": "big"}));
+        lamp.feel(json!({"kind": "calm"}));
+        lamp.turns = Some(ActNow::default());
+        lamp.run(20);
+        assert!(lamp.acts.is_empty(), "{:?}", lamp.acts);
     }
 
     /// Whatever keeps the head from showing the feeling keeps the ring from
