@@ -55,6 +55,17 @@ def same(a, b):
     return a == b
 
 
+def feels(mood, sense=None, key="kind"):
+    """What it feels: `calm` for nothing, so that a feeling told after its end is wrong and not just told. Before
+    contract 0.175 the world told it among the senses, as `signals.felt`."""
+    if not isinstance(mood, dict):
+        return None
+    felt = sense or mood.get("felt")
+    if isinstance(felt, str):
+        felt = {"kind": felt}
+    return felt.get(key) if isinstance(felt, dict) else "calm" if key == "kind" else None
+
+
 # A fact: its name; how to read it in world/state; the topic it comes from; what that topic's message says of it
 # (NONE: nothing to tell). A fact with no topic is pai-world's own and is only looked for.
 F = []
@@ -110,8 +121,10 @@ fact("its motors' heat", lambda w: [m["temperature_c"] for m in at(w, "self.moto
 fact("the light it shows", lambda w: pick("on", "colour", "level")(at(w, "self.light")), "light/show",
      lambda p: pick("on", "colour", "level")(p) if p.get("on") is not None else NONE)
 fact("whose that light is", path("self.light.whose"))
-fact("its mood", lambda w: at(w, "self.mood.energy"), "mood/state", lambda p: p.get("energy"), 2.5)
-fact("whether it sleeps", path("signals.asleep"), "mood/state", lambda p: p.get("asleep") if p.get("asleep") is not None else NONE, 2.5)
+fact("how lively and how warm it feels", lambda w: pick("energy", "warmth")(at(w, "self.mood")), "its mood", pick("energy", "warmth"), 2.5)
+fact("what it feels, calm too", lambda w: feels(at(w, "self.mood"), at(w, "signals.felt")), "its mood", lambda p: feels(p), 2.5)
+fact("how strongly it feels it", lambda w: feels(at(w, "self.mood"), at(w, "signals.felt"), "strength"), "its mood",
+     lambda p: feels(p, key="strength") or NONE, 2.5)
 fact("whether it can think, and why not", path("signals.mind.thinking"), "mind/state", lambda p: p["thinking"])
 fact("its health", path("self.health"), "robot/health", lambda p: ANY, 15.0)
 fact("what its voice does now", lambda w: next((d["what"] for d in at(w, "self.doing") or [] if d["who"] == "voice"), None), "voice/state",
@@ -145,6 +158,9 @@ def judge(messages):
             if p.get("line") not in first:
                 first.add(p.get("line")); kept.append((t, p))
         by["hearing/line"] = tuple(map(list, zip(*kept)))
+    # What it feels is `pai-expression`'s to say since contract 0.175, and was `pai-thought`'s on `mood/state`.
+    by["its mood"] = by["mood/state"] if "mood/state" in by else tuple(map(list, zip(
+        *((t, p["mood"]) for t, p in zip(*by["expression/state"]) if p.get("mood"))))) or ([], [])
     # The body's own small moves at rest are no acts of the lamp (`pai-world`, `REST_MOVES`), when nobody asked for them.
     if "robot/outcome" in by:
         kept = [(t, p) for t, p in zip(*by["robot/outcome"])
