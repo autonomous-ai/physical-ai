@@ -25,7 +25,8 @@
 //! A person's stop is answered too (`tasks_now`, `get_task`, `stop`), and ends
 //! the work it names. `--tasks-for SECONDS` makes each task last so long, in
 //! place of [`LASTS`], so there is something to stop, and `--tasks-stop-after
-//! SECONDS` confirms a stop only so much later.
+//! SECONDS` confirms a stop only so much later. With `--tasks-fail` each task that
+//! isn't stopped ends as one its agent couldn't do.
 use pai_bus::Bus;
 use pai_msgs::{
     OFFICE, StepKind, TaskProgress, TaskSettled, TaskStatus, TaskStep, TaskWork, TasksProgress,
@@ -74,6 +75,11 @@ pub fn stop_after(args: &[String]) -> Duration {
         .map_or(Duration::ZERO, Duration::from_secs)
 }
 
+/// Whether each task ends as one its agent couldn't do: `--tasks-fail`.
+pub fn fail(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--tasks-fail")
+}
+
 /// Whether `pai-sim run` was told the REAL pai-tasks runs beside it (`--tasks-outside`, the container: tools/virtual-lamp/entrypoint.sh starts it on
 /// `DIR/tasks/{request,app,voice}.sock`): no stand-in then, but pai-control is given the same `--tasks-dir`.
 pub fn outside(args: &[String]) -> bool {
@@ -95,6 +101,8 @@ struct Store {
     started: BTreeMap<u64, Work>,
     lasts: Duration,
     stop_after: Duration,
+    /// Each task ends as one its agent couldn't do.
+    fails: bool,
     /// The agent on [`OFFICE`] that new work goes to, when a person chose it.
     office_agent: Option<String>,
     /// `tasks/progress`, and the bus whose clock its times are on.
@@ -146,7 +154,8 @@ struct Work {
     /// The ask that started it, for one.
     ask: Option<String>,
     lasts: Duration,
-    /// [`GOING`], [`STOPPED`] or [`ENDED`], set once.
+    fails: bool,
+    /// [`GOING`], [`STOPPED`], [`ENDED`] or [`FAILED`], set once.
     stands: Arc<AtomicU8>,
     /// Whoever asked for it was told that it ended (contract 0.261).
     heard: Arc<AtomicBool>,
@@ -155,6 +164,7 @@ struct Work {
 const GOING: u8 = 0;
 const STOPPED: u8 = 1;
 const ENDED: u8 = 2;
+const FAILED: u8 = 3;
 /// The number of the one word each work of its own ends with (`TaskWork::untold`).
 const LAST_WORD: u64 = 1;
 
@@ -165,7 +175,7 @@ impl Work {
 
     /// Whether it ended, somebody's line had asked for it, and they haven't been told.
     fn owed(&self) -> bool {
-        self.stands.load(Ordering::Acquire) == ENDED
+        [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire))
             && self.cause.is_some()
             && !self.heard.load(Ordering::Acquire)
     }
@@ -177,6 +187,7 @@ impl Work {
             status: match self.stands.load(Ordering::Acquire) {
                 GOING => WorkStatus::Started,
                 STOPPED => WorkStatus::Stopped,
+                FAILED => WorkStatus::Failed,
                 _ => WorkStatus::Done,
             },
             waits_for: None,
@@ -217,6 +228,7 @@ pub fn serve(
     outcomes: &Bus,
     lasts: Duration,
     stop_after: Duration,
+    fails: bool,
 ) -> io::Result<()> {
     std::fs::create_dir_all(folder)?;
     let listen = |name: &str| -> io::Result<UnixListener> {
@@ -250,6 +262,7 @@ pub fn serve(
         next: 1,
         lasts,
         stop_after,
+        fails,
         progress: Some((progress, outcomes.clone())),
         ..Store::default()
     }));
@@ -497,6 +510,7 @@ fn reply(
                         skill: named("skill"),
                         ask: named("ask"),
                         lasts: store.lasts,
+                        fails: store.fails,
                         stands: Arc::default(),
                         heard: Arc::default(),
                     };
@@ -533,6 +547,7 @@ fn reply(
                 let state = match work.stands.load(Ordering::Acquire) {
                     GOING => "working",
                     STOPPED => "stopped",
+                    FAILED => "failed",
                     _ => "idle",
                 };
                 json!({"task": id, "engine": "openclaw", "state": state, "note": STAND_IN})
@@ -584,7 +599,7 @@ fn refused_as_code(answer: Value) -> Result<Value, String> {
 
 /// The task's news, scripted: the task working on `tasks/status` at once, a
 /// call at 1 s, a reply at 2 s, the end once it has lasted (settled, none
-/// working), then `ended` called, with whether it was stopped, which ends it at
+/// working), then `ended` called, with how it ended; a stop ends it at
 /// once. So a reader of `tasks/status` (`pai-world`'s
 /// `tasks_running`) sees the work begin and end, as pai-tasks' watch says it.
 fn tell(
@@ -592,7 +607,7 @@ fn tell(
     work: Work,
     steps: Arc<Mutex<pai_bus::Publisher>>,
     status: Arc<Mutex<pai_bus::Publisher>>,
-    ended: impl FnOnce(bool) + Send + 'static,
+    ended: impl FnOnce(u8) + Send + 'static,
 ) {
     std::thread::spawn(move || {
         let now_ms = || {
@@ -669,7 +684,8 @@ fn tell(
             );
         }
         goes_on(work.lasts);
-        let stopped = !work.end(ENDED);
+        work.end(if work.fails { FAILED } else { ENDED });
+        let how = work.stands.load(Ordering::Acquire);
         let _ = status.lock().expect("status").publish_json(
             pai_ipc::monotonic_us(),
             &TaskStatus {
@@ -680,17 +696,17 @@ fn tell(
                 settled: vec![TaskSettled {
                     task,
                     engine: "openclaw".to_owned(),
-                    state: if stopped {
-                        pai_msgs::AgentState::Stopped
-                    } else {
-                        pai_msgs::AgentState::Idle
+                    state: match how {
+                        STOPPED => pai_msgs::AgentState::Stopped,
+                        FAILED => pai_msgs::AgentState::Failed,
+                        _ => pai_msgs::AgentState::Idle,
                     },
                     settled: true,
                     at_unix_ms: now_ms(),
                 }],
             },
         );
-        ended(stopped);
+        ended(how);
     });
 }
 
@@ -802,6 +818,7 @@ mod tests {
             skill: None,
             ask: None,
             lasts: LASTS,
+            fails: false,
             stands: Arc::default(),
             heard: Arc::default(),
         };
@@ -828,7 +845,7 @@ mod tests {
         assert_eq!(done.settled.len(), 1);
         assert_eq!(done.settled[0].task, 7);
         let stopped = end.recv_timeout(Duration::from_secs(5));
-        assert_eq!(stopped, Ok(false), "ended after its news, by itself");
+        assert_eq!(stopped, Ok(ENDED), "ended after its news, by itself");
         for news in &said {
             news.check().unwrap();
         }
