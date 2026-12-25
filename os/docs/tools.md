@@ -243,7 +243,7 @@ cancellation. This does not extend autonomous three-second sound cues.
 `--use-skill`; off unless set, on in the product's `pai-voice.service`
 since #2826). On lamp-9adf (stable 10441, 6 Nov) installable skills put the
 product's chat request past its 48 with the switch off, and the cut left out
-`the_time`, `reports_state` and `fetch_page`. With it on, the skills are one
+`the_time` and `fetch_page`. With it on, the skills are one
 function however many are installed, so none of the lamp's own is left out
 for them (`with_use_skill_many_skills_leave_none_of_the_lamps_own_out`). A
 lamp's drop-in with `PAI_USE_SKILL=off` gives each skill its own function
@@ -601,7 +601,7 @@ and takes no device from speech: only one the cloud's list gave. The function
 runs off the turn, as the other slow routes do, on both routes.
 
 What the model is told is a fact and a `say`, in a few English words to be
-said in the person's language (as `reports_stop`): "Your desk is at 112
+said in the person's language: "Your desk is at 112
 centimetres.", "You've had 1.2 litres today, of 2 litres." (the bottle drunk
 from most, if there are several). A reading the cloud has not got is said as
 not known, never made up: "I don't know the desk's height yet.", "The desk
@@ -718,87 +718,35 @@ turns) is over and unsaid, since telling it later would be wrong.
 **Rule 8:** one line, then the watch is over and the lamp is silent about it;
 no scan, no move.
 
-## `reports_stop`, a system function
+## How many functions, and what the bound cuts
 
-With `PAI_REPORTS=on` in the voice unit (the worker's `--reports-stop`,
-after `--use-skill`) a session is told of `reports_stop`, with no
-arguments: "stop sending reports" (#1683, [cloud.md](cloud.md), "Health and
-crash reports"). It is the voice's own, never a skill, and comes before the
-executive's and the skills' functions, so it is never the one cut past 32;
-a skill cut for it is named on the setup line (#1706).
-
-The switch declares two functions, `reports_stop` and `reports_state`
-(below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 54 of the lamp's own
-functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
-voice's own 35 with these two among them (and `change_language` and
-`change_voice`, the language and the voice asked out loud, declared
-wherever root's change helper's socket is, `change_voice` only with
-`PAI_CHOSEN_VOICE=on` too, on in the product, #10737, and `change_skill` beside
-`make_skill` since #8008, and pai-services' three since
-`PAI_SERVICES` is on in the product, `set_role` and `end_role`
-since `PAI_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
-since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
-`look_at_my_desk` and `stop_looking_at_my_desk`
-(#6543); its `offer_desk_noticing` only with
-`PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
-17 and `use_skill`, which reaches Pose's `set_pose`
+A product lamp's chat request offers 45 of the lamp's own functions
+(`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`): the voice's own
+26, the actions part's 18 and `use_skill`, which reaches Pose's `set_pose`
 (#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
-`light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
-owner's rule, on #2614; [install.md](install.md)), and on the chat route
-neither is `reports_stop` nor any of the actions part's (the first builder,
-on #2644): the cut takes the second route's fetch, then its time
-elsewhere, then `reports_state` (reading reports' state is rare), then the
+`light_scene` and Point the light's `point_light` (#5744). At the bound a
+core skill's function is never the one cut (the owner's rule, on #2614;
+[install.md](install.md)), and on the chat route neither is any of the
+actions part's (the first builder, on #2644): the cut takes the second
+route's fetch, then its time elsewhere, then the
 skills' functions that are not a core skill's, the last first (the skills'
 tools file lists them by name, `pai_skills::tools_file`), then the
 weather, then the search (`chat_cut`). A Live session's bound is 32
 (`pai_gemini::MAX_TOOLS`); the second route's chat requests have their
-own, 64 (`second_provider::MAX_TOOLS`, 48 from 22 Oct, when Live's bound
-had left out the time, the light scenes and the search on lamp-4ace, until
-#7433, when a product lamp's 52 were past it). On the product's
+own, 64 (`second_provider::MAX_TOOLS`). On the product's
 chat route nothing is left out: its skills are one function, `use_skill`
-(`PAI_USE_SKILL=on` since #2826), however many are installed. With the
-switch off and installable skills added it was past 48 (lamp-9adf, 6 Nov:
-`the_time`, `reports_state` and `fetch_page` left out). In a Live session, a per-lamp drop-in, the
-voice's own come first and the actions part's catalog fills only the room
-left, so its last are left out, and the cut then takes `reports_state`;
-`reports_stop` and `set_pose` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
-core skill, so it is a core name and never the one cut. Whatever is cut is
+(`PAI_USE_SKILL=on` since #2826), however many are installed, a core name
+and never the one cut. Whatever is cut is
 said once, at start, on a plain journal line naming the bound (`past the
 bound of 32, left out: …` on Live, 64 on the chat route); only the lamp's own
 and core skills' functions alone past it are an error line (`alone are past
-the bound of 32; left out: …`). Tests:
-`with_reports_on_a_core_skill_stays_at_the_bound`
-(`crates/update/tests/functions.rs`),
-`reports_add_two_functions_and_the_last_skills_are_cut_past_32` and
+the bound of 32; left out: …`). Tests: `a_core_skill_stays_at_the_bound`
+(`crates/update/tests/functions.rs`) and
 `past_the_bound_use_skill_and_the_lamps_actions_stay`.
 
-The voice puts `{"share": false}` on `reports/request` and answers from `pai-cloud`'s
-`reports/state` within 2 s: `{"ok": true, "say": "I've stopped sending
-reports."}`, or "I'm not sending any reports." when they were off. With
-nobody taking the ask (`pai-cloud` not running), or no answer in time, it
-says so and never claims a stop. Only a request a person said runs it.
-It runs in a request whose answer the attention rule holds too, its
-answer still held: the one call that does (`DONE_THOUGH_HELD`,
-[attention.md](attention.md), "What happens to an answer that is held
-back"). It then asks with `held: true`, which `pai-cloud` keeps.
-On the second route a line whose answer is held is asked about
-`reports_stop` only when its heard words name `report`, `reports`,
-`sharing`, `sending` or `data` (whole words, any case;
-`attention::HELD_ASKED_WORDS`, #1925, [attention.md](attention.md)); any
-other held line is sent nowhere.
-There is no function to turn reports on: that is the person's own screen.
-
-Beside it, `reports_state`, with no arguments, which the model is to call
-only when the person asks about reports (#1880, the first builder on
-#1722, 18:44). Answered at once in the voice from `reports/state`:
-`{"sending": true, "say": ...}`, or `{"sending": false, "say": "I'm not
-sending reports. Someone asked me to stop them at 3:04 pm today. They can
-be turned back on in the app."}` for the voice's stop, "They were turned off
-in the app at ..." for the app's, in the lamp's own time ("yesterday", or
-the date, when older). Without `pai-cloud` it says the part is not
-running. Nothing about reports is said unasked: only this call's answer
-carries how they were stopped.
+"Stop sending reports", the language, the voice and the volume are
+`pai-act`'s `set_setting` ([contract 0.167](contract/0.167.md)), not the
+voice's.
 
 ## `the_time`, the voice's own
 

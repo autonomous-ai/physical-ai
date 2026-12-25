@@ -76,48 +76,7 @@ completes it. The service still believes it answered; whether that
 changes what it does next has not been looked at.
 
 A call for something to be done in a held request is answered and not run
-(row 6 below), with one exception: a call that withdraws the person's
-consent is done though its line is held (the first builder on #1722,
-16:44; #1683). The list is `DONE_THOUGH_HELD` in `attention.rs`, and today
-it holds only `reports_stop`. Such a call only reduces what leaves the lamp,
-never adds to it. Done for a colleague's line, it costs all that a stop
-does ([cloud.md](cloud.md), "The person's choice"):
-
-- every report waiting is deleted;
-- one `stopped` is sent;
-- sharing stays off until the person turns it back on in the app;
-- since the answer is held, nobody is told at the time: before #1880's
-  follow-up only the journal knew.
-
-If it were not done, a person who asks to stop sharing and is held would
-have to ask twice. The first builder ruled at 16:44 on the cost of one
-report not sent. Asked again at the real cost (Third's read of #1880,
-18:39), the first builder kept it at 18:44 and made it visible: the stop is
-kept by `pai-cloud` as the voice's, held, and when; the app's reports row
-shows it; and the voice says it only when asked about reports
-(`reports_state`, [tools.md](tools.md)), never unasked. Turning reports
-back on is the app's ([cloud.md](cloud.md), "The person's choice").
-
-The answer stays held: the model is told the call's result, and none of
-what it says after it is played. The room is told nothing of it, as of any
-held line: the call does not count as the lamp answering. The journal says
-`request N: reports_stop done though the answer was held (consent
-withdrawn)`. Every other call, the light, the volume, the schedule, memory,
-skills, stays held as before. A call that adds to what leaves the lamp is
-never put on the list.
-
-On the second route, with `PAI_REPORTS=on`, a held line is asked one
-round for a `reports_stop` (`attention::DONE_THOUGH_HELD`,
-[second-voice.md](second-voice.md)) only when its heard words name
-reports, sharing or sending: one of `report`, `reports`, `sharing`,
-`sending` or `data` as a whole word, in any case
-(`attention::HELD_ASKED_WORDS`, #1925). That is checked on the heard words
-before anything leaves the lamp, and the model decides on the line asked.
-Every other held line is sent nowhere, as without the switch: a held line
-is people in the room talking to each other (37 in 44 minutes on the first
-arm of 19 October), and asking each one would send it all out and pay a
-chat round for each. The journal says `a held line names reports: asked
-once`, with no words.
+(row 6 below).
 
 ## Where it gives way
 
@@ -660,7 +619,7 @@ What was changed, each behind a switch, 1 to 5 on lamp-4ace since 11:52 the same
 | 2 | When the room changes and no quiet moment comes, it is told inside the request being heard, beside what is said, as the name is; a request's name and room go as one note | `PAI_ROOM_FACTS=on`, as before |
 | 3 | In a busy room the name note is given only when the eyes' newest look, under two seconds old, has a face turned to the lamp (`humans/faces/tracked`, [eyes.md](eyes.md)); otherwise it is held and the journal says why | `PAI_NAME_NOTE_BUSY=face`, beside `PAI_NAME_NOTE=on` |
 | 4 | The model asks the lamp's clock for the time ([tools.md](tools.md), "`the_time`") | `PAI_CLOCK=on` |
-| 6 | The rule is decided at a call for something to be done, too, and a held request's call is answered and not run, except a call that withdraws consent, today only `reports_stop`, which is done though its answer stays held ("What happens to an answer that is held back", since `90c66e1bf`): at 11:57, with the busy form on, the model asked for the light during the table's talk and the light was switched on while the answer's sound was held. On the lamp since 12:10 (`46403ffbd`) | `PAI_ATTENTION=on` or `busy` |
+| 6 | The rule is decided at a call for something to be done, too, and a held request's call is answered and not run ("What happens to an answer that is held back", since `90c66e1bf`): at 11:57, with the busy form on, the model asked for the light during the table's talk and the light was switched on while the answer's sound was held. On the lamp since 12:10 (`46403ffbd`) | `PAI_ATTENTION=on` or `busy` |
 | 5 | The rule's busy form: in a busy room every answer is held, not only a new session's first two, unless a conversation with the lamp is going on, the text shows it was called, or the eyes' newest fresh look has someone turned to the lamp; the name heard in the sound counts only with someone turned to it | `PAI_ATTENTION=busy` in place of `on` |
 
 Against this meeting, by its records: with 1 the room would have been busy

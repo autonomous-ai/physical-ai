@@ -1,0 +1,18 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "birthday is on sunday", "first_ms": 400, "calls": [{"name": "remember", "arguments": {"text": "Their sister's birthday is on Sunday."}}]},
+    {"role": "tool", "first_ms": 300, "say": "On Sunday, I'll keep that."},
+    {"when": "sister celebrate", "first_ms": 400, "calls": [{"name": "recall", "arguments": {"words": "sister birthday"}}]},
+    {"role": "tool", "first_ms": 300, "say": "On Sunday."},
+    {"when": "it is on monday", "first_ms": 400, "calls": [{"name": "recall", "arguments": {"words": "sister birthday"}}, {"name": "correct", "arguments": {"text": "Their sister's birthday is on Monday.", "number": 1}}]},
+    {"role": "tool", "first_ms": 300, "say": "Monday, then."},
+    {"when": "again about my sister", "first_ms": 400, "calls": [{"name": "recall", "arguments": {"words": "sister birthday"}}]},
+    {"role": "tool", "first_ms": 300, "say": "Her birthday is on Monday."},
+    {"when": "forget about", "first_ms": 400, "calls": [{"name": "forget", "arguments": {"words": ["sister"]}}]},
+    {"role": "tool", "first_ms": 300, "say": "It's gone."},
+    {"when": "tell you before", "first_ms": 400, "calls": [{"name": "recall", "arguments": {"words": "sister birthday"}}]},
+    {"role": "tool", "first_ms": 300, "say": "Nothing I still have."},
+    {"again": true, "first_ms": 300, "say": "Yes."}
+  ]
+}

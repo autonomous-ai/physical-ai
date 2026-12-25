@@ -567,6 +567,7 @@ impl Mind {
                 .await;
         }
         let words = recall_words(&taken);
+        // Before anything it is told from is read: what a forget takes later is known by it.
         let knows_us = self.senses.knows_us();
         // The lamp's own words are for the one it is alone with, when it knows them.
         let world = self.world().await;

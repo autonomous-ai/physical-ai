@@ -965,8 +965,7 @@ skill's `[stop]` function, `wellbeing_nudges`, and `stay_plugged_in` with
 the unplug skill are named there too, which `use_skill`'s lines keep whole
 first, [tools.md](tools.md)), and
 the voice cuts the other skills' functions, the last first, after the
-second route's fetch and time elsewhere and `reports_state` (with
-`PAI_REPORTS=on`) and before its weather and its search (`tools::uncut`,
+second route's fetch and time elsewhere and before its weather and its search (`tools::uncut`,
 `worker::chat_cut`). With `PAI_USE_SKILL=on`, on in the product since
 #2826, `use_skill` carries the core skills and is never cut either (#2644),
 and the skills are that one function however many are installed. The lamp's own and core skills'

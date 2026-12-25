@@ -2850,7 +2850,7 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(places.own.parent().unwrap());
     }
 
-    /// Through a real bus, as the voice's `reports_stop` sends it: a no on
+    /// Through a real bus, as `pai-act` sends it: a no on
     /// `reports/request` reaches `pai-cloud` (lamp-06c1, 19 Oct: it didn't).
     #[test]
     fn a_no_on_the_bus_reaches_lamp_cloud() {
@@ -2910,7 +2910,7 @@ pub(crate) mod tests {
             reports.acked(1);
             reports.unhand(None);
         });
-        // The voice's "stop sending reports", as `reports_stop` sends it.
+        // A person's "stop sending reports", as `pai-act` sends it.
         let mut out = bus
             .publisher_declared(
                 pai_msgs::ReportsRequest::TOPIC,

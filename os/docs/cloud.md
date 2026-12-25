@@ -2730,30 +2730,15 @@ put back from it runs the previous `pai-cloud`, which has none. A
   above), the only way to turn reports on after setup: it is the person's
   own tap, from their account. `pai-cloud` keeps that choice in
   `/var/lib/pai-cloud/reports.json` (0600), which wins over setup's.
-- **By voice:** "stop sending reports" calls `reports_stop`, a system
-  function the voice declares only with `PAI_REPORTS=on`
-  ([tools.md](tools.md)). It puts `{"share": false}` on `reports/request`
-  and answers from `reports/state` within 2 s. **The bus can only turn
-  reports off:** `pai-cloud` takes no `share: true` from it, since
-  anything on the lamp can write there. There is no voice "on".
-  **A held line's stop is done** (the first builder on #1722, 16:44):
-  when the busy-room rule holds the line's answer, `reports_stop` still
-  runs and the spoken answer stays held, since stopping only reduces what
-  leaves the lamp ([attention.md](attention.md), "What happens to an
-  answer that is held back"). It costs all of a no, below. **It is made
-  visible, never silent** (the first builder on #1722, 18:44, on Third's
-  read of #1880): the voice asks with `held: true`, and `pai-cloud` keeps
-  the stop with `by: voice`, `held: true` and when, says them on
-  `reports/state`, and returns them in `reports.get` for the app's row.
-  The voice says it only when asked about reports: `reports_state`
-  ([tools.md](tools.md)) answers "Someone asked me to stop them at 3:04 pm
-  today. They can be turned back on in the app." It is never announced
-  unasked. The ruling's example said "say 'start sending reports'", but the
-  voice can only turn reports off, so it points to the app. A stop when
-  reports are already off changes nothing, so the stop that stopped them
-  is the one kept. The journal says `request N: reports_stop done though
-  the answer was held (consent withdrawn)`. #1796's spoken
-  stop on lamp-06c1 had shown the call dropped with the answer.
+- **By voice:** "stop sending reports" is `pai-act`'s `set_setting
+  {name: usage_reports, value: off}` ([contract 0.167](contract/0.167.md)).
+  It puts `{"share": false}` on `reports/request` and says it stopped once
+  `reports/state` does. **The bus can only turn reports off:** `pai-cloud`
+  takes no `share: true` from it, since anything on the lamp can write
+  there. There is no voice "on". `pai-cloud` keeps the stop with `by` and
+  when, says them on `reports/state`, and returns them in `reports.get` for
+  the app's row. A stop when reports are already off changes nothing, so
+  the stop that stopped them is the one kept.
 - **A no deletes:** every queued report and its file goes at once, and one
   `stopped` takes their place. It is kept, on flash too, until it is sent,
   never dropped offline, and sent once more on the next connection: the
@@ -2838,8 +2823,6 @@ asks come in one second, the stop is kept as held only if every one was.
   `fd_channel`; the payload carries `id` (the design proposed none);
   `stopped` is kept until it is sent and sent once more on the next
   connection, rather than dropped when offline.
-- "Are you sending reports?" by voice is `reports_state` (above), declared
-  beside the stop behind the same switch (`tools.rs`): two functions.
 
 ### The backend's side, as agreed
 
