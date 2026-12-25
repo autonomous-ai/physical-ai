@@ -279,7 +279,7 @@ pace alone. Sad keeps the plain pace, since the pace leaves the lamp and
 `felt` doesn't. A light that is off keeps its ember, with no breath.
 
 **Its own light has the feeling's colour and shape** (`Face::feeling`): while the ring holds the light that shows what
-the lamp feels (its source is `LightRequest::FEELING`), a cold feeling makes white cool and as bright as before, and the breath has the
+the lamp feels (its source is `LightRequest::FEELING`), a cold feeling makes white cool and a warm one makes it warm, as bright as before, and the breath has the
 feeling's direction. Toward somebody, a wide bright side goes round once a breath; away, the breath draws in to the foot
 of the ring; with neither the whole ring breathes as one. Both ease in over about a second. A colour somebody chose
 stays, and nobody else's light is changed.

@@ -161,22 +161,31 @@ impl Lit {
         }
     }
 
-    /// This light with a feeling's warmth, from -1 to 1: white goes toward a cool white as it is cold, and is as bright
-    /// to the eye as before. A warm one is asked in amber already (`pai_expression::glow`), and a colour somebody chose
-    /// stays.
+    /// This light with a feeling's warmth, from -1 to 1: white goes toward a cool white as it is cold and toward amber as
+    /// it is warm, as far as the ring can and still be as bright to the eye. A colour somebody chose stays.
     fn felt(self, warmth: f32) -> Self {
         let mut tints = Self::TINTS.iter();
-        let white = tints.any(|(name, tint)| *name == "white" && *tint == self.tint);
-        if !white || warmth >= 0.0 {
+        if !tints.any(|(name, tint)| *name == "white" && *tint == self.tint) {
             return self;
         }
-        let cool: [f32; 3] = std::array::from_fn(|channel| {
-            self.tint[channel] - (SPEAKING_COOL[channel] - self.tint[channel]) * warmth
-        });
+        let to = if warmth > 0.0 { AMBER } else { SPEAKING_COOL };
+        let way: [f32; 3] = std::array::from_fn(|c| (to[c] - self.tint[c]) * warmth.abs());
         let bright = |[red, green, blue]: [f32; 3]| 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-        let as_bright = bright(self.tint) / bright(cool);
+        let (white, more) = (bright(self.tint), bright(way));
+        // At this level a channel is full at `full`: past it, more of the colour would be less light.
+        let full = 1.0 / LEVEL_GLOW[usize::from(self.level.clamp(1, LEVELS)) - 1].0;
+        let share = (0..3).fold(1.0_f32, |share, c| {
+            let rises = way[c] * white - full * more;
+            if rises > 0.0 {
+                share.min(white * (full - self.tint[c]) / rises)
+            } else {
+                share
+            }
+        });
+        let tint: [f32; 3] = std::array::from_fn(|c| self.tint[c] + way[c] * share);
+        let as_bright = white / bright(tint);
         Self {
-            tint: cool.map(|channel| channel * as_bright),
+            tint: tint.map(|channel| channel * as_bright),
             ..self
         }
     }
@@ -2856,15 +2865,16 @@ mod tests {
             .collect()
     }
 
-    /// Over a light they work by a cold feeling changes its colour, and never takes light away.
+    /// Over a light they work by a warm or a cold feeling changes its colour, and never takes light away.
     #[test]
-    fn a_cold_feeling_over_a_work_light_is_never_darker() {
+    fn a_feeling_over_a_work_light_is_never_darker() {
         let bright = |frame: &[Rgb; PIXEL_COUNT]| {
             let sum =
                 |of: fn(&Rgb) -> u8| frame.iter().map(|pixel| f32::from(of(pixel))).sum::<f32>();
             0.2126 * sum(|p| p.red) + 0.7152 * sum(|p| p.green) + 0.0722 * sum(|p| p.blue)
         };
-        for level in 3..=LEVELS {
+        let all = (3..=LEVELS).flat_map(|level| FeltKind::NAMED.map(|named| (level, named)));
+        for (level, (kind, name)) in all {
             let mut face = Face::new();
             face.light(Lit::of(true, "white", level).unwrap());
             let least = |face: &mut Face, frames: std::ops::Range<u64>| {
@@ -2875,7 +2885,7 @@ mod tests {
             };
             least(&mut face, 0..300);
             let rests = least(&mut face, 300..600);
-            face.feels(Some(FeltKind::Scared.dials()));
+            face.feels(Some(kind.dials()));
             face.feeling(true);
             face.fade(Some(1_000), 13_000_000);
             if level < LEVELS {
@@ -2888,7 +2898,10 @@ mod tests {
                 face.pattern(Some((breath, 13_000_000)));
             }
             let felt = least(&mut face, 600..700);
-            assert!(felt > 0.97 * rests, "{level}: {felt} under {rests}");
+            assert!(
+                felt > 0.97 * rests,
+                "{name} over {level}: {felt} under {rests}"
+            );
         }
     }
 

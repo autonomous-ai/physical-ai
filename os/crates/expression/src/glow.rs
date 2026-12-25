@@ -64,9 +64,10 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
         .level
         .saturating_add_signed(more)
         .clamp(least, Light::BRIGHTEST);
-    // White and warm are nobody's choice of a colour: any other stays. The ring makes white cool with a cold one.
+    // White and warm are nobody's choice of a colour: any other stays. The ring makes white cool with a cold one, and
+    // over a light they work by as warm as it can without less light.
     let colour = match person.colour.as_str() {
-        "white" if felt.warmth > 0.0 => "warm",
+        "white" if own && felt.warmth > 0.0 => "warm",
         "warm" if felt.warmth <= 0.0 => "white",
         chosen => chosen,
     };
@@ -86,9 +87,9 @@ pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)
         },
         low: person.level.min(level - 1),
     });
-    // At its brightest there is no breath up: white says a cold one in the ring's own cool.
-    let cool = felt.warmth < 0.0 && light.colour == "white";
-    (light != *person || pattern.is_some() || cool).then_some((light, pattern))
+    // At its brightest there is no breath up: white says it in the ring's own warm or cool.
+    let tinted = felt.warmth != 0.0 && light.colour == "white";
+    (light != *person || pattern.is_some() || tinted).then_some((light, pattern))
 }
 
 /// The ring eases into it over the time the head takes to come in, from the least a fade may be.

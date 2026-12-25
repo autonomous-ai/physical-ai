@@ -176,8 +176,8 @@ living lamp, #12872).
 
 **Their work light is theirs.** Over a light above level 2 (`glow::LOW`) each
 feeling asks once, for 2 s, eased in over 1 s: one breath up from their light, by
-one level, in its own colour and shape. Then their light is back. It never dims it: the
-cool white is as bright to the eye as their white. At level 5, with nothing above,
+one level, in its own colour and shape. Then their light is back. It never dims it: white
+goes as warm or as cool as the ring can and still be as bright to the eye. At level 5, with nothing above,
 the colour alone says it, so a feeling neither warm nor cold isn't seen over a white 5. Over a low light a breath goes down to the person's own
 level, or to level 1 where that is where it glows. What the table says is for
 a light at level 1 or 2, which the lamp may breathe in for as long as it feels
