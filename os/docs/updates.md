@@ -4826,6 +4826,14 @@ process and a fresh request for these exact updater bytes. With
 `ProtectSystem=strict` only the product helper directory and updater records
 are writable. The round checks the files again after the service exits.
 
+A refresh leaves Python's compiled copy of the SDK (`__pycache__`) beside its
+files: a skill's run may not write there, so without it each run works the
+whole SDK out again. The lamp's own `python3` makes it once the files are in
+place, and a failure only leaves the lamp without it. A lamp gets its first
+one with the first later build whose SDK differs, as the job itself makes
+none. An SDK that matches exactly but for that copy stays in place too, when
+a lamp taken back to an older product is updated again.
+
 The unit has been checked by its tests' reading of the
 text and a fake systemd, not by a real systemd: neither `systemd-analyze
 verify` nor a start on Bookworm has run.

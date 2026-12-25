@@ -510,6 +510,14 @@ khóa do tiến trình cập nhật giữ và yêu cầu còn hiệu lực cho �
 chạy. Dịch vụ chỉ được ghi thư mục trợ giúp và hồ sơ cập nhật. Trình cập
 nhật kiểm tra lại các tệp khi dịch vụ kết thúc.
 
+Lần làm mới để lại bản biên dịch của Python (`__pycache__`) cạnh các tệp
+SDK: một lần chạy skill không được ghi vào đó, nên nếu thiếu thì mỗi lần
+chạy phải dịch lại cả SDK. `python3` của đèn tạo bản này sau khi các tệp đã
+nằm đúng chỗ; nếu lỗi thì đèn chỉ thiếu bản biên dịch. Đèn có bản đầu tiên
+từ bản phát hành sau có SDK khác, vì tiến trình chuyển không tạo. SDK khớp
+hoàn toàn, chỉ có thêm bản biên dịch, cũng được giữ nguyên khi một đèn đã
+quay về sản phẩm cũ được cập nhật lại.
+
 ### Chuẩn bị và hoàn tác dữ liệu riêng
 
 Tác vụ mới dùng nhật ký phiên bản 2. Trình cập nhật kiểm tra chỗ trống
