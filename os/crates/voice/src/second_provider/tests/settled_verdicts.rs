@@ -1188,16 +1188,27 @@ async fn a_call_with_no_words_overtaken_by_a_noise_is_still_asked() {
     );
 }
 
-/// Under the split, a call Parakeet found no words in is read again by Nova before the mind is
-/// asked: with Nova's words, or with none, and the mind, which waits for that reading, is told.
-#[tokio::test]
+/// Under the split, a call no words came of is read again before the mind is asked, whichever model
+/// heard it: with the words found, or with none, and the mind, which waits for that reading, is told.
+/// Only the lamp's name found, it is held as the name alone.
+#[tokio::test(start_paused = true)]
 async fn under_the_split_a_call_with_no_words_is_read_again_before_it_is_asked() {
-    use crate::second_config::SttModel;
-    for (request, novas) in [(9_991, "What time is it?"), (9_992, "")] {
+    use crate::second_config::SttModel::{Nova, Parakeet};
+    for (request, first, found, asked) in [
+        (
+            9_991,
+            Parakeet,
+            "What time is it?",
+            Some("What time is it?"),
+        ),
+        (9_992, Parakeet, "", Some("")),
+        (9_993, Nova, "What time is it?", Some("What time is it?")),
+        (9_994, Parakeet, "Hey Lamp.", None),
+    ] {
         let _thread = thread_held();
         let script = Arc::new(Script {
             splits: true,
-            heard: Mutex::new(["", novas].map(|words| Ok(words.to_owned())).into()),
+            heard: Mutex::new(["", found].map(|words| Ok(words.to_owned())).into()),
             chats: Mutex::new([vec![text("Hm?"), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
@@ -1205,27 +1216,30 @@ async fn under_the_split_a_call_with_no_words_is_read_again_before_it_is_asked()
         let settled = Arc::new(Settled::default());
         let told = settled.clone();
         let mut engine = engine
+            .carrying_the_name(true)
+            .looking_at_its_name(true)
             .telling_every_line(Arc::new(move |request, _| {
                 let line = format!("settled-line-{request}");
                 crate::hearing::line_is(request, Some(&line));
                 told.take(verdict(&line, Some(CalledWhy::Name), None));
             }))
             .settling(settled);
+        if first == Nova {
+            let now = pai_ipc::monotonic_us();
+            engine.shared.said_until_us.store(now, Ordering::Relaxed);
+        }
         engine.submit(start(request));
         engine.submit(audio(request, 1));
         engine.submit(end(request));
-        until_the_agent_asked(&mut engine, &script, 1).await;
-        assert_eq!(
-            *script.models.lock().unwrap(),
-            [SttModel::Parakeet, SttModel::Nova]
-        );
-        assert_eq!(
-            *script.asked.lock().unwrap(),
-            [vec![Message::user(novas.to_owned())]]
-        );
+        let events = turn_within(&mut engine, Duration::from_secs(20)).await;
+        assert_eq!(*script.models.lock().unwrap(), [first, Nova], "{request}");
+        let asks: Vec<_> = (asked.into_iter())
+            .map(|words| vec![Message::user(words.to_owned())])
+            .collect();
+        assert_eq!(*script.asked.lock().unwrap(), asks, "{request}: {events:?}");
         assert_eq!(
             *script.read_again.lock().unwrap(),
-            [(request, novas.to_owned(), false)]
+            [(request, found.to_owned(), false)]
         );
     }
 }

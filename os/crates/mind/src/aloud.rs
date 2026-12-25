@@ -261,9 +261,15 @@ fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): any line
-/// of the first reader's, one the stream took as for the lamp too.
+/// of the first reader's, one the stream took as for the lamp too, and one of the other's with no
+/// words.
 fn is_read_again(heard: &HearingLine) -> bool {
-    heard.sound.as_ref().and_then(|sound| sound.heard_by) == Some(HeardBy::Parakeet)
+    let words = heard.words.as_deref().unwrap_or_default();
+    match heard.sound.as_ref().and_then(|sound| sound.heard_by) {
+        Some(HeardBy::Parakeet) => true,
+        Some(HeardBy::Nova) => words.trim().is_empty(),
+        None => false,
+    }
 }
 
 /// Lines whose second reading is still to come, and the newest readings that came before their line.

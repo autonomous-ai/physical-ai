@@ -380,7 +380,9 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
     let standin = pai_model_standin::Standin::start_at(script, at, token.clone(), None).unwrap();
     let (key, settings) = (root.path().join("token"), root.path().join("second.json"));
     std::fs::write(&key, &token).unwrap();
+    // As on a lamp, whose talk has the model's thinking off.
     let reached = serde_json::json!({"llm_base_url": standin.base_url(),
+            "deepseek_base_url": standin.base_url(),
             "llm_model": "lamp-mind", "llm_credential_file": key});
     std::fs::write(&settings, reached.to_string()).unwrap();
     for file in [&key, &settings] {

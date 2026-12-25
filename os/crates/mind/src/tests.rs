@@ -8919,6 +8919,14 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     lamp.read_again("h-1.2-7", "", false).await;
     lamp.settled("h-1.2-6", Some("for_me"));
     assert!(lamp.asked(4).await.contains("And tomorrow?"));
+
+    // One the better reader heard no words in, called by its name.
+    let none = json!({"sound": {"for_ms": 900, "heard_by": "nova"}});
+    lamp.heard("h-1.2-8", none);
+    lamp.settled("h-1.2-8", Some("name"));
+    assert_eq!(lamp.asks_after_a_while().await, 4);
+    lamp.read_again("h-1.2-8", "Set a timer.", false).await;
+    assert!(lamp.asked(5).await.contains("Set a timer."));
 }
 
 /// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the
