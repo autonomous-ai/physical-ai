@@ -7,11 +7,17 @@
 //!   was prepared. `pai-tasks` checks that yes itself, against `call/verdict`
 //!   (`crates/tasks/src/runtime/bus_yes.rs`).
 //!
+//! - A stop, asked for by a person: `tasks/tasks_now` for the work going, `tasks/get_task` for what
+//!   each is, then `tasks/stop`. With several going and none named, nothing is stopped and the asker
+//!   is given them, to ask which.
+//!
 //! An offer is named by the ask that made it. One nobody says yes to lapses in `pai-tasks`: there
 //! is no `tasks/cancel` here (contract 0.6).
 use crate::BUS_NAME;
+use crate::turns::Which;
 use pai_bus::{Bus, Writer, action};
-use pai_msgs::Claim;
+use pai_msgs::{AgentState, Claim};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     io,
@@ -44,6 +50,8 @@ const TASKS: &[Writer] = &[Writer::new("pai-tasks.service", "pai")];
 pub struct TaskAsk {
     pub id: String,
     pub cause: Option<String>,
+    /// Memory's id of who asks, when the talk knows them.
+    pub person: Option<String>,
     pub claim: Claim,
 }
 
@@ -64,6 +72,16 @@ pub struct NotStarted {
     pub sent: bool,
     /// Whether the offer still waits for a yes: it surely did not start.
     pub waits: bool,
+}
+
+/// Why no work was stopped, or may not have been.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NotStopped {
+    pub why: String,
+    /// Whether the stop was sent: it may still take hold.
+    pub sent: bool,
+    /// The work going, `[{task, asked_by, work}]`, when the asker has to say which.
+    pub going: Option<Value>,
 }
 
 /// pai-tasks, as the action layer asks it, and what it has prepared.
@@ -97,8 +115,12 @@ impl Work {
         let until = Instant::now() + TASK_LIMIT;
         let status = self.ask(until, &format!("{id}-s"), "status", &json!({}))?;
         let prepare = |target: &str| -> Result<Value, String> {
-            Ok(json!({"guard": guard(&status, "p")?, "text": work,
-                "target": target, "cause": ask.cause, "claim": ask.claim}))
+            let mut body = json!({"guard": guard(&status, "p")?, "text": work,
+                "target": target, "cause": ask.cause, "claim": ask.claim});
+            if let Some(person) = &ask.person {
+                body["person"] = json!(person);
+            }
+            Ok(body)
         };
         // The ask's bus call id is its ask id (contract 0.6).
         let prepared = match self.ask(until, id, "prepare", &prepare(&self.target)?) {
@@ -177,9 +199,99 @@ impl Work {
         })
     }
 
+    /// The person's stop of work under way: what pai-tasks answered, `{stop, work}`.
+    pub fn stop(&mut self, ask: &TaskAsk, which: Which) -> Result<Value, NotStopped> {
+        let not = |why: &str, going: Option<Value>| NotStopped {
+            why: why.to_owned(),
+            sent: false,
+            going,
+        };
+        let id = &ask.id;
+        let until = Instant::now() + TASK_LIMIT;
+        let read = |call: &str, op: &str, body: &Value| {
+            self.ask(until, call, op, body)
+                .map_err(|code| not(&code, None))
+        };
+        let status = read(&format!("{id}-s"), "status", &json!({}))?;
+        let now = read(&format!("{id}-n"), "tasks_now", &json!({}))?;
+        let mut ids = Vec::new();
+        for task in now["tasks"].as_array().into_iter().flatten() {
+            let ended = AgentState::deserialize(&task["state"]).is_ok_and(|state| {
+                matches!(
+                    state,
+                    AgentState::Idle | AgentState::Stopped | AgentState::Failed
+                )
+            });
+            ids.extend(task["task"].as_u64().filter(|_| !ended));
+        }
+        let look = |task: u64| {
+            let mut body = json!({"id": task});
+            if let Some(person) = &ask.person {
+                body["person"] = json!(person);
+            }
+            let kept = read(&format!("{id}-g{task}"), "get_task", &body)?;
+            // A kit program's own work: nobody handed it over.
+            if kept["task"]["no_news"] == true {
+                return Ok(None);
+            }
+            // What it is, in words, is for who asked for it alone.
+            if kept["task"]["theirs"] != true {
+                return Ok(Some(json!({"task": task, "asked_by": SOMEBODY})));
+            }
+            let work = kept["text"].as_str().unwrap_or_default();
+            let work: String = work.chars().take(MOST_WORK).collect();
+            Ok(Some(json!({"task": task, "asked_by": THEM, "work": work})))
+        };
+        // One named is looked at alone: nothing about the others stands in its way.
+        let named = match which {
+            Which::Task(task) if ids.contains(&task) => look(task)?,
+            _ => None,
+        };
+        let one = match named {
+            Some(one) => one,
+            None => {
+                let mut going = Vec::new();
+                for task in ids {
+                    going.extend(look(task)?);
+                }
+                match (which, going.as_slice()) {
+                    (_, []) => return Err(not("nothing_running", None)),
+                    (Which::Only, [only]) => only.clone(),
+                    _ => return Err(not("which", Some(json!(going)))),
+                }
+            }
+        };
+        let guard = guard(&status, "x").map_err(|why| not(&why, None))?;
+        let stop = json!({"guard": guard, "id": one["task"]});
+        let answer = self.ask(until, id, "stop", &stop);
+        let said = match &answer {
+            Ok(answer) => answer["stop"].as_str().unwrap_or("unconfirmed"),
+            // It was sent, and its engine has not confirmed it in the time a talk can wait.
+            Err(code) if UNSURE.contains(&code.as_str()) => "unconfirmed",
+            Err(code) => return Err(not(code, None)),
+        };
+        match said {
+            "stopped" | "not_started" => {
+                let mut told = json!({"stop": said, "asked_by": one["asked_by"]});
+                if one["asked_by"] == THEM {
+                    told["work"] = one["work"].clone();
+                }
+                Ok(told)
+            }
+            _ => Err(NotStopped {
+                why: said.to_owned(),
+                sent: matches!(said, "unconfirmed" | "unresolved"),
+                going: None,
+            }),
+        }
+    }
+
     /// One request, its body kept whole (its guard's request id with it) on each try.
     fn ask(&self, until: Instant, call: &str, op: &str, body: &Value) -> Result<Value, String> {
-        let stem = format!("pai_msgs/Tasks{}{}", op[..1].to_ascii_uppercase(), &op[1..]);
+        let named: String = (op.split('_'))
+            .map(|word| format!("{}{}", word[..1].to_ascii_uppercase(), &word[1..]))
+            .collect();
+        let stem = format!("pai_msgs/Tasks{named}");
         let name = format!("tasks/{op}");
         // The person's words go on `prepare`: on a lamp, only pai-tasks' reply is taken.
         let mut client = pai_ipc::private_call::client(&self.bus, &name, &stem, BUS_NAME, TASKS)
@@ -216,6 +328,14 @@ const STILL_OFFERED: [&str; 13] = [
     "stale_session",
     "not_confirmed",
 ];
+
+/// How much of a work's own words its asker is given to name it by.
+const MOST_WORK: usize = 200;
+/// Who asked for a work, as its asker now is told: they did, or somebody, who may be anybody.
+const THEM: &str = "them";
+const SOMEBODY: &str = "somebody";
+/// What a stop that was sent comes back with when no answer came in time.
+const UNSURE: [&str; 3] = ["uncertain", "unavailable", "timeout"];
 
 /// `once` tried with the time left before `until`, and again, as the voice's `ask_until_sure`,
 /// while pai-tasks answers one of [`ASK_AGAIN`] and more than [`AGAIN_AFTER`] is left after the
@@ -318,6 +438,11 @@ mod tests {
             };
             let mut status = bind("status", "pai_msgs/TasksStatus");
             let mut prepare = bind("prepare", "pai_msgs/TasksPrepare");
+            let mut reads = [
+                (bind("tasks_now", "pai_msgs/TasksTasksNow"), "now"),
+                (bind("get_task", "pai_msgs/TasksGetTask"), "get"),
+                (bind("stop", "pai_msgs/TasksStop"), "stop"),
+            ];
             let mut run = action::Server::bind_private(
                 &bus,
                 "tasks/run",
@@ -347,6 +472,17 @@ mod tests {
                                 .unwrap()
                                 .push((request.call_id.clone(), request.body.clone()));
                             prepare.reply(request, answer).unwrap();
+                        }
+                        for (server, what) in &mut reads {
+                            while let Some(request) = server.recv(Duration::ZERO).unwrap() {
+                                let id = request.body["id"].as_u64().unwrap_or(0) as usize;
+                                if *what == "stop" {
+                                    let kept = (request.call_id.clone(), request.body.clone());
+                                    seen.lock().unwrap().push(kept);
+                                }
+                                let answer = says(what, id).map_err(str::to_owned);
+                                server.reply(request, answer).unwrap();
+                            }
                         }
                         if let Some(goal) = run.recv_goal(tick).unwrap() {
                             let kept = (goal.call_id.clone(), goal.body.clone());
@@ -388,12 +524,98 @@ mod tests {
         TaskAsk {
             id: id.to_owned(),
             cause: Some(line.to_owned()),
+            person: Some(ANA.to_owned()),
             claim: crate::claim(pai_msgs::Priority::Person),
         }
     }
 
     fn prepared() -> Result<Value, &'static str> {
         Ok(json!({"ok": true, "id": 9, "prepared_digest": "d"}))
+    }
+
+    const ANA: &str = "p-00000000000000aa";
+
+    /// pai-tasks with works of these states: 7 Ana's, 9 somebody's, 8 a kit program's own.
+    fn works(what: &str, id: usize, states: [&str; 3]) -> Result<Value, &'static str> {
+        Ok(match (what, id) {
+            ("now", _) => json!({"ok": true, "tasks": [{"task": 9, "state": states[2]},
+                {"task": 8, "state": states[1]}, {"task": 7, "state": states[0]}]}),
+            ("get", 7) => json!({"ok": true, "task": {"theirs": true}, "text": "write a poem"}),
+            ("get", 8) => json!({"ok": true, "task": {"no_news": true}, "text": "a kit's"}),
+            ("get", _) => json!({"ok": true, "task": {"theirs": false}, "text": "fix the parser"}),
+            _ => json!({"ok": true, "id": id, "stop": if id == 9 { "remote" } else { "stopped" }}),
+        })
+    }
+
+    /// The only work going is stopped by the ask's own id; one that ended, or a kit program's, is
+    /// not among it.
+    #[test]
+    fn the_only_work_going_is_stopped() {
+        let agent = Agent::new("stop", |what, id| {
+            works(what, id, ["working", "working", "idle"])
+        });
+        let mut work = Work::new(agent.bus.clone());
+        let said = work.stop(&ask("s-1", "l-1"), Which::Only).unwrap();
+        assert_eq!(
+            said,
+            json!({"stop": "stopped", "asked_by": "them", "work": "write a poem"})
+        );
+        let seen = agent.seen();
+        assert_eq!(seen.len(), 1, "{seen:?}");
+        assert_eq!((seen[0].0.as_str(), &seen[0].1["id"]), ("s-1", &json!(7)));
+    }
+
+    /// With several going and none named, or one that isn't going, nothing is stopped and the asker
+    /// is given them; named, that one is asked, and an answer that stopped nothing is told as it is.
+    #[test]
+    fn of_several_works_the_person_says_which() {
+        let agent = Agent::new("which", |what, id| {
+            works(what, id, ["working", "working", "needs_input"])
+        });
+        let mut work = Work::new(agent.bus.clone());
+        for which in [Which::Only, Which::Task(8), Which::Task(3)] {
+            let not = work.stop(&ask("s-1", "l-1"), which).unwrap_err();
+            assert_eq!((not.why.as_str(), not.sent), ("which", false));
+            // The words of a work go to who asked for it alone.
+            let going = json!([{"task": 9, "asked_by": "somebody"},
+                {"task": 7, "asked_by": "them", "work": "write a poem"}]);
+            assert_eq!(not.going, Some(going));
+        }
+        assert!(agent.seen().is_empty());
+        let not = work.stop(&ask("s-2", "l-2"), Which::Task(9)).unwrap_err();
+        assert_eq!((not.why.as_str(), not.sent), ("remote", false));
+    }
+
+    /// Anyone may stop any work, and a work that can't be read stands in the way of none but itself.
+    #[test]
+    fn somebodys_work_is_stopped_without_its_words() {
+        let agent = Agent::new("theirs", |what, id| match (what, id) {
+            ("get", 7) => Err("not_found"),
+            ("stop", _) => Ok(json!({"ok": true, "id": id, "stop": "stopped"})),
+            _ => works(what, id, ["working", "idle", "working"]),
+        });
+        let mut work = Work::new(agent.bus.clone());
+        let said = work.stop(&ask("s-1", "l-1"), Which::Task(9)).unwrap();
+        assert_eq!(said, json!({"stop": "stopped", "asked_by": "somebody"}));
+        let not = work.stop(&ask("s-2", "l-2"), Which::Only).unwrap_err();
+        assert_eq!((not.why.as_str(), not.sent), ("not_found", false));
+    }
+
+    /// Nothing going is said so; a stop its engine hasn't confirmed is not said to have worked.
+    #[test]
+    fn a_stop_never_claims_more_than_pai_tasks_said() {
+        let idle = Agent::new("idle", |what, id| {
+            works(what, id, ["idle", "failed", "stopped"])
+        });
+        let not = Work::new(idle.bus.clone()).stop(&ask("s-1", "l-1"), Which::Only);
+        assert_eq!(not.unwrap_err().why, "nothing_running");
+        let slow = Agent::new("slow", |what, id| match what {
+            "stop" => Err("uncertain"),
+            _ => works(what, id, ["working", "idle", "idle"]),
+        });
+        let not = Work::new(slow.bus.clone()).stop(&ask("s-2", "l-2"), Which::Only);
+        let not = not.unwrap_err();
+        assert_eq!((not.why.as_str(), not.sent), ("unconfirmed", true));
     }
 
     /// An offer starts nothing. A start names it by its ask, with the yes's own line, and goes under

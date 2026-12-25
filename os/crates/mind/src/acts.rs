@@ -263,7 +263,10 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
             let skill = catalog["skills"][name].as_str().filter(|s| named(s))?;
             let covered = COVERED_SKILLS.contains(&skill)
                 || name == crate::search::NAME
-                || matches!(name, crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK)
+                || matches!(
+                    name,
+                    crate::tasks::START_TASK | crate::tasks::CONFIRM_TASK | crate::tasks::STOP_TASK
+                )
                 || taken.iter().any(|other| other["function"]["name"] == name);
             let parameters = match &tool["parameters"] {
                 Value::Object(given) => Value::Object(given.clone()),
