@@ -212,21 +212,24 @@ fn frozen_reads_hold_scans_and_presence_until_the_exact_default_boundaries() {
     take(&mut first, 1, 1);
     assert_eq!(publisher.scanned, Some(start));
     assert_eq!(publisher.shown, Some(start));
+    // The folder says that somebody came: no boundary is waited for. A moment later its time tells
+    // any other change apart (a kernel's tick), and until the boundary there is no look.
     let mut second = bus.subscribe("cadence", "second").unwrap();
+    std::thread::sleep(Duration::from_millis(30));
     fs::remove_file(&publisher.entry).unwrap();
     for value in 2..=3 {
         publisher.alive().unwrap();
-        assert_eq!(publisher.publish_json(value, &value).unwrap().delivered, 1);
+        assert_eq!(publisher.publish_json(value, &value).unwrap().delivered, 2);
         take(&mut first, value, value);
-        assert!(second.recv(Duration::ZERO).unwrap().is_none());
+        take(&mut second, value, value);
         assert!(!publisher.entry.exists());
         assert_eq!(publisher.scanned, Some(start));
         assert_eq!(publisher.shown, Some(start));
     }
     clock.set(start + Duration::from_micros(199_999));
-    assert_eq!(publisher.publish_json(4, &4).unwrap().delivered, 1);
+    assert_eq!(publisher.publish_json(4, &4).unwrap().delivered, 2);
     take(&mut first, 4, 4);
-    assert!(second.recv(Duration::ZERO).unwrap().is_none());
+    take(&mut second, 4, 4);
     assert_eq!(publisher.scanned, Some(start));
 
     let scan_due = start + Duration::from_millis(200);

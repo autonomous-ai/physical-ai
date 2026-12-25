@@ -205,9 +205,8 @@ impl Bus {
     }
 
     /// How long a publisher goes on with the subscribers it knows before it
-    /// reads the directory again: the longest a new subscriber waits for
-    /// its first message, and how often a subscriber with nothing waiting
-    /// looks at `latest`.
+    /// reads the directory again though nothing says that one came or went,
+    /// and how often a subscriber with nothing waiting looks at `latest`.
     pub fn rescan_every(mut self, every: Duration) -> Self {
         self.rescan_every = every;
         self
@@ -446,7 +445,8 @@ impl Bus {
         live::list(&self.root, &self.root.join(topic).join("pubs"), self.lease)
     }
 
-    /// What each live publisher of the topic could not give each subscriber
+    /// What each publisher of the topic whose process runs, silent past the
+    /// lease or not, could not give each subscriber
     /// since it found it, as its entry said at its last refresh (at most a
     /// second after a drop while it publishes). A subscriber nothing was
     /// dropped for is not listed; one that has gone may be, until its

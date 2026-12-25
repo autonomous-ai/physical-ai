@@ -1006,22 +1006,18 @@ is taken (`change::turn_off_asker_may`); any other line from it, a restart
 or a setting included, gets the same refusal with nothing changed. The
 third is `pai-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
 language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
-from now on", "use Brian's voice": the voice's `change_language` and
-`change_voice`, and `voice/set` for `pai-act` (contract 0.167), all in
-`crates/voice/src/language_asked.rs`): its line is read, and
+from now on", "use Brian's voice": `voice/set` for `pai-act` (contract
+0.167), in `crates/voice/src/language_asked.rs`): its line is read, and
 only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
 (`change::voice_asker_may`), the value then checked again by `parse` as the
 app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
 it, two keys or the character included, gets the same refusal with nothing
 changed. `PAI_SETTINGS_CHANGE` does not gate
-the voice's asks: `change_language` is declared wherever this socket is (a
-set-up lamp), and `change_voice` only there with `PAI_CHOSEN_VOICE=on` too,
-as the app's `voice.set`. Neither restarts anything, so a person may change
+the voice's asks. Neither restarts anything, so a person may change
 either as often as they like, here or in the app. (The restart for new
 character words doesn't count towards `pai-voice.service`'s 10 starts in
 600 s, which are for a voice that fails: `change::restart_voice_asked` clears
-the count first.) The voice's own functions
-ask only for a line heard at the lamp, not a typed one or a skill's, and not during onboarding. Anyone
+the count first.) Anyone
 heard at the lamp may ask, as for the volume. The
 privacy light's two lines (#8696, below) are held tighter still: after its
 line is read, the helper takes them only from pai-cloud's own process, its

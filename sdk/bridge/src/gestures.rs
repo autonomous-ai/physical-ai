@@ -208,6 +208,7 @@ fn act(asked: &Asked) -> ActRequest {
         cause: None,
         asked_by: None,
         from: ActFrom::Computer,
+        forgot_us: None,
         action: StepAction {
             kind: ActionKind::Body,
             what: asked.playing.bodys.clone(),
