@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -170,6 +171,16 @@ class Table(unittest.TestCase):
         build, _ = runner.build_commands("/x/target/release")
         for program in sorted(started):
             self.assertIn(program, build, program)
+
+    def test_two_listeners_avoid_the_auto_assigned_range_and_a_busy_port(self):
+        with socket.socket() as held:
+            held.bind(("127.0.0.1", 0))
+            busy = held.getsockname()[1]
+            with mock.patch.object(runner, "scene_ports", return_value=iter([busy, 0, 0])):
+                first, second = runner.free_ports(2)
+                self.assertEqual(len({busy, first, second}), 3)
+        with mock.patch("builtins.open", mock.mock_open(read_data="32768 60999")):
+            self.assertTrue(all(1024 <= port < 32768 for port in runner.free_ports(2)))
 
     def test_ports_are_found_free_and_differ(self):
         for _ in range(5):

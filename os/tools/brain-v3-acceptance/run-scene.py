@@ -25,8 +25,10 @@ Nothing here is the product's: no setting, no program, only the steps of the doc
 
 import argparse
 import datetime
+import errno
 import json
 import os
+import random
 import signal
 import socket
 import subprocess
@@ -435,14 +437,39 @@ def build_commands(release_dir):
     return build, skills
 
 
+def scene_ports():
+    """Keep the bridge and control listener outside Linux's auto-assigned range.
+
+    The probe releases its sockets before pai-sim starts. Between then and
+    pai-bridge binding, the simulated models and their clients bind port 0.
+    """
+    try:
+        with open("/proc/sys/net/ipv4/ip_local_port_range") as f:
+            first, _ = map(int, f.read().split())
+    except (OSError, ValueError):
+        return
+    ports = list(range(1024, first))
+    random.shuffle(ports)
+    yield from ports
+
+
 def free_ports(count, host="127.0.0.1"):
-    """`count` different loopback ports nothing holds now, found by asking the system, never fixed."""
+    """Probe different loopback ports. Fall back to kernel allocation where needed."""
     held = []
+    ports = scene_ports()
     try:
         for _ in range(count):
             sock = socket.socket()
-            sock.bind((host, 0))
             held.append(sock)
+            for port in ports:
+                try:
+                    sock.bind((host, port))
+                    break
+                except OSError as error:
+                    if error.errno not in (errno.EADDRINUSE, errno.EACCES):
+                        raise
+            else:
+                sock.bind((host, 0))
         return [sock.getsockname()[1] for sock in held]
     finally:
         for sock in held:
