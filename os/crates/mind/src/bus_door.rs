@@ -104,13 +104,8 @@ pub struct BusSenses {
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
-    /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
-    verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
-    /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
-    /// step began.
-    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
-    /// The newest step the stream marked `withheld` (contract 0.124): when, and why.
-    step_withheld: Mutex<Option<(u64, Withheld)>>,
+    verdicts: Arc<Mutex<Verdicts>>,
+    steps: Arc<Mutex<Steps>>,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
@@ -280,6 +275,9 @@ fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
     });
 }
 
+/// How often a thread that keeps a topic read looks at it, or whether anyone still needs it.
+const READ_EVERY: Duration = Duration::from_millis(500);
+
 /// Hands `take` each message of `topic` as it comes, on a thread of its own, for as long as anyone
 /// holds `held`.
 fn keep<T: Send + Sync + 'static>(
@@ -288,7 +286,6 @@ fn keep<T: Send + Sync + 'static>(
     held: Arc<T>,
     take: fn(&T, &pai_bus::Message),
 ) {
-    const READ_EVERY: Duration = Duration::from_millis(500);
     let held = Arc::downgrade(&held);
     let named = topic.topic().to_owned();
     let reading = std::thread::Builder::new()
@@ -378,7 +375,7 @@ impl SaidLately {
     }
 
     /// Takes in what waits on the topics.
-    fn read(&mut self) {
+    fn take_in(&mut self) {
         let Self {
             lines,
             heard,
@@ -457,36 +454,49 @@ impl SaidLately {
     }
 }
 
-/// Reads `said`'s topics as they come, for as long as anyone else holds it: every line heard in the
-/// room is one, and a talk between people, with nothing for the lamp to answer, would fill the queue.
-/// The bus then drops the newest, the very line a late answer is for.
-fn keep_said(said: &Arc<Mutex<SaidLately>>) {
-    const READ_EVERY: Duration = Duration::from_millis(500);
-    let said = Arc::downgrade(said);
+/// What reads its topics when asked, and as they come ([`keep_reading`]).
+trait Reads: Send + 'static {
+    /// Takes in what waits on the topics.
+    fn read(&mut self);
+}
+
+impl Reads for SaidLately {
+    fn read(&mut self) {
+        self.take_in();
+    }
+}
+
+/// Reads `kept`'s topics as they come, for as long as anyone else holds it, by a thread of its own.
+/// Read only as a line is answered, their messages fill the queue while nobody speaks to the lamp
+/// or while people talk to each other, and the bus then drops the newest: the very line a late
+/// answer is for, or what the lamp thought last (248 of 413 steps in ten quiet minutes on the test
+/// lamp, 26 Dec).
+fn keep_reading<T: Reads>(kept: &Arc<Mutex<T>>, name: &str) {
+    let kept = Arc::downgrade(kept);
     let reading = std::thread::Builder::new()
-        .name("mind-said".into())
+        .name(name.into())
         .spawn(move || {
-            while let Some(said) = said.upgrade() {
-                if let Ok(mut said) = said.lock() {
-                    said.read();
+            while let Some(kept) = kept.upgrade() {
+                if let Ok(mut kept) = kept.lock() {
+                    kept.read();
                 }
-                drop(said);
+                drop(kept);
                 std::thread::sleep(READ_EVERY);
             }
         });
     if let Err(error) = reading {
-        eprintln!("pai-mind: lines are read only as one is answered: {error}");
+        eprintln!("pai-mind: {name}: read only as a line is answered: {error}");
     }
 }
 
-/// `voice/care`, and the newest it said. Read as a line is answered, and by a thread of its own
-/// ([`keep_care`]): it is said each second, and a full queue loses the newest.
+/// `voice/care`, and the newest it said. Read as a line is answered, and as it comes
+/// ([`keep_reading`]): it is said each second.
 struct Care {
     told: Option<pai_bus::Subscriber>,
     newest: Option<pai_msgs::VoiceCare>,
 }
 
-impl Care {
+impl Reads for Care {
     fn read(&mut self) {
         let Some(told) = &mut self.told else { return };
         while let Ok(Some(message)) = told.recv(Duration::ZERO) {
@@ -499,22 +509,52 @@ impl Care {
     }
 }
 
-/// Reads `care` for as long as anyone else holds it.
-fn keep_care(care: &Arc<Mutex<Care>>) {
-    let care = Arc::downgrade(care);
-    let reading = std::thread::Builder::new()
-        .name("mind-care".into())
-        .spawn(move || {
-            while let Some(care) = care.upgrade() {
-                if let Ok(mut care) = care.lock() {
-                    care.read();
-                }
-                drop(care);
-                std::thread::sleep(pai_msgs::VoiceCare::EVERY);
+/// `thought/step`, and what the newest steps said.
+struct Steps {
+    told: Option<pai_bus::Subscriber>,
+    /// The newest that said what it is aware of.
+    newest: Option<pai_msgs::ThoughtStep>,
+    /// The newest the stream marked `withheld` (contract 0.124): when, and why.
+    withheld: Option<(u64, Withheld)>,
+}
+
+impl Reads for Steps {
+    fn read(&mut self) {
+        let Some(told) = &mut self.told else { return };
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            // Held to the contract's checks, as every step a reader takes.
+            let step = message.parse::<pai_msgs::ThoughtStep>().ok();
+            let Some(step) = step.filter(|step| step.check().is_ok()) else {
+                continue;
+            };
+            // Also a step with nothing to be aware of: the talk it asks comes after it.
+            if let Some(why) = step.withheld {
+                self.withheld = Some((step.at_us, why));
             }
-        });
-    if let Err(error) = reading {
-        eprintln!("pai-mind: the care line is read only as a line is answered: {error}");
+            if crate::awareness(&step, step.at_us).is_some() {
+                self.newest = Some(step);
+            }
+        }
+    }
+}
+
+/// `voice/turn`, and its newest verdicts by request, newest last.
+struct Verdicts {
+    told: Option<pai_bus::Subscriber>,
+    kept: VecDeque<(u64, pai_msgs::TurnVerdict)>,
+}
+
+impl Reads for Verdicts {
+    fn read(&mut self) {
+        let Some(told) = &mut self.told else { return };
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
+                self.kept.push_back((turn.request, turn.verdict));
+                while self.kept.len() > VERDICTS_KEPT {
+                    self.kept.pop_front();
+                }
+            }
+        }
     }
 }
 
@@ -561,9 +601,6 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// The newest of the stream's steps that said what it is aware of.
-type Aware = pai_msgs::ThoughtStep;
-
 /// Whether a step that began at `at_us` is still current at `now_us`, both on the mind's own
 /// clock ([`crate::clock`]): younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
 pub fn fresh(at_us: u64, now_us: u64) -> bool {
@@ -596,9 +633,6 @@ pub const AWARE_FRESH: Duration = Duration::from_secs(60);
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
 
-/// The voice's verdicts read, by request, newest last.
-type Verdicts = VecDeque<(u64, pai_msgs::TurnVerdict)>;
-
 impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
@@ -610,14 +644,24 @@ impl BusSenses {
     #[cfg(test)]
     pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
         Self {
-            steps: Mutex::new((Some(steps), None)),
+            steps: Self::stepping(Some(steps)),
             ..self
         }
     }
 
+    fn stepping(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Steps>> {
+        let steps = Arc::new(Mutex::new(Steps {
+            told,
+            newest: None,
+            withheld: None,
+        }));
+        keep_reading(&steps, "mind-steps");
+        steps
+    }
+
     fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
         let care = Arc::new(Mutex::new(Care { told, newest: None }));
-        keep_care(&care);
+        keep_reading(&care, "mind-care");
         care
     }
 
@@ -663,7 +707,12 @@ impl BusSenses {
             Err(error) => eprintln!("pai-mind: whether it may look is not known: {error}"),
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
-        keep_said(&said);
+        keep_reading(&said, "mind-said");
+        let verdicts = Arc::new(Mutex::new(Verdicts {
+            told: verdicts,
+            kept: VecDeque::new(),
+        }));
+        keep_reading(&verdicts, "mind-verdicts");
         let told = subscribe_care(&bus);
         if let Err(error) = &told {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
@@ -687,9 +736,8 @@ impl BusSenses {
             paged: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
-            verdicts: Mutex::new((verdicts, VecDeque::new())),
-            steps: Mutex::new((steps, None)),
-            step_withheld: Mutex::default(),
+            verdicts,
+            steps: Self::stepping(steps),
             judged,
             asks,
         }
@@ -1005,19 +1053,11 @@ impl Senses for BusSenses {
         self.judged.shut_us()
     }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
-        let mut held = self.verdicts.lock().ok()?;
-        let (subscriber, kept) = &mut *held;
-        if let Some(subscriber) = subscriber {
-            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
-                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
-                    kept.push_back((turn.request, turn.verdict));
-                    while kept.len() > VERDICTS_KEPT {
-                        kept.pop_front();
-                    }
-                }
-            }
-        }
-        kept.iter()
+        let mut verdicts = self.verdicts.lock().ok()?;
+        verdicts.read();
+        verdicts
+            .kept
+            .iter()
             .rev()
             .find(|(of, _)| *of == request)
             .map(|(_, verdict)| *verdict)
@@ -1126,32 +1166,16 @@ impl Senses for BusSenses {
     }
 
     fn step_withheld(&self) -> Option<(u64, Withheld)> {
-        self.step_withheld.lock().ok().and_then(|marked| *marked)
+        self.steps.lock().ok().and_then(|steps| steps.withheld)
     }
 
     fn aware(&self) -> Option<String> {
-        let mut held = self.steps.lock().ok()?;
-        let (subscriber, newest) = &mut *held;
-        if let Some(subscriber) = subscriber {
-            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
-                // Held to the contract's checks, as every step a reader takes.
-                let step = message.parse::<pai_msgs::ThoughtStep>().ok();
-                let Some(step) = step.filter(|step| step.check().is_ok()) else {
-                    continue;
-                };
-                // Also a step with nothing to be aware of: the talk it asks comes after it.
-                if let Some(why) = step.withheld
-                    && let Ok(mut marked) = self.step_withheld.lock()
-                {
-                    *marked = Some((step.at_us, why));
-                }
-                if crate::awareness(&step, step.at_us).is_some() {
-                    *newest = Some(step);
-                }
-            }
-        }
-        // Aged by the step's own time, not by when it was read: steps are read only as a line is
-        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365). On this
+        let newest = {
+            let mut steps = self.steps.lock().ok()?;
+            steps.read();
+            steps.newest.clone()
+        };
+        // Aged by the step's own time, not by when it was read (Reviewer 4 on #12365). On this
         // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
         // virtual lamp, where the host's told every step as 25 s old (24 Dec).
         let now = crate::clock::now_us();
