@@ -10691,6 +10691,21 @@ async fn a_begun_talk_is_begun_again_as_something_changes_before_the_yes() {
     assert_eq!(stage.said.lock().unwrap()[0].1, "New.");
 }
 
+/// A forget while the question runs: the line it began with is from before it, so the model isn't asked
+/// with that line again, whatever else changes.
+#[tokio::test]
+async fn a_begun_talk_is_not_begun_again_after_a_forget() {
+    let turns = vec![Turn::says(&["Old."]), Turn::says(&["New."])];
+    let (mind, model, room, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+    let keys = said_ago("h-1.2-3", "where are my keys?", 1);
+    mind.begin(keys, &tokio::runtime::Handle::current());
+    asked_times(&model, 1).await;
+    let now_us = crate::clock::now_us();
+    room.forgot_us.store(now_us, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    assert_eq!(model.asked().len(), 1);
+}
+
 /// What the begun talk was told is no longer so: a forget, or the line itself is told another way.
 /// It is asked anew, and nothing of the first is said.
 #[tokio::test]

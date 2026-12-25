@@ -149,6 +149,11 @@ impl Mind {
             let line = self.with_the_waiting(heard.clone());
             let own = self.last_lines(&of(&line)).await;
             let (left, care) = (self.look_at_left(&line), self.care_for(&line));
+            // Its line is from before that forget too: the model isn't asked with it once more, and
+            // the check at the yes throws away what is begun.
+            if begun.forgot_us != self.senses.forgot_us() {
+                return begun;
+            }
             if let Some(why) = self.changed(&begun, &line, &own, &left, &care) {
                 eprintln!(
                     "pai-mind: line {}: the talk begun beside the question is begun again: {why}",
