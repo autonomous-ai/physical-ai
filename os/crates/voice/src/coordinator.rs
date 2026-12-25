@@ -7942,11 +7942,16 @@ fn conversation_with_gate_inner(
                     // Nor for a sound that goes on where one was ended for an
                     // answer that is ready, until that answer begins.
                     // It is not dropped: the next line begins with it.
-                    let for_the_answer = reply.as_ref().is_some_and(|current| {
-                        answer_ready == Some(current.owner.turn())
-                            && current.local_input_ended
-                            && current.playback.is_none()
-                    });
+                    let for_the_answer = answer_ready.is_some()
+                        && match reply.as_ref() {
+                            Some(current) => {
+                                answer_ready == Some(current.owner.turn())
+                                    && current.local_input_ended
+                                    && current.playback.is_none()
+                            }
+                            // That sound's turn is over, the answer's not begun.
+                            None => says.as_ref().is_some_and(crate::say::Says::mind_answers),
+                        };
                     let holding = holding || for_the_answer;
                     // A line ending before a name can carry its continuation
                     // through normal admission, including the busy-room checks.
@@ -10142,7 +10147,7 @@ fn conversation_with_gate_inner(
                 last_publish = monotonic_us();
             }
             let at_us = monotonic_us();
-            let now_is = skill_sound_now(
+            let mut now_is = skill_sound_now(
                 SoundGates {
                     at_us,
                     paused,
@@ -10170,6 +10175,15 @@ fn conversation_with_gate_inner(
                 },
                 says,
             );
+            // A sound with no words was ended for an answer: that answer waits
+            // for no pause in it.
+            if answer_ready.is_some() && reply.is_none() {
+                if says.mind_answers() {
+                    now_is.talked_over = false;
+                } else {
+                    answer_ready = None;
+                }
+            }
             // A paired computer's exact line first: it waits while the
             // person talks, where a skill's sound is refused.
             if let Some(now_state) = play_stream(
@@ -12100,6 +12114,7 @@ fn play_exact_line(
                 session,
                 privacy_generation,
                 name,
+                answers: !ticket.unasked(),
             };
         }
         ticket.begun(monotonic_us());

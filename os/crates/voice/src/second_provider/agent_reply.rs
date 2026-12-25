@@ -89,12 +89,21 @@ pub(super) async fn answer(
     answer_with(shared, context, Asking::Line(said), asked, times).await;
 }
 
-/// The turn `request`, opened for the talk kept as `name` alone.
-pub(super) async fn talk(shared: &Shared, request: u64, name: String, times: Arc<Mutex<Times>>) {
-    let asked = Asker::Written {
-        quoted: false,
-        news: false,
-        moment: false,
+/// The turn `request`, opened for the talk kept as `name` alone. `answers`: it
+/// is what a person's line is answered with.
+pub(super) async fn talk(
+    shared: &Shared,
+    request: u64,
+    (name, answers): (String, bool),
+    times: Arc<Mutex<Times>>,
+) {
+    let asked = match answers {
+        true => Asker::Spoken,
+        false => Asker::Written {
+            quoted: false,
+            news: false,
+            moment: false,
+        },
     };
     answer_with(shared, (request, None), Asking::Talk(name), asked, times).await;
 }
@@ -794,6 +803,7 @@ mod tests {
             session: 1,
             privacy_generation: 1,
             name: "t-1".into(),
+            answers: true,
         });
         let mut named = false;
         tokio::time::timeout(Duration::from_secs(3), async {

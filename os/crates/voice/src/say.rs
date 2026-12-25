@@ -2871,6 +2871,7 @@ impl Says {
         let name = name.clone();
         let waiting = self.waiting.remove(index);
         self.begun_after_hold(&waiting);
+        let answers = waiting.request.answers;
         Some((
             name,
             Ticket {
@@ -2883,7 +2884,9 @@ impl Says {
                 line: waiting.request.line,
                 said: None,
                 pieces: None,
-                unasked: true,
+                // An answer is what a person asked for, also after words of
+                // self-harm: no care hold cuts it.
+                unasked: !answers,
                 moment: false,
             },
         ))

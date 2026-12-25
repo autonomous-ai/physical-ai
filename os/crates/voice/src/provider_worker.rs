@@ -393,6 +393,8 @@ pub enum ProviderInput {
         session: u64,
         privacy_generation: u64,
         name: String,
+        /// It answers what a person said; a remark answers nobody.
+        answers: bool,
     },
 }
 /// Device monotonic microseconds on an explicitly instrumented second-route turn.

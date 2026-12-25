@@ -614,7 +614,7 @@ pub(super) fn rest_goes_on(shared: &Shared, line: u64) {
     if let Ok(mut slot) = shared.kept_answer.lock()
         && let Some(kept) = slot
             .as_mut()
-            .filter(|kept| kept.sayer == line && kept.from.is_some())
+            .filter(|kept| kept.sayer == line && kept.cut.load(Ordering::Acquire))
     {
         kept.sayer = line + 1;
     }
@@ -624,19 +624,26 @@ pub(super) fn rest_goes_on(shared: &Shared, line: u64) {
 /// is for a line whose words come in time.
 pub(super) fn rest_is_over(shared: &Shared, line: u64) {
     if let Ok(mut slot) = shared.kept_answer.lock() {
-        slot.take_if(|kept| kept.request < line && kept.sayer > line && kept.from.is_some());
+        slot.take_if(|kept| kept.request < line && kept.cut.load(Ordering::Acquire));
     }
 }
 
-/// The line whose answer from the agent `request`, a line of no words, cut in
-/// its middle, with more of it to come: the agent is asked what is said now,
+/// The line whose answer from the agent `request`, a line of no words, cut
+/// before its end, or before any of it was heard: the agent is asked what is said now,
 /// told how much was heard ([`Shared::cut_heard`]). It stays kept until that
 /// ask takes its place ([`start_answer`]), as for a line with words.
 pub(super) fn cut_in_part(shared: &Shared, request: u64) -> Option<u64> {
     let slot = shared.kept_answer.lock().ok()?;
-    let kept = slot.as_ref().filter(|kept| kept.sayer == request)?;
-    let heard = kept.from?;
-    (!stopped_short(shared, kept) && !kept.log.ends_by(heard)).then_some(kept.request)
+    let kept = slot
+        .as_ref()
+        .filter(|kept| kept.sayer == request && kept.cut.load(Ordering::Acquire))
+        .filter(|kept| !stopped_short(shared, kept))?;
+    let more = match kept.from {
+        Some(heard) => !kept.log.ends_by(heard),
+        // None of it was heard.
+        None => !kept.sounded.load(Ordering::Acquire),
+    };
+    more.then_some(kept.request)
 }
 
 /// The kept answer for `request`, a line not answered (no words, or held

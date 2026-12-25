@@ -420,6 +420,27 @@ impl Talks {
         }
     }
 
+    /// Done once words of an answer to a person wait for their turn.
+    pub(crate) async fn answer_waits(&self) {
+        loop {
+            let begun = self.begun.notified();
+            tokio::pin!(begun);
+            begun.as_mut().enable();
+            let now_us = pai_ipc::monotonic_us();
+            // A remark, which answers nobody, is kept under its own name.
+            let waits = self.open().iter().any(|talk| {
+                talk.worded
+                    && talk.waiting.is_some()
+                    && talk.line != talk.id
+                    && !talk.let_go(now_us)
+            });
+            if waits {
+                return;
+            }
+            begun.await;
+        }
+    }
+
     fn waiting(&self, line: &str) -> Option<UnboundedReceiver<Event>> {
         let mut open = self.open();
         let at = open
