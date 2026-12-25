@@ -203,6 +203,16 @@ stayed over 30 off for 10 steps, ended on tracking (joint 1, goal 1,908, at
 servo stuck short of its goal still ends on tracking
 (`a_base_stuck_short_of_its_goal_still_ends_on_tracking`).
 
+Two loads are the body's own, and never a hand:
+
+- **What turning costs the base.** Its motor drives harder the faster it goes, so 0.25 for each count a second it really
+  turns toward its goal is taken off before the load is judged (`left_over`, `BASE_TURNING_COST`). By the real speed, not
+  the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
+  quick turns said 59 hands in two hours with nobody near (25 Dec).
+- **The head's own weight.** The pitch ends a move some 32 counts short, reading about 130. While it is that far
+  (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal, it rests short (`rests_short`) and
+  is not in a hand. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.
+
 The bounds for the head and the base were 170 and 150 until 2026-10-13.
 With everything above in place the head still gave way now and then when
 it began to lift from rest, reading 173 to 203 for a little over 120 ms

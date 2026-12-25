@@ -216,6 +216,10 @@ const CONTACT_FLOOR: [u16; 3] = [650, 750, 550];
 /// V1's 550 is 55% of full drive.
 const CONTACT_YAW_SHARE: u16 = 55;
 const CONTACT_STEPS: u8 = 3;
+/// What turning the base costs its own motor, in load for each count a second it really turns: a motor drives harder the
+/// faster it goes, with nothing in its way. Measured on lamp-dbda over 113 minutes with nobody near (25 Dec, #12964): 0.31
+/// and 0.25 in its two hours. The lower one, so that no hand is taken for turning.
+const BASE_TURNING_COST: f32 = 0.25;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -815,6 +819,19 @@ fn note_turn(
     let net = if *seen < FOLLOW_STEPS { 0 } else { FOLLOW_NET };
     *seen += 1;
     goal.abs_diff(position) + net <= goal.abs_diff(then)
+}
+
+/// What is left of the base's `load` once what turning costs it is taken off: something other than its own motion.
+/// `earlier` is where it stood two steps before. By how fast it really turned, not how fast it was asked to, so a hand that
+/// slows it leaves more over, not less; and only toward its `goal`: turned away from it, it is a hand that turns it.
+fn left_over(load: u16, goal: u16, position: u16, earlier: u16) -> u16 {
+    let turned = if goal < position || (goal == position && position < earlier) {
+        earlier.saturating_sub(position)
+    } else {
+        position.saturating_sub(earlier)
+    };
+    let speed = f32::from(turned) / (2.0 * TICK.as_secs_f32());
+    load.saturating_sub((speed * BASE_TURNING_COST) as u16)
 }
 
 /// The window a head or base goal must be inside for a joint whose servo
@@ -4767,6 +4784,13 @@ fn fold_arm<P: PortIo, R: Runtime>(
     Ok(now)
 }
 
+/// Whether a joint this far from `goal` may be held short of it by its own weight alone: farther than
+/// `Limits::tracking`, within [`WAKE_SETTLE`], and not over its load bound.
+fn may_rest_short(limits: &Limits, goal: u16, position: u16, over: u8) -> bool {
+    let apart = goal.abs_diff(position);
+    limits.wake && apart > limits.tracking && apart <= WAKE_SETTLE && over == 0
+}
+
 /// With `--wake on`, one step of a commanded joint that may be held short
 /// of its goal by its own weight: farther than `Limits::tracking` from
 /// `goal` but within [`WAKE_SETTLE`], under its load bound (`over` is the
@@ -4782,8 +4806,7 @@ fn rests_short(
     at: &mut (u16, u16),
     steps: &mut u8,
 ) -> bool {
-    let apart = goal.abs_diff(position);
-    if !limits.wake || apart <= limits.tracking || apart > WAKE_SETTLE || over > 0 {
+    if !may_rest_short(limits, goal, position, over) {
         *steps = 0;
         return false;
     }
@@ -8291,6 +8314,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut seen = [0usize; 3];
     // Each joint's steps off its track not following it (the tracking stop).
     let mut stuck = [0u8; 3];
+    // Where the base stood one and two steps ago ([`left_over`]).
+    let mut base_was: Option<[u16; 2]> = None;
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -13338,8 +13363,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A joint still pushed by a hand a second after it stopped.
         let mut hand_tripped: Option<(Joint, u16)> = None;
         for (index, joint) in COMMANDED.iter().enumerate() {
-            let is = samples[joint.index()];
+            let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
+            if *joint == Joint::BaseYaw {
+                // From here on a load is judged, and only what its own turning doesn't explain can be a hand.
+                let [one, two] = base_was.unwrap_or([is.position; 2]);
+                base_was = Some([is.position, one]);
+                is.load = left_over(is.load, written[index], is.position, two);
+            }
             if !held[index] {
                 held_still[index] = (is.position, 0);
                 stopped_short[index] = None;
@@ -13577,10 +13608,24 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 STALL_LOAD
             };
+            // How far something took it away from its goal since it last stood near it: a joint that lags or stops short
+            // came toward its goal instead.
+            let taken = if written[index] < is.position {
+                is.position.saturating_sub(near_goal_at[index])
+            } else {
+                near_goal_at[index].saturating_sub(is.position)
+            };
+            // The head's pitch carries the head: its motor pushes only as far as it is behind, so it ends a move some 32
+            // counts short, reading about 130, with nobody there ([`rests_short`]). 14 of the 19 hands lamp-dbda's pitch
+            // said in two hours alone (25 Dec) were that. The base and the roll carry no weight.
+            let by_weight = index == 0
+                && taken <= STALL_SLACK
+                && may_rest_short(&limits, written[index], is.position, over_load[index]);
             let pushed = in_a_hand
                 && off_track[index] >= limits.load_steps.max(1)
                 && is.load > stall_load
-                && !following;
+                && !following
+                && !by_weight;
             if over_load[index] >= limits.load_steps.max(1) || pushed || touched {
                 // Something resists. A living thing stops pushing; it does
                 // not faint. The joint's goal becomes where it is and it is
