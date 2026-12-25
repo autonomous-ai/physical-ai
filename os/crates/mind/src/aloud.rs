@@ -705,6 +705,7 @@ impl Mind {
         let said_us = line.said_us();
         let called = line.why != Some(CalledWhy::ForMe);
         let care = line.care && !line.is_note();
+        let start_us = line.start_us;
         let (out, words) = mpsc::channel(16);
         let (heard_tx, heard) = oneshot::channel();
         let (written_tx, written) = oneshot::channel();
@@ -751,7 +752,7 @@ impl Mind {
             }
         );
         if care && newest() {
-            self.still_here();
+            self.still_here(start_us);
         }
         (heard, newest() && !ended())
     }
@@ -760,19 +761,18 @@ impl Mind {
     /// when nothing is said after it, the lamp says once that it is still here, and the line follows
     /// ([`pai_care::STILL_HERE`]). The voice does that for itself, while it runs. Never into words
     /// they are saying: a line under way is heard out first, and one for the lamp has its own
-    /// answer. A mute since lets it go.
-    fn still_here(&self) {
+    /// answer. A mute since their line began, also the one that cut the answer, lets it go.
+    fn still_here(&self, start_us: u64) {
         let Some(mind) = self.me.upgrade().filter(|_| self.place_owed().is_some()) else {
             return;
         };
-        let cut_us = clock::now_us();
         let turn = self.newest.load(Ordering::SeqCst);
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_micros(pai_care::STILL_HERE_AFTER_US)).await;
             loop {
                 let under_way = mind.line_to_come(|_| true);
                 let nothing_since = mind.newest.load(Ordering::SeqCst) == turn
-                    && mind.senses.shut_us() < cut_us
+                    && mind.senses.shut_us() <= start_us
                     && mind.place_owed().is_some();
                 if !nothing_since {
                     return;
