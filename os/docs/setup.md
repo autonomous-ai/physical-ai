@@ -195,8 +195,10 @@ per-lamp facts (the servos' daily load and temperature peaks in
 sha256, no person data; the chosen voice is in the keys the reset wipes,
 #7771), and physical privacy.
 
-Onboarding uses `/var/lib/pai/voice/onboarding/progress.json`; the privacy
-checkpoint and transient handoff files share its root-owned 0700 directory.
+The setup walk is gone; its file, `/var/lib/pai/voice/onboarding/progress.json`,
+stays: the voice keeps the owner in it, and on a lamp set up with the walk
+`pai-setup meeting` reads it once. Its root-owned 0700 directory holds nothing
+else of use.
 The room sounds yes (#1722 item 1) is `/var/lib/pai/consent/room-sounds.json`,
 0640 root:pai (pai-cloud reads it for the app; pai-ears takes it on `consent/state`
 from the voice, [onboarding.md](onboarding.md)), and the app or an earlier walk can have saved
@@ -204,7 +206,6 @@ face expression consent at `/var/lib/pai/consent/face-expressions.json`
 beside it, and pai-seen's opt-in (#6543, seen.md) is `seen-activity.json` there
 too, with the app's desk noticing mark beside it, `seen-activity-mark.json`
 (cloud.md, "Desk noticing from the app"); both reset plans wipe all four files.
-The product unit names that canonical file and turns `PAI_ONBOARDING` on.
 Both reset plans wipe the entire directory's contents, including pending writes,
 temporary files and mailbox descendants, retaining the empty private container.
 Every skill that comes with the lamp is kept. A skill put on from a package, made by
@@ -946,22 +947,21 @@ With `PAI_FIRST_UPDATE=on` in `pai-setup`'s unit, setup writes
 `/var/lib/pai-setup/first-update` (`pai_msgs::FIRST_UPDATE_FILE`, 0644,
 `{"at_unix_ms": <ms>, "boot": {"id", "ms"}}`) just before its marker, after the first volume
 (`crates/setup/src/first_update.rs`). The marker starts the lamp as before;
-the file asks for one thing more: the lamp's first update, before the setup
-walk begins.
+the file asks for one thing more: the lamp's first update, before its first
+talk.
 
 - lamp-update, with the same switch, starts a round at once while the file
   is there and removes it when that round ends, whatever its outcome
   ([updates.md](updates.md), "The first update after setup").
-- The voice, with the same switch, holds the walk's beginning while it is
-  there, and says one line in the owner's language once a build with changes
-  is being fetched ([onboarding.md](onboarding.md), "Held for the first
-  update").
+- `setup/meeting` says `updating` while it is there, so the lamp's mind knows it
+  is being updated and will start again soon, and can say so
+  ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 - pai-cloud tells the app when an update starts and ends
   ([cloud.md](cloud.md), `update.started`, `update.ended`).
 - The file counts as gone for every reader twenty minutes after `at_unix_ms`
   (`FIRST_UPDATE_WITHIN_MS`, the product's call on #6284: 10 min, raised to 20
   after a 0.17 MB/s office network on lamp-e82d), so a lamp-update
-  that never ran or died never holds the walk longer. Within the boot that
+  that never ran or died never holds anything longer. Within the boot that
   wrote it, the twenty minutes are counted on that boot's own clock (`boot`:
   `/proc/sys/kernel/random/boot_id` and `/proc/uptime` in ms), since a new
   lamp joins Wi-Fi on its last saved wall clock, often hours behind, and

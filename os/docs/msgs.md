@@ -935,7 +935,7 @@ the voice's `net::tts`), `fit_voice` takes a name of it or `""`,
 Voice's `onboarding::required_face::proof` re-exports it, preserving that
 controller import path. It depends on `pai-turn-owner::BootId`; it adds no
 bus topic, socket, clock, entropy source or storage. The actual Eyes runtime
-serves it, with `PAI_ONBOARDING_WALK_V2=on`, on the bus's `eyes/who`
+serves it, with `PAI_ONBOARDING_WALK_V2=on` in its own unit (no product sets it), on the bus's `eyes/who`
 (#10152; the eyes' `--who-socket` is taken and ignored).
 See [the trial and its limits](eyes.md#required-face-setup-trial-8971).
 

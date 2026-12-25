@@ -209,8 +209,7 @@ subscriber's checks: some 30 µs, against the 1.5 s a grant lasts and the
 eyes' loop, which acts on a no at its next turn. A lamp's numbers are its
 kit's.
 
-For the onboarding privacy step the voice may follow its no with a no that
-asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
+The voice may follow its no with a no that asks for a receipt (`{"allowed":false,"close_receipt":N}`). Once the camera
 is shut, after the device's stop has
 returned and never while it is open, the eyes say so on `eyes/camera_closed`
 (`pai_msgs::CameraClosed`, `{"close":N,"released":true|false}`, with
@@ -218,13 +217,11 @@ returned and never while it is open, the eyes say so on `eyes/camera_closed`
 freed, file closed) returned without a fault; a camera not opened since the
 eyes started is released. An ask that comes while the camera is open waits
 for the next close. The eyes hold one ask at a time: a second ask before the
-first is answered replaces it, and the first is never answered. Onboarding
-then reads the first close as camera not proven when its 2 s wait ends,
-which is the safe side. The publisher is kept alive on every turn of the
+first is answered replaces it, and the first is never answered. Only the setup
+walk ever asked for one; nothing asks since it went. The publisher is kept alive on every turn of the
 eyes' loop, camera open or shut (before, the looks kept only the faces'
 alive, so with the camera open it lapsed), which is how the voice knows
-these eyes give receipts
-([onboarding.md](onboarding.md#physical-privacy-step-841)).
+these eyes give receipts.
 
 This is a narrower arrangement than the camera worker described in
 [camera-runtime.md](camera-runtime.md), which takes its permission from the
@@ -1649,8 +1646,7 @@ tool, camera access or deletion ledger.
 Voice uses the authenticated target read to reconcile its retained v2 setup
 owner/receipt checkpoint. Its receipt-bound notification guard stays intact;
 neither a legacy mailbox message nor a name lookup can authorize cleanup.
-The [checkpoint transaction](onboarding.md#required-face-checkpoint-erasure)
-has its own crash recovery and two exact-head privacy reads. The trial stays
+The checkpoint transaction has its own crash recovery and two exact-head privacy reads. The trial stays
 off pending those reads and the existing run approval.
 
 External retained copies and opaque identifying root metadata are outside the
@@ -1659,7 +1655,7 @@ the lamp holder must erase the participant's identifying records from every
 retained trial copy as well. Keep only aggregates and a non-identifying erasure
 record; never restore an erased snapshot or its old legacy data. The product
 operation preserves opaque root additive metadata rather than guessing which
-person it belongs to. See [the trial erasure procedure](setup-required-face-trial.md#retention-decision-and-rollback).
+person it belongs to.
 This is scoped logical erasure, not forensic storage erasure.
 
 **Recognition after setup.** The runtime recognizes against the complete
@@ -2936,7 +2932,7 @@ With the switch:
   `NOT_HEARD_SPELLED`, `NEAR_TO`); `NOT_HEARD_SAY_AGAIN` says no name back.
   At setup, with the onboarding nudge off, a person's line that spells
   their name is told the read-back to say beside it, the name as a word
-  ([onboarding.md](onboarding.md), #5580 row 2).
+  (#5580 row 2).
 
   Why the turn in hand, from lamp-4ace on 16 October at 16:46 (the first
   builder on #1057, the records described without the words): a
@@ -3106,8 +3102,7 @@ With the switch:
 
   Past setup, the
   check is as before. Nobody is known yet at setup, so the line is the
-  room's: another voice's "Yes." or spelling counts the same as theirs
-  ([onboarding.md](onboarding.md), step 2).
+  room's: another voice's "Yes." or spelling counts the same as theirs.
 - **A new face only on a yes to keeping it** (`PAI_NAME_LEARN_FIX=on`,
   on in the product unit, #7331). Past setup, a `remember_my_face` with no
   `replace` is sent to the eyes only when the turn in hand asks for their

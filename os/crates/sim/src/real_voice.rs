@@ -2165,7 +2165,6 @@ mod tests {
         for switch in [
             "PAI_SAY",
             "PAI_MAKE_SKILL",
-            "PAI_ONBOARDING",
             "PAI_SAME_VOICE_FOR",
             "PAI_SERVICES",
             "PAI_FIRST_OUTPUT",
@@ -2244,7 +2243,6 @@ mod tests {
         let mut inherited: Vec<(OsString, OsString)> = [
             ("PAI_SAY", "on"),
             ("PAI_VOICE_ROUTE", "second"),
-            ("PAI_ONBOARDING", "on"),
             ("PAI_BUS_AUDIO", "on"),
             ("PAI_SIM_MIC", "x"),
             ("LAMPOS_VOICE_GEMINI_KEY", FAKE_KEY),
@@ -2303,7 +2301,6 @@ mod tests {
         for gone in [
             "PAI_SAY=",
             "PAI_VOICE_ROUTE=",
-            "PAI_ONBOARDING=",
             "PAI_BUS_AUDIO=",
             "PAI_SIM_MIC=",
             "LAMPOS_VOICE_",

@@ -369,13 +369,6 @@ skill they installed in the same folder. A core skill turned on stays on:
 install keeps it in `/var/lib/pai-skills-state/on` and writes its
 `skill.toml` turned on ([skills.md](skills.md), #2585).
 
-The core `onboarding` folder is installed too. It contributes no model tool;
-its privacy invitation bridge remains inactive without the voice's explicit
-onboarding switch, Controls' privacy receipts (`PAI_PRIVACY_CONTROLS=on`;
-the product's voice and controls units set both switches), valid hardware profile and pending
-invitation. Private progress lives under `/var/lib/pai/voice/onboarding/`;
-factory reset wipes that state, not the skill package.
-
 The product units also name private durable stores for
 [Bedtime and Morning](bedtime-morning.md). Skills is given
 `Environment=PAI_SKILLS_DAILY_FILE=/var/lib/pai-skills-state/daily.json`
