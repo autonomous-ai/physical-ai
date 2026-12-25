@@ -22,6 +22,9 @@ pub struct Told<'a> {
     pub answering: &'a [&'a str],
     /// What was before this was forgotten, though the world may not know of it yet.
     pub forgot_us: u64,
+    /// Whether whoever is here may be told every word said here (`PAI_PRIVATE_ROOM`). Elsewhere words
+    /// older than the mind's own last lines, or not said to the lamp, are for the one who said them.
+    pub private_room: bool,
     pub now_us: u64,
 }
 
@@ -39,6 +42,7 @@ impl Mind {
             world,
             answering,
             forgot_us: self.senses.forgot_us(),
+            private_room: self.senses.private_room(),
             now_us: crate::clock::now_us(),
         };
         note(own, &told)
@@ -150,6 +154,10 @@ fn in_words(
         let to_it = line.called.as_ref().is_some_and(|called| called.open);
         let mut by = Sayer::seen(line.face.as_deref(), told.world);
         by.person = by.person.or_else(|| line.person.clone());
+        let lately_to_it = to_it && since < OWN_KEEPS;
+        if !(told.private_room || lately_to_it || is_now(&by, told) == Some(true)) {
+            return None;
+        }
         return Some(format!(
             "{}{}: \"{}\"",
             they_said(&by, told),
@@ -160,7 +168,7 @@ fn in_words(
     if let Some(said) = &entry.said {
         // The newer ones are the mind's own to tell, which knows what of them may be said again.
         let since = Duration::from_micros(told.now_us.saturating_sub(entry.at_us));
-        let old = since >= OWN_KEEPS && !said.care && said.withheld.is_none();
+        let old = told.private_room && since >= OWN_KEEPS && !said.care && said.withheld.is_none();
         let cut = if said.cut { " (cut short)" } else { "" };
         return (old && !said.text.trim().is_empty())
             .then(|| format!("you said: \"{}\"{cut}", quoted(&said.text)));
@@ -250,6 +258,7 @@ mod tests {
             world: Some(world),
             answering,
             forgot_us: forgot_s * S,
+            private_room: true,
             now_us: 1_000 * S,
         };
         note(own, &told)
@@ -328,5 +337,43 @@ mod tests {
              whoever you can't tell by their face: the one here now, or another):\n\
              - 15 min ago, you said: \"an old one\"\n- 1 min ago, someone said: \"What time is it?\""
         );
+    }
+
+    #[test]
+    fn outside_a_private_room_words_not_said_to_it_or_long_ago_are_for_whoever_said_them() {
+        let by = |face: &str, open: bool| match open {
+            true => json!({"face": face, "called": {"open": true, "why": "for_me"}}),
+            false => json!({"face": face}),
+        };
+        let world = world(&[
+            heard(100, "l-1", "theirs, long ago", by("b", true)),
+            heard(110, "l-2", "mine, long ago", by("a", true)),
+            json!({"kind": "sudden_sound", "at_us": 400 * S}),
+            heard(900, "l-3", "theirs, to nobody here", by("b", false)),
+            heard(910, "l-4", "nobody knows whose", by("c", false)),
+            heard(920, "l-5", "theirs, to the lamp", by("b", true)),
+        ]);
+        let words = |now: &Sayer, private_room: bool| {
+            let told = Told {
+                now: Some(now),
+                world: Some(&world),
+                now_us: 1_000 * S,
+                private_room,
+                ..Told::default()
+            };
+            let told = note(&[], &told);
+            let said = told.lines().filter_map(|line| line.split('"').nth(1));
+            assert!(told.contains("there was a sudden sound"));
+            said.filter(|said| *said != "someone said")
+                .map(str::to_owned)
+                .collect::<Vec<_>>()
+        };
+        let speaks = Sayer::seen(Some("a"), Some(&world));
+        assert_eq!(
+            words(&speaks, false),
+            ["mine, long ago", "theirs, to the lamp"]
+        );
+        assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
+        assert_eq!(words(&speaks, true).len(), 5);
     }
 }
