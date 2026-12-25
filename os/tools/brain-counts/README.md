@@ -24,7 +24,7 @@ Every line in them is invented. No key, no address and no picture is in here.
 | `stream/note_words3.py` | which words make it write notes; `Q3` adds an opening |
 | `stream/attention3.py` | what the thinking does while the voice answers, with and without being told. **Its "not told" side is wrong:** it gives the person's line again in every moment, step 1 only once. Use `again7.py` |
 | `stream/again5.py`, `again6.py`, `again7.py` | does the thinking ask the talk's own question again? Told as step 1 tells it (`moment()` in `thought/src/stream.rs`), and with the shared facts (0.162) |
-| `stream/come_back.py` | somebody comes back: does the thinking have the lamp say something, about what they told it last, and nothing of it beside somebody else or to a stranger? As it was told `before` and as `told` now (0.245). 192 asks: 16 invented talks, six kinds, two sides. `PERSON` is a still of one person at a desk; `FAKE=1` tries the judge |
+| `stream/come_back.py` | somebody comes back: does the thinking have the lamp say something, about what they told it last, and nothing of it beside somebody else or to a stranger? As it was told `before` and as `told` now (0.245). And ten minutes later, does it greet them again? 224 asks: 16 invented talks, eight kinds, six of them on two sides. `PERSON` is a still of one person at a desk; `FAKE=1` tries the judge |
 | `stream/ninth.py` | the lamp's own minute round 03:07:28 on 25 Dec, step by step, with invented words: does the thinking ask the talk's question again? `SIDES`, `RUNS`. `EMPTY` is shown here: a still of an empty desk |
 | `stream/lean2.py` | does it say "sit back" again, once it has said it? |
 | `stream/pick3.py` | hello and music, chosen by the mind itself |

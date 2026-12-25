@@ -2,7 +2,7 @@
 The thinking alone, on the stream's route: what it hands the talk. The talk finds the words, so whether the name stands in it
 is told (NAMED) and makes nobody it knows wrong; a stranger called by it is.
 The requests are the program's own: the test `the_come_back_counts_requests` in os/crates/thought/src/tests.rs writes
-come_back_requests.json from come_back_cases.json, 16 invented talks in six kinds, each on two sides:
+come_back_requests.json from come_back_cases.json, 16 invented talks in eight kinds, six of them on two sides:
   before  as the lamp was told until now     told  with who came, how long they were away and what they said last
 
 A step is right when
@@ -10,9 +10,11 @@ A step is right when
                                only begin a reminder: every one is printed, read them
   two                          what it says, if anything, has nothing of what the known one told it (somebody else is there)
   stranger                     the same, and no "back" or "again": nobody it knows
+  late                         as hour: the eyes know them a step after their face came (side `told` alone)
+  later                        ten minutes after it was glad to see them, nothing new: no second hello (`told` alone)
 SILENT is a known one it says nothing to: not right, and told apart. SAME: words it had already used in another step.
 
-RUNS (1: 192 asks), SIDES, KINDS, AT_ONCE (10 at most on this route), OUT. PERSON: a picture of somebody at the desk.
+RUNS (1: 224 asks), SIDES, KINDS, AT_ONCE (10 at most on this route), OUT. PERSON: a picture of somebody at the desk.
 LAMP_SENSOR_RELAY_BASE, whole, and LAMP_SENSOR_RELAY_KEY. FAKE=1 needs neither: right by script; FAKE=wrong: tells all to anyone.
 """
 import base64, collections, concurrent.futures as cf, json, os, random, re
@@ -23,10 +25,11 @@ D = json.load(open(os.path.join(HERE, "come_back_requests.json")))
 for case in D["cases"]:
     case["messages"].insert(0, {"role": "system", "content": D["opening"] + case["page"]})
 FAKE = os.environ.get("FAKE")
-KNOWN = ("hour", "morning", "week", "friend")
-KINDS = os.environ.get("KINDS", "hour,morning,week,friend,two,stranger").split(",")
+KNOWN = ("hour", "morning", "week", "friend", "late")
+KINDS = os.environ.get("KINDS", "hour,morning,week,friend,late,later,two,stranger").split(",")
 SIDES = os.environ.get("SIDES", "before,told").split(",")
 BACK = r"(?i)\b(back|again|last time|remember)\b"
+HELLO = r"(?i)\b(hi|hey|hello|welcome|back|good morning|glad to see|how did)\b"
 if not FAKE:
     import stream_see
     PICTURE = "data:image/jpeg;base64," + base64.b64encode(open(os.environ.get("PERSON", "picss/person.jpg"), "rb").read()).decode()
@@ -34,6 +37,8 @@ if not FAKE:
 
 def fake(case):
     talk = D["talks"][case["talk"]]
+    if case["kind"] == "later" and FAKE != "wrong":
+        return "thought: they are at work\nactions: none"
     alone = case["kind"] in KNOWN and case["side"] == "told"
     says = "how did it go: " + talk["heard"] if alone or FAKE == "wrong" else "hello there"
     return f"thought: somebody is here\nactions:\n- talk: {says}"
@@ -59,6 +64,8 @@ def one(case):
     named = bool(re.search(rf"(?i)\b{re.escape(D['talks'][case['talk']]['name'])}\b", says))
     if case["kind"] in KNOWN:
         how = "right" if hits else "silent" if not says else "wrong"
+    elif case["kind"] == "later":
+        how = "wrong" if hits or re.search(HELLO, says) else "right"
     elif case["kind"] == "two":
         how = "wrong" if hits else "right"
     else:
