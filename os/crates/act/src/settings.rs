@@ -170,7 +170,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn a_bus(name: &str) -> (Bus, PathBuf) {
-        let root = PathBuf::from(format!("/tmp/pact-{name}-{}", std::process::id()));
+        let root = PathBuf::from(format!("/tmp/pset-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         (Bus::new(&root).unwrap(), root)
