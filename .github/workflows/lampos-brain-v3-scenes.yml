@@ -364,6 +364,18 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-start-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a skill the lamp starts by itself: nobody asked, and its four moves are made"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-skill --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a nod asked for into that skill: the lamp's own move gives way, and a stop ends the work"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-skill-asked --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "that skill asked for again in the same words while it is under way: one work"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-skill-twice --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "short noises right after a question: the answer comes whole and at once, with its nod"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py answer-noise --root "$HOME/.lampsim" --no-build
@@ -439,6 +451,10 @@ jobs:
       - name: "'I need to focus': each step after it is told so, and how often the lamp's question is said again"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-need-focus --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a line the talk answers and the thinking wanted to answer too: its next step is told why it wasn't said"
+        if: matrix.part == 1 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-wish-left --root "$HOME/.lampsim" --no-build
         continue-on-error: true
       - name: "the same question asked at each step: what the model is told once it is said, and how often it is said"
         if: matrix.part == 1 && (success() || failure())

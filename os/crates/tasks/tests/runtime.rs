@@ -1931,6 +1931,8 @@ fn work_is_told_on_the_bus_before_it_is_handed_over() {
         thread::sleep(Duration::from_millis(5));
     };
     told.check().unwrap();
+    // Since when it runs, for whoever asked the one before it.
+    assert!(told.since_us.is_some());
     let work = &told.tasks[0];
     assert_eq!(work.id, prepared["id"].as_u64().unwrap());
     assert_eq!(
