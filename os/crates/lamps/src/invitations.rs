@@ -51,8 +51,9 @@ pub trait Catalog {
     fn version(&self, action: &LampsAct) -> Option<String>;
 }
 
-/// The moves every body plays by name, and any light. A move's clip isn't
-/// compared yet, so lamps of different builds may play it differently.
+/// The moves every body plays by name, and any light. A move with frames of its
+/// own is that recording's digest ([`BodyMoveRequest::DIGESTS`]), so lamps whose
+/// builds play it differently don't do it together.
 pub struct Named;
 
 impl Catalog for Named {
@@ -61,7 +62,11 @@ impl Catalog for Named {
             LampsActKind::Body => BodyMoveRequest::NAMED.contains(&action.what.as_str()),
             LampsActKind::Light => true,
         };
-        has.then(|| "1".into())
+        let recording = match action.kind {
+            LampsActKind::Body => BodyMoveRequest::digest(&action.what),
+            LampsActKind::Light => None,
+        };
+        has.then(|| recording.unwrap_or("1").into())
     }
 }
 

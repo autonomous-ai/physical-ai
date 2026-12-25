@@ -34,7 +34,7 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 ## Doing something together
 
 1. A lamp invites: a move, a light, or one of each. The message has a code, the start time, and what it is.
-2. Each other lamp checks what it can know: it has those acts, the network has set both clocks and they agree within 0.2 s, and there is time left. Its mind is told the invitation, and whether it could join.
+2. Each other lamp checks what it can know: it has those acts, its move is the same recording, the network has set both clocks and they agree within 0.2 s, and there is time left. Its mind is told the invitation, and whether it could join.
 3. Its mind joins or declines. A lamp whose mind says nothing stays out, and the one who invited isn't told so.
 4. A second before the start the one who invited closes it and tells each lamp who is in. From then on each has the plan on `lamps/plan`.
 5. At the start time each lamp's `pai-act` begins its own acts, by its own clock.
@@ -44,6 +44,8 @@ A step's or an ask's `what` holds at most 480 bytes, so a text with many accente
 - **Two invite at once:** the lower code stays, and the other lamp may join it.
 - **At most eight lamps** are in one plan.
 - **A late yes** is told "closed", and its lamp stays out.
+- **The same recording.** A move's version is a digest of the frames and step the body takes for it when no level is asked, before its energy level and variation (`BodyMoveRequest::DIGESTS`; a `pai-body` test fails when a clip changes without it). Another recording is `other_version`. A move made from the lamp's own pose (`stand`, `fold`, `shift`, `look_at_face`, the aims) and a light have none.
+- **Update both lamps together.** A build from before the digests says `1` for every move, so it and a newer one tell each other `other_version` for a move. They can still do a light together.
 
 ## An agreed move and the lamp's own
 
@@ -93,6 +95,6 @@ One scene by name instead of `all`: `tell`, `join`, `decline`, `both`, `light`, 
 - **`pai-lamps` ended and not started again** (stopped by hand, or past its start limit) leaves a plan it had agreed for `pai-call`, and for `pai-act`, which still starts it. One that starts again, within a second of a crash or a kill, first says that plan off (`restarted`) and tells the other lamps, as after a person's stop (adds no rule).
 - **An invitation or a yes under way** when `pai-lamps` ends is forgotten: its ask gets no outcome.
 - **A dance a person here asked for,** as on the lamp that invites, is not cut by a call by name, nor by a move from the person's own app: both are asked as `conversation`, and the body holds that dance as `person`. A stop ends it. It is so for any move a person asked for, with other lamps or not. On an invited lamp both take the agreed move's place, by naming it in `instead`; the app's is by reading, not tried.
-- **A move's version is only its name today.** The clips themselves are not compared, so two lamps with different recordings of one move would each play their own.
+- **How a body plays one recording isn't compared:** its energy level and variation, its speed limits, smoothing and tuning, nor anything about a move with no recording.
 - **Who said yes too late** goes to the journal alone. The mind that invited isn't told; a `lamps/late` topic is a possible later addition.
 - **No lamp can prove who it is.** That needs keys, and the owners' yes to pairing.
