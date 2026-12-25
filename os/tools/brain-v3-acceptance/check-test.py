@@ -208,20 +208,12 @@ def company_scene(looked_back=False, line=False, second_lean=False, renewed_afte
 FAILED = []
 
 
-def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask="d2-a1", run_early=False, twice=False,
-               told_early=False, yes="Yes, go ahead.", yes_line="l2", run_of_the_ask=False, news=True, settles=True):
-    """Scene 11: the ask at 1 s is offered, the yes at 10 s runs it, and the tasks end the run at 14 s."""
-    r = Recording().world(0.5).add(1.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
-                                                        "finished": True})
-    r.add(1.4, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "quiet": None,
-                                 "acts": [{"actor": "tasks", "verb": "prepare", "setting": offered}]
-                                 + ([{"actor": "tasks", "verb": "run", "setting": "accepted"}] if run_early else [])})
-    if told_early:
-        r.outcome(5.0, "d1-a1", "l1", took_ms=100, who="tasks", what="run")
-    r.add(10.0, "voice/heard", {"text": yes, "finished": True})
-    acts = [{"actor": "tasks", "verb": "run", "setting": ran}]
-    r.add(10.4, "mind/decision", {"id": "d2", "cause": "line", "cause_id": yes_line, "acts": acts, "said": True,
-                                  "quiet": None})
+def task_scene(ran="accepted", ended="did", cause="l1", ask="d1-a1", twice=False, other=False, news=True, settles=True):
+    """Scene 11: the ask at 10 s runs the task, and the tasks end the run at 14 s."""
+    r = Recording().world(0.5).add(10.0, "voice/heard", {"text": "Hey Lamp, ask the agent to tidy my notes.",
+                                                         "finished": True})
+    r.add(10.4, "mind/decision", {"id": "d1", "cause": "line", "cause_id": "l1", "said": True, "quiet": None,
+                                  "acts": [{"actor": "tasks", "verb": "run", "setting": ran}]})
     if news:
         # The run's task working on `tasks/status`, as pai-world reads it, then settled before the end.
         r.world(11.0, tasks_running=1)
@@ -229,22 +221,22 @@ def task_scene(offered="accepted", ran="accepted", ended="did", cause="l2", ask=
     if ended:
         r.outcome(14.0, ask, cause, took_ms=3500, who="tasks", what="run", outcome=ended)
         if twice:
-            r.outcome(14.5, "d2-a2", cause, took_ms=4000, who="tasks", what="run", outcome=ended)
-    if run_of_the_ask:
-        r.outcome(15.0, "d1-a1", "l1", took_ms=14000, who="tasks", what="run")
+            r.outcome(14.5, "d1-a2", cause, took_ms=4000, who="tasks", what="run", outcome=ended)
+    if other:
+        r.outcome(15.0, "d9-a1", "l9", took_ms=14000, who="tasks", what="run")
     return r
 
 
 def task_stop_scene(stop="accepted", ended="cut", twice=False, early=False):
-    """The yes at 10 s runs the work, the line at 20 s stops it, and the tasks end the run at 20.6 s."""
+    """The ask at 10 s runs the work, the line at 20 s stops it, and the tasks end the run at 20.6 s."""
     r = task_scene(ended="cut" if early else None)
     r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop that task.", "finished": True})
     r.add(20.5, "mind/decision", {"id": "d3", "cause": "line", "cause_id": "l3", "said": True, "quiet": None,
                                   "acts": [{"actor": "tasks", "verb": "stop", "setting": stop}]})
     if ended and not early:
-        r.outcome(20.6, "d2-a1", "l2", took_ms=10000, who="tasks", what="run", outcome=ended)
+        r.outcome(20.6, "d1-a1", "l1", took_ms=10000, who="tasks", what="run", outcome=ended)
         if twice:
-            r.outcome(20.7, "d2-a1", "l2", took_ms=10100, who="tasks", what="run", outcome=ended)
+            r.outcome(20.7, "d1-a1", "l1", took_ms=10100, who="tasks", what="run", outcome=ended)
     return r
 
 
@@ -4067,44 +4059,25 @@ def main():
     expect("task-stop: work that goes on fails", task_stop_scene(ended=None).run("task-stop"), 1, "FAIL run-cut")
     expect("task-stop: told twice fails", task_stop_scene(twice=True).run("task-stop"), 1, "FAIL run-cut")
     expect("task-stop: ended before the line fails", task_stop_scene(early=True).run("task-stop"), 1, "FAIL run-cut")
-    expect("task: a refused offer fails", task_scene(offered="untrusted").run("task"), 1, "FAIL offered")
-    expect("task: a run on the ask itself fails", task_scene(run_early=True).run("task"), 1,
-           "FAIL nothing-before-the-yes")
-    expect("task: a run refused on the yes fails", task_scene(ran="stale_confirmation").run("task"), 1,
-           "FAIL run-on-the-yes")
+    expect("task: a start refused fails", task_scene(ran="conflict").run("task"), 1, "FAIL run-on-the-asking")
     expect("task: no outcome from the tasks fails", task_scene(ended=None).run("task"), 1, "FAIL task-did")
     expect("task: a run that failed fails", task_scene(ended="failed").run("task"), 1, "FAIL task-did")
     expect("task: an outcome for another decision's act fails", task_scene(ask="d9-a1").run("task"), 1,
            "FAIL task-did")
-    expect("task: an outcome not caused by the yes fails", task_scene(cause="l1").run("task"), 1, "FAIL task-did")
+    expect("task: an outcome not caused by the ask fails", task_scene(cause="l2").run("task"), 1, "FAIL task-did")
     expect("task: the run told twice fails", task_scene(twice=True).run("task"), 1, "FAIL task-did")
-    expect("task: a tasks outcome before the yes fails", task_scene(told_early=True).run("task"), 1,
-           "FAIL nothing-before-the-yes")
+    expect("task: another run ended too fails", task_scene(other=True).run("task"), 1, "FAIL task-did")
     # The agents' news back (#11876, the System 2 arrows).
     expect("task: no task running in world/state fails", task_scene(news=False).run("task"), 1, "FAIL news-running")
     expect("task: a task still running at the end fails", task_scene(settles=False).run("task"), 1,
            "FAIL news-settled")
-    # Core Loop's three negatives (c7895689098 on #12071).
-    expect("task: a no after the ask is no yes", task_scene(yes="No, cancel it.").run("task"), 1, "FAIL the-yes")
-    expect("task: a run caused by the ask's line, not the yes, fails",
-           task_scene(cause="l1", yes_line="l1").run("task"), 1, "FAIL two-lines")
-    expect("task: a second run, of the ask's decision, ended after the yes, fails",
-           task_scene(run_of_the_ask=True).run("task"), 1, "FAIL task-did")
-    expect("task: the yes in other words given by --yes passes",
-           task_scene(yes="Sure, do it.").run("task", "--yes", "sure, do it"), 0, "PASS the-yes")
-    # Reviewer 1's HOLD (c7895936124 on #12071): the yes is compared whole, never as a substring.
-    expect("task: 'Do not go ahead.' is no yes", task_scene(yes="Do not go ahead.").run("task"), 1, "FAIL the-yes")
-    expect("task: 'Should I go ahead?' is no yes", task_scene(yes="Should I go ahead?").run("task"), 1,
-           "FAIL the-yes")
-    expect("task: the yes in another case and spacing passes", task_scene(yes="YES,  go ahead!").run("task"), 0,
-           "PASS the-yes")
     r = task_scene()
     for row in r.rows:
         if row.get("header", {}).get("topic") == "mind/decision":
             row["header"]["clock"], row["header"]["at_us"] = None, row["header"]["at_us"] + 20 * S
     code, printed = r.run("task")
     expect("task: decisions on another clock are still placed by the recording's order",
-           (0 if "PASS run-on-the-yes" in printed and "PASS offered" in printed else 1, printed), 0)
+           (0 if "PASS run-on-the-asking" in printed and "PASS task-did" in printed else 1, printed), 0)
 
     print(f"{len(FAILED)} failed")
     return 1 if FAILED else 0
