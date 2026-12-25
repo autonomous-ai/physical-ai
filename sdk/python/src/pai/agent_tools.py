@@ -23,7 +23,7 @@ from websockets.sync.client import unix_connect
 
 from ._catalog import catalog
 from .errors import NotConnected
-from .mcp_server import NoSuchTool, Refused, Server, WithPictures, serve
+from .mcp_server import NoSuchTool, Server, WithPictures, serve
 
 SOCKET = "/run/pai-control/control.sock"
 
@@ -113,7 +113,11 @@ def _why(said: dict[str, Any]) -> str:
 
 class AgentTools(Server):
     """One server for all of an agent's work: each call says which piece it is for (:data:`TASK`), and
-    ``open_door`` makes a door for that number at its first call."""
+    ``open_door`` makes a door for that number at its first call.
+
+    What the robot doesn't do is an answer, in words. Only a door that can't be reached is an error: an
+    agent such as Hermes counts errors against the whole server, and after a few lets no work's call
+    through, a stop neither."""
 
     def __init__(self, open_door: Callable[[int], Door]) -> None:
         super().__init__("this robot")
@@ -134,12 +138,12 @@ class AgentTools(Server):
         args = dict(args)
         task = args.pop(TASK, None)
         if type(task) is not int:
-            raise Refused(f"{name} wasn't done: it is for no piece of work the robot knows")
+            return f"{name} wasn't done: it is for no piece of work the robot knows"
         came = self._door(task)(name, args)
         if came.get("ok") is not True:
             # What was done before it ended is part of the answer: two moves of three, say.
             done = f" (so far: {json.dumps(came['result'], ensure_ascii=False)})" if came.get("result") else ""
-            raise Refused(f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}")
+            return f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}"
         return WithPictures(came.get("result"), came["pictures"]) if came.get("pictures") else came.get("result")
 
     def _door(self, task: int) -> Door:

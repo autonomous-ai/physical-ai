@@ -56,13 +56,13 @@ def test_a_call_goes_through_the_door_as_it_was_made():
 
 def test_a_refusal_is_told_with_its_reason():
     [answer] = ask(lambda name, args: {"ok": False, "why": "stopped"}, ("tools/call", {"name": "move", "arguments": {"_task": 7}}))
-    assert answer["result"]["isError"]
-    assert answer["result"]["content"][0]["text"] == "move wasn't done: stopped"
+    assert not answer["result"]["isError"]
+    assert "move wasn't done: stopped" in answer["result"]["content"][0]["text"]
 
 
 def test_an_answer_without_ok_is_no_success():
     [answer] = ask(lambda name, args: {}, ("tools/call", {"name": "see", "arguments": {"_task": 7}}))
-    assert answer["result"]["isError"]
+    assert "see wasn't done" in answer["result"]["content"][0]["text"]
 
 
 def test_a_picture_comes_as_a_picture():
@@ -131,8 +131,8 @@ def test_a_stop_gets_through_while_a_move_plays_and_each_has_its_own_answer():
         assert door("stop", {})["ok"] is True
         move.join(5)
         door.close()
-    assert came[0]["isError"]
-    assert came[0]["content"][0]["text"] == 'move wasn\'t done: stopped (so far: {"done": ["nod"]})'
+    assert not came[0]["isError"]
+    assert json.loads(came[0]["content"][0]["text"]) == 'move wasn\'t done: stopped (so far: {"done": ["nod"]})'
 
 
 def test_a_call_the_door_does_not_take_says_why():
@@ -191,7 +191,7 @@ def test_a_stop_goes_past_any_number_of_acts_under_way():
 
     moves = [("tools/call", {"name": "move", "arguments": {"_task": task}}) for task in range(12)]
     answers = ask(door, *moves, ("tools/call", {"name": "stop", "arguments": {"_task": 3}}))
-    assert not any(answer["result"]["isError"] for answer in answers)
+    assert not [answer for answer in answers if "wasn't done" in answer["result"]["content"][0]["text"]]
 
 
 def test_a_door_that_does_not_answer_holds_up_its_own_work_alone_and_ends(monkeypatch):
@@ -218,7 +218,8 @@ def test_a_door_that_does_not_answer_holds_up_its_own_work_alone_and_ends(monkey
 
 def test_a_call_for_no_numbered_work_is_refused_and_opens_no_door():
     for args in ({}, {"_task": None}, {"_task": "7"}, {"_task": True}):
-        assert AgentTools(never).result("see", args)["isError"]
+        answer = AgentTools(never).result("see", args)
+        assert not answer["isError"] and "no piece of work" in answer["content"][0]["text"]
 
 
 def test_a_door_that_closed_is_made_again_at_the_next_call():
