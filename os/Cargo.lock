@@ -2926,6 +2926,7 @@ name = "pai-act"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
+ "pai-env",
  "pai-ipc",
  "pai-msgs",
  "serde",
