@@ -1477,20 +1477,40 @@ fn the_settings_name_the_voices_fast_model() {
     }
 }
 
-/// The voice's line with a place to turn reaches the talker from what the bus keeps, the newest
-/// one, also when it was said long before (`voice/care`, contract 0.186).
+/// The voice's line with a place to turn reaches the talker, the newest one, from the voice's unit
+/// alone (`VoiceCare::WRITERS`, contract 0.186), named here as the kernel names it on a lamp.
 #[test]
-fn on_the_bus_the_mind_reads_the_voices_care_line() {
+fn on_the_bus_the_mind_keeps_the_voices_newest_care_line() {
+    use std::sync::atomic::{AtomicBool, Ordering};
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
-    let senses = bus_door::BusSenses::new(bus.clone());
-    assert_eq!(senses.care(), None, "before the voice has said it");
-    let mut out = bus
-        .publisher_declared(
+    let as_voice = Arc::new(AtomicBool::new(true));
+    let naming = Arc::clone(&as_voice);
+    let told = bus
+        .subscribe_from_naming(
             pai_msgs::VoiceCare::TOPIC,
-            &pai_msgs::VoiceCare::declaration(),
-            "voice",
+            "mind_care",
+            pai_msgs::VoiceCare::TYPE,
+            pai_msgs::VoiceCare::WRITERS,
+            Box::new(move |_| {
+                let unit = if naming.load(Ordering::Acquire) {
+                    "pai-voice.service"
+                } else {
+                    "pai-skills.service"
+                };
+                Some(pai_bus::caller::Caller {
+                    pid: std::process::id(),
+                    uid: 0,
+                    unit: Some(unit.to_owned()),
+                })
+            }),
         )
+        .unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone()).with_care(told);
+    assert_eq!(senses.care(), None, "before the voice has said it");
+    let declared = pai_msgs::VoiceCare::declaration();
+    let mut out = bus
+        .publisher_declared(pai_msgs::VoiceCare::TOPIC, &declared, "voice")
         .unwrap();
     let mut care = pai_msgs::VoiceCare {
         line: "You can call or text 988, any time.".into(),
@@ -1503,6 +1523,13 @@ fn on_the_bus_the_mind_reads_the_voices_care_line() {
         out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
         assert_eq!(senses.care(), Some(care.clone()));
     }
+    as_voice.store(false, Ordering::Release);
+    let other = pai_msgs::VoiceCare {
+        line: "Another line.".into(),
+        ..care.clone()
+    };
+    out.publish_json(pai_bus::monotonic_us(), &other).unwrap();
+    assert_eq!(senses.care(), Some(care), "from the voice alone");
 }
 
 /// A step published as an event (kept nowhere) still reaches the talker: the mind subscribes

@@ -654,7 +654,7 @@ the person's microphone (contract 0.23), and `thought/step`,
 what the lamp thinks (contract 0.33), and `hearing/line`,
 every line heard, with who said it and its words (contract 0.42), and
 `thought/listening` and `call/verdict`, whether each was said to the lamp
-(contract 0.53). Each person's own topic, `memory/people/<person>`
+(contract 0.53), and `voice/care`, the voice's care line (contract 0.186). Each person's own topic, `memory/people/<person>`
 (`person_topic` makes the name from memory's id, `person_of_topic` reads it
 back), stays too, with anything else below `memory/people`. No list can name
 those, so whether a topic stays is asked of `stays_on_the_lamp`, and whether
