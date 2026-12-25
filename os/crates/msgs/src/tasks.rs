@@ -787,6 +787,7 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
         (TaskStatus::TOPIC, TaskStatus::declaration()),
         (TaskStep::TOPIC, TaskStep::declaration()),
         (TasksProgress::TOPIC, TasksProgress::declaration()),
+        (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
         (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]
