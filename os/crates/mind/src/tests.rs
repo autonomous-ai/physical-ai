@@ -11980,21 +11980,29 @@ async fn a_line_of_early_words_is_told_as_one() {
     }
 }
 
-/// A line called by the lamp's name, which speech to text wrote as another word, is told as one that
-/// says its name, and so it is in what was said before the next line. One whose words have the name,
-/// or that something else called, is told as nothing of it.
+/// A line said to the lamp whose words don't have its name is told as one that says it, surely when
+/// the sound of it was known, and as one that may when only the judge took it. What was said before
+/// the next line has the sure one alone. One whose words have the name, or that something else
+/// called, is told nothing of it.
 #[tokio::test]
 async fn a_name_written_wrong_is_told_as_the_name() {
-    use pai_msgs::CalledWhy::{ForMe, Name};
+    use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
+    let sure = Some("you know the sound of it. It was written down wrong");
+    let maybe = Some("most likely they said \"Lamp\" and it was written down wrong");
     for (words, why, told) in [
-        ("Hey Halen, what time is it?", Name, true),
-        ("What time is it?", Name, true),
-        ("Hey Lamp, what time is it?", Name, false),
-        ("Lamp, what time is it?", Name, false),
-        ("So, hey Lamp, what time is it?", Name, false),
-        ("Hey, hey Lamp, what time is it?", Name, false),
-        ("What time is it, Lamp?", Name, false),
-        ("Halen called, what time is it?", ForMe, false),
+        ("Hey Halen, what time is it?", Name, sure),
+        ("What time is it?", Name, sure),
+        ("Hey Lamp, what time is it?", Name, None),
+        ("Lamp, what time is it?", Name, None),
+        ("So, hey Lamp, what time is it?", Name, None),
+        ("Hey, hey Lamp, what time is it?", Name, None),
+        ("What time is it, Lamp?", Name, None),
+        ("Helen.", ForMe, maybe),
+        ("Hey, ma'am.", ForMe, maybe),
+        ("What's the weather tomorrow?", ForMe, maybe),
+        ("Hey Lamp, what time is it?", ForMe, None),
+        ("Helen.", Touch, None),
+        ("Helen.", Typed, None),
     ] {
         let turns = vec![Turn::says(&["Ten past four."]), Turn::says(&["A Friday."])];
         let (mind, model, _) = lamp(turns);
@@ -12006,10 +12014,12 @@ async fn a_name_written_wrong_is_told_as_the_name() {
         hear(&mind, line("l-2", "Hey Lamp, what day is it?")).await;
         let asked = model.asked();
         assert_eq!(asked[0].words, words, "the words stay as they were heard");
-        let now = asked[0].system.contains("your name was written down wrong");
-        assert_eq!(now, told, "{words}: {}", asked[0].system);
+        for note in [sure, maybe] {
+            let so = asked[0].system.contains(note.unwrap());
+            assert_eq!(so, told == note, "{words}: {}", asked[0].system);
+        }
         let before = format!("{words}\" (they called you by your name");
-        assert_eq!(asked[1].system.contains(&before), told, "{words}");
+        assert_eq!(asked[1].system.contains(&before), told == sure, "{words}");
     }
 }
 
