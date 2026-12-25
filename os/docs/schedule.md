@@ -1079,8 +1079,7 @@ heard one word short (one word lost or misheard, never "reminders" or
 "my", never beside a word that changes the ask), after the gate's Mac
 volume 45 heard the 7-word line whole in about 17 of 60 plays (the
 reminders question, always on since its switch was removed). Every other line is the model's choice, which
-this text makes. The description as it was before is
-kept as `LIST_DESCRIBED_BEFORE`, for the probe's old arm. Both routes
+this text makes. Both routes
 declare the same catalog, so the Live route and the second route are told
 the same.
 
