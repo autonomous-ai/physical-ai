@@ -5,7 +5,7 @@
 The lamp's words, what it does because a person asked, and whether each line was for the lamp at all.
 
 - **Every line the lamp says in its own words:** the answer to a person, as a talk in pieces on `voice/say`, begun as `call/verdict` settles the line, and a talk the stream asks for (`mind/moment`). It speaks as the same character as the stream: both read one file, `character.md`.
-- **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, remember, forget. The code decides what is on that list.
+- **Which act a person's line asks for.** The model may call a short list of functions: a move, a skill, the volume, the light, a timer, a task, a search, think back, remember, correct, forget. The code decides what is on that list.
 - **The moves and lights inside its words.** The model marks them; `pai-mind` takes the marks out and sends them on `act/request`.
 - **An answer that was cut:** its words are kept after a "wait", so the next line can go on with them. A yes to a task counts only on a later line.
 - **What it decided for each line,** on `mind/decision`: codes and times, never words.
@@ -47,6 +47,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
 | `memory/forgot_one` | – | `pai-memory` |
+| `memory/week` (the design's; not seen in the code) | kept | `pai-memory` |
 | `mind/moment` | – | by the design, not seen in the code: `pai-skills` |
 | `name/heard` | – | `pai-name` |
 | `name/near` | – | `pai-name` |

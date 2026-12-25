@@ -6,7 +6,7 @@ use crate::ahead::Clock;
 use crate::pages::{CLOCK_SET_UNIX_MS, Pages};
 use crate::server::Memory;
 use pai_bus::{Bus, Declaration, Publisher};
-use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES};
+use pai_msgs::memory_told::{ABOUT_BYTES, ABOUT_LINES, MemoryTold};
 use pai_msgs::{Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, known, routines};
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -137,6 +137,44 @@ impl ToldOut {
         }
         failed
     }
+}
+
+/// All of it as it is at `now_unix_ms`, `who`'s too when asked for: read as the topics' are, and
+/// answered to the one who asked, so a reader that starts late has it at once.
+pub fn now(
+    pages: &Pages,
+    store: &mut (impl Memory + ?Sized),
+    who: Option<&str>,
+    now_unix_ms: u64,
+) -> io::Result<MemoryTold> {
+    let forgot = pages.forgot();
+    let person = who.map(|id| {
+        let owner = pages.owner_name();
+        let name = owner.filter(|name| known::person_id(name) == id);
+        person(pages, store, id, name.as_deref(), now_unix_ms).map(|now| MemoryOfPerson {
+            forgot: forgot.clone(),
+            ..now
+        })
+    });
+    let person = person.transpose()?;
+    // A lamp whose clock isn't set yet has no day.
+    if now_unix_ms < CLOCK_SET_UNIX_MS {
+        return Ok(MemoryTold {
+            person,
+            ..MemoryTold::default()
+        });
+    }
+    Ok(MemoryTold {
+        person,
+        today: MemoryToday {
+            forgot: forgot.clone(),
+            ..today(pages, store, now_unix_ms)?
+        },
+        week: MemoryWeek {
+            days: pages.week(now_unix_ms)?,
+            forgot,
+        },
+    })
 }
 
 /// Says `now` on `topic` unless it is what was last said.

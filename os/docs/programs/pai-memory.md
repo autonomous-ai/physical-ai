@@ -38,7 +38,7 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | `memory/forgot_one` | – | `pai-mind`, `pai-tasks`, `pai-thought`, `pai-world` |
 | `memory/pages` | kept | `pai-thought` |
 | `memory/today` | kept | by the design, not seen in the code: `pai-thought` |
-| `memory/week` | kept | by the design, not seen in the code: `pai-thought` |
+| `memory/week` | kept | by the design, not seen in the code: `pai-mind` |
 
 ## Asks
 
