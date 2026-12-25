@@ -554,7 +554,8 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     );
     let old = set["result"]["id"].as_u64().unwrap();
     // Every request reaches the real Schedule but the cancel, refused as
-    // busy: list_set, status and set, then status and the cancel.
+    // busy: list_set to find it, list_set for what is set with the same words, as for
+    // any line that sees everyone's, and set, then status and the cancel.
     let script = Script::with(5, move |request, _| {
         if request["op"] == "cancel" {
             json!({"ok":false,"error":"busy"})
@@ -568,7 +569,7 @@ fn a_move_whose_cancel_fails_says_both_are_set() {
     let ops: Vec<Value> = script.finish().iter().map(|r| r["op"].clone()).collect();
     assert_eq!(
         ops,
-        ["list_set", "status", "set", "status", "cancel"],
+        ["list_set", "list_set", "set", "status", "cancel"],
         "{moved}"
     );
     let result = &moved["result"];
