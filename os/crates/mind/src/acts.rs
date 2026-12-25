@@ -373,9 +373,14 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     let mut tools = vec![
         function(
             ACT,
+            // How the two ways end, as `pai-act`'s turns keep it: a dance somebody said yes to was
+            // only marked 10 times in 216, and ended as soon as anybody spoke (25 Dec).
             "Do one of your acts, by its name in the list of them. When someone asks you for one, \
-             do the one they name or the nearest to it. On your own, do one when it fits what was \
-             said: a nod for yes, a headshake for no.",
+             or says yes to one you offered, do the one they name or the nearest to it: done with \
+             this function it goes on to its end while people talk or come in, until someone calls \
+             you by name or stops you. One only marked in your words ends at your next mark, and \
+             as soon as you turn to somebody. On your own, do one when it fits what was said: a \
+             nod for yes, a headshake for no.",
             json!({"type": "object", "properties": {"name": {"type": "string", "enum": names}},
                    "required": ["name"]}),
         ),

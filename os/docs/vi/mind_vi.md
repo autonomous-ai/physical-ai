@@ -165,7 +165,7 @@ cụm từ bắt đầu (`marks` trên các đoạn của lời nói, nhiều nh
 nơi bên gọi không báo cụm từ nào bắt đầu, nó chạy ngay. Trong một khoảnh khắc hay một `talk`, các
 dấu đi cùng lời trên `voice/say`, và động tác được yêu cầu theo cụm từ của nó khi giọng nói đã nhận lời,
 nên lời bị giọng nói từ chối thì không có động tác nào chạy. Các hành động nằm trong quyết định. Động tác do người yêu
-cầu vẫn là hàm `act`, và mô hình được nghe kết quả của nó. Dấu đầu tiên của một hành động mà chính câu
+cầu vẫn là hàm `act`, và mô hình được nghe kết quả của nó. Hàm đó cũng cho biết hai cách kết thúc ra sao: được gọi thì hành động đi đến hết dù có người nói; chỉ được đánh dấu thì nó hết ở dấu kế tiếp hoặc khi đèn quay sang ai đó. Dấu đầu tiên của một hành động mà chính câu
 trả lời đó vừa gọi, và đã được nhận, là hành động ấy: nó không được yêu cầu lần nữa ("[bob] Like this!"). Dấu thứ hai
 là thêm một lần nữa ("[bob] And again!"). Lời mà một hành động có cách nói riêng ("whispers") vẫn được nói như thế.
 
