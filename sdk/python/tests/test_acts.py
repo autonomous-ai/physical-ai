@@ -4,6 +4,7 @@ import asyncio
 import importlib.util
 import itertools
 import json
+import math
 from pathlib import Path
 import re
 import subprocess
@@ -305,6 +306,20 @@ def test_an_act_that_is_not_there_or_fails_says_why(tmp_path, name, why):
         assert script.run.wait(10) == 1
 
 
+def behind(goals, step_ms, acceleration=5000, speed=1000):
+    """The most counts a motor is behind the way it is sent, one that speeds up as slowly as some lamps' do
+    (body.rs, ACCELERATION_CAP_KNOWN_LOW). It runs as the virtual lamp's do (sim/src/servo.rs)."""
+    at = velocity = most = 0.0
+    for a, b in zip(goals, goals[1:]):
+        for ms in range(step_ms):
+            gap = a + (b - a) * ms / step_ms - at
+            most = max(most, abs(gap))
+            wanted = math.copysign(min(speed, math.sqrt(2 * acceleration * abs(gap))), gap)
+            velocity += max(-acceleration / 1000, min(acceleration / 1000, wanted - velocity))
+            at += gap if abs(velocity / 1000) >= abs(gap) and velocity * gap > 0 else velocity / 1000
+    return most
+
+
 def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
     with Script(LAMP, act="dance_529") as script:
         parts, lights = [], [0]
@@ -317,6 +332,8 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
             # Without a reach map of the lamp too: the arm, and the head's roll with the base's yaw (pai-body).
             assert max(abs(count) for frame in frames for count in frame[3:]) <= 360
             assert max(abs(frame[1]) + abs(frame[2]) for frame in frames) <= 470
+            # The body lets a move go once a joint of the head stays 150 behind (GESTURE_TRACKING).
+            assert max(behind([frame[joint] for frame in frames], step_ms) for joint in range(3)) < 120
             parts.append(round((len(frames) - 1) * step_ms / 1000, 1))
             # The move ends in the time it takes.
             if len(parts) < 3:
