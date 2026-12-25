@@ -1172,11 +1172,15 @@ pub fn prompt_remembering(
     }
     if !recalled.is_empty() {
         // Without this said, a name from anyone's chat was taken for the one here ("Good night,
-        // Lynn": the main test lamp, 23 Dec).
+        // Lynn": the main test lamp, 23 Dec). And without the last sentence nothing shows that a line
+        // is out of date: "Who's directing the opera?" finds the old name, and the newer line has only
+        // that name in it (Bench M2, 26 Dec).
         text.push_str(
             "\n\nWhat memory holds that may bear on this line, oldest first. These are from \
              everyone who has talked with you. A line says whose it is when that is known; a name \
-             in one that isn't from the person here now may be somebody else's:",
+             in one that isn't from the person here now may be somebody else's. They are what this \
+             line's own words found: something said later of the same may be missing here, as it \
+             stands under other words, such as a name in one of these:",
         );
         for line in recalled {
             text.push_str("\n- ");
