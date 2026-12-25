@@ -10757,11 +10757,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let leaves = !stays
                 && !idle::is_move(clip)
                 && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
-            let back_up = |frame: usize| -> [f32; 2] {
+            // How far the arm has come back up this many seconds after the clip began.
+            let back_up_after = |after: f32| -> [f32; 2] {
                 let Some(up) = standing.filter(|_| leaves) else {
                     return [0.0; 2];
                 };
-                let after = frame as f32 * f32::from(clip.step_ms) / 1_000.0;
                 let (now_down, then_down) = (rest.down(), rest.down_after(after));
                 let breath_left = breath.under() - breath.under_after(after);
                 std::array::from_fn(|joint| {
@@ -10769,12 +10769,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     way * (now_down[joint] - then_down[joint] + breath_left)
                 })
             };
-            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
+            let back_up =
+                |frame: usize| back_up_after(frame as f32 * f32::from(clip.step_ms) / 1_000.0);
+            // The pose under the clip this many seconds after it began.
+            let under = |after: f32| -> [f32; 5] {
                 let mut then = pose.map(f32::from);
-                for (count, back) in then[3..].iter_mut().zip(back_up(frame)) {
+                for (count, back) in then[3..].iter_mut().zip(back_up_after(after)) {
                     *count += back;
                 }
                 then
+            };
+            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
+                under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
             });
             // How high and how low the head may be held under it, so that the map holds none of it
             // ([`Limits::reach_refuse`]): the look gives way that far, below. V1 played its moves from
@@ -10807,6 +10813,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     });
                     rooms.reduce(|one, other| (one.0.max(other.0), one.1.min(other.1)))
                 });
+            // A drawn move is judged along the smooth path it plays, too.
+            let (frame, mm) = match clip.path() {
+                crate::clips::Path::Smooth => {
+                    let played = cog::worst_on_path(clip, limits.clip_ceiling(), TICK, under);
+                    if played.1 > mm { played } else { (frame, mm) }
+                }
+                crate::clips::Path::Straight => (frame, mm),
+            };
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
             if mm > cog::CLIP_MM {
                 playing = None;
