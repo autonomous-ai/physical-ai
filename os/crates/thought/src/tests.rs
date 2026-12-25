@@ -3842,7 +3842,7 @@ fn every_move_the_opening_names_is_a_move() {
 }
 
 /// Each tool the opening tells is a kind of its own, by the name the one list has (contracts 0.188
-/// and 0.194), and the words it tells for a look and a light are that list's, all of them.
+/// and 0.195), and the words it tells for a look and a light are that list's, all of them.
 #[test]
 fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
     use pai_msgs::{RobotTool, ToolCaller};

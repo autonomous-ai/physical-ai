@@ -105,7 +105,7 @@ pub enum ActionKind {
     /// A setting, or another act of `pai-actions`' own (stage 1, seam 1):
     /// `actions/call`. `what` is its name (`set_volume`), `args` its
     /// arguments. The talker's, never a step's own kind: a step's light with
-    /// its time is asked as one (0.194).
+    /// its time is asked as one (0.195).
     Call,
     /// Its asker no longer wants an act it asked (stage 1, seam 1): `what` is
     /// that act's own id. Waiting, it leaves its queue; a move under way ends.

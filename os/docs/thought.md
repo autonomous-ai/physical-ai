@@ -429,7 +429,7 @@ a line, `action_selection` or `selection`, a missing answer, and `actions: none`
 to the contract's 480 bytes on a character's edge. It refuses the whole record for an action kind
 not on the contract's list (body, light, skill, talk, task, note, intention, timer, search; a `talk` is what
 to say, and the talker words it). The model writes a tool by the name the one list has, `move`, `look` and `web_search`
-([0.194](contract/0.194.md)), and those are read as `body` and `search`. It refuses it also for args that are no object, an action with nothing to do, an action the
+([0.195](contract/0.195.md)), and those are read as `body` and `search`. It refuses it also for args that are no object, an action with nothing to do, an action the
 contract refuses (more than 8 args, or args past 1,024 bytes), or more than 8 actions. A step is
 checked by `ThoughtStep::check` before it goes out. A `timer` (contract 0.51) is a short label and
 whole `seconds` from now, `- timer: tea {"seconds": 600}`, the fields of `pai-actions`'
@@ -480,7 +480,7 @@ typed, as the day's page is where a note goes by itself. On any other kind the w
 
 A `look` names one of the tool's five places, and is the whole-arm look there (`left` is
 `aim_left`). **A `light` says for how many seconds,** and is then the `light` tool's call, checked by the one
-list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.194).
+list and sent to `pai-act` as `kind: call`; one the list refuses is left out, as a loose move is (0.195).
 
 A `body` action (`move`) names a move of the body's: one of its own names exactly
 (`pai_msgs::BodyMoveRequest::NAMED`, `look down` written for `look_down`), or one of the opening's
