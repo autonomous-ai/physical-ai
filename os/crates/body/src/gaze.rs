@@ -389,6 +389,18 @@ impl Gaze {
         self.offset
     }
 
+    /// One step while the gate holds the head still: nothing turns, and nothing is measured for a
+    /// turn, but who is there is still seen. So a look asked as the hold ends (a call just after
+    /// "stop") follows them from there, and isn't given up for want of a sight.
+    pub fn held(&mut self, seen: Option<Seen>, now_us: u64) {
+        self.last_us = Some(now_us);
+        self.forget();
+        if let Some(Seen { face: Some(sight) }) = seen {
+            self.face_at = Some(now_us);
+            self.face_x = sight.x.is_finite().then_some(sight.x);
+        }
+    }
+
     fn forget(&mut self) {
         self.sights = 0;
     }
