@@ -1391,6 +1391,84 @@ async fn a_caller_that_stops_reading_cuts_the_answer() {
     assert_eq!((heard.decision.said, heard.ended), (true, quiet::CUT));
 }
 
+/// Memory still at a line's meaning as the time is up: what its words found was there long before,
+/// and is told. All of it was lost with the wait (the virtual lamp, 26 Dec).
+#[tokio::test]
+async fn what_memory_found_by_the_words_is_told_when_the_meaning_comes_too_late() {
+    struct Slow;
+    impl Senses for Slow {
+        fn world(&self) -> Option<Value> {
+            None
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            unreachable!("found as it comes")
+        }
+        fn find(
+            &self,
+            _: &crate::remembered::Asked,
+            so_far: &dyn Fn(crate::remembered::Found),
+        ) -> crate::remembered::Found {
+            so_far(crate::remembered::Found {
+                lines: vec!["kept (number 4): her sister is Eva".into()],
+                ..Default::default()
+            });
+            std::thread::sleep(Duration::from_secs(2));
+            Default::default()
+        }
+    }
+    let model = Scripted::new(vec![Turn::says(&["Eva!"])]);
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(Slow), kept, Stage::none());
+    let started = std::time::Instant::now();
+    hear(&mind, line("l-1", "Who is my sister?")).await;
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert!(model.asked()[0].system.contains("her sister is Eva"));
+}
+
+/// On the bus: what the words found and what was said today are handed over before the line's meaning
+/// is asked for, and stand when memory never answers that.
+#[test]
+fn what_is_found_is_handed_over_before_the_meaning_is_asked_for() {
+    use pai_bus::service::{Server, Writer};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let me = [Writer::same_user()];
+    let (name, stem) = ("memory/recall", "pai_msgs/Recall");
+    let mut memory = Server::bind_private(&bus, name, stem, "memory", &me).unwrap();
+    let handed = Arc::new(AtomicU64::new(0));
+    let had = Arc::clone(&handed);
+    let serving = std::thread::spawn(move || {
+        let kept = json!({"kind": "kept", "id": 4, "text": "her sister is Eva"});
+        let mut asks = Vec::new();
+        for entries in [json!([kept]), json!([])] {
+            let call = memory.recv(Duration::from_secs(10)).unwrap().unwrap();
+            asks.push(call.body.clone());
+            let reply = json!({"ok": true, "entries": entries});
+            memory.reply(call, Ok(reply)).unwrap();
+        }
+        let call = memory.recv(Duration::from_secs(10)).unwrap().unwrap();
+        asks.push(call.body.clone());
+        (asks, had.load(Ordering::SeqCst))
+    });
+    let senses = bus_door::BusSenses::new(bus);
+    let asked = crate::remembered::Asked {
+        words: "Who is my sister?".into(),
+        ..Default::default()
+    };
+    let found = senses.find(&asked, &|found| {
+        assert_eq!(found.kept, [(4, "her sister is Eva".to_owned())]);
+        handed.fetch_add(1, Ordering::SeqCst);
+    });
+    let (asks, handed) = serving.join().unwrap();
+    assert_eq!(handed, 1, "before the third ask");
+    assert_eq!(found.kept, [(4, "her sister is Eva".to_owned())]);
+    let first = |ask: &Value| ask["words_first"].as_bool();
+    assert_eq!(
+        asks.iter().map(first).collect::<Vec<_>>(),
+        [Some(true), None, Some(false)]
+    );
+}
+
 #[tokio::test]
 async fn a_slow_memory_is_not_waited_for_past_its_time() {
     let model = Scripted::new(vec![Turn::says(&["Hello there."])]);
@@ -12735,7 +12813,11 @@ impl Senses for Remembers {
     fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
         unreachable!("asked for whom it is")
     }
-    fn find(&self, asked: &crate::remembered::Asked) -> crate::remembered::Found {
+    fn find(
+        &self,
+        asked: &crate::remembered::Asked,
+        _: &dyn Fn(crate::remembered::Found),
+    ) -> crate::remembered::Found {
         self.asked.lock().unwrap().push(asked.clone());
         crate::remembered::Found {
             today: Vec::new(),

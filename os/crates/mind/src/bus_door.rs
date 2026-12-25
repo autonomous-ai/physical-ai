@@ -1550,10 +1550,10 @@ impl Senses for BusSenses {
             words: words.to_owned(),
             ..Asked::default()
         };
-        self.find(&asked).lines
+        self.find(&asked, &|_| ()).lines
     }
 
-    fn find(&self, asked: &Asked) -> Found {
+    fn find(&self, asked: &Asked, so_far: &dyn Fn(Found)) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
         // What memory recalled when this line opened, taken at once: no search on the answer's
         // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
@@ -1567,14 +1567,14 @@ impl Senses for BusSenses {
         }
         // Refused, away or late: answered without it.
         let mut found = self
-            .found_for(asked, RECALL_LIMIT, true)
+            .found_for(asked, RECALL_LIMIT, Some(so_far))
             .unwrap_or_default();
         found.lines.splice(0..0, ahead);
         found
     }
 
     fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
-        self.found_for(asked, THINK_WITHIN, false)
+        self.found_for(asked, THINK_WITHIN, None)
     }
 
     /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
@@ -1615,12 +1615,13 @@ impl BusSenses {
         }
     }
 
-    /// With `today`, what was said today comes beside it ([`found_beside`]).
+    /// For a line, `so_far` is given: what was said today comes beside it ([`found_beside`]), and
+    /// what is found before all of it is there is handed to that.
     fn found_for(
         &self,
         asked: &Asked,
         within: Duration,
-        today: bool,
+        so_far: Option<&dyn Fn(Found)>,
     ) -> Result<Found, &'static str> {
         use crate::remembered::why;
         let began = std::time::Instant::now();
@@ -1640,7 +1641,7 @@ impl BusSenses {
             Some(reply)
         };
         // Asked while memory makes the question's meaning, so nobody waits for it.
-        let today = now.filter(|_| today).and_then(|(zone, now_ms)| {
+        let today = now.filter(|_| so_far.is_some()).and_then(|(zone, now_ms)| {
             let day = crate::time::day_of(zone, now_ms);
             let ask = recall_ask(&Asked {
                 words: String::new(),
@@ -1649,6 +1650,13 @@ impl BusSenses {
             });
             told(&ask, within.saturating_sub(began.elapsed())).ok()
         });
+        let beside = |reply: Value| match &today {
+            Some(today) => found_beside(reply, today, now),
+            None => found(&reply, now),
+        };
+        if let (Some(so_far), Some(by_words)) = (so_far, &by_words) {
+            so_far(beside(by_words.clone()));
+        }
         let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
             (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
             (Ok(reply), _) => reply,
@@ -1661,10 +1669,7 @@ impl BusSenses {
                 _ => why::AWAY,
             });
         }
-        Ok(match today {
-            Some(today) => found_beside(reply, &today, now),
-            None => found(&reply, now),
-        })
+        Ok(beside(reply))
     }
 }
 
