@@ -239,7 +239,9 @@ fn serve(root: &Path, services: Vec<String>) -> Serve {
         speed: 1.0,
     };
     let voices: Vec<Setting> = services.iter().map(of).collect();
-    Serve::on(&bus, doors, move || voices.clone()).unwrap()
+    Serve::on(&bus, doors, move || voices.clone())
+        .unwrap()
+        .playing(vec![root.to_owned()])
 }
 
 fn talk(n: u32, text: &str, more: Value) -> Value {
@@ -303,6 +305,31 @@ fn a_refused_voice_is_told_and_the_next_one_speaks() {
         .map(|fact| (fact.key.as_str(), fact.value.as_str()))
         .collect();
     assert_eq!(facts, [("voice", "elevenlabs"), ("refused", "401")]);
+}
+
+/// A recording sounds as it is in its file; one that isn't there fails.
+#[test]
+fn a_recording_is_played_as_it_is() {
+    let mut lamp = Lamp::new();
+    let folder = lamp._dir.path().to_owned();
+    let ring = |file: &str| json!({"file": folder.join(file), "expires_in_ms": 5_000});
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: 24_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut file = hound::WavWriter::create(folder.join("ring.wav"), spec).unwrap();
+    for _ in 0..3_000 {
+        file.write_sample(7_i16).unwrap();
+    }
+    file.finalize().unwrap();
+    lamp.goal("c-1", ring("ring.wav")).unwrap();
+    let end = lamp.outcome();
+    assert_eq!(end.outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [7]);
+    lamp.goal("c-2", ring("none.wav")).unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Failed);
 }
 
 /// Taken back while it sounds, it is quiet at once.

@@ -63,7 +63,7 @@ pub enum Fault {
     Slow,
     /// The connection failed or broke.
     Lost,
-    /// What came isn't sound as the lamp plays it.
+    /// What came, or what is in the file, isn't sound as the lamp plays it.
     NoSound,
 }
 

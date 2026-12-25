@@ -3,6 +3,7 @@
 use crate::{
     desk::{Desk, Outcome, Tell},
     door::{self, Read},
+    recording,
     service::{Fault, Provider, Service, Setting},
     voices::{Made, Making, News, runtime},
 };
@@ -17,7 +18,14 @@ use pai_msgs::{
     RobotOutcome, SpeakerPlay, SpeakerPlayed, VoicePhrase, Went,
 };
 use serde_json::json;
-use std::{collections::HashMap, io, sync::Arc, sync::mpsc, time::Duration};
+use std::{
+    collections::HashMap,
+    io,
+    path::PathBuf,
+    sync::{Arc, mpsc},
+    thread,
+    time::Duration,
+};
 use tokio::runtime::Handle;
 
 /// The name it has on the bus.
@@ -74,7 +82,8 @@ impl Doors {
 struct Open {
     /// Its goal, as the action server names it.
     goal: String,
-    making: Making,
+    /// None for a recording: its sound is read, not made.
+    making: Option<Making>,
     /// The first voice that couldn't say it.
     passed: Option<(Provider, Fault)>,
     /// Something goes with its phrases, so their end is told too.
@@ -85,6 +94,8 @@ pub struct Serve {
     doors: Doors,
     desk: Desk,
     open: HashMap<String, Open>,
+    /// The folders whose recordings it plays.
+    recordings: Vec<PathBuf>,
     /// Whose voice it speaks in now.
     voices: Box<dyn Fn() -> Vec<Setting>>,
     services: Vec<(Setting, Arc<Service>)>,
@@ -124,7 +135,14 @@ impl Serve {
             )?,
             ends: ActEnds::on(bus, NAME)?,
             passed: None,
+            recordings: Vec::new(),
         })
+    }
+
+    /// The folders whose recordings it plays; none without.
+    pub fn playing(mut self, folders: Vec<PathBuf>) -> Self {
+        self.recordings = folders;
+        self
     }
 
     /// How it is, for `diagnostics`: which voice was set and couldn't speak in the last answer, so that
@@ -171,7 +189,8 @@ impl Serve {
                 Made::Sound(samples) => talk.sound(nth, &samples),
                 Made::Whole => {
                     talk.sounded(nth);
-                    self.passed = self.open.get(&ask).and_then(|open| open.passed);
+                    let words = self.open.get(&ask).filter(|open| open.making.is_some());
+                    self.passed = words.map_or(self.passed, |open| open.passed);
                 }
                 Made::Passed(voice, why) => {
                     eprintln!(
@@ -182,7 +201,7 @@ impl Serve {
                     }
                 }
                 Made::Lost(why) => {
-                    eprintln!("pai-speak: {ask}: no voice could say a part of it ({why:?})");
+                    eprintln!("pai-speak: {ask}: a part of it has no sound ({why:?})");
                     talk.lost(nth);
                 }
             }
@@ -221,19 +240,27 @@ impl Serve {
                 },
                 Ok(Read::First(ask, piece)) => {
                     let (id, marked) = (ask.id.clone(), !piece.marks.is_empty());
-                    if let Err(why) = self.desk.ask(*ask, piece) {
-                        goals.refuse(goal, why)?;
-                        continue;
+                    match self.desk.ask(*ask, piece) {
+                        Ok(()) => {
+                            let goal = goals.accept(goal)?;
+                            let voices = self.voices();
+                            let making =
+                                Making::new(&id, voices, self.news.0.clone(), self.on.clone());
+                            self.takes(id, goal, Some(making), marked);
+                        }
+                        Err(why) => goals.refuse(goal, why)?,
                     }
-                    let goal = goals.accept(goal)?;
-                    let voices = self.voices();
-                    let making = Making::new(&id, voices, self.news.0.clone(), self.on.clone());
-                    self.open.entry(id).or_insert(Open {
-                        goal,
-                        making,
-                        passed: None,
-                        marked,
-                    });
+                }
+                Ok(Read::Play(ask, file)) => {
+                    let id = ask.id.clone();
+                    match self.desk.play(*ask) {
+                        Ok(()) => {
+                            let goal = goals.accept(goal)?;
+                            self.read(&id, file)?;
+                            self.takes(id, goal, None, false);
+                        }
+                        Err(why) => goals.refuse(goal, why)?,
+                    }
                 }
                 Err(why) => goals.refuse(goal, why)?,
             }
@@ -265,11 +292,48 @@ impl Serve {
     }
 
     /// Ask for the sound of every part that has its words.
+    fn takes(&mut self, id: String, goal: String, making: Option<Making>, marked: bool) {
+        self.open.entry(id).or_insert(Open {
+            goal,
+            making,
+            passed: None,
+            marked,
+        });
+    }
+
+    /// The recording's sound, read beside this loop: a slow disk makes no gap in what sounds now.
+    fn read(&self, ask: &str, file: PathBuf) -> io::Result<()> {
+        let (ask, news) = (ask.to_owned(), self.news.0.clone());
+        let folders = self.recordings.clone();
+        thread::Builder::new()
+            .name("speak-recording".to_owned())
+            .spawn(move || {
+                let made = match recording::read(&file, &folders) {
+                    Ok(samples) => vec![Made::Sound(samples), Made::Whole],
+                    Err(why) => {
+                        eprintln!("pai-speak: {ask}: its recording can't be read ({why})");
+                        vec![Made::Lost(Fault::NoSound)]
+                    }
+                };
+                for made in made {
+                    // Nobody reads it any more: the program ends.
+                    let _ = news.send(News {
+                        ask: ask.clone(),
+                        nth: 0,
+                        made,
+                    });
+                }
+            })?;
+        Ok(())
+    }
+
     fn make(&mut self) {
         for (ask, open) in &mut self.open {
             if let Some(talk) = self.desk.words(ask) {
                 while let Some((nth, words)) = talk.to_ask() {
-                    open.making.make(nth, words);
+                    if let Some(making) = &mut open.making {
+                        making.make(nth, words);
+                    }
                 }
             }
         }

@@ -3,12 +3,15 @@ use crate::desk::Ask;
 use pai_bus::action::Goal;
 use pai_msgs::{ActFor, AnswerEnd, Claim, Priority, TalkPiece, is_id};
 use serde_json::Value;
+use std::path::PathBuf;
 
 /// A goal, read.
 #[derive(Debug)]
 pub enum Read {
     /// The first words of an ask, or all of them.
     First(Box<Ask>, TalkPiece),
+    /// A recording to be played.
+    Play(Box<Ask>, PathBuf),
     /// More of a talk's.
     More(TalkPiece),
 }
@@ -49,15 +52,21 @@ pub fn read(goal: &Goal, now_us: u64) -> Result<Read, &'static str> {
 
 fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'static str> {
     let is_talk = body.get("talk").is_some_and(|talk| !talk.is_null());
-    let piece = if is_talk {
-        serde_json::from_value::<TalkPiece>(body.clone()).map_err(|_| "invalid_piece")?
+    let file = text(body, "file").map(PathBuf::from);
+    if file.is_some() && (is_talk || body.get("text").is_some()) {
+        return Err("not_a_line");
+    }
+    let piece = if file.is_some() {
+        None
+    } else if is_talk {
+        Some(serde_json::from_value::<TalkPiece>(body.clone()).map_err(|_| "invalid_piece")?)
     } else {
         // One line, its words as they are: they are all there.
         let exact = body.get("exact").and_then(Value::as_bool) == Some(true);
         let words = text(body, "text")
             .filter(|words| exact && !words.trim().is_empty())
             .ok_or("not_a_line")?;
-        TalkPiece {
+        Some(TalkPiece {
             talk: call.to_owned(),
             n: 1,
             text: words,
@@ -67,16 +76,16 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
             why: None,
             back_at: None,
             withheld: None,
-        }
+        })
     };
-    if is_talk {
+    if let Some(piece) = piece.as_ref().filter(|_| is_talk) {
         piece.check().map_err(|_| "invalid_piece")?;
         if !MIND.contains(&unit) {
             return Err("not_allowed");
         }
-    }
-    if piece.n > 1 {
-        return Ok(Read::More(piece));
+        if piece.n > 1 {
+            return Ok(Read::More(piece.clone()));
+        }
     }
     let cause = text(body, "cause").filter(|cause| is_id(cause));
     let claim = match body.get("claim").filter(|claim| !claim.is_null()) {
@@ -113,7 +122,12 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         by_us,
         waits: waits.is_some(),
     };
-    Ok(Read::First(Box::new(ask), piece))
+    let ask = Box::new(ask);
+    Ok(match (piece, file) {
+        (Some(piece), _) => Read::First(ask, piece),
+        (None, Some(file)) => Read::Play(ask, file),
+        (None, None) => return Err("not_a_line"),
+    })
 }
 
 #[cfg(test)]
@@ -126,7 +140,7 @@ mod tests {
     fn first(body: &Value, unit: &str) -> Result<Ask, &'static str> {
         match of(body, unit, "c-1", S)? {
             Read::First(ask, _) => Ok(*ask),
-            Read::More(piece) => panic!("{piece:?}"),
+            other => panic!("{other:?}"),
         }
     }
 
@@ -161,6 +175,19 @@ mod tests {
             of(&more, "pai-act.service", "c-2", S),
             Ok(Read::More(_))
         ));
+    }
+
+    #[test]
+    fn a_recording_is_asked_for_by_its_file_alone() {
+        let ring = json!({"file": "/sounds/ring.wav", "expires_in_ms": 9});
+        let Ok(Read::Play(ask, file)) = of(&ring, "pai-skills.service", "c-1", S) else {
+            panic!("not taken");
+        };
+        assert_eq!((ask.whose, ask.waits), (ActFor::Owed, true));
+        assert_eq!(file, PathBuf::from("/sounds/ring.wav"));
+        let both =
+            json!({"file": "/sounds/ring.wav", "text": "Hi.", "exact": true, "expires_in_ms": 9});
+        assert_eq!(first(&both, "pai-skills.service"), Err("not_a_line"));
     }
 
     #[test]

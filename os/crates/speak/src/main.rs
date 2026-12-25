@@ -17,7 +17,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: pai-speak --config FILE [--key FILE] [--model NAME] [--speed 1.0] [--language FILE] [--voice FILE] [--bus-root DIR]\n\
+const USAGE: &str = "usage: pai-speak --config FILE [--key FILE] [--model NAME] [--speed 1.0] [--language FILE] [--voice FILE] [--recordings DIR]... [--bus-root DIR]\n\
   --config     the voice's configuration: its service, its key's file, its voice\n\
   --key        the service's key, over the file the configuration names\n\
   --model      the model it speaks with, over the configuration's\n\
@@ -28,7 +28,7 @@ const USAGE: &str = "usage: pai-speak --config FILE [--key FILE] [--model NAME] 
 /// How often it says how it is on `diagnostics`.
 const REPORT: Duration = Duration::from_millis(950);
 
-fn run(root: PathBuf, files: Files) -> io::Result<()> {
+fn run(root: PathBuf, files: Files, recordings: Vec<PathBuf>) -> io::Result<()> {
     let stopping = Arc::new(AtomicBool::new(false));
     for signal in [signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT] {
         signal_hook::flag::register(signal, stopping.clone())?;
@@ -42,7 +42,7 @@ fn run(root: PathBuf, files: Files) -> io::Result<()> {
             Vec::new()
         }
     };
-    let mut serve = Serve::on(&bus, Doors::on(&bus)?, voices)?;
+    let mut serve = Serve::on(&bus, Doors::on(&bus)?, voices)?.playing(recordings);
     eprintln!("pai-speak: ready");
     let mut reported: Option<Instant> = None;
     while !stopping.load(Ordering::Acquire) {
@@ -57,7 +57,8 @@ fn run(root: PathBuf, files: Files) -> io::Result<()> {
     Ok(())
 }
 
-fn arguments() -> Option<(PathBuf, Files)> {
+fn arguments() -> Option<(PathBuf, Files, Vec<PathBuf>)> {
+    let mut recordings = Vec::new();
     let mut root = pai_env::var_os("PAI_BUS_ROOT").map_or("/run/pai-bus".into(), PathBuf::from);
     let mut files = Files {
         config: PathBuf::new(),
@@ -78,19 +79,23 @@ fn arguments() -> Option<(PathBuf, Files)> {
             "--speed" => files.speed = value.parse().ok().filter(|speed: &f64| *speed > 0.0)?,
             "--language" => files.language = value.into(),
             "--voice" => files.voice = value.into(),
+            "--recordings" => recordings.push(value.into()),
             "--bus-root" => root = value.into(),
             _ => return None,
         }
     }
-    files.config.is_absolute().then_some((root, files))
+    files
+        .config
+        .is_absolute()
+        .then_some((root, files, recordings))
 }
 
 fn main() -> ExitCode {
-    let Some((root, files)) = arguments() else {
+    let Some((root, files, recordings)) = arguments() else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
-    match run(root, files) {
+    match run(root, files, recordings) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-speak: stopped: {error}");

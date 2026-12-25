@@ -95,6 +95,15 @@ impl Talk {
         }
     }
 
+    /// One recording in place of words: its sound comes as the first part's.
+    pub fn recording(id: &str) -> Self {
+        let mut talk = Self::new(id);
+        talk.part(String::new());
+        talk.asked = 1;
+        talk.written = Some(true);
+        talk
+    }
+
     /// More of its words. A piece that came before is taken again, its words said once.
     pub fn take(&mut self, piece: TalkPiece) -> Result<(), Refused> {
         if piece.n < self.next {

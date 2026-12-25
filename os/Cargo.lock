@@ -3866,12 +3866,14 @@ name = "pai-speak"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "hound",
  "pai-bus",
  "pai-env",
  "pai-ipc",
  "pai-msgs",
  "pai-voice",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

@@ -75,18 +75,43 @@ const PERSON: &str = "person";
 impl Desk {
     /// The first of an ask's words. Refused, nothing is told of it: its asker has the answer.
     pub fn ask(&mut self, ask: Ask, piece: TalkPiece) -> Result<(), &'static str> {
-        // Asked twice, as its asker didn't hear the answer: it is one ask.
-        if self.asks.iter().any(|one| one.ask.id == ask.id) {
+        if self.has(&ask) {
             return Ok(());
         }
+        let (talk, mut words) = (piece.talk.clone(), Talk::new(&ask.id));
+        self.may(&ask)?;
+        words.take(piece).map_err(Refused::code)?;
+        self.takes(ask, talk, words);
+        Ok(())
+    }
+
+    /// An ask to play a recording.
+    pub fn play(&mut self, ask: Ask) -> Result<(), &'static str> {
+        if self.has(&ask) {
+            return Ok(());
+        }
+        self.may(&ask)?;
+        let (talk, words) = (ask.id.clone(), Talk::recording(&ask.id));
+        self.takes(ask, talk, words);
+        Ok(())
+    }
+
+    /// Asked twice, as its asker didn't hear the answer: it is one ask.
+    fn has(&self, ask: &Ask) -> bool {
+        self.asks.iter().any(|one| one.ask.id == ask.id)
+    }
+
+    fn may(&self, ask: &Ask) -> Result<(), &'static str> {
         if self.holds(ask.whose) {
             return Err("held");
         }
         if !self.asks.is_empty() && !ask.waits {
             return Err("busy");
         }
-        let (talk, mut words) = (piece.talk.clone(), Talk::new(&ask.id));
-        words.take(piece).map_err(Refused::code)?;
+        Ok(())
+    }
+
+    fn takes(&mut self, ask: Ask, talk: String, words: Talk) {
         self.asks.push(Saying {
             ask,
             talk,
@@ -94,7 +119,6 @@ impl Desk {
             begun: false,
             ended_by: None,
         });
-        Ok(())
     }
 
     /// More of a talk's words.
