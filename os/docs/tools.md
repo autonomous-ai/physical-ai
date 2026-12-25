@@ -720,9 +720,9 @@ no scan, no move.
 
 ## How many functions, and what the bound cuts
 
-A product lamp's chat request offers 45 of the lamp's own functions
+A product lamp's chat request offers 41 of the lamp's own functions
 (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`): the voice's own
-26, the actions part's 18 and `use_skill`, which reaches Pose's `set_pose`
+22, the actions part's 18 and `use_skill`, which reaches Pose's `set_pose`
 (#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a
 core skill's function is never the one cut (the owner's rule, on #2614;

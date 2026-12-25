@@ -80,7 +80,6 @@ mod line_speech;
 mod lite_veto;
 mod model_refusing;
 mod notices;
-mod open_name;
 mod quiet_line;
 mod requested_media;
 use requested_media::RequestedMedia;
@@ -319,13 +318,6 @@ impl ProviderSlice {
     }
 }
 
-/// A reminder's play whose playback had gaps counts as said when its words
-/// are at least this share, in percent, of what the speaker wrote for it,
-/// the rest being the zeros of those gaps (#5258, #5219: on lamp-e82d a
-/// reminder that played through with gaps was given up as never proven
-/// said and said again, three times in three hours).
-const MOSTLY_PLAYED_PERCENT: u64 = 80;
-
 /// The zeros the speaker wrote into a reply's delivery gaps, the gaps
 /// `Reply::playback_gaps` counts (#5258).
 #[derive(Clone, Copy, Debug, Default)]
@@ -400,14 +392,6 @@ struct Reply {
     /// The Stop this request tells the model of, if it does: given back if
     /// it is thrown out before its End goes (`not_speech::StopToTell`).
     told_stop: Option<(u64, u64)>,
-    /// The news this turn tells (its key, and those told with it): handed
-    /// to the tasks part only once the turn is heard whole (#1390).
-    news: Vec<String>,
-    /// Where [`Self::news`] goes if this turn is not heard whole: a
-    /// sign-in's question talked over is asked again at the next pause
-    /// (#5198), a task's news none of which played is offered once more
-    /// (#11410).
-    news_not_heard: Option<crate::task_news::NotHeard>,
     /// The route told the person its model is at its usage limit
     /// (`ProviderOutput::DownLineSaid`, #4332): the failure then says no
     /// `turn_lost`. Not `had_audio`: an answer cut off mid-sentence still
@@ -465,95 +449,6 @@ impl Reply {
         self.provider_output_played(speaker_pending)
             && snapshot.owner().is_none()
             && snapshot.microphone_permission() == Permission::Allowed
-    }
-
-    /// Its words were at least [`MOSTLY_PLAYED_PERCENT`] of what the
-    /// speaker wrote for it: the samples handed to the speaker, against
-    /// those and the zeros of its delivery gaps. A reply heard through
-    /// ([`Self::heard_through`]) had every sample of its audio written, so
-    /// only the gaps' zeros can make it less.
-    fn mostly_played(&self) -> bool {
-        let words = self.handed;
-        words > 0
-            && words.saturating_mul(100)
-                >= words
-                    .saturating_add(self.gap_zeros.total)
-                    .saturating_mul(MOSTLY_PLAYED_PERCENT)
-    }
-
-    /// The news this turn tells has begun to be told: the model's words
-    /// reached the speaker (#6530). A failure notice played in place of
-    /// them tells no news.
-    fn news_begun(&self) -> bool {
-        !self.news.is_empty()
-            && self.reached_speaker()
-            && self.notice.origin() == SpeechOrigin::Provider
-    }
-
-    /// The news this turn told, as it ends: all of it when the turn was
-    /// heard whole ([`Self::heard_whole`], the proof a say's `spoken`
-    /// takes), including a requested recording that also retired whole.
-    /// A Stop, a reply cut off or with no audio, or a muted mic is no news
-    /// heard (the reviewer on #1425). News not heard whole whose telling
-    /// began ([`Self::news_begun`]) still has its finished task's harness
-    /// closed ([`crate::task_news::begun`], #6530); one never begun keeps it
-    /// open, and a task's news among it (not progress, nor a sign-in's) told
-    /// unasked is offered once more (`NotHeard::not_heard`, #11410). A
-    /// sign-in's question is heard on a reminder's proof too (#8700): heard
-    /// through and mostly played ([`Self::mostly_played`]), whatever gaps
-    /// its playback had, since a 10-50 ms underrun at the start of a stream
-    /// otherwise left every telling of it not heard whole, and the sign-in
-    /// could never be answered. Other news on such a turn still goes as not
-    /// heard whole.
-    fn heard_news(
-        &mut self,
-        speaker_pending: &Option<PendingSpeaker>,
-        snapshot: Snapshot,
-    ) -> Vec<String> {
-        let begun = self.news_begun();
-        let mut news = std::mem::take(&mut self.news);
-        if news.is_empty()
-            || self.heard_whole(speaker_pending, snapshot)
-            || self.requested_audio_heard_whole(speaker_pending, snapshot)
-        {
-            return news;
-        }
-        let mut heard = Vec::new();
-        if self.heard_through(speaker_pending, snapshot) && self.mostly_played() {
-            let (asked, rest): (Vec<String>, Vec<String>) = news
-                .into_iter()
-                .partition(|key| crate::sign_in::asked_of(key).is_some());
-            if !asked.is_empty() {
-                eprintln!(
-                    "pai-voice: the sign-in's question played through {} gap(s), its words {} of {} frames written: heard (#8700)",
-                    self.playback_gaps,
-                    self.handed,
-                    self.handed.saturating_add(self.gap_zeros.total)
-                );
-            }
-            heard = asked;
-            news = rest;
-            if news.is_empty() {
-                return heard;
-            }
-        }
-        if begun {
-            crate::task_news::begun(self.owner.turn(), &news);
-        }
-        eprintln!(
-            "pai-voice: the news ({}) was not heard whole ({}): {}",
-            news.join(", "),
-            self.delivery_outcome(),
-            if begun {
-                "begun, so its harness closes"
-            } else {
-                "its harness stays open"
-            }
-        );
-        if let Some(not_heard) = &self.news_not_heard {
-            not_heard.not_heard(news, !begun);
-        }
-        heard
     }
 
     /// A say this turn was ([`crate::say`]) is answered as it ends:
@@ -652,11 +547,6 @@ impl Reply {
         // The gate receipt describes a dispatchable first block. A lone held
         // tail, empty queue, or prior unretired final cursor is not a start.
         self.has_speaker_chunk() && self.start.open(at_us, self.pcm.len(), self.generation_done)
-    }
-
-    /// It has reached the speaker: accepted, now or before a pause.
-    fn reached_speaker(&self) -> bool {
-        self.sounded || self.playback.is_some()
     }
 
     fn has_speaker_chunk(&self) -> bool {
@@ -798,12 +688,6 @@ struct Rig {
     /// A line's words asked for at a pause (`PAI_SECOND_EARLY_FINALIZE`,
     /// [`early_finalize`]).
     early_finalize: bool,
-    /// A sound just after a line that ended before its name goes on from it
-    /// ([`open_name`], #2135): always on a lamp; a test rig may leave it off.
-    open_name: bool,
-    /// A sound just after a line that was only the lamp's name takes the turn
-    /// at once ([`open_name::called`]).
-    call_takes_next: bool,
     /// A due end of the line in hand held while the second route's words so
     /// far end unfinished (`PAI_SECOND_UNFINISHED_WAIT`, [`crate::unfinished_words`]).
     unfinished_wait: bool,
@@ -2873,12 +2757,6 @@ fn service_speaker_control_inner(
                         if let Some(say) = &current.say {
                             say.sounded(observed_at_us);
                         }
-                        // The news this turn tells has begun: its finished
-                        // task's harness is closed now, not once the turn is
-                        // heard whole (#6530).
-                        if current.news_begun() {
-                            crate::task_news::begun(current.owner.turn(), &current.news);
-                        }
                         *snapshot = owner.snapshot(now())?;
                         io.publish_speaker_snapshot(*snapshot)?;
                         *last_publish = monotonic_us();
@@ -3252,7 +3130,9 @@ fn observe_provider_output(
         | ProviderOutput::Stages { .. }
         | ProviderOutput::InputDiscarded { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
-        ProviderOutput::WordsEnd { .. } | ProviderOutput::AnswerReady { .. } => {}
+        ProviderOutput::WordsEnd { .. }
+        | ProviderOutput::AnswerReady { .. }
+        | ProviderOutput::PauseJudged { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -3269,7 +3149,9 @@ fn observe_provider_output(
         | ProviderOutput::PieceOver { .. }
         | ProviderOutput::RequestedAudio { .. } => {}
         // Tied to no turn: taken by the loop (#7418).
-        ProviderOutput::MakesUnderWay { .. } => {}
+        ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::AnswersOwed { .. }
+        | ProviderOutput::AnswerLost { .. } => {}
         // The failed calls of a request, from the second worker, a process of
         // its own, for the turn's record (#8726).
         ProviderOutput::Cases {
@@ -3277,21 +3159,6 @@ fn observe_provider_output(
             failed,
             proofs,
         } => crate::turn_ledger::told_cases(*request, failed.clone(), proofs.clone()),
-        // A finished task's news the person asked about, answered in this
-        // turn: the tasks part is told so only once the turn is heard whole
-        // (#1390), as with news told unasked.
-        ProviderOutput::NewsAnswered { request, key } => {
-            match reply.as_mut().filter(|r| r.owner.turn() == *request) {
-                Some(current) => {
-                    if !current.news.contains(key) {
-                        current.news.push(key.clone());
-                    }
-                }
-                None => eprintln!(
-                    "pai-voice: the news ({key}) was answered for a turn already over: its harness stays open"
-                ),
-            }
-        }
         // The route told the person about the usage limit (#4332): its
         // failure owes no `turn_lost` on top.
         ProviderOutput::DownLineSaid { request } => {
@@ -3350,171 +3217,6 @@ fn observe_provider_output(
     Ok(())
 }
 
-/// A voice make still under way in the worker with no turn waiting on it
-/// (#7418, `ProviderOutput::MakesUnderWay`, the make's one run path only):
-/// a microphone stall cut its turn after its waiting line, and the lamp
-/// keeps thinking until its line, never slumps to rest and pops back.
-/// Until when, on this loop's clock: [`crate::make_skill_agent::MAKE_WITHIN`]
-/// at most from the count that began it, moved on only by a count that rose
-/// (a new make), never by one that fell. Any turn wins over it. Ended by a
-/// stop, the head's stop, a spoken stop, the body pushed and a computer's
-/// end; after these, no count re-arms it until the worker's count has gone
-/// to 0, so a count already queued behind the stop never does. Also ended,
-/// every pass, while the microphone is not allowed (a mute and a privacy
-/// loss end the whole conversation), which latches nothing: the microphone
-/// is not yet known on a conversation's first passes, and that must not
-/// hold off its first make. A
-/// fail-safe: a make begun after a stop while an older one runs rests. Also
-/// ended by the worker's count of 0, and by the second route's worker gone
-/// or begun again, whose new process runs none. Never by a gap cut, which is
-/// the stall itself.
-#[derive(Debug, Default)]
-struct MakeHeld {
-    until_us: Option<u64>,
-    /// The worker's count last told.
-    count: u32,
-    /// Stopped: no count re-arms it until the count is 0.
-    stopped: bool,
-    /// It ran past its bound and ended, not yet in the trace
-    /// ([`Self::shows`]).
-    ran_out: bool,
-}
-
-impl MakeHeld {
-    /// The worker's count of makes under way, at `at_us`: risen, thinking
-    /// for at most `within_ms`, itself at most `MAKE_WITHIN`, from now,
-    /// never earlier than before; fallen but over 0, as before; 0, over.
-    fn told(&mut self, count: u32, within_ms: u64, at_us: u64) {
-        let rose = count > self.count;
-        self.count = count;
-        if count == 0 {
-            self.until_us = None;
-            self.stopped = false;
-            return;
-        }
-        if !rose || self.stopped {
-            return;
-        }
-        // A rise's bound is from now, so it is never earlier than the one
-        // before: the worker tells every make the same `MAKE_WITHIN` and
-        // the loop's clock never runs back (Twelve's P3 2 on #8432).
-        let most_ms = crate::make_skill_agent::MAKE_WITHIN.as_millis() as u64;
-        self.until_us = Some(at_us.saturating_add(within_ms.min(most_ms).saturating_mul(1_000)));
-    }
-
-    /// The turn was cut at this pass: by a gap alone (`gap_alone`) the make
-    /// is still thought on; by anything else it is stopped ([`Self::stop`]).
-    /// Whether it ended.
-    fn cut(&mut self, gap_alone: bool) -> bool {
-        !gap_alone && self.stop()
-    }
-
-    /// Stopped: it ends, and no count re-arms it until the count is 0.
-    /// Whether it was held.
-    fn stop(&mut self) -> bool {
-        self.stopped = true;
-        self.until_us.take().is_some()
-    }
-
-    /// The worker that counted is gone or began again: its count is 0.
-    /// Whether it was held.
-    fn gone(&mut self) -> bool {
-        self.count = 0;
-        self.stopped = false;
-        self.until_us.take().is_some()
-    }
-
-    /// The microphone is not allowed: it ends, on every pass while so, but
-    /// latches nothing ([`Self::stop`]), so the microphone not yet known as
-    /// a conversation begins never holds off a make told after. Whether it
-    /// ended.
-    fn microphone(&mut self, allowed: bool) -> bool {
-        !allowed && self.until_us.take().is_some()
-    }
-
-    /// Whether the lamp thinks for it at `at_us`: only with no turn
-    /// (`no_turn`). Past its bound it ends, and the trace says so
-    /// (`make_held_ended`, `"bound"`: Twelve's P3 4 on #8432), so a row
-    /// sees the bound end it.
-    fn shows(&mut self, no_turn: bool, at_us: u64, trace: &mut SessionState) -> Result<bool> {
-        let held = no_turn && self.thinking(at_us);
-        if std::mem::take(&mut self.ran_out) {
-            make_held_ended(trace, "bound")?;
-        }
-        Ok(held)
-    }
-
-    /// Whether it holds at `at_us`. Past its bound it ends.
-    fn thinking(&mut self, at_us: u64) -> bool {
-        match self.until_us {
-            Some(until) if at_us < until => true,
-            Some(_) => {
-                self.until_us = None;
-                self.ran_out = true;
-                false
-            }
-            None => false,
-        }
-    }
-}
-
-/// The trace's word that a make cut from its turn is no longer thought on,
-/// and why (#7418).
-fn make_held_ended(trace: &mut SessionState, why: &str) -> Result<()> {
-    eprintln!("pai-voice: a make cut from its turn is no longer thought on: {why}");
-    record(
-        trace,
-        json!({"kind":"make_held_ended","at_us":monotonic_us(),"why":why}),
-    )
-}
-
-/// What the loop knows of the turn in hand as it tells the body its phase
-/// ([`body_phase`]).
-#[derive(Clone, Copy, Debug, Default)]
-struct BodyCues {
-    /// The lamp stopped speaking for someone and looks at them.
-    attending: bool,
-    /// The answer has arrived and is about to be spoken ([`about_to_speak`]).
-    about_to_speak: bool,
-    /// The turn in hand is a sound sent on for the model to judge.
-    sound_turn: bool,
-    /// The talk around it has not been for the lamp.
-    attention_settled: bool,
-    /// A make cut from its turn is thought on, with no turn ([`MakeHeld`]).
-    make_thinking: bool,
-}
-
-/// The phase the body is told, from the ring's phase of the turn in hand
-/// (none with no turn, or a sound of the lamp's own) and [`BodyCues`].
-fn body_phase(
-    phase: Option<crate::ring_wire::RingPhase>,
-    cues: BodyCues,
-) -> Option<crate::ring_wire::RingPhase> {
-    use crate::ring_wire::RingPhase;
-    match phase {
-        // A make its stall cut from its turn still runs: the lamp thinks
-        // on with no turn until its line, and any turn takes over at once
-        // (#7418).
-        None if cues.make_thinking => Some(RingPhase::Waiting),
-        Some(RingPhase::Speaking) if cues.attending => Some(RingPhase::Listening),
-        Some(RingPhase::Waiting) if cues.about_to_speak => Some(RingPhase::Speaking),
-        // A sound sent on for the model to judge is not something to think
-        // about: the head stays as it was while the sound was heard, and an
-        // answer brings it back.
-        Some(RingPhase::Waiting) if cues.sound_turn => None,
-        // The talk around it has not been for it: the head stays where it
-        // is until the lamp has something to say.
-        Some(RingPhase::Listening | RingPhase::Waiting) if cues.attention_settled => None,
-        phase => phase,
-    }
-}
-
-/// The answer has arrived and is about to be spoken: the body's head comes
-/// back to the person before the first word, not during it.
-fn about_to_speak(reply: Option<&Reply>) -> bool {
-    reply.is_some_and(|current| current.had_audio && current.local_input_ended)
-}
-
 /// Sending is bounded independently of answer delivery. No queued Audio/End
 /// can be moved to a replacement session, and WouldBlock is not delivery.
 fn flush_provider_input(
@@ -3547,7 +3249,6 @@ fn flush_provider_input_with(
             | ProviderInput::Audio { request, .. }
             | ProviderInput::End { request, .. }
             | ProviderInput::Called { request, .. }
-            | ProviderInput::Voiced { request, .. }
             | ProviderInput::Paused { request, .. }
             | ProviderInput::StopWords { request, .. }
             | ProviderInput::LampSaid { request, .. }
@@ -4111,8 +3812,6 @@ fn spawn_rig(
         end_silence_blocks: options.end_silence_blocks,
         early_end_blocks: options.early_end_blocks,
         early_finalize: early_finalize::from_environment(),
-        open_name: true,
-        call_takes_next: open_name::call_takes_next_from_environment(),
         unfinished_wait: crate::unfinished_words::on(),
         faint_level: options.faint_level,
         playout_start: options.playout_start,
@@ -4794,13 +4493,6 @@ thread_local! {
     /// A loop test's `PAI_MISHEARD_HUM=on` (#828), in place of the
     /// environment.
     static TEST_MISHEARD_HUM: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's task news, in place of the tasks part: taken by the
-    /// loop as it starts.
-    static TEST_TASK_NEWS: std::cell::RefCell<Option<crate::task_news::TaskNews>> =
-        const { std::cell::RefCell::new(None) };
-    /// A loop test's `PAI_TASK_NEWS_AT_PAUSE=on` (#560), in place of the
-    /// environment.
-    static TEST_NEWS_AT_PAUSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's speech cache for the hold's sleep line (#3748), as
     /// `TEST_TASK_NEWS`.
     static TEST_SPEECH_CACHE: std::cell::RefCell<Option<std::sync::Arc<crate::say::tts_cache::TtsCache>>> =
@@ -4811,7 +4503,7 @@ thread_local! {
     /// A loop test's say service (`PAI_SAY=on`, #939), as `TEST_TASK_NEWS`.
     static TEST_SAYS: std::cell::RefCell<Option<crate::say::Says>> =
         const { std::cell::RefCell::new(None) };
-    /// A loop test's `PAI_SKILL_SAY_WAITS=on` (#8773), as `TEST_NEWS_AT_PAUSE`.
+    /// A loop test's `PAI_SKILL_SAY_WAITS=on` (#8773), in place of the environment.
     static TEST_SKILL_SAY_WAITS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's eyes link, as `TEST_TASK_NEWS`, with its
     /// The camera following the eyes, as on a product lamp (#2233).
@@ -4832,9 +4524,6 @@ thread_local! {
     /// A loop test's answers are all kept from a voice over them, as those
     /// asked in a busy room are for [`KEEP_ANSWER_US`].
     static TEST_ANSWER_KEPT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's face at the lamp for news that waits for someone
-    /// there, as `TEST_ROOM_BUSY`: the fixture keeps no presence file.
-    static TEST_FACE_THERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's own bus for what the voice tells, and the phrases its
     /// second route marks.
     pub(super) static TEST_PHRASES: std::cell::RefCell<
@@ -5055,7 +4744,6 @@ fn conversation_with_gate_inner(
     let follows_eyes = true;
     #[cfg(test)]
     let follows_eyes = TEST_CAMERA_FOLLOWS_EYES.with(std::cell::Cell::get);
-    let mut attention = crate::body_link::Attention::default();
     // The same count kept whether or not there is a body to tell: whether
     // the talk in the room has been for the lamp lately.
     let mut room = crate::body_link::Attention::default();
@@ -5069,9 +4757,6 @@ fn conversation_with_gate_inner(
     let simple_call = crate::second_provider::simple_call_on();
     #[cfg(test)]
     let simple_call = simple_call || TEST_SIMPLE_CALL.with(std::cell::Cell::get);
-    // The same caller (#9697 goal 2): with the one simple rule, each line's
-    // speech goes to the second route before its End ([`voiced_note`]).
-    let same_caller = simple_call;
     leases.keep(rig, owner, &mut stalls)?;
     // When the lamp’s name was last heard beginning.
     let mut name_began_us: Option<u64> = None;
@@ -5081,15 +4766,11 @@ fn conversation_with_gate_inner(
     let mut floor_held_for: Option<u64> = None;
     // The turn ended for an answer that is ready, till that answer begins.
     let mut answer_ready: Option<u64> = None;
+    // The newest line that waits for the mind's answer (`ProviderOutput::AnswersOwed`).
+    let mut answer_owed: Option<u64> = None;
     // The turn the lamp last ended, for speech that goes on with it
     // (`PAI_CUT_KEEPS_NAME`, #782). Never kept without the switch.
     let mut ended_turn: Option<EndedTurn> = None;
-    // The turn whose words ended before a name, and when its speech ended,
-    // for the name said next ([`open_name`], #2135).
-    let mut open_name_turn: Option<(u64, u64)> = None;
-    // The turn in hand that was only the lamp's name, and when its speech
-    // ended (the call taking the next line).
-    let mut call_turn: Option<(u64, u64)> = None;
     // The turn that was asked while the room was busy, and when the lamp
     // began to be heard answering it.
     let mut asked_in_busy_room: Option<u64> = None;
@@ -5200,10 +4881,6 @@ fn conversation_with_gate_inner(
     // when: someone was there then.
     let mut said_turn: Option<u64> = None;
     let mut said_at_us: Option<u64> = None;
-    // When the lamp last answered someone's line (a turn it did not begin
-    // itself, heard with audio): "Hey Lamp, ..." while task news waits
-    // tells it right after (#8783).
-    let mut answered_at_us: Option<u64> = None;
     // The turn last judged a sound and sent on only for the model to judge
     // (`PAI_SHORT_SOUNDS`): until it is answered the lamp does not ponder
     // it, and the room and the provider do not count it as talk.
@@ -5252,17 +4929,6 @@ fn conversation_with_gate_inner(
     // The latest request the second route said a line's own
     // words for (`OwnWordsSaid`).
     let mut own_words_turn: Option<u64> = None;
-    // News from the work handed to agents on other computers, told
-    // unasked at a good moment (`docs/tasks.md`).
-    #[cfg(test)]
-    let given_news = TEST_TASK_NEWS.with(|news| news.borrow_mut().take());
-    #[cfg(not(test))]
-    let given_news = None;
-    let mut task_news = if lifetime.continuous() {
-        given_news.or_else(crate::task_news::TaskNews::from_environment)
-    } else {
-        None
-    };
     // A skill run's held write, read back for a spoken yes (#6432).
     let mut run_writes = if lifetime.continuous() {
         Some(crate::run_write_yes::Waits::from_environment())
@@ -5281,16 +4947,6 @@ fn conversation_with_gate_inner(
     let mut long_make_turn: Option<(u64, String)> = None;
     // A make still under way whose turn a stall cut: thinking with no turn
     // until its line, bounded (#7418).
-    let mut make_held = MakeHeld::default();
-    // Told at the first pause of a second, not after 15 s with no turn
-    // (#560, `PAI_TASK_NEWS_AT_PAUSE=on`).
-    let news_at_pause = crate::task_news::at_pause(
-        pai_env::var(crate::task_news::AT_PAUSE_ENVIRONMENT)
-            .ok()
-            .as_deref(),
-    );
-    #[cfg(test)]
-    let news_at_pause = news_at_pause || TEST_NEWS_AT_PAUSE.with(std::cell::Cell::get);
     leases.keep(rig, owner, &mut stalls)?;
     // What other parts ask the voice to say, skills first (#939,
     // `PAI_SAY=on`).
@@ -5382,10 +5038,6 @@ fn conversation_with_gate_inner(
     let mut asking = AskAgainState::default();
     // A misheard cut-in can owe a hum (`PAI_MISHEARD_HUM`).
     let mut unclear_hum = UnclearHum::default();
-    // Due things a skill may say (#939, (c)): the reminder or news held for
-    // a skill's ask, and since when.
-    let news_by_skill = crate::task_news::by_skill();
-    let mut news_held: Option<(String, u64)> = None;
     leases.keep(rig, owner, &mut stalls)?;
     // What the voice is doing, heard and said, for whoever listens on the
     // lamp's bus. Nothing here waits for a listener.
@@ -6213,19 +5865,6 @@ fn conversation_with_gate_inner(
                 || act_gone
                 || control_ended
             {
-                // A gap alone keeps a make's thinking: it is the stall that
-                // cut the turn (#7418).
-                if make_held.cut(
-                    !(stop
-                        || muted
-                        || head_stop
-                        || spoken_stop
-                        || spoken_pause
-                        || act_gone
-                        || control_ended),
-                ) {
-                    make_held_ended(trace, "stopped")?;
-                }
                 // A word said over the lamp stopped it, and no line has the
                 // word: under a kept answer nothing said makes one, and
                 // elsewhere it wasn't decided yet. It is the next line's, so
@@ -6802,7 +6441,6 @@ fn conversation_with_gate_inner(
             if words_heard(&event) {
                 last_turn_us = monotonic_us();
             }
-            line_words_back(&event, reply);
             if let (
                 Some(hold),
                 ProviderOutput::Transcript {
@@ -6820,19 +6458,19 @@ fn conversation_with_gate_inner(
             }
             match event {
                 ProviderOutput::Ready { setup_us } => {
-                    // A worker begun again runs no make of the old one's.
-                    if make_held.gone() {
-                        make_held_ended(trace, "provider_ready")?;
-                    }
+                    answer_owed = None;
                     record(
                         trace,
                         json!({"kind":"provider_ready_data_ignored","at_us":monotonic_us(),"setup_us":setup_us}),
                     )?;
                 }
-                // The worker's makes under way (#7418): thinking with no
-                // turn while any runs, bounded.
+                ProviderOutput::AnswersOwed { newest } => answer_owed = newest,
+                ProviderOutput::AnswerLost { line } => {
+                    if let Some(says) = says.as_mut() {
+                        says.answer_lost(line, monotonic_us());
+                    }
+                }
                 ProviderOutput::MakesUnderWay { count, within_ms } => {
-                    make_held.told(count, within_ms, monotonic_us());
                     record(
                         trace,
                         json!({"kind":"makes_under_way","at_us":monotonic_us(),"count":count,"within_ms":within_ms}),
@@ -6932,8 +6570,7 @@ fn conversation_with_gate_inner(
                     )?;
                 }
                 // Put on its turn by `observe_provider_output`.
-                ProviderOutput::NewsAnswered { .. }
-                | ProviderOutput::OwnWordsSaid { .. }
+                ProviderOutput::OwnWordsSaid { .. }
                 | ProviderOutput::DownLineSaid { .. }
                 // Taken by `Phrases::observe`.
                 | ProviderOutput::Marked { .. }
@@ -6956,6 +6593,7 @@ fn conversation_with_gate_inner(
                     // answer, or said to it while a run is under way) ends
                     // the skill run the voice started (#8475).
                     stop_made_run("a stop said to the lamp");
+                    answer_owed = None;
                 }
                 // The second route's times for the request, recorded with the
                 // end of speech decision's time, for an A/B scored on each
@@ -6990,6 +6628,20 @@ fn conversation_with_gate_inner(
                             .is_some_and(|current| current.owner.turn() == request)
                     {
                         detector.words_end(unfinished);
+                    }
+                }
+                // Whether the person had finished at the pause the line is in
+                // (`call/pause`).
+                ProviderOutput::PauseJudged {
+                    request,
+                    until_us,
+                    finished,
+                } => {
+                    if reply
+                        .as_ref()
+                        .is_some_and(|current| current.owner.turn() == request)
+                    {
+                        detector.pause_judged(until_us, finished);
                     }
                 }
                 // A sound with no words so far is still heard, and the answer
@@ -7084,55 +6736,6 @@ fn conversation_with_gate_inner(
                             }
                             None => bus.heard(&text, finished, monotonic_us()),
                         }
-                    }
-                    // A line whose words end before a name, its answer
-                    // unheard: a sound begun just after its end goes on
-                    // from it (#2135). The second route
-                    // holds the answer meanwhile. Never the words.
-                    if request.is_none()
-                        && finished
-                        && let Some((turn, ended_us)) = open_name::opened(
-                            rig.open_name && rig.provider.role == "second",
-                            &text,
-                            reply
-                                .as_ref()
-                                .map(|current| (current.owner.turn(), answer_unheard(current))),
-                            speech_ended,
-                        )
-                    {
-                        open_name_turn = Some((turn, ended_us));
-                        eprintln!(
-                            "pai-voice: request {turn}: its words end before a name: a sound begun within 2.5 s of its end goes on from it (#2135)"
-                        );
-                        record(
-                            trace,
-                            json!({"kind":"open_name","turn":turn,"ended_at_us":ended_us,"at_us":monotonic_us()}),
-                        )?;
-                    }
-                    // A line that was only the lamp's name, its answer
-                    // unheard and held by the second route for the line
-                    // after it: a sound begun within 2.5 s of its end takes
-                    // the turn at once (the call taking the next line). Never
-                    // the words.
-                    if request.is_none()
-                        && finished
-                        && let Some((turn, ended_us)) = open_name::called(
-                            rig.call_takes_next && rig.provider.role == "second",
-                            &text,
-                            reply
-                                .as_ref()
-                                .map(|current| (current.owner.turn(), answer_unheard(current))),
-                            speech_ended,
-                        )
-                    {
-                        call_turn = Some((turn, ended_us));
-                        eprintln!(
-                            "pai-voice: request {turn}: only the lamp's name: a sound begun within 2.5 s of its end takes the turn at once"
-                        );
-                        record(
-                            trace,
-                            json!({"kind":"call_takes_next","turn":turn,"ended_at_us":ended_us,"at_us":monotonic_us()}),
-                        )?;
                     }
                     // What the lamp says is its own, not a stop said over it
                     // (#828, `heard-always`), stamped with when it will be
@@ -7264,6 +6867,7 @@ fn conversation_with_gate_inner(
                     reason,
                 } => {
                     if let Some(current) = reply.as_mut().filter(|r| r.owner.turn() == request) {
+                        detector.nobody_judges();
                         discard_request_input(
                             current,
                             &mut provider_queue,
@@ -7377,9 +6981,6 @@ fn conversation_with_gate_inner(
                 break;
             };
             heard_a_frame(controls);
-            // `PAI_NAME_WORDS`: a privacy change empties the shadow
-            // measure's numbers (`name_bright`).
-            crate::name_bright::privacy(frame.privacy_generation);
             // A privacy gap ridden (#2602): from its lapse no frame is taken,
             // including those capture still reads inside its lease, and after
             // it none read before the reopen.
@@ -7951,31 +7552,17 @@ fn conversation_with_gate_inner(
                     // Nor for a sound that goes on where one was ended for an
                     // answer that is ready, until that answer begins.
                     // It is not dropped: the next line begins with it.
-                    let for_the_answer = reply.as_ref().is_some_and(|current| {
-                        answer_ready == Some(current.owner.turn())
-                            && current.local_input_ended
-                            && current.playback.is_none()
-                    });
+                    let for_the_answer = answer_ready.is_some()
+                        && match reply.as_ref() {
+                            Some(current) => {
+                                answer_ready == Some(current.owner.turn())
+                                    && current.local_input_ended
+                                    && current.playback.is_none()
+                            }
+                            // That sound's turn is over, the answer's not begun.
+                            None => says.as_ref().is_some_and(crate::say::Says::mind_answers),
+                        };
                     let holding = holding || for_the_answer;
-                    // A line ending before a name can carry its continuation
-                    // through normal admission, including the busy-room checks.
-                    let goes_on_from_name = open_name::goes_on(
-                        open_name_turn,
-                        reply
-                            .as_ref()
-                            .map(|current| (current.owner.turn(), answer_unheard(current))),
-                        candidate.first_read_at_us,
-                    );
-                    // The line after a bare name: decided at once, as the
-                    // name's carry waits for it; it is not marked as going on
-                    // from that line, which the second route joins itself.
-                    let after_the_call = open_name::goes_on(
-                        call_turn,
-                        reply
-                            .as_ref()
-                            .map(|current| (current.owner.turn(), answer_unheard(current))),
-                        candidate.first_read_at_us,
-                    );
                     // A held line released by the ReSpeaker Lite's veto
                     // (#12837) passed these as it was first decided.
                     let lite_release = lite_released.take();
@@ -8179,7 +7766,7 @@ fn conversation_with_gate_inner(
                             if fresh
                                 && rig.provider.role == "second"
                                 && !lamps_voice_heard(reply.as_ref())
-                                && veto.holds(goes_on_from_name || after_the_call) =>
+                                && veto.holds() =>
                         {
                             let line = accepted.candidate.trigger_sequence;
                             let Some(accepted) = veto.hold(line, accepted) else {
@@ -8311,7 +7898,6 @@ fn conversation_with_gate_inner(
                         lamp_words_ended_us,
                         accepted.candidate.trigger_read_at_us,
                     );
-                    keep_rest_of_line(&phrases, reply.as_ref());
                     let stopped_its_voice = stopped_by.take().is_some_and(|last| {
                         let first = accepted.audio.first();
                         first.is_some_and(|block| block.sequence <= last)
@@ -8330,7 +7916,6 @@ fn conversation_with_gate_inner(
                         accepted,
                         provider_session,
                         continues,
-                        goes_on_from_name,
                         took_over,
                         stop_untold.take_for(provider_session, monotonic_us()),
                         heard_of_cut,
@@ -8380,20 +7965,6 @@ fn conversation_with_gate_inner(
                         }
                     }
                     last_publish = monotonic_us();
-                    if goes_on_from_name {
-                        open_name_turn = None;
-                        eprintln!(
-                            "pai-voice: request {}: goes on from the line that ended before its name (#2135)",
-                            reply.as_ref().map_or(0, |current| current.owner.turn())
-                        );
-                    }
-                    if after_the_call {
-                        call_turn = None;
-                        eprintln!(
-                            "pai-voice: request {}: the line after the bare name, taken at once",
-                            reply.as_ref().map_or(0, |current| current.owner.turn())
-                        );
-                    }
                     if took_over {
                         took_over_turn = reply.as_ref().map(|current| current.owner.turn());
                     }
@@ -8406,6 +7977,13 @@ fn conversation_with_gate_inner(
                     };
                     let turn = current.owner.turn();
                     let mut resumed = None;
+                    // Its words went to a session that is gone, or its end was
+                    // sent already: nobody answers about its pause.
+                    let answers = cloud.ready_session() == Some(current.cloud.session)
+                        && !early.as_ref().is_some_and(|early| early.holds(turn));
+                    if !answers {
+                        detector.nobody_judges();
+                    }
                     if early.as_ref().is_some_and(|early| early.holds(turn)) {
                         // The end was sent early: nothing more goes to the
                         // provider for this request. Someone speaking again
@@ -8434,7 +8012,23 @@ fn conversation_with_gate_inner(
                                 current,
                                 snapshot.microphone_generation(),
                                 provider_queue_bound + lite_backlog,
+                                None,
                             );
+                        }
+                        // The words so far are judged at the pause itself, on
+                        // the route whose lines the mind judges.
+                        if answers
+                            && rig.provider.role == "second"
+                            && let Some(until_us) = detector.pause_to_ask()
+                            && queue_input_paused(
+                                &mut provider_queue,
+                                current,
+                                snapshot.microphone_generation(),
+                                provider_queue_bound + lite_backlog,
+                                Some(until_us),
+                            )
+                        {
+                            detector.ask_of_pause(until_us);
                         }
                         // The end sent early, after a short quiet. Not for
                         // what would be thrown out as a sound if the quiet
@@ -8707,17 +8301,6 @@ fn conversation_with_gate_inner(
                             provider_queue_bound + lite_backlog,
                         ) {
                             provider_queue.push_back(called);
-                        }
-                        if let Some(voiced) = voiced_note(
-                            same_caller,
-                            &speech_levels,
-                            input_end_us,
-                            current.owner.turn(),
-                            current.local_only.is_some(),
-                            snapshot.microphone_generation(),
-                            (provider_queue.len(), provider_queue_bound + lite_backlog),
-                        ) {
-                            provider_queue.push_back(voiced);
                         }
                         queue_input_end(
                             &mut provider_queue,
@@ -9024,11 +8607,6 @@ fn conversation_with_gate_inner(
             let turn = current.owner.turn();
             if current.had_audio {
                 lamp_words_ended_us = Some(monotonic_us());
-                if current.local_only.is_none()
-                    && own_turn().load(std::sync::atomic::Ordering::Acquire) != turn
-                {
-                    answered_at_us = lamp_words_ended_us;
-                }
             }
             owner.complete_turn(now(), current.owner)?;
             current.complete_requested_audio(monotonic_us());
@@ -9052,13 +8630,6 @@ fn conversation_with_gate_inner(
                         "pai-voice: a long make's news was not heard through: it stays untold, its skill off (#6811)"
                     );
                 }
-            }
-            // Interrupted sign-in questions use the turn's own notification (#5198).
-            let heard = current.heard_news(&speaker_pending, snapshot);
-            if !heard.is_empty()
-                && let Some(news) = task_news.as_mut()
-            {
-                news.heard(turn, heard);
             }
             record(
                 trace,
@@ -9188,7 +8759,6 @@ fn conversation_with_gate_inner(
                 choreography,
                 reply.as_ref().map(|current| current.notice.origin()),
                 held,
-                listen_first,
             );
             choreography.set_offline(offline || service_down || model_refusing.refusing());
         }
@@ -9256,12 +8826,22 @@ fn conversation_with_gate_inner(
         // pai-skills reads the topic (`PAI_SKILL_SAY_WAITS`, #8773, #9062),
         // and only a person's turn is one.
         let origin = reply.as_ref().map(|current| current.notice.origin());
+        // A line's turn is over while the mind answers it: the lamp thinks, with
+        // no turn, until the answer's own begins.
+        if snapshot.microphone_permission() != Permission::Allowed {
+            answer_owed = None;
+        }
+        let answering = reply.is_none()
+            && snapshot.microphone_permission() == Permission::Allowed
+            && (answer_owed.is_some() || says.as_ref().is_some_and(crate::say::Says::mind_answers));
+        let phase = voice_phase(snapshot, origin, held, listen_first)
+            .or(answering.then_some(crate::ring_wire::RingPhase::Waiting));
         // The memory's nightly pass begins nothing during a person's turn.
-        crate::nightly::talk(persons_turn(snapshot, reply.as_ref()));
+        crate::nightly::talk(answering || persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
-                crate::bus_out::voice_of(voice_phase(snapshot, origin, held, listen_first)),
-                persons_turn(snapshot, reply.as_ref()),
+                crate::bus_out::voice_of(phase),
+                answering || persons_turn(snapshot, reply.as_ref()),
                 clock,
             );
         }
@@ -9270,7 +8850,7 @@ fn conversation_with_gate_inner(
                 bus.sounded(current.owner.turn());
             }
             bus.settle(reply.is_some(), monotonic_us());
-            tell_voice_of_turn(bus, snapshot, origin, held, listen_first, clock);
+            bus.state(phase, clock);
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
             bus.set_ring_off(rig.ring.off_for_good());
             bus.set_chat_key_refused(key_refusals.said(clock));
@@ -9329,7 +8909,10 @@ fn conversation_with_gate_inner(
             if agent_route(&rig.provider.role) {
                 bus.sentences(phrases.sentences(turn), clock);
             }
-            bus.answers(phrases.answering(turn), clock);
+            // Else the line that waits for its answer, so that no remark of the
+            // lamp's own begins just before it.
+            let owed = || answer_owed.and_then(crate::hearing::line_of);
+            bus.answers(phrases.answering(turn).or_else(owed), clock);
         }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
@@ -9385,32 +8968,7 @@ fn conversation_with_gate_inner(
                 out.foretell(current.owner.turn(), &ahead, clock);
             }
         }
-        // No make is thought on without the microphone (#7418): a mute and
-        // a privacy loss end the conversation; this keeps it so whatever
-        // else takes the microphone.
-        if make_held.microphone(snapshot.microphone_permission() == Permission::Allowed) {
-            make_held_ended(trace, "microphone_not_allowed")?;
-        }
         if let Some(body) = body_link.as_mut() {
-            use crate::ring_wire::RingPhase;
-            let phase = RingPhase::from_snapshot(snapshot).filter(|_| !sound_now);
-            let about_to_speak = about_to_speak(reply.as_ref());
-            attention.observe(
-                reply
-                    .as_ref()
-                    .filter(|_| !sound_now)
-                    .map(|current| (current.owner.turn(), current.had_audio)),
-                clock,
-            );
-            let cues = BodyCues {
-                attending,
-                about_to_speak,
-                sound_turn: sound_turn.is_some()
-                    && sound_turn == reply.as_ref().map(|current| current.owner.turn()),
-                attention_settled: attention.settled(),
-                make_thinking: make_held.shows(reply.is_none(), clock, trace)?,
-            };
-            body.tell(body_phase(phase, cues), voice_level, clock);
             // After words of self-harm the body keeps still (#7689): no
             // shift at rest, a plain nod only, an app's moves held.
             body.quiet(care_holds, clock);
@@ -9577,9 +9135,6 @@ fn conversation_with_gate_inner(
                     }
                 }
             }
-        }
-        if reply_sounding(&playback_mask, reply, clock) {
-            crate::name_bright::sounding(clock);
         }
         if let (Some(rule), Some(names)) = (asker_first.as_mut(), asker_named.as_mut())
             && let Some((began, _)) = names.newest_scored(clock)
@@ -10151,7 +9706,7 @@ fn conversation_with_gate_inner(
                 last_publish = monotonic_us();
             }
             let at_us = monotonic_us();
-            let now_is = skill_sound_now(
+            let mut now_is = skill_sound_now(
                 SoundGates {
                     at_us,
                     paused,
@@ -10179,6 +9734,15 @@ fn conversation_with_gate_inner(
                 },
                 says,
             );
+            // A sound with no words was ended for an answer: that answer waits
+            // for no pause in it.
+            if answer_ready.is_some() && reply.is_none() {
+                if says.mind_answers() {
+                    now_is.talked_over = false;
+                } else {
+                    answer_ready = None;
+                }
+            }
             // A paired computer's exact line first: it waits while the
             // person talks, where a skill's sound is refused.
             if let Some(now_state) = play_stream(
@@ -10553,11 +10117,6 @@ fn conversation_with_gate_inner(
         // `PAI_TASK_NEWS_AT_PAUSE=on`, at the first pause of a second, as
         // a due reminder waits, #560), nothing is owed, and the room is not
         // busy with other talk.
-        // A sign-in's news, put first, is told at the next pause whatever
-        // the switch says (#2602, finding 4): the person just asked for it,
-        // and its question has a deadline. Put first before the switch is
-        // looked at, so it goes ahead with the switch on too (the
-        // reviewer-lead's P2 on #2642).
         // A skill run's write held by pai-services (#6432): read back as
         // the lamp's own turn under news' gates, at the first pause after
         // any turn, never in the quiet hours, once; the yes is the waiting
@@ -10677,238 +10236,6 @@ fn conversation_with_gate_inner(
                 .map(|(current, key)| (current.owner.turn(), key.to_owned()));
             last_publish = monotonic_us();
         }
-        // News whose telling began since the last tick: the tasks part is
-        // told so, so its finished task's harness closes (#6530).
-        let begun = crate::task_news::take_begun();
-        if !begun.is_empty()
-            && let Some(news) = task_news.as_mut()
-        {
-            for (request, key) in begun {
-                news.begun(request, vec![key]);
-            }
-        }
-        // News of a settled agent that has waited
-        // `task_news::WAITS_AT_MOST` (#8240, ten minutes since #8783): its
-        // one short line only, at the first pause of
-        // `task_news::LONG_PAUSE_US` in anyone's speech, never over the
-        // lamp's own words, a busy room no longer holding it; the whole
-        // news once the lamp answers someone after it. The lamp answering
-        // someone ("Hey Lamp, ...") since it came in tells it before that,
-        // "By the way, ...", at the voice's pause for news; the answer
-        // counts only just after it (`task_news::answer_counts`). Only with
-        // someone there now (`task_news::someone_there`: a face, or speech
-        // within about 15 s); else it waits, untold. And why news waiting
-        // is held this tick, journaled once a reason, deciding nothing.
-        let paused_for_news = crate::task_news::quiet_for_news(
-            true,
-            clock,
-            last_turn_us,
-            last_spoke_us,
-            last_speech_us,
-            reminder_quiet(
-                clock,
-                reminder_cycle_started_us,
-                last_speech_us,
-                last_capture,
-            ),
-        );
-        #[cfg(not(test))]
-        let room_busy = room.busy();
-        #[cfg(test)]
-        let room_busy = room.busy() || TEST_ROOM_BUSY.with(std::cell::Cell::get);
-        // A busy room holds news only while its talk goes on
-        // (`task_news::talk_over`, #8783): it stays busy 30 s, past the 15 s
-        // its speakers count as there for.
-        let room_busy =
-            room_busy && !crate::task_news::talk_over(clock, last_turn_us, last_speech_us);
-        // What came in since is taken in first.
-        if let Some(news) = task_news.as_mut() {
-            news.waiting();
-        }
-        // `overdue_pause`: people's talk leaves room for news
-        // (`task_news::talk_paused`, #8783), for all news waiting;
-        // `overdue_there`: someone is there for it; `overdue_answered`: the
-        // lamp answered someone since it came in, just now
-        // (`task_news::answer_counts`).
-        let (overdue_whole, overdue_short, overdue_pause, overdue_there, overdue_answered) =
-            match task_news.as_mut().filter(|news| news.has_waiting()) {
-                Some(news) => {
-                    let quiet = {
-                        crate::task_news::quiet_for_news(
-                            news.sign_in_waits() || news_at_pause,
-                            clock,
-                            last_turn_us,
-                            last_spoke_us,
-                            last_speech_us,
-                            reminder_quiet(
-                                clock,
-                                reminder_cycle_started_us,
-                                last_speech_us,
-                                last_capture,
-                            ),
-                        )
-                    };
-                    let present = presence
-                        .as_ref()
-                        .is_some_and(|presence| presence.present(clock));
-                    #[cfg(test)]
-                    let present = present || TEST_FACE_THERE.with(std::cell::Cell::get);
-                    // A sign-in's news, which the person just asked for and
-                    // may be typing in silence, needs no one seen or heard.
-                    let there =
-                        crate::task_news::someone_there(clock, present, last_speech_us, said_at_us)
-                            || news.sign_in_waits();
-                    // The lamp answered someone since the news came in,
-                    // and its answer still counts (`task_news::answer_counts`):
-                    // every use below reads only this.
-                    let answered = answered_at_us.filter(|at| {
-                        news.landed_us(clock).is_some_and(|landed| *at >= landed)
-                            && crate::task_news::answer_counts(*at, clock, said_at_us)
-                    });
-                    // Past its wait, its short line only, whatever the room.
-                    // After an answer, to a busy room, short; to one not
-                    // busy, told as any news is, by the gates below.
-                    let (whole, short) = match news.overdue(answered).filter(|_| there) {
-                        Some(_) if answered.is_some() && !room_busy => (false, None),
-                        Some(crate::task_news::Overdue::Short(note)) => (false, Some(note)),
-                        Some(crate::task_news::Overdue::Whole) => (true, None),
-                        None => (false, None),
-                    };
-                    let pause = crate::task_news::talk_paused(
-                        paused_for_news,
-                        answered.is_some(),
-                        clock,
-                        last_turn_us,
-                        last_speech_us,
-                    ) || news.sign_in_waits();
-                    let past = whole || short.is_some();
-                    news.held(crate::task_news::Gates {
-                        not_quiet: !pause || (!past && !quiet),
-                        nobody: !there,
-                        room_busy: !past && room_busy,
-                        replying: reply.is_some(),
-                        turn_open: !provider_queue.is_empty()
-                            || !admission.idle_for_reminder()
-                            || submission_draining,
-                        not_ready: !snapshot.listening_ready(now())
-                            || unasked_session(&cloud, unasked_paused).is_none(),
-                    });
-                    (whole, short, pause, there, answered)
-                }
-                _ => (false, None, false, false, None),
-            };
-        // The short line: the lamp's own turn, said once; the news stays
-        // first in line, never handed on as heard (#8240).
-        if let Some(note) = overdue_short.as_ref()
-            && let Some(news) = task_news.as_mut()
-            && overdue_pause
-            && open_for_news(reply, &provider_queue, &admission, submission_draining)
-            && snapshot.listening_ready(now())
-            && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-        {
-            let key = news.waiting().map(|front| front.key.clone());
-            record(
-                trace,
-                json!({"kind":"task_news_short","at_us":clock,"key":key,"provider_session":provider_session,
-                    "since_turn_ms":clock.saturating_sub(last_turn_us) / 1_000,
-                    "landed_ms":news.landed_us(clock).map(|landed| clock.saturating_sub(landed) / 1_000)}),
-            )?;
-            snapshot = commit_written_turn(
-                owner,
-                reply,
-                &mut provider_queue,
-                note,
-                crate::task_news::BASIS,
-                provider_session,
-                rig.playout_start_now(),
-                trace,
-                |state| rig.publish(state),
-            )?;
-            last_publish = monotonic_us();
-            news.short_told(clock);
-        }
-        if let Some(news) = task_news.as_mut()
-            && overdue_short.is_none()
-            && news.waiting().is_some()
-            && overdue_pause
-            && {
-                // The sign-in's news put first before anything is asked of
-                // what is first.
-                let at_pause = news.sign_in_first() || news_at_pause || overdue_whole;
-                {
-                    crate::task_news::quiet_for_news(
-                        at_pause,
-                        clock,
-                        last_turn_us,
-                        last_spoke_us,
-                        last_speech_us,
-                        reminder_quiet(
-                            clock,
-                            reminder_cycle_started_us,
-                            last_speech_us,
-                            last_capture,
-                        ),
-                    )
-                }
-            }
-            // After its short line, the whole news waits for an answer,
-            // in a quiet room too (#8783); asked after the sign-in is put
-            // first, so a sign-in's news is not held behind it.
-            && !news.short_unanswered(overdue_answered)
-            && overdue_there
-            && (overdue_whole || !room_busy)
-            && open_for_news(reply, &provider_queue, &admission, submission_draining)
-            && snapshot.listening_ready(now())
-            && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-            && let Some(ticket) = news_for_skill(news, says.as_mut(), news_by_skill, &mut news_held)
-            // With the switch, tasks that finished together are told in
-            // one turn (the reviewer on #1161). Not while news waits for a
-            // skill: the skill tells each task in its own run (#1042), and a
-            // later run's ask would find its news told already. Nor when this
-            // is told with a skill's ticket, or while a skill asks for news:
-            // each run takes its own task's news (the reviewer on #1042 and
-            // #1223).
-            && let Some(told) = if news_at_pause
-                && !news_by_skill
-                && ticket.is_none()
-                && !says.as_ref().is_some_and(|says| {
-                    says.asks_for(crate::say::Source::Tasks, monotonic_us())
-                }) {
-                news.tell_together()
-            } else {
-                news.tell()
-            }
-        {
-            eprintln!(
-                "pai-voice: telling news from the work handed over ({}{})",
-                told.key,
-                if told.also.is_empty() {
-                    String::new()
-                } else {
-                    format!(", with {}", told.also.join(", "))
-                }
-            );
-            record(
-                trace,
-                json!({"kind":"task_news","at_us":clock,"key":told.key,"also":told.also,"provider_session":provider_session,
-                    "retold":false,
-                    "at_pause":news_at_pause || crate::sign_in::is_news(&told.key),"since_turn_ms":clock.saturating_sub(last_turn_us) / 1_000}),
-            )?;
-            snapshot = commit_written_turn(
-                owner,
-                reply,
-                &mut provider_queue,
-                &crate::task_news::note_told(&told),
-                crate::task_news::BASIS,
-                provider_session,
-                rig.playout_start_now(),
-                trace,
-                |state| rig.publish(state),
-            )?;
-            last_publish = monotonic_us();
-            begun_for(ticket, reply);
-            news_on(told, news.not_heard_by(), reply);
-        }
         service_optional_ring(rig, &mut choreography, owner, trace, &mut ring_trace)?;
         if clock.saturating_sub(last_health) >= 50_000 {
             rig.running()?;
@@ -10959,38 +10286,6 @@ fn conversation_with_gate_inner(
             std::thread::sleep(wait);
         }
     }
-}
-
-/// A line's finished words back (`output`), joined to the turn of the reply
-/// in hand as they come (the words carry no request; the turn ledger joins
-/// them to the last admitted turn instead): when that line cut news none of which
-/// played and has no words, the news keeps its offer once more
-/// ([`crate::task_news::line_words`], #10162).
-fn line_words_back(output: &ProviderOutput, reply: &Option<Reply>) {
-    if let ProviderOutput::Transcript {
-        request: None,
-        text,
-        finished: true,
-    } = output
-    {
-        crate::task_news::line_words(reply.as_ref().map(|current| current.owner.turn()), text);
-    }
-}
-
-/// Whether the lamp may begin its news now: no reply, nothing for the
-/// provider, nothing draining, and no line admitted or still pending
-/// ([`InputAdmission::idle_for_reminder`], as a due reminder waits): a sound
-/// pending as news began cut it before any of it played (#10162).
-fn open_for_news(
-    reply: &Option<Reply>,
-    provider_queue: &VecDeque<ProviderInput>,
-    admission: &InputAdmission,
-    submission_draining: bool,
-) -> bool {
-    reply.is_none()
-        && provider_queue.is_empty()
-        && admission.idle_for_reminder()
-        && !submission_draining
 }
 
 /// Close the one coordinator withholding interval. This never changes input,
@@ -11458,10 +10753,6 @@ fn observe_prospective_heard(
     own: Option<f32>,
     at_us: u64,
 ) -> Result<(AdmissionUpdate, bool)> {
-    // `PAI_NAME_WORDS`: three numbers of each block heard, never its
-    // sound, for the shadow measure of a hearing of the name in no line
-    // (`name_bright`); unset, nothing.
-    crate::name_bright::heard(&observation.samples, observation.captured_at_us);
     mask.remember_read(
         observation.sequence,
         first_read_us,
@@ -11490,17 +10781,6 @@ fn observe_prospective_heard(
         ));
     }
     let activity = detector.push_heard(observation, probability, own);
-    // `PAI_NAME_WORDS`: the lines the voice takes, for the shadow measure
-    // of a hearing of the name in none (`name_bright`).
-    match &activity {
-        Activity::Start(blocks) => {
-            if let Some(first) = blocks.first() {
-                crate::name_bright::line_began(first.captured_at_us);
-            }
-        }
-        Activity::End(last) => crate::name_bright::line_ended(last.captured_at_us),
-        _ => {}
-    }
     // Speech heard: whoever is at the lamp has a day for the nightly pass
     // (`PAI_MEMORY_NIGHTLY`); off, one load.
     if !matches!(activity, Activity::Quiet | Activity::Fault(_)) {
@@ -11776,21 +11056,21 @@ fn made_run_now(request: u64, skill: &str, trace: &mut SessionState) -> Result<(
 /// and as the person wakes a hand's sleep (#1362), show the listening face,
 /// with the hum, which the ring keeps at rest for the tap's window; a
 /// skill's sound (#1144) and a hand's sleep's breath (#1362, under the
-/// hold's own dimming) show nothing, so no frame is asked for while they
-/// play. A person's line `held` by `PAI_SIMPLE_CALL` until a call
-/// ([`quiet_line::QuietLine::holds`], #8875) shows nothing either: room
-/// noise does not light the ring.
+/// hold's own dimming) show no face, so the ring goes on in the lamp's own
+/// light while they play. So it does under a person's line `held` by
+/// `PAI_SIMPLE_CALL` until a call ([`quiet_line::QuietLine::holds`], #8875):
+/// room noise does not light the ring. What lifts for a call is
+/// `pai-expression`'s, at the name's first sign (contract 0.258).
 fn tell_ring_of_turn(
     choreography: &mut RingChoreographer,
     origin: Option<SpeechOrigin>,
     held: bool,
-    listen_first: bool,
 ) {
     let cue = matches!(
         origin,
         Some(SpeechOrigin::HeadCue | SpeechOrigin::UnclearHum | SpeechOrigin::WakeHum)
     );
-    choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio) || listen_first);
+    choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio));
     choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
     choreography.set_uncalled(held);
 }
@@ -11826,19 +11106,6 @@ fn voice_phase(
 /// a head cue) has neither.
 fn persons_turn(snapshot: Snapshot, reply: Option<&Reply>) -> bool {
     snapshot.input_active() || reply.is_some_and(|current| current.input_sequence > 0)
-}
-
-/// The room sees on `voice/state` the phase [`voice_phase`] says of the
-/// owned turn.
-fn tell_voice_of_turn(
-    bus: &mut crate::bus_out::BusOut,
-    snapshot: Snapshot,
-    origin: Option<SpeechOrigin>,
-    held: bool,
-    listen_first: bool,
-    at_us: u64,
-) {
-    bus.state(voice_phase(snapshot, origin, held, listen_first), at_us);
 }
 
 /// Whether the reply in hand is cut by the care hold (`PAI_CARE_LINE`,
@@ -12109,6 +11376,7 @@ fn play_exact_line(
                 session,
                 privacy_generation,
                 name,
+                answers: !ticket.unasked(),
             };
         }
         ticket.begun(monotonic_us());
@@ -12359,134 +11627,6 @@ fn heard_nothing_for(
     }) && now_us
         .checked_sub(last_speech_us.max(cycle_started_us))
         .is_some_and(|age| age >= quiet_us)
-}
-
-/// What news waits for (#939, (c)). A skill's `from` ask
-/// for what `source` keeps, if one waits, is taken: `Some(Some(ticket))`,
-/// to say it with that ask's ticket, with the switch or without it. With
-/// `by_skill` and no ask yet: `None` to wait, and `Some(None)` once it has
-/// waited [`crate::say::SKILL_WAITS_US`] since `key` was first held, to say
-/// it as the voice always did. Without `by_skill`, or with no say service
-/// (nothing can ask), `Some(None)` at once. Called last before the turn is
-/// committed: a ticket taken is always said.
-fn for_skill(
-    says: Option<&mut crate::say::Says>,
-    source: crate::say::Source,
-    by_skill: bool,
-    key: &str,
-    task: Option<u64>,
-    held: &mut Option<(String, u64)>,
-    now_us: u64,
-) -> Option<Option<crate::say::Ticket>> {
-    // No say service: no skill can ask (Fourth on #1038).
-    let Some(says) = says else {
-        *held = None;
-        return Some(None);
-    };
-    // An ask that waits is taken, switch or not (Fourth on #1038): the
-    // skill moves with the words.
-    let taken = says.take_from(source, task, now_us);
-    if let Some(ticket) = taken {
-        *held = None;
-        return Some(Some(ticket));
-    }
-    if !by_skill {
-        *held = None;
-        return Some(None);
-    }
-    let since = match held {
-        Some((held_key, since)) if held_key == key => *since,
-        _ => {
-            *held = Some((key.to_owned(), now_us));
-            now_us
-        }
-    };
-    let waited = now_us.saturating_sub(since);
-    if waited >= crate::say::SKILL_WAITS_US {
-        eprintln!(
-            "pai-voice: no skill asked for the {} due within {} s: said by the voice",
-            match source {
-                crate::say::Source::Tasks => "news",
-            },
-            crate::say::SKILL_WAITS_US / 1_000_000
-        );
-        *held = None;
-        Some(None)
-    } else {
-        None
-    }
-}
-
-/// [`for_skill`] for the news first in line. News waits for its skill from when
-/// the voice had it ([`hold_from`]).
-fn news_for_skill(
-    news: &mut crate::task_news::TaskNews,
-    says: Option<&mut crate::say::Says>,
-    by_skill: bool,
-    held: &mut Option<(String, u64)>,
-) -> Option<Option<crate::say::Ticket>> {
-    let (key, task) = news
-        .waiting()
-        .map(|front| (front.key.clone(), front.task()))?;
-    let now_us = monotonic_us();
-    let found_us = news.found_at(&key).map(|found| {
-        now_us.saturating_sub(u64::try_from(found.elapsed().as_micros()).unwrap_or(u64::MAX))
-    });
-    hold_from(held, &key, found_us);
-    for_skill(
-        says,
-        crate::say::Source::Tasks,
-        by_skill,
-        &key,
-        task,
-        held,
-        now_us,
-    )
-}
-
-/// `key`'s wait for its skill's ask counted from `found_us`, when the voice
-/// had it, and not from when it could first be said, unless it is held
-/// already (the reviewer's P2 on #1667). The Task news skill asks the
-/// moment work settles, and an ask lives `say::FROM_LIVES_US`: news held
-/// back past that by nobody there or by a talk would otherwise wait 10 s
-/// more, in silence, for an ask that never comes again. So it is told as
-/// soon as it can be, by the voice; within those 10 s, with the skill's
-/// ask, as before.
-fn hold_from(held: &mut Option<(String, u64)>, key: &str, found_us: Option<u64>) {
-    if let Some(found_us) = found_us
-        && held.as_ref().is_none_or(|(held_key, _)| held_key != key)
-    {
-        *held = Some((key.to_owned(), found_us));
-    }
-}
-
-/// The news this turn tells, its own key and those told with it, put on the
-/// turn: handed to the tasks part only once it is heard whole (#1390).
-/// Not heard whole, it goes to `not_heard` (#5198).
-fn news_on(
-    told: crate::task_news::News,
-    not_heard: crate::task_news::NotHeard,
-    reply: &mut Option<Reply>,
-) {
-    if let Some(current) = reply.as_mut() {
-        current.news = std::iter::once(told.key).chain(told.also).collect();
-        current.news_not_heard = Some(not_heard);
-    }
-}
-
-/// A skill asked for what this turn says: it is begun, and is answered as
-/// the turn ends, on the proof a reminder's acknowledgement takes.
-fn begun_for(ticket: Option<crate::say::Ticket>, reply: &mut Option<Reply>) {
-    if let Some(ticket) = ticket {
-        eprintln!(
-            "pai-voice: saying what the skill {} asked for",
-            ticket.skill()
-        );
-        ticket.begun(monotonic_us());
-        if let Some(current) = reply.as_mut() {
-            current.say = Some(ticket);
-        }
-    }
 }
 
 /// With the microphone just permitted: the eyes (`pai-eyes`, a process of
@@ -12801,8 +11941,6 @@ fn commit_written_turn(
         privacy_generation: snapshot.microphone_generation(),
         text: note.to_owned(),
         quoted: false,
-        // A task's news, its short line or the whole (#10162).
-        news: basis == crate::task_news::BASIS,
     });
     let current = Reply {
         owner: turn,
@@ -12824,8 +11962,6 @@ fn commit_written_turn(
         media: Default::default(),
         local_only: None,
         say: None,
-        news: Vec::new(),
-        news_not_heard: None,
         down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
@@ -12887,25 +12023,6 @@ fn asker_cut(reply: Option<&Reply>, phrases: &crate::phrases::Phrases) -> Option
                 .asker_stopped(current.owner.turn())
                 .then_some(crate::say::ASKER_STOPPED)
         })
-}
-
-/// What was not said whole of the mind's own line `reply`, as a newer line
-/// cuts it, kept for that line: with no words, it says the rest (#11514).
-fn keep_rest_of_line(phrases: &crate::phrases::Phrases, reply: Option<&Reply>) {
-    let Some(current) = reply.filter(|reply| reply.notice.origin() == SpeechOrigin::ExactLine)
-    else {
-        return;
-    };
-    let words = current
-        .say
-        .as_ref()
-        .and_then(crate::say::Ticket::minds_words);
-    if let Some(words) = words {
-        let (ends, put) = current.notice.laid();
-        let handed = current.notice.handed();
-        let rest = crate::phrases::rest_of_line(&words, &ends, put, handed);
-        phrases.line_cut(current.owner.turn(), rest);
-    }
 }
 
 /// With `on` (`PAI_SAID_AS_HEARD`), what a Stop that cut `cancelled` keeps
@@ -12977,9 +12094,6 @@ fn commit_admitted_input(
     accepted: Accepted,
     provider_session: u64,
     continues: bool,
-    // It goes on from a line that ended before its name, whose words the
-    // second route asks with its own (#2135).
-    goes_on_from_name: bool,
     // It takes over from the lamp's own answer: its End, if queued here, says so (#926).
     cut_in: bool,
     // The Stop this request tells of, when it is the first after one
@@ -13008,15 +12122,6 @@ fn commit_admitted_input(
     );
     let replacing = reply.is_some();
     let over_the_lamps_voice = lamps_voice_heard(reply.as_ref()) || stopped_its_voice;
-    // News none of which played, cut by this line: offered once more, and
-    // that cut not counted if the line ends with no words (#10162).
-    let cut_news = reply.as_ref().and_then(|current| {
-        current
-            .news_not_heard
-            .clone()
-            .filter(|_| !current.news_begun())
-            .map(|not_heard| (not_heard, current.news.clone()))
-    });
     cancel_reply(owner, reply, trace, "user_interrupted")?;
     let input = if replacing {
         AdmittedInput::Interruption
@@ -13026,9 +12131,6 @@ fn commit_admitted_input(
     *speaker_pending = None;
     provider_queue.clear();
     let turn = owner.admit(now(), input)?;
-    if let Some((not_heard, keys)) = cut_news {
-        crate::task_news::cut_unplayed_by(turn.turn(), not_heard, keys);
-    }
     let plan = owner.plan_output(now(), turn, OutputKind::Speech, None)?;
     let mut snapshot = owner.snapshot(now())?;
     publish(snapshot)?;
@@ -13050,19 +12152,15 @@ fn commit_admitted_input(
     if let Some(cut) = heard_of_cut {
         admitted["heard_of_cut"] = json!({"request":cut.request,"samples":cut.samples});
     }
-    if goes_on_from_name {
-        admitted["goes_on_from_its_name"] = json!(true);
-    }
     record(trace, admitted)?;
     provider_queue.push_back(ProviderInput::Start {
         session: provider_session,
         request: turn.turn(),
         privacy_generation: snapshot.microphone_generation(),
-        // The same utterance going on after the lamp ended it (#782). The
-        // model is told of a cut only after an end sent early, or here when
-        // it goes on from a line that ended before its name.
+        // The same utterance going on after the lamp ended it (#782).
         continues,
-        continues_cut_off: goes_on_from_name,
+        // Said only of a line whose end was sent early and given up.
+        continues_cut_off: false,
         // Said with a reply in hand: no staff's note. Its voice is judged
         // unless the lamp's could be heard (`over_the_lamps_voice`, #829).
         over_the_lamp: replacing,
@@ -13100,8 +12198,6 @@ fn commit_admitted_input(
         media: RequestedMedia::spoken(),
         local_only: None,
         say: None,
-        news: Vec::new(),
-        news_not_heard: None,
         down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
@@ -13205,8 +12301,6 @@ fn commit_offline_input(
         media: Default::default(),
         local_only: Some(local),
         say: None,
-        news: Vec::new(),
-        news_not_heard: None,
         down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
@@ -13348,8 +12442,6 @@ fn commit_own_line(
             refused: false,
         }),
         say: None,
-        news: Vec::new(),
-        news_not_heard: None,
         down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
@@ -13446,8 +12538,6 @@ fn continue_after_early_end(
         media: RequestedMedia::spoken(),
         local_only: None,
         say: None,
-        news: Vec::new(),
-        news_not_heard: None,
         down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,
@@ -13782,22 +12872,25 @@ fn queue_input(
 }
 
 /// The request's line has gone quiet for a moment
-/// (`PAI_SECOND_EARLY_FINALIZE`): nothing for a local-only turn (#830),
-/// whose request never went out, nor with the queue at its bound, since it
-/// only saves time.
+/// (`PAI_SECOND_EARLY_FINALIZE`), or its pause after `until_us` is asked
+/// about: nothing for a local-only turn (#830), whose request never went out,
+/// nor with the queue at its bound. Whether it went.
 fn queue_input_paused(
     queue: &mut VecDeque<ProviderInput>,
     reply: &Reply,
     privacy_generation: u64,
     bound: usize,
-) {
+    until_us: Option<u64>,
+) -> bool {
     if reply.local_only.is_some() || queue.len() >= bound {
-        return;
+        return false;
     }
     queue.push_back(ProviderInput::Paused {
         request: reply.owner.turn(),
         privacy_generation,
+        until_us,
     });
+    true
 }
 
 /// What tells the model that the request ending now was only the lamp's
@@ -13821,37 +12914,6 @@ fn call_note(
             request,
             privacy_generation,
         })
-}
-
-/// With the one simple rule (the same caller, #9697): the line's speech by the
-/// detector, to go just before its end ([`ProviderInput::Voiced`]): its
-/// blocks scored 0.5 or more (`speech_levels`, kept 8 s), the span from the
-/// first of them to the line's last block read at `ended_us`, and their
-/// levels' middle and upper tenth. None without the simple rule, for a local-only
-/// turn, or a queue at its bound, whose last slot is the End's.
-fn voiced_note(
-    on: bool,
-    speech_levels: &VecDeque<(u64, u8)>,
-    ended_us: u64,
-    request: u64,
-    local_only: bool,
-    privacy_generation: u64,
-    (queued, pcm_bound): (usize, usize),
-) -> Option<ProviderInput> {
-    if !on || local_only || queued >= pcm_bound {
-        return None;
-    }
-    let began_us = speech_levels.front().map_or(ended_us, |(at, _)| *at);
-    let mut levels: Vec<u8> = speech_levels.iter().map(|(_, level)| *level).collect();
-    levels.sort_unstable();
-    Some(ProviderInput::Voiced {
-        request,
-        privacy_generation,
-        blocks: u32::try_from(levels.len()).unwrap_or(u32::MAX),
-        span_ms: u32::try_from(ended_us.saturating_sub(began_us) / 1_000).unwrap_or(u32::MAX),
-        median: levels.get(levels.len() / 2).copied().unwrap_or(0),
-        upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
-    })
 }
 
 /// The endpoint has one explicit slot after the PCM threshold. It cannot
@@ -14300,36 +13362,6 @@ fn record_cancelled_reply(
             reason
         };
         say.answer(crate::say::Outcome::Dropped(why.to_owned()));
-    }
-    if !current.news.is_empty() {
-        // Cut short once begun, its finished task's harness is closed all
-        // the same (#6530).
-        let begun = current.news_begun();
-        if begun {
-            crate::task_news::begun(current.owner.turn(), &current.news);
-        }
-        eprintln!(
-            "pai-voice: the news ({}) was cut short ({reason}): {}",
-            current.news.join(", "),
-            if begun {
-                "begun, so its harness closes"
-            } else {
-                "its harness stays open"
-            }
-        );
-        // A privacy mute, a privacy gap or the service stopping is no
-        // talk-over: its question is not asked again at the next pause
-        // (Jarvis's P3 on #5579). A task's news none of which played is
-        // offered once more only for the causes `cut_offers_again` lets
-        // through (#11410): never after the person's stop, a mute or sleep.
-        if let Some(not_heard) = current.news_not_heard.take()
-            && !matches!(reason, "privacy_muted" | "privacy_gap" | "service_stopped")
-        {
-            not_heard.not_heard(
-                std::mem::take(&mut current.news),
-                !begun && crate::task_news::cut_offers_again(reason),
-            );
-        }
     }
     finish_duplex_yield(trace, cancelled_at_us, reason, None, None)?;
     trace
@@ -15186,8 +14218,6 @@ mod tests {
             end_silence_blocks: None,
             early_end_blocks: None,
             early_finalize: false,
-            open_name: false,
-            call_takes_next: false,
             unfinished_wait: false,
             faint_level: None,
             microphone: crate::options::Microphone::Mic2,
@@ -16037,8 +15067,6 @@ mod tests {
                 media: Default::default(),
                 local_only: None,
                 say: None,
-                news: Vec::new(),
-                news_not_heard: None,
                 down_line_said: false,
                 stayed_quiet: false,
                 last_provider_audio_at_us: None,
@@ -16061,307 +15089,6 @@ mod tests {
             source_offset: 0,
             samples,
         }
-    }
-
-    /// What the ring shows for `owner`'s turn, and the body's mood for it as
-    /// the loop tells the body ([`body_phase`]), with nothing attended, no
-    /// walk and no sound, a make cut from its turn as `held` has it (#7418),
-    /// read back from the body's socket.
-    fn shown(
-        owner: &mut Controller,
-        reply: &Option<Reply>,
-        held: &mut MakeHeld,
-        (body, socket): (
-            &mut crate::body_link::BodyLink,
-            &std::os::unix::net::UnixDatagram,
-        ),
-        at_us: u64,
-    ) -> (Option<crate::ring_wire::RingPhase>, String) {
-        use crate::ring_wire::RingPhase;
-        let ring = RingPhase::from_snapshot(owner.snapshot(now()).unwrap());
-        // The loop's own phase for the body, with nothing else in hand.
-        let told = body_phase(
-            ring,
-            BodyCues {
-                about_to_speak: about_to_speak(reply.as_ref()),
-                make_thinking: held
-                    .shows(reply.is_none(), at_us, &mut SessionState::default())
-                    .unwrap(),
-                ..BodyCues::default()
-            },
-        );
-        body.tell(told, 0, at_us);
-        let mut message = [0; 128];
-        let read = socket.recv(&mut message).unwrap();
-        let told: serde_json::Value = serde_json::from_slice(&message[..read]).unwrap();
-        (ring, told["mood"].as_str().unwrap().to_owned())
-    }
-
-    /// #7418, extending the test above: on lamp-c0a4 a microphone stall
-    /// during a make's wait cut its turn, and the lamp slumped to rest
-    /// until the make's line came back through the say service. With the
-    /// worker's count of makes under way (`ProviderOutput::MakesUnderWay`)
-    /// the lamp thinks on with no turn after a gap cut, until the say turn
-    /// speaks; it rests past the bound; and a person's new turn takes over
-    /// at once. The stop and the route dropped go through the loop itself
-    /// (`second_route.rs`).
-    #[test]
-    fn a_make_cut_by_a_gap_keeps_thinking_with_no_turn_until_its_line() {
-        use crate::ring_wire::RingPhase::{Listening, Speaking};
-        #[derive(Clone, Copy, Debug)]
-        enum Then {
-            GapThenSay,
-            Bound,
-            Spoken,
-        }
-        let within = crate::make_skill_agent::MAKE_WITHIN.as_micros() as u64;
-        let run = |then: Then| {
-            let dir = SessionDirectory::create().unwrap();
-            let at = dir.path.join("body.sock");
-            let socket = std::os::unix::net::UnixDatagram::bind(&at).unwrap();
-            let mut body = crate::body_link::BodyLink::to(at).unwrap();
-            let (mut owner, current, _) = active_reply();
-            let turn = current.owner;
-            let mut reply = Some(current);
-            let mut cloud = CloudAvailability::default();
-            cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
-            let mut held = MakeHeld::default();
-            let mut seen = Vec::new();
-            // The waiting line in play; the make's work begins meanwhile.
-            held.told(1, within / 1_000, 1_000_000);
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut held,
-                (&mut body, &socket),
-                1_000_000,
-            ));
-            for event in [
-                ProviderOutput::GenerationComplete {
-                    request: turn.turn(),
-                },
-                ProviderOutput::MakesUnderWay {
-                    count: 1,
-                    within_ms: within / 1_000,
-                },
-            ] {
-                observe_provider_output(&mut cloud, &mut reply, &event).unwrap();
-            }
-            let current = reply.as_mut().unwrap();
-            let mut sequence = 40;
-            while let Some((_, last)) = current.next_speaker_chunk() {
-                sequence += 1;
-                if last {
-                    current.final_chunk = Some(sequence);
-                    let token = current.retire_playback(sequence, 240).unwrap();
-                    owner.playback_ended(now(), token).unwrap();
-                }
-            }
-            // The microphone stalls: a gap cuts the turn, and the make is
-            // still thought on.
-            assert!(!held.cut(true));
-            cancel_reply(
-                &mut owner,
-                &mut reply,
-                &mut SessionState::default(),
-                "capture_gap",
-            )
-            .unwrap();
-            assert!(reply.is_none());
-            seen.push(shown(
-                &mut owner,
-                &reply,
-                &mut held,
-                (&mut body, &socket),
-                3_000_000,
-            ));
-            match then {
-                Then::GapThenSay => {
-                    seen.push(shown(
-                        &mut owner,
-                        &reply,
-                        &mut held,
-                        (&mut body, &socket),
-                        4_000_000,
-                    ));
-                    // The work returned; its line through the say service
-                    // is a turn of its own, speaking.
-                    held.told(0, within / 1_000, 5_000_000);
-                    let (mut said_by, saying, _) = active_reply();
-                    seen.push(shown(
-                        &mut said_by,
-                        &Some(saying),
-                        &mut held,
-                        (&mut body, &socket),
-                        5_000_000,
-                    ));
-                    // Its line said, the lamp rests.
-                    seen.push(shown(
-                        &mut owner,
-                        &None,
-                        &mut held,
-                        (&mut body, &socket),
-                        6_000_000,
-                    ));
-                }
-                Then::Bound => {
-                    // The bound ends it, and the trace says so (Twelve's
-                    // P3 4 on #8432), once.
-                    let mut trace = SessionState::default();
-                    assert!(!held.shows(true, 1_000_000 + within, &mut trace).unwrap());
-                    assert!(!held.shows(true, 1_000_000 + within, &mut trace).unwrap());
-                    let ended: Vec<_> = trace
-                        .iter()
-                        .filter(|event| event["kind"] == "make_held_ended")
-                        .map(|event| event["why"].clone())
-                        .collect();
-                    assert_eq!(ended, [json!("bound")]);
-                    seen.push(shown(
-                        &mut owner,
-                        &reply,
-                        &mut held,
-                        (&mut body, &socket),
-                        1_000_000 + within,
-                    ));
-                }
-                // The person speaks mid-wait: their turn, listening, at once.
-                Then::Spoken => {
-                    let until = MonoTime::from_micros(monotonic_us() + 600_000);
-                    owner
-                        .set_capture(now(), CaptureState::RetainingUntil(until))
-                        .unwrap();
-                    owner
-                        .set_admission(now(), AdmissionState::OpenUntil(until))
-                        .unwrap();
-                    owner.admit(now(), AdmittedInput::NewTurn).unwrap();
-                    seen.push(shown(
-                        &mut owner,
-                        &None,
-                        &mut held,
-                        (&mut body, &socket),
-                        4_000_000,
-                    ));
-                }
-            }
-            seen
-        };
-        let speaking = || (Some(Speaking), "speaking".to_owned());
-        let cut_thinking = || (None, "thinking".to_owned());
-        let resting = || (None, "resting".to_owned());
-        assert_eq!(
-            run(Then::GapThenSay),
-            [
-                speaking(),
-                cut_thinking(),
-                cut_thinking(),
-                speaking(),
-                resting()
-            ]
-        );
-        assert_eq!(run(Then::Bound), [speaking(), cut_thinking(), resting()]);
-        assert_eq!(
-            run(Then::Spoken),
-            [
-                speaking(),
-                cut_thinking(),
-                (Some(Listening), "listening".to_owned())
-            ]
-        );
-        // The bound is `MAKE_WITHIN` whatever the worker says.
-        let mut held = MakeHeld::default();
-        held.told(1, u64::MAX, 10);
-        assert!(held.thinking(9 + within));
-        assert!(!held.thinking(10 + within));
-        assert!(!held.thinking(11));
-        // A count of 0 rests it; so does the worker gone.
-        held.told(2, 1_000, 10);
-        held.told(0, 1_000, 20);
-        assert!(!held.thinking(30));
-        held.told(1, 1_000, 10);
-        assert!(held.gone());
-        assert!(!held.thinking(30));
-        // The microphone not allowed ends it; allowed, nothing changes.
-        let mut held = MakeHeld::default();
-        held.told(1, 1_000, 10);
-        assert!(!held.microphone(true));
-        assert!(held.thinking(20));
-        assert!(held.microphone(false));
-        assert!(!held.thinking(20));
-        // Not yet known as the conversation begins (`Permission::Unknown`
-        // on its first passes): nothing held, nothing latched, so the
-        // first make told after it is thought on.
-        let mut held = MakeHeld::default();
-        assert!(!held.microphone(false));
-        held.told(1, 1_000, 10);
-        assert!(held.shows(true, 20, &mut SessionState::default()).unwrap());
-    }
-
-    /// Heron's P3 on #8432: a count already queued behind a stop, drained
-    /// later in the same pass, never re-arms the thinking; only once the
-    /// worker's count has gone to 0 does a new make's.
-    #[test]
-    fn a_count_queued_behind_a_stop_never_re_arms_a_makes_thinking() {
-        let mut held = MakeHeld::default();
-        // Stopped as the make's turn is cut, its count still on its way.
-        assert!(!held.cut(false));
-        held.told(1, 600_000, 1_000_000);
-        assert!(
-            !held
-                .shows(true, 2_000_000, &mut SessionState::default())
-                .unwrap(),
-            "re-armed behind the stop"
-        );
-        // Stopped while held: the same.
-        let mut held = MakeHeld::default();
-        held.told(1, 600_000, 1_000_000);
-        assert!(
-            held.shows(true, 2_000_000, &mut SessionState::default())
-                .unwrap()
-        );
-        assert!(held.cut(false));
-        held.told(2, 600_000, 2_000_000);
-        assert!(
-            !held
-                .shows(true, 3_000_000, &mut SessionState::default())
-                .unwrap()
-        );
-        // The worker's count gone to 0, a new make is thought on again.
-        held.told(0, 600_000, 4_000_000);
-        held.told(1, 600_000, 5_000_000);
-        assert!(
-            held.shows(true, 6_000_000, &mut SessionState::default())
-                .unwrap()
-        );
-        // Never with a turn in hand.
-        assert!(
-            !held
-                .shows(false, 6_000_000, &mut SessionState::default())
-                .unwrap()
-        );
-    }
-
-    /// Heron's P3 on #8432: the bound runs from the count that began it; a
-    /// count that falls never moves it on, one that rises (a new make)
-    /// does.
-    #[test]
-    fn a_makes_bound_moves_on_only_for_a_new_make() {
-        let within = crate::make_skill_agent::MAKE_WITHIN.as_micros() as u64;
-        let within_ms = within / 1_000;
-        let mut held = MakeHeld::default();
-        held.told(1, within_ms, 0);
-        held.told(2, within_ms, 100_000_000);
-        // Two makes: the bound is the second's.
-        assert!(held.thinking(100_000_000 + within - 1));
-        // One ended: the bound stays where it was, not from now.
-        held.told(1, within_ms, 200_000_000);
-        assert!(held.thinking(100_000_000 + within - 1));
-        assert!(!held.thinking(100_000_000 + within));
-        // Past the bound, a count that falls doesn't bring it back.
-        let mut held = MakeHeld::default();
-        held.told(2, within_ms, 0);
-        assert!(!held.thinking(within));
-        held.told(1, within_ms, within + 1);
-        assert!(!held.thinking(within + 2));
     }
 
     #[test]
@@ -16578,47 +15305,6 @@ mod tests {
             owner.complete_turn(now(), current.owner).unwrap();
             assert!(owner.snapshot(now()).unwrap().owner().is_none());
         }
-    }
-
-    /// #8700, lamp-ee17: an ElevenLabs stream's 10-50 ms underrun at its
-    /// start left the sign-in's question "not heard whole
-    /// (audio_written_with_playback_gaps_unscored)" every time it was
-    /// told, so the sign-in could never be answered. Heard through and
-    /// mostly played, the question is heard whatever its gaps; other news
-    /// on that turn, or a question mostly lost to gaps, is not.
-    #[test]
-    fn a_sign_in_question_heard_through_a_short_gap_is_heard() {
-        let mut idle = Controller::new(new_boot().unwrap(), now());
-        idle.set_microphone_permission(now(), Permission::Allowed)
-            .unwrap();
-        let snapshot = idle.snapshot(now()).unwrap();
-        let told = |news: &[&str], gap_zeros: u64| {
-            let (_, mut current, _) = active_reply();
-            current.playback = None;
-            current.pcm.clear();
-            current.provider_idle = true;
-            current.cloud.outcome = Some(RequestOutcome::Complete);
-            current.had_audio = true;
-            // About 3 s at 16 kHz, with one gap of `gap_zeros` frames.
-            current.handed = 48_000;
-            current.playback_gaps = 1;
-            current.gap_zeros.total = gap_zeros;
-            current.news = news.iter().map(|key| (*key).to_owned()).collect();
-            assert_eq!(
-                current.delivery_outcome(),
-                "audio_written_with_playback_gaps_unscored"
-            );
-            current.heard_news(&None, snapshot)
-        };
-        // A 30 ms underrun (480 frames).
-        assert_eq!(told(&["sign-in-7-asking"], 480), ["sign-in-7-asking"]);
-        assert_eq!(
-            told(&["s1:2:4", "sign-in-7-asking"], 480),
-            ["sign-in-7-asking"]
-        );
-        assert!(told(&["s1:2:4"], 480).is_empty());
-        // Most of it lost to gaps: not heard.
-        assert!(told(&["sign-in-7-asking"], 48_000).is_empty());
     }
 
     #[test]
@@ -17519,8 +16205,6 @@ mod tests {
             media: Default::default(),
             local_only: None,
             say: None,
-            news: Vec::new(),
-            news_not_heard: None,
             down_line_said: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
@@ -17870,8 +16554,6 @@ mod tests {
             media: Default::default(),
             local_only: None,
             say: None,
-            news: Vec::new(),
-            news_not_heard: None,
             down_line_said: false,
             stayed_quiet: false,
             last_provider_audio_at_us: None,
@@ -18121,10 +16803,12 @@ mod tests {
             ProviderInput::Paused {
                 request: 4,
                 privacy_generation: 1,
+                until_us: None,
             },
             ProviderInput::Paused {
                 request: 5,
                 privacy_generation: 1,
+                until_us: None,
             },
         ]);
         assert_eq!(drop_settled_input(&mut queue, 4), 1);

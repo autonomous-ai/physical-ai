@@ -42,9 +42,73 @@ pub struct Calls {
     senses_open: AtomicBool,
     /// When the senses last shut ([`Calls::shut_us`]): 0 before any.
     shut_us: AtomicU64,
+    /// The lines with an app's own trigger in them, newest last, and the triggers an app took
+    /// ([`Calls::taken`]): two topics, which may be read in either order.
+    offered: Mutex<VecDeque<Offered>>,
+    took: Mutex<VecDeque<Took>>,
 }
 
+/// A line offered to an app (`apps/trigger`).
+struct Offered {
+    turn: u64,
+    app: String,
+    line: String,
+    at_us: u64,
+}
+
+/// An app that took one (`apps/took`).
+struct Took {
+    turn: u64,
+    app: String,
+    at_us: u64,
+}
+
+/// How many of each are kept: an app takes its line within 3 s.
+const OFFERS_KEPT: usize = 8;
+
 impl Calls {
+    /// `line` says an app's trigger, and is offered to it since `at_us`.
+    pub fn keep_offer(&self, trigger: pai_msgs::AppTrigger, at_us: u64) {
+        let Some(line) = trigger.line else { return };
+        if let Ok(mut offered) = self.offered.lock() {
+            while offered.len() >= OFFERS_KEPT {
+                offered.pop_front();
+            }
+            offered.push_back(Offered {
+                turn: trigger.turn,
+                app: trigger.app,
+                line,
+                at_us,
+            });
+        }
+    }
+
+    /// An app took a line it was offered, at `at_us`.
+    pub fn keep_taken(&self, took: pai_msgs::AppTook, at_us: u64) {
+        if let Ok(mut all) = self.took.lock() {
+            while all.len() >= OFFERS_KEPT {
+                all.pop_front();
+            }
+            all.push_back(Took {
+                turn: took.turn,
+                app: took.app,
+                at_us,
+            });
+        }
+    }
+
+    /// Whether an app took `line`, by its own trigger: it answers it, and nobody else does. The
+    /// voice counts its turns anew as it starts again, so one taken before the offer is another's.
+    pub fn taken(&self, line: &str) -> bool {
+        let (Ok(offered), Ok(took)) = (self.offered.lock(), self.took.lock()) else {
+            return false;
+        };
+        offered.iter().filter(|one| one.line == line).any(|one| {
+            took.iter()
+                .any(|took| took.turn == one.turn && took.app == one.app && took.at_us >= one.at_us)
+        })
+    }
+
     /// `verdict`, come now. A settled one repeats what was said before it, so it is passed over.
     pub fn keep(&self, verdict: &CallVerdict) {
         if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop)) && !verdict.unsure {
@@ -747,6 +811,7 @@ moving too, which makes a sound of its own. "
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            again: None,
         };
         let calls = Calls::default();
         calls.keep(&verdict(true));

@@ -3,7 +3,6 @@
 //! (`docs/brain-v3-contract.md`, `voice/say`). A note of the lamp's own is on
 //! no `hearing/line`, as nobody said it: it goes to the mind by `mind/hear`,
 //! private, under an id made here ([`Notes`]).
-use super::overtaken::Overtook;
 use pai_bus::{Bus, service::Client};
 use pai_msgs::{CalledWhy, HearingTurn, MindHearRequest};
 use std::{
@@ -29,8 +28,6 @@ pub struct AgentLine {
     pub cut: Option<(u64, u32)>,
     /// None of that answer was played, as this line came first.
     pub unheard: bool,
-    /// The lines called before it and never asked ([`super::overtaken`]).
-    pub earlier: Vec<Overtook>,
     /// A care turn ([`crate::care_line::Care::is_turn`]).
     pub care: bool,
 }
@@ -183,7 +180,6 @@ mod tests {
             why: CalledWhy::Computer,
             cut: None,
             unheard: false,
-            earlier: Vec::new(),
             care: false,
         };
         let notes = Notes::default();

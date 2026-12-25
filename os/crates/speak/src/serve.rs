@@ -10,7 +10,7 @@ use crate::{
 use pai_bus::{
     Bus, Message, Publisher, Subscriber, Writer,
     action::{Outcome as Result_, Server},
-    monotonic_us, wait_or,
+    monotonic_us, ready_or,
 };
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
@@ -163,7 +163,7 @@ impl Serve {
     pub fn step(&mut self) -> io::Result<()> {
         let most = if self.open.is_empty() { REST } else { STEP };
         let doors = &self.doors;
-        wait_or(
+        ready_or(
             [&doors.played, &doors.stops, &doors.hold],
             Some(doors.goals.goal_fd()),
             most,

@@ -311,6 +311,7 @@ fn frame(controller: &mut Controller, owner: TurnOwner, lease_us: u64) -> RingFr
         listening: false,
         accent: 0,
         accent_at_us: 0,
+        own_light: false,
     }
 }
 fn present(rig: &Rig, frame: RingFrame) {

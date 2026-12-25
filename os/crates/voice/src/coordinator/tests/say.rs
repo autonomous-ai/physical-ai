@@ -35,8 +35,6 @@ struct Test {
     sequence: u64,
     cursor: u64,
     answered: mpsc::Receiver<Answer>,
-    /// The news the last turn ended with as heard (#1390).
-    heard: Vec<String>,
 }
 
 impl Test {
@@ -120,7 +118,6 @@ impl Test {
             sequence: 0,
             cursor: 0,
             answered,
-            heard: Vec::new(),
         }
     }
 
@@ -258,7 +255,6 @@ impl Test {
             .publish_speaker_snapshot(self.snapshot)
             .unwrap();
         current.answer_say(&self.pending, self.snapshot);
-        self.heard = current.heard_news(&self.pending, self.snapshot);
         self.reply = None;
         true
     }
@@ -417,372 +413,6 @@ fn a_moment_the_model_left_unsaid_by_its_call_is_unsaid() {
             crate::say::STAYED_QUIET.into()
         )))
     );
-}
-
-/// The news a turn told: two tasks told together, as `tell_together` gives
-/// them, put on the turn by the news branch's own `news_on` (the reviewer
-/// on #1425: with that a no-op, no harness would ever close).
-const NEWS: [&str; 2] = ["s1:147:67", "s1:148:70"];
-/// The keys of the news begun since the last call ([`crate::task_news::begun`]).
-fn begun_keys() -> Vec<String> {
-    crate::task_news::take_begun()
-        .into_iter()
-        .map(|(_, key)| key)
-        .collect()
-}
-fn telling_news(test: &mut Test) {
-    let told = crate::task_news::News {
-        key: NEWS[0].into(),
-        note: "(News from work you handed over.)".into(),
-        until: None,
-        finished: None,
-        also: vec![NEWS[1].into()],
-        short: None,
-    };
-    news_on(
-        told,
-        crate::task_news::NotHeard(std::sync::mpsc::channel().0),
-        &mut test.reply,
-    );
-    assert_eq!(test.reply.as_ref().unwrap().news, NEWS);
-}
-
-/// #1390, the reviewer on #1425: the news a turn told reaches the tasks
-/// part (so that its harness may be closed) only as the turn ends heard
-/// whole, on the proof a say's `spoken` takes; every key told together
-/// with it too, and not a moment before.
-/// #6530: the tasks part is told the news began as its first words reach
-/// the speaker, so the harness closes then, not once the turn ends.
-#[test]
-fn news_heard_whole_is_handed_on_as_the_turn_ends() {
-    let _ = crate::task_news::take_begun();
-    let mut test = Test::new();
-    telling_news(&mut test);
-    let chunk = test.generation(17);
-    test.provider_complete();
-    assert!(
-        crate::task_news::take_begun().is_empty(),
-        "nothing played yet"
-    );
-    test.accept(&chunk, 240);
-    assert_eq!(begun_keys(), NEWS, "begun as it plays");
-    assert!(!test.finish_if_settled(), "accepted is not retired");
-    test.retire(&chunk);
-    assert!(test.finish_if_settled());
-    assert_eq!(test.heard, NEWS);
-    assert!(crate::task_news::take_begun().is_empty());
-}
-
-/// #1390, the follow-up to #1425: news the person asked about
-/// (`check_agent_task`) comes from the provider worker as `NewsAnswered`
-/// for the request it was answered in. On that turn it is handed on as the
-/// turn ends heard whole, like news told unasked; for another request, a
-/// turn already over, it is let go.
-#[test]
-fn news_answered_to_a_question_rides_on_its_own_turn() {
-    let mut test = Test::new();
-    let turn = test.reply.as_ref().unwrap().owner.turn();
-    for (request, key) in [(turn, "s1:2:4"), (turn + 1, "s1:3:5"), (turn, "s1:2:4")] {
-        observe_provider_output(
-            &mut test.cloud,
-            &mut test.reply,
-            &ProviderOutput::NewsAnswered {
-                request,
-                key: key.into(),
-            },
-        )
-        .unwrap();
-    }
-    let chunk = test.generation(17);
-    test.provider_complete();
-    test.accept(&chunk, 240);
-    test.retire(&chunk);
-    assert!(test.finish_if_settled());
-    assert_eq!(test.heard, ["s1:2:4"]);
-}
-
-/// A Stop or the person speaking over it cancels the turn: the news goes
-/// with it, never handed on as heard. Its telling began, so its harness
-/// is closed all the same (#6530); cut before any word played, it stays
-/// open.
-#[test]
-fn news_cut_short_is_never_handed_on() {
-    let _ = crate::task_news::take_begun();
-    let mut test = Test::new();
-    telling_news(&mut test);
-    let chunk = test.generation(17);
-    test.accept(&chunk, 120);
-    cancel_reply(
-        &mut test.owner,
-        &mut test.reply,
-        &mut test.trace,
-        "user_interrupted",
-    )
-    .unwrap();
-    assert!(test.reply.is_none());
-    assert!(test.heard.is_empty());
-    assert!(
-        crate::task_news::take_begun()
-            .iter()
-            .map(|(_, key)| key.as_str())
-            .take(2)
-            .eq(NEWS)
-    );
-
-    let mut before = Test::new();
-    telling_news(&mut before);
-    let _ = before.generation(17);
-    cancel_reply(
-        &mut before.owner,
-        &mut before.reply,
-        &mut before.trace,
-        "user_interrupted",
-    )
-    .unwrap();
-    assert!(before.heard.is_empty());
-    assert!(crate::task_news::take_begun().is_empty());
-}
-
-/// A turn that ends with no audio, or with a gap in its playback, is no news
-/// heard. (Muting the mic takes the turn from its owner: it is cut short.)
-/// #6530, on a lamp on 12 Nov: a news played with gaps
-/// (`audio_written_with_playback_gaps_unscored`) kept its harness open 71 s
-/// after the task went idle. Its telling began, so the tasks part is told
-/// at once, whatever the score; a turn that played nothing tells nothing.
-#[test]
-fn news_not_heard_whole_is_never_handed_on() {
-    let _ = crate::task_news::take_begun();
-    let mut silent = Test::new();
-    telling_news(&mut silent);
-    silent.provider_complete();
-    assert!(silent.finish_if_settled());
-    assert!(silent.heard.is_empty());
-    assert!(crate::task_news::take_begun().is_empty());
-
-    let mut gap = Test::new();
-    telling_news(&mut gap);
-    let chunk = gap.generation(17);
-    gap.accept(&chunk, 240);
-    assert_eq!(begun_keys(), NEWS, "begun as it plays");
-    gap.retire(&chunk);
-    gap.reply.as_mut().unwrap().playback_gaps = 1;
-    gap.provider_complete();
-    assert!(gap.finish_if_settled());
-    assert!(gap.heard.is_empty());
-    // Begun again as the turn ends: the tasks part takes each key once
-    // ([`crate::task_news::TaskNews::begun`]).
-    assert_eq!(begun_keys(), NEWS);
-}
-
-/// #939, (c): with the switch, news waits for a skill's ask, at most
-/// `SKILL_WAITS_US` from when it was first held: taken with the ask's
-/// ticket when one is there, said by the voice once it has waited, and at
-/// once without the switch. Other news begins its own wait.
-#[test]
-fn news_waits_for_a_skill_at_most_its_time() {
-    use crate::say::{SKILL_WAITS_US, Says, Source};
-    let mut held = None;
-    let mut idle = Says::idle_for_test();
-    // Without the switch and nobody asking: said at once, as always.
-    assert!(matches!(
-        for_skill(
-            Some(&mut idle),
-            Source::Tasks,
-            false,
-            "t/1",
-            None,
-            &mut held,
-            0
-        ),
-        Some(None)
-    ));
-    // With no say service nothing can ask: said at once, switch or not
-    // (Fourth on #1038).
-    assert!(matches!(
-        for_skill(None, Source::Tasks, true, "t/1", None, &mut held, 0),
-        Some(None)
-    ));
-    assert_eq!(held, None);
-    // With it and nobody asking: held, and said by the voice at 10 s.
-    let mut wait = |key: &str, at: u64, held: &mut Option<(String, u64)>| {
-        for_skill(Some(&mut idle), Source::Tasks, true, key, None, held, at)
-    };
-    assert!(wait("t/1", 1_000, &mut held).is_none());
-    assert!(wait("t/1", SKILL_WAITS_US, &mut held).is_none());
-    // Other news begins its own wait.
-    assert!(wait("t/2", SKILL_WAITS_US + 5, &mut held).is_none());
-    assert!(matches!(
-        wait("t/2", 2 * SKILL_WAITS_US + 5, &mut held),
-        Some(None)
-    ));
-    assert_eq!(held, None);
-    // A skill that asked is told, with the switch and without: its ask is
-    // taken, and it moves with the words (Fourth on #1038).
-    for switch in [false, true] {
-        let (mut says, answered) = Says::asking_for_test(Source::Tasks, "task-news", 60_000_000);
-        let ticket = for_skill(
-            Some(&mut says),
-            Source::Tasks,
-            switch,
-            "t/7",
-            None,
-            &mut held,
-            2_000,
-        )
-        .flatten()
-        .expect("the skill's ticket");
-        assert_eq!(ticket.skill(), "task-news");
-        assert_eq!(held, None);
-        ticket.answer(Outcome::Spoken);
-        assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        assert_eq!(says.waiting(), 0);
-    }
-}
-
-/// The reviewer on #1042: news of task 9 is first in line, and the Task
-/// news skill asks for task 10. With `PAI_TASK_NEWS=skill` 9's news does
-/// not take 10's ask: it waits its 10 s for an ask of its own, then the
-/// voice says it, and 10's ask is still there for 10's news.
-#[test]
-fn news_takes_only_an_ask_for_its_own_task() {
-    use crate::say::{SKILL_WAITS_US, Says, Source};
-    let (mut says, answered) =
-        Says::asking_for_task_test(Source::Tasks, "task-news", Some(10), 60_000_000);
-    let mut held = None;
-    let mut nine = |now_us| {
-        for_skill(
-            Some(&mut says),
-            Source::Tasks,
-            true,
-            "s:9:1",
-            Some(9),
-            &mut held,
-            now_us,
-        )
-    };
-    assert!(nine(1_000).is_none(), "9 waits for its own ask");
-    assert!(matches!(nine(1_000 + SKILL_WAITS_US), Some(None)));
-    let ticket = for_skill(
-        Some(&mut says),
-        Source::Tasks,
-        true,
-        "s:10:1",
-        Some(10),
-        &mut held,
-        2_000 + SKILL_WAITS_US,
-    )
-    .flatten()
-    .expect("10's ask, for 10's news");
-    ticket.answer(Outcome::Spoken);
-    assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-}
-
-/// The reviewer's P2 on #1667: news waits for the Task news skill from when
-/// the voice had it, the moment the skill asks, and not from when it could
-/// first be told. Settled while nobody was there and first told 30 s later,
-/// when someone is back, the skill's ask is long gone: the voice tells it
-/// at once, not 10 s later still. Had 3 s before it can be told, it waits
-/// out the rest of the 10 s, from when it was had however often it is held
-/// again, and the skill's ask is taken when it comes. News nothing was had
-/// for waits all 10 s from when it can be said.
-#[test]
-fn news_waits_for_its_skill_from_when_the_voice_had_it() {
-    use crate::say::{SKILL_WAITS_US, Says, Source};
-    let had = 1_000_000;
-    let mut idle = Says::idle_for_test();
-    let news = |says: &mut Says, key: &str, task, now_us, held: &mut Option<(String, u64)>| {
-        hold_from(held, key, Some(had));
-        for_skill(Some(says), Source::Tasks, true, key, task, held, now_us)
-    };
-    let mut held = None;
-    assert!(matches!(
-        news(&mut idle, "s:9:1", Some(9), had + 30_000_000, &mut held),
-        Some(None)
-    ));
-    assert_eq!(held, None);
-    assert!(news(&mut idle, "s:10:1", Some(10), had + 3_000_000, &mut held).is_none());
-    // Held again on later ticks, and had later by the caller's count: the
-    // wait keeps its start.
-    hold_from(&mut held, "s:10:1", Some(had + 5_000_000));
-    assert_eq!(held, Some(("s:10:1".to_owned(), had)));
-    assert!(
-        for_skill(
-            Some(&mut idle),
-            Source::Tasks,
-            true,
-            "s:10:1",
-            Some(10),
-            &mut held,
-            had + SKILL_WAITS_US - 1
-        )
-        .is_none()
-    );
-    assert!(matches!(
-        news(
-            &mut idle,
-            "s:10:1",
-            Some(10),
-            had + SKILL_WAITS_US,
-            &mut held
-        ),
-        Some(None)
-    ));
-    // Within its 10 s, the skill's ask for it is taken: the sway comes with
-    // the words.
-    let (mut says, answered) =
-        Says::asking_for_task_test(Source::Tasks, "task-news", Some(11), 60_000_000);
-    let ticket = news(&mut says, "s:11:1", Some(11), had + 5_000_000, &mut held)
-        .flatten()
-        .expect("11's ask, for 11's news");
-    ticket.answer(Outcome::Spoken);
-    assert_eq!(answered.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-    // Nothing had: held from when it can be said.
-    hold_from(&mut held, "t/1", None);
-    assert_eq!(held, None);
-    let unknown = |held: &mut Option<(String, u64)>, now_us| {
-        for_skill(
-            Some(&mut Says::idle_for_test()),
-            Source::Tasks,
-            true,
-            "t/1",
-            None,
-            held,
-            now_us,
-        )
-    };
-    assert!(unknown(&mut held, had + 30_000_000).is_none());
-    assert!(unknown(&mut held, had + 30_000_000 + SKILL_WAITS_US - 1).is_none());
-    assert!(matches!(
-        unknown(&mut held, had + 30_000_000 + SKILL_WAITS_US),
-        Some(None)
-    ));
-}
-
-/// [`news_for_skill`] counts the wait from when the news came in
-/// (`TaskNews::found_at`): in 30 s ago, told at once; in 3 s ago, it waits.
-#[test]
-fn news_first_in_line_waits_from_when_it_came_in() {
-    use crate::say::Says;
-    use std::time::Duration;
-    let news = |task: u64| crate::task_news::News {
-        key: format!("s1:{task}:1"),
-        note: "(News from work you handed over.)".into(),
-        until: None,
-        finished: None,
-        also: Vec::new(),
-        short: None,
-    };
-    let mut idle = Says::idle_for_test();
-    let mut held = None;
-    let mut long_ago =
-        crate::task_news::TaskNews::waiting_for_test(news(9), Duration::from_secs(30));
-    assert!(matches!(
-        news_for_skill(&mut long_ago, Some(&mut idle), true, &mut held),
-        Some(None)
-    ));
-    let mut lately = crate::task_news::TaskNews::waiting_for_test(news(10), Duration::from_secs(3));
-    assert!(news_for_skill(&mut lately, Some(&mut idle), true, &mut held).is_none());
-    assert!(held.is_some_and(|(key, _)| key == "s1:10:1"));
 }
 
 /// #938: an owner with nothing under way and listening ready, as at rest.
@@ -2003,38 +1633,32 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
     );
 }
 
-/// #1144: the ring asks for no frame while a skill's sound plays; the loop
-/// tells it so (`tell_ring_of_turn`), and only the head tap's "hm?" is shown.
+/// #1144: a skill's sound shows no face; the loop tells the ring so
+/// (`tell_ring_of_turn`), which goes on in the lamp's own light. Only the
+/// head tap's "hm?" is shown.
 #[test]
-fn the_ring_prepares_no_frame_for_a_skill_sound() {
-    // Without telling the ring, a skill's sound turn gets a frame: the
-    // control.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    assert!(
-        ring.prepare(&mut owner, now()).unwrap().is_some(),
-        "the control shows the frame the sound must not have"
-    );
-    // Told as the loop tells it: nothing, in that pass and after.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let origin = reply.as_ref().unwrap().notice.origin();
-    assert_eq!(origin, SpeechOrigin::SkillSound);
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false, false);
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
+fn a_skill_sound_leaves_the_ring_in_the_lamps_own_light() {
+    // Told as the loop tells it, and not told: the control.
+    for told in [true, false] {
+        let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![4_000; 4_800]);
+        let mut owner = resting_owner();
+        let (mut reply, mut pending, mut trace) = (None, None, SessionState::default());
+        let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
+        assert!(take_sound(
+            &mut says, &now_is, &mut owner, &mut reply, &mut trace
+        ));
+        let origin = reply.as_ref().unwrap().notice.origin();
+        assert_eq!(origin, SpeechOrigin::SkillSound);
+        let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
+        let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+        if told {
+            tell_ring_of_turn(&mut ring, Some(origin), false);
+        }
+        let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+        assert_eq!(frame.phase, crate::ring_wire::RingPhase::Speaking);
+        assert_eq!(frame.own_light, told);
+        assert_eq!(ring.shown(frame.snapshot, 1).face.is_none(), told);
+    }
 }
 
 /// The local leader's lamp-29e7 finding, 4 Nov: a computer's exact line
@@ -2068,14 +1692,8 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     let bus = pai_bus::Bus::new(&folder).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
-    tell_voice_of_turn(
-        &mut out,
-        owner.snapshot(now()).unwrap(),
-        Some(origin),
-        false,
-        false,
-        monotonic_us(),
-    );
+    let phase = voice_phase(owner.snapshot(now()).unwrap(), Some(origin), false, false);
+    out.state(phase, monotonic_us());
     let message = bus.latest(pai_msgs::VoiceState::TOPIC).unwrap().unwrap();
     assert_eq!(
         message.parse::<pai_msgs::VoiceState>().unwrap().state,
@@ -2084,7 +1702,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     // Told as the loop tells it: a frame, and another later in the line.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false, false);
+    tell_ring_of_turn(&mut ring, Some(origin), false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_some());
     // Played, the line's own level is what the speaking face follows.
     let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
@@ -2111,7 +1729,7 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
                     signs: quiet_line::Signs,
                     snapshot: Snapshot| {
         let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
-        tell_voice_of_turn(&mut out, snapshot, None, held, false, monotonic_us());
+        out.state(voice_phase(snapshot, None, held, false), monotonic_us());
         bus.latest(pai_msgs::VoiceState::TOPIC)
             .unwrap()
             .unwrap()
@@ -2147,21 +1765,15 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
         pai_msgs::Voice::Listening
     );
     let _ = std::fs::remove_dir_all(&folder);
-    // The ring as the loop tells it: no frame for a held line, the
-    // listening face once it is shown.
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, None, true, false);
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
-    tell_ring_of_turn(&mut ring, None, false, false);
-    let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
-    assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
-    assert!(!frame.listening);
-    // A call shown late (the first builder on #9042): the ring's face is
-    // the listening one, as for the head tap's "hm?", by the same gate.
-    let mut late = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut late, None, false, true);
-    let frame = late.prepare(&mut owner, now()).unwrap().unwrap();
-    assert!(frame.listening);
+    // The ring as the loop tells it: the lamp's own light for a held line,
+    // and still once it is called, as `pai-expression` lifts it for the call.
+    for held in [true, false] {
+        let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+        tell_ring_of_turn(&mut ring, None, held);
+        let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+        assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
+        assert!(frame.own_light && !frame.listening);
+    }
 }
 
 /// #8773 beside #8875: the talk a skill's say waits out
@@ -2404,37 +2016,4 @@ fn a_sleep_line_over_queued_audio_cuts_it_and_the_person_may_speak_over_it() {
                 && row["owner"] == json!(line)
                 && row["superseded_by"] == json!(newer))
     );
-}
-
-/// #10162: a task's news committed as a written turn
-/// ([`crate::task_news::BASIS`]) is queued marked as news, so the second
-/// route gives its first round `WRITTEN_NEWS_BEGIN_WITHIN` with no switch; a
-/// turn on any other basis, a skill's say here, is queued unmarked.
-#[test]
-fn only_a_tasks_news_turn_is_queued_marked_as_news() {
-    for (basis, marked) in [(crate::task_news::BASIS, true), ("skill_says", false)] {
-        let mut owner = resting_owner();
-        let mut trace = SessionState::default();
-        let mut reply = None;
-        let mut queue = VecDeque::new();
-        commit_written_turn(
-            &mut owner,
-            &mut reply,
-            &mut queue,
-            "(Nobody has spoken. News from work you handed over.)",
-            basis,
-            1,
-            PlayoutStart::default(),
-            &mut trace,
-            |_| Ok(()),
-        )
-        .unwrap();
-        assert!(
-            matches!(
-                queue.front(),
-                Some(ProviderInput::Written { news, .. }) if *news == marked
-            ),
-            "{basis}: {queue:?}"
-        );
-    }
 }

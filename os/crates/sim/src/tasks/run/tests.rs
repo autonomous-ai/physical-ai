@@ -79,7 +79,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
             )
         },
     );
-    assert_eq!((doors.reads.len(), doors.runs.is_some()), (8, true));
+    assert_eq!((doors.reads.len(), doors.runs.is_some()), (9, true));
     let store = Arc::new(Mutex::new(Store {
         next: 1,
         ..Store::default()
@@ -109,24 +109,20 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     let (skill_bus, skill_store) = (bus.clone(), Arc::clone(&store));
     let asking = bus.clone();
     let asker = std::thread::spawn(move || {
-        let mut work = Work::new(asking);
-        // The offer: prepared, nothing started, where the person's work goes.
+        let work = Work::new(asking);
+        // Work asked for starts, where the person's work goes, and is said to have begun there.
         let to = work.goes_to("d-0-a1", "claude on office")?;
         assert_eq!(to["value"], "claude on office");
-        let on = work.offer(&ask("d-1-a1", "l-1"), "tidy my notes")?;
+        let started = |ask: &TaskAsk, words: &str| work.start(ask, words).map_err(|not| not.why);
+        let on = started(&ask("d-2-a1", "l-2"), "tidy my notes")?;
         assert_eq!(on, "office");
         assert_eq!(work.goes_to("d-0-a2", "robot")?["value"], "robot");
         let nobody_known = TaskAsk {
             person: None,
-            ..ask("d-1-a2", "l-1")
+            ..ask("d-4-a1", "l-4")
         };
-        work.offer(&nobody_known, "water the plants")?;
-        // The yes: run, and the same work again is never asked, as its offer is spent.
-        let ran = work.start(&ask("d-2-a1", "l-2"), "d-1-a1");
-        let again = work.start(&ask("d-3-a1", "l-3"), "d-1-a1");
+        started(&nobody_known, "water the plants")?;
         // Two going and none named: neither is stopped. Named, that one is.
-        work.start(&ask("d-4-a1", "l-4"), "d-1-a2")
-            .map_err(|not| not.why)?;
         let which = work.stop(&ask("d-5-a1", "l-5"), Which::Only).unwrap_err();
         let going = which.going.ok_or(which.why)?;
         // Its words only to the person who asked for it.
@@ -137,7 +133,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         let stopped = work.stop(&ask("d-6-a1", "l-6"), named).unwrap();
         assert_eq!(stopped["stop"], "stopped");
         assert!(stopped["work"].is_null());
-        // A skill asked for by name starts with no offer before it, and a stop ends it. It is the third work here.
+        // A skill asked for by name starts too, and a stop ends it. It is the third work here.
         let topic = pai_msgs::TasksRequest::TOPIC;
         let declared = pai_msgs::TasksRequest::declaration();
         let mut skills = skill_bus
@@ -156,17 +152,14 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
             .stop(&ask("d-8-a1", "l-8"), Which::Task(3))
             .map_err(|not| not.why)?;
         assert_eq!(stopped["work"], "be a cat waking up");
-        Ok::<_, String>((ran, again))
+        Ok::<_, String>(())
     });
     while !asker.is_finished() {
         gate();
         doors.tick(&store, &steps, &status);
         std::thread::sleep(Duration::from_millis(2));
     }
-    let (ran, again) = asker.join().unwrap().expect("prepared");
-    assert_eq!(ran, Ok(()));
-    let again = again.unwrap_err();
-    assert_eq!((again.why.as_str(), again.sent), ("not_offered", false));
+    asker.join().unwrap().expect("started");
     // Each run ask ends once; the run that was taken once its news has ended.
     let mut told = Vec::new();
     let until = Instant::now() + Duration::from_secs(8);

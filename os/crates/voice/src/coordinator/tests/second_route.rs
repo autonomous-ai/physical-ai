@@ -62,8 +62,6 @@ enum Written {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum When {
-    /// This many turns have been settled by the coordinator.
-    Settled(usize),
     /// The coordinator has sent this many requests' End.
     Ended(usize),
     /// The speaker has accepted this many chunks.
@@ -155,11 +153,6 @@ struct Script {
     /// Speech to text had listened to none of the line's newer speech when
     /// `answer_ready` said so.
     listened_behind: bool,
-    /// The rig's `open_name` (#2135): always on a lamp, off unless a test
-    /// asks.
-    open_name: bool,
-    /// The call taking the next line in the rig.
-    call_takes_next: bool,
     /// The second route fails each turn before any audio, as its worker
     /// does when its speech to text or chat cannot be reached.
     second_fails: Option<Fault>,
@@ -245,8 +238,6 @@ impl Script {
             second_waits_first: false,
             answer_ready: None,
             listened_behind: false,
-            open_name: false,
-            call_takes_next: false,
             second_fails: None,
             second_fails_first: None,
             second_refuses_notes: 0,
@@ -392,7 +383,6 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Audio { request, .. }
         | ProviderInput::End { request, .. }
         | ProviderInput::Called { request, .. }
-        | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::LampSaid { request, .. }
@@ -558,7 +548,6 @@ impl Peers {
         }
         if let Some(when) = self.script.speak_again {
             let due = match when {
-                When::Settled(count) => self.settled >= count,
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
                 When::AfterAccepted(count, frames) => count
@@ -576,7 +565,6 @@ impl Peers {
         }
         if let Some(when) = self.script.murmur {
             let due = match when {
-                When::Settled(count) => self.settled >= count,
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
                 When::AfterAccepted(count, frames) => count
@@ -594,7 +582,6 @@ impl Peers {
         }
         if let Some(when) = self.script.capture_stall {
             let due = match when {
-                When::Settled(count) => self.settled >= count,
                 When::Ended(count) => self.ended.len() >= count,
                 When::Accepted(count) => self.accepted >= count,
                 When::AfterAccepted(count, frames) => count
@@ -1270,10 +1257,6 @@ fn hand_stop_state(at_us: u64) -> pai_msgs::ControlsState {
 mod whole_turn;
 
 fn run(script: Script) -> Run {
-    run_with_engine(script, None)
-}
-
-fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine>) -> Run {
     let limit = script.limit;
     let notices = if script.notices {
         FailureNotices::synthetic_offline().line_again(script.repeat_outage)
@@ -1319,8 +1302,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         end_silence_blocks: None,
         early_end_blocks: script.early_end_blocks,
         early_finalize: false,
-        open_name: script.open_name,
-        call_takes_next: script.call_takes_next,
         unfinished_wait: false,
         faint_level: script.faint_level,
         speaker: spawn("speaker"),
@@ -1403,17 +1384,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let boot = owner.snapshot(now()).unwrap().boot();
     let mut startup = StartupEvents::default();
-    let mut talk = engine.map(|engine| {
-        let at = peers.iter().position(|peer| peer.role == "second").unwrap();
-        whole_turn::start(
-            peers.remove(at),
-            &mut rig.provider,
-            boot,
-            engine,
-            &mut startup,
-        )
-    });
-    if talk.is_none() && !script.link_never_ready {
+    if !script.link_never_ready {
         startup
             .cloud
             .observe(ready_link(1, 1), monotonic_us())
@@ -1482,9 +1453,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
                             code: "second route scenario limit".into(),
                         });
                 }
-            }
-            if let Some(worker) = &mut talk {
-                worker(deadline, &state.seen)?;
             }
             privacy.tick(Some(deadline))?;
             state.tick(Some(deadline))
@@ -1641,6 +1609,7 @@ fn a_pause_a_stop_or_a_lost_pai_act_cuts_the_answer_at_once() {
                     over: Vec::new(),
                     stop_sound: false,
                     ended_us: None,
+                    again: None,
                 };
                 call.publish_json(at_us, &verdict).unwrap();
             })
@@ -1726,6 +1695,7 @@ fn a_word_that_stops_a_kept_answer_is_a_line_of_its_own() {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                again: None,
             };
             call.publish_json(at_us, &verdict).unwrap();
         });
@@ -1862,59 +1832,6 @@ fn a_cut_answer_is_told_as_it_is_cut() {
     }
 }
 
-/// #7418, Heron's P2 on #8432, through the loop: a hand Stop with no turn
-/// ends a make's thinking at once, and its count, still 1, never re-arms
-/// it; the run's mute finds nothing left to end.
-#[test]
-fn a_hand_stop_ends_a_makes_thinking_with_no_turn() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        second_makes: true,
-        murmur: Some(When::Settled(1)),
-        hand_stop: Some(20),
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(800),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
-    assert!(
-        !run.events("hand_control_cancel").is_empty(),
-        "{}",
-        run.summary()
-    );
-    let ended = run.events("make_held_ended");
-    assert_eq!(ended.len(), 1, "{}", run.summary());
-    assert_eq!(ended[0]["why"], "stopped");
-}
-
-/// #7418, Twelve's P3 1 on #8432, through the loop: a capture gap while a
-/// make is thought on with no turn is the stall itself (`MakeHeld::cut`
-/// with a gap alone), so the thinking goes on through it, to the run's
-/// mute, which ends the conversation. Were a gap a stop (`cut(false)`), the
-/// gap would end the thinking, `make_held_ended` `"stopped"`.
-#[test]
-fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        second_makes: true,
-        capture_stall: Some(When::Settled(1)),
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(800),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
-    assert_eq!(run.events("capture_gap").len(), 1, "{}", run.summary());
-    assert!(
-        run.events("make_held_ended").is_empty(),
-        "{}",
-        run.summary()
-    );
-}
-
 /// `PAI_VOICE_ROUTE=second` (the owner, 19 Oct: Gemini Live against the
 /// cheaper second route, an A/B on lamp-4ace): the second route is the only
 /// voice from the first turn. No Gemini worker is started and nothing is
@@ -2020,667 +1937,6 @@ fn the_second_route_alone_exiting_ends_the_voice_as_gemini_does() {
     assert!(error.contains("second worker exited"), "{}", run.summary());
     assert!(run.events("voice_route_dropped").is_empty());
     assert!(run.seen.live.is_empty());
-}
-
-/// The first builder's 20:15 on #1722: a task's news told unasked on the
-/// second route alone is said once, at the next quiet moment, as on Live.
-/// After the person's question is answered, the news waiting is begun as
-/// the lamp's own turn at the first pause (`PAI_TASK_NEWS_AT_PAUSE=on`),
-/// sent to the voice that answers, said whole, and only then handed on as
-/// heard; it is never sent again.
-#[test]
-fn news_is_told_once_at_the_next_quiet_moment_on_the_second_route_as_on_live() {
-    let _one = super::pilot_faults::one_session();
-    const NOTE: &str = "Claude Code just finished the story you asked for.";
-    let told = |only: bool| {
-        let (news, heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: "s1:2:4".into(),
-                note: NOTE.into(),
-                until: None,
-                finished: None,
-                also: Vec::new(),
-                short: None,
-            },
-            Duration::from_secs(30),
-        );
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-        let run = run(Script {
-            only,
-            written: Written::Said(12),
-            mute_at_frame: Some(800),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        (run, heard.try_iter().collect::<Vec<_>>())
-    };
-    for (only, voice) in [(false, LIVE), (true, SECOND)] {
-        let (run, heard) = told(only);
-        run.assert_clean();
-        let sent = if only {
-            &run.seen.second
-        } else {
-            &run.seen.live
-        };
-        // The note as the worker gives it on (#10672: the coordinator tags
-        // what became of a task, and the worker takes the tag off).
-        let notes: Vec<u64> = sent
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Written { request, text, .. }
-                    if crate::task_news::kept_here(*request, text.clone()) == NOTE =>
-                {
-                    Some(*request)
-                }
-                _ => None,
-            })
-            .collect();
-        assert_eq!(notes, [2], "only {only}: {}", run.summary());
-        assert_eq!(run.events("task_news").len(), 1, "only {only}");
-        assert_eq!(run.events("task_news")[0]["key"], "s1:2:4");
-        // At the first pause after the answer, not after 15 s with no turn.
-        let since = run.events("task_news")[0]["since_turn_ms"]
-            .as_u64()
-            .unwrap();
-        assert!(
-            (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000)
-                .contains(&since),
-            "only {only}: {since} ms"
-        );
-        assert_eq!(run.played(1), vec![voice; 48], "only {only}");
-        assert_eq!(run.played(2), vec![voice; 48], "only {only}");
-        // Heard in the turn that told it, the news's.
-        assert_eq!(
-            heard,
-            [("s1:2:4".to_owned(), 2)],
-            "only {only}: {}",
-            run.summary()
-        );
-        if only {
-            assert!(run.seen.live.is_empty(), "{:?}", run.seen.live);
-        }
-    }
-}
-
-/// #8240 (the first builder's bar), #8783: a settled agent's news that has
-/// waited `task_news::WAITS_AT_MOST`, or any news once the lamp answered
-/// someone since it came in (the person's question here), is no longer
-/// held by a busy room. In a room still talking it is one short line, "By
-/// the way, ..." after the lamp's answer, said at the first pause of a
-/// second after it, never over it, and its whole news waits for the person
-/// to answer or ask; in a quiet room it is told whole, as before.
-#[test]
-fn news_past_its_wait_is_one_short_line_to_a_busy_room_and_whole_to_a_quiet_one() {
-    let _one = super::pilot_faults::one_session();
-    const NOTE: &str = "Claude Code is waiting for the person's answer.";
-    let short = crate::task_news::short_note(&json!({"state": "needs-input"})).unwrap();
-    let past = crate::task_news::WAITS_AT_MOST.as_secs() + 1;
-    let told = |ago: u64, busy: bool| {
-        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: "s1:2:4".into(),
-                note: NOTE.into(),
-                until: None,
-                finished: None,
-                also: Vec::new(),
-                short: Some(short.clone()),
-            },
-            Duration::from_secs(ago),
-        );
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-        TEST_ROOM_BUSY.with(|room| room.set(busy));
-        let run = run(Script {
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(800),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_ROOM_BUSY.with(|room| room.set(false));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        run
-    };
-    let written = |run: &Run, text: &str| {
-        run.seen
-            .second
-            .iter()
-            .filter(
-                |input| matches!(input, ProviderInput::Written { text: said, .. } if said.contains(text)),
-            )
-            .count()
-    };
-    // Others still talking, past its wait and after the lamp's answer: one
-    // short line, "By the way, ...", and not the whole news.
-    let run = told(past, true);
-    run.assert_clean();
-    let short = run.events("task_news_short");
-    assert_eq!(short.len(), 1, "{}", run.summary());
-    assert_eq!(short[0]["key"], "s1:2:4");
-    let since = short[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&since),
-        "{since} ms"
-    );
-    let by_the_way = crate::task_news::BY_THE_WAY_ASKING;
-    assert_eq!(written(&run, by_the_way), 1, "{}", run.summary());
-    assert_eq!(written(&run, NOTE), 0, "{}", run.summary());
-    assert!(run.events("task_news").is_empty(), "{}", run.summary());
-    // Not yet past its wait, but the lamp answered the person's question
-    // (#8783): the busy room no longer holds it either, one short line.
-    let run = told(30, true);
-    run.assert_clean();
-    assert_eq!(run.events("task_news_short").len(), 1, "{}", run.summary());
-    assert_eq!(written(&run, by_the_way), 1, "{}", run.summary());
-    assert_eq!(written(&run, NOTE), 0, "{}", run.summary());
-    assert!(run.events("task_news").is_empty(), "{}", run.summary());
-    // A quiet room past its wait, after the lamp's answer: the whole news,
-    // as before.
-    let run = told(past, false);
-    run.assert_clean();
-    assert!(
-        run.events("task_news_short").is_empty(),
-        "{}",
-        run.summary()
-    );
-    assert_eq!(run.events("task_news").len(), 1, "{}", run.summary());
-    assert_eq!(written(&run, NOTE), 1, "{}", run.summary());
-}
-
-/// #8783's coordinator runs: the second route alone, `PAI_TASK_NEWS_AT_PAUSE=on`
-/// as on the product, and `key`'s news (its short line `short`) waiting,
-/// come in `ago`.
-fn with_news_8783(key: &str, short: Option<String>, ago: Duration, script: Script) -> Run {
-    let news = crate::task_news::TaskNews::waiting_for_test(
-        crate::task_news::News {
-            key: key.into(),
-            note: NEWS_8783.into(),
-            until: None,
-            finished: None,
-            also: Vec::new(),
-            short,
-        },
-        ago,
-    );
-    TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-    let run = run(Script {
-        only: true,
-        written: Written::Said(12),
-        limit: script.limit.max(Duration::from_secs(40)),
-        ..script
-    });
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-    TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-    run
-}
-
-const NEWS_8783: &str = "Claude Code is waiting for the person's answer.";
-
-/// How many of the lamp's written turns on the second route hold `text`.
-fn written_8783(run: &Run, text: &str) -> usize {
-    run.seen
-        .second
-        .iter()
-        .filter(|input| matches!(input, ProviderInput::Written { text: said, .. } if said.contains(text)))
-        .count()
-}
-
-/// #8783, the Reviewer-lead's P2-b: past ten minutes, in a quiet room with
-/// someone there and no answer from the lamp (the person's line unclear,
-/// the lamp's "Sorry?" its own turn), the news is its short line only,
-/// "Excuse me: ...". The whole news waits for the lamp to answer someone
-/// after it, not for the next long pause.
-#[test]
-fn news_past_ten_minutes_with_no_answer_is_its_short_line_only_in_a_quiet_room() {
-    let _one = super::pilot_faults::one_session();
-    let short = crate::task_news::short_note(&json!({"state": "needs-input"})).unwrap();
-    let run = with_news_8783(
-        "s1:2:4",
-        Some(short),
-        crate::task_news::WAITS_AT_MOST + Duration::from_secs(1),
-        Script {
-            mute_at_frame: Some(1_800),
-            ..Script::question(Live::Unclear)
-        },
-    );
-    run.assert_clean();
-    assert_eq!(run.events("task_news_short").len(), 1, "{}", run.summary());
-    assert_eq!(
-        written_8783(&run, crate::task_news::SHORT_ASKING),
-        1,
-        "{}",
-        run.summary()
-    );
-    assert_eq!(
-        written_8783(&run, crate::task_news::BY_THE_WAY_ASKING),
-        0,
-        "{}",
-        run.summary()
-    );
-    assert!(run.events("task_news").is_empty(), "{}", run.summary());
-    assert_eq!(written_8783(&run, NEWS_8783), 0, "{}", run.summary());
-}
-
-/// #8783 (a), the Reviewer-lead's P2-c: news the lamp answered nobody over
-/// waits for a pause of `task_news::LONG_PAUSE_US` in people's talk (the
-/// person's line unclear, the lamp's "Sorry?" its own turn); after the lamp
-/// answered the person, its pause for news of a second is enough.
-#[test]
-fn news_waits_for_a_five_second_pause_and_a_second_after_an_answer() {
-    let _one = super::pilot_faults::one_session();
-    let since = |run: &Run| {
-        let news = run.events("task_news");
-        assert_eq!(news.len(), 1, "{}", run.summary());
-        news[0]["since_turn_ms"].as_u64().unwrap()
-    };
-    let unanswered = with_news_8783(
-        "s1:2:4",
-        None,
-        Duration::from_secs(30),
-        Script {
-            mute_at_frame: Some(1_200),
-            ..Script::question(Live::Unclear)
-        },
-    );
-    unanswered.assert_clean();
-    let at = since(&unanswered);
-    assert!(
-        at >= crate::task_news::LONG_PAUSE_US / 1_000,
-        "{at} ms: {}",
-        unanswered.summary()
-    );
-    let answered = with_news_8783(
-        "s1:2:4",
-        None,
-        Duration::from_secs(30),
-        Script {
-            mute_at_frame: Some(800),
-            ..Script::question(Live::Answer(12))
-        },
-    );
-    answered.assert_clean();
-    let at = since(&answered);
-    assert!(
-        (crate::task_news::PAUSE_US / 1_000..crate::task_news::LONG_PAUSE_US / 1_000).contains(&at),
-        "{at} ms: {}",
-        answered.summary()
-    );
-}
-
-/// #8812's HOLD (the first builder's P2): the lamp's answer counts for news
-/// only right after it, within `follows_on::WITHIN_US` and until anyone's
-/// next line. Here the news (come in 30 s before, its short line kept) waits
-/// in a busy room, the person's question is answered, and the room talks on
-/// after it, with `talk`: bursts too short to be a line, leaving no pause of
-/// a second, for that many capture frames, or one line said (`None`).
-fn answer_then_talk_8812(talk: Option<u64>) -> Run {
-    let short = crate::task_news::short_note(&json!({"state": "needs-input"})).unwrap();
-    TEST_ROOM_BUSY.with(|room| room.set(true));
-    let run = with_news_8783(
-        "s1:2:4",
-        Some(short),
-        Duration::from_secs(30),
-        Script {
-            speak_again: Some(When::Settled(1)),
-            speak_again_bursts: talk.map(|lasts| (2, 80, lasts)),
-            second_unheard: &[2],
-            mute_at_frame: Some(talk.unwrap_or(0) + 3_000),
-            limit: Duration::from_secs(talk.unwrap_or(0) / 100 + 40),
-            ..Script::question(Live::Answer(12))
-        },
-    );
-    TEST_ROOM_BUSY.with(|room| room.set(false));
-    run.assert_clean();
-    run
-}
-
-/// The answer no longer counts: no short line, "By the way, ...", at the
-/// talk's first pause of a second; the news is told whole once the talk is
-/// over (`task_news::TALK_OVER_US`), as news nobody was answered over is.
-fn no_short_line_after_8812(run: &Run) {
-    assert!(
-        run.events("task_news_short").is_empty(),
-        "{}",
-        run.summary()
-    );
-    assert_eq!(
-        written_8783(run, crate::task_news::BY_THE_WAY_ASKING),
-        0,
-        "{}",
-        run.summary()
-    );
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    let at = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        at >= crate::task_news::TALK_OVER_US / 1_000,
-        "{at} ms: {}",
-        run.summary()
-    );
-}
-
-/// #8812's HOLD: an answer a minute before a busy room's pause of a second
-/// lets nothing out at that pause.
-#[test]
-fn an_answer_a_minute_before_a_busy_rooms_pause_lets_nothing_out() {
-    let _one = super::pilot_faults::one_session();
-    no_short_line_after_8812(&answer_then_talk_8812(Some(6_000)));
-}
-
-/// #8812's HOLD, the other way: an answer 5 s before a busy room's pause of
-/// a second still lets its short line out there, "By the way, ...".
-#[test]
-fn an_answer_five_seconds_before_a_busy_rooms_pause_still_lets_its_short_line_out() {
-    let _one = super::pilot_faults::one_session();
-    let run = answer_then_talk_8812(Some(400));
-    assert_eq!(run.events("task_news_short").len(), 1, "{}", run.summary());
-    assert_eq!(
-        written_8783(&run, crate::task_news::BY_THE_WAY_ASKING),
-        1,
-        "{}",
-        run.summary()
-    );
-    assert_eq!(written_8783(&run, NEWS_8783), 0, "{}", run.summary());
-}
-
-/// #8812's HOLD: anyone's line after the answer ends it for news, however
-/// soon: no short line at the pause after that line.
-#[test]
-fn anyones_line_after_an_answer_ends_it_for_news() {
-    let _one = super::pilot_faults::one_session();
-    no_short_line_after_8812(&answer_then_talk_8812(None));
-}
-
-/// #8783 (c), the Reviewer-lead's P2-c: with nobody seen or heard, news
-/// waits, untold, though the room has been quiet past its long pause; once
-/// the person speaks (here 7 s in) it is told, at the pause after the
-/// lamp's answer.
-#[test]
-fn news_held_with_nobody_there_is_told_once_someone_speaks() {
-    let _one = super::pilot_faults::one_session();
-    let run = with_news_8783(
-        "s1:2:4",
-        None,
-        Duration::from_secs(30),
-        Script {
-            speech_from: 700,
-            mute_at_frame: Some(1_500),
-            ..Script::question(Live::Answer(12))
-        },
-    );
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    // Told 7 s into an empty room, it would be 5 s or more since the start.
-    let at = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::PAUSE_US / 1_000..crate::task_news::LONG_PAUSE_US / 1_000).contains(&at),
-        "{at} ms: {}",
-        run.summary()
-    );
-    assert_eq!(written_8783(&run, NEWS_8783), 1, "{}", run.summary());
-}
-
-/// #8783 (the kit-8783 read of f2300c9fa5): after other people's talk, no
-/// face in view, a room still busy (as `body_link` keeps it for 30 s of
-/// quiet) no longer holds the news once the talk is over
-/// (`task_news::TALK_OVER_US`), so it is said after the talk, while the
-/// speakers still count as there (15 s), not held by the busy room until
-/// they no longer do.
-#[test]
-fn news_after_a_talk_with_no_face_is_said_once_the_talk_is_over() {
-    let _one = super::pilot_faults::one_session();
-    TEST_ROOM_BUSY.with(|room| room.set(true));
-    let run = with_news_8783(
-        "s1:2:4",
-        None,
-        Duration::from_secs(30),
-        Script {
-            mute_at_frame: Some(1_800),
-            ..Script::question(Live::Unclear)
-        },
-    );
-    TEST_ROOM_BUSY.with(|room| room.set(false));
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    let at = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        at >= crate::task_news::TALK_OVER_US / 1_000,
-        "{at} ms: {}",
-        run.summary()
-    );
-}
-
-/// #8783, the Reviewer-lead's P2-a: a sign-in's news, which the person just
-/// asked for, is told while they are silent (typing the code, no face in
-/// view): no one seen or heard holds it.
-#[test]
-fn a_sign_ins_news_is_told_while_the_person_is_silent() {
-    let _one = super::pilot_faults::one_session();
-    let run = with_news_8783(
-        "sign-in-1-asking",
-        None,
-        Duration::from_secs(30),
-        Script {
-            silent: true,
-            mute_at_frame: Some(600),
-            ..Script::question(Live::Answer(12))
-        },
-    );
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    assert_eq!(news[0]["key"], "sign-in-1-asking");
-}
-
-/// #2602, finding 4 (lamp-75c9, 21 October): a sign-in's news waited for
-/// a quiet room like a task's, though the person had just asked for it and
-/// its question goes unanswered in two minutes. Without
-/// `PAI_TASK_NEWS_AT_PAUSE`, it is now told at the first pause after the
-/// answer, while a task's news still waits its 15 s.
-#[test]
-fn a_sign_ins_news_is_told_at_the_first_pause_without_the_switch() {
-    let _one = super::pilot_faults::one_session();
-    let told = |key: &str| {
-        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: key.into(),
-                note: "Harness asks whether to sign this lamp in.".into(),
-                until: None,
-                finished: None,
-                also: Vec::new(),
-                short: None,
-            },
-            Duration::from_secs(30),
-        );
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        let run = run(Script {
-            only: true,
-            written: Written::Said(12),
-            mute_at_frame: Some(800),
-            ..Script::question(Live::Answer(12))
-        });
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        run
-    };
-    let run = told("sign-in-1-asking");
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    assert_eq!(news[0]["key"], "sign-in-1-asking");
-    assert_eq!(news[0]["at_pause"], true);
-    let since = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&since),
-        "{since} ms"
-    );
-    // A task's news, the same run: not before its 15 s.
-    let run = told("s1:2:4");
-    run.assert_clean();
-    assert!(
-        run.events("task_news")
-            .iter()
-            .all(|news| news["since_turn_ms"]
-                .as_u64()
-                .is_some_and(|since| since >= crate::task_news::QUIET_US / 1_000)),
-        "{}",
-        run.summary()
-    );
-}
-
-#[test]
-fn settled_news_at_pause_is_said_once_after_the_answer() {
-    let _one = super::pilot_faults::one_session();
-    let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-        crate::task_news::News {
-            key: "s1:2:4".into(),
-            note: "Claude Code just finished the story you asked for.".into(),
-            until: None,
-            finished: None,
-            also: Vec::new(),
-            short: None,
-        },
-        Duration::from_secs(30),
-    );
-    TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-    let run = run(Script {
-        only: true,
-        written: Written::Said(12),
-        mute_at_frame: Some(800),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-    TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert_eq!(news.len(), 1, "{}", run.summary());
-    assert_eq!(news[0]["retold"], false);
-    assert!(
-        news[0]["since_turn_ms"].as_u64().unwrap() < crate::task_news::QUIET_US / 1_000,
-        "{}",
-        run.summary()
-    );
-}
-
-/// The reviewer-lead's P2 on #2642: with `PAI_TASK_NEWS_AT_PAUSE=on`, as
-/// on product lamps, a sign-in's news waiting behind a task's is told
-/// first, at the first pause after the answer.
-#[test]
-fn with_the_switch_on_a_sign_ins_news_goes_ahead_of_a_tasks() {
-    let _one = super::pilot_faults::one_session();
-    let waiting = |key: &str, note: &str| crate::task_news::News {
-        key: key.into(),
-        note: note.into(),
-        until: None,
-        finished: None,
-        also: Vec::new(),
-        short: None,
-    };
-    let (news, _heard) = crate::task_news::TaskNews::all_waiting_for_test(
-        vec![
-            waiting(
-                "s1:2:4",
-                "Claude Code just finished the story you asked for.",
-            ),
-            waiting(
-                "sign-in-1-asking",
-                "Harness asks whether to sign this lamp in.",
-            ),
-        ],
-        Duration::from_secs(30),
-    );
-    TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-    let run = run(Script {
-        only: true,
-        written: Written::Said(12),
-        mute_at_frame: Some(800),
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-    TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-    run.assert_clean();
-    let news = run.events("task_news");
-    assert!(!news.is_empty(), "{}", run.summary());
-    assert_eq!(news[0]["key"], "sign-in-1-asking", "{}", run.summary());
-    let since = news[0]["since_turn_ms"].as_u64().unwrap();
-    assert!(
-        (crate::task_news::PAUSE_US / 1_000..crate::task_news::QUIET_US / 1_000).contains(&since),
-        "{since} ms"
-    );
-}
-
-/// lamp-52e6 on 21 October: with the person seated quietly, the lamp's fan
-/// opened 11 wordless requests in two minutes, each held the quiet the
-/// lamp's own turns wait for (`last_turn_us`) until it ended, and the
-/// onboarding walk's 3 s never came. Now only talk holds it: the detector's
-/// own speech, words or none (a line in a language the route takes no
-/// words from), the person's words heard, and the lamp speaking. A request
-/// that heard no words and was not answered aloud holds it through its
-/// speech and no longer: not through its end's silence or the wait for its
-/// answer. Read from the news told at the first pause after it.
-#[test]
-fn speech_holds_the_quiet_with_or_without_words_and_a_wordless_requests_tail_does_not() {
-    let _one = super::pilot_faults::one_session();
-    let told = |hears: &'static [&'static str]| {
-        let (news, _heard) = crate::task_news::TaskNews::waiting_for_test_heard(
-            crate::task_news::News {
-                key: "s1:2:4".into(),
-                note: "Claude Code just finished the story you asked for.".into(),
-                until: None,
-                finished: None,
-                also: Vec::new(),
-                short: None,
-            },
-            Duration::from_secs(30),
-        );
-        TEST_TASK_NEWS.with(|given| *given.borrow_mut() = Some(news));
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(true));
-        let run = run(Script {
-            live_hears: hears,
-            written: Written::Said(12),
-            mute_at_frame: Some(800),
-            ..Script::question(Live::Answer(0))
-        });
-        TEST_NEWS_AT_PAUSE.with(|at_pause| at_pause.set(false));
-        TEST_TASK_NEWS.with(|given| given.borrow_mut().take());
-        run
-    };
-    for (hears, words) in [(&[][..], false), (&["what time is it"][..], true)] {
-        let run = told(hears);
-        run.assert_clean();
-        assert_eq!(run.finished(1)["outcome"], "no_audio_answer", "{words}");
-        let news = run.events("task_news");
-        assert_eq!(news.len(), 1, "{words}: {}", run.summary());
-        let quiet_from =
-            news[0]["at_us"].as_u64().unwrap() - news[0]["since_turn_ms"].as_u64().unwrap() * 1_000;
-        let started = run
-            .events("provider_input_started")
-            .into_iter()
-            .find(|event| event["turn"] == 1)
-            .unwrap()["at_us"]
-            .as_u64()
-            .unwrap();
-        // Speech with no transcript holds it as words do.
-        assert!(quiet_from >= started, "{words}: {quiet_from} < {started}");
-        if !words {
-            // From its last speech, not its end's silence (0.6 s) or after.
-            let finished = run.finished(1)["at_us"].as_u64().unwrap();
-            assert!(
-                quiet_from + 300_000 < finished,
-                "{quiet_from} not before {finished}"
-            );
-        }
-        assert!(
-            news[0]["since_turn_ms"].as_u64().unwrap() >= crate::task_news::PAUSE_US / 1_000,
-            "{words}"
-        );
-    }
 }
 
 /// `PAI_SAY` (#939) on the second route alone, as on Live: a skill's say
@@ -3608,7 +2864,6 @@ fn only_the_lamps_own_words_queued_count_as_it_speaking() {
         privacy_generation: 1,
         text: "Time to stretch.".into(),
         quoted: false,
-        news: false,
     };
     let persons_end = ProviderInput::End {
         request: 2,
@@ -4634,144 +3889,6 @@ fn with_the_switch_the_eyes_camera_is_permitted_with_the_microphone_through_the_
             assert_eq!(install.2, on && install.1, "on {on}: {installs:?}");
         }
     }
-}
-
-/// #2135 (the first builder on #1722 at 02:16): with the second route
-/// alone, a line whose words end before a name ("Hey Lamp, my name is"), its
-/// answer held, and speech again as soon as its End is sent. The new line
-/// goes on from it: its Start says so (`continues_cut_off`), so the route
-/// asks the two as one, and its record says why.
-#[test]
-fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        turns: 2,
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let continues: Vec<(u64, bool)> = run
-        .seen
-        .second
-        .iter()
-        .filter_map(|input| match input {
-            ProviderInput::Start {
-                request,
-                continues_cut_off,
-                ..
-            } => Some((*request, *continues_cut_off)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(continues, [(1, false), (2, true)], "{}", run.summary());
-    assert_eq!(run.events("open_name").len(), 1);
-    let went_on = run
-        .events("input_admitted")
-        .into_iter()
-        .filter(|admitted| admitted["goes_on_from_its_name"] == true)
-        .count();
-    assert_eq!(went_on, 1, "{}", run.summary());
-    assert_eq!(
-        run.finished(1)["outcome"],
-        "user_interrupted",
-        "name continuation"
-    );
-}
-
-/// The call taking the next line (24 Oct): with the second route alone, a line
-/// that is only the lamp's name ("Lamp."), its answer held as the name's
-/// carry holds it, and speech again as soon as its End is sent. The new line
-/// takes the turn immediately. The second route joins the two itself.
-#[test]
-fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
-    let _one = super::pilot_faults::one_session();
-    for on in [false, true] {
-        let run = run(Script {
-            only: true,
-            call_takes_next: on,
-            second_hears: Some("Lamp."),
-            second_waits_first: true,
-            speak_again: Some(When::Ended(1)),
-            turns: 2,
-            turn_taking: TurnTaking::VadOnly,
-            ..Script::question(Live::Answer(12))
-        });
-        run.assert_clean();
-        assert_eq!(
-            run.events("call_takes_next").len(),
-            usize::from(on),
-            "on {on}: {}",
-            run.summary()
-        );
-        let continues: Vec<(u64, bool)> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Start {
-                    request,
-                    continues_cut_off,
-                    ..
-                } => Some((*request, *continues_cut_off)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            continues,
-            [(1, false), (2, false)],
-            "on {on}: {}",
-            run.summary()
-        );
-        assert_eq!(run.finished(1)["outcome"], "user_interrupted", "on {on}");
-    }
-}
-
-/// The reviewer's P3s on #2355: in a room busy with other people's talk, a
-/// sound begun just after a line that ended before its name is still held
-/// by the busy-room floor, as the room's next voice is, never joined to the
-/// line as its name. The colleague's "…see you at lunch" never becomes the
-/// person's name.
-#[test]
-fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before() {
-    let _one = super::pilot_faults::one_session();
-    TEST_ROOM_BUSY.with(|busy| busy.set(true));
-    let run = run(Script {
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        mute_at_frame: Some(300),
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_ROOM_BUSY.with(|busy| busy.set(false));
-    run.assert_clean();
-    assert_eq!(run.events("open_name").len(), 1, "{}", run.summary());
-    assert!(!run.events("floor_held").is_empty(), "{}", run.summary());
-    assert!(
-        !run.events("input_admitted")
-            .iter()
-            .any(|admitted| admitted["goes_on_from_its_name"] == true),
-        "{}",
-        run.summary()
-    );
-    assert!(
-        !run.seen.second.iter().any(|input| matches!(
-            input,
-            ProviderInput::Start {
-                continues_cut_off: true,
-                ..
-            }
-        )),
-        "{}",
-        run.summary()
-    );
 }
 
 /// The production coordinator generated these records from actual provider

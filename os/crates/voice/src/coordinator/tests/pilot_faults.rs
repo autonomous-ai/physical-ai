@@ -1274,7 +1274,6 @@ impl Peers {
                     | ProviderInput::Written { .. }
                     | ProviderInput::Talk { .. }
                     | ProviderInput::Called { .. }
-                    | ProviderInput::Voiced { .. }
                     | ProviderInput::Paused { .. }
                     | ProviderInput::StopWords { .. }
                     | ProviderInput::LampSaid { .. }
@@ -1685,8 +1684,6 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
         end_silence_blocks: None,
         early_end_blocks: None,
         early_finalize: false,
-        open_name: false,
-        call_takes_next: false,
         unfinished_wait: false,
         faint_level: None,
         speaker: spawn("speaker"),

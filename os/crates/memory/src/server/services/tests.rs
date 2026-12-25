@@ -799,6 +799,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     face: None,
                     faced: false,
                     start_us: 1,
+                    until_us: None,
                     words: None,
                     sound: None,
                     opened: None,
@@ -806,6 +807,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     harm: false,
                     cut_answer: false,
                     words_unknown: false,
+                    again: None,
                 },
             )
             .unwrap();

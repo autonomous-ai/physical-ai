@@ -2,6 +2,7 @@ msgs/arbitration.rs Claim::SOURCE_MOST	plumbing	The longest name an asker may ha
 msgs/arbitration.rs DrawnLight::LEAST_STEP_MS	plumbing	a drawn light's shortest step, as a drawn move's
 msgs/arbitration.rs DrawnLight::MOST_FRAMES	plumbing	the most frames that go in one message of the bus with all 32 pixels drawn
 msgs/arbitration.rs DrawnLight::MOST_MS	plumbing	as long as a claim may hold (Claim::MOST_US)
+msgs/arbitration.rs LightPattern::CIRCLE_DEFAULT_MS	signal	the pace of the point that says the lamp thinks, as the ring has always drawn it
 msgs/brain_act.rs ActAskReply::TURNS	plumbing	the contract's codes for what became of an ask
 msgs/brain_act.rs ActNow::EVERY	plumbing	how often the topic is said
 msgs/brain_act.rs ActNow::LASTS	plumbing	how long a message is good for once its writer is gone
@@ -31,6 +32,7 @@ msgs/lib.rs FACE_WIDE_BY_TALL	signal	how wide a whole face is by its height in t
 msgs/lib.rs SOMEONE_SURE	signal	How sure the face detector must be for a small face to be one: moved unchanged from pai-eyes (away.rs), where room/presence has gone by it since 5 Dec, so that pai-world reads the same; measured on six empty evenings.
 msgs/lib.rs SOMEONE_TALL	signal	How tall a face counts however unsure the detector is: moved with it, unchanged; measured on 12,685 looks at a desk.
 msgs/lib.rs UpdateResult::DETAILS	plumbing	the fixed names a refused update may give as its reason; from main
+msgs/lib.rs VoiceState::LASTS	plumbing	how long a message is good for once its writer is gone
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
 msgs/memory_told.rs ABOUT_BYTES	plumbing	a bound on the message's size: a person's profile
 msgs/memory_told.rs ABOUT_LINES	plumbing	a bound on the message's size: a person's profile
@@ -53,3 +55,5 @@ msgs/sound_classes.rs SOUND_KINDS_MOST	plumbing	the message's size: the top few 
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
 msgs/status.rs OF	plumbing	the names of the parts the function reads; the model picks one
 msgs/tasks.rs TASK_WORK_MOST_CHARS	plumbing	How long the words of one piece of work may be on tasks/progress and in the world, sixteen of them at most; a longer one says that it is cut, and the whole answer is in tasks/read
+msgs/tasks.rs TaskWork::BEFORE_THIS_START	plumbing	the `line_us` of work from before the lamp's start, whose clock is gone
+msgs/tasks.rs TaskWork::NEVER_BEGAN	plumbing	the number `untold` has for work that never began and so has no last word

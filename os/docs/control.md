@@ -359,14 +359,14 @@ A skill that carries code (a `do.task` run, pai-tasks) reaches the lamp's hardwa
 For the robot's own agent alone. A computer, an app and a skill's run are refused `no_grant` (`tools.rs`): each has its own ops, within the grants a person gave. The list, its inputs and who may call what are `pai_msgs::robot_tools`.
 
 ```
-{"id": 1, "op": "hello", "client": "c_0", "sig": "...", "task": 7}
-{"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}, {"name": "sit"}]}}
+{"id": 1, "op": "hello", "client": "c_0", "sig": "..."}
+{"id": 2, "op": "tool.call", "name": "move", "task": 7, "args": {"moves": [{"name": "nod"}, {"name": "sit"}]}}
 {"re": 2, "ok": true, "answer": {"ok": true, "result": {"done": ["nod", "sit"]}}}
 {"re": 2, "ok": true, "answer": {"ok": false, "why": "stopped", "result": {"done": ["nod"], "at": "sit"}}}
 {"re": 2, "ok": true, "answer": {"ok": true, "result": {"done": ["nod", "sit"], "short": [{"name": "bob", "why": "servo"}]}}}
 ```
 
-- **`hello` names the work** (`task`, its number in `pai-tasks`): one session for each work. The door puts it beside every act, with `from: agent`. A call that names one is refused, as is a call in a session that named none. The number gives no right.
+- **Each call names its work** (`task`, its number in `pai-tasks`), and one session carries them all: nothing opens for a work, so nothing has to close when it ends. The door puts the number beside every act, with `from: agent`. A call that names none is refused `bad_request`. The number gives no right, and the model never writes it: the agent's program does ([tasks.md](tasks.md)).
 - **Read `answer.ok`.** The reply's own `ok` only says that the door took the call. A tool an agent may not call, or inputs that do not fit, are refused `bad_request`.
 - **Answered at the end.** Acts go to `pai-act` (`act/ask`). A row of moves goes one after the other. It goes on past one that the body played and that came up short, and names it in `short`; it ends at the first that is refused, cut or dropped. A row with none done is not `ok`. There is no limit of time on a move: it is waited for as long as `pai-act` says itself there (`act/now`), then it is `away`. An act that `pai-act` no longer has, though no end came within a second of its first word of that, is `uncertain`. A light needs its `seconds` (one without an end is the person's own) and is answered as the lamp takes it, with the light it had. One refused says why in the light's words, in `result.error`.
 - **`stop` ends this work's calls that are not answered yet,** a row of moves whole, and puts out the light the work lit last, if it is still on. Nothing of anyone else's ends. `ended` counts them. The work goes on and may ask again. Calls may overlap on one connection, so it can be sent while a move is under way.

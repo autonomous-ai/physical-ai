@@ -3,15 +3,23 @@
 //! the room was like as it was said. A line with the lamp's name or a hand on it is for the lamp
 //! already, and nobody is asked.
 //!
+//! At a pause in a line still open the same is asked of the words so far, and beside it whether they
+//! have finished (`at_a_pause.md`): two short questions at once. In one, each answer was worse
+//! (hear-m2, #12964, 25 Dec).
+//!
 //! It only says what the model answered. No answer is told as no answer, never as a yes or a no:
 //! what then happens to the line is the caller's.
 use crate::model::{Ask, Model, Piece};
 use pai_msgs::{FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::time::Duration;
 
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
+
+/// The question at a pause.
+pub const AT_A_PAUSE: &str = include_str!("at_a_pause.md");
 
 /// What stands for words of the lamp's that the list doesn't tell.
 const UNTOLD: &str = "(your words aren't told here)";
@@ -274,6 +282,27 @@ pub fn told(heard: &Heard) -> String {
     text
 }
 
+/// The same at a pause, and, once the model has waited, each time it did and how long the silence is
+/// now. A length alone moved its answer little, and told at the first ask it made whole sentences
+/// look cut (hear-m2, #12964, 25 Dec).
+pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
+    let mut text = told(heard);
+    if waited.is_empty() {
+        return text;
+    }
+    text.push_str("\nThen silence.");
+    for quiet in waited {
+        let quiet = quiet.as_secs_f32();
+        let _ = write!(
+            text,
+            " After {quiet:.1} s you said middle, and it stayed silent."
+        );
+    }
+    let quiet = quiet.as_secs_f32();
+    let _ = write!(text, " That is {quiet:.1} s of silence now.");
+    text
+}
+
 /// The whole ask.
 pub fn ask_of(heard: &Heard) -> Ask {
     Ask::line(QUESTION.trim_end(), &told(heard), Vec::new())
@@ -293,6 +322,23 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     let word = one_word(model, ask_of(heard)).await?;
     To::of(&word).ok_or_else(|| NoAnswer("another word".into()))
+}
+
+/// Asks, of a line whose speaker has said nothing for `quiet`, whether they have finished. `waited`:
+/// how long it had been each time the model said that they hadn't.
+pub async fn finished(
+    model: &dyn Model,
+    heard: &Heard,
+    waited: &[Duration],
+    quiet: Duration,
+) -> Result<bool, NoAnswer> {
+    let told = told_at_a_pause(heard, waited, quiet);
+    let ask = Ask::line(AT_A_PAUSE.trim_end(), &told, Vec::new());
+    match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
+        "done" => Ok(true),
+        "middle" => Ok(false),
+        _ => Err(NoAnswer("another word".into())),
+    }
 }
 
 /// The first whole word of the model's answer; what it may write after it isn't waited for.
@@ -617,6 +663,29 @@ mod tests {
             (Turn::says(&["lam"]).ending(End::Failed), "scripted"),
         ] {
             assert_eq!(answered(turn).await, Err(NoAnswer(why.into())));
+        }
+    }
+
+    #[tokio::test]
+    async fn at_a_pause_it_is_asked_whether_they_have_finished_and_told_the_quiet() {
+        for (pieces, answer) in [
+            (&["done"][..], Ok(true)),
+            (&["Mid", "dle."][..], Ok(false)),
+            (&["lamp"][..], Err("another word")),
+            (&[][..], Err("nothing written")),
+        ] {
+            let model = Scripted::new(vec![Turn::says(pieces)]);
+            let ms = Duration::from_millis;
+            assert_eq!(told_at_a_pause(&logo(), &[], ms(400)), told(&logo()));
+            let said = finished(&*model, &logo(), &[ms(400)], ms(1_100)).await;
+            let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
+            assert_eq!(said, answer, "{pieces:?}");
+            let asked = &model.asked()[0];
+            assert_eq!(asked.system, AT_A_PAUSE.trim_end());
+            let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
+                That is 1.1 s of silence now.";
+            assert_eq!(asked.words, told(&logo()) + silence);
+            assert!(asked.tools.is_empty());
         }
     }
 

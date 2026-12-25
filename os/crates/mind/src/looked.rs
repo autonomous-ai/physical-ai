@@ -118,7 +118,11 @@ impl Looked {
             .collect();
         let again = if self.reached() {
             format!(
-                " If what they asked isn't in it, you can look again with other words: call {}.",
+                " They still wait for an answer if what they asked isn't in it, if it is too old \
+                 to hold now, or if the pages disagree. Then you look again with other words, and \
+                 tell them what comes in another turn: call {}. They asked already, so you don't \
+                 ask whether to. When other words brought no more, say what you have and how old \
+                 it is.",
                 search::NAME
             )
         } else {
@@ -562,7 +566,7 @@ mod tests {
 
     fn lamp(turns: Vec<Turn>) -> Lamp {
         let (web, comes) = channel();
-        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA}]});
+        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA, "face": {"n": 1, "ids": ["t-1"]}}]});
         let room = Arc::new(Room {
             world: Mutex::new(ana),
             stopped_us: AtomicU64::new(0),
@@ -777,7 +781,7 @@ mod tests {
     /// is told to whoever is there.
     #[tokio::test]
     async fn it_waits_for_whoever_asked_to_be_back_in_view() {
-        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA}]});
+        let ana = json!({"here": {"someone": true}, "people": [{"track": "t-1", "person": ANA, "face": {"n": 1, "ids": ["t-1"]}}]});
         let ben = json!({"here": {"someone": true}, "people": [{"track": "t-2"}]});
         for private in [false, true] {
             let (room, web, mind, model) = lamp(vec![

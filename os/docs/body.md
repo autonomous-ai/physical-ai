@@ -545,33 +545,27 @@ for one step, now a bad read).
 
 ## What moves it
 
-The voice service names a mood and a voice level; the body decides the rest.
-`pai-voice serve` sends one datagram to the path in `PAI_BODY_MOOD_SOCKET`,
-when that is set, on every change of mood and otherwise every 40 ms:
+What the voice is doing, on `voice/state` (`resting`, `listening`, `thinking` or `speaking`, on a change and once a
+second), is the body's mood; the body decides the rest (`src/voice_in.rs`). The ring of light goes by the same word. So
+whether a line is for the lamp is judged once, in the voice: one that nobody called it with is said on neither, and the
+lamp's own motor, heard as a voice, ends nothing the body plays. Until 26 Dec the voice had a way of its own to the
+body, a datagram every 40 ms that said `listening` for every sound taken for a line: on lamp-dbda, with nobody near, 15
+of 48 of its moves were cut off by that (#12964).
+
+Taken from `pai-voice.service` as `root` alone. Three seconds without a word are a voice gone, and rest. How loud it
+speaks moves the head through Expression, which reads `voice/playout`. The datagram had three more things, and they
+went with it: the head came back to the person as the answer's first sound arrived, a few hundred milliseconds before
+it was heard; it turned to somebody who spoke over the lamp before their line was opened; and a skill still being made
+after a microphone stall kept the head thinking.
+
+A mood can also be sent, for a skill's reading or a pose held (`body/mood_command`, or the mood socket):
 
 ```json
 {"mood":"resting|listening|thinking|speaking|reading","level":0}
 ```
 
-`level` is the voice in play on the scale of the ring's face (see
-[ring-choreography.md](ring-choreography.md)): the person's while listening,
-the lamp's own while speaking. While the lamp has stopped speaking for someone
-who spoke over it (a duplex yield in force) the mood sent is `listening` with
-that person's level, so the head turns its attention to them at once and goes
-back to `speaking` if the reply resumes. And `speaking` is sent from the
-moment the answer's first audio arrives, a few hundred milliseconds before
-it is played, so that the head is back on the person when the first word
-comes and is not making its largest move while the lamp speaks.
-
-The head also settles when the talk around the lamp is not for it. After
-two turns in a row that the lamp did not answer, `listening` and `thinking`
-are no longer sent and the head stays at rest: a lamp beside two people
-talking to each other looks up at the first sentences and then leaves them
-to it. The ring still shows that it hears. The first answer the lamp does
-give brings the head back, from the moment that answer arrives, and so
-does half a minute without a turn. Nothing comes back, and a body that is absent,
-slow or stopped changes nothing in the voice service. A mood older than 1.5 s
-is rest. Anything that is not exactly that object is ignored.
+`level` is how loud the voice in play is, 0 to 255. Such a mood older than 1.5 s is rest. Anything that is not exactly
+that object is ignored.
 
 | Mood | Wanted pose, as offsets from where the head was found |
 | --- | --- |
@@ -1133,9 +1127,9 @@ the shoulder (servo 2) and the elbow (servo 3):
   is what gives a standing lamp the tilt it listens with (85% of that
   reach, to alternate sides), which a folded lamp-4ace cannot make. On
   lamp-4ace itself it is left off: tried on 2026-10-13 with 110 counts,
-  the roll servo moved freely once the lamp stood, but its axis is the
-  round head's own, so nothing is seen from outside and only the camera's
-  picture rolls, by about nine degrees. The
+  the roll servo moved freely once the lamp stood, and the camera's
+  picture rolled by about nine degrees. (That nobody sees it from outside,
+  as was noted then, is wrong: "The gestures", below.) The
   head's pitch is never asked for less than 1,670, just above that servo's
   own limit, whatever a mood, the eyes and a gesture add up to. A `--stand`
   whose own pitch is under 1,670 brings that floor down with it, to the
@@ -1656,9 +1650,9 @@ leans are not yet measured on a lamp.
 
 - **Roll.** `Limits::at` raises `stand_roll` to the level's, never under the unit's. It is the head's
   roll reach once stood, so it widens the moods' bounds (listening tilts 0.85 of it, about 170 counts
-  at level 5), a holder's pose and its glance, gestures (a clip's roll is laid over the pose instead of
-  dropped once `stand_roll` passes `roll`, played under the servo's speed by the stretch below) and the
-  tilting shifts at rest. Tilting stood up needs a stand: a body started without `--stand` keeps the
+  at level 5), a holder's pose and its glance, and the
+  tilting shifts at rest. It is no bound on a gesture: a clip's roll is laid over the pose whole at
+  every level, under the servo's speed by the stretch below. Tilting stood up needs a stand: a body started without `--stand` keeps the
   roll it was given at every level and says so once in the journal; it starts as ever. The roll's goal
   moves no faster than `ROLL_SPEED` (300 counts a second, acceleration 6x; `Limits::for_roll`) at any
   level, never under the unit's speed, while the rest of the pose takes the level's: at 800 a listening
@@ -1846,21 +1840,16 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
 
   **The floor** (V2 and the first builder on #8307, 22 Nov 20:2x; `energy::FLOOR`): where the cap
   alone would take a joint more than 10% under level 1's swing, levels 2 to 4 play level 1's own
-  on that joint (the clip as it is, at the level's step). Three joints, at 2, 3 and 4, nine
+  on that joint (the clip as it is, at the level's step). Four joints, at 2, 3 and 4, twelve
   entries: caring's elbow (level 1 338 counts; the cap alone 231), dance_waltz's shoulder (48; 42,
-  43, 43) and dance_waltz's elbow (307; 257). The accepted cost: level 5 (V1) moves those joints a
-  little less than 2 to 4 do. The head roll is left out (`energy::UNFLOORED_ROLL`, V2 on #8307,
-  23 Nov, after row-8307a): the product unit's `--reach 150,15,1,250`
-  (`deploy/product/pai-body.service`) gives the roll 1 count and `stand_roll` is 0 at levels 1
-  and 2, so level 1 plays about 2 counts of a clip's roll, not its frames' 309 (scanning), and a
-  floor there would protect nothing; scanning's roll is capped at the level above like any other.
+  43, 43) and dance_waltz's elbow (307; 257). Scanning's head roll too (309; 199, 200, 209). The accepted cost: level 5 (V1) moves those joints a
+  little less than 2 to 4 do.
 
-  On seven capped joints levels 2 to 4 sit just below level 1 as the clip's frames have it (V2's
+  On six capped joints levels 2 to 4 sit just below level 1 as the clip's frames have it (V2's
   (A) on #8307): V1 at level 5 moves the joint less than the clip itself does, and the cap carries
   that down while level 1 stays the clip. They are curious's base yaw (level 1 142, level 2 133),
   happy's shoulder (171, 160), surprised's head pitch (190, 186), confused's head pitch (190, 178)
-  and base yaw (142, 129), scanning's head roll (309, 199; the roll the floor leaves out, which
-  level 1 plays at about 2 on the product unit) and dance_hype's shoulder (155, 143) (pinned in
+  and base yaw (142, 129) and dance_hype's shoulder (155, 143) (pinned in
   the same test, `BELOW_ONE`; only a joint capped at level 2 may).
 
   Level 5 on the host
@@ -1920,8 +1909,7 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
 
 ### Kept still for someone (`{"quiet":true}`, #7689)
 
-The voice tells the body `{"quiet":true}` on the mood socket, a datagram of its own, as often as a mood
-(every 40 ms), while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
+The voice tells the body `{"quiet":true}` on the mood socket every 40 ms, while its care hold holds (always on, [second-voice.md](second-voice.md), "Words of
 self-harm"), and `{"quiet":false}` once when it ends. The body keeps it until `{"quiet":false}` or for
 `MOOD_STALE` (1.5 s) after the last one, so a voice gone lets it go (`Asked::quiet`). While it holds:
 
@@ -1989,9 +1977,11 @@ it holds:
   begin waits longer, and no shift at rest begins.
 - **What a person or a program asked plays on,** and may begin: a developer's program (`pai-bridge`)
   and a paired computer (`pai-control`), told by the unit that sent it. A hold only ever holds the lamp's
-  own acts ([the contract](brain-v3-contract.md), "What a hold holds"). So an app's move does not
-  freeze when someone nearby says something that sounds like "stop"; a real stop cuts it (above).
-  Safety's plays on too.
+  own acts ([the contract](brain-v3-contract.md), "What a hold holds"). Safety's plays on too.
+- **But while it may have been told to stop, all of that waits** (`why: "maybe_stop"`,
+  `Asked::maybe_stop`; 26 Dec): what somebody asked for is just what they may want stopped. A
+  person's and a program's move pauses as the lamp's own does and goes on from there when the words
+  say it was none, and one asked meanwhile isn't refused: it begins then. Only safety's plays on.
 - **The head stops following a face,** a turn under way too, as soon as it can slow down: a lamp that
   heard "stop" and keeps turning looks like it didn't hear. It finishes the turn when the hold lifts.
 - **It stays alive:** the breath goes on.
@@ -2163,9 +2153,10 @@ between them:
 - **A sight whose picture's age is known counts at once,** however the lamp
   moves (`body/gaze_command`'s `age_ms`, `src/placed.rs`). The body keeps its
   joints for 8 s, looks up the pose the picture was taken in, and works out
-  where the face stands for a head that is where it has been asked to be. All
-  five joints are in it, since the arm tilts the camera too. A sway or a
-  thinking's wander passes, so neither is measured from.
+  where the face stands for a head that is where the gaze's own look has it, as
+  the turn is counted from there: a glance at rest leaves the base turned while
+  that look goes home. All five joints are in it, since the arm tilts the camera
+  too. A sway or a thinking's wander passes, so neither is measured from.
 - A sight with no age counts only if no joint has been asked to move for
   0.4 s: a picture taken while the head moved shows where the face was. The
   gaze socket's sights have none. Neither kind counts folded or folding.
@@ -2494,8 +2485,8 @@ mood socket, and says it again at least once every 1.5 s
   -0.5 keeps a -0.5 look exactly where plain reading is; a face at 0.5, or
   none, turns it the same 120 counts. Not run on a lamp.
 
-While a skill says `reading`, the voice's own moods on the same socket
-(`resting` between turns, sent every 40 ms) do not take the pose from it,
+While a skill says `reading`, the voice's own word (`voice/state`,
+`resting` between turns) does not take the pose from it,
 or the two would take turns at the head every step; once it is unsaid for
 1.5 s they count again. A paused lamp rests as before, reading or not.
 Of the moods that reach the body within one step, a `reading` counts
@@ -2926,10 +2917,9 @@ clip, inside the reach and the tip rule (`clips::DRAWN`).
 Reworked on 2026-10-16 after a person judged every clip on lamp-06c1 (#995): `curious`, `happy`,
 `confused`, `excited` and the five dances are not scaled as a whole. Each joint has its own gain, as large as
 its reach and its speed allow (1.6 at most), times the clip's emphasis, so that one joint leads and the rest
-support it and none is slowed by more than a few per cent (`dance_waltz`, x1.06); the generator's `REWORKED` holds them. They carry no head roll: a head that
-does not tilt standing does not tilt in a gesture (above), and on lamp-06c1 `body/joint_states` showed `confused`
-and `headshake` command none of the 189 and 135 counts they ask, so a recording's roll is moved onto head pitch
-and base yaw. `dance_chill`'s base and `dance_groove`'s shoulder swing about the standing pose (the middle of
+support it and none is slowed by more than a few per cent (`dance_waltz`, x1.06); the generator's `REWORKED` holds them. They carry no head roll: the body
+left a gesture's roll out until 26 Dec, so a recording's roll was moved onto head pitch
+and base yaw. A clip may carry its own from now on (below). `dance_chill`'s base and `dance_groove`'s shoulder swing about the standing pose (the middle of
 the swing eased in and out over 0.6 s, `CENTRED`), and `excited` is its bounce twice (`REPEATS`), as the person
 asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, through `pai-lean` with V1's model
 (`deploy/lamp-4ace/lean-first-software.json`, lamp-4ace's stand), its centre of mass stays within about 18 mm (23.3 at
@@ -3107,7 +3097,7 @@ only two to choose from that would be strict turns, a pattern of its own.
 | Move | Lasts | Mostly |
 | --- | --- | --- |
 | `idle` | 10.0 s | the old runtime's idle loop at half its size (table above); the only one that moves the arm, so not while a hand holds the shoulder or the elbow |
-| `tilt_left`, `tilt_right` | 3.2 s | head roll 25 to one side, the head lifting 10; only on a head that tilts standing (`--stand-roll` past `--reach`'s roll), as elsewhere the roll is left out and both are the same lift under a degree. No deployed unit gives `--stand-roll`, so there the moves are `idle`, `look_up` and `dip` |
+| `tilt_left`, `tilt_right` | 3.2 s | head roll 25 to one side, the head lifting 10; only picked for a head that tilts standing (its `stand_roll` past `--reach`'s roll: energy levels 3 to 5). Elsewhere the moves are `idle`, `look_up` and `dip` |
 | `look_up` | 3.2 s | the head lifts 50 |
 | `dip` | 3.2 s | the head lowers 40, a breath let out |
 | `settle` | 6.0 s | only under presence: the shoulder 45 and the elbow 30 toward the fold, the head lifting 20 so the light stays on the desk; eased out 2 s, held 1.5 s, back 2.5 s; not while a hand holds the arm. On a lamp with no `--stand-roll` the moves are then `idle`, `settle`, `look_up` and `dip`, half of them the arm's |
@@ -3153,9 +3143,12 @@ seed (the clock at start; tests pass one with `Standing::seeded`). The
 report counts shifts apart from gestures (`idles`); the journal names each
 (`gesture look_up`).
 
-A head that does not tilt when it stands (`--stand-roll` not given) does not
-tilt in a gesture either: the roll in a clip is left out. On lamp-4ace that
-joint turns a round head about its own axis.
+A gesture's head roll is played whole at every energy level, as its other
+joints are: the head tilts in a gesture also where its standing pose does
+not (levels 1 and 2, `stand_roll` 0). Until 26 Dec it was left out there,
+as a turn of a round head nobody would see. On film it is seen: the same
+`tilt` cocks the head clearly at level 3, and at level 1 nothing moved
+(#12964). The servo's reach and speed are its only bounds.
 
 The gestures need the servos' own speed bound out of the way:
 `--servo-speed 1000`. The shoulder's and the elbow's are written as 800 or
@@ -5284,7 +5277,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 | move | at level 1 | |
 |---|---|---|
 | `peek` | the base 93 counts (about 8°) toward a side and the head 35 up, out over 0.35 s, held 0.2 s, back over 0.35 s | one side, then the other |
-| `tilt` | the head's roll 115 counts, the base 90 to the same side and the head 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) the turn and the lift show |
+| `tilt` | the head's roll 115 counts, the base 90 to the same side and the head 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn |
 | `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
 | `bob` | two dips of the head, 52 counts, 0.4 s each | 35 until 24 Dec: less than the head's servos follow every time |
 

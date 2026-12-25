@@ -43,11 +43,11 @@ class topics:
     apps_said = Topic("apps/said")
     """An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato…"""
     apps_took = Topic("apps/took")
-    """The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6)"""
+    """The app took that line (`turn`, `app`): it answers it itself, and `pai-mind` says nothing to it; from pai-control (#7415 piece 6, 0.255)"""
     apps_tools = Topic("apps/tools")
     """The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,…"""
     apps_trigger = Topic("apps/trigger")
-    """The voice holds a final line that says an app's trigger: the request (`turn`), the `app`, its `trigger`, the words heard and the time; the voice to pai-control, once per line (#7415 piece 6)"""
+    """The voice holds a final line that says an app's trigger: the request (`turn`), its `line` as `hearing/line` names it, the `app`, its `trigger`, the words heard and the time; the voice to pai-contro…"""
     apps_triggers = Topic("apps/triggers")
     """The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md)"""
     attachments_arrived = Topic("attachments/arrived")
@@ -96,8 +96,6 @@ class topics:
     """The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`…"""
     brain_cut = Topic("brain/cut")
     """An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`…"""
-    brain_events = Topic("brain/events")
-    """A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`…"""
     brain_reply = Topic("brain/reply")
     """A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,…"""
     brain_run = Topic("brain/run")
@@ -166,6 +164,10 @@ class topics:
     """The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop."""
     gate_hold = Topic("gate/hold")
     """What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol…"""
+    gate_mute_reply = Topic("gate/mute/reply")
+    """`muted`, the mute as it now is, and `kept: true`, on disk."""
+    gate_mute_request = Topic("gate/mute/request")
+    """The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: 'sleep'` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`…"""
     gate_senses = Topic("gate/senses")
     """Whether the senses may take anything in: `open`, `why` (always when shut)"""
     hearing_turn = Topic("hearing/turn")
@@ -246,6 +248,8 @@ class topics:
     """The lamp's name was heard in what its microphone hears: how sure the listener was, from 0 to 1, and how many milliseconds before this was sent the name began."""
     name_near = Topic("name/near")
     """Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold."""
+    name_nearing = Topic("name/nearing")
+    """The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259)."""
     name_rising = Topic("name/rising")
     """The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar."""
     output_caps = Topic("output/caps")

@@ -31,8 +31,6 @@ static JUDGED_AT_US: AtomicU64 = AtomicU64::new(0);
 thread_local! {
     static JUDGED_AT_US: AtomicU64 = const { AtomicU64::new(0) };
 }
-/// How long after it the line that asked for it is still being read.
-const ITS_LINE_WITHIN_US: u64 = 10_000_000;
 
 #[cfg(not(test))]
 fn on_judged_at<T>(with: impl FnOnce(&AtomicU64) -> T) -> T {
@@ -46,13 +44,6 @@ fn on_judged_at<T>(with: impl FnOnce(&AtomicU64) -> T) -> T {
 /// A pause came at `now_us`.
 pub fn judged_at(now_us: u64) {
     on_judged_at(|at| at.store(now_us, Ordering::Relaxed));
-}
-
-/// Whether a pause came just before `now_us`: the line that asked for it is no
-/// stop, so the voice answers it with no fixed line.
-pub fn just_judged(now_us: u64) -> bool {
-    let at = on_judged_at(|at| at.load(Ordering::Relaxed));
-    at > 0 && now_us.saturating_sub(at) <= ITS_LINE_WITHIN_US
 }
 
 /// What was asked of the lamp's speech since the last look.
@@ -216,6 +207,7 @@ mod tests {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                again: None,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };
@@ -247,6 +239,7 @@ mod tests {
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            again: None,
         };
         call.publish_json(6_000_000, &verdict).unwrap();
         let asked = pauses.asked(6_050_000);

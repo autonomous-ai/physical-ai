@@ -35,11 +35,11 @@ export declare const topics: {
   readonly apps_installed: Topic<"apps/installed", InstalledApps>;
   /** An installed app's exact `say` that played whole (`app`, `name` as `app_fact::said_name`, `words` tidied and cut at a word to at most 200 characters, `app_fact::said_words`); the voice's coordinato… */
   readonly apps_said: Topic<"apps/said", AppSaid>;
-  /** The app took that line (`turn`, `app`): the voice ends the request in code and says nothing; pai-control to the voice (#7415 piece 6) */
+  /** The app took that line (`turn`, `app`): it answers it itself, and `pai-mind` says nothing to it; from pai-control (#7415 piece 6, 0.255) */
   readonly apps_took: Topic<"apps/took", AppTook>;
   /** The tools of the apps running now, each with a session open: the app's name, title, session start and its checked tools (at most 8, the Store's checks: name, plain-words description, schema subset,… */
   readonly apps_tools: Topic<"apps/tools", AppTools>;
-  /** The voice holds a final line that says an app's trigger: the request (`turn`), the `app`, its `trigger`, the words heard and the time; the voice to pai-control, once per line (#7415 piece 6) */
+  /** The voice holds a final line that says an app's trigger: the request (`turn`), its `line` as `hearing/line` names it, the `app`, its `trigger`, the words heard and the time; the voice to pai-contro… */
   readonly apps_trigger: Topic<"apps/trigger", AppTrigger>;
   /** The spoken triggers of the apps running now (each manifest's `triggers`, at most 8 an app); written by pai-control, read by the voice; local, no audio (#7415 piece 6, apps.md) */
   readonly apps_triggers: Topic<"apps/triggers", AppTriggers>;
@@ -89,8 +89,6 @@ export declare const topics: {
   readonly brain_config: Topic<"brain/config", BrainConfig>;
   /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
   readonly brain_cut: Topic<"brain/cut", BrainCut>;
-  /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
-  readonly brain_events: Topic<"brain/events", BrainEvent>;
   /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
   readonly brain_reply: Topic<"brain/reply", BrainReply>;
   /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
@@ -159,6 +157,10 @@ export declare const topics: {
   readonly gate_ask_stop_request: Topic<"gate/ask_stop/request", GateAskStopRequest>;
   /** What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… */
   readonly gate_hold: Topic<"gate/hold", GateHold>;
+  /** `muted`, the mute as it now is, and `kept: true`, on disk. */
+  readonly gate_mute_reply: Topic<"gate/mute/reply", GateMuteReply>;
+  /** The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… */
+  readonly gate_mute_request: Topic<"gate/mute/request", GateMuteRequest>;
   /** Whether the senses may take anything in: `open`, `why` (always when shut) */
   readonly gate_senses: Topic<"gate/senses", GateSenses>;
   /** Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. */
@@ -239,6 +241,8 @@ export declare const topics: {
   readonly name_heard: Topic<"name/heard", NameHeard>;
   /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
   readonly name_near: Topic<"name/near", NameHeard>;
+  /** The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). */
+  readonly name_nearing: Topic<"name/nearing", NameHeard>;
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   readonly name_rising: Topic<"name/rising", NameHeard>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
@@ -555,7 +559,7 @@ export type AppHelps = { apps: Array<AppsHelp> };
 /** An installed app's exact `say` that played whole (`apps/said`, #8422): the voice's coordinator, where the line plays, to its second-route worker, which tells it to the model as a quoted note for 2… */
 export type AppSaid = { app: string; name: string; words: string };
 
-/** The app took the line: the voice ends that request and says nothing (`apps/took`, from pai-control; `turn` is the request it answers). */
+/** The app took the line (`apps/took`, from pai-control; `turn` is the request it answers, as `apps/trigger` had it): it speaks for itself, so `pai-mind` answers that line no more. */
 export type AppTook = { turn: number; app: string };
 
 /** One of an app's tools, as its checked tools file gives it. */
@@ -565,7 +569,7 @@ export type AppTool = { name: string; description: string; parameters?: unknown 
 export type AppTools = { apps: Array<AppsTools> };
 
 /** The voice holds a final line that says a trigger: `turn` is its request, `phrase` the words heard, `trigger` the manifest's own (`apps/trigger`). */
-export type AppTrigger = { turn: number; app: string; trigger: string; phrase: string; at_ms: number };
+export type AppTrigger = { turn: number; line?: string | null; app: string; trigger: string; phrase: string; at_ms: number };
 
 /** The triggers of the apps running now, the newest kept (`apps/triggers`). */
 export type AppTriggers = { apps: Array<AppsTriggers> };
@@ -639,9 +643,6 @@ export type BrainConfig = { engines: Array<BrainSetup>; store: BrainFile; droppe
 
 /** A brain's run cut by the lamp (`brain/cut`, #10724 step 5): the abort pai-tasks sent its engine (OpenClaw's `chat.abort`, Hermes' `/v1/runs/{id}/stop`, a Codex or Claude Code process group's signal… */
 export type BrainCut = { engine: string; agent?: string | null; reason: string; outcome: string; ms: number; at_unix_ms: number };
-
-/** A task handed to a brain changed (`brain/events`, #10724 step 2): its store revision moved (its hand-over, a new result kept, or anything else of it). */
-export type BrainEvent = { store_id: string; task: number; engine: string; revision: number; hand_over: HandOver; result?: TaskResult | null };
 
 /** A file or folder a brain is given or keeps, by its path: a topic names the file, never its content (the owner's rule, #10724). */
 export type BrainFile = { path: string; there: boolean; size: number; modified_unix_ms: number };
@@ -833,7 +834,7 @@ export type FamiliarLevel = "new" | "regular" | "close";
 export type Fault = "local" | "transport" | "connect_timeout" | "response_timeout" | "authentication" | "quota_exceeded" | "rate_limited" | "server_unavailable" | "server_rejected" | "protocol";
 
 /** A feeling and until when it holds, on the stamp's monotonic clock. */
-export type Felt = { kind: FeltKind; until_us: number; dials?: Dials | null; strength?: FeltStrength; since_us?: number | null; step?: string | null };
+export type Felt = { by_talk?: boolean; kind: FeltKind; until_us: number; dials?: Dials | null; strength?: FeltStrength; since_us?: number | null; step?: string | null };
 
 /** What the lamp feels, as its own mind names it. */
 export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
@@ -850,6 +851,15 @@ export type GateAskStopRequest = { line: string; said_us: number };
 /** What every actor and the choice must hold (`gate/hold`), written by `pai-gate`. */
 export type GateHold = { scopes: Array<string>; why?: string | null };
 
+/** Who asks for a mute or its lift on `gate/mute`. */
+export type GateMuteBy = "button" | "head" | "computer";
+
+/** `gate/mute`'s answer: the mute as it now is, kept on disk. */
+export type GateMuteReply = { muted: boolean; kept: boolean };
+
+/** `gate/mute`: a person's mute or its lift, asked of the gate, which keeps it before it answers (contract 0.19, 0.21; "A person's mute, and what the senses may take"). */
+export type GateMuteRequest = { muted: boolean; reason?: MuteReason | null; muted_by?: MutedBy | null; by: GateMuteBy };
+
 /** Whether the senses may take anything in (`gate/senses`). */
 export type GateSenses = { open: boolean; why?: string | null };
 
@@ -860,9 +870,6 @@ export type GestureState = "began" | "over" | "dropped";
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
 export type Hand = { pushed: boolean; since_us: number };
-
-/** Where a task's hand-over stands (pai-tasks' dispatch states). */
-export type HandOver = "prepared" | "queued" | "attempting" | "accepted" | "pending" | "not_sent" | "uncertain" | "cancelled" | "invalidated";
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -1108,7 +1115,7 @@ export type PageCounts = { person: number; yesterday: number; today: number; pla
 export type PartResult = { part: string; verdict: Verdict; reason: string; values?: Array<KeyValue>; took: number };
 
 /** The ways a skill's light may move (#940 item 3), V1's effects judged by CLAUDE.md's rule 8: a lamp breathes, flickers like a candle, or sends one soft pulse around for "something came". */
-export type PatternKind = "breathe" | "candle" | "pulse";
+export type PatternKind = "breathe" | "candle" | "pulse" | "circle";
 
 /** Whether the lamp is paused (`robot/pause`), as the keeper was last told (`docs/keeper.md`, "Named states and the pause"). */
 export type Pause = { paused: boolean };
@@ -1358,9 +1365,6 @@ export type TaskEngines = { default?: string | null; engines: Array<EngineReadin
 
 /** One task handed over, as its agent was last read. */
 export type TaskProgress = { task: number; engine: string; state: AgentState; working_s?: number | null; last_active_unix_ms?: number | null; read_unix_ms: number; changes: number; changed: boolean; new_share: number; signs: Array<Sign>; signs_seen: Array<Sign> };
-
-/** A task's newest result kept (an observation), without its words. */
-export type TaskResult = { observation: number; state: AgentState; answer_bytes: number };
 
 /** One task whose agent settled (`TaskStatus::settled`). */
 export type TaskSettled = { task: number; engine: string; state: AgentState; settled: boolean; at_unix_ms: number };

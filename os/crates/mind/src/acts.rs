@@ -99,6 +99,8 @@ pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
 /// (contract 0.105).
 pub const FORGET: &str = "forget";
+/// Why a [`FORGET`] did nothing: memory had nothing of it.
+pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -201,7 +203,7 @@ pub const GATE_ASK_STOP: Service = Service {
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
 /// What a person asks about their own face (contract 0.202).
-pub use pai_msgs::{FORGET_FACE, REMEMBER_FACE};
+pub use pai_msgs::{FORGET_FACE, KEEP_PHOTO_FACE, REMEMBER_FACE};
 
 /// Whether a function is only ever for what a person said, never for a program's note.
 pub fn is_a_persons(name: &str) -> bool {
@@ -211,6 +213,8 @@ pub fn is_a_persons(name: &str) -> bool {
         SET_SETTING,
         REMEMBER_FACE,
         FORGET_FACE,
+        KEEP_PHOTO_FACE,
+        crate::tasks::START_TASK,
         crate::tasks::START_SKILL,
     ]
     .contains(&name)
@@ -220,6 +224,12 @@ pub fn is_a_persons(name: &str) -> bool {
 pub const SCHEDULE_CALL: Service = Service {
     name: pai_schedule::client::SERVICE,
     stem: pai_schedule::client::TYPE,
+    private: true,
+};
+/// `pai-tasks`: that whoever asked for work was told what came of it (`crate::owed`, contract 0.261).
+pub const WORK_TOLD: Service = Service {
+    name: "tasks/work_told",
+    stem: "pai_msgs/TasksWorkTold",
     private: true,
 };
 pub const MEMORY_REMEMBER: Service = Service {
@@ -280,10 +290,11 @@ pub trait Actors: Send + Sync + 'static {
     fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
-    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
-    /// the bus by [`BusActors`], nowhere by default. A refusal is the short code why.
-    fn journal(&self, _call_id: &str, _body: &Value) -> Result<(), String> {
-        Ok(())
+    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
+    /// whose earlier ones were (`whose`): on the bus by [`BusActors`], nowhere by default. Memory's
+    /// answer, or the short code why it refused.
+    fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
+        Ok(Value::Null)
     }
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
@@ -348,7 +359,6 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                     name,
                     crate::tasks::START_TASK
                         | crate::tasks::START_SKILL
-                        | crate::tasks::CONFIRM_TASK
                         | crate::tasks::STOP_TASK
                         | crate::sign_in::SIGN_IN
                 )
@@ -741,7 +751,7 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
-                result = not_taken("nothing_found");
+                result = not_taken(NOTHING_FOUND);
             }
             (None, result)
         }
@@ -842,6 +852,8 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == WORK_TOLD {
+        pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
     }
@@ -944,6 +956,7 @@ impl BusActors {
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
+            "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -1023,7 +1036,7 @@ impl Actors for BusActors {
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
-    fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
+    fn journal(&self, call_id: &str, body: &Value) -> Result<Value, String> {
         let mut journal = self.journal.lock().map_err(|_| "busy".to_owned())?;
         if journal.is_none() {
             *journal = Some(self.client(MEMORY_REMEMBER).map_err(|error| code(&error))?);
@@ -1032,7 +1045,6 @@ impl Actors for BusActors {
             .as_mut()
             .ok_or("busy")?
             .call(call_id, body, ASK_LIMIT)
-            .map(drop)
             .map_err(|error| code(&error))
     }
 
@@ -1195,7 +1207,7 @@ pub fn settings() -> Vec<Value> {
         "parameters": pai_msgs::Setting::parameters(),
     })];
     settings.extend(
-        [REMEMBER_FACE, FORGET_FACE]
+        [REMEMBER_FACE, FORGET_FACE, KEEP_PHOTO_FACE]
             .into_iter()
             .filter_map(pai_msgs::RobotTool::named)
             .filter_map(|tool| {

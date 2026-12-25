@@ -188,7 +188,8 @@ class Play:
                     to = TO.search(header[3])
                     if to:
                         self.answers[to[1], to[2], int(to[3])].append((at, its, to[4]))
-        self.last = events[-1][0] if events else 0.0
+        # Once the play is over every program is ended, and what is sent then is nobody's loss.
+        self.last = min([events[-1][0] if events else 0.0] + [json.loads(line)["at"] for line in self.others["marks.jsonl"] if '"over"' in line])
         self.sockets()
         self.situations()
 
@@ -198,13 +199,14 @@ class Play:
         for line in self.others["sockets.tsv"]:
             at, what, topic, name = line.rstrip("\n").split("\t")
             if what == "there":
-                self.listens[topic][name] = [min(float(at), self.bound.get(name, float("inf"))), float("inf")]
+                self.listens[topic][name] = [self.bound.get(name, float(at)), float("inf")]
             elif name in self.listens[topic]:
                 self.listens[topic][name][1] = float(at)
-        # The folder is looked at ten times a second: a reader that let go of its socket itself says when to the microsecond.
+        # The folder is looked at ten times a second, and the look is stamped before it: the kernel's word on a socket's coming and going, to the
+        # microsecond, goes before it.
         for names in self.listens.values():
             for name, times in names.items():
-                times[1] = min(times[1], self.gone.get(name, float("inf")))
+                times[1] = self.gone.get(name, times[1])
 
     def situations(self):
         """When it talked, by its voice's own word, when it danced, by the ends and starts told on `act/progress`, and when each program

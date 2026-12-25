@@ -117,6 +117,11 @@ fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
     assert_eq!(ended(&mut h), [(line(1), 2 * S, None)]);
     h.words(1, " . ", 2_300 * MS);
     assert_eq!(ended(&mut h), [(line(1), 2 * S, Some(false))]);
+    // No answer is owed to it: the lamp listens again as the next one begins.
+    let listening = VoiceState {
+        state: Voice::Listening,
+    };
+    h.voice_state(&listening, 2_350 * MS);
     h.activity(&activity(7, true, 2_400 * MS), 2_400 * MS);
     h.voice_state(&thinking, 2_500 * MS);
     assert_eq!(ended(&mut h), [(line(2), 2_500 * MS, None)]);
@@ -127,6 +132,7 @@ fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
     h.words(2, "set a timer", 4 * S);
     assert_eq!(ended(&mut h), [(line(3), 4 * S, Some(true))]);
     // A newer line has begun: its turn is the one kept, never said over.
+    h.voice_state(&listening, 4_500 * MS);
     h.activity(&activity(3, true, 5 * S), 5 * S);
     h.voice_state(&thinking, 6 * S);
     h.activity(&activity(4, true, 6_100 * MS), 6_100 * MS);
@@ -867,11 +873,11 @@ fn an_open_line_says_its_words_so_far() {
     let mut hearing = Hearing::new("t");
     hearing.activity(&activity(7, true, S), S);
     let _ = hearing.take();
-    hearing.so_far(7, " Hey Lamp, ");
-    hearing.so_far(7, "Hey Lamp,");
-    hearing.so_far(6, "pass the salt");
+    hearing.so_far(7, " Hey Lamp, ", None);
+    hearing.so_far(7, "Hey Lamp,", None);
+    hearing.so_far(6, "pass the salt", None);
     hearing.name_heard(1_500 * MS);
-    hearing.so_far(7, "Hey Lamp, what time");
+    hearing.so_far(7, "Hey Lamp, what time", None);
     hearing.seen(Some(Speaker {
         at: 0,
         face: "f3".into(),
@@ -896,7 +902,7 @@ fn an_open_line_says_its_words_so_far() {
             .all(|line| !line.r#final && line.check().is_ok())
     );
     hearing.words(7, "Hey Lamp, what time is it?", 2 * S);
-    hearing.so_far(7, "Hey Lamp, what time");
+    hearing.so_far(7, "Hey Lamp, what time", None);
     let (_, lines) = hearing.take();
     assert_eq!(lines.len(), 1);
     assert!(lines[0].r#final);
@@ -915,12 +921,12 @@ fn an_open_line_says_its_words_so_far() {
 fn a_mute_stops_the_words_so_far() {
     let mut hearing = Hearing::new("t");
     hearing.activity(&activity(7, true, S), S);
-    hearing.so_far(7, "a secret");
+    hearing.so_far(7, "a secret", None);
     hearing.shut(true, 2 * S);
-    hearing.so_far(7, "a secret and more");
+    hearing.so_far(7, "a secret and more", None);
     hearing.shut(false, 3 * S);
     hearing.activity(&activity(7, true, 3 * S), 3 * S);
-    hearing.so_far(7, "a secret and more");
+    hearing.so_far(7, "a secret and more", None);
     let (_, lines) = hearing.take();
     assert!(lines.iter().all(|line| line.words.is_none()), "{lines:?}");
 }
@@ -1725,12 +1731,14 @@ fn when_a_line_began_is_known_by_its_id() {
         faced: false,
         start_us,
         words: None,
+        until_us: None,
         sound: None,
         opened: None,
         care: false,
         harm: false,
         cut_answer: false,
         words_unknown: false,
+        again: None,
     };
     let id = format!("began{}-line-1", std::process::id());
     assert_eq!(began(&id), None);
@@ -1746,4 +1754,44 @@ fn a_typed_line_nobody_came_to_is_taken_back() {
     let told = Told::default();
     assert!(typed_line_by(&told, 5_000, "do a happy wiggle").is_err());
     assert!(told.typed.lock().unwrap().is_empty());
+}
+
+/// All that was said up to a pause is told with since when they are quiet, by
+/// the very time it was asked with, and again when the line is placed on a face
+/// or called; no longer once they speak again.
+#[test]
+fn an_open_line_says_since_when_its_person_is_quiet() {
+    let mut hearing = Hearing::new("t");
+    let said = |hearing: &mut Hearing| -> Vec<(Option<String>, Option<u64>)> {
+        let lines = hearing.take().1;
+        assert!(
+            lines
+                .iter()
+                .all(|line| line.check().is_ok() && !line.r#final)
+        );
+        lines
+            .into_iter()
+            .map(|line| (line.words, line.until_us))
+            .collect()
+    };
+    hearing.activity(&activity(7, true, S), S);
+    said(&mut hearing);
+    hearing.so_far(7, "Set a timer for", None);
+    assert_eq!(said(&mut hearing), [(Some("Set a timer for".into()), None)]);
+    hearing.activity(&activity(7, false, 1_200 * MS), 1_200 * MS);
+    // The same words, now known to be all of them. Before the line was
+    // noticed, for a very short one.
+    hearing.so_far(7, "Set a timer for", Some(990_000));
+    hearing.so_far(7, "Set a timer for", Some(990_000));
+    assert_eq!(
+        said(&mut hearing),
+        [(Some("Set a timer for".into()), Some(990_000))]
+    );
+    hearing.activity(&activity(7, true, 1_500 * MS), 1_500 * MS);
+    said(&mut hearing);
+    hearing.so_far(7, "Set a timer for ten minutes", None);
+    assert_eq!(
+        said(&mut hearing),
+        [(Some("Set a timer for ten minutes".into()), None)]
+    );
 }

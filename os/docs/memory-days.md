@@ -1902,14 +1902,7 @@ The memory owner's calls (asked in this session, posted on #8639):
   marked so and then taken as the known person's, while the one line the
   unknown face was seen speaking went to the room unmarked.
 
-A guest's line is one the voice admits for a known person, their face in
-view, that a face not theirs is seen speaking (the voice's
-`second_provider::guest_seen`, the memory owner's 30 Nov call); a line no
-such face was seen speaking stays the known person's, unmarked, and an
-unknown face alone is never one. When unsure, no guest: a held or sticky
-name, the known person's mouth not read still by the mesh, or anyone else
-enrolled marks nothing (the Reviewer-lead's P3s on #8903; the voice's
-memory.md says why).
+The voice marks no line as a guest's: it gives a heard line no memory scope.
 
 A guest's room line and kept fact carry a `speakers` row `guest`: no new
 column, table or migration, `user_version` unchanged, and never a person's

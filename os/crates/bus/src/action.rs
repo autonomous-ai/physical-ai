@@ -17,6 +17,9 @@ use std::{
 #[cfg(test)]
 mod tests;
 
+/// What a cancel of a goal that has ended, or never was, is answered.
+pub const UNKNOWN_GOAL: &str = "unknown goal";
+
 #[must_use = "accept or refuse each goal immediately"]
 pub struct Goal {
     /// Admission deadline inherited from the original goal service call.
@@ -302,7 +305,7 @@ impl Server {
             return Ok(None);
         };
         let Some(active) = self.active.get_mut(&goal_id) else {
-            self.cancels.reply(request, Err("unknown goal".into()))?;
+            self.cancels.reply(request, Err(UNKNOWN_GOAL.into()))?;
             return Ok(None);
         };
         if !active.owned_by(&request.caller) {

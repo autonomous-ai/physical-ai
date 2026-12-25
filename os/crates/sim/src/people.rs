@@ -14,8 +14,7 @@
 //! `Presence`, #10152: once a file): the near face's height as a share of the
 //! picture's, said while someone is in view, and nothing while nobody is (the
 //! last word runs out in 1.5 s). The real voice reads it to know someone is
-//! at the lamp, so news held for a person is told once one is there
-//! (`voice/src/task_news.rs` `someone_there`).
+//! at the lamp.
 use crate::faces::Eyes;
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{EyesNear, Face, Faces, RoomPresence, SeenBy, Speech};
