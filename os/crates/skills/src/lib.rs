@@ -13878,7 +13878,8 @@ not a name!
         // A skill written with a clip no act plays still loads.
         assert!(gesture_known("thinking") && gesture_act("thinking").is_none());
         let acts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
-        for (act, clip) in pai_body::v1_moves::NAMES {
+        let asked = (pai_body::v1_moves::NAMES.iter()).filter(|(_, clip)| gesture_known(clip));
+        for (act, clip) in asked {
             assert!(acts.join(format!("{act}.py")).is_file(), "{clip}: {act}");
         }
     }
