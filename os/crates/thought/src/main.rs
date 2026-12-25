@@ -229,10 +229,17 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 }
 
 /// The skills' list as the opening tells it, one line a skill, from `skills/brief`'s reply
-/// (`{skills: [{skill, does, on, takes}]}`). None for none.
+/// (`{skills: [{skill, does, page, on, takes}]}`): those that run at once, then those done as work,
+/// by their page (contract 0.201), each kind with how a step asks for it. None for none.
 fn skills_told(reply: &Value) -> Option<String> {
-    let mut lines = Vec::new();
+    let (mut lines, mut works) = (Vec::new(), Vec::new());
     for listed in reply["skills"].as_array()? {
+        if listed["page"] == true {
+            if let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) {
+                works.push(format!("- {skill}: {does}"));
+            }
+            continue;
+        }
         // Those a person can ask for by name; the others start by themselves, and told of them the
         // stream starts one beside what it means to say (core-loop-m2's count, c8057695509).
         if listed["asked"] != true {
@@ -267,15 +274,23 @@ fn skills_told(reply: &Value) -> Option<String> {
         }
         lines.push(line);
     }
-    if lines.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "The skills on this lamp. A skill runs only when a step asks for it: an action of kind \
-         skill names it in `what`, for one with steps `args.on` names the step, and what a skill \
-         takes goes in `args` by its name.\n{}",
-        lines.join("\n")
-    ))
+    let runs = (!lines.is_empty()).then(|| {
+        format!(
+            "The skills on this lamp. A skill runs only when a step asks for it: an action of kind \
+             skill names it in `what`, for one with steps `args.on` names the step, and what a skill \
+             takes goes in `args` by its name.\n{}",
+            lines.join("\n")
+        )
+    });
+    let works = (!works.is_empty()).then(|| {
+        format!(
+            "The skills that take you a while. A step starts one, at once, by an action of kind \
+             task: what it is to do, in a few words, then its name in `args.skill`.\n{}",
+            works.join("\n")
+        )
+    });
+    let told: Vec<String> = runs.into_iter().chain(works).collect();
+    (!told.is_empty()).then(|| told.join("\n\n"))
 }
 
 /// What is waiting on `subscriber`, without waiting.
@@ -1396,7 +1411,11 @@ mod tests {
                 "- posture: Says which part to ease. Steps: neck, trunk.",
                 "- dance: Dances to the music.",
                 "- pose: Changes the height. Takes `pose` (normal, sit): How tall to stand. \
-                 Takes `slowly` (true or false): Whether to take its time."
+                 Takes `slowly` (true or false): Whether to take its time.",
+                "",
+                "The skills that take you a while. A step starts one, at once, by an action of kind \
+                 task: what it is to do, in a few words, then its name in `args.skill`.",
+                "- find: Looks for a thing."
             ]
         );
         assert_eq!(skills_told(&serde_json::json!({"brief": null})), None);

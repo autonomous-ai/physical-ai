@@ -179,10 +179,11 @@ Hand over a skill, or longer work: research, writing, code.
 
 For thinking:
 
-Offer the person longer work: research, writing, code.
+Hand over a skill, or longer work: research, writing, code.
 
 - `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
-- `task` (may be left out): string. The longer work. It is offered to the person first.
+- `skill` (may be left out): string. A skill's name, from the list.
+- `task` (may be left out): string. Longer work, when no skill is meant for it. It is offered to the person first.
 - `words` (may be left out): string. What they said, and what the work needs to know.
 
 ## `status`
