@@ -573,8 +573,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-bridge.service",
         "InaccessiblePaths=-/run/pai-apps-manage\n",
         "InaccessiblePaths=-/run/pai-apps-manage\n\
-         # One act of the library under way: pai-act alone starts one (contract 0.197).\n\
-         InaccessiblePaths=-/run/pai-act-run\n",
+         # One act of the library under way: pai-act alone starts one (contract 0.197). The acts added on the lamp.\n\
+         InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
     ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
