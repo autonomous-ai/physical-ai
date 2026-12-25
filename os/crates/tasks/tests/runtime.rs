@@ -1931,6 +1931,8 @@ fn work_is_told_on_the_bus_before_it_is_handed_over() {
         thread::sleep(Duration::from_millis(5));
     };
     told.check().unwrap();
+    // Since when it runs, for whoever asked the one before it.
+    assert!(told.since_us.is_some());
     let work = &told.tasks[0];
     assert_eq!(work.id, prepared["id"].as_u64().unwrap());
     assert_eq!(
@@ -5357,6 +5359,46 @@ fn forget_sessions_holds_across_a_restart_of_lamp_tasks() {
     assert!(!records_hold(&s, &id, "rice cookers", 1_200));
     let later = held_task(&s, "Find a quiet cafe in Ba Dinh");
     assert!(records_hold(&s, &later, "quiet cafe", 3_000));
+    s.counts.hold_launch.store(false, Ordering::SeqCst);
+}
+
+/// Memory's own word of a forget reaches the work, whoever asked for it (contract 0.242): of one thing,
+/// work under way keeps its words; of everybody, it loses them. Off Linux alone: there a forget is
+/// taken from memory's own unit, which no test is.
+#[cfg(not(target_os = "linux"))]
+#[test]
+fn a_forget_told_by_memory_reaches_the_work() {
+    use pai_msgs::{MemoryForgot, MemoryForgotOne};
+    let _alone = works_alone();
+    let s = Running::new(false);
+    let bus = pai_bus::Bus::new(&s.config.bus_root).unwrap();
+    let mut one = bus
+        .publisher_declared(
+            MemoryForgotOne::TOPIC,
+            &MemoryForgotOne::declaration(),
+            "memory",
+        )
+        .unwrap();
+    let mut any = bus
+        .publisher_declared(MemoryForgot::TOPIC, &MemoryForgot::declaration(), "memory")
+        .unwrap();
+    let id = held_task(&s, "Find a cake for the party");
+    assert!(records_hold(&s, &id, "the party", 3_000));
+    let mark = s.config.dir.join(pai_tasks::works::FORGOTTEN_FILE);
+    one.publish_json(pai_bus::monotonic_us(), &MemoryForgotOne {})
+        .unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(3);
+    while !mark.exists() && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(mark.exists(), "the forget was heard");
+    assert!(records_hold(&s, &id, "the party", 3_000), "under way");
+    any.publish_json(pai_bus::monotonic_us(), &MemoryForgot { person: None })
+        .unwrap();
+    while records_hold(&s, &id, "the party", 0) && std::time::Instant::now() < until {
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!records_hold(&s, &id, "the party", 700));
     s.counts.hold_launch.store(false, Ordering::SeqCst);
 }
 

@@ -389,6 +389,8 @@ class topics:
     """Optional complete timing heartbeat with a positive audio generation and explicit resumable hold, and, for the ring of light (`RingTurn`, contract 0.23), the optional `face` it shows, `offline`, `hi`…"""
     voice_said = Topic("voice/said")
     """Text, whether it is finished, and the locale and the request's number if known."""
+    voice_sentence = Topic("voice/sentence")
+    """Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`…"""
     voice_set_reply = Topic("voice/set/reply")
     """What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice."""
     voice_set_request = Topic("voice/set/request")

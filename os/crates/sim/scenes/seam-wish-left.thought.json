@@ -1,0 +1,24 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": "Just now, somebody said",
+      "again": true,
+      "first_ms": 200,
+      "every_ms": 10,
+      "say": "lamp"
+    },
+    {
+      "when": "what day is it",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: for me: they ask what day it is\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: they want to know the day\nhabits: nothing\naction selection: tell them the day\nlearning: nothing\nactions: \n- talk: tell them which day it is"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}

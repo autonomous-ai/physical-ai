@@ -23,9 +23,9 @@ pub struct WorldIn {
     name_at: Option<u64>,
     /// When the mind said the newest word taken (`MindState::at_us`).
     mind_at: Option<u64>,
-    /// What it attends to, and on this part's own clock when it chose that
-    /// and when the picture it names was taken.
-    attends: Option<(ThoughtAttends, u64, Option<u64>)>,
+    /// What it attends to, and on this part's own clock when it last chose that,
+    /// when the picture it names was taken and when it first chose it.
+    attends: Option<(ThoughtAttends, u64, Option<u64>, u64)>,
     /// The line settled as said to the lamp while it was still being said: who
     /// says it is let go of as it ends.
     said_to_it: Option<String>,
@@ -141,13 +141,15 @@ impl WorldIn {
                 said.clone(),
                 at(said.said_at_us.unwrap_or(said.since_us)),
                 said.seen_at_us.map(at),
+                at(said.since_us),
             ));
         }
-        if let Some((said, chosen, taken)) = &self.attends {
+        if let Some((said, chosen, taken, named)) = &self.attends {
             attention.attends_aged(
                 said,
                 taken.map(|at| now_us.saturating_sub(at)),
                 Some(now_us.saturating_sub(*chosen)),
+                Some(now_us.saturating_sub(*named)),
                 now_us,
             );
         }
@@ -237,6 +239,24 @@ mod tests {
                 (thing.look, u64::from(thing.age_ms)),
                 (1, 1_000 + 1_000 * second)
             );
+        }
+    }
+
+    /// Named again with a newer picture it is another look at the thing the stream turned to
+    /// then: the aim says since when.
+    #[test]
+    fn a_thing_named_again_says_when_the_stream_turned_to_it() {
+        let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+        let its = T0 - BEHIND;
+        for second in 0..4 {
+            let read = T0 + second * S;
+            let mut mug = mug(its - S).unwrap();
+            mug["said_at_us"] = json!(its + second * S);
+            mug["seen_at_us"] = json!(its + second * S);
+            world.feed(&mut attention, &view(its + second * S, Some(mug)), read);
+            let thing = attention.aim(read).thing.unwrap();
+            assert_eq!(u64::from(thing.look), 1 + second);
+            assert_eq!(thing.named_ms.map(u64::from), Some(1_000 + 1_000 * second));
         }
     }
 

@@ -43,6 +43,14 @@ Make one or more of your own moves, in order. stand, lower and sit set your heig
 
 Done by `pai-body`, `pai-eyes`.
 
+For talk:
+
+Turn your head to one of these places, when someone asks you to look there. "Look at me" is person. It only turns your head and brings no picture: to know what is there, see.
+
+- `at`: `left`, `right`, `up`, `down`, `desk`, `person`, `wall`.
+
+For thinking and agent:
+
 Turn your head there and see.
 
 - `at`: `left`, `right`, `up`, `down`, `desk`, `person`, `wall`.
@@ -87,7 +95,13 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
-For talk and thinking:
+For talk:
+
+Take a picture of what is in front of you now and look at it yourself, with no move: what somebody holds up or shows you, a label or a page to read, what lies on the desk.
+
+It takes nothing.
+
+For thinking:
 
 What is in front of you now, with no move.
 
@@ -198,10 +212,11 @@ Hand over a skill, or longer work: research, writing, code.
 
 For thinking:
 
-Offer the person longer work: research, writing, code.
+Hand over a skill, or longer work: research, writing, code.
 
 - `on` (may be left out): string. Only when they said where this longer work is to be done: "robot" for yourself, or a computer as your status names it ("office", "claude on computer 2").
-- `task` (may be left out): string. The longer work. It is offered to the person first.
+- `skill` (may be left out): string. A skill's name, from the list.
+- `task` (may be left out): string. Longer work, when no skill is meant for it. It is offered to the person first.
 - `words` (may be left out): string. What they said, and what the work needs to know.
 
 ## `status`

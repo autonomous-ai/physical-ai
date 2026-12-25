@@ -241,6 +241,52 @@ fn the_posture_says_since_when_its_stand_is_what_it_is() {
     assert_eq!(shifted.check(), Ok(()));
 }
 
+/// In two hours of the test lamp's recordings (25 Dec) the time was set anew 219 times by dances
+/// and new heights, with the lamp up for 28 minutes.
+#[test]
+fn a_lamp_stands_since_it_stood_up_whatever_its_arm_does_until_it_folds() {
+    let mut posture = Posture::new();
+    posture.limits(&limits(true));
+    // The arm goes from one share to another in a second, and settles there.
+    let mut at = 1_000_000;
+    let mut go = |posture: &mut Posture, from: f64, to: f64| {
+        let mut seen = Vec::new();
+        for step in 1..=25 {
+            let share = from + (to - from) * f64::from(step) / 25.0;
+            posture.joints(&joints(share, 0.0, 100.0 * (to - from)), at);
+            seen.push(posture.take(at));
+            at += 40_000;
+        }
+        hold(posture, to, at, at + 1_000_000);
+        at += 1_040_000;
+        let ways: Vec<Stand> = seen.into_iter().flatten().map(|said| said.stand).collect();
+        (ways, posture.take(at).unwrap())
+    };
+    hold(&mut posture, 0.0, 100_000, 900_000);
+    let (_, up) = go(&mut posture, 0.0, 0.9);
+    assert_eq!(up.stand, Stand::Standing);
+    // A dance's swing down and up again, then a lower height.
+    for (from, to, way) in [
+        (0.9, 0.5, Stand::Folding),
+        (0.5, 0.9, Stand::Rising),
+        (0.9, 0.3, Stand::Folding),
+    ] {
+        let (ways, after) = go(&mut posture, from, to);
+        assert!(ways.contains(&way), "{ways:?}");
+        assert_eq!(
+            (after.stand, after.since_us),
+            (Stand::Standing, up.since_us)
+        );
+    }
+    // Folded, and up again: from then on.
+    let (_, folded) = go(&mut posture, 0.3, 0.0);
+    assert_eq!(folded.stand, Stand::Folded);
+    assert!(folded.since_us > up.since_us);
+    let (_, again) = go(&mut posture, 0.0, 0.9);
+    assert_eq!(again.stand, Stand::Standing);
+    assert!(again.since_us > folded.since_us);
+}
+
 /// The main lamp on 23 Dec: `body/stand_asked {"share":30}` kept since 20 Dec
 /// 17:51:59, and every pai-body since stood it at 30%. The posture says it.
 #[test]

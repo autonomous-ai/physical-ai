@@ -21,9 +21,10 @@
 //! - **moving** is any joint turning faster than [`MOVING_RAD_S`], and stays
 //!   true until every joint has been slower for [`SETTLE_US`].
 //! - **since_us** is when the stand became what it is, on the reading's
-//!   clock: folded since then, standing since then. A shift while standing
-//!   keeps it. From the first reading it is that reading's time, as nothing
-//!   earlier is known.
+//!   clock: folded since then, standing since then. A lamp stands until it
+//!   is folded: a shift, a swing of the arm in a dance or another height
+//!   keeps when it stood up. From the first reading it is that reading's
+//!   time, as nothing earlier is known.
 //! - **asked** is the stand a person asked (`body/stand_asked`, kept by the
 //!   bus), in place of the body's own `--stand-share`: its share and when it
 //!   was said. A lamp standing at 30% says why. The lamp's own lower `stand`
@@ -300,6 +301,8 @@ pub struct Posture {
     share_moved_us: Option<u64>,
     /// When the stand became what it is.
     since_us: Option<u64>,
+    /// When it stood up, until it is folded.
+    stood_us: Option<u64>,
     /// The stand a person asked, as the bus keeps it.
     asked: Option<AskedStand>,
     /// The body's last `body/hand`: pushed, and when it was heard.
@@ -399,7 +402,14 @@ impl Posture {
             Some(state) => state.next(share, way, settled),
         };
         if self.state.map(State::stand) != Some(state.stand()) || self.since_us.is_none() {
-            self.since_us = Some(at);
+            self.since_us = Some(match state {
+                State::Folded => {
+                    self.stood_us = None;
+                    at
+                }
+                State::Standing(_) => *self.stood_us.get_or_insert(at),
+                State::Rising | State::Folding => at,
+            });
         }
         self.state = Some(state);
         let turning = reading.velocity.iter().any(|v| v.abs() > MOVING_RAD_S);

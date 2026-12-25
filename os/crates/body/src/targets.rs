@@ -160,6 +160,8 @@ pub struct Thing {
     pub age: Duration,
     /// Which look it is: the same number is the same look said again.
     pub look: u32,
+    /// How long ago the stream turned to it. `None` when not said.
+    pub named: Option<Duration>,
 }
 
 impl From<Seen> for Aimed {
@@ -196,6 +198,8 @@ impl Targets<Aimed> {
             y: f32,
             age_ms: u32,
             look: u32,
+            #[serde(default)]
+            named_ms: Option<u32>,
         }
         Self::on(bus, Seen::TOPIC, Seen::TYPE, GAZE, |m, waited| {
             let Command {
@@ -211,6 +215,9 @@ impl Targets<Aimed> {
                     y: at.y,
                     age: Duration::from_millis(at.age_ms.into()) + waited,
                     look: at.look,
+                    named: at
+                        .named_ms
+                        .map(|ms| Duration::from_millis(ms.into()) + waited),
                 }),
             };
             Some(Aimed {

@@ -406,6 +406,10 @@ impl Mind {
         tools.push(search::tool());
         tools.push(status::tool());
         tools.push(crate::time::tool());
+        // A program's note has no question that eyes could answer: the thinking saw for itself.
+        if !line.is_note() {
+            tools.extend(crate::see::tool());
+        }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();

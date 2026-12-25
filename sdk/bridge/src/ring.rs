@@ -182,6 +182,7 @@ fn act(held: &mut Held, asked: &LightRequest, clock: &str, now_us: u64) -> Optio
         cause: asked.cause.clone().filter(|_| holds),
         asked_by: None,
         from: ActFrom::Computer,
+        forgot_us: None,
         action: StepAction {
             kind: ActionKind::Light,
             what,
