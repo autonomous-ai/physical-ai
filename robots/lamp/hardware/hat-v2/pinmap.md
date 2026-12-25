@@ -66,6 +66,15 @@ overlays=spi3-cs0-cs1-spidev i2c0 uart7 pwm5
 
 **Never enable** (they take HAT pins): `i2c1` (PB5 = MUTE_AMP), `uart8` (PL9 = switch), `uart2` (PB0–PB3 = I2C0), `spwm2` (PL4 = switch), `pwm0` (PD0 = fan tacho), `pwm2/3/4` (PD2–PD4 = touch), `pwm6/7` (PD6/PD7, old encoder), `i2c2/i2c3` (PE1–PE4 = SPI3 LED). The list is in [`code/config/orangepiEnv_overlays.txt`](code/config/orangepiEnv_overlays.txt); [`code/hat_test/setup_hat_test.sh`](code/hat_test/setup_hat_test.sh) adds the needed overlays and removes the forbidden ones.
 
+### UART7: a login by default (25 Dec)
+
+The factory kit puts a login on this port: `serial-getty@ttyS7`, 115200 8N1, user `orangepi` with its password. Use a USB serial adapter with 3.3 V signals: pin 8 (TX) to its RX, pin 10 (RX) to its TX, and GND to GND. Leave its power pin open. Read and written on a real lamp on 25 Dec.
+
+- **The connector** is fitted on demand, depending on the version.
+- **Boot messages** don't come here, only on the board's own debug port (UART0).
+- **For a part of your own**, free the port first: `sudo systemctl disable --now serial-getty@ttyS7`.
+- **Lamps set up before 25 Dec** have the port, but no login on it.
+
 ## USB (one cable from the OPi to the HAT's CH334P hub, `1a86:8091`)
 
 | Hub port | Device | VID:PID | Linux |

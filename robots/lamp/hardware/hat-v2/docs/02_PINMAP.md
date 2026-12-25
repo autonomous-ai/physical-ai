@@ -48,6 +48,15 @@ overlays=spi3-cs0-cs1-spidev i2c0 uart7 pwm5
 ```
 Danh sách overlay **cấm** bật (vì đè lên chân HAT) có trong [`code/config/orangepiEnv_overlays.txt`](../code/config/orangepiEnv_overlays.txt). Script [`code/hat_test/setup_hat_test.sh`](../code/hat_test/setup_hat_test.sh) tự thêm overlay cần và xoá overlay cấm.
 
+### UART7: mặc định có đăng nhập (25/12)
+
+Kit nhà máy bật sẵn đăng nhập trên cổng này: `serial-getty@ttyS7`, 115200 8N1, user `orangepi` với mật khẩu của nó. Dùng adapter USB‑UART mức 3.3V: chân 8 (TX) nối RX của adapter, chân 10 (RX) nối TX của adapter, GND nối GND. Để hở chân nguồn của adapter. Đã đọc và ghi trên đèn thật ngày 25/12.
+
+- **Connector** chỉ gắn khi cần, tuỳ phiên bản.
+- **Log khởi động** không ra cổng này, chỉ ra cổng debug riêng của board (UART0).
+- **Muốn dùng cổng cho thiết bị của mình** thì giải phóng cổng trước: `sudo systemctl disable --now serial-getty@ttyS7`.
+- **Đèn cài trước 25/12** có cổng nhưng chưa có đăng nhập.
+
 ## USB (1 cáp USB từ OPi → hub CH334P `1a86:8091` trên HAT)
 
 | Cổng hub | Thiết bị | VID:PID | Linux |
