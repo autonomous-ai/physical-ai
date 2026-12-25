@@ -2288,6 +2288,7 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
                 work: None,
                 piece: None,
                 said_us: None,
+                task: None,
             }
         })
         .collect()
