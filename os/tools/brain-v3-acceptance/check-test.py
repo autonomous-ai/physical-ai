@@ -1824,6 +1824,14 @@ def giver_test():
     r.add(26.0, "act/turns", {"id": "d1-a1", "cause": "l-1", "from": "talk", "kind": "talk", "turn": "given", "why": None})
     r.outcome(28.0, "d1-a1", "l-1", what="reply")
     expect("seam-one-giver: the voice's reply is the talker's words", run(r), 0, "PASS case-words")
+    def answers(*lines):
+        r = giver_scene()
+        for k, line in enumerate(lines):
+            r.add(26.0 + k, "voice/now", {"answers": line})
+        r.outcome(30.0, "voice-1", "d1", what="reply").outcome(33.0, "voice-2", "d5", what="reply")
+        return run(r)
+    expect("seam-one-giver: answers `voice/now` told need no turn", answers("l-1", None, "l-2"), 0, "PASS one-turn-giver")
+    expect("seam-one-giver: an answer it never told counts", answers("l-1", "l-1", None), 1, "1 of 5 had none: voice reply 1")
     expect("seam-one-giver: words with no turn fail", run(giver_scene(free=("d1-a1",))), 1, "1 of 3 had none: voice say 1")
     expect("seam-one-giver: a dance with no turn fails", run(giver_scene(free=("skills-run-2",))), 1, "FAIL one-turn-giver")
     expect("seam-one-giver: no dance is no case", run(giver_scene(missing="skills-run-2")), 1, "FAIL case-dance")
