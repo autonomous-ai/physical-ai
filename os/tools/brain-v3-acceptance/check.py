@@ -5563,7 +5563,18 @@ def scene_made_feelings(messages, report, args, requests):
     by_id = {step_id(m): answer_of(m, "mood") for m in steps(messages)}
     library = {a.get("name") for m in on(messages, "act/library") for a in m.payload.get("acts") or []}
     joints = [m for m in messages if bodys_own(m)]
-    thoughts = [(request_us(r), "\n".join(texts(r, newest=True))) for r in stepped(args.thought_requests)]
+    # An outcome arriving on the boundary of two thoughts can first appear in the
+    # previous moment of the next request. Only count a newly seen report, never
+    # an old report repeated in history, the opening instructions or a model answer.
+    first_told = {}
+    for r in stepped(args.thought_requests):
+        for message in r.get("body", r).get("messages", []):
+            if message.get("role") != "user":
+                continue
+            for content in texts({"messages": [message]}):
+                for line in content.splitlines():
+                    if "your act: " in line:
+                        first_told.setdefault(line.partition("your act: ")[2].strip(), request_us(r))
     outcomes = on(messages, "robot/outcome")
     began = {}
     for m in on(messages, "expression/state"):
@@ -5595,7 +5606,7 @@ def scene_made_feelings(messages, report, args, requests):
             what = ("act." if route == "act" else "move.") + str(want)
             if [(m.payload.get("what"), m.payload.get("outcome")) for m in ends] != [(what, "did")]:
                 wrong.append(f"{ident} {what} ended {[m.payload for m in ends]}")
-            elif not any(t >= ends[0].at_us and f"your act: {what} (did)" in words for t, words in thoughts):
+            elif first_told.get(f"{what} (did)", -1) < ends[0].at_us:
                 wrong.append(f"{ident} no subsequent thought told {what} did")
             moves = [m for m in outcomes if m.payload.get("who") == "body" and names_step(m, ident)
                      and str(m.payload.get("what")).startswith("move.")]

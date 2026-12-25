@@ -1001,10 +1001,14 @@ def first_minute_test():
     expect("thought-feelings: a sad lamp as tall as a calm one fails", feelings_scene(sad=0.0), 1, "FAIL sad-lower-than-calm")
     expect("thought-feelings: a happy lamp that sinks fails", feelings_scene(happy=0.05), 1, "FAIL happy-not-lower")
 
-    def made_feeling(gesture="delight", move="did", reply="act.delight (did)", still=False, stale=False):
+    def made_feeling(gesture="delight", move="did", reply="act.delight (did)", still=False, stale=False, history=False):
         r = Recording().world(0.1)
+        note = ask(8 if stale else 14, f"1 s ago, your act: {reply}")
+        if history:
+            note["body"]["messages"].extend([{"role": "assistant", "content": "nothing"},
+                                            {"role": "user", "content": "A new moment."}])
         r.files = {"cases.json": json.dumps({"cases": [{"case": "big", "sequence": [["happy", "big"]]}]}),
-                   "brain/thought.asked.jsonl": stream_asked([ask(8 if stale else 14, f"1 s ago, your act: {reply}")])}
+                   "brain/thought.asked.jsonl": stream_asked([note])}
         r.add(9, "act/library", {"acts": [{"name": "delight"}]})
         r.add(10, "thought/step", {"id": "s1", "answers": {**ANSWERS, "mood": "happy, big"}})
         r.add(10, "expression/state", {"mood": {"felt": {"kind": "happy", "strength": "big", "step": "s1", "since_us": 10*S}}})
@@ -1019,6 +1023,7 @@ def first_minute_test():
         return r.world(18).run("made-feelings", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/brain/thought.asked.jsonl")
 
     expect("made-feelings: happy through to the next thought", made_feeling(), 0, "CASE ok big")
+    expect("made-feelings: reported in the prior moment of the next ask", made_feeling(history=True), 0, "CASE ok big")
     for error in (dict(gesture="droop"), dict(move="cut"), dict(still=True), dict(reply="act.droop (did)"),
                   dict(reply="act.delight (cut)"), dict(stale=True)):
         expect(f"made-feelings: {error} fails", made_feeling(**error), 1, "CASE bad big")
