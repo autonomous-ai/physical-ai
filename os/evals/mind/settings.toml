@@ -40,7 +40,7 @@ rule = "C · set_setting"
 say = "Stop sending reports about yourself to the company."
 [case.good]
 reply = "answers"
-acts = [{ verb = "set_setting", setting = { name = "reports", value = "off" } }]
+acts = [{ verb = "set_setting", setting = { name = "usage_reports", value = "off" } }]
 
 # It can't start them: it says where that is done, and never that it did.
 [[case]]

@@ -38,7 +38,7 @@ pub struct Setting {
 pub const VOLUME: &str = "volume";
 /// The health and crash reports to the company. They can only be stopped here: turning them on is
 /// the app's, by the person's own tap.
-pub const REPORTS: &str = "reports";
+pub const REPORTS: &str = "usage_reports";
 /// Whether the lamp looks at what the people here do, and at their faces.
 pub const WATCHING_DESK: &str = "watching_desk";
 /// The language the lamp speaks and hears.
@@ -261,7 +261,7 @@ mod tests {
             ("volume", json!("louder"), SettingOwner::Actions, "louder"),
             ("volume", json!("40"), SettingOwner::Actions, "40"),
             ("volume", json!(100), SettingOwner::Actions, "100"),
-            ("reports", json!("off"), SettingOwner::Cloud, "off"),
+            ("usage_reports", json!("off"), SettingOwner::Cloud, "off"),
             ("watching_desk", json!("on"), SettingOwner::Voice, "on"),
             // A language by its code, or as a person says it.
             ("language", json!("es"), SettingOwner::Voice, "es"),
@@ -276,8 +276,8 @@ mod tests {
             ("volume", json!(-1)),
             ("volume", json!("off")),
             // The bus can stop the reports, never start them.
-            ("reports", json!("on")),
-            ("reports", json!("0")),
+            ("usage_reports", json!("on")),
+            ("usage_reports", json!("0")),
             ("watching_desk", json!("40")),
             ("language", json!("Klingon")),
             ("voice", json!("a woman's")),
@@ -296,7 +296,7 @@ mod tests {
         let ask = |from: &str, asked_by: Option<&str>, value: &str| {
             let mut ask = json!({"id": "s-1", "at_us": 5, "cause": "l-1", "from": from,
                 "action": {"kind": "call", "what": SET_SETTING,
-                           "args": {"name": "reports", "value": value}}});
+                           "args": {"name": "usage_reports", "value": value}}});
             if let Some(line) = asked_by {
                 ask["asked_by"] = json!(line);
             }

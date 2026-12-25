@@ -1,7 +1,7 @@
 //! A setting a person asked for that isn't `pai-actions`' own (`set_setting`, contract 0.167),
 //! asked of the program that keeps it, and what it is then, as that program says it:
 //!
-//! - `reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
+//! - `usage_reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
 //!   once its own `reports/state` says so.
 //! - `watching_desk`, `language`, `voice`: `pai-voice`, on `voice/set`.
 //!
@@ -155,7 +155,7 @@ mod tests {
     #[test]
     fn the_volume_alone_is_asked_of_pai_actions() {
         let here = |name: &str, args: Value| is_asked_here(name, &args);
-        assert!(here("set_setting", off("reports")));
+        assert!(here("set_setting", off("usage_reports")));
         assert!(here("set_setting", off("watching_desk")));
         assert!(here(
             "set_setting",
@@ -184,7 +184,7 @@ mod tests {
                 .publish_json(pai_ipc::monotonic_us(), &state_now)
                 .unwrap();
         };
-        let set = |bus: &Bus| set(bus, &mut None, "s-1", Some("l-1"), &off("reports"));
+        let set = |bus: &Bus| set(bus, &mut None, "s-1", Some("l-1"), &off("usage_reports"));
         says(true);
         // Nobody takes the ask: not there, and never told as stopped.
         let gone = set(&bus);
@@ -202,12 +202,12 @@ mod tests {
         cloud.join().unwrap();
         assert!(went.accepted);
         assert_eq!(went.ends, Some(Went::Did));
-        assert_eq!(went.result, Some(off("reports")));
+        assert_eq!(went.result, Some(off("usage_reports")));
         // Off already: said so, and nothing is asked.
         let again = set(&bus).result.unwrap();
         assert_eq!(
             again,
-            json!({"name": "reports", "value": "off", "already": true})
+            json!({"name": "usage_reports", "value": "off", "already": true})
         );
         let _ = std::fs::remove_dir_all(&root);
     }

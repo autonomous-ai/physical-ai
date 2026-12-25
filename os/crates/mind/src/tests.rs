@@ -2221,7 +2221,7 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         ]
     };
     for (name, value) in [
-        ("reports", "off"),
+        ("usage_reports", "off"),
         ("watching_desk", "off"),
         ("language", "es"),
     ] {
@@ -2236,14 +2236,14 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         let set = Some(format!("{name}.{value}"));
         assert_eq!(decision.acts, [Act::new("actions", "set_setting", set)]);
     }
-    let (mind, model, _, stage) = acting(turns("reports", "on"), lamp());
+    let (mind, model, _, stage) = acting(turns("usage_reports", "on"), lamp());
     hear(&mind, line("l-2", "send them again")).await;
     assert!(stage.asked().is_empty());
     assert_eq!(
         told_of(&model)[0],
         json!({"ok": false, "why": "unknown_setting"})
     );
-    let (mind, model, _, stage) = acting(turns("reports", "off"), lamp());
+    let (mind, model, _, stage) = acting(turns("usage_reports", "off"), lamp());
     hear(&mind, note("l-3", "Say: stop the reports.")).await;
     assert!(stage.asked().is_empty());
     assert!(!model.asked()[0].tools.contains(&"set_setting".to_owned()));
