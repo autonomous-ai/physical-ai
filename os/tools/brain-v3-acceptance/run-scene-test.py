@@ -113,7 +113,7 @@ class Table(unittest.TestCase):
 
     def test_every_scene_file_and_model_exists(self):
         for name, spec in runner.SCENES.items():
-            self.assertTrue(os.path.isfile(os.path.join(runner.SCENE_FILES, spec["file"])), name)
+            self.assertTrue(spec.get("made") or os.path.isfile(os.path.join(runner.SCENE_FILES, spec["file"])), name)
             for part in spec["run"]:
                 if part.endswith(".json"):
                     self.assertTrue(os.path.isfile(part), (name, part))
@@ -272,6 +272,16 @@ class Runs(Bench):
         self.assertIn("power-gone.scene", slurp(os.path.join(folder, "scene-args")))
         names = [line.split()[0] for line in slurp(os.path.join(folder, "pids")).splitlines()]
         self.assertEqual(names, ["lamp-before", "lamp", "recorder"])
+
+    def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
+        code, said = self.go("made-timers", "--seed", "7")
+        self.assertEqual(code, 0, said)
+        folder = self.only_folder()
+        self.assertIn("number 7", slurp(os.path.join(folder, "made.scene")))
+        self.assertIn("made.scene", slurp(os.path.join(folder, "scene-args")))
+        self.assertIn("--mind-script", slurp(os.path.join(folder, "run-args")))
+        self.assertIn("made.model.json", slurp(os.path.join(folder, "run-args")))
+        self.assertEqual(len(json.loads(slurp(os.path.join(folder, "cases.json")))["cases"]), 8)
 
     def test_pids_end_when_the_lamp_fails_too(self):
         code, _ = self.go("company-answered", STUB_SCENE_RC="1")
