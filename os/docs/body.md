@@ -1127,9 +1127,9 @@ the shoulder (servo 2) and the elbow (servo 3):
   is what gives a standing lamp the tilt it listens with (85% of that
   reach, to alternate sides), which a folded lamp-4ace cannot make. On
   lamp-4ace itself it is left off: tried on 2026-10-13 with 110 counts,
-  the roll servo moved freely once the lamp stood, but its axis is the
-  round head's own, so nothing is seen from outside and only the camera's
-  picture rolls, by about nine degrees. The
+  the roll servo moved freely once the lamp stood, and the camera's
+  picture rolled by about nine degrees. (That nobody sees it from outside,
+  as was noted then, is wrong: "The gestures", below.) The
   head's pitch is never asked for less than 1,670, just above that servo's
   own limit, whatever a mood, the eyes and a gesture add up to. A `--stand`
   whose own pitch is under 1,670 brings that floor down with it, to the
@@ -1650,9 +1650,9 @@ leans are not yet measured on a lamp.
 
 - **Roll.** `Limits::at` raises `stand_roll` to the level's, never under the unit's. It is the head's
   roll reach once stood, so it widens the moods' bounds (listening tilts 0.85 of it, about 170 counts
-  at level 5), a holder's pose and its glance, gestures (a clip's roll is laid over the pose instead of
-  dropped once `stand_roll` passes `roll`, played under the servo's speed by the stretch below) and the
-  tilting shifts at rest. Tilting stood up needs a stand: a body started without `--stand` keeps the
+  at level 5), a holder's pose and its glance, and the
+  tilting shifts at rest. It is no bound on a gesture: a clip's roll is laid over the pose whole at
+  every level, under the servo's speed by the stretch below. Tilting stood up needs a stand: a body started without `--stand` keeps the
   roll it was given at every level and says so once in the journal; it starts as ever. The roll's goal
   moves no faster than `ROLL_SPEED` (300 counts a second, acceleration 6x; `Limits::for_roll`) at any
   level, never under the unit's speed, while the rest of the pose takes the level's: at 800 a listening
@@ -1840,21 +1840,16 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
 
   **The floor** (V2 and the first builder on #8307, 22 Nov 20:2x; `energy::FLOOR`): where the cap
   alone would take a joint more than 10% under level 1's swing, levels 2 to 4 play level 1's own
-  on that joint (the clip as it is, at the level's step). Three joints, at 2, 3 and 4, nine
+  on that joint (the clip as it is, at the level's step). Four joints, at 2, 3 and 4, twelve
   entries: caring's elbow (level 1 338 counts; the cap alone 231), dance_waltz's shoulder (48; 42,
-  43, 43) and dance_waltz's elbow (307; 257). The accepted cost: level 5 (V1) moves those joints a
-  little less than 2 to 4 do. The head roll is left out (`energy::UNFLOORED_ROLL`, V2 on #8307,
-  23 Nov, after row-8307a): the product unit's `--reach 150,15,1,250`
-  (`deploy/product/pai-body.service`) gives the roll 1 count and `stand_roll` is 0 at levels 1
-  and 2, so level 1 plays about 2 counts of a clip's roll, not its frames' 309 (scanning), and a
-  floor there would protect nothing; scanning's roll is capped at the level above like any other.
+  43, 43) and dance_waltz's elbow (307; 257). Scanning's head roll too (309; 199, 200, 209). The accepted cost: level 5 (V1) moves those joints a
+  little less than 2 to 4 do.
 
-  On seven capped joints levels 2 to 4 sit just below level 1 as the clip's frames have it (V2's
+  On six capped joints levels 2 to 4 sit just below level 1 as the clip's frames have it (V2's
   (A) on #8307): V1 at level 5 moves the joint less than the clip itself does, and the cap carries
   that down while level 1 stays the clip. They are curious's base yaw (level 1 142, level 2 133),
   happy's shoulder (171, 160), surprised's head pitch (190, 186), confused's head pitch (190, 178)
-  and base yaw (142, 129), scanning's head roll (309, 199; the roll the floor leaves out, which
-  level 1 plays at about 2 on the product unit) and dance_hype's shoulder (155, 143) (pinned in
+  and base yaw (142, 129) and dance_hype's shoulder (155, 143) (pinned in
   the same test, `BELOW_ONE`; only a joint capped at level 2 may).
 
   Level 5 on the host
@@ -2919,10 +2914,9 @@ clip, inside the reach and the tip rule (`clips::DRAWN`).
 Reworked on 2026-10-16 after a person judged every clip on lamp-06c1 (#995): `curious`, `happy`,
 `confused`, `excited` and the five dances are not scaled as a whole. Each joint has its own gain, as large as
 its reach and its speed allow (1.6 at most), times the clip's emphasis, so that one joint leads and the rest
-support it and none is slowed by more than a few per cent (`dance_waltz`, x1.06); the generator's `REWORKED` holds them. They carry no head roll: a head that
-does not tilt standing does not tilt in a gesture (above), and on lamp-06c1 `body/joint_states` showed `confused`
-and `headshake` command none of the 189 and 135 counts they ask, so a recording's roll is moved onto head pitch
-and base yaw. `dance_chill`'s base and `dance_groove`'s shoulder swing about the standing pose (the middle of
+support it and none is slowed by more than a few per cent (`dance_waltz`, x1.06); the generator's `REWORKED` holds them. They carry no head roll: the body
+left a gesture's roll out until 26 Dec, so a recording's roll was moved onto head pitch
+and base yaw. A clip may carry its own from now on (below). `dance_chill`'s base and `dance_groove`'s shoulder swing about the standing pose (the middle of
 the swing eased in and out over 0.6 s, `CENTRED`), and `excited` is its bounce twice (`REPEATS`), as the person
 asked after a second look. `excited`'s shoulder emphasis is 0.75 so that, through `pai-lean` with V1's model
 (`deploy/lamp-4ace/lean-first-software.json`, lamp-4ace's stand), its centre of mass stays within about 18 mm (23.3 at
@@ -3100,7 +3094,7 @@ only two to choose from that would be strict turns, a pattern of its own.
 | Move | Lasts | Mostly |
 | --- | --- | --- |
 | `idle` | 10.0 s | the old runtime's idle loop at half its size (table above); the only one that moves the arm, so not while a hand holds the shoulder or the elbow |
-| `tilt_left`, `tilt_right` | 3.2 s | head roll 25 to one side, the head lifting 10; only on a head that tilts standing (`--stand-roll` past `--reach`'s roll), as elsewhere the roll is left out and both are the same lift under a degree. No deployed unit gives `--stand-roll`, so there the moves are `idle`, `look_up` and `dip` |
+| `tilt_left`, `tilt_right` | 3.2 s | head roll 25 to one side, the head lifting 10; only picked for a head that tilts standing (its `stand_roll` past `--reach`'s roll: energy levels 3 to 5). Elsewhere the moves are `idle`, `look_up` and `dip` |
 | `look_up` | 3.2 s | the head lifts 50 |
 | `dip` | 3.2 s | the head lowers 40, a breath let out |
 | `settle` | 6.0 s | only under presence: the shoulder 45 and the elbow 30 toward the fold, the head lifting 20 so the light stays on the desk; eased out 2 s, held 1.5 s, back 2.5 s; not while a hand holds the arm. On a lamp with no `--stand-roll` the moves are then `idle`, `settle`, `look_up` and `dip`, half of them the arm's |
@@ -3146,9 +3140,12 @@ seed (the clock at start; tests pass one with `Standing::seeded`). The
 report counts shifts apart from gestures (`idles`); the journal names each
 (`gesture look_up`).
 
-A head that does not tilt when it stands (`--stand-roll` not given) does not
-tilt in a gesture either: the roll in a clip is left out. On lamp-4ace that
-joint turns a round head about its own axis.
+A gesture's head roll is played whole at every energy level, as its other
+joints are: the head tilts in a gesture also where its standing pose does
+not (levels 1 and 2, `stand_roll` 0). Until 26 Dec it was left out there,
+as a turn of a round head nobody would see. On film it is seen: the same
+`tilt` cocks the head clearly at level 3, and at level 1 nothing moved
+(#12964). The servo's reach and speed are its only bounds.
 
 The gestures need the servos' own speed bound out of the way:
 `--servo-speed 1000`. The shoulder's and the elbow's are written as 800 or
@@ -5277,7 +5274,7 @@ level, as the clips are. **A lean and the look after it overlap** (the PM's 05:5
 | move | at level 1 | |
 |---|---|---|
 | `peek` | the base 93 counts (about 8°) toward a side and the head 35 up, out over 0.35 s, held 0.2 s, back over 0.35 s | one side, then the other |
-| `tilt` | the head's roll 115 counts, the base 90 to the same side and the head 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn; on a unit whose roll reach is 1 count (the product's) the turn and the lift show |
+| `tilt` | the head's roll 115 counts, the base 90 to the same side and the head 15 up, in over 0.4 s, held a second, back over 0.5 s | sides in turn |
 | `perk_up` | the head 90 counts up, out over 0.4 s, held 0.6 s, back over 0.5 s | |
 | `bob` | two dips of the head, 52 counts, 0.4 s each | 35 until 24 Dec: less than the head's servos follow every time |
 

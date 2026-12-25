@@ -549,8 +549,6 @@ mod tests {
             .unwrap();
         let reply = super::super::Reply {
             say: None,
-            news: Vec::new(),
-            news_not_heard: None,
             down_line_said: false,
             stayed_quiet: false,
             owner: turn,

@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-wishes", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
            "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
@@ -488,7 +488,8 @@ def round_pai_act(messages):
     wrote = {}
     for topic in ACT_WRITES:
         for m in on(messages, topic):
-            if m.source not in (None, "act", "gate"):
+            # `light/call` takes `pai-act`'s asks alone, and `pai-light` says the person's new light for them.
+            if m.source not in (None, "act", "gate") and (topic, m.source) != ("light/command", "light"):
                 way = f"{m.source} on `{topic}`"
                 wrote[way] = wrote.get(way, 0) + 1
     ways = [f"{way} {n}" for way, n in sorted(wrote.items())]
@@ -1358,6 +1359,28 @@ def scene_task(messages, report, args, requests):
         report.check(bool(settled), "news-settled",
                      f"world/state says none running again (n={settled[0].n})" if settled
                      else "world/state still says a task running at the recording's end")
+    work_told_once(messages, report)
+
+
+def work_told_once(messages, report):
+    """What came of work somebody asked for aloud is owed to them until they heard it (0.261): `tasks/progress` has the
+    number of its last word (`untold`), the lamp asks for one talk of it at a time, one of them is heard whole, and then
+    the number is gone and it isn't told again."""
+    def owed(m):
+        return any(w.get("untold") is not None for w in m.payload.get("tasks") or [])
+
+    told = on(messages, "tasks/progress")
+    first = next((m for m in told if owed(m)), None)
+    if not need(report, [first] if first else [], "work-owed", "`tasks/progress` with work nobody told them of"):
+        return
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("what") == "talk"
+            and (m.payload.get("ask") or "").startswith("work-")]
+    heard = [m for m in ends if m.payload.get("outcome") == "did"]
+    report.check(len(heard) == 1 and ends[-1] is heard[0], "work-told-once",
+                 f"told once, heard whole at n={heard[0].n}" if len(heard) == 1 and ends[-1] is heard[0]
+                 else f"its tellings ended {[(m.n, m.payload.get('outcome')) for m in ends]}, wanted one `did`, the last")
+    left = bool(heard) and not owed(told[-1])
+    report.check(left, "work-let-go", "told, it is owed no more" if left else "it is still owed at the recording's end")
 
 
 def scene_task_stop_late(messages, report, args, requests):
@@ -5102,23 +5125,13 @@ def light_as_asked(to, was, now):
     return on and (now_level == int(to) and now_colour == colour if to.isdigit() else now_colour == to)
 
 
-def wish_kept(case, line, requests, later):
-    """What is wrong with a wish of theirs: the act must say it is kept, and each later line's ask must tell it as asked of the lamp."""
-    words, wish = case["words"].lower(), case["value"].lower()
-    results = [t for r in requests or [] if asked_last(r, "tool", words) for t in texts(r, newest=True) if t.startswith("{")]
-    kept = [json.loads(t).get("ok") for t in results]
-    # The asks that answer one of the `later` lines: those with tools, not the ones for a yes or no.
-    after = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one) for one in later)]
-    told = [r for r in after if any(wish in t.split("asked of you, from then on:", 1)[-1] for t in texts(r) if "asked of you, from then on:" in t)]
-    return ([] if kept == [True] else [f"its act ended {kept or 'nowhere'}"]) + (
-        [] if after and len(told) == len(after) else [f"told with {len(told)} of the {len(after)} line(s) after it"])
-
-
 def scene_made_settings(messages, report, args, requests):
     """Each setting asked for reaches its keeper and is so there, or stays as it was where only the person can change it; the talk is told which, once,
     and what the lamp says after it is that."""
     lines, said = heard_lines(messages), lines_of_its_own(messages)
-    ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith(("set_setting.", "light."))]
+    # A light with no cause is nobody's ask: the ring's own lift as it hears its name.
+    ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith("set_setting.")
+            or str(m.payload.get("what")).startswith("light.") and m.payload.get("cause")]
     # What each setting was before it was last changed: what a taking back goes to.
     before = {}
     # Where work goes is said on no topic: `pai-tasks` answers it to the act, whose result the talk is given. At first the robot does it.
@@ -5128,10 +5141,6 @@ def scene_made_settings(messages, report, args, requests):
         line = next((m for m in lines if words in m.payload["text"].lower()), None)
         if line is None:
             one_case(report, f"setting-{number}", [f"{name} {value}: the line was never heard"], "")
-            continue
-        if name == "wish":
-            later = [one["words"].lower() for one in the_cases(report, args)[number:]]
-            one_case(report, f"setting-{number}", [f"wish, {value}: {why}" for why in wish_kept(case, line, requests, later)], f"wish, {value}: kept, and told with each line after it")
             continue
         until = min((m.recv_us for m in lines if m.recv_us > line.recv_us), default=float("inf"))
         state = "muted" if value in ("mute", "unmute") else name
@@ -5171,6 +5180,32 @@ def scene_made_settings(messages, report, args, requests):
 
 
 scene_made_settings_more = scene_made_settings
+
+
+def scene_made_wishes(messages, report, args, requests):
+    """Each thing asked of the lamp from then on is told to the talk with every line after it until it is taken back, and with none after that."""
+    lines = heard_lines(messages)
+    heard = lambda words: next((m for m in lines if words.lower() in m.payload["text"].lower()), None)
+    for number, case in enumerate(the_cases(report, args), 1):
+        wish, wrong, name = case["wish"].lower(), [], f"wish-{number}"
+        line, back = heard(case["words"]), heard(case["back"]) if case["back"] else None
+        if line is None or case["back"] and back is None:
+            one_case(report, name, [f"{case['wish']}: a line of it was never heard"], "")
+            continue
+        for words in filter(None, (case["words"], case["back"])):
+            ends = [json.loads(t).get("ok") for r in requests or [] if asked_last(r, "tool", words.lower()) for t in texts(r, newest=True) if t.startswith("{")]
+            wrong += [] if ends == [True] else [f"'{words}' ended {ends or 'nowhere'}"]
+        # The asks that answer one of his questions: those with tools, not the ones for a yes or no.
+        asks = [r for r in requests or [] if r.get("body", r).get("tools") and any(asked_last(r, "user", one.lower()) for one in case["questions"])]
+        holds = lambda r: any(wish in part for t in texts(r) for part in t.split("\n") if part.startswith("- "))
+        until = back.at_us if back else float("inf")
+        held, after = [r for r in asks if line.at_us < request_us(r) < until], [r for r in asks if request_us(r) > until]
+        if not held or not all(map(holds, held)):
+            wrong.append(f"told with {sum(map(holds, held))} of the {len(held)} line(s) while it held")
+        if back and (not after or any(map(holds, after))):
+            wrong.append(f"taken back, and still told with {sum(map(holds, after))} of {len(after)} line(s)")
+        one_case(report, name, [f"{case['wish']} {why}" for why in wrong],
+                 f"{case['wish']} told with each of {len(held)} line(s)" + (f", and with none of {len(after)} after it was taken back" if back else ""))
 
 
 def scene_made_new_lamp(messages, report, args, requests):

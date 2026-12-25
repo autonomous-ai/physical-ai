@@ -247,28 +247,17 @@ fn the_loader_refuses_what_it_cannot_do() {
             "[[do]]\nsay = \"And again.\"\n[ask]",
             "one say or sound a skill",
         ),
-        // Words the voice keeps (#939): only what it keeps, only `from`,
-        // and still one say a skill.
+        // No words are kept for it elsewhere: the mind tells what ended (0.261).
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
-            "say = { from = \"calendar\" }",
-            "say.from is \"tasks\", not \"calendar\"",
-        ),
-        (
-            "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
-            "say = { from = \"tasks\", note = \"x\" }",
-            "a say table has from and nothing else",
+            "say = { from = \"tasks\" }",
+            "say.from is not known",
         ),
         // A say that is neither, told in plain words (Fourth on #1033).
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
             "say = 5",
-            "say is a note in words, or { from = \"tasks\" }",
-        ),
-        (
-            "[ask]",
-            "[[do]]\nsay = { from = \"tasks\" }\n[ask]",
-            "one say or sound a skill",
+            "say is a note in words, or { text = ... }",
         ),
     ] {
         let skill = welcome_back_with(&dir.path().join(why.replace(' ', "_")), from, to);
@@ -577,7 +566,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "sit-back",
             "smoky-air",
             "startle",
-            "task-news",
             "watch-you-leave",
             "welcome-back"
         ]
@@ -608,14 +596,12 @@ fn every_skill_folder_says_its_kind_and_version() {
     );
     // Meal check is 1.0.1 for its `[present.budget]` (#5207), and 1.1.0 for
     // its `[[while]]` on humans/doing (#6543), so the Store's package reaches
-    // a lamp that has the one before. Task news is 1.1.0 for its
-    // `checking`, `failed_not_started` and `start_unsure` words (#8170),
-    // and 1.2.0 for its still-working beats' words. Meal check is 1.2.0
+    // a lamp that has the one before. Meal check is 1.2.0
     // and Quiet focus 1.1.0 for the owner's 27 Nov drops (no daily most,
     // budget, rest, hours or others-in-view rule).
     for skill in &skills {
         let version = match skill.name.as_str() {
-            "meal-check" | "task-news" => "1.2.0",
+            "meal-check" => "1.2.0",
             "quiet-focus" => "1.1.0",
             // An agent does it by its page now (#12831).
             "look-for-things" => "2.0.0",
@@ -784,12 +770,6 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "light = true\n",
             "",
             "not permitted: light needs light = true",
-        ),
-        (
-            "task-news",
-            "speak = true\n",
-            "",
-            "not permitted: say needs speak = true",
         ),
         // The camera's picture for the model: `camera`, its own grant.
         (
@@ -1307,46 +1287,6 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     );
 }
 
-/// A skill that has the voice say the news of the person's work reads those
-/// words, so it declares their topic: a skill
-/// started by the air could otherwise say the person's news at its own
-/// moment (the reviewer on #1698, 08:39). It reads them through the voice,
-/// so the program does not listen to the topic for it.
-#[test]
-fn a_say_of_the_persons_task_news_reads_its_topic() {
-    let dir = tempfile::tempdir().unwrap();
-    let toml = |topics: &str, from: &str| {
-        format!(
-            "[permissions]\ntopics = [{topics}]\nspeak = true\n\
-             [trigger]\ntopic = \"air/state\"\nfield = \"co2_ppm\"\nabove = 1200\n\
-             [ask]\npolicy = \"reminder\"\n\
-             [[do]]\nsay = {{ from = \"{from}\" }}\n"
-        )
-    };
-    let (from, topic) = ("tasks", "tasks/status");
-    let skill = skill_with(
-        &dir.path().join(from),
-        "stuffy-says",
-        &toml("\"air/state\"", from),
-    );
-    let error = load(&skill).unwrap_err();
-    assert_eq!(
-        error,
-        format!(
-            "not permitted: a say from {from} reads {topic}, and {topic} is not in [permissions] topics"
-        )
-    );
-    let skill = skill_with(
-        &dir.path().join(format!("{from}-declared")),
-        "stuffy-says",
-        &toml(&format!("\"air/state\", \"{topic}\""), from),
-    );
-    let engine = Engine::new(vec![load(&skill).unwrap()]);
-    assert_eq!(engine.topics(), ["air/state"]);
-    // Task news says those words, and declares them.
-    load(&skills_root().join("task-news")).unwrap();
-}
-
 /// A function the model calls is one skill's. The reviewer's probe on
 /// #1698 (08:39): an installable `a-dance` with `tool = "curtsy"`, first by
 /// folder, took core Dance's function from the model without a word. Core
@@ -1555,7 +1495,6 @@ fn the_permissions_refuse_every_call_and_action_they_do_not_give() {
             "speak",
         ),
         (Call::Cue, "speak"),
-        (Call::SayFrom(pai_skills::Source::Tasks, Some(3)), "speak"),
         (
             Call::Sound {
                 name: "ding".into(),
@@ -2368,44 +2307,6 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     );
     assert!(seen.looked, "{done}");
     asked_and_given_back(&seen, &Light::new(true, "warm", 3).unwrap());
-}
-
-/// A skill whose words the voice keeps (#939, (c)): the news of handed-over work.
-const FROM_TASKS: &str = r#"
-[trigger]
-topic = "humans/faces/tracked"
-when = "appears"
-[ask]
-policy = "hello"
-[[do]]
-light = { colour = "warm" }
-say = { from = "tasks" }
-"#;
-
-/// #939, (c): `say = { from = "tasks" }` asks the voice for what it
-/// keeps, at news' priority, with no words of the skill's own; the
-/// light comes with its `begun` and is given back, as for a note.
-#[test]
-fn a_say_from_the_voices_own_asks_for_it_by_source_and_moves_with_it() {
-    let seen = the_program_with(
-        FROM_TASKS,
-        true,
-        &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
-        3,
-        1,
-        4,
-    );
-    assert_eq!(
-        seen.asked.as_deref(),
-        Some("{\"expires_in_ms\":30000,\"from\":\"tasks\",\"priority\":5,\"skill\":\"hello\"}\n")
-    );
-    let done = &seen.events[3].why;
-    assert!(
-        done.contains("light warm: asked of the ring at level 3"),
-        "{done}"
-    );
-    assert!(done.contains("say: spoken"), "{done}");
-    assert!(done.contains("light given back"), "{done}");
 }
 
 /// #938: the sound is asked of the voice's say service by its absolute
@@ -4387,15 +4288,6 @@ fn a_tool_needs_no_trigger_and_a_look_needs_a_tool() {
             ),
             "started by its tool alone",
         ),
-        // What the voice keeps is never said from the model's call: a tool's
-        // run would drop it without a word (Fourth on #1033).
-        (
-            TUTOR.replace(
-                "say = \"Tutor: a hint or a question, never the answer.\"",
-                "say = { from = \"tasks\" }",
-            ),
-            "say.from, in a skill with a tool",
-        ),
     ] {
         let error = load(&skill_with(&dir.path().join("bad"), "tutor", &toml)).unwrap_err();
         assert!(error.contains(why), "{toml}: {error}");
@@ -6369,7 +6261,7 @@ policy = "news"
 body = { gesture = "nod" }
 [[do]]
 on = "done"
-say = { from = "tasks" }
+say = "It is done."
 [[do]]
 on = "failed"
 light = { dim = 1 }
@@ -6408,13 +6300,7 @@ fn each_item_of_a_list_on_its_own_and_steps_by_the_trigger_that_fired() {
         ],
     );
     let nod = Call::Gesture("nod".into());
-    // A say from what the voice keeps names the item's task (#1237).
-    let done = |task| {
-        vec![
-            nod.clone(),
-            Call::SayFrom(pai_skills::Source::Tasks, Some(task)),
-        ]
-    };
+    let done = || vec![nod.clone(), Call::Say("It is done.".into())];
     let failed = vec![
         nod.clone(),
         Call::Dim {
@@ -6428,7 +6314,7 @@ fn each_item_of_a_list_on_its_own_and_steps_by_the_trigger_that_fired() {
     // 30 s, is idle: done. At 50 s task 2 is idle again after working.
     assert_eq!(
         runs,
-        [(20, done(2)), (20, failed), (40, done(3)), (50, done(2))]
+        [(20, done()), (20, failed), (40, done()), (50, done())]
     );
 }
 
@@ -6527,38 +6413,6 @@ fn each_item_of_a_list_comes_or_turns_and_a_restart_or_reload_is_not_news() {
     );
 }
 
-/// #1237: an item's `from = "tasks"` ask names its task.
-#[test]
-fn an_items_tasks_ask_names_its_task() {
-    let dir = tempfile::tempdir().unwrap();
-    let says = |from: &str| {
-        let skill = load(&skill_with(
-            &dir.path().join(from),
-            "news",
-            &BY_ITEM
-                .replace("each = \"tasks\"", "each = \"settled\"")
-                .replace(
-                    "say = { from = \"tasks\" }",
-                    &format!("say = {{ from = \"{from}\" }}"),
-                ),
-        ))
-        .unwrap();
-        let mut engine = Engine::new(vec![skill]);
-        engine.observe("tasks/status", 1, settled(&[]).as_bytes(), None);
-        engine
-            .observe("tasks/status", 2, settled(&[(7, "idle")]).as_bytes(), None)
-            .into_iter()
-            .flat_map(|run| run.calls)
-            .filter(|call| matches!(call, Call::SayFrom(..)))
-            .map(|call| call.named())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        says("tasks"),
-        [("say", serde_json::json!({ "from": "tasks", "task": 7 }))]
-    );
-}
-
 /// The reviewer on #1042: item runs go in the items' order, by number when
 /// the key is one, across the skill's triggers. Task 9 done and task 10
 /// failed in one message are 9's run, then 10's; "10" sorted as text came
@@ -6625,11 +6479,7 @@ fn an_items_run_asked_of_the_policy_goes_ahead_only_while_its_item_holds() {
         run.ask.as_ref().unwrap(),
         &serde_json::json!({ "skill": "news", "act": "news" })
     );
-    let done = vec![
-        Call::Gesture("nod".into()),
-        // Made again from the run's item: it still names task 1 (#1237).
-        Call::SayFrom(pai_skills::Source::Tasks, Some(1)),
-    ];
+    let done = vec![Call::Gesture("nod".into()), Call::Say("It is done.".into())];
     assert_eq!(engine.still(run, 3), Some(done));
     // Task 1 working again, or gone: nothing is done.
     status(&mut engine, 4, &[(1, "working"), (2, "working")]);
@@ -6758,7 +6608,7 @@ fn the_program_with_items(
         &format!(
             "[trigger]\ntopic = \"tasks/status\"\neach = \"{each}\"\nkey = \"task\"\n\
              field = \"state\"\nequals = \"idle\"\nwhen = \"appears\"\n\
-             [ask]\npolicy = \"news\"\n[[do]]\nsay = {{ from = \"tasks\" }}\n"
+             [ask]\npolicy = \"news\"\n[[do]]\nsay = \"It is done.\"\n"
         ),
     );
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -6806,11 +6656,8 @@ fn the_program_says_each_items_news_in_turn() {
     assert_eq!(says.len(), 2, "{says:?}");
     assert!(
         says.iter()
-            .all(|(_, line)| line.contains("\"from\":\"tasks\""))
+            .all(|(_, line)| line.contains("\"note\":\"It is done.\""))
     );
-    // Each ask names its own task, in the tasks' order (#1237).
-    assert!(says[0].1.contains("\"task\":1"), "{says:?}");
-    assert!(says[1].1.contains("\"task\":2"), "{says:?}");
     // The second is asked only once the first was spoken.
     assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
 }
@@ -6838,8 +6685,6 @@ fn a_queued_run_whose_item_left_is_let_go_and_the_next_still_starts() {
         ]
     );
     assert_eq!(says.len(), 2, "{says:?}");
-    assert!(says[0].1.contains("\"task\":4"), "{says:?}");
-    assert!(says[1].1.contains("\"task\":6"), "{says:?}");
     assert!(says[1].0 - says[0].0 >= Duration::from_millis(600));
 }
 
@@ -9566,10 +9411,7 @@ fn a_say_table_is_exact_words_or_a_note_at_its_priority() {
         ("{ text = \"Smoke.\", expires = \"500ms\" }", "1s to 1h"),
         ("{ text = \"Smoke.\", expires = \"2h\" }", "1s to 1h"),
         ("{ text = \"Smoke.\", expires = 120 }", "a duration"),
-        (
-            "{ from = \"schedule\", priority = 9 }",
-            "from and nothing else",
-        ),
+        ("{ from = \"schedule\" }", "say.from is not known"),
     ] {
         let skill = skill_with(
             dir.path(),
@@ -14664,30 +14506,6 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
     );
 }
 
-/// #940's next move: Task news' words are its own `[news.words]`, which the
-/// voice reads from the installed file. pai-skills holds them to the voice's
-/// own check: a copy from before them still loads (the voice says its
-/// built-in words, for one release), a line with a slot not its own is
-/// refused, and so is the table in a skill whose say is not from its source.
-#[test]
-fn news_words_are_checked_as_the_voice_reads_them() {
-    let dir = tempfile::tempdir().unwrap();
-    let name = "task-news";
-    let toml = include_str!("../../../../../skills/task-news/skill.toml");
-    load(&skill_with(&dir.path().join("own"), name, toml)).unwrap();
-    let older = &toml[..toml.find("\n# What it says (#940)").unwrap()];
-    load(&skill_with(&dir.path().join("older"), name, older)).unwrap();
-    let bad = toml.replace("two = \"two\"", "two = \"{who}\"");
-    assert_ne!(bad, toml);
-    let why = load(&skill_with(&dir.path().join("bad"), name, &bad)).unwrap_err();
-    assert!(why.contains("[news.words] "), "{why}");
-    // The same words in a skill whose say is a note of its own.
-    let noted = toml.replace("say = { from = \"tasks\" }", "say = \"Tell them.\"");
-    assert_ne!(noted, toml);
-    let why = load(&skill_with(&dir.path().join("noted"), name, &noted)).unwrap_err();
-    assert!(why.contains("[news] is the words of a say"), "{why}");
-}
-
 #[test]
 fn an_installable_or_addon_declaring_a_core_grant_is_refused() {
     let dir = tempfile::tempdir().unwrap();
@@ -16186,11 +16004,22 @@ light = { colour = "warm" }
         assert_eq!(observed(&mut engine, 8, 2, "other").len(), 1);
     }
 
+    const SAYS_AND_LIGHTS: &str = r#"
+[trigger]
+topic = "humans/faces/tracked"
+when = "appears"
+[ask]
+policy = "hello"
+[[do]]
+light = { colour = "warm" }
+say = "Say hello."
+"#;
+
     #[test]
-    fn a_source_ask_only_moves_when_voice_begins_it() {
+    fn a_say_only_moves_when_voice_begins_it() {
         // The executable fixture triggers on faces so it can isolate the
-        // runner's source-say handshake from Tasks and delivery policy.
-        let skill = FROM_TASKS.replace(
+        // runner's say handshake from delivery policy.
+        let skill = SAYS_AND_LIGHTS.replace(
             "light = { colour = \"warm\" }",
             "body = { look_at = \"face\" }\nlight = { colour = \"warm\" }",
         );
@@ -16200,9 +16029,7 @@ light = { colour = "warm" }
         assert_eq!((expired.looked, expired.requests.len()), (false, 0));
         let ask: serde_json::Value =
             serde_json::from_str(expired.asked.as_deref().unwrap()).unwrap();
-        assert_eq!(ask["from"], "tasks");
-        assert_eq!(ask["priority"], 5);
-        assert!(ask.get("note").is_none());
+        assert_eq!(ask["note"], "Say hello.");
 
         let begun = the_program_with(
             &skill,
@@ -16222,7 +16049,7 @@ light = { colour = "warm" }
     fn repeated_chances_keep_one_waiting_runner_and_no_look() {
         // An ask can wait until Voice expires it. Repeated trigger chances while that run waits must not
         // queue more executions or move the body without a begun response.
-        let skill = FROM_TASKS
+        let skill = SAYS_AND_LIGHTS
             .replace("when = \"appears\"", "when = \"present\"")
             .replace(
                 "light = { colour = \"warm\" }",

@@ -395,7 +395,8 @@ pub struct TaskWork {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ask: Option<String>,
     /// When the line that asked for it ended, on the bus's clock; with no
-    /// line, when it was asked for. A stop said since holds its acts.
+    /// line, when it was asked for. A stop said since holds its acts. Work from
+    /// before the lamp's start has [`Self::BEFORE_THIS_START`]: that clock is gone.
     pub line_us: u64,
     /// The id of that line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -417,10 +418,24 @@ pub struct TaskWork {
     /// nothing, and for work a person stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
+    /// for the work aloud has not been told it: whoever tells it gives the
+    /// number back (`tasks/work_told`). Absent once it was told, when there is
+    /// nothing to tell, and for work nobody asked for aloud.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untold: Option<u64>,
+}
+
+impl TaskWork {
+    /// The number of the word that it never reached its agent.
+    pub const NEVER_BEGAN: u64 = 0;
+    /// The `line_us` of work that was asked for before the lamp's start.
+    pub const BEFORE_THIS_START: u64 = 0;
 }
 
 /// The work started since the lamp's start, open or ended, as far as the
-/// tasks part keeps it (contract 0.184). Work is here before it is handed
+/// tasks part keeps it (contract 0.184), and work from before it that whoever
+/// asked aloud is still owed (contract 0.261). Work is here before it is handed
 /// over, so an act of it is never of unknown work. It says who asked and
 /// what for, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
