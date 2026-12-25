@@ -1043,6 +1043,15 @@ impl Senses for BusSenses {
         let good = Duration::from_micros(age) <= VoiceNow::GOOD_FOR;
         now.answers.filter(|_| good)
     }
+    fn voice_asks(&self) -> Vec<String> {
+        use pai_msgs::ActNow;
+        let said = self.bus.latest(ActNow::TOPIC).ok().flatten();
+        let now = said.filter(|message| !message.expired);
+        let now = now.and_then(|message| message.parse::<ActNow>().ok());
+        let voice = now.filter(|now| now.check().is_ok()).map(|now| now.voice);
+        let asks = voice.map(|voice| voice.now.into_iter().chain(voice.waiting));
+        asks.into_iter().flatten().map(|ask| ask.id).collect()
+    }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
     }
