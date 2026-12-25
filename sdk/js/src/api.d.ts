@@ -736,7 +736,10 @@ export type Doing = "drinking" | "eating" | "break" | "none";
 export type DoingSeen = { what: Doing; confidence: number };
 
 /** A move sent whole on `BodyMoveRequest`: how far each joint is from the lamp's pose at each step, in servo counts (pitch, roll, yaw, shoulder, elbow), beginning and ending at nothing. */
-export type DrawnMove = { step_ms: number; frames: Array<Array<number>>; hand_over_at_ms?: number | null };
+export type DrawnMove = { step_ms: number; frames: Array<Array<number>>; hand_over_at_ms?: number | null; path?: DrawnPath };
+
+/** How a `DrawnMove` goes from one frame to the next. */
+export type DrawnPath = "smooth" | "straight";
 
 /** The level kept now. */
 export type Energy = { level: number; chosen: boolean };
