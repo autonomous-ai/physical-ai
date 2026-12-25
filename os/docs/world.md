@@ -165,6 +165,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **A line never waits for its judgment,** since `pai-mind` may be waiting for the stream to read that line.
 - **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
 - **A line whose words are not known** says so: `heard.words_unknown`, when speech to text failed on it (contract 0.165). With neither that nor `words`, it was a sound with no word in it.
+- **A line without words that is being read again** (`again: coming`, contract 0.265) is told once that reading has gone one way or the other: with the words it found, as a person's, or as a sound. `at_us` stays when it was over, and `spoke_ms_ago` counts from then too. One that had words is told at once with them, and its better words are not told here.
 - **A forget** (`memory/forgot`, `memory/forgot_one`) takes out all that was said before it, and an answer that comes later to a line from before. What was done stays.
 - **Which forget it knows of:** `forgot_us` (contract 0.238), when memory told the newest one, by the time in that message. A `pai-world` begun since then says when it began. The list then has nothing said by that time. Whoever keeps what was made of the list keeps this beside it.
 - **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone: a restart keeps no entry, and its numbers begin from the lamp's clock, past all given before.

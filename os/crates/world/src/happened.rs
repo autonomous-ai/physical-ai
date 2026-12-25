@@ -4,8 +4,8 @@
 use pai_msgs::memory_record::Withheld;
 use pai_msgs::{
     Actor, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedLine, HappenedSaid,
-    HearingLine, LineSource, MindDecision, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind,
-    WorldHappened, WorldPicture,
+    HearingLine, LineSource, MindDecision, OwnLine, ReadAgain, RobotOutcome, SaidLine, Went,
+    WorldEventKind, WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -17,7 +17,9 @@ const LINES_KEPT: usize = 128;
 #[derive(Debug, Default)]
 struct Line {
     id: String,
-    /// When it was over, once it was read.
+    /// When it was over, as it was first told.
+    over_us: Option<u64>,
+    /// The same, once an entry has it.
     heard_us: Option<u64>,
     care: bool,
     /// `pai-call`'s settled word, and whether an entry has told it.
@@ -111,10 +113,15 @@ impl List {
     }
 
     /// A line that is over, and who said it when that is known. The voice says one again when
-    /// `pai-call` comes back: it was said once.
+    /// `pai-call` comes back: it was said once. One without words that is being read again (contract
+    /// 0.265) is told when that has gone one way or the other: whether somebody spoke isn't known yet.
     pub(crate) fn heard(&mut self, line: &HearingLine, person: Option<String>, at_us: u64) {
         let known = self.line(&line.line);
         if known.heard_us.is_some() {
+            return;
+        }
+        let at_us = *known.over_us.get_or_insert(at_us);
+        if line.again == Some(ReadAgain::Coming) && line.words.is_none() {
             return;
         }
         known.heard_us = Some(at_us);
@@ -142,9 +149,10 @@ impl List {
         });
     }
 
-    /// Whether `line` was over before.
-    pub(crate) fn was_heard(&self, line: &str) -> bool {
-        (self.lines.iter()).any(|known| known.id == line && known.heard_us.is_some())
+    /// When `line` was over, if it was told before, and whether an entry has it.
+    pub(crate) fn was_over(&self, line: &str) -> Option<(u64, bool)> {
+        let known = self.lines.iter().find(|known| known.id == line)?;
+        Some((known.over_us?, known.heard_us.is_some()))
     }
 
     /// `pai-call`'s last word on a line: in the line's own entry while that isn't told yet.

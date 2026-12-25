@@ -1193,12 +1193,14 @@ impl World {
     /// `hearing/line`, once it is over: news when someone was turned to the
     /// lamp as it was said, as the line itself says (`faced`, contract 0.141).
     pub fn hearing_line(&mut self, line: &LineSeen, at_us: u64) {
-        // Its second reading, or the voice telling it again: nobody spoke then.
-        if self.grown.happened.was_heard(&line.line) {
-            return;
+        // Told again, by the voice or for its second reading: nobody spoke now. When that found the
+        // first words in it, somebody did, as it was first over.
+        let was = self.grown.happened.was_over(&line.line);
+        if line.worded && was.is_none_or(|(_, told)| !told) {
+            self.grown.spoke(was.map_or(at_us, |(over_us, _)| over_us));
         }
-        if line.worded {
-            self.grown.spoke(at_us);
+        if was.is_some() {
+            return;
         }
         if line.r#final && line.faced && pai_msgs::is_id(&line.line) {
             self.grown
