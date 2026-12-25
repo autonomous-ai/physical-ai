@@ -13,7 +13,7 @@ use pai_bus::{
     Bus,
     service::{Caller, Request, Server, Writer},
 };
-use pai_ipc::volume_call::{TYPE, VOLUME_CALL};
+use pai_ipc::volume_call::{LEVEL, TYPE, VOLUME_CALL};
 use pai_msgs::{Diagnostic, Went};
 use serde_json::{Value, json};
 use std::{
@@ -35,11 +35,14 @@ pub const CARD_ENVIRONMENT: &str = "PAI_MIXER_CARD";
 pub const CONTROL_ENVIRONMENT: &str = "PAI_MIXER_CONTROL";
 
 const ACT: &str = "pai-act.service";
+/// The developer kit's bridge, which reads the level and asks nothing else here.
+const BRIDGE: &str = "pai-bridge.service";
 #[cfg(target_os = "linux")]
 const CALLERS: &[Writer] = &[
     Writer::new(ACT, "pai"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
+    Writer::new(BRIDGE, "pai"),
 ];
 /// No kernel names a caller off Linux: there also the developer's own processes.
 #[cfg(not(target_os = "linux"))]
@@ -47,6 +50,7 @@ const CALLERS: &[Writer] = &[
     Writer::new(ACT, "pai"),
     Writer::new("pai-cloud.service", "pai"),
     Writer::new("pai-skills.service", "pai"),
+    Writer::new(BRIDGE, "pai"),
     Writer::same_user(),
 ];
 
@@ -326,8 +330,11 @@ impl<M: Mixer> Speaker<M> {
         let op = request.body["op"].as_str().unwrap_or_default();
         let name = request.body["name"].as_str().unwrap_or_default();
         let act = op == "call" && changes(name);
+        let kit = request.caller.unit.as_deref() == Some(BRIDGE);
         let reply = if act && !may_change(&request.caller) {
             json!({"ok": false, "code": "not_allowed", "error": "a change is asked of act/ask"})
+        } else if kit && !(op == "call" && name == LEVEL) {
+            json!({"ok": false, "code": "not_allowed", "error": "the level alone is read here"})
         } else if caps_service::is_operation(op) {
             self.limit(&request.body)
         } else if op == "call" {

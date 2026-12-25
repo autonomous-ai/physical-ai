@@ -1092,6 +1092,48 @@ fn a_change_that_did_not_come_through_the_action_layer_is_refused() {
     serving.join().unwrap().unwrap();
 }
 
+/// The developer kit's bridge reads the level here and asks nothing else: the limits, which a
+/// skill sets, are not its to read or set, and its changes go by `act/ask`.
+#[test]
+fn the_kits_bridge_reads_the_level_and_nothing_else() {
+    let home = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(home.path()).unwrap();
+    let bridge = "pai-bridge.service";
+    let caller = Caller {
+        pid: std::process::id(),
+        uid: 0,
+        unit: Some(bridge.into()),
+    };
+    let callers = &[Writer::new(bridge, "root")];
+    let mut server =
+        Server::bind_private_for_test(&bus, VOLUME_CALL, TYPE, "volume", callers, caller).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let serving = {
+        let stop = stop.clone();
+        std::thread::spawn(move || {
+            let speaker = Speaker {
+                sound: Some(Volume::new(Plain(50), 100)),
+                owed: None,
+                caps: None,
+                state: None,
+                said: None,
+                health: None,
+            };
+            serve(&mut server, speaker, &stop, &Instant::now)
+        })
+    };
+    assert_eq!(
+        ask(&bus, "volume_level", json!({}))["result"]["level"]["raw"],
+        50
+    );
+    assert_eq!(ask(&bus, "volume_up", json!({}))["code"], "not_allowed");
+    for op in ["caps_get", "caps_put"] {
+        assert_eq!(exchange(&bus, json!({"op": op}))["code"], "not_allowed");
+    }
+    stop.store(true, Ordering::Release);
+    serving.join().unwrap().unwrap();
+}
+
 struct Plain(u8);
 impl Mixer for Plain {
     fn get(&mut self) -> io::Result<u8> {

@@ -2227,6 +2227,7 @@ dependencies = [
  "pai-ipc",
  "pai-msgs",
  "pai-robot-file",
+ "pai-volume",
  "rustix",
  "serde",
  "serde_json",

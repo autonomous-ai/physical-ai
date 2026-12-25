@@ -725,6 +725,11 @@ impl Act {
                 return;
             }
         };
+        if call.caller.unit.as_deref() == Some(KIT) && !the_kit_may(&request) {
+            (self.note)("act/ask: more than the developer kit may ask, refused".into());
+            self.reply(call, refused("not_allowed"));
+            return;
+        }
         // A marked act has its own way in, a talk comes here with its words,
         // and only the stream keeps notes this way.
         if request.when.is_some()
@@ -1511,6 +1516,27 @@ fn of_the_mood(mut request: pai_msgs::LightRequest) -> pai_msgs::LightRequest {
 }
 
 /// `act/ask`'s refusal, with its short code.
+/// The developer kit's bridge as the kernel names it.
+const KIT: &str = "pai-bridge.service";
+
+/// Whether the developer kit may ask `request`. A laptop's program could change the lamp's volume
+/// before the volume's changes came here, and it gains nothing by their coming: the named volume
+/// functions, as an app's own ask, and nothing else.
+fn the_kit_may(request: &ActRequest) -> bool {
+    request.from == pai_msgs::ActFrom::App
+        && request.action.kind == ActionKind::Call
+        // The one table of who does what: a part's own call, never one of `pai-actions`'.
+        && pai_msgs::Actor::of_call(&request.action.what) != pai_msgs::Actor::Actions
+        // Its own ask, never a line a person said to the lamp.
+        && request.asked_by.as_ref() == Some(&request.id)
+        && request.action.answers.is_none()
+        && request.when.is_none()
+        && request.piece.is_none()
+        && request.drawn.is_none()
+        && request.work.is_none()
+        && request.said_us.is_none()
+}
+
 fn refused(why: &str) -> ActAskReply {
     ActAskReply {
         turn: "refused".into(),
@@ -2248,6 +2274,73 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(reply["turn"], "given", "{reply}");
         assert!(from.elapsed() < waits / 2, "{:?}", from.elapsed());
+    }
+
+    /// The developer kit's bridge asks the volume's changes as an app's own and nothing else: a
+    /// talk, a skill, a move, another call, or a volume change under another `from` is refused.
+    #[test]
+    fn the_developer_kit_asks_the_volume_and_nothing_else() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-kit-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new(KIT, "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some(KIT.into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let asks = [
+            ("talk", json!({"kind": "talk", "what": "say hello"})),
+            ("app", json!({"kind": "talk", "what": "say hello"})),
+            ("app", json!({"kind": "skill", "what": "dance"})),
+            ("app", json!({"kind": "body", "what": "nod"})),
+            ("app", json!({"kind": "call", "what": "light_on"})),
+            ("app", json!({"kind": "call", "what": "set_timer"})),
+            ("app", json!({"kind": "call", "what": "volume_level"})),
+            // As if a person had asked in a line the lamp heard.
+            ("app:line", json!({"kind": "call", "what": "volume_up"})),
+            ("talk", json!({"kind": "call", "what": "volume_up"})),
+            ("app", json!({"kind": "call", "what": "volume_up"})),
+        ];
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "bridge")
+                    .unwrap();
+            asks.iter()
+                .enumerate()
+                .map(|(number, (from, action))| {
+                    let id = format!("k{number}");
+                    let (from, line) = from.split_once(':').unwrap_or((from, &id));
+                    let asked = json!({"id": id, "at_us": 1, "cause": id, "asked_by": line,
+                        "from": from, "action": action});
+                    client.call(&id, &asked, Duration::from_secs(20)).unwrap()
+                })
+                .collect::<Vec<_>>()
+        });
+        let started = std::time::Instant::now();
+        while !asker.is_finished() && started.elapsed() < Duration::from_secs(60) {
+            act.wait(Duration::from_millis(100));
+            let now = pai_ipc::monotonic_us();
+            act.senses_at = Some((now, true));
+            act.hold_at = Some((now, Vec::new()));
+            act.poll(now);
+        }
+        let replies = asker.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let (volume, others) = replies.split_last().unwrap();
+        for reply in others {
+            assert_eq!(reply["why"], "not_allowed", "{reply}");
+        }
+        // No voice serves here: its ask got as far as the volume, not the guard.
+        assert_ne!(volume["why"], "not_allowed", "{volume}");
     }
 
     /// A talk said as it is written, against a voice of the test's own: its first piece is the whole
