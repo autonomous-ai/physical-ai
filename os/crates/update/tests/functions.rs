@@ -89,12 +89,13 @@ const SERVICES: &str = "services";
 /// skill's function (`PAI_USE_SKILL=on` since #2826;
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 2 before it; the FAQ's `lamp_help` since #5790, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 54, within the bound of 64.
+/// light's `point_light` since #5744): 50, within the bound of 64,
+/// since the voice's four about a person's own face went (contract 0.202: `pai-act` does them); before that 54.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 54;
+const PRODUCT_FUNCTIONS: usize = 50;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {
