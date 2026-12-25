@@ -421,6 +421,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // a search setting the voice had; a comment only.
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
+        // #12831: act-it-out, a skill the agent does by its page, is new.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
             "435debc1a31285876ad3bc1e702f28612cfea3f47b7bdec3273f74a7aaaff895",
