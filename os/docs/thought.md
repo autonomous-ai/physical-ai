@@ -199,7 +199,8 @@ with why, also when `pai-tasks` lost it in a restart (`since_us` is after the as
 **The last skill or job to end** carries its age into the next moments. The first moment tells
 the outcome once in what happened. Once it moves into the history, which gives the minute,
 the current moment says, for example, `Last work ended 3 s ago, your act: task be a storm
-(did, your ask, act-it-out).` The time comes from `robot/outcome`. An ask ID on
+(did, your ask, act-it-out).` The stream measures age from when it read `robot/outcome` on
+its own clock. On the virtual lamp the actor can use a different clock. An ask ID on
 `tasks/progress` can supply the skill name. A person's goal and note stay private. A cut or
 failed run has an end too. A dropped request never ran, so it leaves the last end in place.
 This reads the existing history and goes with it on a forget. The model decides what to do next.

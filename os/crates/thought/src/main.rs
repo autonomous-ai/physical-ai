@@ -382,7 +382,8 @@ fn outcome_told(outcome: &RobotOutcome, run: &str, now_us: u64, fresh: &mut Fres
     }
     fresh.did.push(stream::Did {
         ended_work,
-        at_us: if ended_work { outcome.at_us } else { now_us },
+        // The virtual lamp's actor and the stream can have different clocks.
+        at_us: now_us,
         ask: outcome.ask.clone(),
         what,
         went,
@@ -1533,9 +1534,8 @@ mod tests {
             outcome_told(&ended("run-6", who, what, went, why), "run", 9, &mut fresh);
             let told = fresh.did.last().unwrap();
             assert_eq!(told.ended_work, ran);
-            if ran {
-                assert_eq!(told.at_us, 5);
-            }
+            // The actor stamped 5 on its host clock. Thought read the end at 9 on its own clock.
+            assert_eq!(told.at_us, 9);
         }
         // None is among those that start a step.
         assert!(fresh.events.is_empty() && fresh.own.is_empty());
