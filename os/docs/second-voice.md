@@ -6845,7 +6845,7 @@ not "…": the voice does not start`.
 (`WordMark::voice`, `whispers`). It stands in square brackets before the phrase in what the speech service is asked
 for, and nowhere else: what was said, the lamp's own-echo check and the thread have the words alone
 (`second_provider/sounds.rs`). It ends with its sentence, as each is asked for by itself. In an exact line (`voice/say`)
-the marked sentence is asked for apart. Only ElevenLabs' `eleven_v…` models are given it (`net/tts.rs`, `told`); any
+the marked sentence is asked for apart, and the line begins as soon as its first part is made. Only ElevenLabs' `eleven_v…` models are given it (`net/tts.rs`, `told`); any
 other voice is asked for the words alone. A piece the voice could not start, said again with the next one, goes without it.
 
 **One voice per lamp** (the owner, 19 Oct: "some lamps ship with Gemini,
@@ -8309,13 +8309,15 @@ asked, and the stream hears it.
   `/run/pai-voice/typed.sock`, `0600` in the voice's own `0700` folder, and on Linux only a
   root peer is heard. The text is 1 to 300 characters on one line.
 - **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>"}`, or
-  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"no_voice"|"not_root"}`. The
+  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"paused"|"no_voice"|"not_root"}`. The
   exit code is 0 either way.
 - **Taken once it is said on `hearing/line`** (contract 0.225): final at once, called for `typed`,
   with no `who`. The mind answers it from there, told `why: "typed"`, so nothing after that can
   refuse it. Until 0.225 the voice then waited 3 s for the lamp to be free and said `busy`, and the
   mind answered it all the same: typed again, it was answered twice. A muted lamp says nothing there
-  and refuses (`muted`).
+  and refuses (`muted`), and so does one the keeper has paused (`paused`), which would hold the
+  answer back. One the process that hears doesn't come to in 250 ms is taken back, never said, and
+  told as `no_voice`.
 - **Its answer has a turn opened for it as its words come,** as a line only the stream called does:
   when the lamp is free, so typing never talks over a person. One whose answer fails has no line said
   aloud for it.

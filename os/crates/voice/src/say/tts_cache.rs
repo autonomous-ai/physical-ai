@@ -17,6 +17,7 @@
 //! (#4883, [`MOST_FILES`]).
 use super::SOUND_RATE;
 use crate::language::Language;
+use crate::second_provider::sounds::Part;
 use crate::speaker_stream::Feed;
 use sha2::{Digest, Sha256};
 use std::{
@@ -708,11 +709,32 @@ impl TtsCache {
         text: &str,
         voice: Option<&str>,
     ) -> Result<Played, String> {
+        self.play_pieces(pieces(text), as_written(text, &pieces(text)), voice)
+    }
+
+    /// [`Self::render_played`] for a line already in `parts`, each asked for by itself: one with a
+    /// sound of its own (`second_provider::sounds`). It begins as soon as its first part is made.
+    pub(crate) fn render_parts(
+        self: &Arc<Self>,
+        parts: Vec<Part>,
+        voice: Option<&str>,
+    ) -> Result<Played, String> {
+        let (words, asked) = (parts.into_iter())
+            .map(|part| (part.words, part.asked))
+            .unzip();
+        self.play_pieces(asked, words, voice)
+    }
+
+    fn play_pieces(
+        self: &Arc<Self>,
+        pieces: Vec<String>,
+        words: Vec<String>,
+        voice: Option<&str>,
+    ) -> Result<Played, String> {
         if voice.is_none() && self.stream.is_some() {
-            return self.stream_played(text);
+            return self.stream_played(pieces, words);
         }
-        let pieces = pieces(text);
-        if pieces.len() == 1 {
+        if let [text] = pieces.as_slice() {
             return match voice {
                 Some(voice) => self.render_once_in(text, voice),
                 None => self.render_once(text),
@@ -744,10 +766,10 @@ impl TtsCache {
             eprintln!("pai-voice: a long exact line's later pieces are not rendered: {why}");
             feed.close_short();
         }
-        Ok(Played::Pieces(Arc::new(Pieces { feed })))
+        Ok(Played::Pieces(Arc::new(Pieces { feed, words })))
     }
 
-    /// An exact `text` streamed by the voice in front (Phonon on the lamp,
+    /// An exact line streamed by the voice in front (Phonon on the lamp,
     /// [`Self::streaming`]), played from a feed of its own as its sound
     /// comes (the Reviewer-lead's P2 on #8768's pull request: rendered
     /// whole within [`render_within`], a line of more than about 6 s of
@@ -757,8 +779,11 @@ impl TtsCache {
     /// first piece's first sound is in the feed, within Phonon's
     /// first-sound bound, or once the lamp's own voice said the first
     /// piece in its place. Refused, as before, when neither could.
-    fn stream_played(self: &Arc<Self>, text: &str) -> Result<Played, String> {
-        let pieces = pieces(text);
+    fn stream_played(
+        self: &Arc<Self>,
+        pieces: Vec<String>,
+        words: Vec<String>,
+    ) -> Result<Played, String> {
         // Room for the sound made ahead of what plays, each piece within
         // the cap: a stream is held back past MOST_FRAMES ([`room_in`]).
         let feed = Feed::for_line(2 * MOST_FRAMES as usize);
@@ -770,7 +795,7 @@ impl TtsCache {
             .spawn(move || cache.stream_line(&pieces, &fed, begun))
             .map_err(|why| format!("not rendered: {why}"))?;
         match first.recv() {
-            Ok(Ok(())) => Ok(Played::Pieces(Arc::new(Pieces { feed }))),
+            Ok(Ok(())) => Ok(Played::Pieces(Arc::new(Pieces { feed, words }))),
             Ok(Err(why)) => Err(why),
             Err(_) => Err("not rendered: the line's renderer ended".to_owned()),
         }
@@ -1170,12 +1195,19 @@ fn in_pieces(
 #[derive(Debug)]
 pub struct Pieces {
     feed: Arc<Feed>,
+    /// The line's own words, by the piece that says them.
+    words: Vec<String>,
 }
 
 impl Pieces {
     /// The feed its pieces come through, for the speaker.
     pub fn feed(&self) -> Arc<Feed> {
         Arc::clone(&self.feed)
+    }
+
+    /// The line's own words, by the piece that says them: a mark's moment is found in these.
+    pub fn words(&self) -> &[String] {
+        &self.words
     }
 }
 
@@ -3387,6 +3419,46 @@ mod tests {
             ],
             "Phonon, then the lamp's to the end"
         );
+    }
+
+    /// A line with a sound of its own (contract 0.221) begins once its first part is made, the next
+    /// one still being asked for, and a mark finds its moment in the line's own words.
+    #[test]
+    fn a_line_with_a_sound_begins_with_its_first_part() {
+        let (made, wait) = std::sync::mpsc::channel::<()>();
+        let wait = std::sync::Mutex::new(wait);
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let seen = Arc::clone(&asked);
+        let render: Render = Box::new(move |text: &str| {
+            seen.lock().unwrap().push(text.to_owned());
+            if text.starts_with('[') {
+                wait.lock().unwrap().recv().unwrap();
+            }
+            Ok(vec![1; 2_400])
+        });
+        let dir = scratch("a_sound_in_parts");
+        let cache = Arc::new(TtsCache::new(&dir, "voice", "model", "", render));
+        let whispers = pai_msgs::WordMark {
+            id: "m1".into(),
+            at: 9,
+            voice: Some("whispers".into()),
+        };
+        let text = "Lean in. I have a secret.";
+        let parts = crate::second_provider::sounds::parts(text, &[whispers]).unwrap();
+        // Were it made whole first, this would wait for ever.
+        let Played::Pieces(played) = cache.render_parts(parts, None).unwrap() else {
+            panic!("its parts play as they come");
+        };
+        assert_eq!(played.words(), ["Lean in. ", "I have a secret."]);
+        made.send(()).unwrap();
+        assert!(
+            heard_from(&played.feed()).len() > 2_400,
+            "more than its first part"
+        );
+        assert!(!played.feed().short(), "said whole");
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[1].trim(), "[whispers] I have a secret.");
     }
 
     /// The Reviewer-lead's P3 3 on #8754's pull request: Phonon's model

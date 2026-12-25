@@ -1043,13 +1043,6 @@ const OPENED_ALONE_EVERY: Duration = Duration::from_secs(120);
 /// lamp, 23 Dec 05:15: "look over here" turned it right, and two rest
 /// glances 9 and 13 s later read as a search (CLAUDE.md rule 8).
 const ASKED_MOVE_REST: Duration = Duration::from_secs(15);
-/// Under presence (#7301): someone at the lamp keeps a
-/// standing lamp up only this long after the last talk or arrival. After
-/// it the lamp folds calmly at the end of its window, the person still
-/// there, and stands again when spoken to: a sway for hours at the edge of
-/// someone's sight is a reason to turn it off (the first builder, 15:42).
-/// lamp-74ff's elbow took 30 to 40 minutes to heat standing (#7289).
-pub const QUIET_STAND: Duration = Duration::from_secs(15 * 60);
 /// Under presence: for this long after an arrival or the end
 /// of talk the shifts at rest come at two energy levels above the owner's,
 /// for this long again at one above, then at the owner's own.
@@ -6357,7 +6350,14 @@ pub(crate) fn run_alive(
         standing,
         looking,
         news,
-        move || (asked(), Priority::Conversation),
+        move || {
+            // Nobody names an ask here, so no `pai-act` is there: the body goes by its own clocks.
+            let asked = Asked {
+                act_gone: true,
+                ..asked()
+            };
+            (asked, Priority::Conversation)
+        },
         watch,
     )
 }
@@ -9300,20 +9300,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // stays up while a program moves it; a folded one is not
                 // stood up by a hold alone.
                 awake_until = Some(now + up.awake);
-            } else if present
+            } else if (!asked_now.act_gone || present)
                 && stand > 0.0
                 && !kept_down
-                && stirred_at.is_some_and(|at| now.saturating_sub(at) < QUIET_STAND)
-                && report.last.is_none_or(|last| {
-                    ARM.iter()
-                        .all(|joint| last[joint.index()].temperature < crate::bus_out::WARM)
-                })
+                && !warm
                 && awake_until.is_some_and(|until| now < until)
             {
-                // Someone at the lamp (#7301): a lamp that is up stays up
-                // for them, as with the lease never standing a folded one,
-                // for no more than `QUIET_STAND` after the last talk or
-                // arrival, never once an arm
+                // A lamp that is up stays up until it is asked down, by the
+                // stream or a person (contract 0.119): no time of the body's
+                // folds it while `pai-act` is there to be asked. With `pai-act`
+                // gone, someone at the lamp keeps it up (#7301). As with the
+                // lease never standing a folded one, and never once an arm
                 // joint is warm: it folds calmly at the window's end,
                 // before the strain guard's hot sit-down.
                 awake_until = Some(now + up.awake);

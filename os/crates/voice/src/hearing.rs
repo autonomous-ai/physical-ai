@@ -1101,6 +1101,8 @@ pub struct Told {
     unsettled: std::sync::Mutex<VecDeque<HearingLine>>,
     /// A new `pai-call` runs, and hasn't heard them.
     again: std::sync::atomic::AtomicBool,
+    /// The typed lines the thread hasn't come to ([`typed_line`]).
+    typed: std::sync::Mutex<Vec<TypedWaits>>,
 }
 
 impl Told {
@@ -1263,6 +1265,7 @@ static TOLD: Told = Told {
     wake: std::sync::OnceLock::new(),
     unsettled: std::sync::Mutex::new(VecDeque::new()),
     again: std::sync::atomic::AtomicBool::new(false),
+    typed: std::sync::Mutex::new(Vec::new()),
 };
 
 /// `request`'s words, whole and only the person's, told by the voice's engine
@@ -1521,22 +1524,51 @@ pub const SUBSCRIBER: &str = "voice_hearing";
 /// How often the thread looks when nothing can wake it.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
-/// Typed lines waiting for the thread ([`typed_line`]): when each began, its words, and
-/// where its id goes.
-static TYPED: std::sync::Mutex<Vec<(u64, String, std::sync::mpsc::Sender<String>)>> =
-    std::sync::Mutex::new(Vec::new());
+/// A typed line waiting for the thread ([`typed_line`]).
+struct TypedWaits {
+    /// Which ask it is, for the asker to take it back.
+    ask: u64,
+    start_us: u64,
+    words: String,
+    /// Where its id goes, or none.
+    id: std::sync::mpsc::Sender<Option<String>>,
+}
 
 /// The longest a typed line waits for the thread to say it.
 pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// Says a line typed on the lamp itself, `words` begun at `start_us`, on `hearing/line`
-/// ([`Hearing::typed`]), and gives its id; none while the lamp is muted, and when the thread
-/// doesn't say it in [`TYPED_WAIT`] (it isn't running). Not for the coordinator: it waits.
-pub fn typed_line(start_us: u64, words: &str) -> Option<String> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    TYPED.lock().ok()?.push((start_us, words.to_owned(), tx));
-    TOLD.wake();
-    rx.recv_timeout(TYPED_WAIT).ok()
+/// ([`Hearing::typed`]), and gives its id; none while the lamp is muted. One the thread didn't
+/// come to in [`TYPED_WAIT`] is taken back and never said, as its asker is told so: an error.
+/// Not for the coordinator: it waits.
+pub fn typed_line(start_us: u64, words: &str) -> Result<Option<String>, &'static str> {
+    typed_line_by(&TOLD, start_us, words)
+}
+
+/// [`typed_line`], by the thread that reads `told`.
+fn typed_line_by(told: &Told, start_us: u64, words: &str) -> Result<Option<String>, &'static str> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static ASKS: AtomicU64 = AtomicU64::new(0);
+    const UNSAID: &str = "unavailable";
+    let ask = ASKS.fetch_add(1, Ordering::Relaxed);
+    let (id, said) = std::sync::mpsc::channel();
+    told.typed.lock().map_err(|_| UNSAID)?.push(TypedWaits {
+        ask,
+        start_us,
+        words: words.to_owned(),
+        id,
+    });
+    told.wake();
+    if let Ok(line) = said.recv_timeout(TYPED_WAIT) {
+        return Ok(line);
+    }
+    // The thread says a line and gives its id with the list held: one no
+    // longer there was said just now, and its id has come.
+    told.typed
+        .lock()
+        .map_err(|_| UNSAID)?
+        .retain(|waits| waits.ask != ask);
+    said.try_recv().map_err(|_| UNSAID)
 }
 
 /// Says `hearing/turn` and `hearing/line` on `bus_root`, on a thread of the
@@ -1703,11 +1735,9 @@ pub fn run(
         }
         hearing.tick(now);
         let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
-        if let Ok(mut typed) = TYPED.lock() {
-            for (start_us, words, id) in typed.drain(..) {
-                if let Some(line) = hearing.typed(start_us, &words) {
-                    let _ = id.send(line);
-                }
+        if let Ok(mut typed) = told.typed.lock() {
+            for waits in typed.drain(..) {
+                let _ = waits.id.send(hearing.typed(waits.start_us, &waits.words));
             }
         }
         let (said_turns, said_lines) = hearing.take();

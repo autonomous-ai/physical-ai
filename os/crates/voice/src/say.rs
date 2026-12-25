@@ -1872,10 +1872,9 @@ impl Ticket {
     /// An exact line's words, in the pieces they are rendered in.
     fn words(&self) -> Option<Vec<String>> {
         let (text, _) = self.line.said.as_ref()?;
-        Some(if self.pieces.is_some() {
-            tts_cache::as_written(text, &tts_cache::pieces(text))
-        } else {
-            vec![text.clone()]
+        Some(match &self.pieces {
+            Some(pieces) => pieces.words().to_vec(),
+            None => vec![text.clone()],
         })
     }
 
@@ -3719,7 +3718,7 @@ fn prepare(
                 sounds.and_then(|marks| crate::second_provider::sounds::parts(text, marks));
             let voice = request.line.voice.as_deref();
             let (played, said) = match sounds {
-                Some(parts) => (recordings.voiced(&parts, voice)?, text),
+                Some(parts) => (recordings.voiced(parts, voice)?, text),
                 None => recordings.played(text, voice)?,
             };
             let (samples, pieces) = match played {
@@ -4263,18 +4262,15 @@ impl Recordings {
     }
 
     /// An exact line with a sound of its own, `parts` of it asked for one after another
-    /// (`second_provider::sounds`), rendered now and never kept, or why not.
-    fn voiced(&self, parts: &[String], voice: Option<&str>) -> Result<tts_cache::Played, String> {
-        let cache = self
-            .cache
-            .as_ref()
-            .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?;
-        let rendered = parts.iter().map(|part| match voice {
-            Some(voice) => cache.render_once_in(part, voice),
-            None => cache.render_once(part),
-        });
-        let whole: Result<Vec<_>, _> = rendered.collect();
-        Ok(tts_cache::Played::Whole(whole?.concat()))
+    /// (`second_provider::sounds`), or why not. Never kept, and played as it comes.
+    fn voiced(
+        &self,
+        parts: Vec<crate::second_provider::sounds::Part>,
+        voice: Option<&str>,
+    ) -> Result<tts_cache::Played, String> {
+        (self.cache.as_ref())
+            .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?
+            .render_parts(parts, voice)
     }
 
     /// An exact `text` rendered now in the lamp's voice named `voice`, never
