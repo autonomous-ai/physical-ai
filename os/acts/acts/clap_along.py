@@ -18,16 +18,16 @@ async def clap_along(robot, size=1.0, speed=1.0):
         return tuple(c * palm * (1 - flash) + flash for c in hand)
 
     def open_wide(direction):
-        return {"turn": 10 * direction, "tilt": -14 * direction, "shoulder": -12, "elbow": 12, "nod": 1}
+        return {"turn": 10 * direction, "tilt": -14 * direction, "shoulder": -8, "elbow": 12, "nod": 6}
 
-    clap = {"turn": 0, "tilt": 0, "shoulder": 11, "elbow": -9, "nod": 13}
+    clap = {"turn": 0, "tilt": 0, "shoulder": 7, "elbow": 0, "nod": 0}
     rhythm = Flow(
         body=[
             (1.3, open_wide(side)), (2.7, clap), (4.6, open_wide(-side)), (6.4, clap),
             (7.9, open_wide(side)), (8.7, open_wide(side)),
-            (10.3, clap | {"shoulder": 16, "elbow": -12, "nod": 16}),
-            (12.3, {"turn": -10 * side, "tilt": 16 * side, "shoulder": 6, "elbow": 26, "nod": 5}),
-            (13.7, {"tilt": 3 * side, "elbow": 9, "nod": -8}),
+            (10.3, clap | {"shoulder": 10, "elbow": 0, "nod": -2}),
+            (12.3, {"turn": -10 * side, "tilt": 16 * side, "shoulder": 12, "elbow": 26, "nod": 5}),
+            (13.7, {"tilt": 3 * side, "shoulder": 5, "elbow": 9, "nod": -8}),
             (15, {}),
         ],
         light=[
