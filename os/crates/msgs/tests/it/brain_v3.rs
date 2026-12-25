@@ -2888,6 +2888,22 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         serde_json::json!({"text": "tea", "seconds": 5}),
         "set_timer"
     ));
+    // A timer says whose it is, one person's or the room's, and is one of the schedule's own functions.
+    let timer = |what: &str, caller: serde_json::Value| {
+        let request: ActRequest =
+            serde_json::from_value(serde_json::json!({"id": "t1", "at_us": 1,
+            "from": "agent", "task": 7, "caller": caller,
+            "action": {"kind": "call", "what": what, "args": {"text": "tea", "seconds": 5}}}))
+            .unwrap();
+        request.check().is_ok()
+    };
+    let person = "p-0123456789abcdef";
+    let theirs = serde_json::json!({"asker": {"person": person}, "setter": person});
+    assert!(timer("set_timer", theirs.clone()));
+    assert!(timer("cancel_reminder", serde_json::json!({})));
+    assert!(!timer("set_timer", serde_json::json!({"everyone": true})));
+    assert!(!timer("schedule_change", theirs.clone()));
+    assert!(!timer("volume_up", theirs));
     assert!(!ask("talk", 7.into(), "body", None));
     assert!(ask("talk", ().into(), "body", None));
     let may = pai_msgs::ActAskReply::may_ask;

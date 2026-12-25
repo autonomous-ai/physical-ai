@@ -30,8 +30,12 @@ Until 25 December 2026 `pai-actions` did.
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
-  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud` and `pai-skills` (as `pai`) and
-  `pai-voice` (root).
+  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud`, `pai-skills` and
+  `pai-control` (as `pai`) and `pai-voice` (root).
+- **An agent's work** (contract 0.210) asks through its door, `pai-control`: a change by `act/ask`, the list here. Its
+  claim names it (`claim.source`, `agent:7`). What it sets keeps that in the id of its ask (`agent:7.` and the rest),
+  which the store already keeps with each item, so an older build reads the same store. It changes only those: any other
+  is `not_yours`, also one the person it works for set. In the list its own have `yours: true`.
 - **The voice, the app and a skill's step** ask through `pai_schedule::door`, which picks the way. It
   asks once: when no answer comes, the change may have been made, and it says so.
 - **`schedule_change`** is for such programs alone: `pai-act` takes it from `pai-bridge` and nobody else, it is

@@ -908,13 +908,21 @@ impl ActRequest {
                 ActionKind::Withdraw,
             ];
             // The `light` tool is a call, as the talk's is, with its end: without `seconds` it
-            // would be the person's own light. No other call is an agent's.
+            // would be the person's own light.
             let light = self.action.kind == ActionKind::Call
                 && crate::ActionServer::of_setting(&self.action.what)
                     == Some(crate::ActionServer::Light)
                 && self.action.args.contains_key("seconds");
-            if !light && !kinds.contains(&self.action.kind) {
-                return invalid("an agent moves, lights, and takes its own acts back".into());
+            // The `timer` tool, whose door says who asked for the work: what it sets is that person's.
+            let timer = self.action.kind == ActionKind::Call
+                && crate::Actor::SCHEDULE_CALLS.contains(&self.action.what.as_str())
+                && (self.caller.as_ref()).is_some_and(|caller| !caller.everyone);
+            if !light && !timer && !kinds.contains(&self.action.kind) {
+                return invalid(
+                    "an agent moves, lights, sets timers for whoever asked for its work, and takes \
+                     its own acts back"
+                        .into(),
+                );
             }
         }
         if let Some(cause) = &self.cause {

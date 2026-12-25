@@ -36,7 +36,7 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-voice` |
 
 | It asks | Answered by |
 |---|---|
