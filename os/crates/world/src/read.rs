@@ -8,12 +8,13 @@ use crate::contract::{
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
-    CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
-    FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
-    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
-    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn, TaskStatus,
-    TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState,
+    EyesLight, Faces, FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar,
+    HumanGesture, Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState,
+    NameHeard, RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext,
+    SetupMeeting, SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskSignIn,
+    TaskStatus, TasksProgress, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
+    VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -138,6 +139,8 @@ pub enum Input {
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
     Sudden,
+    /// Brain v3: `eyes/light`, whether what the eyes see is dark (contract 0.282).
+    EyesLight,
     /// Brain v3: `light/show`, the light at rest and who asked for it, from
     /// `pai-light` alone (contract 0.115).
     LightShow,
@@ -148,7 +151,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 63] = [
+    pub const ALL: [Input; 64] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -210,6 +213,7 @@ impl Input {
         Input::Mind,
         Input::HandRaised,
         Input::Sudden,
+        Input::EyesLight,
         Input::LightShow,
         Input::LightDrawn,
         Input::LightState,
@@ -273,6 +277,7 @@ impl Input {
             Input::Hand => (Hand::TOPIC, Hand::TYPE),
             Input::HandRaised => (HumanGesture::TOPIC, HumanGesture::TYPE),
             Input::Sudden => (SuddenSound::TOPIC, SuddenSound::TYPE),
+            Input::EyesLight => (EyesLight::TOPIC, EyesLight::TYPE),
             Input::LightShow => (LightShow::TOPIC, LightShow::TYPE),
             Input::LightDrawn => (LIGHT_DRAWN, Light::TYPE),
             Input::LightState => (Light::TOPICS[1], Light::TYPE),
@@ -517,6 +522,9 @@ pub fn feed(
         Input::HandRaised => message
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),
+        Input::EyesLight => message
+            .parse::<EyesLight>()
+            .map(|v| world.eyes_light(&v, at)),
         Input::Sudden => message.parse::<SuddenSound>().map(|v| {
             world.signals.sudden(&v, at);
             eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));

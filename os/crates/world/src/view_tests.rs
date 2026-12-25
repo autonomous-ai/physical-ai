@@ -3897,6 +3897,35 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     assert_eq!(told(&mut run).len(), 1);
 }
 
+/// Dark by the eyes' own word is in the picture while they look, and its change is told at its time.
+/// One that came while the camera was shut has no time anybody knows, and is told as it is alone.
+#[test]
+fn what_it_sees_got_dark_is_told_with_its_time_only_when_the_eyes_saw_it() {
+    let mut run = Replay::new();
+    let mut light = |at: u64, dark: Value| {
+        let mut said = json!({"luma": 50.0});
+        said["dark"] = dark;
+        run.feed(Input::EyesLight, "eyes", at, said);
+        let kinds: Vec<_> = (run.world.take_events().into_iter())
+            .map(|event| (event.kind, event.at_us))
+            .collect();
+        let seen = run.world.view(at + S, false).seen;
+        (kinds, seen.and_then(|seen| seen.dark))
+    };
+    assert_eq!(light(T0, Value::Null), (vec![], None), "nobody says");
+    assert_eq!(light(T0 + S, json!(false)), (vec![], Some(false)));
+    let went = T0 + 2 * S;
+    let told = vec![(WorldEventKind::WentDark, went)];
+    assert_eq!(light(went, json!(true)), (told, Some(true)));
+    assert_eq!(light(went + S, json!(true)), (vec![], Some(true)));
+    // The camera was shut for a minute.
+    let again = went + 61 * S;
+    assert_eq!(light(again, json!(false)), (vec![], Some(false)));
+    let gone = run.world.view(again + 5 * S, false).seen;
+    assert_eq!(gone.and_then(|seen| seen.dark), None, "not looking");
+    assert!(!WorldEventKind::WentDark.starts_a_step());
+}
+
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
 /// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
 #[test]

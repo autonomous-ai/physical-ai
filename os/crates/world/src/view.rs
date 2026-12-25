@@ -14,10 +14,10 @@ use crate::contract::{
 use crate::outcome::Outcomes;
 use crate::{World, same};
 use pai_msgs::{
-    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
-    HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
-    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
-    WorldSignals, WorldState, consent,
+    ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, EyesLight, Faces,
+    Health, HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow,
+    MusicStyle, SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened,
+    WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -215,6 +215,8 @@ pub(crate) struct Grown {
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
     hand_raised_at: Option<u64>,
+    /// Whether what the eyes see is dark, and when they last said so.
+    dark: Option<(bool, u64)>,
     /// When a short sudden sound was last heard.
     sudden_at: Option<u64>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
@@ -924,6 +926,21 @@ impl World {
         self.grown.hand_raised_at = Some(at_us);
     }
 
+    /// How light the eyes' picture is (`eyes/light`). A change to dark or back is an event only while
+    /// they look on: when the camera was shut between, nobody saw when it changed.
+    pub fn eyes_light(&mut self, light: &EyesLight, at_us: u64) {
+        let Some(dark) = light.dark else { return };
+        let looked_on = |at: u64| at_us.saturating_sub(at) <= EyesLight::LASTS.as_micros() as u64;
+        if (self.grown.dark).is_some_and(|(was, at)| was != dark && looked_on(at)) {
+            let kind = match dark {
+                true => WorldEventKind::WentDark,
+                false => WorldEventKind::WentLight,
+            };
+            self.grown.event(kind, at_us, None);
+        }
+        self.grown.dark = Some((dark, at_us));
+    }
+
     /// A sound that rose out of the room's quiet (`ears/sudden`, which says
     /// none while the lamp speaks). Only a short one, as the startle takes
     /// it: a knock, a clap, something dropped, and not a voice beginning or
@@ -1499,6 +1516,9 @@ impl World {
                 .face_at
                 .map(|(at, _)| if in_view { 0 } else { ago(at) }),
             face_at: grown.face_at.filter(|_| !in_view).map(|(_, place)| place),
+            dark: (grown.dark)
+                .filter(|(_, at)| fresh(*at, EyesLight::LASTS.as_micros() as u64))
+                .map(|(dark, _)| dark),
         };
         let seen = (seen != WorldSeen::default()).then_some(seen);
         let mut view = WorldView {
@@ -1725,11 +1745,12 @@ fn heard_same(a: Option<&WorldHeard>, b: Option<&WorldHeard>) -> bool {
 /// The same was seen: everything but how long ago.
 fn seen_same(a: Option<&WorldSeen>, b: Option<&WorldSeen>) -> bool {
     let kinds = |seen: Option<&WorldSeen>| {
-        seen.map_or((false, false, false), |seen| {
+        seen.map_or((false, false, false, None), |seen| {
             (
                 seen.raised_hand_ms_ago.is_some(),
                 seen.face_ms_ago.is_some(),
                 seen.face_at.is_some(),
+                seen.dark,
             )
         })
     };

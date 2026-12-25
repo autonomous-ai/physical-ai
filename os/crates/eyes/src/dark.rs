@@ -477,9 +477,23 @@ pub const CHANGE_LEAST: f32 = 3.0;
 pub fn light_due(said: Option<(u64, f32)>, now_s: u64, luma: f32) -> bool {
     match said {
         None => true,
-        Some((at_s, last)) => {
-            now_s != at_s || (luma - last).abs() >= (CHANGE_SHARE * last).max(CHANGE_LEAST)
-        }
+        Some((at_s, last)) => now_s != at_s || really_changed(last, luma),
+    }
+}
+
+/// Whether the light moved from `last` far enough to be another.
+fn really_changed(last: f32, luma: f32) -> bool {
+    (luma - last).abs() >= (CHANGE_SHARE * last).max(CHANGE_LEAST)
+}
+
+/// Whether it is dark at `luma`, after it `was` (none since the camera opened). It turns only once
+/// the light is a real change past [`DARK_UNDER`]. The black first frame of an open says nothing.
+pub fn dark_now(was: Option<bool>, luma: f32) -> Option<bool> {
+    let under = luma < DARK_UNDER;
+    match was {
+        None => (luma >= LEAST_LUMA).then_some(under),
+        Some(was) if was != under && really_changed(DARK_UNDER, luma) => Some(under),
+        Some(was) => Some(was),
     }
 }
 
@@ -487,6 +501,7 @@ pub fn light_due(said: Option<(u64, f32)>, now_s: u64, luma: f32) -> bool {
 pub struct LightOut {
     out: pai_bus::Publisher,
     said: Option<(u64, f32)>,
+    dark: Option<bool>,
 }
 
 impl LightOut {
@@ -497,7 +512,11 @@ impl LightOut {
             &pai_msgs::EyesLight::declaration(),
             crate::bus_out::SOURCE,
         )?;
-        Ok(Self { out, said: None })
+        Ok(Self {
+            out,
+            said: None,
+            dark: None,
+        })
     }
 
     /// On the bus the environment names, when the eyes' bus is on
@@ -520,13 +539,16 @@ impl LightOut {
     /// A look was made at a picture of this luma, at `now_us` (monotonic),
     /// in the clock's second `now_s`: said if due.
     pub fn looked(&mut self, now_us: u64, now_s: u64, luma: f32) -> io::Result<()> {
-        if !light_due(self.said, now_s, luma) {
+        let dark = dark_now(self.dark, luma);
+        if dark == self.dark && !light_due(self.said, now_s, luma) {
             return Ok(());
         }
         let light = pai_msgs::EyesLight {
             luma: (luma.clamp(0.0, 255.0) * 10.0).round() / 10.0,
+            dark,
         };
         self.out.publish_json(now_us, &light)?;
+        self.dark = dark;
         self.said = Some((now_s, luma));
         Ok(())
     }
@@ -535,12 +557,31 @@ impl LightOut {
     /// the next open says its first look's light at once.
     pub fn closed(&mut self) {
         self.said = None;
+        self.dark = None;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_is_dark_from_a_real_change_past_the_bound_and_a_light_near_it_changes_nothing() {
+        let mut dark = None;
+        let mut said = Vec::new();
+        for luma in [
+            0.2, 110.0, 69.0, 71.0, 60.0, 9.0, 0.4, 69.0, 71.0, 80.0, 110.0,
+        ] {
+            dark = dark_now(dark, luma);
+            said.push(dark);
+        }
+        let (lit, dim) = (Some(false), Some(true));
+        assert_eq!(
+            said,
+            [None, lit, lit, lit, lit, dim, dim, dim, dim, dim, lit]
+        );
+        assert_eq!(dark_now(None, 9.0), dim, "dark when the camera opens");
+    }
 
     /// A picture of one grey, `value` in each plane, the frame filling
     /// 320 by 240 of it.

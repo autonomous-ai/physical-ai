@@ -540,6 +540,10 @@ pub struct WorldSeen {
     /// tell which way they went (contract 0.115). Absent while one is in view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_at: Option<WorldPlace>,
+    /// Whether what its eyes see is dark, by their own word (`eyes/light`, contract 0.282). Absent
+    /// while they don't look.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dark: Option<bool>,
 }
 
 impl WorldSeen {
@@ -763,6 +767,10 @@ pub enum WorldEventKind {
     /// knock, a clap, something dropped), after none for a few seconds and
     /// not while a gesture of the lamp's own played.
     SuddenSound,
+    /// What the eyes see got dark, or light again, while they looked (`eyes/light`'s `dark`,
+    /// contract 0.282).
+    WentDark,
+    WentLight,
     /// A line is over, with its words: in `world/state`'s `happened` alone, as the two
     /// after it (contract 0.149).
     Heard,
@@ -793,6 +801,8 @@ impl WorldEventKind {
             Self::Laughed => "someone laughed",
             Self::HandRaised => "someone raised a hand",
             Self::SuddenSound => "there was a sudden sound",
+            Self::WentDark => "what you see got dark",
+            Self::WentLight => "what you see got light again",
             Self::Called => "someone said your name",
             Self::Conversation => "a talk with you began",
             Self::ConversationOver => "the talk with you ended",
