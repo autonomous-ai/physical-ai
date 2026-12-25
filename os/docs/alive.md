@@ -174,10 +174,11 @@ living lamp, #12872).
 | Warmth | | Amber, white, or for a cold one a cool white |
 | Direction: toward somebody or away | How near it leans | A wide bright side goes round, the breath draws in to the ring's foot, or with neither the whole ring breathes as one |
 
-**Their work light is theirs.** Over a light above level 2 (`glow::LOW`) a
-feeling asks once, for 2 s, eased in over 1 s: one level up, or white to warm. It
-never dims it or breathes in it, and a feeling that follows another straight away
-doesn't lift it again. Over a low light a breath goes down to the person's own
+**Their work light is theirs.** Over a light above level 2 (`glow::LOW`) each
+feeling asks once, for 2 s, eased in over 1 s: one breath up from their light, by
+one level, in its own colour and shape. Then their light is back. It never dims it: the
+cool white is as bright to the eye as their white. At level 5, with nothing above,
+the colour alone says it, so a feeling neither warm nor cold isn't seen over a white 5. Over a low light a breath goes down to the person's own
 level, or to level 1 where that is where it glows. What the table says is for
 a light at level 1 or 2, which the lamp may breathe in for as long as it feels
 so. There it always has a breath, at level 2 at least, since below that five

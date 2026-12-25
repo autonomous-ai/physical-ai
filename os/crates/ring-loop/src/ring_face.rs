@@ -161,19 +161,24 @@ impl Lit {
         }
     }
 
-    /// This light with a feeling's warmth, from -1 to 1: white goes toward a cool white as it is cold. A warm one is
-    /// asked in amber already (`pai_expression::glow`), and a colour somebody chose stays.
+    /// This light with a feeling's warmth, from -1 to 1: white goes toward a cool white as it is cold, and is as bright
+    /// to the eye as before. A warm one is asked in amber already (`pai_expression::glow`), and a colour somebody chose
+    /// stays.
     fn felt(self, warmth: f32) -> Self {
-        let white = Self::TINTS
-            .iter()
-            .any(|(name, tint)| *name == "white" && *tint == self.tint);
+        let mut tints = Self::TINTS.iter();
+        let white = tints.any(|(name, tint)| *name == "white" && *tint == self.tint);
         if !white || warmth >= 0.0 {
             return self;
         }
-        let tint = std::array::from_fn(|channel| {
+        let cool: [f32; 3] = std::array::from_fn(|channel| {
             self.tint[channel] - (SPEAKING_COOL[channel] - self.tint[channel]) * warmth
         });
-        Self { tint, ..self }
+        let bright = |[red, green, blue]: [f32; 3]| 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+        let as_bright = bright(self.tint) / bright(cool);
+        Self {
+            tint: cool.map(|channel| channel * as_bright),
+            ..self
+        }
     }
 
     /// The colours there are, in the order of [`Self::TINTS`].
@@ -2849,6 +2854,42 @@ mod tests {
             .map(|frame| face.render(Mood::Resting, 0, 1_000_000 + frame * 20_000, 120))
             .skip(260)
             .collect()
+    }
+
+    /// Over a light they work by a cold feeling changes its colour, and never takes light away.
+    #[test]
+    fn a_cold_feeling_over_a_work_light_is_never_darker() {
+        let bright = |frame: &[Rgb; PIXEL_COUNT]| {
+            let sum =
+                |of: fn(&Rgb) -> u8| frame.iter().map(|pixel| f32::from(of(pixel))).sum::<f32>();
+            0.2126 * sum(|p| p.red) + 0.7152 * sum(|p| p.green) + 0.0722 * sum(|p| p.blue)
+        };
+        for level in 3..=LEVELS {
+            let mut face = Face::new();
+            face.light(Lit::of(true, "white", level).unwrap());
+            let least = |face: &mut Face, frames: std::ops::Range<u64>| {
+                let drawn = frames.map(|frame| {
+                    bright(&face.render(Mood::Resting, 0, 1_000_000 + frame * 20_000, 120))
+                });
+                drawn.fold(f32::MAX, f32::min)
+            };
+            least(&mut face, 0..300);
+            let rests = least(&mut face, 300..600);
+            face.feels(Some(FeltKind::Scared.dials()));
+            face.feeling(true);
+            face.fade(Some(1_000), 13_000_000);
+            if level < LEVELS {
+                face.light(Lit::of(true, "white", level + 1).unwrap());
+                let breath = LightPattern {
+                    kind: PatternKind::Breathe,
+                    period_ms: 4_000,
+                    low: level,
+                };
+                face.pattern(Some((breath, 13_000_000)));
+            }
+            let felt = least(&mut face, 600..700);
+            assert!(felt > 0.97 * rests, "{level}: {felt} under {rests}");
+        }
     }
 
     /// The light of a feeling says all it is made of: cold makes white cool; toward somebody a bright side goes round,
