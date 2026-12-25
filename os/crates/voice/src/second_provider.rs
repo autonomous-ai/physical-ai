@@ -7984,9 +7984,9 @@ async fn spoken(
     }
     let called_by_sound = found.is_some();
     let keep_sound = keep_sound && !called_by_sound;
-    let (text, agent_words, heard_none) = match found {
-        Some(words) => (words.clone(), words, false),
-        None => (text, agent_words, heard_none),
+    let (text, agent_words, heard_own, heard_none) = match found {
+        Some(words) => (words.clone(), words.clone(), words, false),
+        None => (text, agent_words, heard_own, heard_none),
     };
     // Only the lamp's name, and its words came back empty, as a lone name
     // often does: asked as the name the coordinator heard, or it would go
