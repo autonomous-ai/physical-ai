@@ -252,6 +252,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
+    "made-update": dict(made="update", at="10:00", speed=1, run=LOOP),
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
@@ -582,19 +583,48 @@ def run(arguments):
         say(f"{scene}: number {arguments.seed}")
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
+    loads = [os.getloadavg()[0]]
+    if scene == "made-update":
+        old = os.path.abspath(arguments.previous_bin or "")
+        if not arguments.previous_bin or not os.path.isfile(os.path.join(old, "pai-sim")):
+            raise Failed("made-update needs --previous-bin DIR with the earlier virtual lamp")
+        if os.path.samefile(old, release_dir):
+            raise Failed("an update needs two different builds")
+        for stage, binaries in (("before", old), ("updated", release_dir)):
+            say(f"{stage}: {binaries}")
+            play(arguments, binaries, folder, os.path.join(folder, stage + ".scene"),
+                 ["--mind-script", os.path.join(folder, stage + ".model.json")], speed)
+            # Keep the observations before the stand-ins replace their logs. No state is copied
+            # or restored. The sim starts a fresh bus each time, as it does on a new boot.
+            saved = os.path.join(folder, stage)
+            os.makedirs(os.path.join(saved, "brain"))
+            for log in ("rec.jsonl", "scene.log", "sim.log", "rec.log", "brain/model.asked.jsonl"):
+                if os.path.exists(os.path.join(folder, log)):
+                    os.rename(os.path.join(folder, log), os.path.join(saved, log))
+        say(f"back: {old}")
+        release_dir = old
+    play(arguments, release_dir, folder, scene_file, script, speed)
+    recording = os.path.join(folder, "rec.jsonl")
+    loads.append(os.getloadavg()[0])
+    return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
+
+
+def play(arguments, release_dir, folder, scene_file, script, speed):
+    scene = arguments.scene
+    spec = SCENES[scene]
     environment = child_environment(release_dir)
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
-    loads = [os.getloadavg()[0]]
-    say(f"{scene}: folder {folder}, at {spec['at']}, speed {speed:g}, load average {loads[0]:.1f}")
+    say(f"{scene}: folder {folder}, at {spec['at']}, speed {speed:g}, load average {os.getloadavg()[0]:.1f}")
     try:
         sim = os.path.join(release_dir, "pai-sim")
         # The last time that hour came, never one still to come: on a scene ahead of real time, what the host's own programs stamp
         # (`light/show`, `expression/body`, `schedule/due`) reads as hours old and the recorder drops it.
-        made = subprocess.run([sim, "scene-clock", folder, "--at-last", spec["at"]], env=environment,
-                              capture_output=True, text=True)
-        if made.returncode != 0:
-            raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
+        if not os.path.isfile(os.path.join(folder, "scene-clock")):
+            made = subprocess.run([sim, "scene-clock", folder, "--at-last", spec["at"]], env=environment,
+                                  capture_output=True, text=True)
+            if made.returncode != 0:
+                raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
         if spec.get("before"):
             play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port), pids, environment, folder)
@@ -638,8 +668,6 @@ def run(arguments):
         raise Failed(f"the scene did not end in {arguments.timeout:g} s")
     finally:
         pids.stop_all()
-    loads.append(os.getloadavg()[0])
-    return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
 
 
 def play_and_cut(arguments, before, command, pids, environment, folder):
@@ -730,6 +758,7 @@ def main(argv):
     parser.add_argument("scene", choices=sorted(SCENES))
     parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")
     parser.add_argument("--bin", help="the built programs (default: the workspace's target/release)")
+    parser.add_argument("--previous-bin", help="made-update: the earlier build, used before the update and on return")
     parser.add_argument("--no-build", action="store_true", help="take the programs already built there")
     parser.add_argument("--seed", default="1", help="which one of a made scene (made-scene.py)")
     parser.add_argument("--film", action="store_true",

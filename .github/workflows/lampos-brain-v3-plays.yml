@@ -24,6 +24,7 @@ jobs:
     outputs:
       machines: ${{ steps.read.outputs.machines }}
       build_run: ${{ steps.read.outputs.build_run }}
+      previous_run: ${{ steps.read.outputs.previous_run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +37,9 @@ jobs:
           # Eight at most, so that no release build waits for a machine.
           print("machines=" + json.dumps(list(range(min(int(plan["machines"]), 8)))))
           print("build_run=" + str(int(plan["build_run"])))
+          if plan["scene"] == "made-update":
+              assert plan["previous_run"] != plan["build_run"]
+              print("previous_run=" + str(int(plan["previous_run"])))
           PY
 
   play:
@@ -57,9 +61,21 @@ jobs:
           path: ${{ runner.temp }}
           run-id: ${{ needs.plan.outputs.build_run }}
           github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        if: needs.plan.outputs.previous_run != ''
+        with:
+          name: brain-v3-virtual-lamp
+          path: ${{ runner.temp }}/previous
+          run-id: ${{ needs.plan.outputs.previous_run }}
+          github-token: ${{ github.token }}
       - name: unpack the virtual lamp
         run: |
           mkdir -p os/target/release && tar -xzf "$RUNNER_TEMP/virtual-lamp.tgz" -C os/target/release
+          if test -f "$RUNNER_TEMP/previous/virtual-lamp.tgz"; then
+            mkdir -p os/target/previous
+            tar -xzf "$RUNNER_TEMP/previous/virtual-lamp.tgz" -C os/target/previous
+            ! cmp -s os/target/previous/pai-mind os/target/release/pai-mind || exit 1
+          fi
           mkdir -m 700 -p "$HOME/.lampsim"
           if ldd os/target/release/pai-* 2>/dev/null | grep -q "not found"; then
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
@@ -74,10 +90,11 @@ jobs:
           plan = json.load(open("os/tools/brain-v3-acceptance/plays.json"))
           each = int(plan["plays_each"])
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
+          extra = ["--previous-bin", "os/target/previous"] if plan["scene"] == "made-update" else []
           for seed in range(first, first + each):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
               subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
-                              "--root", os.path.expanduser("~/.lampsim"), "--no-build"])
+                              "--root", os.path.expanduser("~/.lampsim"), "--no-build", *extra])
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -88,7 +105,8 @@ jobs:
           path: |
             /home/runner/.lampsim/**/check.log
             /home/runner/.lampsim/**/cases.json
-            /home/runner/.lampsim/**/made.scene
+            /home/runner/.lampsim/**/*.scene
+            /home/runner/.lampsim/**/scene.log
             /home/runner/.lampsim/**/sim.log
             /home/runner/.lampsim/**/rec.jsonl
             /home/runner/.lampsim/**/brain/*.asked.jsonl

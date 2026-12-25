@@ -1,1 +1,11 @@
-{"build_run": 0, "build": "", "row": "", "scene": "made-timers", "machines": 4, "plays_each": 3, "first_seed": 1}
+{
+  "previous_run": 51798411337,
+  "previous": "714cdd438edf78d7f64ce860f45f072c8e71e166",
+  "build_run": 51812423405,
+  "build": "b045c657833f52bb0cf8fca1ace2a638bdbffaab",
+  "row": "It gets an update, and still knows everything",
+  "scene": "made-update",
+  "machines": 4,
+  "plays_each": 1,
+  "first_seed": 1
+}

@@ -228,11 +228,63 @@ def reminders(draw, now_s=None):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
+def update(seed, draw, folder):
+    """Three scenes, one lamp. Only tell a fact on the build where it is first kept.
+    The other model scripts never contain the answer. Count a round trip once."""
+    kind = ("one fact", "two related facts", "added after update", "forgotten after update")[(int(seed) - 1) % 4]
+    objects = draw.sample(("violin", "telescope", "kayak", "easel", "bicycle", "suitcase", "hammock", "trumpet"), 2)
+    places = draw.sample(("attic", "cellar", "pantry", "studio", "barn", "greenhouse", "workshop", "garage"), 2)
+    colours = draw.sample(("blue", "orange", "purple", "yellow", "red", "silver"), 2)
+    if kind == "two related facts":
+        objects[1] = objects[0]
+    facts = [{"key": f"{c} {o}", "text": f"my {c} {o} is in the {p}"} for c, o, p in zip(colours, objects, places)]
+    first, second = facts
+    before = [first] if kind in ("one fact", "added after update") else facts
+    with open(os.path.join(folder, "cases.json"), "w") as out:
+        json.dump({"kind": "update", "seed": seed, "cases": [{"case": kind, "before": before,
+                   "added": second if kind == "added after update" else None,
+                   "removed": second if kind == "forgotten after update" else None}]}, out, indent=1)
+
+    def phase(name, recall=(), save=(), remove=()):
+        events, turns = [(4, "arrive"), (7, "sit")], []
+        now = draw.randint(13, 16)
+        if recall:
+            keys = " and my ".join(f["key"] for f in recall)
+            events.append((now, f"say Hey Lamp, where did I put my {keys}?"))
+            turns.append({"when": "where did I put", "first_ms": 300, "say": "Let me check."})
+            now += draw.randint(7, 9)
+        for fact in save:
+            events.append((now, f"say Hey Lamp, remember that {fact['text']}."))
+            turns.append({"when": fact["text"], "first_ms": 300,
+                          "calls": [{"name": "remember", "arguments": {"text": fact["text"]}}]})
+            now += draw.randint(9, 11)
+        for fact in remove:
+            events.append((now, f"say Hey Lamp, forget about my {fact['key']}."))
+            turns.append({"when": "forget about", "first_ms": 300,
+                          "calls": [{"name": "forget", "arguments": {"words": fact["key"].split()}}]})
+            now += draw.randint(10, 12)
+        turns.extend({"role": "tool", "first_ms": 300, "say": "Done."} for _ in [*save, *remove])
+        turns.append({"again": True, "first_ms": 300, "say": "Okay."})
+        events.append((now + 2, "end"))
+        with open(os.path.join(folder, name + ".scene"), "w") as out:
+            out.writelines(f"{at(t)} {line}\n" for t, line in events)
+        with open(os.path.join(folder, name + ".model.json"), "w") as out:
+            json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
+
+    phase("before", save=before)
+    phase("updated", recall=before, save=[second] if kind == "added after update" else [],
+          remove=[second] if kind == "forgotten after update" else [])
+    phase("made", recall=facts if kind != "one fact" else before)
+
+
+KINDS = {"update": update, "timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    draw = random.Random(f"{kind}-{seed}")
+    if kind == "update":
+        return update(seed, draw, folder)
+    events, turns, cases, *yesterday = KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

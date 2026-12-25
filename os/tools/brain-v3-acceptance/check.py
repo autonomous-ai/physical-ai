@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-update", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4829,6 +4829,64 @@ def scene_made_forgets(messages, report, args, requests):
 
 
 scene_made_forgets_more = scene_made_forgets
+
+
+def update_evidence(stage, messages, requests, save, recall, remove):
+    """Read the first ask about the objects on this boot. A later answer could have cued itself."""
+    wrong = []
+    heard = " ".join(m.payload["text"].lower() for m in heard_lines(messages))
+    for fact in save:
+        if fact["text"] not in heard:
+            wrong.append(f"never heard {fact['text']}")
+    if remove and not on(messages, "memory/forgot_one"):
+        wrong.append("no acknowledgement of forgetting")
+    calls = [r["body"]["messages"][-1] for r in requests if r.get("body", {}).get("messages")]
+    done = [m for m in calls if m.get("role") == "tool" and re.search(r'"ok":\s*true', str(m.get("content")))]
+    if len(done) != len(save) + bool(remove):
+        wrong.append(f"{len(done)} successful tool replies, expected {len(save) + bool(remove)}")
+    if recall:
+        probe = "where did i put"
+        question = next((r for r in requests if any(probe in t for t in texts(r, newest=True))), None)
+        if probe not in heard or not question:
+            wrong.append("no question in the recording or at the talk model")
+        else:
+            context = "\n".join(texts(question))
+            for fact, expected in recall:
+                # The prompt never gives the location. A recalled exchange quoting the original
+                # request to remember is not evidence that the explicit save survived.
+                kept = any("kept" in line and fact["text"] in line for line in context.splitlines())
+                if expected and not kept:
+                    wrong.append(f"no kept fact for {fact['key']}")
+                if not expected and fact["text"] in context:
+                    wrong.append(f"the forgotten location of {fact['key']} came back")
+        if not any("let me check" in m.payload["text"].lower() for m in lines_of_its_own(messages)):
+            wrong.append("no spoken response to the probe")
+    return [f"{stage}: {reason}" for reason in wrong]
+
+
+def scene_made_update(messages, report, args, requests):
+    """One count per full round trip. Both boots must use the data left by their predecessor."""
+    folder = os.path.dirname(args.cases)
+    for case in the_cases(report, args):
+        original = case["before"]
+        added = [case["added"]] if case["added"] else []
+        removed = case["removed"]
+        wrong = []
+        for stage in ("before", "updated"):
+            path = os.path.join(folder, stage)
+            seen = read(os.path.join(path, "rec.jsonl"))
+            common(seen, report, args.speed)
+            goes_fit_the_opening(seen, report)
+            asks = asked(os.path.join(path, "brain", "model.asked.jsonl"))
+            if stage == "before":
+                wrong += update_evidence(stage, seen, asks, original, [], None)
+            else:
+                wrong += update_evidence(stage, seen, asks, added, [(f, True) for f in original], removed)
+            del seen
+        wrong += update_evidence("back", messages, requests or [], [], [(f, f != removed) for f in original + added], None)
+        if report.failed:
+            wrong.append("a recording failed the common checks")
+        one_case(report, case["case"], wrong, "kept across the update and the return")
 
 
 def scene_power_gone(messages, report, args, requests):
