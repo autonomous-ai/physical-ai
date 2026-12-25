@@ -1,6 +1,7 @@
 """Compare 0.262 on the talk relay. All inputs are invented. No lamp data.
 
 python3 feelings.py > count.jsonl   # one request at a time, 60 in all, ROWS=new for just the 45 changed prompts
+ROWS=choice python3 feelings.py    # 21 more, only the change of held note
 FAKE=1 python3 feelings.py          # offline check of the experiment only
 
 feelings_request.json is the outbound request of pai-mind at efc5711ee with
@@ -110,7 +111,8 @@ def line(row, side, system, history, user):
 
 def run():
     extra = os.environ.get("ROWS") == "thought"
-    for group, lines in ([] if extra else NEWS.items()):
+    choice = os.environ.get("ROWS") == "choice"
+    for group, lines in ([] if extra or choice else NEWS.items()):
         for n, user in enumerate(lines):
             for new in (n % 2 == 0, n % 2 != 0):
                 if not new and os.environ.get("ROWS") == "new":
@@ -118,7 +120,7 @@ def run():
                 line(f"{group}-{n}", "new" if new else "old", SYSTEM if new else OLD, [], user)
     for n, sad in enumerate(NEWS["sad"][:3]):
         rows = [] if extra else [("ask", ["How do you feel?"]), ("lunch", LUNCH)]
-        for row, lines in rows + [("thought", LUNCH[:3])]:
+        for row, lines in rows + ([] if choice else [("thought", LUNCH[:3])]):
             history = [message("user", sad), message("assistant", "I'm so sorry.")]
             held, since = "sad", 0
             thought = row == "thought"
@@ -129,6 +131,10 @@ def run():
                     # even if the talk echoed it. A changed name belongs to talk.
                     held, since, thought = "calm", 20, False
                 fact = "You feel calm." if held == "calm" else EXAMPLES["thought" if thought else "held"].format(name=held, age=at - since)
+                if choice and held != "calm":
+                    fact = (f"Your body is still showing what you felt {at - since} s ago: {held}. "
+                            f"Choose one mark for this reply. [feel {held}] keeps it, [feel calm] lets it go, "
+                            "or name your new feeling. Then say your words.")
                 system = SYSTEM.replace("You feel calm.", fact)
                 raw = line(f"{row}-{n}-{i}", held, system, history, user)
                 if words(raw):
