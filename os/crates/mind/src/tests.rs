@@ -2436,6 +2436,7 @@ impl Senses for Aware {
             face: None,
             text: "What kind?".to_owned(),
             cut: false,
+            as_is: false,
         }]
     }
 }
@@ -2551,6 +2552,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 face: None,
                 text: "Once a fox found a lamp.".to_owned(),
                 cut: false,
+                as_is: false,
             })
             .into_iter()
             .collect()
@@ -8494,6 +8496,7 @@ impl Senses for Room {
             face: None,
             text: "Three o'clock.".to_owned(),
             cut: false,
+            as_is: false,
         };
         self.quiet_now.then_some(said).into_iter().collect()
     }
@@ -8546,6 +8549,48 @@ async fn a_line_judged_late_is_answered_after_a_newer_one_and_never_cuts_it() {
     assert_eq!(older.expect("answered").decision.cause_id, "h-1.2-3");
     assert_eq!(model.asked().len(), 2);
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
+}
+
+/// The next line comes before the voice has told the line of the answer just given: the model is
+/// told that answer all the same, and that nobody said how much was heard when nobody did. Not
+/// told of it, it gave the same answer again (the main test lamp, 25 Dec 14:03:31).
+#[tokio::test]
+async fn an_answer_just_given_is_told_before_the_voice_tells_its_line() {
+    for (end, told) in [
+        (Some(Went::Did), "you said: \"On the shelf.\""),
+        (
+            None,
+            "you were saying: \"On the shelf.\" (nobody told you yet",
+        ),
+    ] {
+        let turns = vec![Turn::says(&["On the shelf."]), Turn::says(&["Yes."])];
+        let (mind, model, room, _, _) = in_a_room(Room::default(), end, turns.clone());
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            mind.hear_aloud(said_ago("h-1.2-4", "right", 0)).await
+        };
+        tokio::join!(
+            mind.hear_aloud(said_ago("h-1.2-3", "where are my keys?", 3)),
+            next
+        );
+        let asked = model.asked();
+        assert!(asked[1].system.contains(told), "{}", asked[1].system);
+        room.forgot_us
+            .store(crate::clock::now_us(), Ordering::SeqCst);
+        let own = mind.last_lines(&[]).await;
+        assert!(own.is_empty(), "after a forget: {own:?}");
+    }
+    // Once the voice has told it, it is told once.
+    let room = Room {
+        quiet_now: true,
+        ..Room::default()
+    };
+    let turns = vec![Turn::says(&["Three o'clock."])];
+    let (mind, ..) = in_a_room(room, Some(Went::Did), turns);
+    mind.hear_aloud(said_ago("h-1.2-3", "what time is it?", 3))
+        .await;
+    let own = mind.last_lines(&["h-1.2-3".to_owned()]).await;
+    assert_eq!(own.len(), 1, "{own:?}");
 }
 
 /// One step says two lines were for the lamp: one answer, told of both, in either order.

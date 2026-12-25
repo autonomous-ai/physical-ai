@@ -416,6 +416,26 @@ pub struct Own {
     pub text: String,
     /// Cut short: `text` is what was written, not all of what was said.
     pub cut: bool,
+    /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
+    /// nobody told.
+    pub as_is: bool,
+}
+
+impl Own {
+    /// The lamp said it.
+    fn lamps(&self) -> bool {
+        !self.theirs && !self.as_is
+    }
+}
+
+/// An answer the mind gave the voice, over by all it knows.
+struct JustSaid {
+    /// When its words began to be written, on [`clock::now_us`]'s clock.
+    began_us: u64,
+    over_us: u64,
+    text: String,
+    /// Heard to its end; else nobody told how it ended.
+    whole: bool,
 }
 
 /// A line heard lately: its id, its words, the face the eyes saw saying it, and when it came.
@@ -506,6 +526,10 @@ pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -
     let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
     for line in lines {
         let ago = ago(line.ago);
+        if line.as_is {
+            text.push_str(&format!("\n- {ago}, {}", line.text));
+            continue;
+        }
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}",
@@ -786,6 +810,8 @@ pub struct Mind {
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
     /// lamp's only once it is over ([`Self::saying_note`]).
     saying: std::sync::Mutex<Option<(u64, String)>>,
+    /// The last answer said by the mind's own asks, until the voice has told its line.
+    just_said: std::sync::Mutex<Option<JustSaid>>,
     line_ended: tokio::sync::Notify,
     /// The day's record (`record`), once it is kept.
     record: std::sync::OnceLock<pai_ipc::day_record::DayRecord>,
@@ -1128,6 +1154,7 @@ impl Mind {
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
+            just_said: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
@@ -2060,7 +2087,8 @@ impl Mind {
         for (call, result) in calls.iter().zip(results) {
             if result["ok"] == false {
                 let why = result["why"].as_str().unwrap_or("failed");
-                self.held.not_done(line, &call.id, why);
+                self.held
+                    .not_done(line, &call.id, why, result["error"].as_str());
             }
         }
     }
@@ -2479,6 +2507,30 @@ impl Mind {
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
+        if let Ok(mut just_said) = self.just_said.lock() {
+            just_said.take_if(|said| said.began_us <= forgot_us);
+            // The voice tells the line of a talk after its end, and the end may be lost: asked in
+            // between, the model knew nothing of the answer it had just given, and gave it again
+            // (the main test lamp, 25 Dec 14:03:31).
+            just_said.take_if(|just| {
+                let since = Duration::from_micros(now_us.saturating_sub(just.began_us));
+                said.iter().any(|line| line.lamps() && line.ago < since)
+            });
+            said.extend(just_said.as_ref().map(|just| Own {
+                ago: Duration::from_micros(now_us.saturating_sub(just.over_us)),
+                theirs: false,
+                face: None,
+                text: if just.whole {
+                    just.text.clone()
+                } else {
+                    let words: String = just.text.chars().take(OWN_CHARS).collect();
+                    let words = words.replace('"', "'").replace(['\n', '\r'], " ");
+                    format!("you were saying: \"{words}\" (nobody told you yet how much was heard)")
+                },
+                cut: false,
+                as_is: !just.whole,
+            }));
+        }
         self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|kept| kept.at_us > forgot_us);
@@ -2492,11 +2544,13 @@ impl Mind {
                         face: kept.face.clone(),
                         text: kept.words.trim().to_owned(),
                         cut: false,
+                        as_is: false,
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );
         }
         self.held.forget_asked(forgot_us);
+        said.extend(self.held.not_done_yet(now));
         said.sort_by_key(|line| std::cmp::Reverse(line.ago));
         said
     }
@@ -2520,7 +2574,7 @@ impl Mind {
         let (began_us, text) = saying.filter(|(_, text)| !text.is_empty())?;
         let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
         let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
-        let over = since > lasts || own.iter().any(|line| !line.theirs && line.ago < since);
+        let over = since > lasts || own.iter().any(|line| line.lamps() && line.ago < since);
         (!over).then_some(text)
     }
 
