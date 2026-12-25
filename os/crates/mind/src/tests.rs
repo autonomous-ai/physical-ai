@@ -11699,12 +11699,12 @@ async fn a_line_of_early_words_is_told_as_one() {
 async fn a_name_written_wrong_is_told_as_the_name() {
     use pai_msgs::CalledWhy::{ForMe, Name, Touch, Typed};
     let sure = Some((
-        "your name was written down wrong",
-        "(they called you by your name",
+        "you know the sound of it. It was written down wrong",
+        "(this was them saying \"Lamp\", written down wrong)",
     ));
     let maybe = Some((
-        "your name is often written down wrong",
-        "(they may have called you by your name",
+        "most likely they said \"Lamp\" and it was written down wrong",
+        "(this may be them saying \"Lamp\", written down wrong)",
     ));
     for (words, why, told) in [
         ("Hey Halen, what time is it?", Name, sure),
@@ -11772,6 +11772,43 @@ async fn a_line_with_an_earlier_one_answers_both() {
     assert_eq!(decision.cause_id, "l-2");
     assert_eq!(decision.also, ["l-1"]);
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
+}
+
+/// An earlier line answered with the newest says of its name what it would say if it came alone.
+#[tokio::test]
+async fn an_earlier_line_with_the_name_written_wrong_is_told_so() {
+    use pai_msgs::CalledWhy::{ForMe, Name, Touch};
+    for (words, why, told) in [
+        ("Helen.", Name, " (this was them saying \"Lamp\""),
+        ("Helen.", ForMe, " (this may be them saying \"Lamp\""),
+        ("Hey Lamp.", ForMe, "\n"),
+        ("Helen.", Touch, "\n"),
+    ] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["Ten past four."])]);
+        let line = Line {
+            earlier: vec![EarlierLine {
+                line: "l-1".into(),
+                words: words.into(),
+                who: Some(0),
+                face: None,
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(why),
+                },
+                start_us: clock::now_us(),
+                early: false,
+            }],
+            ..said_by("l-2", "what time is it?", Some(0))
+        };
+        hear(&mind, line).await;
+        let asked = model.asked();
+        let told = format!("ago, someone: \"{words}\"{told}");
+        assert!(
+            asked[0].system.contains(&told),
+            "{told}: {}",
+            asked[0].system
+        );
+    }
 }
 
 /// Who said an earlier line is told by the face, never by the place in the room: one id, or two the

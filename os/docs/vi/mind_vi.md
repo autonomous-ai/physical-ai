@@ -312,10 +312,10 @@ bàn tay nào gọi, ngay khi câu nói xong ([call.md](../call.md)). Nó đư�
 thế nào, những gì đã nói trước đó, cả lời của chính đèn, và câu vừa nói. Giọng nói được gọi là
 "voice A" và "voice B", không bao giờ bằng mã hay tên.
 
-Khi trả lời một câu được coi là nói với đèn mà trong lời không có tên đèn, đèn cũng được cho biết điều đó (`name_note`): có
-thể người ta đã gọi tên nó, vì tên nó hay bị ghi sai thành tên người khác hoặc một từ nghe hơi giống. Cả những câu đã nói trước đó
-cũng được ghi chú như vậy. Riêng "Hey Lamp" đã bị ghi thành từ khác 35 trong 37 lần, và khi không được cho biết, đèn
-cãi lại ("Helen again? That's not me").
+Khi trả lời một câu được coi là nói với đèn mà trong lời không có tên đèn, đèn cũng được cho biết điều đó (`name_note`): nếu
+cả câu chỉ là một cái tên hoặc một từ ngắn thì rất có thể người ta đã nói "Lamp" và bị ghi sai; họ không hề nói từ đã ghi. Câu nào nói nhiều hơn thì
+hiểu đúng như lời của nó. Cả những câu đã nói trước đó cũng được ghi chú như vậy. Riêng "Hey Lamp" đã bị ghi thành từ khác 35
+trong 37 lần, và khi không được cho biết, đèn cãi lại ("Helen again? That's not me").
 
 `Heard::of` điền nó từ câu nói và `world/state`: mọi lời mà `happened` còn giữ từ trước câu đó. Câu
 nói về việc tự làm hại mình (`care`) và lời đáp lại nó cũng được kể, như dòng suy nghĩ vẫn được nghe: thiếu
