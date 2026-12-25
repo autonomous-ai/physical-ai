@@ -202,22 +202,6 @@ fn spoken_whole(words: &str) -> u64 {
     spoken(words.trim_end_matches(last)) + 1
 }
 
-/// `words` cut after each stop that a space follows, every character kept.
-fn sentences(words: &str) -> Vec<&str> {
-    let mut all = Vec::new();
-    let mut from = 0;
-    let mut stopped = false;
-    for (at, c) in words.char_indices() {
-        if stopped && c.is_whitespace() {
-            all.push(&words[from..at]);
-            from = at;
-        }
-        stopped = matches!(c, '.' | '!' | '?');
-    }
-    all.push(&words[from..]);
-    all
-}
-
 impl Answer {
     /// How much of it was heard, as it ended.
     fn talk_end(&self, how: PhrasesEnd) -> TalkEnd {

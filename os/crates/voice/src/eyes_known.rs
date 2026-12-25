@@ -515,19 +515,6 @@ pub(crate) fn age(key: &Path, ago: Duration) {
     });
 }
 
-/// For tests: the one known last written at `wall` on the wall clock, as
-/// a file's modified time was set.
-#[cfg(test)]
-pub(crate) fn written_at(key: &Path, wall: SystemTime) {
-    change(key, |known| {
-        if let Some(named) = known.named.as_mut() {
-            let ago = SystemTime::now().duration_since(wall).unwrap_or_default();
-            named.written = Instant::now().checked_sub(ago).unwrap();
-            named.written_wall = wall;
-        }
-    });
-}
-
 /// For tests: the eyes' held mark, fresh or not.
 #[cfg(test)]
 pub(crate) fn held(key: &Path, held: bool) {

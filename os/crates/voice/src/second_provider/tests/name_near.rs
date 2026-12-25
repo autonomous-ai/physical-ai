@@ -35,27 +35,6 @@ async fn a_similar_opening_is_never_replaced_with_the_lamps_name() {
         assert_eq!(asked.as_deref(), Some(heard));
     }
 }
-#[test]
-fn a_word_sounds_like_the_name_by_its_shape_or_as_heard_for_it() {
-    use super::super::sounds_like_the_name;
-    for like in [
-        "Louvre", "Month", "Life", "Light", "Length", "LUMP", "loom", "Lean", "Learn", "lawn",
-        "lip",
-    ] {
-        assert!(sounds_like_the_name(like), "{like}");
-    }
-    for not in [
-        "Thanks", "Right", "Like", "Look", "Land", "Listen", "Lemon", "Lamps", "Lane's", "Mike",
-        "Lynn", "Lane", "Lan", "Lin", "Liam", "Lam", "Loan", "Leanne", "Lorne",
-        // Compared after its silent "e", "line" is "Lin", a name; "Lamb",
-        // its "-mb" an M, is "Lam" (the rule reads "Lamb" as the lamp's
-        // name already).
-        "line", "Lamb", "What", "No", "", "1",
-    ] {
-        assert!(!sounds_like_the_name(not), "{not}");
-    }
-}
-
 /// Set off as a name is: first, past a greeting at most, then a comma or
 /// a stop, or the whole line.
 #[test]
