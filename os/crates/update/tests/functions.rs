@@ -59,7 +59,7 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 37 (the
+/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
 /// voice asked out loud's `change_voice` beside it, #10737, with
 /// `PAI_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
 /// since #10737, declared wherever root's change helper's socket is, a
