@@ -37,6 +37,7 @@ pub mod repair;
 pub mod route;
 pub mod rules;
 pub mod search;
+pub mod status;
 pub mod tasks;
 pub mod time;
 
@@ -536,6 +537,11 @@ pub trait Senses: Send + Sync + 'static {
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
         Err(search::why::UNAVAILABLE)
+    }
+    /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
+    /// default.
+    fn status(&self, _of: &str) -> Value {
+        status::none(status::why::AWAY)
     }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
     /// none by default, or where it can't be read.
@@ -1910,6 +1916,10 @@ impl Mind {
                 results.push(self.web_search(line, call).await);
                 continue;
             }
+            if call.name == status::NAME {
+                results.push(self.status(line, call).await);
+                continue;
+            }
             if let Some(app) = apps.iter().find(|app| app.function == call.name) {
                 let (act, result) = self.app_call(app, call).await;
                 answer.acts.extend(act);
@@ -2474,6 +2484,28 @@ impl Mind {
             "pai-mind: line {}: web_search: {}",
             line.line,
             told["why"].as_str().unwrap_or("found")
+        );
+        told
+    }
+
+    /// A `status` the model called: what is set up, as the program that holds it says. A read, as a
+    /// search is.
+    async fn status(&self, line: &Line, call: &Call) -> Value {
+        let Some(of) = status::OF
+            .into_iter()
+            .find(|of| call.args["of"].as_str() == Some(of))
+        else {
+            return status::none(status::why::UNKNOWN);
+        };
+        let senses = self.senses.clone();
+        let read = tokio::task::spawn_blocking(move || senses.status(of));
+        let told = read
+            .await
+            .unwrap_or_else(|_| status::none(status::why::FAILED));
+        eprintln!(
+            "pai-mind: line {}: status of {of}: {}",
+            line.line,
+            told["why"].as_str().unwrap_or("told")
         );
         told
     }

@@ -856,24 +856,30 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
             &mut change::Clock::default(),
         ),
     };
-    // A language set (#10709's A41): published on the bus, kept, before the
+    // A language or a time zone set (#10709's A41): published on the bus, kept, before the
     // reply, so a reader asked right after `success` (cloud's `host.language`,
     // control's next hello) already has it, and before any restart waits for
     // the lamp's rest or an update's lock. A failure is only said:
     // the boot's publish (`pai-setup-language.service`) puts it right at the
     // lamp's next start, and until then a reader keeps the last one.
-    if done.as_ref().is_some_and(|done| done.publish_language) {
+    if done.as_ref().is_some_and(|done| done.publish) {
         let published = match &bus_root {
             Some(root) => Bus::new(root),
             None => Bus::from_environment(),
         }
-        .and_then(|bus| pai_setup::language_topic::publish(&bus, &config.language));
+        .and_then(|bus| {
+            let language = pai_setup::language_topic::publish(&bus, &config.language)?;
+            Ok((language, pai_setup::zone_topic::publish(&bus, &config)?))
+        });
         match published {
-            Ok(language) => eprintln!(
-                "pai-setup: change: the language published on the bus: {}",
-                language.language.as_deref().unwrap_or("none")
+            Ok((language, zone)) => eprintln!(
+                "pai-setup: change: published on the bus: the language {}, the time zone {}",
+                language.language.as_deref().unwrap_or("none"),
+                zone.zone.as_deref().unwrap_or("none")
             ),
-            Err(error) => eprintln!("pai-setup: change: the language not published: {error}"),
+            Err(error) => {
+                eprintln!("pai-setup: change: the language and time zone not published: {error}");
+            }
         }
     }
     // A caller gone before the reply (it timed out, or its link dropped)
@@ -1135,8 +1141,8 @@ fn wifi_change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std:
     Ok(true)
 }
 
-/// `language`: the owner's language on the bus, kept (`setup/language`,
-/// #10709's A41), from the language file the configuration names. Run at
+/// `language`: the owner's language and the time zone a person gave, on the bus, kept
+/// (`setup/language`, #10709's A41; `setup/zone`), from the files the configuration names. Run at
 /// each start of the lamp by `pai-setup-language.service`, since the bus
 /// folder starts empty at boot; the change helper publishes it itself after
 /// a new language. Without `--enable`, only what would be published.
@@ -1154,7 +1160,8 @@ fn publish_language(
         let language = pai_setup::language_topic::read(&config.language);
         println!(
             "{}",
-            serde_json::json!({"enabled": false, "language": language.language})
+            serde_json::json!({"enabled": false, "language": language.language,
+                "zone": pai_setup::zone_topic::read(&config).zone})
         );
         return Ok(true);
     }
@@ -1163,9 +1170,10 @@ fn publish_language(
         None => Bus::from_environment()?,
     };
     let language = pai_setup::language_topic::publish(&bus, &config.language)?;
+    let zone = pai_setup::zone_topic::publish(&bus, &config)?;
     println!(
         "{}",
-        serde_json::json!({"enabled": true, "language": language.language})
+        serde_json::json!({"enabled": true, "language": language.language, "zone": zone.zone})
     );
     Ok(true)
 }

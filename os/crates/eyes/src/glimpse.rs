@@ -15,6 +15,9 @@
 //!   the permission's is never given, whether or not the loop has turned. Nothing is decoded or encoded
 //!   unless the stream asks, and a frame older than
 //!   [`camera_glimpse::FRESH`] is no picture.
+//! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
+//!   activity as `consent/state` holds it now, so taking that yes back ends the
+//!   thinking's pictures too. No yes heard is no, as for every reader of it.
 //! - **Only `pai-thought` may ask** ([`camera_glimpse::CALLERS`], the kernel
 //!   naming each caller), and the picture goes to it alone, attached to the
 //!   reply: never on a topic, never in the journal, which says counts only.
@@ -30,6 +33,9 @@ use std::{
 /// The JPEG quality of a glimpse: small, and enough for a model to read a
 /// scene.
 pub const QUALITY: u8 = 75;
+
+/// This thread's own name on `consent/state`.
+const CONSENT_SUBSCRIBER: &str = "eyes_glimpse_consent";
 
 /// A picture in coarse cells, the mean brightness of each: enough to say how much of it changed,
 /// and no picture.
@@ -127,8 +133,9 @@ impl Shelf {
 /// Bind `camera/glimpse` on `bus` and answer it on a thread of its own from
 /// `shelf`, until the bus goes.
 /// Each answer is given under the camera's permission as `permit` holds it
-/// then.
+/// then, and only while the person's yes to being looked at holds.
 pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
+    let consent = pai_msgs::ConsentFollow::start(bus, CONSENT_SUBSCRIBER)?;
     let mut server = Server::bind_private(
         bus,
         camera_glimpse::SERVICE,
@@ -138,8 +145,17 @@ pub fn start(bus: &Bus, shelf: Shelf, permit: Permit) -> io::Result<()> {
     )?;
     std::thread::Builder::new()
         .name("bus-glimpse".into())
-        .spawn(move || serve(&mut server, &shelf, &|| permit.held()))?;
+        .spawn(move || {
+            serve(&mut server, &shelf, &|| {
+                may_look(&consent).then(|| permit.held()).flatten()
+            })
+        })?;
     Ok(())
+}
+
+/// Whether the person lets the lamp look at them now.
+fn may_look(consent: &pai_msgs::ConsentFollow) -> bool {
+    consent.allowed(pai_msgs::consent::SEEN_ACTIVITY)
 }
 
 /// The calls' counts and the time their pictures took, said once a minute.
@@ -293,6 +309,42 @@ pub fn shrink(rgb: &[u8], width: usize, height: usize, longest: usize) -> (Vec<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Asked not to look, the lamp's thinking gets no picture (contract 0.168): only a yes to
+    /// seen activity heard from the voice lets one go, and a no takes it away again.
+    #[test]
+    fn no_picture_is_given_without_the_yes_to_be_looked_at() {
+        use pai_msgs::{Consent, ConsentFollow, ConsentState};
+        let root = std::env::temp_dir().join(format!("glimpse-consent-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = Bus::new(&root).unwrap().boot_id(Some("glimpse-consent"));
+        let heard = bus
+            .subscribe_typed(ConsentState::TOPIC, CONSENT_SUBSCRIBER, ConsentState::TYPE)
+            .unwrap();
+        let follow = ConsentFollow::hear(heard).unwrap();
+        assert!(!may_look(&follow), "nothing heard yet");
+        let mut out = bus
+            .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+            .unwrap();
+        out.stamp_monotonic_clock();
+        for looking in [true, false, true] {
+            let state = ConsentState {
+                seen_activity: Consent {
+                    allowed: looking,
+                    no: !looking,
+                    ..Consent::default()
+                },
+                ..ConsentState::default()
+            };
+            let began = Instant::now();
+            while may_look(&follow) != looking {
+                out.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+                assert!(began.elapsed() < Duration::from_secs(5), "{looking}");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     /// A JPEG of `width` by `height`, its left half red and its right half
     /// blue, as an encoder makes it.

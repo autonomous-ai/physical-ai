@@ -3377,6 +3377,9 @@ fn owner<C: Clock>(
                         // The kept session too: closed, its conversation
                         // deleted, and a new one opened (openharness#4393).
                         crate::one_session::forgotten();
+                        for direct in crate::direct::lamps() {
+                            direct.forget();
+                        }
                         // The work records too, with the person's words
                         // and the agents' answers in them (#7930): every
                         // task the store holds now, on the records yet or
@@ -3386,7 +3389,11 @@ fn owner<C: Clock>(
                         forgotten = Some(mark);
                         crate::works::forget_all();
                         let index = crate::session_index::forget(&session_index);
-                        match kept.and(index) {
+                        let hermes = crate::hermes_config::forget(Path::new(HERMES_HOME));
+                        match kept
+                            .and(index)
+                            .and_then(|index| hermes.map(|hermes| index || hermes))
+                        {
                             Ok(any) => {
                                 if any {
                                     eprintln!(
