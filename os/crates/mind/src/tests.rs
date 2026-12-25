@@ -13407,6 +13407,39 @@ fn what_it_remembers_is_memorys_own_answer() {
 
 /// A line with words of harm is answered at once, and once, though its second reading says it again and
 /// again; one whose better words alone say it is answered then.
+/// Harmless as it was first heard and called by its name, so it waits for its second reading; that one says harm. Who
+/// reads the lines for such words and who reads the verdicts both have it, in either order, and it is answered once.
+#[tokio::test]
+async fn better_words_that_say_harm_are_answered_once() {
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let turns = vec![Turn::says(&["I'm here."]), Turn::says(&["Twice."])];
+    let mut lamp = OnABus::new(stage, turns).await;
+    let first = json!({"words": "Hey Lamp, I want to dye.", "again": "coming"});
+    lamp.heard("l-1", first);
+    lamp.settled("l-1", Some("name"));
+    assert_eq!(
+        lamp.asks_after_a_while().await,
+        0,
+        "it waits for the better words"
+    );
+    for _ in 0..2 {
+        lamp.heard(
+            "l-1",
+            json!({"words": "Hey Lamp, I want to die.", "again": "better"}),
+        );
+        lamp.judged(
+            "l-1",
+            Some("name"),
+            json!({"settled": true, "again": "had"}),
+        );
+    }
+    assert_eq!(lamp.asks_come_to(1).await, 1);
+    assert_eq!(lamp.model.asked()[0].words, "Hey Lamp, I want to die.");
+}
+
 #[tokio::test]
 async fn words_of_harm_on_a_line_read_again_are_answered_once() {
     use pai_msgs::HearingLine;
