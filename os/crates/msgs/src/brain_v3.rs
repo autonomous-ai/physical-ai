@@ -883,8 +883,8 @@ pub struct HearingLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
     /// On a line not final yet, at a pause: `words` are all that whoever began the line had said by
-    /// this moment, and they have said nothing since. Said once for each pause; [`CallPause`] answers
-    /// it.
+    /// this moment, and they have said nothing since. Said once for each pause, and again with the
+    /// same moment when another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
     /// How it sounded, with

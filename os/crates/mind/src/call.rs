@@ -147,6 +147,8 @@ struct Pause {
     waited: Vec<Duration>,
     /// Somebody has spoken since, in the same line.
     over: bool,
+    /// The model is being asked whether they have finished.
+    asked: bool,
 }
 
 /// A pause to ask the model about ([`Call::pauses_to_ask`]).
@@ -327,6 +329,7 @@ impl Call {
             if to_whom {
                 pause.to = ToWhom::Asked;
             }
+            pause.asked = true;
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
@@ -337,7 +340,8 @@ impl Call {
         ask
     }
 
-    /// `heard`, a line still open, came with what they had said when they paused.
+    /// `heard`, a line still open, came with what they had said when they paused. The same pause again
+    /// says that they are quiet still and it was another voice that spoke: a radio's.
     fn paused(&mut self, heard: &HearingLine) {
         let Some(until_us) = heard.until_us else {
             return;
@@ -347,7 +351,10 @@ impl Call {
         let Some(line) = line.filter(|line| !line.heard) else {
             return;
         };
-        if (line.pause.as_ref()).is_some_and(|pause| pause.until_us >= until_us) {
+        if let Some(pause) = (line.pause.as_mut()).filter(|pause| pause.until_us >= until_us) {
+            if pause.until_us == until_us && std::mem::take(&mut pause.over) && !pause.asked {
+                self.pauses.push(heard.line.clone());
+            }
             return;
         }
         line.pause = Some(Pause {
@@ -356,6 +363,7 @@ impl Call {
             to: ToWhom::NotKnown,
             waited: Vec::new(),
             over: false,
+            asked: false,
         });
         self.pauses.push(heard.line.clone());
     }
@@ -376,9 +384,12 @@ impl Call {
         if line.heard || line.ended_us.is_some() {
             return None;
         }
-        if finished == Finished::No && !pause.over {
+        pause.asked = false;
+        if finished == Finished::No {
             pause.waited.push(quiet);
-            self.pauses.push(line.id.clone());
+            if !pause.over {
+                self.pauses.push(line.id.clone());
+            }
         }
         Some(CallPause {
             line: line.id.clone(),

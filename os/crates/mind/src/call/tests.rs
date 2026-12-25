@@ -1612,6 +1612,30 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     assert!(settled_of(&mut call, 107 * S).called.open);
 }
 
+/// A radio goes on in their line. While nobody knows whose voice it is, nobody asks again; the voice
+/// says the same pause again once it knows that it isn't theirs, and then they are asked about.
+#[test]
+fn a_radio_that_goes_on_is_not_the_one_who_paused() {
+    let mut call = Call::new();
+    begun(&mut call, "l-1", 100 * S);
+    let pause = |call: &mut Call| at_a_pause(call, "l-1", "Can you set a timer for", 102 * S);
+    pause(&mut call);
+    assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
+    call.turn("l-1", TurnState::Resumed, 103 * S);
+    // Said again while the model is being asked: not asked twice.
+    pause(&mut call);
+    assert!(asked_at_pauses(&mut call, 103 * S).is_empty());
+    call.turn("l-1", TurnState::Resumed, 103 * S + 1);
+    let no = call.finished("l-1", 102 * S, QUIET, Finished::No, 104 * S);
+    assert_eq!(no.unwrap().finished, Finished::No);
+    assert!(call.pauses_to_ask().is_empty());
+    pause(&mut call);
+    let again = call.pauses_to_ask();
+    assert_eq!(again.len(), 1);
+    assert_eq!(again[0].waited, [QUIET], "it is told that it waited");
+    assert!(!again[0].to_whom);
+}
+
 /// More was said after the pause: the answer for its words is not the line's.
 #[test]
 fn a_line_with_more_words_than_at_its_pause_is_asked_about_anew() {
