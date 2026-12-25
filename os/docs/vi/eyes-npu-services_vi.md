@@ -25,8 +25,7 @@ Nếu không, câu trả lời là `{"who":null}`. Biên nhận công khai khôn
 danh tính. Quyền mở camera dùng
 chung hạn 1,5 giây với `voice/camera_permit`. Dùng call_id mới mỗi lần gia hạn, chỉ dùng
 lại khi thử lại cùng yêu cầu. Quyền cũ đến muộn không thể mở lại camera
-sau lệnh đóng mới hơn. Chấp nhận yêu cầu biên nhận chỉ đưa vào hàng đợi.
-Đợi thông báo camera đã đóng để xác nhận.
+sau lệnh đóng mới hơn.
 
 `npu/app`, `npu/look`, `npu/asd`, `npu/body` và
 `npu/activity` là các lệnh gọi riêng

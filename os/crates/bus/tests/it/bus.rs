@@ -576,9 +576,8 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     assert_eq!(publisher.publish_json(2, &2).unwrap(), ONE);
     assert_eq!(publisher.subscribers().len(), 1);
 
-    // One that dies while the publisher knows it, with another already in
-    // its place: the publisher has not looked since its first message, and
-    // finding the dead one makes it look, in time for this same message.
+    // One goes and another comes: the folder says so, and the publisher
+    // looks before it sends.
     let dying = subs.join("dying.1.0.sock");
     let held = UnixDatagram::bind(&dying).unwrap();
     drop(alive);
@@ -588,9 +587,12 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     let outcome = publisher.publish_json(3, &3).unwrap();
     assert_eq!(
         (outcome.delivered, outcome.removed),
-        (1, 1),
+        (1, 0),
         "alive went, dying came"
     );
+    // One that dies while the publisher knows it, with another already in
+    // its place: found dead as it is sent to, and the other hears this
+    // same message.
     drop(held);
     wait_until_dead(&dying);
     let mut successor = bus.subscribe("servos", "next").unwrap();
@@ -1161,6 +1163,42 @@ fn a_subscriber_that_binds_later_is_found_at_the_publishers_next_look() {
     assert!(found >= 2);
 }
 
+/// `act/request`, `controls/touch`: said once and kept nowhere, so a part that has just started had
+/// none of the first 200 ms of them (8 of 6,006 in five plays of the virtual lamp, 25 Dec).
+#[test]
+fn a_subscriber_hears_the_very_next_event_after_it_binds() {
+    let root = Root::new();
+    // Looks once, and from then on only when the folder says that somebody came.
+    let bus = root.bus().rescan_every(NEVER);
+    let mut publisher = bus.publisher("act/request", Kind::Event, "mind").unwrap();
+    // Nobody has ever subscribed: the first of them makes the folder.
+    for _ in 0..3 {
+        assert_eq!(publisher.publish_json(1, &1).unwrap(), Published::default());
+        thread::sleep(Duration::from_millis(15));
+    }
+    let mut readers = Vec::new();
+    for number in 1..=40 {
+        readers.push(bus.subscribe("act/request", "act").unwrap());
+        assert_eq!(
+            publisher.publish_json(1, &number).unwrap().delivered,
+            readers.len()
+        );
+    }
+    for (place, reader) in readers.iter_mut().enumerate() {
+        let first = reader.recv(WAIT).unwrap().expect("its first");
+        assert_eq!(first.json().unwrap(), json!(place + 1));
+    }
+    // And one that has gone is let go, with nothing dropped for it.
+    readers.pop();
+    assert_eq!(
+        publisher.publish_json(1, &0).unwrap(),
+        Published {
+            delivered: 39,
+            ..Published::default()
+        }
+    );
+}
+
 #[test]
 fn topics_are_listed_with_who_listens_and_whether_a_value_is_kept() {
     let root = Root::new();
@@ -1605,6 +1643,41 @@ fn a_subscriber_that_expects_another_type_is_refused_or_passes_its_messages_over
     assert_eq!((message.header.seq, message.gap), (5, 2));
     assert_eq!(early.wrong_type(), 4);
     assert_eq!(early.statistics().gaps, 2);
+}
+
+/// What a publisher lost stays said while its process runs, however long it is silent: `voice/say/result`
+/// had 0 a moment after 1,446 (the test lamp, 25 Dec).
+#[test]
+fn a_silent_publishers_losses_stay_said_until_its_process_ends() {
+    let root = Root::new();
+    let lease = Duration::from_millis(100);
+    let bus = root.bus().lease(lease).rescan_every(Duration::ZERO);
+    let _slow = bus.subscribe("people", "slow").unwrap();
+    let mut eyes = bus.publisher("people", Kind::Event, "eyes").unwrap();
+    while eyes.publish_json(1, &1).unwrap().dropped == 0 {}
+    thread::sleep(lease);
+    eyes.alive().unwrap();
+    assert_eq!(bus.drops("people").unwrap()[0].dropped, 1);
+    // Silent past the lease: no longer one of the topic's publishers, and what it lost is still said, at every look.
+    thread::sleep(lease * 2);
+    for _ in 0..2 {
+        assert!(bus.publishers("people").unwrap().is_empty());
+        assert_eq!(bus.drops("people").unwrap()[0].dropped, 1);
+    }
+    // Its next word lists it again, with the same loss.
+    eyes.alive().unwrap();
+    assert_eq!(bus.publishers("people").unwrap().len(), 1);
+    assert_eq!(bus.drops("people").unwrap()[0].dropped, 1);
+    // What a process that is over left goes, whatever it says.
+    let mut over = std::process::Command::new("true").spawn().unwrap();
+    over.wait().unwrap();
+    let left = root
+        .0
+        .join(format!("people/pubs/ghost.{}.0123456789abcdef", over.id()));
+    fs::write(&left, b"slow.1.0 7\n").unwrap();
+    thread::sleep(lease * 2);
+    assert_eq!(bus.drops("people").unwrap().len(), 1);
+    assert!(!left.exists());
 }
 
 #[test]

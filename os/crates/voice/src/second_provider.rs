@@ -28,12 +28,7 @@
 //!
 //! With a [`Heed`] (`--attention`, `worker::Heeding`), a spoken turn's words
 //! are judged by the Live route's rule for whom it answers before the chat
-//! is asked; words it holds end the turn unanswered (#1014). With
-//! [`Engine::doing_though_held`] (`PAI_REPORTS=on`), a held line whose
-//! words name reports ([`crate::attention::HELD_ASKED_WORDS`]) is still
-//! asked once, told only the functions done though a line's answer is held
-//! ([`crate::attention::DONE_THOUGH_HELD`]), as the Live route's model
-//! hears every line: those calls are done, and nothing of it is said.
+//! is asked; words it holds end the turn unanswered (#1014).
 //!
 //! Failures are `TurnFailed` with the stage the coordinator accepts
 //! (`coordinator/cloud.rs`): `InputOpen` while the request's input is still
@@ -5878,7 +5873,6 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
-        | ProviderOutput::SleepAsked { request }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }

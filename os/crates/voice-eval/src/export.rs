@@ -799,7 +799,6 @@ const BUS_TOPICS: &[&str] = &[
     "expression/sleep_claim",
     "expression/state",
     "expression/unplug_state",
-    "eyes/camera_closed",
     "gate/ask_stop/reply",
     "gate/ask_stop/request",
     "gate/hold",

@@ -542,6 +542,16 @@ impl Grown {
         self.two_are_two();
     }
 
+    /// Whether `face` shows someone, or did in a look before: who was told stays, however unsure the
+    /// detector gets of them.
+    pub(crate) fn is_someone(&self, face: &pai_msgs::Face) -> bool {
+        let had = |id: Option<&str>| {
+            id.and_then(to_code)
+                .is_some_and(|id| self.kept(&id).is_some())
+        };
+        face.shows_someone() || had(Some(&face.id)) || had(face.follows.as_deref())
+    }
+
     /// Whose stay the one new face in this look goes on with, and since when: theirs who was lost
     /// last, in this stay and less than [`STAY_US`] ago. Nobody's when two are new, or two were
     /// lost in the same look: it may be either's.
