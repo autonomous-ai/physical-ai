@@ -145,7 +145,9 @@ def arrivals(draw):
         else:
             arrival += 1
             gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
-            events += [(now, "leave"), (now + gone, "face new"), (now + gone, comes())]
+            # The eyes know a face some looks after it is there, not with the first one.
+            events += [(now, "leave"), (now, "known nobody"), (now + gone, "face new"), (now + gone, comes()),
+                       (now + gone + draw.choice((1, 2, 3)), "known p-00000000000000a1")]
             cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
             now += gone
     events.append((now + 14, "end"))
