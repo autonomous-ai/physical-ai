@@ -17,6 +17,7 @@ use pai_msgs::{
 };
 use serde_json::{Map, Value, json};
 use std::{
+    collections::BTreeMap,
     io,
     sync::{
         Arc, Mutex,
@@ -53,6 +54,15 @@ pub struct Tools {
     search: Calls,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
+    /// The light each work asked for last, by its act's id: its call is over
+    /// once it is lit, and the work's `stop` puts it out.
+    lit: Arc<Mutex<BTreeMap<u64, Lit>>>,
+}
+
+struct Lit {
+    act: String,
+    /// When the light ends by its own `seconds`.
+    until: Instant,
 }
 
 /// A call not over: its work, the act it has asked last, and whether its
@@ -68,6 +78,8 @@ struct Open {
 enum Ended {
     /// It ended, or its part took it and answered: what is told of it.
     Done(Value),
+    /// As [`Ended::Done`], and it goes on by itself: a light, by its act's id.
+    Lit(Value, String),
     /// It did not: a short code why, and what its part said of it in words.
     Not(String, Option<Value>),
 }
@@ -95,6 +107,7 @@ impl Tools {
             act,
             search,
             open: Arc::default(),
+            lit: Arc::default(),
         }
     }
 
@@ -113,8 +126,17 @@ impl Tools {
             "move" => self.moves(&call, args),
             "light" => {
                 let args = args.as_object().cloned().unwrap_or_default();
+                let lasts = Duration::from_secs(args["seconds"].as_u64().unwrap_or_default());
                 match self.act(&call, ActionKind::Call, name, args, false) {
                     Ended::Done(said) => said,
+                    Ended::Lit(said, act) => {
+                        let now = Instant::now();
+                        let mut lit = self.lit.lock().expect("lit");
+                        lit.retain(|_, light| light.until > now);
+                        let until = now + lasts;
+                        lit.insert(task, Lit { act, until });
+                        said
+                    }
                     Ended::Not(why, words) => {
                         let mut said = failed(&why);
                         if let Some(words) = words {
@@ -153,7 +175,7 @@ impl Tools {
                 args.into_iter().collect(),
                 true,
             ) {
-                Ended::Done(_) => done.push(name),
+                Ended::Done(_) | Ended::Lit(..) => done.push(name),
                 Ended::Not(why, _) => {
                     let mut said = failed(&why);
                     said["result"] = json!({"done": done, "at": name});
@@ -186,7 +208,7 @@ impl Tools {
 
     /// Takes back what this work asked for itself and nothing else: its work
     /// goes on, and may ask again. A call is ended whole, whichever of its
-    /// acts is under way.
+    /// acts is under way, and a light it lit goes out.
     fn stop(&self, own: &Going) -> Value {
         let mut acts = Vec::new();
         let mut ended = 0;
@@ -202,16 +224,28 @@ impl Tools {
                 return failed(&why);
             }
         }
+        let lit = self.lit.lock().expect("lit").remove(&own.task);
+        if let Some(light) = lit {
+            match self.withdraw(own.task, &light.act) {
+                Ok(was_on) => ended += usize::from(was_on),
+                Err(why) => {
+                    // Still lit as far as is known: a later stop asks again.
+                    let mut lit = self.lit.lock().expect("lit");
+                    lit.entry(own.task).or_insert(light);
+                    return failed(&why);
+                }
+            }
+        }
         json!({"ok": true, "result": {"ended": ended}})
     }
 
     /// One act of this door's taken back; one that is over already is no
-    /// failure.
-    fn withdraw(&self, task: u64, act: &str) -> Result<(), String> {
+    /// failure, and `false`.
+    fn withdraw(&self, task: u64, act: &str) -> Result<bool, String> {
         let reply = self.ask(&new_id(), task, ActionKind::Withdraw, act, Map::new())?;
         match reply.why.as_deref() {
-            _ if reply.turn != "refused" => Ok(()),
-            Some("over") => Ok(()),
+            _ if reply.turn != "refused" => Ok(true),
+            Some("over") => Ok(false),
             why => Err(why.unwrap_or("refused").to_owned()),
         }
     }
@@ -261,7 +295,8 @@ impl Tools {
         if to_the_end || reply.turn == "waits" {
             return ends.wait(&id);
         }
-        Ended::Done(json!({"ok": true, "result": reply.result.unwrap_or_else(|| json!({}))}))
+        let result = reply.result.unwrap_or_else(|| json!({}));
+        Ended::Lit(json!({"ok": true, "result": result}), id)
     }
 
     fn ask(
@@ -740,6 +775,39 @@ mod tests {
             said["result"]["ended"], 0,
             "nothing of its own is under way"
         );
+    }
+
+    /// A light's call is over once it is lit, and the work's own stop still
+    /// puts it out: once, and never another work's.
+    #[test]
+    fn an_agents_stop_puts_out_the_light_its_work_lit() {
+        let act = Act::new(Duration::from_secs(30), given, did);
+        let blue = json!({"to": "blue", "seconds": 60});
+        for task in [7, 8, 7] {
+            assert_eq!(act.call(Some(task), "light", &blue)["ok"], true);
+        }
+        let lit = act.asked();
+        for ended in [1, 0] {
+            let said = act.call(Some(7), "stop", &json!({}));
+            assert_eq!(said, json!({"ok": true, "result": {"ended": ended}}));
+        }
+        let asked = act.asked();
+        assert_eq!(asked.len(), 4, "the second stop had nothing to take back");
+        assert_eq!(asked[3].action.kind, ActionKind::Withdraw);
+        assert_eq!(asked[3].action.what, lit[2].id, "its last light");
+    }
+
+    /// A light that went out by itself was no longer there to end.
+    #[test]
+    fn a_light_that_is_out_already_is_not_told_as_ended() {
+        let over = |ask: &ActRequest| match ask.action.kind {
+            ActionKind::Withdraw => json!({"turn": "refused", "why": "over"}),
+            _ => given(ask),
+        };
+        let act = Act::new(Duration::from_secs(30), over, did);
+        act.call(Some(7), "light", &json!({"to": "blue", "seconds": 60}));
+        let said = act.call(Some(7), "stop", &json!({}));
+        assert_eq!(said, json!({"ok": true, "result": {"ended": 0}}));
     }
 
     /// A stop that comes between two moves of a row, with no act under way,
