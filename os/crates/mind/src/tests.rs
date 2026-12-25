@@ -6326,7 +6326,10 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
 }
 
 /// An answer goes to the action layer a piece at a time: the first is the whole talk's ask, with the
-/// line it answers and when it must have begun; what isn't said yet is taken back under its id.
+/// line it answers and when it must have begun; what isn't said yet is taken back under its id. Off
+/// Linux only: there the client sends only to a socket `pai-act`'s user owns, which a test's server
+/// can't be.
+#[cfg(not(target_os = "linux"))]
 #[test]
 fn an_answers_pieces_are_asked_of_the_action_layer() {
     use pai_bus::service::{Server, Writer};
