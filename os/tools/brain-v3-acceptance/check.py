@@ -44,7 +44,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-settings-more", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
-           "made-timers-restarted", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
+           "made-timers-restarted", "made-timers-steps", "made-forgets-restarted", "made-forgets-nothing", "made-gate", "made-arrivals",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4855,6 +4855,49 @@ def scene_made_timers(messages, report, args, requests):
         one_case(report, name, wrong, f"told once, {late[-1]:.1f} s after its time" if told else "")
     if late:
         report.say("INFO", "told-after", f"middle {sorted(late)[len(late) // 2]:.1f} s, longest {max(late):.1f} s")
+
+
+def scene_made_timers_steps(messages, report, args, requests):
+    """An ask that takes more than one step ends: the timer it was about is gone, or set anew, and the lamp says so. What is called off is never
+    told; what was set anew, and what nobody asked about, is told once, at its time."""
+    nexts, lines, spans = on(messages, "schedule/next"), lines_of_its_own(messages), speaking_spans(messages)
+    for case in the_cases(report, args):
+        thing, wrong = case["timer"], []
+        name = f"{case['what']}, {thing}"
+        kept = [(m, item) for m in nexts for item in m.payload.get("items") or [] if item.get("text") == thing]
+        told = [m for m in lines if f"your {thing} timer is done" in m.payload["text"].lower()]
+        if not kept:
+            one_case(report, name, ["never set: nothing shown"], "")
+            continue
+        asked = next((m for m in heard_lines(messages) if case["asked"].lower() in m.payload["text"].lower()), None) if case.get("asked") else None
+        if case.get("asked"):
+            if not asked:
+                one_case(report, name, ["never asked: nothing shown"], "")
+                continue
+            if not any(m.at_us > asked.at_us and case["said"].lower() in m.payload["text"].lower() for m in lines):
+                wrong.append("the lamp never said that it is done")
+        if case.get("off"):
+            left = [m for m, _ in kept if m.at_us > asked.at_us + TIMER_TOLD_WITHIN_US]
+            if left:
+                wrong.append(f"still set {(left[-1].at_us - asked.at_us) / 1e6:.1f} s after the asking")
+            if told:
+                wrong.append(f"told {len(told)} time(s)")
+            one_case(report, name, wrong, "gone, and never told")
+            continue
+        # The one that counts is the newest: set anew, it has a time of its setting after the asking.
+        due_us = next(m.at_us for m, item in kept if item.get("set_unix_ms") == kept[-1][1].get("set_unix_ms")) + case["seconds"] * 1_000_000
+        length = (kept[-1][1].get("due_unix_ms", 0) - kept[-1][1].get("set_unix_ms", 0)) / 1000
+        if abs(length - case["seconds"]) > 1:
+            wrong.append(f"set for {length:g} s, not {case['seconds']}")
+        if len(told) != 1:
+            wrong.append(f"told {len(told)} time(s)")
+        if told:
+            pause = next((end for start, end in spans if start <= due_us < end), due_us)
+            if told[0].at_us < due_us - 1_500_000:
+                wrong.append(f"told {(due_us - told[0].at_us) / 1e6:.1f} s early")
+            if told[0].at_us - pause > TIMER_TOLD_WITHIN_US:
+                wrong.append(f"told {(told[0].at_us - pause) / 1e6:.1f} s after its time")
+        one_case(report, name, wrong, f"told once, {(told[0].at_us - due_us) / 1e6:.1f} s after its time" if told else "")
 
 
 TELLS_WHAT_IS_DUE = "you to tell them is due now"
