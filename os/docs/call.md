@@ -255,7 +255,7 @@ The voice says the words so far of a line still open when whoever began it pause
 `until_us`). The judge then asks two short questions at once: have they finished (`at_a_pause.md`),
 and whom did they say it to (`for_me.md`; not of a line its name or a hand has called). The first
 answer goes to the voice on `call/pause`: the line ends there, or stays open. After a "no" it is asked
-again while they stay quiet, with how long that has been. The second is kept: a line over with the
+again while they stay quiet, and told how often it has waited and how long that has been. The second is kept: a line over with the
 same words is settled by it. With no model in reach it says `not_known`, and the sound decides.
 
 ## A typed line

@@ -1510,6 +1510,9 @@ fn a_stop_alone_just_after_a_hello_is_never_answered() {
     assert!(call.to_ask().is_empty());
 }
 
+/// How long they had been quiet as the model was asked.
+const QUIET: Duration = Duration::from_millis(400);
+
 /// `line`, still open, with what they had said when they paused at `until_us`.
 fn at_a_pause(call: &mut Call, line: &str, words: &str, until_us: u64) {
     let heard = HearingLine {
@@ -1545,7 +1548,7 @@ fn a_line_that_ends_at_its_pause_is_settled_with_nobody_asked_again() {
         assert!(asked_at_pauses(&mut call, 102 * S).is_empty(), "once");
         call.answered_at_a_pause("l-1", 102 * S, said);
         let told = call
-            .finished("l-1", 102 * S, Finished::Yes, 103 * S)
+            .finished("l-1", 102 * S, QUIET, Finished::Yes, 103 * S)
             .unwrap();
         assert_eq!(told.check(), Ok(()));
         assert_eq!(
@@ -1558,7 +1561,10 @@ fn a_line_that_ends_at_its_pause_is_settled_with_nobody_asked_again() {
         let settled = settled_of(&mut call, 103 * S);
         assert_eq!(settled.called.open, open);
         assert!(call.to_ask().is_empty());
-        assert_eq!(call.finished("l-1", 102 * S, Finished::No, 104 * S), None);
+        assert_eq!(
+            call.finished("l-1", 102 * S, QUIET, Finished::No, 104 * S),
+            None
+        );
     }
 }
 
@@ -1572,12 +1578,14 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
     call.answered_at_a_pause("l-1", 102 * S, Answer::ForTheLamp);
     call.turn("l-1", TurnState::Pausing, 102 * S + 200 * MS);
-    let no = call.finished("l-1", 102 * S, Finished::No, 103 * S);
+    let no = call.finished("l-1", 102 * S, QUIET, Finished::No, 103 * S);
     assert_eq!(no.unwrap().finished, Finished::No);
-    assert_eq!(asked_at_pauses(&mut call, 103 * S), [(102 * S, false)]);
+    let again = call.pauses_to_ask();
+    assert_eq!((again.len(), again[0].to_whom), (1, false));
+    assert_eq!(again[0].waited, [QUIET], "it is told that it waited");
     call.turn("l-1", TurnState::Resumed, 104 * S);
     assert!(
-        call.finished("l-1", 102 * S, Finished::No, 104 * S)
+        call.finished("l-1", 102 * S, QUIET, Finished::No, 104 * S)
             .is_some()
     );
     assert!(asked_at_pauses(&mut call, 104 * S).is_empty());
@@ -1589,7 +1597,10 @@ fn one_who_stops_to_think_is_asked_about_until_they_go_on() {
     );
     assert_eq!(asked_at_pauses(&mut call, 106 * S), [(106 * S, true)]);
     // An answer about the pause before says nothing of this one.
-    assert_eq!(call.finished("l-1", 102 * S, Finished::Yes, 106 * S), None);
+    assert_eq!(
+        call.finished("l-1", 102 * S, QUIET, Finished::Yes, 106 * S),
+        None
+    );
     call.answered_at_a_pause("l-1", 102 * S, Answer::NotForIt);
     call.answered_at_a_pause("l-1", 106 * S, Answer::ForTheLamp);
     words(

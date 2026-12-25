@@ -13,6 +13,7 @@ use crate::model::{Ask, Model, Piece};
 use pai_msgs::{FACED_BEFORE_US, HearingLine, WorldEventKind, WorldView};
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::time::Duration;
 
 /// The question.
 pub const QUESTION: &str = include_str!("for_me.md");
@@ -238,21 +239,6 @@ fn quoted(words: &str) -> String {
 
 /// What the model is told of the line and the room.
 pub fn told(heard: &Heard) -> String {
-    told_with(heard, "")
-}
-
-/// The same at a pause, with how long they have been quiet.
-pub fn told_at_a_pause(heard: &Heard, quiet_us: u64) -> String {
-    let tenths = quiet_us / 100_000;
-    let quiet = format!(
-        "They have been quiet for {}.{} s.\n",
-        tenths / 10,
-        tenths % 10
-    );
-    told_with(heard, &quiet)
-}
-
-fn told_with(heard: &Heard, quiet: &str) -> String {
     let mut voices = Voices::default();
     let mut text = match heard.view {
         View::Shut => "Your camera is shut, so you can't see who is here.\n".to_owned(),
@@ -279,9 +265,25 @@ fn told_with(heard: &Heard, quiet: &str) -> String {
     if before.is_empty() {
         text.push_str("- nothing\n");
     }
-    text.push_str(quiet);
     let who = voices.told(&heard.who);
     let _ = write!(text, "Just now, {who} said: {}", quoted(&heard.words));
+    text
+}
+
+/// The same at a pause, and the silence since then: how often the model has waited already, and how
+/// long it is now. A length alone moved its answer little (hear-m2, #12964, 25 Dec).
+pub fn told_at_a_pause(heard: &Heard, waited: &[Duration], quiet: Duration) -> String {
+    let mut text = told(heard);
+    text.push_str("\nThen silence.");
+    for quiet in waited {
+        let quiet = quiet.as_secs_f32();
+        let _ = write!(
+            text,
+            " After {quiet:.1} s you said middle, and it stayed silent."
+        );
+    }
+    let quiet = quiet.as_secs_f32();
+    let _ = write!(text, " That is {quiet:.1} s of silence now.");
     text
 }
 
@@ -306,9 +308,15 @@ pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
     To::of(&word).ok_or_else(|| NoAnswer("another word".into()))
 }
 
-/// Asks, of a line whose speaker has said nothing for `quiet_us`, whether they have finished.
-pub async fn finished(model: &dyn Model, heard: &Heard, quiet_us: u64) -> Result<bool, NoAnswer> {
-    let told = told_at_a_pause(heard, quiet_us);
+/// Asks, of a line whose speaker has said nothing for `quiet`, whether they have finished. `waited`:
+/// how long it had been each time the model said that they hadn't.
+pub async fn finished(
+    model: &dyn Model,
+    heard: &Heard,
+    waited: &[Duration],
+    quiet: Duration,
+) -> Result<bool, NoAnswer> {
+    let told = told_at_a_pause(heard, waited, quiet);
     let ask = Ask::line(AT_A_PAUSE.trim_end(), &told, Vec::new());
     match one_word(model, ask).await?.to_ascii_lowercase().as_str() {
         "done" => Ok(true),
@@ -636,13 +644,15 @@ mod tests {
             (&[][..], Err("nothing written")),
         ] {
             let model = Scripted::new(vec![Turn::says(pieces)]);
-            let said = finished(&*model, &logo(), 1_460_000).await;
+            let ms = Duration::from_millis;
+            let said = finished(&*model, &logo(), &[ms(400)], ms(1_100)).await;
             let answer = answer.map_err(|why: &str| NoAnswer(why.into()));
             assert_eq!(said, answer, "{pieces:?}");
             let asked = &model.asked()[0];
             assert_eq!(asked.system, AT_A_PAUSE.trim_end());
-            let quiet = "They have been quiet for 1.4 s.\nJust now, voice A said:";
-            assert!(asked.words.contains(quiet), "{}", asked.words);
+            let silence = "\nThen silence. After 0.4 s you said middle, and it stayed silent. \
+                That is 1.1 s of silence now.";
+            assert_eq!(asked.words, told(&logo()) + silence);
             assert!(asked.tools.is_empty());
         }
     }

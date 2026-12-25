@@ -46,6 +46,7 @@ use pai_msgs::{
     TurnState, Voice,
 };
 use std::collections::VecDeque;
+use std::time::Duration;
 
 /// The bus name the judge publishes under.
 pub const PUBLISHER: &str = "call";
@@ -142,6 +143,8 @@ struct Pause {
     heard: HearingLine,
     until_us: u64,
     to: ToWhom,
+    /// How long they had been quiet each time the model said they were in the middle of it.
+    waited: Vec<Duration>,
     /// Somebody has spoken since, in the same line.
     over: bool,
 }
@@ -152,6 +155,8 @@ pub struct AtAPause {
     /// The line as it stood, with its words so far.
     pub line: HearingLine,
     pub until_us: u64,
+    /// How long they had been quiet each time the model said they were in the middle of it.
+    pub waited: Vec<Duration>,
     /// Ask too whom it was said to: nothing else calls it, and that wasn't asked yet.
     pub to_whom: bool,
 }
@@ -325,6 +330,7 @@ impl Call {
             ask.push(AtAPause {
                 line: pause.heard.clone(),
                 until_us: pause.until_us,
+                waited: pause.waited.clone(),
                 to_whom,
             });
         }
@@ -348,27 +354,30 @@ impl Call {
             heard: heard.clone(),
             until_us,
             to: ToWhom::NotKnown,
+            waited: Vec::new(),
             over: false,
         });
         self.pauses.push(heard.line.clone());
     }
 
     /// What the model said at `now_us` of the pause at `until_us` in `line`: whether they had
-    /// finished. Gives what to tell the voice, if the line is still open. Not finished and all quiet
-    /// since, it is asked again: how long that has been has changed.
+    /// finished, when they had been quiet for `quiet`. Gives what to tell the voice, if the line is
+    /// still open. Not finished and all quiet since, it is asked again, and told that it waited.
     pub fn finished(
         &mut self,
         line: &str,
         until_us: u64,
+        quiet: Duration,
         finished: Finished,
         now_us: u64,
     ) -> Option<CallPause> {
-        let line = self.lines.iter().find(|known| known.id == line)?;
-        let pause = (line.pause.as_ref()).filter(|pause| pause.until_us == until_us)?;
+        let line = self.lines.iter_mut().find(|known| known.id == line)?;
+        let pause = (line.pause.as_mut()).filter(|pause| pause.until_us == until_us)?;
         if line.heard || line.ended_us.is_some() {
             return None;
         }
         if finished == Finished::No && !pause.over {
+            pause.waited.push(quiet);
             self.pauses.push(line.id.clone());
         }
         Some(CallPause {
@@ -819,10 +828,11 @@ impl Call {
                 // Its words are read and only the model can still call it:
                 // asked once, and said, so the voice lets the turn go meanwhile.
                 if line.heard && !line.waits {
-                    self.lines[index].waits = true;
+                    let line = &mut self.lines[index];
+                    line.waits = true;
                     // Asked at a pause with the same words, its answer is on its way.
                     if !(line.pause.as_ref()).is_some_and(|pause| pause.to == ToWhom::Asked) {
-                        self.to_ask.push(self.lines[index].id.clone());
+                        self.to_ask.push(line.id.clone());
                     }
                     verdicts.push(verdict_on(&self.lines[index], false, now_us));
                 }

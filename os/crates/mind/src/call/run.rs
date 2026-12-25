@@ -5,7 +5,7 @@
 //! whether it was called and why (`docs/call.md`). A line no name and no hand called it asks a model
 //! about ([`for_me`]), and goes on judging the others meanwhile; with no model it calls none of
 //! those, and still hears a stop.
-use super::{Answer, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
+use super::{Answer, AtAPause, Call, LEAST_SCORE, PUBLISHER, SUBSCRIBER, opens_with};
 use crate::clock::now_us as clock_now;
 use crate::for_me::{self, Heard};
 use crate::model::Model;
@@ -120,6 +120,7 @@ enum Told {
     Finished {
         line: String,
         until_us: u64,
+        quiet: Duration,
         finished: Finished,
     },
 }
@@ -213,26 +214,26 @@ impl Asking {
         true
     }
 
-    /// Asks whether whoever paused at `until_us` in `line`, still open, has finished; the answer goes
-    /// to `told`. False when there is nothing to ask with.
+    /// Asks whether whoever stands at `pause` has finished; the answer goes to `told`. False when
+    /// there is nothing to ask with.
     fn ask_if_finished(
         &self,
         bus: &Bus,
-        line: &HearingLine,
-        until_us: u64,
+        pause: &AtAPause,
         now_us: u64,
         told: &mpsc::Sender<Told>,
     ) -> bool {
-        let Some(heard) = heard_in_the_room(bus, line, now_us) else {
+        let Some(heard) = heard_in_the_room(bus, &pause.line, now_us) else {
             return false;
         };
-        let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
+        let (model, told) = (Arc::clone(&self.model), told.clone());
+        let (line, until_us) = (pause.line.line.clone(), pause.until_us);
+        let quiet = Duration::from_micros(now_us.saturating_sub(until_us));
+        let waited = pause.waited.clone();
         self.runtime.spawn(async move {
             let began = Instant::now();
-            let quiet_us = now_us.saturating_sub(until_us);
-            let said = for_me::finished(&*model, &heard, quiet_us).await;
+            let said = for_me::finished(&*model, &heard, &waited, quiet).await;
             let took = began.elapsed().as_millis();
-            let quiet = quiet_us / 1_000;
             let finished = match said {
                 Ok(true) => Finished::Yes,
                 Ok(false) => Finished::No,
@@ -242,11 +243,13 @@ impl Asking {
                 }
             };
             eprintln!(
-                "pai-call: line {line}, quiet for {quiet} ms, finished: {finished:?} (asked, {took} ms)"
+                "pai-call: line {line}, quiet for {} ms, finished: {finished:?} (asked, {took} ms)",
+                quiet.as_millis()
             );
             let _ = told.send(Told::Finished {
                 line,
                 until_us,
+                quiet,
                 finished,
             });
         });
@@ -496,10 +499,12 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 Told::Finished {
                     line,
                     until_us,
+                    quiet,
                     finished,
                 } => {
                     let now_us = clock_now();
-                    if let Some(said) = call.finished(&line, until_us, finished, now_us) {
+                    let said = call.finished(&line, until_us, quiet, finished, now_us);
+                    if let Some(said) = said {
                         let _ = pauses.publish_json(now_us, &said);
                     }
                 }
@@ -513,7 +518,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             if pause.to_whom && !asks(&|asking| asking.ask(bus, line, now_us, &told, None)) {
                 call.answered_at_a_pause(&line.line, until_us, Answer::NobodyKnows);
             }
-            if !asks(&|asking| asking.ask_if_finished(bus, line, until_us, now_us, &told)) {
+            if !asks(&|asking| asking.ask_if_finished(bus, &pause, now_us, &told)) {
                 eprintln!(
                     "pai-call: line {}: nobody could be asked at a pause",
                     line.line
@@ -521,6 +526,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
                 let _ = told.send(Told::Finished {
                     line: line.line.clone(),
                     until_us,
+                    quiet: Duration::ZERO,
                     finished: Finished::NotKnown,
                 });
             }
