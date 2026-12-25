@@ -12510,6 +12510,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         reach_releasing |= reach_holds;
+        // Whatever made them (a joint given way to a hand is asked where it is read, which can be past
+        // the end its servo keeps), no goal of the head or the base leaves here past its own window:
+        // one that did would be refused at the wire, and end the run with the arm let go.
+        for (goal, joint) in goals.iter_mut().zip(COMMANDED) {
+            let (low, high) = bus.head_window(joint);
+            *goal = (*goal).max(low).min(high);
+        }
         // Let go at rest, nothing is asked: a goal would turn torque on.
         if rest_off.is_some() {
             (goals, arm_goals) = (written, arm_written);
