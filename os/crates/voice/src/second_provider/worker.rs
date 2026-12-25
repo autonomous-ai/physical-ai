@@ -7,7 +7,7 @@
 //! conversation thread as a Live session is, with the same tools, and each
 //! turn kept in that thread and the memory's journal as the Live route
 //! keeps its own.
-use super::{Engine, Joined, Net, SameSpeaker, Told, ToolRunner, output_request};
+use super::{Engine, Net, Told, ToolRunner, output_request};
 #[cfg(test)]
 use crate::scenario_clock::monotonic_us;
 use crate::{
@@ -401,42 +401,6 @@ impl Gate {
         }
         Ok(drained)
     }
-}
-
-/// Requests whose carried line was journalled as their person's since the
-/// worker started ([`keep_out_scoped`]), for the journal's count.
-static CARRIED_JOURNALLED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-
-/// The last request whose carried line was journalled as its person's
-/// ([`keep_out_scoped`]), so its journal line prints once per request, not
-/// once per output event (#7814: one carried answer printed it 49 times in
-/// 0.75 s). `u64::MAX` before the first.
-static CARRIED_JOURNALLED_LAST: std::sync::atomic::AtomicU64 =
-    std::sync::atomic::AtomicU64::new(u64::MAX);
-
-/// Whether `request` is a new one for `last`, the last request seen, which
-/// it then becomes: a request's events after its first give false.
-pub(crate) fn first_for_request(last: &std::sync::atomic::AtomicU64, request: u64) -> bool {
-    last.swap(request, std::sync::atomic::Ordering::Relaxed) != request
-}
-
-/// The journal's count for `request`'s carried line, bumped in `count`, on
-/// its first event only ([`first_for_request`] on `last`); `None` after.
-pub(crate) fn carried_journalled_once(
-    last: &std::sync::atomic::AtomicU64,
-    count: &std::sync::atomic::AtomicU64,
-    request: u64,
-) -> Option<u64> {
-    first_for_request(last, request)
-        .then(|| count.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1)
-}
-
-/// The journal's line for a carried line journalled as its person's: the
-/// request and the count so far, no words and no name.
-pub(crate) fn carried_journalled_line(request: u64, count: u64) -> String {
-    format!(
-        "pai-voice second: request {request}: a carried line read as its person's is journalled in their record ({count} so far)"
-    )
 }
 
 /// The worker's flag when this route is the lamp's only voice
@@ -2625,33 +2589,17 @@ pub(crate) fn keep_admitted(event: &ProviderOutput, lease: &crate::memory_scope:
     keep_scoped(event, None, Some(lease), None)
 }
 
-/// Keeps a line's exchange out of the journal for its admitted scope
-/// (`lease`): a held one (the short face hold, `PAI_FACE_NO_FACE_HOLD`, a
-/// carry). A carried line read as its person's (the sticky plan's T9) is
-/// journalled in their record: it was carried only with their
-/// own face the one face in view through it and no other voice
-/// (`SpeakingFaces::one_face_in_view`, `PAI_CONVERSATION_CARRIED_MEMORY`),
-/// so a face was seen. Still no forget, correction, rule or yes runs on it,
-/// and it is never summarised. Whether it was kept out.
+/// Keeps a line's exchange out of the journal when its admitted scope
+/// (`lease`) is held (the short face hold, `PAI_FACE_NO_FACE_HOLD`).
+/// Whether it was kept out.
 pub(crate) fn keep_out_scoped(lease: &crate::memory_scope::ScopeLease) -> bool {
     let held = lease
         .scope()
         .is_some_and(crate::memory_scope::ScopeSnapshot::held);
-    let carried = lease.reads_carried();
     if held {
         crate::remember::held_by_gap(lease.key().request);
-        return true;
     }
-    if carried
-        && let Some(count) = carried_journalled_once(
-            &CARRIED_JOURNALLED_LAST,
-            &CARRIED_JOURNALLED,
-            lease.key().request,
-        )
-    {
-        eprintln!("{}", carried_journalled_line(lease.key().request, count));
-    }
-    false
+    held
 }
 
 /// [`keep`] for a request's admitted scope (`lease`). With `held`
@@ -2671,22 +2619,8 @@ fn keep_scoped(
     // out before its words reach the thread or its end hands anything on
     // (the reviewer's P2 on #2616). Its exchange stays in the spoken thread,
     // so the conversation as it stood carries on when they look back.
-    // A carried line that may save (`PAI_CONVERSATION_CARRIED_SAVES`) is
-    // kept out too: nothing said off camera is journalled as theirs; only a
-    // keep their own face is seen saying yes to is written (the first
-    // builder's call on #4508).
-    // A carried line read as its person's (`PAI_CONVERSATION_CARRIED_MEMORY`)
-    // has its exchange journalled in their record ([`keep_out_scoped`],
-    // the sticky plan's T9).
     if let Some(lease) = lease {
         keep_out_scoped(lease);
-    }
-    // A carried line keeps its person's memory conversation going, never
-    // journalled (lamp-06c1, 5 Nov).
-    if let Some(lease) = lease
-        && let Some(person) = lease.carried_for()
-    {
-        crate::remember::carried_line(lease.key().request, person);
     }
     let now = Instant::now();
     match event {
@@ -2740,9 +2674,9 @@ fn keep_scoped(
                             lease.named_for_conversation(),
                             true,
                         );
-                        // A held or carried line is told in the thread,
-                        // never folded into a summary or talk note.
-                        if scope.held() || lease.reads_carried() {
+                        // A held line is told in the thread, never folded
+                        // into a summary or talk note.
+                        if scope.held() {
                             thread.held_for(*request);
                         }
                     }
@@ -3260,21 +3194,6 @@ mod tests {
             "two_faces_expiry {}",
             serde_json::json!({"header_at_unix_ms": initial.header.at_unix_ms, "expires_ms": initial.header.expires_ms, "grace_ms": pai_bus::EXPIRY_GRACE_MS, "independent_due_unix_ms": due, "observed_unix_ms": unix_ms(SystemTime::now()), "actual_latest_expired": expired.expired, "host_elapsed_us": started.elapsed().as_micros(), "initial_wall_ms": initial_sample.1, "initial_host_bracket_us": [initial_sample.0.duration_since(started).as_micros(), initial_sample.2.duration_since(started).as_micros()], "final_wall_ms": final_sample.1, "final_host_bracket_us": [final_sample.0.duration_since(started).as_micros(), final_sample.2.duration_since(started).as_micros()], "drift_classified": false})
         );
-    }
-
-    impl crate::same_voice::Printer for CarryVoice {
-        fn ask(&mut self, request: u64, samples: &[i16]) -> bool {
-            let print = match samples[0] {
-                1 => vec![1.0, 0.0],
-                -1 => vec![0.0, 1.0],
-                _ => return true,
-            };
-            self.prints.push_back((request, Ok(print)));
-            true
-        }
-        fn answer(&mut self) -> Option<(u64, Result<Vec<f32>, String>)> {
-            self.prints.pop_front()
-        }
     }
 
     struct SilentVoice;

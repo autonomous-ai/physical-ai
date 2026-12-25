@@ -893,11 +893,6 @@ struct Shared {
     exchanges: Option<Exchanges>,
     measure_stages: bool,
     hearing: Option<Hearing>,
-    /// Told each line's span once it ends, words or none
-    /// ([`Engine::telling_lines_heard`]).
-    line_heard: Option<LineHeard>,
-    /// Told each line's speech ([`Engine::telling_lines_voiced`]).
-    line_voiced: Option<LineVoiced>,
     /// The newest line's speech by the detector, its request first
     /// ([`Self::voiced_ms`]).
     voiced: Mutex<Option<(u64, same_caller::Voiced)>>,
@@ -1009,7 +1004,6 @@ struct Shared {
     /// The answer's first piece goes once this many words have come
     /// ([`Engine::cutting_first_words`]).
     first_words: Option<usize>,
-
 }
 
 /// At most this many lines are heard to their end for their words alone
@@ -1823,7 +1817,6 @@ impl Shared {
     fn fixed_kept(&self, english: &str) -> Option<Vec<i16>> {
         self.fixed_clips.kept(self.services.speaks_in(), english)
     }
-
 }
 impl Drop for Turn {
     /// A turn given up stops its chat and speech at once.
@@ -1916,8 +1909,6 @@ impl Engine {
                 exchanges: None,
                 measure_stages: false,
                 hearing: None,
-                line_heard: None,
-                line_voiced: None,
                 voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
@@ -2876,9 +2867,6 @@ impl Engine {
                 if let Ok(mut voiced) = self.shared.voiced.lock() {
                     *voiced = Some((request, line));
                 }
-                if let Some(voiced) = &self.shared.line_voiced {
-                    voiced(request, line);
-                }
             }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
@@ -2918,12 +2906,6 @@ impl Engine {
                     turn.audio = None;
                     if let Some(hearing) = &self.shared.hearing {
                         hearing(request, Heard::Ended);
-                    }
-                    if let Some(heard) = &self.shared.line_heard
-                        && let Ok(said) = turn.said.lock()
-                        && said.0 != 0
-                    {
-                        heard(request, *said);
                     }
                 }
             }

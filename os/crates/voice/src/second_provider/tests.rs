@@ -5,7 +5,6 @@ mod ahead;
 mod care_turn;
 mod face_sticky;
 mod follow_up_verdicts;
-mod guest_words;
 mod name_near;
 mod settled_verdicts;
 mod wake_not_name;
@@ -1040,24 +1039,6 @@ fn start_over(request: u64) -> ProviderInput {
         },
         _ => unreachable!(),
     }
-}
-
-/// `PAI_FIRST_SECONDS_QUIET` (lamp-c0a4's run 1 on #3864): every line the
-/// listener opened is told as it ends, with when it was said, whatever its
-/// words: a line of no words, the lamp's hum heard back, included.
-#[tokio::test(start_paused = true)]
-async fn every_line_heard_is_told_as_it_ends_words_or_none() {
-    let told = Arc::new(Mutex::new(Vec::new()));
-    let kept = told.clone();
-    let mut engine = waiting(None, vec![vec![], vec![]]).telling_lines_heard(Arc::new(
-        move |request, window| kept.lock().unwrap().push((request, window)),
-    ));
-    engine.submit(start(1));
-    assert!(told.lock().unwrap().is_empty(), "not before its end");
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    spoken_turn_as(&mut engine, 2);
-    assert_eq!(*told.lock().unwrap(), [(1, (1, 1)), (2, (1, 1))]);
 }
 
 fn written_turn(request: u64, words: &str) -> ProviderInput {
@@ -2280,13 +2261,11 @@ fn says_anything(out: &[String]) -> bool {
 /// `PAI_SIMPLE_CALL` or without it: `words` said over a long answer
 /// (request 1, begun 5 s before the stop and sent 40 s ahead, so the words
 /// sent would play until 35 s after it), as request 2. Each tell in order,
-/// with when it came, goes on to `rule` too when one is given, as the long
-/// answer's words do; with the turn's outputs and the clock before the line
+/// with when it came; with the turn's outputs and the clock before the line
 /// and after its turn.
 async fn told_at_a_spoken_stop(
     words: &str,
     simple: bool,
-    rule: Option<Arc<Mutex<super::worker::Heeding>>>,
 ) -> (Vec<(Did, u64)>, Vec<String>, u64, u64) {
     const S: u64 = 1_000_000;
     let script = Arc::new(Script {
@@ -2301,14 +2280,10 @@ async fn told_at_a_spoken_stop(
     };
     let told: Arc<Mutex<Vec<(Did, u64)>>> = Arc::default();
     let seen = told.clone();
-    let forward = rule.clone();
     let mut engine = built
         .ending_spoken_stops(true)
         .telling_what_it_did(Arc::new(move |did| {
             seen.lock().unwrap().push((did, pai_ipc::monotonic_us()));
-            if let Some(rule) = &forward {
-                rule.lock().unwrap().lamp_did(did);
-            }
         }));
     let before = pai_ipc::monotonic_us();
     // The long answer's words sent so far, as the route and the rule keep
@@ -2318,9 +2293,6 @@ async fn told_at_a_spoken_stop(
         .shared
         .said_until_us
         .store(sent_until, Ordering::Relaxed);
-    if let Some(rule) = &rule {
-        rule.lock().unwrap().lamp_did(Did::Said(1, sent_until));
-    }
     engine.submit(start_marked(2, true, false, false));
     engine.submit(audio(2, 1));
     engine.submit(end(2));
@@ -2354,19 +2326,8 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
         ..Script::default()
     });
     let (built, _) = scripted(script);
-    let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
-        true, false, None, None,
-    )));
-    rule.lock().unwrap().taking_simple_calls();
-    let forward = rule.clone();
-    let mut engine = built
-        .taking_simple_calls()
-        .telling_what_it_did(Arc::new(move |did| forward.lock().unwrap().lamp_did(did)));
+    let mut engine = built.taking_simple_calls();
     let before = pai_ipc::monotonic_us();
-    // The lamp's last words heard ended a second ago.
-    rule.lock()
-        .unwrap()
-        .lamp_did(Did::Said(1, before.saturating_sub(S)));
     // Request 2's answer, sent as the route sends it: its words would end
     // 8 s from now, had they played.
     let sent_until = before + 8 * S;
@@ -2374,7 +2335,6 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
         .shared
         .said_until_us
         .store(sent_until, Ordering::Relaxed);
-    rule.lock().unwrap().lamp_did(Did::Said(2, sent_until));
     // Request 3 begins with the lamp still listening: it cuts request 2's
     // answer, none of which was handed to the speaker.
     engine.submit(ProviderInput::Start {
@@ -2399,12 +2359,12 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
     let after = pai_ipc::monotonic_us();
     // Whatever request 3's own answer told since, the lamp's words end by
     // now and that answer's few samples: never at request 2's unplayed end.
-    let ended = rule.lock().unwrap().said_ended_ago(after + S);
+    let until = engine.shared.said_until_us.load(Ordering::Relaxed);
     assert!(
-        ended.is_some_and(|ago| ago > std::time::Duration::ZERO),
-        "the window runs from words heard, not from request 2's unplayed end {} s on: ended {ended:?} before {} s from now",
+        until < after + S,
+        "the lamp's words end where they were heard, not at request 2's unplayed end {} s on: {} s from now",
         (sent_until - before) / S,
-        (after + S - before) / S
+        until.saturating_sub(after) / S
     );
 }
 
@@ -2418,7 +2378,7 @@ async fn an_answer_cut_before_it_sounded_moves_the_window_nothing() {
 async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
     let _thread = thread_held();
     for words in ["Okay, okay, never mind.", "Stop.", "That's enough."] {
-        let (told, _, _, _) = told_at_a_spoken_stop(words, true, None).await;
+        let (told, _, _, _) = told_at_a_spoken_stop(words, true).await;
         let stops: Vec<usize> = told
             .iter()
             .enumerate()
@@ -2430,7 +2390,7 @@ async fn with_simple_call_a_spoken_stop_tells_the_rule_it_stopped() {
             !told.iter().any(|(did, _)| matches!(did, Did::Said(..))),
             "{words}: no words of the lamp's: {told:?}"
         );
-        let (told, _, _, _) = told_at_a_spoken_stop(words, false, None).await;
+        let (told, _, _, _) = told_at_a_spoken_stop(words, false).await;
         assert!(
             !told.iter().any(|(did, _)| *did == Did::Stopped),
             "{words}, off: {told:?}"
@@ -2482,50 +2442,6 @@ async fn with_simple_call_a_line_begun_over_the_lamps_voice_ends_its_words() {
         }
         *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
     }
-}
-
-/// `PAI_SIMPLE_CALL` (the Reviewer-lead's P2 on #8892): a long answer sent
-/// 40 s ahead, stopped 5 s in by "Okay, okay, never mind.": what was sent
-/// ahead and never played counts for nothing, and the window runs from the
-/// stop, as the rule is told by the route. A follow-up 19 s later is answered. A room
-/// line 21 s later is held even though the unplayed tail would admit it.
-#[tokio::test]
-async fn with_simple_call_after_a_stop_the_window_runs_from_the_stop() {
-    const S: u64 = 1_000_000;
-    let _thread = thread_held();
-    let rule = Arc::new(Mutex::new(super::worker::Heeding::new(
-        true, false, None, None,
-    )));
-    {
-        let mut rule = rule.lock().unwrap();
-        rule.as_the_only_voice(true, false);
-        rule.hearing_only_said_to_me();
-        rule.taking_simple_calls();
-    }
-    let (_, _, _, after) =
-        told_at_a_spoken_stop("Okay, okay, never mind.", true, Some(rule.clone())).await;
-    // Stopped by then at the latest.
-    let played_until = after;
-    let mut rule = rule.lock().unwrap();
-    let mut heed = |request: u64, began_us: u64, heard: &str| {
-        let verdict = rule.heed(request, (began_us, began_us + 2_200_000), heard, None);
-        *crate::room_told::room().lock().unwrap() = crate::room_told::RoomTold::new();
-        verdict
-    };
-    assert_eq!(
-        heed(3, played_until + 5 * S, "So which one is bigger?"),
-        None,
-        "5 s after the stop"
-    );
-    assert_eq!(
-        heed(4, played_until + 19 * S, "What about the other one?"),
-        None
-    );
-    assert_eq!(
-        heed(5, played_until + 21 * S, "And then we went to the market."),
-        Some(SIMPLE_HELD),
-        "21 s after the stop"
-    );
 }
 
 /// A hand's or the head's stop ends the lamp's words when it is delivered, never when a later
