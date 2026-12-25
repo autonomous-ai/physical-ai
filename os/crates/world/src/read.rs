@@ -526,10 +526,10 @@ pub fn feed(
         // By the clock here, whatever memory's own is: what was read by now is from before it.
         Input::Forgot => message
             .parse::<MemoryForgot>()
-            .map(|_| world.forget(clock.now_us)),
+            .map(|_| world.forget(clock.now_us, message.header.at_us)),
         Input::ForgotOne => message
             .parse::<MemoryForgotOne>()
-            .map(|_| world.forget(clock.now_us)),
+            .map(|_| world.forget(clock.now_us, message.header.at_us)),
         Input::Mood => message.parse::<ExpressionState>().map(|v| {
             if let Some(mood) = v.mood {
                 world.mood(mood, at);

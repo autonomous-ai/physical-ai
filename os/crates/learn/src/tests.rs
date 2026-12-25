@@ -19,6 +19,7 @@ fn world(n: u64, entries: &[(u64, WorldEventKind)]) -> World {
             picture: None,
             n,
             entries: entries.collect(),
+            forgot_us: None,
         }),
     }
 }

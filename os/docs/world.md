@@ -163,6 +163,7 @@ On the Brain v3 branch (`docs/brain-v3-contract.md`), `world/state` adds these f
 - **How a line was spoken isn't in it:** `talking`, `talking_over`, `paused` and `faced_line` stay on `world/events`. `heard.faced` says that someone was turned to the lamp.
 - **A line whose words are not known** says so: `heard.words_unknown`, when speech to text failed on it (contract 0.165). With neither that nor `words`, it was a sound with no word in it.
 - **A forget** (`memory/forgot`, `memory/forgot_one`) takes out all that was said before it, and an answer that comes later to a line from before. What was done stays.
+- **Which forget it knows of:** `forgot_us` (contract 0.238), when memory told the newest one, by the time in that message. A `pai-world` begun since then says when it began. The list then has nothing said by that time. Whoever keeps what was made of the list keeps this beside it.
 - **It is short:** the newest 64 entries, or 32 KiB of words. It is in memory alone: a restart keeps no entry, and its numbers begin from the lamp's clock, past all given before.
 - **It stays on the lamp,** no skill reads it, and no word of it is in the journal or a diagnostic. A line of self-harm keeps its mark, `care`, and so does the answer to it.
 

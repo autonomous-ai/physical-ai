@@ -145,6 +145,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     // numbers go on from the clock: past any an earlier start gave, since entries come slower
     // than microseconds. The kept view can't say it: the bus sends one before it keeps it.
     world.happened_after(pai_bus::monotonic_us());
+    // Every topic is listened to by now, the forgets too.
+    world.listens_from(now().0);
     let mut cadence = ViewCadence::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
