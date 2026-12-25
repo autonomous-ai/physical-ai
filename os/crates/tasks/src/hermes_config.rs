@@ -10,6 +10,13 @@
 //! - `providers.lamp`: the forwarder at `http://127.0.0.1:<port>/v1/deepseek`,
 //!   OpenAI-compatible chat (`api_mode: chat_completions`), its key read from
 //!   [`TOKEN_ENV`];
+//! - `model.supports_vision` = `true`: Hermes doesn't know our model and
+//!   takes an unknown one for one that can't see, so a picture that a tool
+//!   answers with would reach the model as a file's path alone;
+//! - `skills.creation_nudge_interval` and `memory.nudge_interval` = `0`: no
+//!   look back at its own skills and memory after some turns. It asks the
+//!   model beside the person's work, and what it would write isn't the
+//!   lamp's: the skills are read-only here;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -647,6 +654,19 @@ fn add_shell_init(parts: &mut Vec<Part>) -> Result<(), Refused> {
     Ok(())
 }
 
+/// Hermes's `memory:` lines ([module doc](self)), all of them or none.
+fn merge_memory(parts: &mut Vec<Part>) -> Result<(), Refused> {
+    let mut merged = parts.clone();
+    set_child(
+        &mut merged,
+        "memory",
+        "nudge_interval",
+        Some(&["nudge_interval: 0".to_owned()]),
+    )?;
+    *parts = merged;
+    Ok(())
+}
+
 fn quoted(value: &str) -> String {
     let mut out = String::with_capacity(value.len() + 2);
     out.push('"');
@@ -689,6 +709,13 @@ pub fn merge_config_for(
         Some(&one("provider", &format!("custom:{PROVIDER}"))),
     )?;
     set_child(&mut parts, "model", "default", Some(&one("default", MODEL)))?;
+    // Unquoted: Hermes reads a quoted "true" as a word.
+    set_child(
+        &mut parts,
+        "model",
+        "supports_vision",
+        Some(&["supports_vision: true".to_owned()]),
+    )?;
     // Another provider's own address or key would be asked in place of ours.
     for stale in ["base_url", "api_key", "api_mode"] {
         set_child(&mut parts, "model", stale, None)?;
@@ -710,6 +737,18 @@ pub fn merge_config_for(
         Some(&one("mode", APPROVALS)),
     )?;
     add_to_list(&mut parts, "skills", "external_dirs", SKILLS_DIR)?;
+    set_child(
+        &mut parts,
+        "skills",
+        "creation_nudge_interval",
+        Some(&["creation_nudge_interval: 0".to_owned()]),
+    )?;
+    // A `memory:` it can't merge (flow style, an anchor) keeps the rest.
+    if let Err(Refused(why)) = merge_memory(&mut parts) {
+        eprintln!(
+            "[pai-tasks] Hermes's memory settings not set (it may still look back at itself): {why}"
+        );
+    }
     // A `terminal:` it can't merge (flow style, an anchor) keeps the rest:
     // only the SDK's path for a skill's run is left out, and said.
     if let Err(Refused(why)) = add_shell_init(&mut parts) {
@@ -1386,6 +1425,40 @@ custom_providers:
     }
 
     #[test]
+    fn the_model_sees_pictures_and_hermes_does_not_review_itself() {
+        let own =
+            "model:\n  supports_vision: false\nmemory:\n  provider: \"\"\n  nudge_interval: 10\n";
+        for text in ["", HARNESS, own] {
+            let merged = merge_config(text, 7741).unwrap();
+            for line in [
+                "  supports_vision: true\n",
+                "  creation_nudge_interval: 0\n",
+                "  nudge_interval: 0\n",
+            ] {
+                assert_eq!(merged.matches(line).count(), 1, "{line:?} in {merged}");
+            }
+        }
+        assert!(
+            merge_config(own, 7741)
+                .unwrap()
+                .contains("  provider: \"\"\n"),
+            "kept"
+        );
+    }
+
+    #[test]
+    fn a_memory_it_cannot_merge_keeps_every_other_lamp_line() {
+        for text in [
+            "memory: {memory_enabled: true}\nx: 1\n",
+            "memory: &m\n  nudge_interval: 10\n",
+        ] {
+            let merged = merge_config(text, 7741).unwrap();
+            assert!(merged.contains("provider: \"custom:lamp\""), "{merged}");
+            assert!(merged.contains("supports_vision: true"), "{merged}");
+        }
+    }
+
+    #[test]
     fn merging_twice_changes_nothing() {
         let once = merge_config(HARNESS, 7741).unwrap();
         assert_eq!(merge_config(&once, 7741).unwrap(), once);
@@ -1544,12 +1617,13 @@ PAI_HERMES_TOKEN=old
         assert!(!home.path().join(".env").exists());
     }
 
-    const SKILLS: &str = "skills:\n  external_dirs:\n  - \"/var/lib/pai/skills\"\n";
+    const SKILLS: &str =
+        "skills:\n  external_dirs:\n  - \"/var/lib/pai/skills\"\n  creation_nudge_interval: 0\n";
 
     #[test]
     fn the_lamps_skills_dir_is_added_once_and_hooks_are_kept() {
         let merged = merge_config(HARNESS, 7741).unwrap();
-        assert!(merged.ends_with(SKILLS), "{merged}");
+        assert!(merged.contains(SKILLS), "{merged}");
         assert_eq!(hooks_block(&merged), hooks_block(HARNESS));
         assert_eq!(merge_config(&merged, 7741).unwrap(), merged);
         assert_eq!(merged.matches("/var/lib/pai/skills").count(), 1);
@@ -1572,7 +1646,7 @@ skills:
         assert!(
             merged.starts_with(
                 "skills:\n  disabled:\n  - old\n  external_dirs:\n  - ~/my-skills   # mine\n  \
-                 - '/srv/team skills'\n  - \"/var/lib/pai/skills\"\n  creation_nudge_interval: 5\n"
+                 - '/srv/team skills'\n  - \"/var/lib/pai/skills\"\n  creation_nudge_interval: 0\n"
             ),
             "{merged}"
         );
