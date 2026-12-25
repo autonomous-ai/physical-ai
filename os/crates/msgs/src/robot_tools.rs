@@ -694,6 +694,20 @@ mod tests {
         );
     }
 
+    /// A face's name without the words it was said in is still a call, for `pai-act` to answer.
+    #[test]
+    fn a_name_without_its_words_goes_on_to_be_answered() {
+        for args in [
+            json!({"name": "Tom"}),
+            json!({"name": "Tom", "said": "I'm Tom."}),
+        ] {
+            assert_eq!(may("remember_face", args, ToolCaller::Talk), Ok(()));
+        }
+        let tool = RobotTool::named("remember_face").unwrap();
+        let inputs = tool.inputs(ToolCaller::Talk).unwrap();
+        assert_eq!(inputs["dependentRequired"], json!({"name": ["said"]}));
+    }
+
     /// Each move a model may name is asked for by one of the body's own names.
     #[test]
     fn the_moves_are_the_bodys() {
@@ -738,6 +752,9 @@ mod tests {
                     "maximum",
                     "minItems",
                     "items",
+                    // `pai-act` checks it, and answers with what to ask the person: a call refused here says only that
+                    // its inputs don't fit.
+                    "dependentRequired",
                 ];
                 assert!(known.contains(&key.as_str()), "{at}: {key}");
             }
