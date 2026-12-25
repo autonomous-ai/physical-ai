@@ -3913,9 +3913,13 @@ def lines_of_its_own(messages):
 
 def said_beside(messages, report, answer, asked):
     """One mouth: no other words begin before the answer is over. What was said after it, by its words: one remark of the
-    thinking half ends two asks, its own `talk` and the `say` that speaks it."""
+    thinking half ends two asks, its own `talk` and the `say` that speaks it, and the answer itself two, the voice's `reply` and
+    the talker's `say`: a `voice/line` that answers him names the second."""
+    itself = {m.payload.get("ask") for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("answers")
+              and m.payload["answers"] == next((v.payload["answers"] for v in on(messages, "voice/now") if v.payload.get("answers")
+                                               and asked.at_us - ROUNDING_US <= v.at_us <= answer.at_us), None)}
     others = [(words_began(messages, m), m) for m in on(messages, "robot/outcome") if m.payload.get("who") == "voice"
-              and m.payload.get("outcome") in ("did", "cut") and m.n > answer.n]
+              and m.payload.get("outcome") in ("did", "cut") and m.n > answer.n and m.payload.get("ask") not in itself]
     over = [m for at, m in others if at is not None and at < answer.at_us - ROUNDING_US]
     report.check(not over, "one-mouth", "no other words began before the answer was over" if not over else f"other words began over the answer at n={ns(over)}")
     return [m for m in lines_of_its_own(messages) if m.at_us > asked.at_us][1:]

@@ -2132,7 +2132,7 @@ def stop_waits_test():
 
 def mind_talk_test():
     faces = lambda n: {"faces": {"faces": [{"id": i} for i in ("scene0", "another0")[:n]]}, "age_ms": 0}
-    def run(scene, end="did", told=22.0, hello=36.0, every=2.0, away=False, line=True, focus=True, kept=True, times_said=1):
+    def run(scene, end="did", told=22.0, hello=36.0, every=2.0, away=False, line=True, focus=True, kept=True, times_said=1, twice=False, beside=False):
         r = Recording().world(4.0)
         rows = [(15.0, "voice/heard", {"text": "Hey Lamp, tell me about the history of lamps."}, None), (17.0, "voice/state", {"state": "speaking"}, None),
                 (19.0, "attention/focus", {"track": "another0" if away else "scene0", "why": "speaking"}, "attention"),
@@ -2146,7 +2146,13 @@ def mind_talk_test():
         for at, topic, payload, source in sorted(rows, key=lambda row: row[0]):
             r.add(at, topic, payload, **({"source": source} if source else {}))
         r.add(33.0, "robot/outcome", {"ask": "reply-1", "cause": "l1", "who": "voice", "what": "reply", "outcome": end, "took_ms": 16000})
-        r.add(33.0, "voice/line", {"text": "Lamps began as shells filled with oil.", "by": "lamp", "source": "reply"}, source="voice")
+        r.add(33.0, "voice/line", {"text": "Lamps began as shells filled with oil.", "by": "lamp", "source": "reply",
+                                   **({"ask": "d9-s1", "answers": "l1"} if twice else {})}, source="voice")
+        if twice:   # the answer's second end, the talker's own `say`
+            r.add(15.0, "voice/now", {"answers": "l1", "at_us": int(15.0 * S)}, source="voice")
+            r.outcome(33.0, "d9-s1", "d9", who="voice", what="say", words_s=17.0)
+        if beside:   # words that began over the answer
+            r.outcome(33.0, "d8-s1", "d8", who="voice", what="say", words_s=17.0)
         for k in range(times_said if hello else 0):   # one remark, the ask that speaks it and the stream's own ask ended
             r.add(hello + 0.1 + 4 * k, "voice/line", {"ask": f"d{k}-s1", "text": "Oh, hello there.", "by": "skill", "source": "exact"}, source="voice")
             r.outcome(hello + 2 + 4 * k, f"d{k}-s1", "d", who="voice", what="say", words_s=hello + 4 * k).outcome(hello + 2 + 4 * k, f"s4-{k}", "s4", who="voice", what="talk")
@@ -2159,6 +2165,8 @@ def mind_talk_test():
         r.files = {"thought.jsonl": stream_asked([sent(at) for at in times])}
         return r.world(50.0).run(scene, "--thought-asked", "{dir}/thought.jsonl")
     expect("mind-arrives: whole, told, and the hello after it, passes", run("mind-arrives"), 0, "PASS then-says-so")
+    expect("mind-arrives: the answer's own second end is no other words", run("mind-arrives", twice=True), 0, "PASS one-mouth")
+    expect("mind-arrives: other words over the answer fail", run("mind-arrives", twice=True, beside=True), 1, "FAIL one-mouth")
     expect("mind-arrives: the answer cut short fails", run("mind-arrives", end="cut"), 1, "FAIL answer-whole")
     expect("mind-arrives: told only afterwards fails", run("mind-arrives", told=40.0), 1, "FAIL told-at-once")
     expect("mind-arrives: a thinking half that waits fails", run("mind-arrives", every=20.0), 1, "FAIL thinks-on")
