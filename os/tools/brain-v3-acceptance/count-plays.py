@@ -27,12 +27,14 @@ def read(folder):
         cases = [line for line in lines if line.startswith("CASE ")]
         if cases:
             bad = [line[9:] for line in cases if line.startswith("CASE bad")]
+            # A case that names its kind of use: `CASE ok KIND | which one: …`.
+            kinds = [(line.startswith("CASE ok"), re.sub(r"^CASE \w+ ", "", line).split(" | ")[0]) for line in cases if " | " in line]
             # A made scene can fail beside its cases, on what every scene is checked for: told apart, for it isn't one of them.
             beside = [line for line in lines if line.startswith("FAIL ") and ":" in line and not line.startswith("FAIL case-")]
-            plays.append((verdict[2], len(cases) - len(bad), len(cases), bad, beside))
+            plays.append((verdict[2], len(cases) - len(bad), len(cases), bad, beside, kinds))
         else:
             bad = [line[5:] for line in lines if line.startswith("FAIL ") and ":" in line]
-            plays.append((verdict[2], int(verdict[1] == "PASS"), 1, bad, []))
+            plays.append((verdict[2], int(verdict[1] == "PASS"), 1, bad, [], []))
     return plays, none
 
 
@@ -51,7 +53,14 @@ def main(argv):
             print(f"  bad, {times}: {what}")
         for what, times in collections.Counter(line.split(":")[0][5:] for play in its for line in play[4]).most_common():
             print(f"  beside the cases, failed in {times} play(s): {what}")
-        print(f"ROW | {args.row or scene} | {right} of {everything} | virtual {everything}, lamp 0 | build {args.build[:10]}")
+        kinds = collections.defaultdict(lambda: [0, 0])
+        for good, kind in (case for play in its for case in play[5]):
+            kinds[kind][0] += good
+            kinds[kind][1] += 1
+        for kind, (good, all_of_it) in sorted(kinds.items()):
+            print(f"  kind: {kind}: {good} of {all_of_it}")
+        print(f"ROW | {args.row or scene} | {right} of {everything} | virtual {everything}, lamp 0 | " +
+              (f"kinds: {', '.join(sorted(kinds))} | " if kinds else "") + f"build {args.build[:10]}")
     if none:
         print(f"no result: {none} play(s), not counted")
     return 0 if plays else 1
