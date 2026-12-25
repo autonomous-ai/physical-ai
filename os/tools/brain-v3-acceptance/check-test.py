@@ -1524,6 +1524,30 @@ def cut_by_sound_test():
     expect("cut-by-sound: speaking again after its silence fails", run(again=True), 1, "FAIL leaves-it")
 
 
+def skill_dance_test():
+    def run(stop=False, ends=("did", "did", "did", "did"), over=((13, 14), (14.1, 16), (16.1, 24), (24.1, 25)), moves=check.SKILL_MOVES):
+        r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, do a little dance.", "finished": True})
+        if stop:
+            r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
+        for n, (name, how, (start, end)) in enumerate(zip(moves, ends, over)):
+            r.outcome(end, f"skill-dance-{n}", "talk", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
+        return r.world(45.0).run("skill-dance-stop" if stop else "skill-dance")
+    cut = dict(stop=True, ends=("did", "did", "cut"), over=((13, 14), (14.1, 16), (16.1, 19.4)))
+    expect("skill-dance: four moves, one at a time, passes", run(), 0, "PASS danced-whole")
+    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move began 1.0 s after his line; bob did in 1.0 s")
+    expect("skill-dance: one dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
+    expect("skill-dance: another order fails", run(moves=("tilt", "bob", "music_groove", "bob")), 1, "FAIL danced-whole")
+    expect("skill-dance: two at once fails", run(over=((13, 14), (13.2, 16), (16.1, 24), (24.1, 25))), 1, "FAIL one-at-a-time: begun over the one before: ['tilt']")
+    script = open(os.path.join(HERE, "skill-dance.py")).read()
+    expect("skill-dance: the check wants the moves the script asks", (int(f"MOVES = {json.dumps(check.SKILL_MOVES)[1:-1].join('()')}" not in script), script), 0, "MOVES")
+    expect("skill-dance: no move asked fails", run(ends=()), 1, "FAIL moves-asked")
+    expect("skill-dance-stop: the move is cut and no other comes, passes", run(**cut), 0, "PASS stopped-within-1s: music_groove ended cut, 400 ms")
+    expect("skill-dance-stop: cut 2 s late fails", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 21))}), 1, "FAIL stopped-within-1s")
+    expect("skill-dance-stop: played on to its end fails", run(**{**cut, "ends": ("did", "did", "did")}), 1, "FAIL stopped-within-1s")
+    expect("skill-dance-stop: one more move fails", run(**{**cut, "ends": ("did", "did", "cut", "did"), "over": (*cut["over"], (20, 21))}), 1, "FAIL no-other")
+    expect("skill-dance-stop: over before he said it is no case", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 18))}), 1, "FAIL case-moving")
+
+
 def cut_then_go_on_test():
     def run(began_s=17.0, called=True, why="window", settled_s=53.1, over=("words",), again=True, quiet_first=True):
         r = Recording().world(4.0)
@@ -2599,6 +2623,7 @@ def main():
     living_heard_test()
     cut_by_sound_test()
     cut_then_go_on_test()
+    skill_dance_test()
     exact_lines_test()
     learned_test()
     note_test()

@@ -1,0 +1,7 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "dance", "first_ms": 300, "say": "Here I go."},
+    {"again": true, "say": "Okay."}
+  ]
+}

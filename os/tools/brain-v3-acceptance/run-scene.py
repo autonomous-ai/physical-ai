@@ -92,6 +92,7 @@ SIM_PATHS_LINE = "built for the virtual lamp (sim-paths)"
 THOUGHT_KNOCK = os.path.join(SCENE_FILES, "thought-knock.thought.json")
 THOUGHT_WELCOME = os.path.join(SCENE_FILES, "thought-welcome.thought.json")
 LIVING_HEARD = os.path.join(SCENE_FILES, "living-heard.thought.json")
+SKILL_DANCE = os.path.join(SCENE_FILES, "skill-dance.model.json")
 CUT_THEN_GO_ON = os.path.join(SCENE_FILES, "cut-then-go-on.model.json")
 CUT_BY_SOUND = os.path.join(SCENE_FILES, "cut-by-sound.model.json")
 THOUGHT_LETS_GO = os.path.join(SCENE_FILES, "thought-lets-go.thought.json")
@@ -225,6 +226,10 @@ SCENES = {
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
+    # `beside`: a script that runs with the lamp, as an agent's would, and may ask `pai-act` for its moves.
+    "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside="skill-dance.py", run=("--brain", "--mind-script", SKILL_DANCE)),
+    "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside="skill-dance.py",
+                             run=("--brain", "--mind-script", SKILL_DANCE)),
     "cut-then-go-on": dict(file="cut-then-go-on.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_THEN_GO_ON)),
     "cut-by-sound": dict(file="cut-by-sound.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_BY_SOUND)),
     "living-heard": dict(file="living-heard.scene", at="10:00", speed=1, run=("--brain", "--thought-script", LIVING_HEARD)),
@@ -487,6 +492,9 @@ def run(arguments):
     if spec.get("pages"):
         say(f"{scene}: yesterday's page at {seed_yesterday(folder)}")
     environment = child_environment(release_dir)
+    if spec.get("beside"):
+        # The virtual lamp's container's own marker: `pai-act` then takes an ask from this user's programs, never on a lamp.
+        environment["LAMPOS_CONTAINER"] = "1"
     recording = os.path.join(folder, "rec.jsonl")
     pids = Pids(folder)
     loads = [os.getloadavg()[0]]
@@ -516,10 +524,15 @@ def run(arguments):
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
+        if spec.get("beside"):
+            beside = start(pids, "beside", [sys.executable, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), spec["beside"]), folder,
+                                            os.path.join(release_dir, "pai-bus")], "beside.log", environment, folder)
+            wait_alive(beside, arguments.recorder_wait, f"the script beside the scene ({spec['beside']})", folder, "beside.log")
         with open(os.path.join(folder, "scene.log"), "w") as scene_log:
             played = subprocess.run([sim, "scene", scene_file, folder, "--speed", f"{speed:g}"], env=environment,
                                     stdout=scene_log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
         time.sleep(arguments.settle_after)
+        pids.stop("beside")
         pids.stop("recorder")
         pids.stop("lamp")
         if played.returncode != 0:
@@ -552,6 +565,8 @@ def check(arguments, scene, folder, recording, speed, loaded=None):
         command += ["--record", os.path.join(folder, "memory", "Record")]
     done = subprocess.run(command, capture_output=True, text=True)
     report = done.stdout + done.stderr
+    if SCENES[scene].get("beside"):
+        report = "".join(f"INFO beside: {line}\n" for line in read(folder, "beside.log").splitlines()) + report
     with open(os.path.join(folder, "check.log"), "w") as out:
         out.write(report)
     write_topics(recording, os.path.join(folder, "topics.txt"))

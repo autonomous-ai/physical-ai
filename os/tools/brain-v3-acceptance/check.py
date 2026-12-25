@@ -45,7 +45,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3142,6 +3142,50 @@ def scene_cut_then_go_on(messages, report, args, requests):
     after = [m for m in on(messages, "voice/said") if m.at_us > line.at_us]
     report.check(bool(after), "answered", f"the lamp speaks again {(after[0].at_us - line.at_us) / 1e6:.1f} s after his words" if after
                  else "the lamp says nothing more: he waits in silence")
+
+
+SKILL_MOVES = ("bob", "tilt", "music_groove", "bob")      # what `skill-dance.py` asks for, in order
+
+
+def skill_dance(messages, report):
+    """His line, and each of the script's moves as (its start, its end, its name, how it went), by the body's own `robot/outcome`."""
+    lines = [m for m in heard_lines(messages) if "dance" in m.payload["text"].lower()]
+    ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("ask")).startswith("skill-dance-")]
+    if not (need(report, lines, "the-ask", "his line that asks for a dance") and need(report, ends, "moves-asked", "a move of the script's that ended")):
+        return None, []
+    made = [(m.at_us - int(m.payload.get("took_ms") or 0) * 1000, m.at_us, str(m.payload.get("what")).partition(".")[2], m.payload.get("outcome")) for m in ends]
+    report.say("INFO", "times", f"the first move began {(made[0][0] - lines[0].at_us) / 1e6:.1f} s after his line; "
+               + "; ".join(f"{name} {how} in {(end - start) / 1e6:.1f} s" for start, end, name, how in made))
+    return lines[0], made
+
+
+def scene_skill_dance(messages, report, args, requests):
+    """A skill's script asks `pai-act` for four moves, one at a time: each is made, in order, and never two at once."""
+    line, made = skill_dance(messages, report)
+    if not made:
+        return
+    did = [name for _, _, name, how in made if how == "did"]
+    report.check(tuple(did) == SKILL_MOVES and len(made) == len(did), "danced-whole", "all four moves were made, in order" if tuple(did) == SKILL_MOVES and len(made) == len(did)
+                 else f"asked {', '.join(SKILL_MOVES)}; what came of them: {', '.join(f'{name} {how}' for _, _, name, how in made)}")
+    twice = [name for (_, end, _, _), (start, _, name, _) in zip(made, made[1:]) if start < end - 50_000]
+    report.check(not twice, "one-at-a-time", "no move began before the one before it was over" if not twice else f"begun over the one before: {twice}")
+
+
+def scene_skill_dance_stop(messages, report, args, requests):
+    """A person's stop ends the skill's move under way within 1 s, and the script gets no other."""
+    line, made = skill_dance(messages, report)
+    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
+    if not made or not need(report, stops, "the-stop", "a heard \"stop\""):
+        return
+    stop = stops[0].at_us
+    under_way = [one for one in made if one[0] < stop < one[1] + 50_000]
+    if not report.check(len(under_way) == 1, "case-moving", f"{under_way[0][2]} was under way when he said stop" if len(under_way) == 1
+                        else "no move of the script's was under way when he said stop: the scene's case never came"):
+        return
+    _, end, name, how = under_way[0]
+    report.check(how == "cut" and end - stop <= STOP_WITHIN_US * args.speed, "stopped-within-1s", f"{name} ended {how}, {(end - stop) / 1000:.0f} ms after his stop")
+    after = [f"{name} {how}" for start, end, name, how in made if start > stop and how in ("did", "cut")]
+    report.check(not after, "no-other", "the script got no other move" if not after else f"after his stop: {', '.join(after)}")
 
 
 LETS_GO_US = (8_000_000, 20_000_000)     # let go of, the head waits as after talk, then goes back: judged once it has

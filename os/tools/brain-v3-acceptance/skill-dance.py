@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""A skill's own dance, played beside a scene as an agent's script would play it (`skill-dance`, `skill-dance-stop`):
+
+    skill-dance.py LAMP_FOLDER PAI_BUS
+
+It begins at the first line that asks for a dance, asks `pai-act` for one move at a time (`act/ask`), each once the one before it is over
+(`robot/outcome`), and ends at the first that was not done, as a stop leaves it. It prints what became of each: names and times, no words."""
+import json
+import os
+import queue
+import subprocess
+import sys
+import threading
+import time
+
+MOVES = ("bob", "tilt", "music_groove", "bob")
+OVER_S = 30
+
+
+def main(folder, pai_bus):
+    # Topics on the scene's clock; an ask on the host's, as every caller's.
+    asks = [pai_bus, "--root", os.path.join(folder, "bus")]
+    topics = asks + ["--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene"]
+
+    def follow(topic):
+        """Each value of `topic` from now on."""
+        tap, values = subprocess.Popen(topics + ["tap", topic], stdout=subprocess.PIPE, text=True), queue.Queue()
+
+        def read():
+            for line in tap.stdout:
+                _, there, value = line.partition("} {")
+                if there:
+                    values.put(json.loads("{" + value))
+
+        threading.Thread(target=read, daemon=True).start()
+        return tap, values
+
+    taps = [follow("hearing/line"), follow("robot/outcome")]
+    try:
+        lines, ends = taps[0][1], taps[1][1]
+        while "dance" not in (lines.get().get("words") or "").lower():
+            pass
+        begun = time.monotonic()
+        for n, move in enumerate(MOVES):
+            ask, asked = f"skill-dance-{n}", time.monotonic()
+            request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "from": "talk", "action": {"kind": "body", "what": move}}
+            told = subprocess.run(asks + ["call", "act/ask", "pai_msgs/ActAsk", json.dumps(request), "--private", "on"], capture_output=True, text=True)
+            if told.returncode:
+                return print(f"{move}: not asked: {told.stderr.strip().splitlines()[-1:]}", flush=True)
+            answer, given = json.loads(told.stdout), time.monotonic()
+            if answer.get("turn") == "refused":
+                return print(f"{move}: refused, {answer.get('why') or (answer.get('result') or {}).get('error')}: the dance ends there", flush=True)
+            end = {}
+            while end.get("ask") != ask:
+                end = ends.get(timeout=OVER_S)
+            print(f"{move}: {end['outcome']}{', ' + str(end['why']) if end.get('why') else ''}; answered in {(given - asked) * 1000:.0f} ms, "
+                  f"over after {time.monotonic() - asked:.1f} s", flush=True)
+            if end["outcome"] != "did":
+                return print("the dance ends there", flush=True)
+        print(f"danced, {time.monotonic() - begun:.1f} s from his line", flush=True)
+    except queue.Empty:
+        print(f"nothing told that the move was over in {OVER_S} s", flush=True)
+    finally:
+        for tap, _ in taps:
+            tap.terminate()
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
