@@ -454,6 +454,8 @@ impl TurnDetector {
         if applies {
             self.waiting = true;
             self.waited = true;
+            // What was asked of its pause meanwhile counts for nothing.
+            self.asked = None;
         }
         applies
     }
@@ -491,10 +493,15 @@ impl TurnDetector {
     /// The pause the utterance in hand has just come into, for its words to be
     /// judged, by when the last speech before it was read: at the moment its
     /// sound goes to the end-of-turn model, once a pause. None without that
-    /// model, or for an utterance given up.
+    /// model, or for an utterance given up. None while only the lamp's name was
+    /// said and the rest is waited for ([`Self::name_heard`]): the name alone is
+    /// whole, and the question after it would come over the lamp's answer.
     pub fn pause_to_ask(&self) -> Option<u64> {
         let policy = self.confirmation_policy()?;
-        (self.active && !self.abandoned && self.silence_count == policy.check_blocks)
+        (self.active
+            && !self.abandoned
+            && !self.waiting
+            && self.silence_count == policy.check_blocks)
             .then_some(self.last_speech_us)
     }
 
@@ -512,7 +519,7 @@ impl TurnDetector {
     /// sound decides, as without the question. A later answer about the same
     /// pause takes the place of each. One about any other pause says nothing.
     pub fn pause_judged(&mut self, until_us: u64, finished: pai_msgs::Finished) {
-        if !self.in_pause_after(until_us) {
+        if !self.in_pause_after(until_us) || self.waiting {
             return;
         }
         self.asked = match finished {
@@ -2470,6 +2477,44 @@ mod tests {
                     .1
                     .is_some_and(|basis| basis.starts_with("model_"))
             );
+        }
+    }
+
+    /// "Hey Lamp", a second of quiet, the question: one line. The name alone is
+    /// asked of nobody, whether its first sign came before the pause was asked
+    /// about or after, and only its own wait ends it; the question is asked about
+    /// as any other.
+    #[test]
+    fn the_name_alone_is_asked_of_nobody_while_it_waits_for_the_rest() {
+        use pai_msgs::Finished::Yes;
+        for (late, rest) in [(false, true), (true, true), (false, false), (true, false)] {
+            let mut asking = Asking::new(0.99);
+            asking.detector = asking.detector.with_call_wait(200).unwrap();
+            // The line before is over, and the name is 0.7 s.
+            asking.run(0.0, 21);
+            asking.detector.pause_judged(1_000_000, Yes);
+            assert_eq!(asking.run(0.0, 100).1, Some("words_finished"));
+            asking.run(0.0, 100);
+            let began_us = (asking.at + 1) * 10_000;
+            assert_eq!(asking.run(0.95, 70), (None, None));
+            let until_us = asking.at * 10_000;
+            if late {
+                assert_eq!(asking.run(0.0, 25), (Some(until_us), None));
+            }
+            assert!(asking.detector.name_heard(began_us));
+            asking.detector.pause_judged(until_us, Yes);
+            assert_eq!(asking.run(0.0, 100), (None, None), "late: {late}");
+            if rest {
+                assert_eq!(asking.run(0.95, 100), (None, None));
+                let until_us = asking.at * 10_000;
+                assert_eq!(asking.run(0.0, 25), (Some(until_us), None));
+                asking.detector.pause_judged(until_us, Yes);
+                assert_eq!(asking.run(0.0, 1), (None, Some("words_finished")));
+            } else {
+                let (asked, ended) = asking.run(0.0, 100);
+                assert_eq!(asked, None);
+                assert!(ended.is_some_and(|basis| basis != "words_finished"));
+            }
         }
     }
 
