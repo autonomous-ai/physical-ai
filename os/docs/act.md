@@ -455,6 +455,13 @@ Only safety and privacy, never a pace:
   the lamp. A pause `pai-mind` is still `unsure` of is no verdict: "Hey Lamp"
   itself can sound like a stop, so the talk waits for the next one. With no
   verdict within 8 s it's passed over.
+- **Attention's turn to who called waits for the gate to lift its hold.** After a
+  stop the call itself ends the quiet, but attention reads its verdict as soon as
+  the gate does and asks some milliseconds before the lift is said. So it's told
+  `waits`, and goes as `gate/hold` lifts: at once, or 3 s after a stop that came
+  just before (`GateStop::HOLDS`). The body keeps still by the same message. A
+  newer call takes the older one's place, a stop ends it, and with no lift within
+  8 s it's passed over as `held`. A turn to someone who came or speaks doesn't wait.
 - A person's own app (`from: app`) and a paired computer (`from: computer`) are
   never held by the lamp's own holds, nor by the lease: which computer has the head
   is `pai-control`'s to know, and it asks for no other.
