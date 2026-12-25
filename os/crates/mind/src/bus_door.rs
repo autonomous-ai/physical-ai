@@ -342,8 +342,9 @@ struct Kept {
     of_us: u64,
     text: String,
     cut: bool,
-    /// What it answers, or the ask that said it.
-    of: Option<String>,
+    /// The ask that said it, and the heard line it answers.
+    ask: Option<String>,
+    answers: Option<String>,
 }
 
 impl SaidLately {
@@ -416,7 +417,8 @@ impl SaidLately {
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
-                        of: line.answers.or(line.ask),
+                        ask: line.ask,
+                        answers: line.answers,
                     });
                 }
             }
@@ -1049,7 +1051,8 @@ impl Senses for BusSenses {
                 face: None,
                 text: line.text.clone(),
                 cut: line.cut,
-                of: line.of.clone(),
+                ask: line.ask.clone(),
+                answers: line.answers.clone(),
                 ..crate::Own::default()
             })
             .collect()

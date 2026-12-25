@@ -431,8 +431,9 @@ pub struct Own {
     /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
     /// nobody told.
     pub as_is: bool,
-    /// What names one of the lamp's own: the heard line it answers, or the voice's ask.
-    pub of: Option<String>,
+    /// The ask that said one of the lamp's own, and the heard line it answers.
+    pub ask: Option<String>,
+    pub answers: Option<String>,
     /// The marks it was written with, each with how many characters come before it ([`written`]).
     pub marks: Vec<(usize, String)>,
 }
@@ -1798,8 +1799,9 @@ impl Mind {
             });
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
-                let written = &self.written;
-                written.keep(&answer.cause_id, &request.id, mark.name(), at as usize);
+                let say = moment::say_id(&answer.id, 1);
+                let line = Some(answer.cause_id.as_str());
+                (self.written).keep(say, line, &request.id, mark.name(), at as usize);
                 self.actors.request(&request);
                 answer.acts.push(act);
             }
@@ -2550,7 +2552,7 @@ impl Mind {
                     format!("you were saying: \"{words}\" (nobody told you yet how much was heard)")
                 },
                 as_is: !just.whole,
-                of: just.whole.then(|| just.line.clone()),
+                answers: just.whole.then(|| just.line.clone()),
                 ..Own::default()
             }));
         }

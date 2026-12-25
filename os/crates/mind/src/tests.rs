@@ -8567,7 +8567,7 @@ impl Senses for Room {
             theirs: false,
             face: None,
             text: "Three o'clock.".to_owned(),
-            of: Some("h-1.2-3".to_owned()),
+            answers: Some("h-1.2-3".to_owned()),
             ..Own::default()
         };
         self.quiet_now.then_some(said).into_iter().collect()
@@ -9834,11 +9834,18 @@ fn a_forget_of_one_thing_lets_go_of_all_said_before_it() {
         ("h-1.2-3", "I've forgotten the party."),
         ("h-1.2-4", "Friday it is."),
     ] {
-        let line = json!({"text": text, "by": "lamp", "source": "reply", "answers": answers});
+        let line = json!({"text": text, "by": "lamp", "source": "reply", "ask": "d-1-s1",
+            "answers": answers});
         said.publish_json(crate::clock::now_us(), &line).unwrap();
     }
-    let told: Vec<String> = senses.own_lines().into_iter().map(|own| own.text).collect();
-    assert_eq!(told, ["Friday it is."]);
+    let [own] = &senses.own_lines()[..] else {
+        panic!("one line is left")
+    };
+    // By both its ids, as its marks are kept by the ask.
+    assert_eq!(
+        (&*own.text, own.ask.as_deref(), own.answers.as_deref()),
+        ("Friday it is.", Some("d-1-s1"), Some("h-1.2-4"))
+    );
 }
 
 #[test]

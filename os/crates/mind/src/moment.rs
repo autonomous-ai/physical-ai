@@ -1090,7 +1090,7 @@ impl Mind {
                 mark: mark_id,
             });
             if let Some(request) = mark.request(call_id, id, when) {
-                self.written.keep(&of, &request.id, mark.name(), *at);
+                (self.written).keep(of, None, &request.id, mark.name(), *at);
                 self.actors.request(&request);
                 acts.push(act);
             }

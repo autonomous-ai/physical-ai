@@ -2,7 +2,8 @@
 //! as clean words (`voice/line`), so "What was said in the last 10 minutes" had none, and the model
 //! couldn't know that it had laughed or nodded a moment ago (the PM's 16:59 on #12831, 25 Dec).
 //!
-//! - A mark is kept as it is asked, by the line its words answer, or by the ask that says them.
+//! - A mark is kept as it is asked, by the ask that says its words, and by the line they answer for
+//!   a voice that names no ask. Two answers to one line keep their own.
 //! - One whose act was dropped or failed is not told: the lamp didn't do it. That is so too for one
 //!   whose words were never played, which `pai-act` drops.
 //! - No word is kept here: a line that is forgotten takes its marks out of what is told.
@@ -11,8 +12,10 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 
 struct Mark {
-    /// What [`Own::of`] names: the heard line answered, or the voice's ask.
-    of: String,
+    /// The ask that says its words ([`Own::ask`]).
+    say: String,
+    /// The heard line they answer, if they are the talk's own answer ([`Own::answers`]).
+    answers: Option<String>,
     /// The act's own ask, which its outcome names.
     ask: String,
     name: String,
@@ -26,13 +29,14 @@ struct Mark {
 pub struct Written(Mutex<VecDeque<Mark>>);
 
 impl Written {
-    pub fn keep(&self, of: &str, ask: &str, name: &str, at: usize) {
+    pub fn keep(&self, say: String, answers: Option<&str>, ask: &str, name: &str, at: usize) {
         let asked_us = crate::clock::now_us();
         if let Ok(mut marks) = self.0.lock() {
             let keeps = OWN_KEEPS.as_micros() as u64;
             marks.retain(|mark| asked_us.saturating_sub(mark.asked_us) < keeps);
             marks.push_back(Mark {
-                of: of.to_owned(),
+                say,
+                answers: answers.map(str::to_owned),
                 ask: ask.to_owned(),
                 name: name.to_owned(),
                 at,
@@ -45,9 +49,13 @@ impl Written {
     pub fn put_back(&self, lines: &mut [Own], undone: impl Fn(&str) -> bool) {
         let Ok(marks) = self.0.lock() else { return };
         for line in lines.iter_mut().filter(|line| !line.theirs) {
-            let Some(of) = &line.of else { continue };
+            let its = |mark: &&Mark| match &line.ask {
+                Some(say) => mark.say == *say,
+                None => line.answers.is_some() && mark.answers == line.answers,
+            };
             line.marks = (marks.iter())
-                .filter(|mark| mark.of == *of && !undone(&mark.ask))
+                .filter(its)
+                .filter(|mark| !undone(&mark.ask))
                 .map(|mark| (mark.at, mark.name.clone()))
                 .collect();
         }
@@ -120,6 +128,35 @@ mod tests {
         assert_eq!(
             with_marks("Yeah, I", &marks(&written), false),
             "[nod] Yeah, I"
+        );
+    }
+
+    /// The voice tells an answer by its ask and by the line: the talk's own, and one the thinking
+    /// has it say to the same line. Each has its own marks.
+    #[test]
+    fn a_line_told_by_both_its_ids_has_its_own_marks() {
+        let written = Written::default();
+        written.keep("d-1-s1".into(), Some("h-1"), "d-1-m1", "laugh", 0);
+        written.keep("d-2-s1".into(), None, "d-2-s1-m1", "nod", 0);
+        let own = |ask: Option<&str>, answers: Option<&str>| Own {
+            text: "Ha!".to_owned(),
+            ask: ask.map(str::to_owned),
+            answers: answers.map(str::to_owned),
+            ..Own::default()
+        };
+        let mut lines = [
+            own(Some("d-1-s1"), Some("h-1")),
+            own(Some("d-2-s1"), Some("h-1")),
+            own(Some("d-3-s1"), Some("h-1")),
+            own(None, Some("h-1")),
+            own(None, None),
+        ];
+        written.put_back(&mut lines, |_| false);
+        let told = lines.map(|line| line.marks.into_iter().map(|(_, name)| name).collect());
+        let told: [Vec<String>; 5] = told;
+        assert_eq!(
+            told,
+            [vec!["laugh"], vec!["nod"], vec![], vec!["laugh"], vec![]]
         );
     }
 
