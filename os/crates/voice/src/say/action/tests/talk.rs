@@ -265,10 +265,10 @@ impl Fixture {
 
 #[test]
 fn every_talk_has_a_turn_opened_for_it_an_answer_and_a_remark() {
-    let (mut lamp, _talks) = lamp();
-    let goal = lamp.client.goal("f-1", &first("Oh, hello."), WAIT);
+    let (mut answering, _talks) = lamp();
+    let goal = answering.client.goal("f-1", &first("Oh, hello."), WAIT);
     goal.unwrap().unwrap();
-    assert_eq!(lamp.turn_asked(LINE), Some(true));
+    assert_eq!(answering.turn_asked(LINE), Some(true));
     let (mut lamp, talks) = lamp();
     let mut remark = first("It's raining.");
     remark.as_object_mut().unwrap().remove("answers_line");
