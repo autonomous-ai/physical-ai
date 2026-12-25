@@ -103,7 +103,7 @@ def moment(row, n, seeing, own, body, spoke):
         text += (f" Someone last spoke here {long(now - spoke['them'])} ago." if spoke["them"] is not None else "") + "\n"
     text += f"Your body: {body[0]}, for {long(max(1, now - body[1]))}{body[2]}.\nYou have sat the same way for {long(max(1, now - body[3]))}.\n"
     text += "Events since the last moment:\n" + "".join(f"  - 1 s ago: {x}\n" for x in events) if events else ""
-    text += "Heard since the last moment:\n" + "".join(f'  - 1 s ago: {{"line":"l-{30 + n}","words":{x}}}\n' for x in lines) if lines else ""
+    text += "Heard since the last moment:\n" + "".join(f'  - 1 s ago: {{"called":{{"open":false}},"line":"l-{30 + n}","words":{x}}}\n' for x in lines) if lines else ""
     text += f"Your camera's newest picture is attached (0 s ago).\nWhat you saw before, 3 s ago: \"{seeing}\"\n"
     if not events and not lines:
         text += "Nothing heard or happened since your last step (3 s ago); only the picture is new.\n"
@@ -155,7 +155,8 @@ def run(job):
         call, pictures = stream_see.call, {k: read(re.sub(r"\.jpg$", night + ".jpg", path)) for k, path in name.items()}
     history, own, steps = begun(row), [], []
     seeing = bench.field(record(row), "seeing")
-    body = (row["body"], -1500, "", -1500)
+    # In a talk it has moved a moment ago; else it has sat so for a while.
+    body = (row["body"], -1500, "", -20 if row["kind"] == "talk" else -1500)
     spoke = {side: max((-ago for ago, x in row["was"] if x.startswith(mark) and ago < 600), default=None) for side, mark in (("lamp", "you said"), ("them", "they said"))}
     for n in range(STEPS):
         events, lines, reflex = parted(row["then"].get(n, []))
