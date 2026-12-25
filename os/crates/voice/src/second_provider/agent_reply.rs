@@ -101,7 +101,6 @@ pub(super) async fn talk(
         true => Asker::Spoken,
         false => Asker::Written {
             quoted: false,
-            news: false,
             moment: false,
         },
     };
@@ -579,7 +578,6 @@ mod tests {
                 Asker::Spoken,
                 Asker::Written {
                     quoted: false,
-                    news: false,
                     moment: false,
                 },
             ] {
@@ -720,7 +718,6 @@ mod tests {
     async fn other_words_and_written_lines_start_no_app() {
         let written = Asker::Written {
             quoted: false,
-            news: false,
             moment: false,
         };
         for (asked, line) in [
@@ -920,7 +917,6 @@ mod tests {
         let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
         let asked = Asker::Written {
             quoted: false,
-            news: false,
             moment: false,
         };
         run(&mut engine, asked, "do a happy wiggle").await;

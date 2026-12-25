@@ -130,7 +130,7 @@ Expression không đổi. Đèn không có mắt thì vẫn như trước.
 | động tác | ở mức 1 | |
 |---|---|---|
 | `peek` | đế xoay 70 đơn vị (khoảng 6°) về một phía, đầu ngẩng 25; ra trong 0,3 giây, giữ 0,2 giây, về trong 0,35 giây | lần lượt bên này rồi bên kia |
-| `tilt` | đầu nghiêng (roll) 60 và ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; trên unit có tầm roll 1 đơn vị (của sản phẩm) chỉ thấy phần ngẩng |
+| `tilt` | đầu nghiêng (roll) 115 đơn vị, đế xoay 90 về cùng phía và đầu ngẩng 15; vào trong 0,4 giây, giữ một giây, về trong 0,5 giây | lần lượt hai bên; độ nghiêng của đầu trong mọi cử chỉ được chơi trọn vẹn ở mọi mức năng lượng (từ 26/12), chỉ giữ trong tầm với và tốc độ của servo |
 | `perk_up` | đầu ngẩng 90 đơn vị; ra trong 0,4 giây, giữ 0,6 giây, về trong 0,5 giây | |
 | `bob` | đầu cúi nhẹ hai lần, 52 đơn vị, mỗi lần 0,4 giây | 35 cho tới 24/12: ít hơn mức servo của đầu luôn theo được |
 

@@ -9,13 +9,15 @@
 use crate::remembered::Remembered;
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::de::DeserializeOwned;
 use std::collections::HashMap;
+use std::os::fd::{AsFd, OwnedFd};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-/// How often what memory said is taken off the queue while nobody talks: a full queue drops the
-/// newest, which is the page as it is now.
+/// The longest wait for memory's next word: then a person first asked for meanwhile is waited for
+/// too, and the reading ends if nobody holds the pages any more.
 const READ_EVERY: Duration = Duration::from_millis(500);
 
 /// One topic and the newest said on it.
@@ -97,6 +99,17 @@ impl Pages {
         self.people.values_mut().for_each(Followed::read);
     }
 
+    /// The topics' sockets, to be waited on by who doesn't hold the pages.
+    fn sockets(&self) -> std::io::Result<Vec<OwnedFd>> {
+        let people = self.people.values().map(|page| &page.said);
+        [&self.week.said, &self.today.said]
+            .into_iter()
+            .chain(people)
+            .flatten()
+            .map(|said| said.as_fd().try_clone_to_owned())
+            .collect()
+    }
+
     /// What is remembered, of `person` too; `ask`ed of memory only for what isn't held.
     /// `forgot_us`: the newest forget.
     pub fn told(
@@ -137,18 +150,43 @@ impl Pages {
     }
 }
 
-/// Reads `pages`' topics as they come, for as long as anyone else holds it.
+/// Waits until one of `sockets` has something to read, or [`READ_EVERY`] is over.
+fn wait(sockets: &[OwnedFd]) -> std::io::Result<()> {
+    let most = Timespec::try_from(READ_EVERY).map_err(std::io::Error::other)?;
+    let mut sockets: Vec<_> = sockets
+        .iter()
+        .map(|socket| PollFd::new(socket, PollFlags::IN))
+        .collect();
+    match poll(&mut sockets, Some(&most)) {
+        Ok(_) | Err(rustix::io::Errno::INTR) => {}
+        Err(error) => return Err(error.into()),
+    }
+    let broken = |flags: PollFlags| !flags.is_empty() && !flags.contains(PollFlags::IN);
+    match sockets.iter().any(|socket| broken(socket.revents())) {
+        true => Err(std::io::Error::other("a page's socket can't be read")),
+        false => Ok(()),
+    }
+}
+
+/// Reads `pages`' topics as they come, for as long as anyone else holds it. It waits without holding
+/// them, so no talk waits for it.
 pub fn keep(pages: &Arc<Mutex<Pages>>) {
     let pages = Arc::downgrade(pages);
     let reading = std::thread::Builder::new()
         .name("mind-pages".into())
         .spawn(move || {
-            while let Some(pages) = pages.upgrade() {
-                if let Ok(mut pages) = pages.lock() {
+            while let Some(held) = pages.upgrade() {
+                let sockets = held.lock().ok().map(|mut pages| {
                     pages.read();
+                    pages.sockets()
+                });
+                drop(held);
+                // The pages' holder fell over: it tells nothing remembered from then on.
+                let Some(sockets) = sockets else { return };
+                if let Err(error) = sockets.and_then(|sockets| wait(&sockets)) {
+                    eprintln!("pai-mind: memory's pages: {error}");
+                    std::thread::sleep(READ_EVERY);
                 }
-                drop(pages);
-                std::thread::sleep(READ_EVERY);
             }
         });
     if let Err(error) = reading {
@@ -204,6 +242,31 @@ mod tests {
             self.1 += 1;
             self.0.publish_json(self.1, &json!(page)).unwrap();
         }
+    }
+
+    /// Each page is taken as memory says it, also with nobody talking and the pages free meanwhile:
+    /// ten in turn, each said once the last was taken, take less than ten waits.
+    #[test]
+    fn a_page_is_taken_as_memory_says_it() {
+        let root = tempfile::Builder::new()
+            .prefix("mpk")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(root.path()).unwrap();
+        let pages = Arc::new(Mutex::new(Pages::new(&bus)));
+        let mut says = Says::new(&bus, MemoryToday::TOPIC, &MemoryToday::declaration());
+        keep(&pages);
+        let began = std::time::Instant::now();
+        for n in 0..10 {
+            let page = today(&format!("- line {n}"));
+            says.say(&page);
+            while pages.lock().unwrap().today.now.as_ref() != Some(&page) {
+                assert!(began.elapsed() < READ_EVERY * 20, "page {n} never came");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        let took = began.elapsed();
+        assert!(took < READ_EVERY * 5, "ten pages took {took:?}");
     }
 
     /// Memory is asked once; from then on each change it says is told at the next line, and nobody

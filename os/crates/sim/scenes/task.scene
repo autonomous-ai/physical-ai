@@ -3,6 +3,8 @@
 # --brain --tasks --mind-script task.model.json`: `--tasks`' stand-in answers
 # the mind as pai-tasks does. The asking starts it, and the run ends with one
 # `robot/outcome` of the tasks, `did`, tied to that line.
+# Then the mind tells them it is done, once, and lets `pai-tasks` know they heard
+# it (contract 0.261).
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, ask the agent to tidy my notes.

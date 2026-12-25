@@ -14,6 +14,8 @@
 //! The ring reads the same dials as the head and the breath ([`over`]; the
 //! living lamp, #12872): as bright as the feeling is tall, as quick as it has
 //! energy, and from cool white to warm amber with its warmth.
+//! The lowest light has nothing under it: there every feeling breathes one up from it, and only its
+//! pace and its warmth tell it.
 //!
 //! **The person's light comes first.** Their work light is theirs: a feeling
 //! may lift or warm it for one ask's time ([`HOLDS_US`]), and never dims it, breathes in it

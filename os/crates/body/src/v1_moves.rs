@@ -175,12 +175,21 @@ mod tests {
             assert_eq!(file.name, name);
             let as_played = file.step_ms == clip.step_ms && file.frames == clip.frames;
             assert_ne!(as_played, AS_DRAWN.contains(&name), "{name}");
-            let act = std::fs::read_to_string(recordings().join(format!("../acts/{name}.py")))
-                .unwrap_or_else(|error| panic!("{name}: no act: {error}"));
+            // The act has the name of what it shows, which need not be its recording's (`sway`).
+            let plays = format!("robot.play({name:?}");
+            let (called, act) = std::fs::read_dir(recordings().join("../acts"))
+                .unwrap()
+                .map(|file| file.unwrap().path())
+                .filter(|path| path.extension().is_some_and(|end| end == "py"))
+                .map(|path| {
+                    let called = path.file_stem().unwrap().to_str().unwrap().to_owned();
+                    (called, std::fs::read_to_string(path).unwrap())
+                })
+                .find(|(_, act)| act.contains(&plays))
+                .unwrap_or_else(|| panic!("{name}: no act plays it"));
             // Its sound, if it has one, stands above it (`VOICE`, contract 0.221).
-            let begins = format!("async def {name}(robot");
+            let begins = format!("async def {called}(robot");
             assert!(act.lines().any(|line| line.starts_with(&begins)), "{name}");
-            assert!(act.contains(&format!("robot.play({name:?}")), "{name}");
             let line = act.split("\"\"\"").nth(1).unwrap().trim().to_owned();
             assert!((10..=120).contains(&line.len()), "{name}: {line:?}");
             assert!(lines.insert(line.clone()), "{name}: {line:?} is another's");

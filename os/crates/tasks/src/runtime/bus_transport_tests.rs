@@ -174,14 +174,14 @@ fn all_endpoints_bind_beside_the_existing_status_publisher() {
     let bridge = Bridge::bind(&bus, true, true, None).unwrap();
     assert_eq!(
         bridge.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + APP.len()
+        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + APP.len() + 1
     );
     assert!(Bridge::bind(&bus, true, true, None).is_err());
     drop(bridge);
     let without_app = Bridge::bind(&bus, false, true, None).unwrap();
     assert_eq!(
         without_app.services.len(),
-        READS.len() + VOICE_OPS.len() + SIGN_IN.len()
+        READS.len() + VOICE_OPS.len() + SIGN_IN.len() + 1
     );
 }
 

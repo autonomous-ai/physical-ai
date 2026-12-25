@@ -611,11 +611,10 @@ pub fn memory_environment(socket: &Path) -> Vec<(String, String)> {
 }
 
 /// The product unit's switches for handing work to the lamp's agent by voice (deploy/product/pai-voice.service: the `PAI_TASKS_*` lines that do not need Harness's own
-/// sign-in or status, and `PAI_TASK_NEWS`), the same values, for a virtual lamp whose real pai-tasks serves `DIR/tasks` (`--tasks-outside`). `PAI_TASKS_DIR` (the
+/// sign-in or status), the same values, for a virtual lamp whose real pai-tasks serves `DIR/tasks` (`--tasks-outside`). `PAI_TASKS_DIR` (the
 /// folder of pai-tasks' sockets) and `PAI_TASKS_NEEDS` (the Harness program the unit's condition names) are the two lines that differ in value: where they are here.
 /// A test below reads the unit and fails when one of these differs from it.
-const TASKS_SWITCHES: &[(&str, &str)] =
-    &[("PAI_TASKS_AFTER_NEWS", "on"), ("PAI_TASK_NEWS", "skill")];
+const TASKS_SWITCHES: &[(&str, &str)] = &[("PAI_TASKS_AFTER_NEWS", "on")];
 
 /// Whether `pai-sim run` was told the real pai-skills, pai-actions and pai-schedule run beside it (`--services-outside`: tools/virtual-lamp/entrypoint.sh
 /// passes it when it starts them, so an image without them does not): the voice's skills and schedule switches are set only then.

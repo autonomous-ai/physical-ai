@@ -74,8 +74,8 @@ InaccessiblePaths=-/run/pai-apps
 # --set-up-later starts the part with no targets.json yet (hand-overs off, said why), rather than
 # failing at every start after `lamp-update harness-on` (lamp-c0a4, 3 Nov); --targets-from-machines
 # claude then writes targets.json from the person's machines once Harness is signed in (#1676).
-# --sign-in-by-code lets the person sign Harness in by its 8-digit code, by voice (PAI_TASKS_SIGN_IN in
-# pai-voice.service, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in both,
+# --sign-in-by-code lets the person sign Harness in by its 8-digit code, by voice (contract
+# 0.235, #1676) or from the owner's app through --app-socket (PAI_TASKS_SIGN_IN_APP in pai-cloud.service,
 # #5198, docs/tasks.md). The socket is lampos's, so any unit run as lampos can connect to it; pai-tasks
 # reads each caller from the kernel (SO_PEERCRED and its cgroup) and closes any that is not
 # pai-cloud.service run as lampos (#5379).
