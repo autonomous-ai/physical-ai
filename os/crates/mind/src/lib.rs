@@ -1628,6 +1628,7 @@ impl Mind {
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
+            nothing_of_it: false,
             pictures: Default::default(),
             telling: self.telling(
                 &id,
@@ -1728,10 +1729,12 @@ impl Mind {
                 },
             );
         }
-        // The line that had something forgotten names it, so it isn't kept either.
+        // The line that asks to forget something names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
-        } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
+        } else if !answer.nothing_of_it
+            && !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line)))
+        {
             // One still to be answered is kept with that answer.
             let said = if answer.telling.sign_in().is_some() {
                 ""
@@ -2423,7 +2426,10 @@ impl Mind {
                         };
                         awaited.push((results.len(), format!("{id}-a{}", at + 1), most));
                     }
-                    answer.forgot |= calls[at].name == acts::FORGET && result["ok"] == true;
+                    if calls[at].name == acts::FORGET {
+                        answer.forgot |= result["ok"] == true;
+                        answer.nothing_of_it |= result["why"] == acts::NOTHING_FOUND;
+                    }
                     answer.acts.extend(act);
                     results.push(result);
                 }
@@ -3063,6 +3069,9 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
+    /// Memory had nothing of what this line asked it to forget. Kept, the line itself would be
+    /// something of it: asked again, memory would forget that and the lamp say it was done.
+    nothing_of_it: bool,
     /// Its rows of the day's record.
     telling: record::Telling,
 }

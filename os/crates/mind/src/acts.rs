@@ -99,6 +99,8 @@ pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
 /// (contract 0.105).
 pub const FORGET: &str = "forget";
+/// Why a [`FORGET`] did nothing: memory had nothing of it.
+pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -749,7 +751,7 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
-                result = not_taken("nothing_found");
+                result = not_taken(NOTHING_FOUND);
             }
             (None, result)
         }
