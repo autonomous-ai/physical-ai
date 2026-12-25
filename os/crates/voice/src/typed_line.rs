@@ -44,7 +44,7 @@ pub struct Outcome {
     pub accepted: bool,
     /// Its `hearing/line` id, when it was said there.
     pub line: Option<String>,
-    /// Why it wasn't taken: `bad_text`, `muted`, `no_voice`, `not_root`.
+    /// Why it wasn't taken: `bad_text`, `muted`, `paused`, `no_voice`, `not_root`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }
@@ -104,9 +104,19 @@ pub(crate) fn took(line: &str) {
 }
 
 /// Says `text` on `hearing/line`, by the process that hears: taken once it is there, since the
-/// mind answers it from there. Muted, it is not said.
+/// mind answers it from there. Muted, or paused by the keeper, it is not said.
 fn hand_over(text: &str) -> Outcome {
-    let said = pai_bus::Bus::from_environment()
+    hand_over_on(pai_bus::Bus::from_environment(), text)
+}
+
+fn hand_over_on(bus: io::Result<pai_bus::Bus>, text: &str) -> Outcome {
+    // A paused lamp would hold the answer back, so the mind isn't given the line.
+    if let Ok(bus) = &bus
+        && pai_body::pause_in::PauseIn::on(bus.clone()).paused()
+    {
+        return Outcome::refused("paused");
+    }
+    let said = bus
         .and_then(|bus| crate::second_provider::Hand::on(&bus))
         .map_err(|error| error.to_string())
         .and_then(|mut hand| {
@@ -291,6 +301,31 @@ mod tests {
             ask(&dir.join("none.sock"), r#"{"text":"hi"}"#),
             r#"{"accepted":false,"line":null,"why":"no_voice"}"#
         );
+    }
+
+    /// A paused lamp isn't given the line: with no process that hears on this bus, one asked
+    /// for it would be `no_voice`.
+    #[test]
+    fn a_paused_lamp_refuses_a_typed_line_before_it_is_said() {
+        let root = std::env::temp_dir().join(format!("pai-typed-pause-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut keeper = bus
+            .publisher_declared(
+                pai_msgs::Pause::TOPIC,
+                &pai_msgs::Pause::declaration(),
+                "keeper",
+            )
+            .unwrap();
+        for (paused, why) in [(true, "paused"), (false, "no_voice")] {
+            let now_us = pai_bus::monotonic_us();
+            keeper
+                .publish_json(now_us, &pai_msgs::Pause { paused })
+                .unwrap();
+            let bus = pai_bus::Bus::new(&root);
+            assert_eq!(hand_over_on(bus, "hi"), Outcome::refused(why));
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// The newest are known, whatever came of them.
