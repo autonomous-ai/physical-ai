@@ -3436,7 +3436,10 @@ fn owner<C: Clock>(
                         forgotten = Some(mark);
                         crate::works::forget_all();
                         let index = crate::session_index::forget(&session_index);
-                        let hermes = crate::hermes_config::forget(Path::new(HERMES_HOME));
+                        let hermes = crate::hermes_config::forget(
+                            Path::new(HERMES_HOME),
+                            Path::new(pai_agent_gateway::hermes::PICTURES_IN_MEMORY),
+                        );
                         match kept
                             .and(index)
                             .and_then(|index| hermes.map(|hermes| index || hermes))

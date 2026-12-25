@@ -2729,6 +2729,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `${PAI_CONTROL_TOKEN}` in the MCP entry and no `shell_init_files`
        reach Hermes, and its approvals are answered at once by policy
        (once for the launcher alone, deny for the rest).
+     - The pictures its tools give it, the robot's camera's among them,
+       stay in memory: Hermes writes each to a file in `image_cache/` of its
+       own folder, and there the script shows it a memory disk of its own
+       (`/run/pai-hermes-pictures`, 64 MB, `pai`'s 0700, made by the unit),
+       emptying the folder on the disk first of what an earlier build left.
+       pai-tasks deletes a task's pictures there when its run ends, and
+       "forget everything" takes all of them; a reboot takes the rest.
      - Each task has a session of its own, deleted when its run ends;
        pai-tasks keeps the ids of those not deleted yet in its state folder
        (`/var/lib/pai-tasks/hermes-direct.json`, 0600).

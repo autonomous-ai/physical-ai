@@ -11136,8 +11136,8 @@ own session goes at its end, with the pictures its tools gave it. One the gatewa
 refuses is tried again and holds no task; a restart of pai-tasks before it
 is done loses OpenClaw's. What Hermes kept of the person before that was switched
 off, its own `memories/` and the words in its logs, goes too, and so do the
-pictures its tools gave it, the robot's camera's among them, which it keeps as files in
-`image_cache/` for a day (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
+pictures its tools gave it, the robot's camera's among them, which it keeps as files, in
+memory for the gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
 task handed over
 after it has its record. The voice lets go of the work it handed over
 last too (`HANDED`), whatever the tasks part answers, so no open-work note and no "lost after a restart" follow
