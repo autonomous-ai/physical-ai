@@ -30,7 +30,7 @@ use pai_bus::service::Writer;
 use pai_msgs::memory_asked::{Keep, TakeBack};
 use pai_msgs::{
     ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
-    StepAction,
+    SERVICE_SEND, StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -97,6 +97,8 @@ pub(crate) fn start_within_us(call_id: &str, to: SaidFor) -> u64 {
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
 /// How long a face to learn has: the eyes look for up to 4 s, and `pai-act` waits 4.5 s for them.
 pub const FACE_LIMIT: Duration = Duration::from_millis(5_000);
+/// How long a change in a linked account has: `pai-act` waits 30 s for `pai-services` to make it.
+pub const SEND_LIMIT: Duration = Duration::from_secs(31);
 /// How long a claim holds: the act starts within it, or not at all.
 pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
@@ -133,12 +135,17 @@ pub fn all_did(results: &[Value]) -> bool {
         })
 }
 
-/// Whether a function's act is the body's own motion, a skill's run or a look on the web, which goes
+/// Whether a function's act is the body's own motion, a skill's run or a look that is told later, which goes
 /// on for seconds.
 pub fn goes_on(name: &str) -> bool {
     matches!(
         name,
-        ACT | LOOK | "run_skill" | SET_POSE | crate::search::NAME
+        ACT | LOOK
+            | "run_skill"
+            | SET_POSE
+            | crate::search::NAME
+            | crate::accounts::NAME
+            | crate::accounts::WRITE
     )
 }
 
@@ -365,6 +372,9 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                 || matches!(
                     name,
                     crate::search::NAME
+                        | crate::accounts::NAME
+                        | crate::accounts::WRITE
+                        | SERVICE_SEND
                         | crate::see::NAME
                         | crate::status::NAME
                         | crate::remembered::RECALL
@@ -863,6 +873,11 @@ pub fn act(
             }
             (None, result)
         }
+        SERVICE_SEND => {
+            let args = call.args.as_object().cloned().unwrap_or_default();
+            let act = Act::new("actions", SERVICE_SEND, None);
+            (Some(act), by_act(ActionKind::Call, SERVICE_SEND, args))
+        }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();
             let who = match Actor::of_ask(name, &call.args) {
@@ -909,7 +924,8 @@ pub struct BusActors {
     /// The journal's own `memory/remember` client: a slow save never holds up the next line's
     /// asks, which share `clients` (hear-m2 on #12756).
     journal: Mutex<Option<Client>>,
-    /// `act/ask` for a face to learn, which takes seconds: a "stop" meanwhile never waits for it.
+    /// `act/ask` for what takes seconds, a face to learn or a mail to send: a "stop" meanwhile never
+    /// waits for it.
     face: Mutex<Option<Client>>,
     /// The talk's own `act/ask` client: a skill that takes long to answer never holds up the words.
     talk: Mutex<Option<Client>>,
@@ -1129,17 +1145,22 @@ impl Actors for BusActors {
         if request.check().is_err() {
             return Err("args_not_facts".to_owned());
         }
-        let reply = match request.action.what == REMEMBER_FACE {
-            true => {
+        let slow = match request.action.what.as_str() {
+            REMEMBER_FACE => Some(FACE_LIMIT),
+            SERVICE_SEND => Some(SEND_LIMIT),
+            _ => None,
+        };
+        let reply = match slow {
+            Some(limit) => {
                 let mut face = self.face.lock().map_err(|_| "busy".to_owned())?;
                 if face.is_none() {
                     *face = Some(self.client(ACT_ASK).map_err(|error| code(&error))?);
                 }
                 (face.as_mut().ok_or("busy")?)
-                    .call(&request.id, &json!(request), FACE_LIMIT)
+                    .call(&request.id, &json!(request), limit)
                     .map_err(|error| code(&error))?
             }
-            false => self.ask(ACT_ASK, &request.id, &json!(request))?,
+            None => self.ask(ACT_ASK, &request.id, &json!(request))?,
         };
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }

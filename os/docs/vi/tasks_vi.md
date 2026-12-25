@@ -6860,7 +6860,7 @@ tới khi có dòng thật đã lược bớt. Chưa thử trên đèn.
 Với `pai-tasks serve --progress` (bật trong unit sản phẩm), pai-tasks giữ
 trên bus các việc đã bắt đầu từ lúc đèn khởi động, đang làm hay đã xong
 (`TasksProgress`, hợp đồng 0.184). Với mỗi việc: số của nó (`id`), nó đang ra
-sao (`status`: `started`, `done`, `failed` hoặc `stopped`; `waits_for:
+sao (`status`: `started`, `done`, `failed`, `unsure` (đã giao mà không ai biết nó đã bắt đầu chưa, hợp đồng 0.281) hoặc `stopped`; `waits_for:
 person` khi nó đang hỏi điều gì), `line_us`, `cause`, `person`, `goal` và
 `note`.
 

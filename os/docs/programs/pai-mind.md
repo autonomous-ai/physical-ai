@@ -58,6 +58,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `robot/pause` | – | – |
 | `schedule/due` | – | `pai-schedule` |
+| `services/offered` | kept | `pai-services` |
 | `skills/changed` | kept | `pai-skills` |
 | `skills/events` | – | `pai-skills` |
 | `skills/impulses` | kept | `pai-skills` |
@@ -81,7 +82,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-skills`, `pai-voice` |
 | `apps/call` | – | `pai-control` |
 | `call/pause` | event | `pai-voice` |
-| `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
+| `call/verdict` | kept | `pai-act`, `pai-gate`, `pai-services`, `pai-tasks`, `pai-thought`, `pai-voice`, `pai-world` |
 | `hearing/line` | event | `pai-memory`, `pai-thought`, `pai-world` |
 | `mind/decision` | event | `pai-act`, `pai-skills`, `pai-thought`, `pai-world` |
 | `mind/thread` (not yet) | kept | not yet: `pai-learn`, `pai-memory` |
@@ -108,6 +109,8 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `services/linked` | `pai-services` |
+| `services/prepare` | `pai-services` |
+| `services/read` | `pai-services` |
 | `skills/brief` | `pai-skills` |
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |

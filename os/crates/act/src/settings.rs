@@ -30,11 +30,13 @@ const KEPT_WITHIN: Duration = Duration::from_millis(2_500);
 const LOOK_EVERY: Duration = Duration::from_millis(20);
 
 /// Whether the call `name` with `args` is asked of its program here, not on `volume/call`: such a
-/// setting, or what a person asks about their own face.
+/// setting, what a person asks about their own face, or a change in a linked account.
 pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
     let setting =
         || Setting::asked(args).is_some_and(|(setting, _)| setting.owner != SettingOwner::Volume);
-    pai_msgs::is_their_face(name) || (name == pai_msgs::SET_SETTING && setting())
+    pai_msgs::is_their_face(name)
+        || name == pai_msgs::SERVICE_SEND
+        || (name == pai_msgs::SET_SETTING && setting())
 }
 
 /// The clients kept between asks.
@@ -42,6 +44,7 @@ pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
 pub(crate) struct Kept {
     pub voice: Option<Client>,
     pub eyes: Option<Client>,
+    pub services: Option<Client>,
 }
 
 /// The line an ask is for, and memory's id of who said it when somebody can tell.

@@ -25,6 +25,7 @@
 //! A person's app and paired computer ask the volume here too; their light and
 //! moves keep their own ways to the parts, above the rank.
 
+mod accounts;
 pub mod acts;
 pub mod carried;
 mod fold;
@@ -2070,7 +2071,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     ask: id.clone(),
                     cause: cause.clone(),
                     who: pai_msgs::Actor::Actions,
-                    what: match pai_msgs::is_their_face(name) {
+                    what: match name != pai_msgs::SET_SETTING {
                         true => name.clone(),
                         false => named_setting(args),
                     },
@@ -2368,6 +2369,10 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 let person = by.person.as_deref();
                 if pai_msgs::is_their_face(&name) {
                     return own_face::call(bus, &mut clients.kept.eyes, &id, &name, &given, person);
+                }
+                if name == pai_msgs::SERVICE_SEND {
+                    let line = by.line.as_deref();
+                    return accounts::send(bus, &mut clients.kept.services, &id, line, &given);
                 }
                 let line = settings::Line {
                     id: cause.as_deref(),

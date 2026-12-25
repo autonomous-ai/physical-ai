@@ -481,21 +481,30 @@ pub fn kinds(code: &str) -> Vec<&'static str> {
     kinds
 }
 
+/// [`kinds`] with the arguments each takes, as a refusal and the talk's function tell them. Empty for a
+/// service the lamp never reads.
+pub fn kinds_told(code: &str) -> String {
+    let kinds = kinds(code);
+    if kinds.is_empty() {
+        return String::new();
+    }
+    let listed = whats_of(code);
+    let get = kinds.contains(&"get") && !entries(listed).any(|entry| entry.starts_with("get"));
+    format!(
+        "{listed}{}",
+        if get { "; or get {path, params}" } else { "" }
+    )
+}
+
 /// What a read whose `what` is none of `code`'s kinds is told: each kind
 /// it takes, the word alone, then what each needs, so the model's next
 /// call is a right one (#7498: on lamp-a63e on 17 Nov Gmail reads were
 /// refused four times, and only each retry with `search` answered).
 pub fn no_such_kind(code: &str) -> String {
-    let listed = whats_of(code);
-    let kinds = kinds(code);
-    let get = if kinds.contains(&"get") && !entries(listed).any(|entry| entry.starts_with("get")) {
-        "; or get {path, params}"
-    } else {
-        ""
-    };
     format!(
-        "what is one of {code}'s kinds of read, the word alone: {}. {code} reads: {listed}{get}",
-        kinds.join(", ")
+        "what is one of {code}'s kinds of read, the word alone: {}. {code} reads: {}",
+        kinds(code).join(", "),
+        kinds_told(code)
     )
 }
 

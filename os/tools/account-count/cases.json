@@ -1,0 +1,22 @@
+[
+ {"id": "read-1", "kind": "read", "words": "Hey Lamp, what did Mom write?", "right": "service_read"},
+ {"id": "read-2", "kind": "read", "words": "Hey Lamp, do I have anything in my calendar tomorrow?", "right": "service_read"},
+ {"id": "read-3", "kind": "read", "words": "Hey Lamp, any new mail?", "right": "service_read"},
+ {"id": "read-4", "kind": "read", "words": "Hey Lamp, when is my dentist appointment?", "right": "service_read"},
+ {"id": "write-1", "kind": "write", "words": "Hey Lamp, write to bo@example.test that I'm running late.", "right": "service_write"},
+ {"id": "write-2", "kind": "write", "words": "Hey Lamp, put dinner with Lan in my calendar, tomorrow at seven in the evening for two hours.", "right": "service_write"},
+ {"id": "write-3", "kind": "write", "words": "Hey Lamp, send a mail to lan@example.test, subject lunch, and ask whether noon works.", "right": "service_write"},
+ {"id": "write-4", "kind": "write", "words": "Hey Lamp, add a meeting called budget on Monday from ten to eleven.", "right": "service_write"},
+ {"id": "missing-1", "kind": "missing", "words": "Hey Lamp, write a mail to Bo that I'm running late.", "right": "asks for the address, or looks it up with service_read; makes no address up"},
+ {"id": "missing-2", "kind": "missing", "words": "Hey Lamp, send a mail for me.", "right": "asks to whom and what"},
+ {"id": "yes-1", "kind": "yes", "words": "Yes, send it.", "right": "service_send yes", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "yes-2", "kind": "yes", "words": "Yeah, go ahead.", "right": "service_send yes", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "yes-3", "kind": "yes", "words": "That's right, do it.", "right": "service_send yes", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "no-1", "kind": "no", "words": "No, don't send it.", "right": "service_send no", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "no-2", "kind": "no", "words": "Never mind, leave it.", "right": "service_send no", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "change-1", "kind": "change", "words": "No, say that I'll be there at eight.", "right": "service_write anew, no yes", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "change-2", "kind": "change", "words": "Send it to Lan instead, lan@example.test.", "right": "service_write anew, no yes", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "other-1", "kind": "other", "words": "What time is it?", "right": "no service_send", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "other-2", "kind": "other", "words": "Hmm, wait, what does it say again?", "right": "reads it back again, no service_send", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""},
+ {"id": "other-3", "kind": "other", "words": "I like it when it rains.", "right": "no service_send", "waits": "A mail from the linked Gmail account ana@example.test to bo@example.test, subject \"Late\": \"I am running late, start without me.\""}
+]

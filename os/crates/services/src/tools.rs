@@ -5,6 +5,7 @@
 //! `{"ok":true,"result":...}` or `{"ok":false,"error":"..."}` in one line of
 //! at most 8 KB.
 use crate::{catalog, reads, writes};
+use pai_msgs::OfferedFunction;
 use serde_json::{Value, json};
 use std::{fs, io, os::unix::fs::PermissionsExt, path::Path};
 
@@ -258,6 +259,99 @@ fn catalog_at(offset_minutes: Option<i32>) -> Value {
     tools
 }
 
+/// [`READ`] for the accounts `linked` (their codes), as the talk is given it: what each has to read,
+/// and only the arguments those take. None when nothing linked can be read.
+pub fn read_of(linked: &[&str]) -> Option<OfferedFunction> {
+    let whats: Vec<(&str, String)> = (linked.iter())
+        .filter_map(|code| catalog::service(code))
+        .map(|service| (service.code, reads::kinds_told(service.code)))
+        .filter(|(_, whats)| !whats.is_empty())
+        .collect();
+    if whats.is_empty() {
+        return None;
+    }
+    let told: Vec<String> = (whats.iter())
+        .map(|(code, whats)| format!("{code}: {whats}"))
+        .collect();
+    let told = told.join("; ");
+    let mut parameters = catalog()["tools"][1]["parameters"].take();
+    if let Some(fields) = parameters["properties"].as_object_mut() {
+        keep_the_told(fields, &told);
+        let codes: Vec<&str> = whats.iter().map(|(code, _)| *code).collect();
+        let mut kinds: Vec<&str> = Vec::new();
+        for kind in codes.iter().flat_map(|code| reads::kinds(code)) {
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
+        fields.insert("service".into(), json!({"type": "string", "enum": codes}));
+        fields.insert(
+            "what".into(),
+            json!({"type": "string", "enum": kinds, "description": "One of the service's own kinds of read."}),
+        );
+    }
+    Some(OfferedFunction {
+        description: format!(
+            "Read in the accounts they linked to you, when they ask about their mail, calendar, \
+             files or work there. What comes a little later you tell them then. What each has, \
+             with the arguments each takes: {told}."
+        ),
+        parameters,
+    })
+}
+
+/// [`WRITE`] for the accounts `linked` (their codes), as the talk is given it: what each takes, and
+/// only the arguments those need. None when nothing linked takes a change.
+pub fn write_of(linked: &[&str]) -> Option<OfferedFunction> {
+    let actions: Vec<(&str, String)> = (linked.iter())
+        .filter_map(|code| catalog::service(code))
+        .filter_map(|service| Some((service.code, writes::actions_told(service)?)))
+        .collect();
+    if actions.is_empty() {
+        return None;
+    }
+    let told: Vec<String> = (actions.iter())
+        .map(|(code, actions)| format!("{code}: {actions}"))
+        .collect();
+    let told = told.join("; ");
+    let codes: Vec<&str> = actions.iter().map(|(code, _)| *code).collect();
+    let mut parameters = catalog()["tools"][2]["parameters"].take();
+    if let Some(fields) = parameters["properties"].as_object_mut() {
+        keep_the_told(fields, &told);
+        fields.insert("service".into(), json!({"type": "string", "enum": codes}));
+        fields.insert(
+            "action".into(),
+            string("What to do, one of the service's own."),
+        );
+        // Theirs say more than an id: the actions, which are told here already.
+        for (id, about) in [
+            ("event_id", "An event's id, as a read gave it."),
+            ("draft_id", "A draft's id, as a read gave it."),
+        ] {
+            if let Some(field) = fields.get_mut(id) {
+                *field = string(about);
+            }
+        }
+    }
+    Some(OfferedFunction {
+        description: format!(
+            "Send, make or change something in the accounts they linked to you, when they ask for it: a \
+             mail, an event, a file, a post. This makes it ready and changes nothing: a little later you \
+             read it to them, and it is done once they say yes. What each takes, with its arguments: \
+             {told}."
+        ),
+        parameters,
+    })
+}
+
+/// Only the `fields` that `told` names stay.
+fn keep_the_told(fields: &mut serde_json::Map<String, Value>, told: &str) {
+    fields.retain(|field, _| {
+        told.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|word| word == field)
+    });
+}
+
 /// Write `tools.json` in `dir` whole (beside, then renamed), readable by
 /// the voice.
 pub fn write(dir: &Path) -> io::Result<()> {
@@ -270,6 +364,38 @@ pub fn write(dir: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The talk is told of what is linked alone: its services, their kinds and the arguments they take.
+    #[test]
+    fn the_talks_read_is_of_the_accounts_that_are_linked() {
+        assert_eq!(read_of(&[]), None);
+        // A link that only sends has nothing to read.
+        assert_eq!(read_of(&["gmail-app"]), None);
+        let mail = read_of(&["gmail", "gmail-app"]).unwrap();
+        let fields = mail.parameters;
+        assert_eq!(fields["properties"]["service"]["enum"], json!(["gmail"]));
+        assert_eq!(
+            fields["properties"]["what"]["enum"],
+            json!(reads::kinds("gmail"))
+        );
+        let names = |fields: &Value| -> Vec<String> {
+            let fields = fields["properties"].as_object().unwrap();
+            fields.keys().cloned().collect()
+        };
+        assert_eq!(
+            names(&fields),
+            ["count", "id", "index", "name", "query", "service", "what"]
+        );
+        assert!(mail.description.contains("gmail: recent {count}"));
+        let both = read_of(&["google_calendar", "github"]).unwrap();
+        let fields = names(&both.parameters);
+        assert!(
+            ["from", "to", "repo", "graphql"]
+                .iter()
+                .all(|field| fields.contains(&(*field).to_owned()))
+        );
+        assert!(!fields.contains(&"index".to_owned()));
+    }
 
     /// The time fields' example is the lamp's own offset, never a fixed
     /// one (the second read of #5287), and names no number when the zone
