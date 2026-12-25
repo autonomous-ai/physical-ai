@@ -37,7 +37,7 @@ is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
 A light the talk or the lamp's own mind asks for (`light {to}`) goes to `pai-light`
-(`light/call`, [light.md](light.md#a-light-asked-for-by-name)), not here. The
+(`light/call`, [light.md](light.md#the-light-tool)), not here. The
 light's functions here are only for who still asks this program itself: the
 voice's own chat, and a skill's light steps.
 
