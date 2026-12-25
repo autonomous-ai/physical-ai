@@ -1,7 +1,8 @@
 # The Dec 22 design, piece 5: a moment becomes a step, and the step's actions reach the body, the light and the voice.
 # Run it with `pai-sim run DIR --brain --thought-script thought-step.thought.json`. The person's arrival is a change on
-# `world/events`, so `pai-thought` steps at once; the scripted record asks the light to warm, the head to look and the
-# voice for a short line, and each actor says its `robot/outcome`, naming the step.
+# `world/events`, so `pai-thought` steps at once, and the scripted record asks the light to warm. The laugh is another, once the
+# head is on them (a move asked while it turns to who came is passed over as `busy`), and its step asks the head to look. Each actor says its `robot/outcome`, naming the step.
 0:05 arrive
 0:08 sit
+0:14 laugh 0:15
 0:30 end

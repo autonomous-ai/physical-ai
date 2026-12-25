@@ -22,7 +22,8 @@ use std::time::{Duration, Instant};
 
 /// Long work offered to the lamp's agent: prepared by pai-tasks, read back, not started.
 pub const START_TASK: &str = "start_agent_task";
-/// Offers a skill the agent does by its page (contract 0.200): started as other work is, on a yes.
+/// Starts a skill the agent does by its page (contracts 0.200 and 0.201), on the asking alone: it does
+/// only what the lamp itself may do, so R12's yes is for the open work of [`START_TASK`].
 pub const START_SKILL: &str = "start_skill";
 /// The prepared work started, on the person's yes, by `tasks/run`.
 pub const CONFIRM_TASK: &str = "confirm_agent_task";
@@ -98,8 +99,12 @@ pub fn tools(waiting: bool) -> Vec<Value> {
          Call it only when they ask for such work, with the work in their words, whole. It does \
          not start the work: read the work back in a few words and ask if you should hand it \
          over. Never do the work yourself.",
-            json!({"type": "object", "properties": {"task": {"type": "string",
-            "description": "The work, as the person asked for it."}}, "required": ["task"]}),
+            json!({"type": "object", "properties": {
+                "task": {"type": "string", "description": "The work, as the person asked for it."},
+                "on": {"type": "string", "description": "Only when they said where this work is to be \
+                    done: \"robot\" for yourself, or a computer as your status names it \
+                    (\"office\", \"claude on computer 2\"). Leave it out otherwise."}},
+                "required": ["task"]}),
         ),
         function(
             STOP_TASK,
@@ -159,9 +164,8 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
         function(
             START_SKILL,
             &format!(
-                "Prepare a skill that takes you a while, when the person asks for what it does. It \
-                 does not start it: say in a few words what you will do and ask if you should. The \
-                 skills:\n{}",
+                "Start a skill that takes you a while, when the person asks for what it does. It \
+                 starts at once: say in a few words what you are doing. The skills:\n{}",
                 lines.join("\n")
             ),
             json!({"type": "object", "properties": {
@@ -181,6 +185,8 @@ pub struct TaskAsk {
     pub cause: Option<String>,
     /// Memory's id of who asks ([`crate::person_of`]).
     pub person: Option<String>,
+    /// Where they said this work goes ([`pai_msgs::GoesTo::place`]); None when they named no place.
+    pub on: Option<String>,
     pub claim: Claim,
 }
 
@@ -189,9 +195,6 @@ pub struct TaskAsk {
 pub struct Prepared {
     pub offer: String,
     pub target: String,
-    /// A skill the agent does by its page, and what the person asked for, in their words: held
-    /// here, as `pai-act` is asked for it once, on the yes.
-    pub skill: Option<(String, String)>,
 }
 
 /// Why work was not started, or may not have been.
@@ -215,6 +218,8 @@ pub struct NotStopped {
 pub trait Tasks: Send + Sync + 'static {
     /// The work, in the person's words (private: only on the ask), prepared and not started.
     fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String>;
+    /// `skill` started for what the person asked, `task`, in their words.
+    fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String>;
     /// The prepared work started, under the ask's id.
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun>;
     /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
@@ -373,10 +378,14 @@ fn by(ask: &TaskAsk) -> Value {
 
 impl Tasks for ActTasks {
     fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String> {
+        let mut args = by(ask);
+        if let Some(on) = &ask.on {
+            args[ActRequest::ON] = json!(on);
+        }
         // `work` holds it whole, however long; `what` only names it.
         let reply = self.ask(
             ask,
-            json!({"action": {"kind": "task", "what": "offer", "args": by(ask)}, "work": task}),
+            json!({"action": {"kind": "task", "what": "offer", "args": args}, "work": task}),
         )?;
         match reply.turn.as_str() {
             "given" => Ok(Prepared {
@@ -387,24 +396,27 @@ impl Tasks for ActTasks {
                     .and_then(|result| result["target"].as_str())
                     .ok_or_else(|| "no_answer".to_owned())?
                     .to_owned(),
-                skill: None,
             }),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }
 
+    fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String> {
+        let mut args = by(ask);
+        args[ActRequest::SKILL] = json!(skill);
+        let reply = self.ask(
+            ask,
+            json!({"action": {"kind": "task", "what": "work", "args": args}, "work": task}),
+        )?;
+        match reply.turn.as_str() {
+            "given" => Ok(()),
+            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
+        }
+    }
+
     fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun> {
-        let request = match &prepared.skill {
-            Some((skill, task)) => {
-                let mut args = by(ask);
-                args["skill"] = json!(skill);
-                json!({"action": {"kind": "task", "what": "work", "args": args}, "work": task})
-            }
-            None => {
-                let args = json!({ActRequest::START: prepared.offer});
-                json!({"action": {"kind": "task", "what": "start", "args": args}})
-            }
-        };
+        let args = json!({ActRequest::START: prepared.offer});
+        let request = json!({"action": {"kind": "task", "what": "start", "args": args}});
         let reply = self.ask(ask, request).map_err(|why| NotRun {
             // Nobody there, or not let in: nothing was asked. With no answer it may have been.
             waits: why != "no_answer",

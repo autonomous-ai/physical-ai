@@ -1,0 +1,10 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "my keys", "calls": [{"name": "start_agent_task", "arguments": {"task": "look for my keys"}}]},
+    {"role": "tool", "say": "Should I?"},
+    {"when": "go ahead", "calls": [{"name": "confirm_agent_task", "arguments": {}}]},
+    {"role": "tool", "say": "Let me look."},
+    {"again": true, "say": "Okay."}
+  ]
+}

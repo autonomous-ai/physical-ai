@@ -756,6 +756,12 @@ impl ActRequest {
     pub const START: &str = "start";
     /// A task's arg that stops work under way: its number, or `true` for the only one going.
     pub const STOP: &str = "stop";
+    /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
+    /// `pai-tasks` chooses, by `work_goes_to`.
+    pub const ON: &str = "on";
+    /// A task's arg that starts a skill on the robot at once, by its name: what a person asks for
+    /// needs no yes there (contract 0.188). The ask's words are what they said.
+    pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
     pub const PERSON: &str = "person";
@@ -916,6 +922,15 @@ impl ActRequest {
         if matches!(self.action.kind, ActionKind::Intention | ActionKind::Search) {
             return invalid("an intention or a search stays in the stream".into());
         }
+        if self.action.kind == ActionKind::Call && self.action.what == crate::SET_SETTING {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a setting is changed for a person's line alone".into());
+            }
+            let args = serde_json::json!(self.action.args);
+            if crate::Setting::asked(&args).is_none() {
+                return invalid("no such setting, or not a value it takes".into());
+            }
+        }
         if self.action.kind == ActionKind::Task {
             match self.action.args.get(Self::START) {
                 Some(serde_json::Value::String(of)) => check_id("args.start", of)?,
@@ -928,6 +943,26 @@ impl ActRequest {
             }
             if stop.is_some() && self.action.args.contains_key(Self::START) {
                 return invalid("a task starts work or stops it".into());
+            }
+            if let Some(on) = self.action.args.get(Self::ON) {
+                let place = on.as_str().and_then(crate::GoesTo::place);
+                if place.is_none() || place.as_deref() != on.as_str() {
+                    return invalid(
+                        "args.on is the robot or a computer, as status names it".into(),
+                    );
+                }
+                if stop.is_some() || self.action.args.contains_key(Self::START) {
+                    return invalid("where work goes is said when it is offered".into());
+                }
+            }
+            if let Some(skill) = self.action.args.get(Self::SKILL) {
+                if !skill.as_str().is_some_and(crate::is_skill) {
+                    return invalid("args.skill is a skill's name".into());
+                }
+                let others = [Self::START, Self::ON];
+                if stop.is_some() || others.iter().any(|arg| self.action.args.contains_key(*arg)) {
+                    return invalid("a skill is started by itself".into());
+                }
             }
             let person = self.action.args.get(Self::PERSON);
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {

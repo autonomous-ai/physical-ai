@@ -1160,11 +1160,14 @@ fn one_of_two_lost_and_found_is_the_same_one() {
     }
     for (n, id) in ["f11", "f12", "f13"].into_iter().enumerate() {
         let from = T0 + (6 + 30 * n as u64) * S;
+        // Neither is news: not that the face is lost, nor that it is found.
         for s in 0..25 {
-            desk_second(&mut run, from + s * S, 0, &[other()]);
+            let news = desk_second(&mut run, from + s * S, 0, &[other()]);
+            assert_eq!(news, [], "{id}, {s} s");
         }
         for s in 25..30 {
-            desk_second(&mut run, from + s * S, 0, &[mine(id), other()]);
+            let news = desk_second(&mut run, from + s * S, 0, &[mine(id), other()]);
+            assert_eq!(news, [], "{id}, {s} s");
         }
         let view = run.world.view(from + 29 * S, false);
         let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
@@ -1183,6 +1186,30 @@ fn one_of_two_lost_and_found_is_the_same_one() {
     let view = run.world.view(at + S, false);
     let tracks: Vec<_> = view.people.iter().map(|p| p.track.as_str()).collect();
     assert_eq!(tracks, ["f21", "f22", "f2"]);
+}
+
+/// Two sit there and one leaves: told once, when a face found again would no longer be taken for
+/// theirs. Whoever sits down after that is new.
+#[test]
+fn one_of_two_who_leaves_is_told_gone_once_and_the_next_face_is_new() {
+    use WorldEventKind as Kind;
+    let mut run = Replay::new();
+    let other = || face_json("f2", 0.2, true, None);
+    let one = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..=5 {
+        desk_second(&mut run, T0 + s * S, 0, &[one("f1"), other()]);
+    }
+    let told: Vec<_> = (6..=100)
+        .filter_map(|s| {
+            let news = desk_second(&mut run, T0 + s * S, 0, &[other()]);
+            (!news.is_empty()).then_some((s, news))
+        })
+        .collect();
+    assert_eq!(told, [(66, vec![Kind::FaceGone])]);
+    desk_second(&mut run, T0 + 101 * S, 0, &[one("f7"), other()]);
+    let news = desk_second(&mut run, T0 + 102 * S, 0, &[one("f7"), other()]);
+    assert_eq!(news, [Kind::FaceCame, Kind::Facing, Kind::Near]);
 }
 
 /// Ana looks away, Cara comes and is taken for her, then Ana looks up, under her old id or one that

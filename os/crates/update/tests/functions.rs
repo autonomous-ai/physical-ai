@@ -59,14 +59,11 @@ const SERVICES: &str = "services";
 
 /// The lamp's own functions a product lamp's chat request offers now, on the
 /// product's route (`PAI_VOICE_ROUTE=second`, bound
-/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 36 (the
+/// `pai_voice::second_provider::MAX_TOOLS`): the voice's own 35 (the
 /// voice asked out loud's `change_voice` beside it, #10737, with
-/// `PAI_CHOSEN_VOICE` on in the product; before it 35: the language asked out loud's `change_language`
+/// `PAI_CHOSEN_VOICE` on in the product; before it 34: the language asked out loud's `change_language`
 /// since #10737, declared wherever root's change helper's socket is, a
-/// set-up lamp; before it 34:
-/// the desk
-/// time's `desk_time` since `PAI_DESK_TIME` is on in the product, #7694,
-/// and before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
+/// set-up lamp; before it 33: a made skill's change, `change_skill`, beside `make_skill` since #8008, so
 /// `make_skill`'s parameters stay within
 /// `pai_voice::make_skill_local::PRODUCT_MOST_PARAMETERS_BYTES`; before
 /// it 32: seen activity's `look_at_my_desk` and `stop_looking_at_my_desk`,
@@ -93,12 +90,12 @@ const SERVICES: &str = "services";
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 55, within the bound of 64.
+/// light's `point_light` since #5744): 54, within the bound of 64.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 55;
+const PRODUCT_FUNCTIONS: usize = 54;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {

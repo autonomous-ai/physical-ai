@@ -107,10 +107,6 @@ const NOT_PASSED: &[(&str, &str)] = &[
         "PAI_SEEN_VOICE_OFFER",
         "the coordinator's, given as an argument (--seen-voice-offer, #6543)",
     ),
-    (
-        "PAI_DESK_TIME",
-        "the coordinator's, given as an argument (--desk-time, #7694)",
-    ),
     // `thread::arguments_from_environment`, the same way.
     ("PAI_THREAD_FILE", "the coordinator's, given as an argument"),
     // `second_config::load_from_env`, read by the coordinator, which gives

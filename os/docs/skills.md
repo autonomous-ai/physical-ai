@@ -1323,8 +1323,8 @@ nudge's own `[[while]]` waits on: "(Measured: at the desk 47 minutes, since
 14:12. Tell it only if asked, rounded.)". So the voice's follow-up to the
 nudge ("how long have I been here?") agrees with it instead of guessing; the
 voice's thread keeps a written note with its answer (its first 300 bytes, so
-the slot goes first). The voice's `desk_time` function goes with the same
-switch ([second-voice.md](second-voice.md)).
+the slot goes first). The mind knows the sitting from `world/state`
+([0.170](contract/0.170.md)), with no switch.
 
 - **Who has it.** Any skill whose plain note holds `{sitting}`: a skill opts
   in by writing it, with no list of skills in the code. It is filled only for

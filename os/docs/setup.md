@@ -1006,7 +1006,8 @@ or a setting included, gets the same refusal with nothing changed. The
 third is `pai-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
 language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
 from now on", "use Brian's voice": the voice's `change_language` and
-`change_voice`, `crates/voice/src/language_asked.rs`): its line is read, and
+`change_voice`, and `voice/set` for `pai-act` (contract 0.167), all in
+`crates/voice/src/language_asked.rs`): its line is read, and
 only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
 (`change::voice_asker_may`), the value then checked again by `parse` as the
 app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
@@ -1047,6 +1048,13 @@ The time zone a person gave goes the same way, as `setup/zone`
 (`pai_msgs::SetupZone`, contract 0.190): at the same times, and after each new
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
+
+The voice the lamp speaks in goes with them, as `setup/voice`
+(`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
+or the person's own with its service in `own`. The change helper publishes it
+after each new language and each new voice, and the keys helper after each change of
+a person's own keys. `pai-mind` reads it for `status`, and the voice before it
+takes another, which would never be heard over a person's own.
 
 The value has no lifespan and nothing renews it, since setup has no resident
 program. It stays until the next publish. `pai-skills` reads it for the

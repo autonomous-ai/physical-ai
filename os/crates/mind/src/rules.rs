@@ -51,10 +51,10 @@ pub const SCHEDULE: [&str; 6] = [
     "snooze_reminder",
 ];
 
-/// Whether a function `pai-actions` offers may be given to the model: the lamp's own volume and
-/// light, and its timers and reminders.
+/// Whether a function may be given to the model: the lamp's own settings and light, and its timers
+/// and reminders.
 pub fn lamps_own(name: &str) -> bool {
-    name.starts_with("volume_")
+    name == crate::acts::SET_SETTING
         || name == pai_light::jobs::LIGHT
         || SCHEDULE.contains(&name)
         // Moving one of the lamp's own reminders to another time: pai-actions' seventh schedule

@@ -25,7 +25,7 @@
 //! place of [`LASTS`], so there is something to stop, and `--tasks-stop-after
 //! SECONDS` confirms a stop only so much later.
 use pai_bus::Bus;
-use pai_msgs::{StepKind, TaskProgress, TaskSettled, TaskStatus, TaskStep};
+use pai_msgs::{OFFICE, StepKind, TaskProgress, TaskSettled, TaskStatus, TaskStep};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead as _, BufReader, Write as _};
@@ -88,6 +88,8 @@ struct Store {
     started: BTreeMap<u64, Work>,
     lasts: Duration,
     stop_after: Duration,
+    /// The agent on [`OFFICE`] that new work goes to, when a person chose it.
+    office_agent: Option<String>,
 }
 
 /// One task that was started.
@@ -123,6 +125,8 @@ const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pa
 /// The action layer, the caller of its ops for Brain v3's minds, as pai-tasks admits it
 /// (`bus_tasks.rs`, `writers`).
 const ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "pai");
+/// The talker, for `status {of: computer}`: the targets alone.
+const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
 /// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when
@@ -203,9 +207,10 @@ struct Doors {
 impl Doors {
     /// The ops on the bus, as pai-tasks binds them (its `bus_tasks.rs`:
     /// `tasks/<op>`, `pai_msgs/Tasks<Op>`), each taken only from its callers
-    /// as the table names them: pai-control's two reads, and the action layer's
-    /// status, prepare and the three of a stop, of which only the prepare and the
-    /// stop are on a trusted route; and its `tasks/run`. A door that can't be bound is said and left out.
+    /// as the table names them: pai-control's two reads, the talker's one, and the
+    /// action layer's status, prepare, the three of a stop and where work goes, of
+    /// which only the prepare, the stop and a change of the last are on a trusted
+    /// route; and its `tasks/run`. A door that can't be bound is said and left out.
     fn bind(
         outcomes: &Bus,
         service: impl Fn(&str, &str, &[pai_bus::Writer]) -> io::Result<pai_bus::service::Server>,
@@ -214,7 +219,9 @@ impl Doors {
         let mut reads = Vec::new();
         for (op, callers, trusted) in [
             ("status", &[CONTROL, ACT][..], false),
-            ("targets", &[CONTROL][..], false),
+            ("targets", &[CONTROL, ACT, MIND][..], false),
+            ("remote_default", &[ACT][..], true),
+            ("remote_default_clear", &[ACT][..], true),
             ("prepare", &[ACT][..], true),
             ("tasks_now", &[ACT][..], false),
             ("get_task", &[ACT][..], false),
@@ -324,10 +331,32 @@ fn reply(
         Some("status") => json!({"ok": true, "store_id": STORE, "revision": store.revision,
             "summary": {"store_id": STORE, "revision": store.revision, "session_id": SESSION, "note": STAND_IN}}),
         Some("targets") => {
-            json!({"ok": true, "targets": [{"alias": "lamp", "engine": "openclaw", "note": STAND_IN}]})
+            let mut told = json!({"ok": true, "signed_in": "yes", "targets": [
+                {"alias": "lamp", "engine": "openclaw", "note": STAND_IN},
+                {"alias": OFFICE, "engine": "codex", "agents": ["codex", "claude"], "status": "online"}]});
+            if let Some(agent) = &store.office_agent {
+                told["remote_default"] = json!({"computer": OFFICE, "agent": agent});
+            }
+            told
         }
-        Some("prepare" | "confirm" | "stop") if !on_app => {
+        Some("prepare" | "confirm" | "stop" | "remote_default" | "remote_default_clear")
+            if !on_app =>
+        {
             refused("untrusted", "This operation requires pai-control's route.")
+        }
+        Some("remote_default") => match request["agent"].as_str() {
+            _ if request["computer"] != OFFICE => {
+                refused("computer_unknown", "That computer is not one paired.")
+            }
+            Some(agent @ ("codex" | "claude")) => {
+                store.office_agent = Some(agent.to_owned());
+                json!({"ok": true, "remote_default": {"computer": OFFICE, "agent": agent}})
+            }
+            _ => refused("agent_not_there", "That agent is not known there now."),
+        },
+        Some("remote_default_clear") => {
+            store.office_agent = None;
+            json!({"ok": true, "remote_default": null})
         }
         Some("prepare") => {
             let Some(text) = request["text"]
@@ -348,7 +377,12 @@ fn reply(
                     request["person"].as_str().map(str::to_owned),
                 ),
             );
-            json!({"ok": true, "id": id, "prepared_digest": digest, "store_id": STORE, "revision": store.revision})
+            let goes_to = match store.office_agent {
+                Some(_) => OFFICE,
+                None => pai_msgs::OWN_TARGET,
+            };
+            json!({"ok": true, "id": id, "prepared_digest": digest, "store_id": STORE, "revision": store.revision,
+                "target_alias": request["target"].as_str().unwrap_or(goes_to)})
         }
         Some("confirm") => {
             let id = request["id"].as_u64().unwrap_or(0);

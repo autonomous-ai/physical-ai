@@ -188,6 +188,38 @@ impl<S: sound::Mixer, L: light::Light> Executive<S, L> {
         })
     }
 
+    /// The app's call that `set_setting` asks for with the volume's `args`, as the settings' table
+    /// takes them ([`pai_msgs::Setting`]). None for another setting, or a value it doesn't take.
+    pub fn volume_asked(args: &Value) -> Option<(&'static str, Value)> {
+        let (setting, value) = pai_msgs::Setting::asked(args)?;
+        if setting.name != pai_msgs::VOLUME {
+            return None;
+        }
+        Some(match value.as_str() {
+            "louder" => ("volume_step", json!({"step": "up"})),
+            "quieter" => ("volume_step", json!({"step": "down"})),
+            "mute" => ("volume_muted", json!({"muted": true})),
+            "unmute" => ("volume_muted", json!({"muted": false})),
+            level => ("volume_to", json!({"volume": level.parse::<u8>().ok()?})),
+        })
+    }
+
+    /// `name`, one of the app's calls, answered as a setting: the volume now, and `already` when
+    /// it was that before.
+    pub fn set_volume(&mut self, name: &str, args: &Value) -> Option<Value> {
+        let before = self.sound.as_mut().and_then(|volume| volume.level().ok());
+        let mut answer = self.app_call(name, args)?;
+        if answer["ok"] != true {
+            return Some(answer);
+        }
+        let now = answer["level"]["volume"].take();
+        let mut result = json!({"name": pai_msgs::VOLUME, "value": now});
+        if before.is_some_and(|before| result["value"] == before.volume) {
+            result["already"] = json!(true);
+        }
+        Some(json!({"ok": true, "result": result}))
+    }
+
     /// Carry out one call. A name that is not offered, and anything but the
     /// one word a function takes, is refused before any hardware is read.
     pub fn call(&mut self, name: &str, args: &Value) -> Outcome {
