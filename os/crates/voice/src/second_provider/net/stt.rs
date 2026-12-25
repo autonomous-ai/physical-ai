@@ -1435,6 +1435,18 @@ where
                     .map_err(|_| Error::Transport("speech-to-text send"))?;
                 finalize_went = Some(Instant::now());
                 finalize_by = Some(Instant::now() + FINALIZE);
+                // The close is asked with it, not once its answer turns out
+                // short: an answer that covers the line ends it as before,
+                // and what a short one left is on its way already (hear-m2's
+                // runs on the main test lamp, 25 Dec: 87 of 219 lines asked
+                // in turn, 1.13 s to their words against 0.28 s).
+                if quiet_end.load(Ordering::Acquire) {
+                    close.went = Some(Instant::now());
+                    write
+                        .send(close_stream())
+                        .await
+                        .map_err(|_| Error::Transport("speech-to-text send"))?;
+                }
             }
             _ = tokio::time::sleep_until(last_sent + KEEP_ALIVE), if finalize_by.is_none() && !closing => {
                 write
@@ -1446,11 +1458,13 @@ where
             _ = tokio::time::sleep_until(finalize_by.unwrap_or(last_sent)), if finalize_by.is_some() && !closing => {
                 // `Finalize` went unanswered: the proxy may not pass it.
                 closing = true;
-                close.went = Some(Instant::now());
-                write
-                    .send(close_stream())
-                    .await
-                    .map_err(|_| Error::Transport("speech-to-text send"))?;
+                if close.went.is_none() {
+                    close.went = Some(Instant::now());
+                    write
+                        .send(close_stream())
+                        .await
+                        .map_err(|_| Error::Transport("speech-to-text send"))?;
+                }
             }
             message = read.next() => match message {
                 Some(Ok(Message::Text(text))) => {
@@ -1522,6 +1536,9 @@ where
                             // else the line's own answer is waited for.
                             let (answer, from) = if a_pauses {
                                 (flush_answered, "flush")
+                            } else if answered.is_none() && close.went.is_some() {
+                                // `Finalize` never answered: these are the close's words.
+                                (answered, "close_stream")
                             } else {
                                 (answered, "finalize")
                             };
@@ -1566,11 +1583,13 @@ where
                                     (sound.to * 1000.0).round() as i64
                                 ));
                                 closing = true;
-                                close.went = Some(Instant::now());
-                                write
-                                    .send(close_stream())
-                                    .await
-                                    .map_err(|_| Error::Transport("speech-to-text send"))?;
+                                if close.went.is_none() {
+                                    close.went = Some(Instant::now());
+                                    write
+                                        .send(close_stream())
+                                        .await
+                                        .map_err(|_| Error::Transport("speech-to-text send"))?;
+                                }
                             }
                         }
                     } else if let Some(at) = speech_started(&text) {
@@ -2854,6 +2873,75 @@ mod tests {
         );
     }
 
+    /// `Finalize`'s answer takes 280 ms and `CloseStream`'s words 800 ms, each from when it was asked.
+    /// A request's line asks for both at once: an answer that covers its sound still ends it at once,
+    /// and what a short one left comes 800 ms after the end, not 1,080. A stop word's asks in turn.
+    #[tokio::test(start_paused = true)]
+    async fn what_a_short_answer_left_is_on_its_way_before_that_answer_comes() {
+        use tokio_tungstenite::{WebSocketStream, tungstenite::protocol::Role};
+        const SHORT: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.3,"channel":{"alternatives":[{"transcript":"hang"}]}}"#;
+        const WHOLE: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"from_finalize":true,"start":0.0,"duration":0.6,"channel":{"alternatives":[{"transcript":"hang on"}]}}"#;
+        const REST: &str = r#"{"type":"Results","is_final":true,"speech_final":true,"start":0.3,"duration":0.7,"channel":{"alternatives":[{"transcript":"on"}]}}"#;
+        for (answer, request, expected, from) in [
+            (SHORT, true, 800, "close_stream"),
+            (WHOLE, true, 280, "finalize"),
+            (SHORT, false, 1_080, "close_stream"),
+        ] {
+            let (near, far) = tokio::io::duplex(1 << 16);
+            let server = tokio::spawn(async move {
+                let (mut write, mut read) =
+                    WebSocketStream::from_raw_socket(far, Role::Server, None)
+                        .await
+                        .split();
+                let (send, mut due) = mpsc::unbounded_channel::<(Instant, &'static str)>();
+                let writer = tokio::spawn(async move {
+                    while let Some((at, what)) = due.recv().await {
+                        tokio::time::sleep_until(at).await;
+                        if write.send(Message::text(what)).await.is_err() {
+                            return;
+                        }
+                    }
+                    let _ = write.close().await;
+                });
+                let mut closes = 0;
+                while let Some(Ok(message)) = read.next().await {
+                    if let Message::Text(text) = message {
+                        if text.contains("Finalize") {
+                            let _ =
+                                send.send((Instant::now() + Duration::from_millis(280), answer));
+                        } else if text.contains("CloseStream") {
+                            closes += 1;
+                            if closes == 1 {
+                                let _ =
+                                    send.send((Instant::now() + Duration::from_millis(800), REST));
+                            }
+                        }
+                    }
+                }
+                drop(send);
+                let _ = writer.await;
+            });
+            let stream =
+                SttStream::on(WebSocketStream::from_raw_socket(near, Role::Client, None).await);
+            for (blocks, sample) in [(30, SOUND), (20, 0)] {
+                for _ in 0..blocks {
+                    stream.send(&[sample; 320]).unwrap();
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            let began = Instant::now();
+            let (words, at_end) = stream.finish_told(request).await.unwrap();
+            let at_end = at_end.unwrap();
+            assert_eq!(
+                (words.as_str(), began.elapsed()),
+                ("hang on", Duration::from_millis(expected)),
+                "request {request}: {at_end}"
+            );
+            assert!(at_end.contains(&format!("words from={from}")), "{at_end}");
+            server.abort();
+        }
+    }
+
     /// `CloseStream`'s words cover the line's sound but not its quiet end,
     /// and the service closes 500 ms after them (#12831, 25 Dec): they are
     /// the line's at once, as `Finalize`'s would be. Short of the sound, or
@@ -3213,7 +3301,8 @@ mod tests {
     async fn a_proxy_that_ignores_finalize_falls_back_to_close_stream() {
         let (words, at_end, took) = finish_after(INTERIM, &[], Duration::from_millis(800), 0).await;
         assert_eq!(words, "from close");
-        assert_eq!(took, FINALIZE + Duration::from_millis(800));
+        // Asked with `Finalize`, so [`FINALIZE`] is not waited out first.
+        assert_eq!(took, Duration::from_millis(800));
         assert!(
             at_end.ends_with(
                 ", finalize unanswered, results 2 with words, 1 without, words from=close_stream"

@@ -409,8 +409,11 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   the final words at once, keeping the socket: final segments are taken
   until they cover all the audio sent, for up to 1 s (`FINALIZE`). An
   answer marked `from_finalize` that falls short of the audio sent does
-  not end the line: `CloseStream` goes at once and its words are waited
-  for. On lamp-52e6 (2026-10-16, #828) audio sent faster than speech, a
+  not end the line: `CloseStream`'s words are waited for. A request's line
+  asks for both at its end, so what a short answer left is on its way
+  already (25 Dec 2026: 87 of 219 lines had asked in turn, 1.13 s to their
+  words against 0.28 s); a stop word's asks for `CloseStream` once the
+  answer is short. On lamp-52e6 (2026-10-16, #828) audio sent faster than speech, a
   held burst, got such an answer: "Hang" for "Hang on." (0.30 of 0.59 s)
   and "Lamp," for "Lamp, stop."; with `CloseStream` after it, 16 of 16
   rounds had the whole phrase, its segment starting where the answer
@@ -440,8 +443,8 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
   (`SttStream::finish`); a stop word's stream (`finished`) keeps
   `CloseStream`, since over the lamp the canceller can take a stop word
   under any bar (#828). If 1 s passes with no covering
-  finals, `CloseStream` and up to 15 s in all for its final words, as
-  before. `CloseStream` is sent in
+  finals, a stop word's stream asks for `CloseStream` too; either waits up
+  to 15 s in all for the final words. `CloseStream` is sent in
   every case to close the socket, but waited on only in that fallback.
 
   Nova-3 receives the configured key terms and language. For Vietnamese
