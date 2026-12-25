@@ -174,10 +174,12 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
         bus.publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), NAME)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
+    // The camera's and the microphones' permission says which clock it was
+    // given on, so a yes that waited in a queue has aged all that while.
+    senses_out.stamp_monotonic_clock();
     if clock.is_some() {
         // Its stamps are that clock's, so a reader on it judges them by it,
         // and the scene's checks see one clock (`one-clock`).
-        senses_out.stamp_monotonic_clock();
         hold_out.stamp_monotonic_clock();
         muted_out.stamp_monotonic_clock();
         stop_out.stamp_monotonic_clock();

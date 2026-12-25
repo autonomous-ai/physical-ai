@@ -1,23 +1,23 @@
-//! Whether the camera may be open: the voice's grant on
-//! `voice/camera_permit` (`pai_msgs::CameraPermit`, #10152), yes at least
-//! every [`STALE`], and a no closes it at once.
+//! Whether the camera may be open: the gate's word on `gate/senses`
+//! (`pai_msgs::GateSenses`; `docs/brain-v3-contract.md`, "`gate/senses` is
+//! the capture permission"). The camera is open only while the newest word
+//! says open and is younger than [`STALE`], and a shut closes it at once. A
+//! gate gone silent closes it too, once its last word has run out.
 //!
-//! Only the voice service says any of it: the eyes subscribe with the
-//! topic's one writer, `pai-voice.service` run as root
-//! ([`pai_msgs::CameraPermit::WRITERS`], `pai_bus::Bus::subscribe_from`).
-//! Each datagram's sender is named by the kernel (`SO_PASSCRED` and
-//! `SCM_CREDENTIALS`, its pid's cgroup read then, `pai_bus::caller`), and
-//! one from anyone else is passed over before a byte of it is read: it never
-//! opens, keeps, extends or closes the camera. Each is counted
-//! ([`Permit::refused`]) and each sender said once in the journal, by its
-//! unit and uid only. A sender the kernel could not name (off Linux, or one
-//! gone before its datagram was read) is refused too. The topic's kept file,
-//! which any group member could write, is never read: after the eyes start,
-//! the camera opens with the voice's next yes, within 0.5 s.
+//! Only the gate says any of it: the eyes subscribe with the topic's one
+//! writer, `pai-gate.service` run as `pai` ([`pai_msgs::GateSenses::WRITERS`],
+//! `pai_bus::Bus::subscribe_from`). Each datagram's sender is named by the
+//! kernel (`SO_PASSCRED` and `SCM_CREDENTIALS`, its pid's cgroup read then,
+//! `pai_bus::caller`), and one from anyone else is passed over before a byte
+//! of it is read: it never opens, keeps, extends or closes the camera. Each
+//! is counted ([`Permit::refused`]) and each sender said once in the journal,
+//! by its unit and uid only. A sender the kernel could not name (off Linux,
+//! or one gone before its datagram was read) is refused too. The topic's kept
+//! file, which any group member could write, is never read: after the eyes
+//! start, the camera opens with the gate's next word, within a second.
 //!
-//! Until #10152 the same grant came as datagrams on the eyes' own
-//! `permit.sock`, with the same check (#10556): the topic carries it with
-//! the same lifetime and revocation.
+//! Until 26 Dec 2026 the voice gave this grant on `voice/camera_permit`
+//! (#10152), which it still says for its other readers.
 
 use std::io;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -25,38 +25,34 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use pai_bus::{Bus, Header, Now, StampClock, Subscriber};
-use pai_msgs::CameraPermit;
+use pai_msgs::GateSenses;
 
 /// A permission older than this has run out.
-pub const STALE: Duration = CameraPermit::LIFESPAN;
+pub const STALE: Duration = GateSenses::LASTS;
 
-/// The one unit the eyes take a grant from, run as root
-/// (`deploy/product/pai-voice.service`; [`CameraPermit::WRITERS`]).
-pub const VOICE_UNIT: &str = "pai-voice.service";
-
-/// The eyes' subscriber's name on `voice/camera_permit`.
+/// The eyes' subscriber's name on `gate/senses`.
 pub const SUBSCRIBER: &str = "eyes_permit";
 
 /// How long the permit thread waits on the topic at a time: only how often
 /// it brings [`Permit::refused`] up to date while nothing comes.
 const WAIT: Duration = Duration::from_millis(500);
 
-/// The eyes' subscription to the camera's grant, from the voice's service
-/// alone ([`CameraPermit::WRITERS`]), made as the eyes start so that the
-/// voice's publisher finds it at once: [`Permit::hear`] reads it.
+/// The eyes' subscription to the camera's grant, from the gate's service
+/// alone ([`GateSenses::WRITERS`]), made as the eyes start so that the
+/// gate's publisher finds it at once: [`Permit::hear`] reads it.
 pub fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_from(
-        CameraPermit::TOPIC,
+        GateSenses::TOPIC,
         SUBSCRIBER,
-        CameraPermit::TYPE,
-        CameraPermit::WRITERS,
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
     )
 }
 
 /// The newest permission heard, if it has not been taken back.
 ///
 /// A thread of its own waits on the topic and stamps each permission with
-/// when the voice gave it ([`given_at`]): not when the eyes got round to it,
+/// when the gate gave it ([`given_at`]): not when the eyes got round to it,
 /// nor when it reached them. One that queued up while the camera was blocked
 /// opening, or in the socket's queue, has aged all that time and cannot
 /// renew a permission that has run out.
@@ -84,7 +80,7 @@ fn ring(wake: &(Mutex<bool>, Condvar)) {
 }
 
 /// When a grant read at `arrived` was given: by its header's stamp, when the
-/// header says it is this boot's monotonic clock (the voice's always is), so
+/// header says it is this boot's monotonic clock (the gate's always is), so
 /// a grant that waited in a queue has aged all that while and lasts
 /// [`STALE`] from its sending, never from its reading; by `arrived` for a
 /// header that names no such clock. `None` for one older than this
@@ -100,7 +96,7 @@ pub fn given_at(header: &Header, now: &Now<'_>, arrived: Instant) -> Option<Inst
 
 impl Permit {
     /// Hears the grant on `subscriber` from now on, from whoever it takes it
-    /// from: [`subscribe`]'s, the voice's service alone, on a lamp; a test's
+    /// from: [`subscribe`]'s, the gate's service alone, on a lamp; a test's
     /// own. If the topic fails, nothing renews the permission and the camera
     /// closes once it has run out.
     pub fn hear(mut subscriber: Subscriber) -> io::Result<Self> {
@@ -122,25 +118,25 @@ impl Permit {
                     };
                     let arrived = Instant::now();
                     reader.refused.store(subscriber.refused(), Ordering::Relaxed);
-                    // Anything but a grant (an expired one, another type, a
-                    // payload that does not read as one) says nothing.
+                    // Nothing came, or a word that had run out.
                     let Some(message) = message else {
                         continue;
                     };
-                    let Ok(grant) = message.parse::<CameraPermit>() else {
-                        continue;
-                    };
-                    reader.apply(grant, &message.header, &subscriber.now(), arrived);
+                    // The gate's word that doesn't read as one is no yes: shut.
+                    let open = message
+                        .parse::<GateSenses>()
+                        .is_ok_and(|senses| senses.check().is_ok() && senses.open);
+                    reader.apply(open, &message.header, &subscriber.now(), arrived);
                 }
             })?;
         Ok(permit)
     }
 
-    // A queued yes cannot undo a newer no. Each grant taken wakes the loop's
+    // The gate's word, `open` or shut. A queued yes cannot undo a newer no. Each grant taken wakes the loop's
     // sleep at once ([`Permit::wait`]).
     pub(crate) fn apply(
         &self,
-        grant: CameraPermit,
+        open: bool,
         header: &Header,
         now: &Now<'_>,
         arrived: Instant,
@@ -152,17 +148,17 @@ impl Permit {
         };
         let given = given_at(header, now, arrived);
         let mut last = self.last_us.lock().unwrap_or_else(|p| p.into_inner());
-        if grant.allowed
+        if open
             && (last.is_some_and(|v| stamp <= v) || given.is_none_or(|at| at.elapsed() >= STALE))
         {
             return false;
         }
         *last = Some(last.map_or(stamp, |v| v.max(stamp)));
         let mut at = self.at.lock().unwrap_or_else(|p| p.into_inner());
-        if !grant.allowed || at.is_none_or(|at| at.elapsed() >= STALE) {
+        if !open || at.is_none_or(|at| at.elapsed() >= STALE) {
             self.hold.fetch_add(1, Ordering::Relaxed);
         }
-        *at = if grant.allowed { given } else { None };
+        *at = if open { given } else { None };
         ring(&self.wake);
         true
     }
@@ -184,13 +180,13 @@ impl Permit {
         std::mem::replace(&mut *heard, false)
     }
 
-    /// Datagrams refused so far for their sender (not the voice's service).
+    /// Datagrams refused so far for their sender (not the gate's service).
     pub fn refused(&self) -> u64 {
         self.refused.load(Ordering::Relaxed)
     }
 
     /// How long the permission holds from now, or `None` with none: the
-    /// loop sleeps no longer, so one that runs out (the voice gone) closes
+    /// loop sleeps no longer, so one that runs out (the gate gone) closes
     /// the camera on time.
     pub fn remaining(&self) -> Option<Duration> {
         self.at
@@ -235,7 +231,11 @@ impl Permit {
 mod tests {
     use super::*;
     use pai_bus::caller::Caller;
-    use pai_bus::{Bus, Namer, Publisher};
+    use pai_bus::{Bus, Namer, Publisher, Writer};
+
+    const GATE_UNIT: &str = "pai-gate.service";
+    /// The gate's unit as root: a Mac and a CI machine have no `pai`.
+    const GATE: &[Writer] = &[Writer::new(GATE_UNIT, "root")];
 
     /// How long the camera takes to open in these tests, unless said.
     const OPENING: Duration = Duration::from_millis(100);
@@ -259,14 +259,14 @@ mod tests {
             Bus::new(&self.0).unwrap().rescan_every(Duration::ZERO)
         }
 
-        /// A publisher of the grant, as the voice's (`EyesLink`).
-        fn voice(&self) -> Publisher {
-            let mut voice = self
+        /// A publisher of the grant, as the gate's.
+        fn gate(&self) -> Publisher {
+            let mut gate = self
                 .bus()
-                .publisher_declared(CameraPermit::TOPIC, &CameraPermit::declaration(), "voice")
+                .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
                 .unwrap();
-            assert!(voice.stamp_monotonic_clock() || cfg!(not(target_os = "linux")));
-            voice
+            assert!(gate.stamp_monotonic_clock() || cfg!(not(target_os = "linux")));
+            gate
         }
     }
 
@@ -276,19 +276,24 @@ mod tests {
         }
     }
 
-    fn say(voice: &mut Publisher, allowed: bool) {
-        say_at(voice, allowed, pai_bus::monotonic_us());
+    fn senses(open: bool) -> GateSenses {
+        GateSenses {
+            open,
+            why: (!open).then(|| "slide".to_owned()),
+        }
+    }
+
+    fn say(gate: &mut Publisher, open: bool) {
+        say_at(gate, open, pai_bus::monotonic_us());
     }
 
     /// A grant stamped as given at `at_us` on this boot's monotonic clock.
-    fn say_at(voice: &mut Publisher, allowed: bool, at_us: u64) {
-        voice
-            .publish_json(at_us, &CameraPermit { allowed })
-            .unwrap();
+    fn say_at(gate: &mut Publisher, open: bool, at_us: u64) {
+        gate.publish_json(at_us, &senses(open)).unwrap();
     }
 
     /// This process named as `unit` run as `uid`, as the kernel names the
-    /// voice's process on a lamp: on Linux only a sender the kernel named as
+    /// gate's process on a lamp: on Linux only a sender the kernel named as
     /// this very process; off Linux, where the kernel names nobody, the test
     /// stands in for it.
     fn named_as(uid: u32, unit: &'static str) -> Namer {
@@ -306,16 +311,16 @@ mod tests {
         })
     }
 
-    /// The eyes hearing the topic from the units in `CameraPermit::WRITERS`,
+    /// The eyes hearing the topic from the gate's unit (`GATE`),
     /// this test's process named as `unit` run as `uid`.
     fn eyes_hearing(root: &Root, uid: u32, unit: &'static str) -> Permit {
         let subscriber = root
             .bus()
             .subscribe_from_naming(
-                CameraPermit::TOPIC,
+                GateSenses::TOPIC,
                 SUBSCRIBER,
-                CameraPermit::TYPE,
-                CameraPermit::WRITERS,
+                GateSenses::TYPE,
+                GATE,
                 named_as(uid, unit),
             )
             .unwrap();
@@ -331,21 +336,21 @@ mod tests {
     }
 
     fn permitted(root: &Root) -> (Permit, Publisher) {
-        let permit = eyes_hearing(root, 0, VOICE_UNIT);
-        let mut voice = root.voice();
-        say(&mut voice, true);
+        let permit = eyes_hearing(root, 0, GATE_UNIT);
+        let mut gate = root.gate();
+        say(&mut gate, true);
         until("heard", || permit.holds());
-        (permit, voice)
+        (permit, gate)
     }
 
-    /// The loop's sleep (`pace`) ends the moment the voice takes the camera
+    /// The loop's sleep (`pace`) ends the moment the gate takes the camera
     /// back, not at its end: a 10 s sleep ends within the second this test
     /// allows (about 20 ms on the Mac), with the permission already gone. With nothing heard it
     /// sleeps its whole time and says so.
     #[test]
-    fn the_loops_sleep_ends_when_the_voice_takes_the_camera_back() {
+    fn the_loops_sleep_ends_when_the_gate_takes_the_camera_back() {
         let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
+        let (permit, mut gate) = permitted(&root);
         // The grant itself woke a wait; nothing since.
         let _ = permit.wait(Duration::ZERO);
         let began = Instant::now();
@@ -353,8 +358,8 @@ mod tests {
         assert!(began.elapsed() >= Duration::from_millis(30));
         let sender = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(20));
-            say(&mut voice, false);
-            voice
+            say(&mut gate, false);
+            gate
         });
         let began = Instant::now();
         assert!(permit.wait(Duration::from_secs(10)));
@@ -371,8 +376,8 @@ mod tests {
     #[test]
     fn a_word_heard_between_waits_ends_the_next_at_once() {
         let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
-        say(&mut voice, false);
+        let (permit, mut gate) = permitted(&root);
+        say(&mut gate, false);
         until("heard", || !permit.holds());
         let began = Instant::now();
         assert!(permit.wait(Duration::from_secs(10)));
@@ -383,66 +388,66 @@ mod tests {
     #[test]
     fn each_close_and_each_permission_after_one_ran_out_is_another_hold() {
         let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
+        let (permit, mut gate) = permitted(&root);
         let first = permit.held().unwrap();
-        say(&mut voice, true);
+        say(&mut gate, true);
         std::thread::sleep(OPENING);
         assert_eq!(permit.held(), Some(first));
-        say(&mut voice, false);
+        say(&mut gate, false);
         until("closed", || permit.held().is_none());
-        say(&mut voice, true);
+        say(&mut gate, true);
         until("heard", || permit.held().is_some());
         let second = permit.held().unwrap();
         assert_ne!(second, first);
-        *permit.at.lock().unwrap() = Instant::now().checked_sub(Duration::from_millis(1_600));
+        *permit.at.lock().unwrap() = Instant::now().checked_sub(STALE + OPENING);
         assert_eq!(permit.held(), None);
-        say(&mut voice, true);
+        say(&mut gate, true);
         until("heard", || permit.held().is_some());
         assert_ne!(permit.held(), Some(second));
         assert_eq!(permit.refused(), 0);
     }
 
-    /// A yes lasts 1.5 s from when the voice gave it, by its stamp, not from
-    /// when the eyes read it: one read 1.4 s after it was given, still inside
+    /// A yes lasts 3 s from when the gate gave it, by its stamp, not from
+    /// when the eyes read it: one read 2.9 s after it was given, still inside
     /// its lifespan, is taken (a new hold), and has run out 0.1 s later. Read
-    /// as fresh, it would have held the camera up to 2.9 s after it was given.
+    /// as fresh, it would have held the camera up to 5.9 s after it was given.
     #[test]
     fn a_grant_is_as_old_as_its_stamp_not_its_reading() {
         let root = Root::new();
-        let permit = eyes_hearing(&root, 0, VOICE_UNIT);
-        let mut voice = root.voice();
+        let permit = eyes_hearing(&root, 0, GATE_UNIT);
+        let mut gate = root.gate();
         if root.bus().this_boot().is_none() {
             return; // no boot id here: no stamp on this clock to age by.
         }
-        let given = pai_bus::monotonic_us().saturating_sub(1_400_000);
-        say_at(&mut voice, true, given);
+        let given = pai_bus::monotonic_us().saturating_sub(2_900_000);
+        say_at(&mut gate, true, given);
         until("taken", || permit.hold.load(Ordering::Relaxed) == 1);
         assert_eq!(permit.refused(), 0);
         std::thread::sleep(Duration::from_millis(250));
-        assert!(!permit.holds(), "a yes given 1.65 s ago still holds");
+        assert!(!permit.holds(), "a yes given 3.15 s ago still holds");
         assert_eq!(permit.held(), None);
         // A yes given now holds, as always, as another hold.
-        say(&mut voice, true);
+        say(&mut gate, true);
         until("held", || permit.holds());
         assert_eq!(permit.held(), Some(2));
     }
 
     /// The stamp is what ages a grant only when it is this boot's monotonic
-    /// clock; a header that says no clock (an older voice, a tool) is aged
+    /// clock; a header that says no clock (an older gate, a tool) is aged
     /// from its reading, as before.
     #[test]
     fn a_grant_with_no_monotonic_stamp_is_aged_from_its_reading() {
         let header = |clock: Option<&str>| Header {
-            topic: CameraPermit::TOPIC.into(),
+            topic: GateSenses::TOPIC.into(),
             kind: pai_bus::Kind::Latest,
             enc: pai_bus::JSON.into(),
-            type_name: Some(CameraPermit::TYPE.into()),
-            source: "voice".into(),
+            type_name: Some(GateSenses::TYPE.into()),
+            source: "gate".into(),
             boot: "0123456789abcdef".into(),
             seq: 1,
             at_us: 1_000_000,
             at_unix_ms: 1,
-            expires_ms: Some(1_500),
+            expires_ms: Some(3_000),
             clock: clock.map(str::to_owned),
         };
         let now = Now {
@@ -461,9 +466,9 @@ mod tests {
     #[test]
     fn a_permission_taken_back_during_the_open_closes_the_camera() {
         let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
-        // The camera is opening; meanwhile the voice service says no.
-        say(&mut voice, false);
+        let (permit, mut gate) = permitted(&root);
+        // The camera is opening; meanwhile the gate says no.
+        say(&mut gate, false);
         std::thread::sleep(OPENING);
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
@@ -474,8 +479,8 @@ mod tests {
     fn a_permission_run_out_during_the_open_closes_the_camera() {
         let root = Root::new();
         let (permit, _voice) = permitted(&root);
-        // An open of 1.6 s outlives a permission of 1.5 s.
-        *permit.at.lock().unwrap() = Instant::now().checked_sub(Duration::from_millis(1_600));
+        // An open of 3.1 s outlives a permission of 3 s.
+        *permit.at.lock().unwrap() = Instant::now().checked_sub(STALE + OPENING);
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
         assert!(closed);
@@ -484,41 +489,63 @@ mod tests {
     #[test]
     fn a_renewal_sent_early_in_a_long_open_has_run_out_when_it_returns() {
         let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
-        // About 40 ms into an open of 1.6 s comes the last renewal: the voice
+        let (permit, mut gate) = permitted(&root);
+        // About 40 ms into an open of 1.6 s comes the last renewal: the gate
         // service then stops. When the open returns, that renewal is over
-        // 1.5 s old, however late the eyes read it.
+        // 3 s old, however late the eyes read it.
         std::thread::sleep(Duration::from_millis(40));
-        say(&mut voice, true);
-        std::thread::sleep(Duration::from_millis(1_600));
+        say(&mut gate, true);
+        std::thread::sleep(STALE + OPENING);
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), None);
         assert!(closed);
     }
 
+    /// The one word taken is the gate's, as `pai`.
+    #[test]
+    fn the_eyes_take_the_cameras_grant_from_the_gate_alone() {
+        assert_eq!(GateSenses::WRITERS, &[Writer::new(GATE_UNIT, "pai")]);
+    }
+
+    /// A word of the gate's own that can't be read, or that shuts and says no
+    /// why, is no yes: the camera closes at once, not when the last yes runs out.
+    #[test]
+    fn a_word_that_cannot_be_read_closes_the_camera() {
+        for wrong in [
+            serde_json::json!({"allowed": true}),
+            serde_json::json!({"open": false}),
+        ] {
+            let root = Root::new();
+            let (permit, mut gate) = permitted(&root);
+            gate.publish_json(pai_bus::monotonic_us(), &wrong).unwrap();
+            until("closed", || !permit.holds());
+            assert_eq!(permit.held(), None, "{wrong}");
+        }
+    }
+
     #[test]
     fn a_permission_that_still_holds_keeps_the_camera_open() {
         let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
-        say(&mut voice, true);
+        let (permit, mut gate) = permitted(&root);
+        say(&mut gate, true);
         std::thread::sleep(OPENING);
         let mut closed = false;
         assert_eq!(permit.opened("port", |_| closed = true), Some("port"));
         assert!(!closed);
     }
 
-    /// The product's check: this test is not pai-voice.service run as root
+    /// The product's check: this test is not pai-gate.service run as root
     /// (off Linux the kernel names no sender at all), so nothing it says is
     /// taken: the camera stays closed. A kept value it
     /// wrote is never read in place of a datagram.
     #[test]
-    fn a_grant_from_anyone_but_the_voice_service_is_refused_and_the_camera_stays_closed() {
+    fn a_grant_from_anyone_but_the_gate_service_is_refused_and_the_camera_stays_closed() {
         let root = Root::new();
         let permit = Permit::hear(subscribe(&root.bus()).unwrap()).unwrap();
-        let mut forger = root.voice();
+        let mut forger = root.gate();
         say(&mut forger, true);
         until("refused", || permit.refused() >= 1);
-        assert!(root.0.join(CameraPermit::TOPIC).join("latest").exists());
+        assert!(root.0.join(GateSenses::TOPIC).join("latest").exists());
         std::thread::sleep(Duration::from_millis(50));
         assert!(!permit.holds());
         assert_eq!(permit.held(), None);
@@ -536,21 +563,21 @@ mod tests {
         assert_eq!(permit.refused(), 4);
     }
 
-    /// The unit and the user, both, as the kernel names them: the voice's
-    /// service as root is taken; another unit as root, or the voice's unit as
+    /// The unit and the user, both, as the kernel names them: the gate's
+    /// service as root is taken; another unit as root, or the gate's unit as
     /// lampos, is refused and the camera stays closed.
     #[test]
-    fn the_voice_service_s_grants_are_taken_and_another_unit_s_refused() {
+    fn the_gate_service_s_grants_are_taken_and_another_unit_s_refused() {
         let root = Root::new();
-        let (permit, mut voice) = permitted(&root);
-        say(&mut voice, false);
+        let (permit, mut gate) = permitted(&root);
+        say(&mut gate, false);
         until("closed", || !permit.holds());
         assert_eq!(permit.held(), None);
         assert_eq!(permit.refused(), 0);
-        for (uid, unit) in [(0, "pai-skills.service"), (990, VOICE_UNIT)] {
+        for (uid, unit) in [(0, "pai-skills.service"), (990, GATE_UNIT)] {
             let root = Root::new();
             let permit = eyes_hearing(&root, uid, unit);
-            let mut other = root.voice();
+            let mut other = root.gate();
             say(&mut other, true);
             say(&mut other, false);
             until("refused", || permit.refused() >= 2);
@@ -560,27 +587,27 @@ mod tests {
         }
     }
 
-    /// Another part's no closes nothing. While the lamp is private the voice
+    /// Another part's no closes nothing. While the lamp is private the gate
     /// says no (a mute's close): the camera stays closed, another part's yes in
     /// the meantime opens nothing, nor does the time passing, and only the
-    /// voice's next yes opens it again.
+    /// gate's next yes opens it again.
     #[test]
-    fn while_private_only_the_voices_next_yes_opens_the_camera() {
+    fn while_private_only_the_gates_next_yes_opens_the_camera() {
         let root = Root::new();
-        // Which sender the kernel names, in turn: the voice's service as
+        // Which sender the kernel names, in turn: the gate's service as
         // root, or, while `other` is set, pai-skills as root.
         let other = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let naming = Arc::clone(&other);
-        let voice_named = named_as(0, VOICE_UNIT);
+        let gate_named = named_as(0, GATE_UNIT);
         let subscriber = root
             .bus()
             .subscribe_from_naming(
-                CameraPermit::TOPIC,
+                GateSenses::TOPIC,
                 SUBSCRIBER,
-                CameraPermit::TYPE,
-                CameraPermit::WRITERS,
+                GateSenses::TYPE,
+                GATE,
                 Box::new(move |kernel| {
-                    let mut named = voice_named(kernel);
+                    let mut named = gate_named(kernel);
                     if naming.load(Ordering::SeqCst)
                         && let Some(named) = named.as_mut()
                     {
@@ -591,18 +618,18 @@ mod tests {
             )
             .unwrap();
         let permit = Permit::hear(subscriber).unwrap();
-        let mut voice = root.voice();
-        say(&mut voice, true);
+        let mut gate = root.gate();
+        say(&mut gate, true);
         until("opened", || permit.holds());
         let opened = permit.held();
         other.store(true, Ordering::SeqCst);
-        let mut skills = root.voice();
+        let mut skills = root.gate();
         say(&mut skills, false);
         until("refused", || permit.refused() >= 1);
         assert_eq!(permit.held(), opened, "another part's no closed it");
         other.store(false, Ordering::SeqCst);
-        // Private: the voice says no at once.
-        say(&mut voice, false);
+        // Private: the gate says no at once.
+        say(&mut gate, false);
         until("closed", || !permit.holds());
         other.store(true, Ordering::SeqCst);
         for _ in 0..3 {
@@ -616,16 +643,16 @@ mod tests {
         // The time passing opens nothing either: only a yes does.
         *permit.at.lock().unwrap() = None;
         assert!(!permit.holds());
-        say(&mut voice, true);
+        say(&mut gate, true);
         until("opened again", || permit.holds());
         assert_eq!(permit.refused(), 4);
     }
 
-    /// The grant's latency over the topic, from the voice's publish to the
+    /// The grant's latency over the topic, from the gate's publish to the
     /// eyes' permit changing (a yes: it holds; a no: it does not), `N` pairs
     /// (`PAI_GRANT_BENCH_N`, 500 unless set) after one to warm up: p50, p95
     /// and the most, in microseconds. The publisher reads `subs/` with every
-    /// message, as the voice's does at its two a second, and the eyes'
+    /// message, as the gate's does at its two a second, and the eyes'
     /// subscriber checks each sender as a lamp's does (on Linux the kernel's
     /// credentials and the sender's cgroup are read for each). A bench, run by
     /// hand or by the lamp kit:
@@ -638,8 +665,8 @@ mod tests {
             .and_then(|n| n.parse().ok())
             .unwrap_or(500);
         let root = Root::new();
-        let permit = eyes_hearing(&root, 0, VOICE_UNIT);
-        let mut voice = root.voice();
+        let permit = eyes_hearing(&root, 0, GATE_UNIT);
+        let mut gate = root.gate();
         let (mut yes, mut no) = (Vec::new(), Vec::new());
         let acted = |wanted: bool, from: Instant| {
             while permit.holds() != wanted {
@@ -650,10 +677,10 @@ mod tests {
         };
         for pair in 0..=pairs {
             let from = Instant::now();
-            say(&mut voice, true);
+            say(&mut gate, true);
             let took_yes = acted(true, from);
             let from = Instant::now();
-            say(&mut voice, false);
+            say(&mut gate, false);
             let took_no = acted(false, from);
             if pair > 0 {
                 yes.push(took_yes);

@@ -150,7 +150,7 @@ fn parse_for(
     let mut args = args.into_iter();
     let (mut device, mut lock_directory, mut usb) = (None, None, None);
     let (mut model, mut body_socket_given) = (None, false);
-    // `--permit-socket`, which units from before #10152's `voice/camera_permit`
+    // `--permit-socket`, which units from before #10152's grant on the bus
     // still pass: taken once and ignored.
     let mut permit_given = false;
     // `--presence-file`, which units from before #10152 still pass: taken once and ignored.
@@ -221,7 +221,7 @@ fn parse_for(
                 // under them, and bind nothing there.
                 permit_given = true;
                 eprintln!(
-                    "pai-eyes: --permit-socket is no longer used: the camera's grant is taken from voice/camera_permit (#10152)"
+                    "pai-eyes: --permit-socket is no longer used: the camera's grant is taken from gate/senses (#10152)"
                 );
             }
             Some("--body-socket") if !body_socket_given => {
@@ -1557,10 +1557,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             gate.away_while_seen_ms
         );
     }
-    // The camera's grant, subscribed to at once so that the voice's next
+    // The camera's grant, subscribed to at once so that the gate's next
     // yes finds the eyes: each message comes with its sender as the kernel
-    // names it, from the first, and only pai-voice.service's as root is
-    // taken (permit.rs, `pai_msgs::CameraPermit::WRITERS`).
+    // names it, from the first, and only pai-gate.service's as pai is
+    // taken (permit.rs, `pai_msgs::GateSenses::WRITERS`).
     let permits = pai_eyes::permit::subscribe(&pai_bus::Bus::from_environment()?)?;
 
     let source = SourceId::new("pai-eyes").map_err(|error| format!("{error:?}"))?;
@@ -1892,8 +1892,8 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
     // Each look's time since the last report, for its p50 and p95.
     let mut look_times: Vec<Duration> = Vec::new();
     // The loop's pace while the camera is open (`pace`): asleep until the
-    // next frame can be read, woken at once by any grant the voice gives
-    // (`voice/camera_permit`).
+    // next frame can be read, woken at once by any grant the gate gives
+    // (`gate/senses`).
     let mut pace = pai_eyes::pace::Pace::new(Duration::from_millis(
         1_000 / u64::from(pai_eyes::CAMERA_FPS),
     ));
@@ -3982,9 +3982,9 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
             reported_at = Instant::now();
         }
         // Until the next frame can be read or, with a frame held, the next
-        // look is due; or any grant the voice gives
-        // (`voice/camera_permit`); and never past the permission's life, so one that runs out (the voice gone) closes the camera on
-        // time (`pace`).
+        // look is due; or any grant the gate gives (`gate/senses`); and never
+        // past the permission's life, so one that runs out (the gate gone)
+        // closes the camera on time (`pace`).
         let now_us = pai_ipc::monotonic_us();
         let look_due_us = latest.map(|_| {
             now_us

@@ -314,14 +314,14 @@ the coordinated opt-in across Controls, Voice and Ears.
 
 `privacy_topics()` declares two new topics, separate from the original
 seventeen. Only Voice's selected privacy worker publishes `voice/privacy`;
-only Voice's service run as root writes `voice/camera_permit`, and the eyes take it from nobody else
+only Voice's service run as root writes `voice/camera_permit`, and its readers take it from nobody else
 (`CameraPermit::WRITERS`, checked by the kernel's naming of each sender:
 [bus.md](bus.md), "Writers checked").
 
 | Type | Topic | Kind | Period / lifespan | Meaning |
 |---|---|---|---|---|
 | `MicrophonePrivacy` | `voice/privacy` | latest | 10 / 50 ms | Voice controller identity, microphone generation, original physical acquisition, expiry, capture permission and known/unknown physical mute |
-| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. The camera's gate (#10152; the eyes' `permit.sock` until then): the eyes take it only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
+| `CameraPermit` | `voice/camera_permit` | latest | 500 ms / 1.5 s | Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not. Until 26 Dec 2026 the camera's gate; the eyes go by `gate/senses` now, and `pai-thought` and `pai-world` still read this one, only from `pai-voice.service` run as root, by each datagram's kernel-named sender, never from the kept file |
 
 Version 1 of `pai_msgs/MicrophonePrivacy` carries a publication `ClockStamp`,
 16-character hexadecimal Bus `session_id`, 32-character hexadecimal
