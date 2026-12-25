@@ -409,6 +409,10 @@ impl Mind {
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             tools.extend(crate::see::tool());
+            // A call with nothing in it that can be read is offered nothing, below.
+            if !line.all_words().trim().is_empty() {
+                system.push_str(crate::see::TOLD);
+            }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
