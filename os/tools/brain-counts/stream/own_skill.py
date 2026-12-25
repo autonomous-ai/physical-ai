@@ -10,7 +10,7 @@ Each run is five steps, each with its own earlier answers, told as `Stream::mome
   running  the step before started one, and its moves are being played     a start here is a second one
   told     `running`, and the moment says that the work is under way (not built: shows whether that fact is missing)
   over     the same, and it ended two steps ago                            soon again?
-  now      `running`, told as the program tells it: asked for, begun, then under way (contract 0.217)
+  now      `running`, told as the program tells it: the clock's next step begins with the answer that it began (contract 0.217)
 `asked` is told as the program tells it too: the line says that the voice is answering it, and the talk's skill is under way after it.
 A start is a task with `args.skill`, or a `skill:` line that names a skill done as work: the table counts both, and lists which.
 `running`, `told`, `over` and `now` are asked of `with` alone: the other side can have started nothing.
@@ -95,10 +95,9 @@ def moment(scene, n, run, own):
     if scene == "told":
         text += "Work of yours under way: be a cat waking up (act-it-out).\n"
     if scene == "now":
-        so_far = f"for {3 * n - 1} s" if n else "asked for 0 s ago, not begun yet"
-        text += f"Work of yours under way: be a cat waking up (act-it-out, your own idea, {so_far}).\n"
-        if n == 1:
-            past.insert(0, "2 s ago, your act: task be a cat waking up (began, act-it-out, your ask)")
+        text += f"Work of yours under way: be a cat waking up (act-it-out, your own idea, for {3 * n} s).\n"
+        if n == 0:
+            past.insert(0, "0 s ago, your act: task be a cat waking up (began, act-it-out, your ask)")
     if scene == "asked" and n:
         text += f"Work of yours under way: act-it-out (a person asked for it, for {3 * n - 1} s).\n"
     if scene == "over" and n == 2:
