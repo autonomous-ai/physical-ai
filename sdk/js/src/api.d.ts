@@ -239,6 +239,8 @@ export declare const topics: {
   readonly name_heard: Topic<"name/heard", NameHeard>;
   /** Diagnostic event from `pai-name --near` with the peak score and time since crossing its threshold. */
   readonly name_near: Topic<"name/near", NameHeard>;
+  /** The first sign of a hearing at `pai-name --nearing`'s bar, while the word is still being said (contract 0.259). */
+  readonly name_nearing: Topic<"name/nearing", NameHeard>;
   /** The same hearing's first sign, as soon as the score reaches the listener's bar and while the name is still being said: the score so far, and how long ago it reached the bar. */
   readonly name_rising: Topic<"name/rising", NameHeard>;
   /** Actions session, persisted revision and up to eight source-owned light/volume ceilings */
@@ -1104,7 +1106,7 @@ export type PageCounts = { person: number; yesterday: number; today: number; pla
 export type PartResult = { part: string; verdict: Verdict; reason: string; values?: Array<KeyValue>; took: number };
 
 /** The ways a skill's light may move (#940 item 3), V1's effects judged by CLAUDE.md's rule 8: a lamp breathes, flickers like a candle, or sends one soft pulse around for "something came". */
-export type PatternKind = "breathe" | "candle" | "pulse";
+export type PatternKind = "breathe" | "candle" | "pulse" | "circle";
 
 /** Whether the lamp is paused (`robot/pause`), as the keeper was last told (`docs/keeper.md`, "Named states and the pause"). */
 export type Pause = { paused: boolean };

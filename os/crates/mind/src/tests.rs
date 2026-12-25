@@ -1328,6 +1328,20 @@ fn a_recalled_line_says_whose_it_is_when_memory_knows() {
             "kept (number 2), from somebody else: has a cat"
         ]
     );
+    // Another known person by the name memory gives beside it, and by no id.
+    let named = json!({"entries": [
+        {"kind": "exchange", "id": 1, "at_unix_ms": 1, "heard": "I sing on Tuesdays", "said": "",
+            "speaker": "other", "name": "Lynn"},
+        {"kind": "kept", "id": 2, "at_unix_ms": 2, "text": "has a cat", "speaker": "other",
+            "name": "Lynn"},
+    ]});
+    assert_eq!(
+        bus_door::recalled_lines(&named, None),
+        [
+            "earlier, Lynn said: I sing on Tuesdays",
+            "kept (number 2), from Lynn: has a cat"
+        ]
+    );
     for unknown in [json!("unknown"), json!(null), json!("Lynn")] {
         assert_eq!(
             entry(unknown),
@@ -1356,10 +1370,10 @@ fn what_is_recalled_stands_under_its_day_told_once_with_the_days_around_it() {
     assert_eq!(
         bus_door::recalled_lines(&reply, Some((&zone, NOW))),
         [
-            "on Tuesday 1 December (the day before was Monday 30 November; the day after was \
-             Wednesday 2 December):\n  - kept (number 2): sister visits often",
-            "on Thursday 17 December (the day before was Wednesday 16 December; the day after was \
-             Friday 18 December):\n  - the person here now said: my sister came over yesterday (you \
+            "on Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
+             Wednesday 2 December 2026):\n  - kept (number 2): sister visits often",
+            "on Thursday 17 December 2026 (the day before was Wednesday 16 December 2026; the day after was \
+             Friday 18 December 2026):\n  - the person here now said: my sister came over yesterday (you \
              answered then: Nice.)\n  - they said: good night"
         ]
     );

@@ -1005,11 +1005,12 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whose a recalled entry is, against the person of this line: "they" when memory doesn't know.
-fn whose(entry: &Value) -> &'static str {
+/// Whose a recalled entry is, against the person of this line: another known person by their name
+/// when memory has it, and "they" when it doesn't know.
+fn whose(entry: &Value) -> &str {
     match entry["speaker"].as_str() {
         Some("this") => "the person here now",
-        Some("other") => "somebody else",
+        Some("other") => entry["name"].as_str().unwrap_or("somebody else"),
         _ => "they",
     }
 }

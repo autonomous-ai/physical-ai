@@ -50,6 +50,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::Audio>(&mut failed, "topics.md mic2/sleep_audio", r#"{"sample_rate": 1, "channels": 1, "sample_format": "example", "sequence": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/heard", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/near", r#"{"score": 0.5, "ago_ms": 1}"#);
+    check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/nearing", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::NameHeard>(&mut failed, "topics.md name/rising", r#"{"score": 0.5, "ago_ms": 1}"#);
     check::<pai_msgs::StopHeard>(&mut failed, "topics.md stop/heard", r#"{"score": 0.5, "ago_ms": 1, "word": "stop"}"#);
     check::<pai_msgs::Bodies>(&mut failed, "topics.md humans/bodies/tracked", r#"{"stamp": 0.5, "bodies": [{"score": 0.5, "keypoints": [{"x": 0.5, "y": 0.5, "score": 0.5}]}], "model": "example"}"#);

@@ -185,7 +185,7 @@ pub fn zone_now() -> Option<(LocalTime, u64)> {
 
 /// The day a line was said at `at_ms`, the day before it and the day after it, by date
 /// arithmetic in `zone`: "Thursday 17 December (the day before was Wednesday 16 December; the
-/// day after was Friday 18 December)", each with its year when not this one. So a time said in
+/// day after was Friday 18 December)", each with its year. So a time said in
 /// the line ("yesterday", "tomorrow") reads from the day it was said, never from today. A day
 /// after today (a clock set back) is today, and a line said today says no day after: its
 /// "tomorrow" has not come.
@@ -194,16 +194,11 @@ pub fn said_day(zone: &LocalTime, now_ms: u64, at_ms: u64) -> String {
     let day = zone.day(at_ms).min(today);
     let named = |day: i64| {
         let (year, month, date) = civil(day);
-        let named = format!(
-            "{} {date} {}",
+        format!(
+            "{} {date} {} {year}",
             DAYS[day.rem_euclid(7) as usize],
             MONTHS[month - 1]
-        );
-        if year == civil(today).0 {
-            named
-        } else {
-            format!("{named} {year}")
-        }
+        )
     };
     let after = if day < today {
         format!("; the day after was {}", named(day + 1))
@@ -366,47 +361,47 @@ mod tests {
         const DAY: u64 = 86_400_000;
         assert_eq!(
             said_day(&zone, NOW, NOW - 3 * DAY),
-            "Thursday 17 December (the day before was Wednesday 16 December; the day after was \
-             Friday 18 December)"
+            "Thursday 17 December 2026 (the day before was Wednesday 16 December 2026; the day after was \
+             Friday 18 December 2026)"
         );
         // 2026-11-30 17:30 UTC is 00:30 on Tuesday 1 December there.
         assert_eq!(
             said_day(&zone, NOW, 1_796_059_800_000),
-            "Tuesday 1 December (the day before was Monday 30 November; the day after was \
-             Wednesday 2 December)"
+            "Tuesday 1 December 2026 (the day before was Monday 30 November 2026; the day after was \
+             Wednesday 2 December 2026)"
         );
         // 2026-11-30 03:00 UTC, Monday 30 November there: the day after across a month's end.
         assert_eq!(
             said_day(&zone, NOW, 1_796_007_600_000),
-            "Monday 30 November (the day before was Sunday 29 November; the day after was \
-             Tuesday 1 December)"
+            "Monday 30 November 2026 (the day before was Sunday 29 November 2026; the day after was \
+             Tuesday 1 December 2026)"
         );
         // 2025-12-31 03:00 UTC, Wednesday 31 December 2025 there: across a year's end.
         assert_eq!(
             said_day(&zone, NOW, 1_767_150_000_000),
             "Wednesday 31 December 2025 (the day before was Tuesday 30 December 2025; the day \
-             after was Thursday 1 January)"
+             after was Thursday 1 January 2026)"
         );
         // 2026-01-01 03:00 UTC, Thursday 1 January there.
         assert_eq!(
             said_day(&zone, NOW, 1_767_236_400_000),
-            "Thursday 1 January (the day before was Wednesday 31 December 2025; the day after \
-             was Friday 2 January)"
+            "Thursday 1 January 2026 (the day before was Wednesday 31 December 2025; the day after \
+             was Friday 2 January 2026)"
         );
         assert_eq!(
             said_day(&zone, NOW, NOW + 2 * DAY),
-            "Sunday 20 December (the day before was Saturday 19 December)"
+            "Sunday 20 December 2026 (the day before was Saturday 19 December 2026)"
         );
         // Said today: no day after, as its "tomorrow" has not come.
         assert_eq!(
             said_day(&zone, NOW, NOW),
-            "Sunday 20 December (the day before was Saturday 19 December)"
+            "Sunday 20 December 2026 (the day before was Saturday 19 December 2026)"
         );
         // Said yesterday: its day after is today.
         assert_eq!(
             said_day(&zone, NOW, NOW - DAY),
-            "Saturday 19 December (the day before was Friday 18 December; the day after was \
-             Sunday 20 December)"
+            "Saturday 19 December 2026 (the day before was Friday 18 December 2026; the day after was \
+             Sunday 20 December 2026)"
         );
     }
 
