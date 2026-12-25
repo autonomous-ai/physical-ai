@@ -1495,7 +1495,8 @@ mod tests {
         echo '{"id": "s2", "action": {"kind": "talk", "what": "[sleepy, soft] Mrrrow?"}, "with": "one"}'
         echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
         echo '{"id": "s3", "action": {"kind": "talk", "what": "Prrrr."}}'
-        read a; read b; read c; echo '{"done": true}'"#;
+        for one in s3 s2 one; do read end; case "$end" in *begins*) read end;; esac; done
+        echo '{"done": true}'"#;
 
     /// A sound of the act's own goes to the voice with its tags: one beside a move as that move begins,
     /// and only if it is made; the other now. It gives way to what the voice says to a person, and the
@@ -1547,7 +1548,7 @@ mod tests {
         let meow = r#"
             echo '{"id": "s2", "action": {"kind": "talk", "what": "Mrrrow?"}, "with": "one"}'
             echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
-            read a; read b; echo '{"done": true}'"#;
+            read begins; read a; read b; echo '{"done": true}'"#;
         let mut lamp = Lamp::new("v4", meow);
         let voice = voice(&lamp);
         lamp.until("the list", |lamp| lamp.act.library.has("sway"));
