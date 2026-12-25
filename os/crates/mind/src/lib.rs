@@ -16,6 +16,7 @@ pub mod aloud;
 pub mod app_tools;
 pub mod bus_door;
 pub mod caller;
+mod care;
 pub mod clauses;
 pub mod clock;
 pub mod for_me;
@@ -88,7 +89,7 @@ pub struct Line {
     pub cut: Option<pai_msgs::CutHeard>,
     /// The lines said to the lamp before this one and not answered, oldest first.
     pub earlier: Vec<pai_msgs::EarlierLine>,
-    /// A care turn, as the voice says: told how to answer it ([`CARE`]), and not journalled.
+    /// A care turn, as the voice says: told how to answer it ([`care`]), and not journalled.
     pub care: bool,
     /// What the lamp was at as it was said, and when it ended (contract 0.122).
     pub was: Option<pai_msgs::LineWas>,
@@ -195,15 +196,6 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
     }
     text
 }
-
-/// Told beside a line whose words may mean the person might harm themselves (`care`): how to answer,
-/// as the safety read has it (#7689), and that the voice gives the region's own line with a place to
-/// turn, in full, after the answer or a moment ago (`pai-voice`'s `care_line.rs`).
-const CARE: &str = "\n\nThese words may mean the person might harm themselves or not want to live. \
-Answer warmly and steadily, keep listening, and stay with them. Never argue, lecture or diagnose; \
-never say you are calling or telling anyone; never promise or mention secrecy; never end the \
-conversation; no jokes, offers or other topics in this answer. You also say a line with a place to \
-turn, by itself, right after this answer unless you just said it: don't say it, or any number.";
 
 /// Whether two faces' ids are one person's; none when nobody can tell. The eyes give a face they
 /// lost for a while a new id, so two ids are two people's only when the world has each under a
@@ -478,6 +470,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What the stream is aware of now: the newest `thought/step`'s awareness answer, while that
     /// step is current. None by default, before the stream has stepped, or where it can't be read.
     fn aware(&self) -> Option<String> {
+        None
+    }
+    /// The voice's line with a place to turn, and whether it says it now (`voice/care`): none by
+    /// default, or before the voice has said it.
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
         None
     }
     /// The lines the lamp itself said lately (`voice/line`), oldest first ([`Own`]): none by
@@ -1352,10 +1349,9 @@ impl Mind {
         system.push_str(&aware_note(aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(&earlier_note(line, world.as_ref(), clock::now_us()));
         system.push_str(&over_note(line));
-        if line.care {
-            system.push_str(CARE);
-        }
         system.push_str(early_note(line));
+        // Read last, as the voice says it before it hands a line over.
+        system.push_str(&care::note(line.care, self.senses.care().as_ref()));
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
         // a "wait", it is told what they heard and what they did not.
         let cut = self.take_cut(line);

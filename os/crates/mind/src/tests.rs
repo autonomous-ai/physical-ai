@@ -383,8 +383,8 @@ async fn a_line_is_journalled_with_what_was_said_to_it() {
     assert!(stage.asked().is_empty(), "no actor is asked for it");
 }
 
-/// A care turn, as the voice says, is answered as the safety read has it ([`CARE`]) and not
-/// journalled; the line after it is, and is told nothing of it.
+/// A care turn, as the voice says, is answered as the safety read has it ([`care`]) and not
+/// journalled; the line after it is journalled.
 #[tokio::test]
 async fn a_care_turn_is_answered_and_not_journalled() {
     let model = Scripted::new(vec![
@@ -411,8 +411,10 @@ async fn a_care_turn_is_answered_and_not_journalled() {
     assert!(decision.said);
     hear(&mind, line("l-2", "How cold is it?")).await;
     let asked = model.asked();
-    assert!(asked[0].system.contains(CARE), "{}", asked[0].system);
-    assert!(!asked[1].system.contains(CARE), "only beside such a line");
+    // Each line is told how to answer such words; the voice's own check can miss some.
+    for ask in &asked {
+        assert!(ask.system.contains("stay with them"), "{}", ask.system);
+    }
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while stage.journalled.lock().unwrap().is_empty() {
         assert!(std::time::Instant::now() < deadline, "never journalled");
@@ -1472,6 +1474,34 @@ fn the_settings_name_the_voices_fast_model() {
         "http://127.0.0.1.example",
     ] {
         assert!(!allowed_url(url), "{url}");
+    }
+}
+
+/// The voice's line with a place to turn reaches the talker from what the bus keeps, the newest
+/// one, also when it was said long before (`voice/care`, contract 0.186).
+#[test]
+fn on_the_bus_the_mind_reads_the_voices_care_line() {
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.care(), None, "before the voice has said it");
+    let mut out = bus
+        .publisher_declared(
+            pai_msgs::VoiceCare::TOPIC,
+            &pai_msgs::VoiceCare::declaration(),
+            "voice",
+        )
+        .unwrap();
+    let mut care = pai_msgs::VoiceCare {
+        line: "You can call or text 988, any time.".into(),
+        follows: false,
+        said: false,
+        at_us: 1,
+    };
+    for follows in [false, true] {
+        care.follows = follows;
+        out.publish_json(pai_bus::monotonic_us(), &care).unwrap();
+        assert_eq!(senses.care(), Some(care.clone()));
     }
 }
 

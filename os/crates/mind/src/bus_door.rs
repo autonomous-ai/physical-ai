@@ -768,6 +768,12 @@ impl Senses for BusSenses {
         message.json().ok()
     }
 
+    fn care(&self) -> Option<pai_msgs::VoiceCare> {
+        let told = self.bus.latest(pai_msgs::VoiceCare::TOPIC).ok()??;
+        let care = told.parse::<pai_msgs::VoiceCare>().ok()?;
+        care.check().is_ok().then_some(care)
+    }
+
     /// Asked anew at every line, so a forget is gone from the very next one.
     fn learned(&self) -> Vec<String> {
         use pai_msgs::memory_page::{Page, SERVICE, TYPE};
