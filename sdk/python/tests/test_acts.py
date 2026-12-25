@@ -393,6 +393,35 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
         assert sum(lights) == 14
 
 
+def test_dance_twist_swaps_pink_and_yellow_with_every_turn():
+    names = {act["name"] for act in acts(motion.Library(LAMP))}
+    assert "dance_twist" in names and "the_twist" not in names
+    with Script(LAMP, act="dance_twist") as script:
+        light, body = script.hear(), script.hear()
+        assert light["with"] == body["id"]
+        script.say({"id": body["id"], "went": "did"})
+        assert script.hear() == {"done": True}
+
+    frames, step = body["drawn"]["frames"], body["drawn"]["step_ms"]
+    taken_by_the_body(frames, step)
+    fits_every_lamp(frames)
+    duration = (len(frames) - 1) * step
+    assert 8000 <= duration <= 15000
+    assert all(a != b for a, b in zip(frames, frames[1:]))
+    # The arm coils low, then both joints rise together for the last turn.
+    low, high = (frames[round(beat * duration / (12 * step))] for beat in (8.5, 10.5))
+    assert all(low[j] < -18 * motion.COUNTS and high[j] > 18 * motion.COUNTS for j in (3, 4))
+    # Ten full sweeps between the wind-up and the return. The head opposes the base.
+    for swing in range(10):
+        time_ms = (1.5 + swing) * duration / 12
+        _, tilt, turn, _, _ = frames[round(time_ms / step)]
+        side = 1 if swing % 2 else -1
+        assert side * turn > 18 * motion.COUNTS and side * tilt < -13 * motion.COUNTS
+        ring = light["drawn"]["frames"][round(time_ms / light["drawn"]["step_ms"])]
+        yellow, pink = ring[8 * side], ring[-8 * side]
+        assert yellow[0] > yellow[1] > yellow[2] and pink[0] > pink[2] > pink[1]
+
+
 def test_a_light_over_time_is_sent_whole(tmp_path):
     added(tmp_path, "glow", '''
         async def glow(robot):
