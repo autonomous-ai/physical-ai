@@ -21015,6 +21015,43 @@ fn a_head_joint_given_way_under_a_gentle_hand_is_said_as_a_hand() {
     assert!(hand.is_empty(), "{hand:?}");
 }
 
+/// The same gentle hand, on a roll whose servo's own range ends near where the hand takes it (2018):
+/// inside the range, on its end, or up to 6 counts past it. The joint is held at that end, the hand is
+/// said and the run goes on; the goal at the place read ended it, with the arm let go.
+#[test]
+fn a_gentle_hand_past_the_end_of_a_joints_range_is_said_and_the_run_goes_on() {
+    let s = Duration::from_secs;
+    for lowest in [2_010, 2_018, 2_019, 2_020, 2_022, 2_024] {
+        let (mut lamp, mut clock) = folded(s(45));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        lamp.hand = Some((s(7), s(60), ROLL, 2_018.0));
+        lamp.strains = vec![(s(7), s(60), ROLL, 116)];
+        lamp.servos[ROLL].range = (lowest, 4_095);
+        let time = clock.time.clone();
+        let (mut hands, mut least) = (0, u16::MAX);
+        let report = run_standing(
+            &mut lamp,
+            &mut clock,
+            Limits {
+                own_ranges: true,
+                ..giving_way(GiveWay::Return)
+            },
+            Some(HOME),
+            Some(standing(100, 60)),
+            || Some((Mood::Resting, 100)),
+            |glimpse| {
+                hands += u32::from(glimpse.hand && time.get() >= s(7));
+                least = least.min(glimpse.goals[1]);
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{lowest}: {report:?}");
+        assert!(report.stalls[1] >= 1, "{lowest}: {report:?}");
+        assert!(hands > 0, "{lowest}: never said a hand");
+        assert_eq!(least, lowest.max(2_018), "{lowest}");
+    }
+}
+
 /// A pitch that rests a few counts short of each goal under its weight,
 /// then stalls short of a lift, was never carried: no hand (the
 /// Reviewer-lead's case on #4056). A hand that turns it away from where it

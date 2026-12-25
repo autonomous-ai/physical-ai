@@ -12190,6 +12190,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             for index in 0..3 {
                 let moving = moving_of(&wanted_of, index);
                 if let Some(at) = stalls[index].holding(wanted_of[index].round() as u16, moving) {
+                    // A hand can press a joint a little past the end its servo keeps: held at
+                    // that end, as a goal past it would be refused and end the run.
+                    let (low, high) = bus.head_window(COMMANDED[index]);
+                    let at = at.max(low).min(high);
                     goals[index] = at;
                     // Held in a move, the move stays laid over its way, so
                     // that once let go it goes on from here, not from here
