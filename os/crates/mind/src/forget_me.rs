@@ -22,7 +22,7 @@ pub const FACE_ALONE: &str = "Only their face goes. What they told you stays, an
 /// Told of a part whose keeper gave no answer.
 pub const NOT_KNOWN: &str = "not known: no answer came, so it may be gone or not";
 /// What "everything" leaves, told with what went.
-pub const STAYS: &str = "what was said here when you couldn't see who said it, what others told you about them, and reminders they set";
+pub const STAYS: &str = "what was said here when you couldn't see who said it, what others told you about them, reminders they set, and the place set for the lamp in the app, which is cleared there";
 
 /// How much is to go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
