@@ -119,6 +119,9 @@ def arrivals(draw):
     cases, now = [{"arrival": 1, "what": "walks in"}], 8.0
     rounds, arrival, others, blurs = ["lost", "lost", "other", "both", "blur", "away"], 1, 0, 0
     draw.shuffle(rounds)
+    # Somebody who comes within a minute of the other one's going may be that one again, and is told as nobody new. So first comes first.
+    other, both = sorted((rounds.index("other"), rounds.index("both")))
+    rounds[other], rounds[both] = "other", "both"
     for what in rounds:
         now += draw.choice((10, 13, 16))
         if what == "other":
