@@ -159,6 +159,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
+    TasksProgress::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
 ];
@@ -3743,6 +3744,7 @@ mod tests {
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
+                super::TasksProgress::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
             ]

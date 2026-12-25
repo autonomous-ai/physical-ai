@@ -147,7 +147,7 @@ impl ReceiptOwner {
                 clock,
                 incoming,
                 (jobs, outcomes),
-                current,
+                (current, None),
                 paths,
                 (
                     false,

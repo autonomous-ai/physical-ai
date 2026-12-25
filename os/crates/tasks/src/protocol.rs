@@ -105,6 +105,31 @@ pub enum Request {
         /// The asker's claim, carried for the record. Absent, as before.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         claim: Option<pai_msgs::Claim>,
+        /// When the line that asked for the work ended, on the bus's clock. Absent: now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_us: Option<u64>,
+        /// Memory's id of who asked, when they are known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
+    },
+    /// A skill on the robot, begun at once (contract 0.188): what the person
+    /// asked for by name needs no yes, so there is no offer. On a trusted
+    /// route only. The task keeps the skill's name and the words; its page is
+    /// opened as the run starts ([`crate::skill_page`]).
+    Skill {
+        guard: Guard,
+        skill: String,
+        /// What they said, and what the work needs to know.
+        words: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cause: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        claim: Option<pai_msgs::Claim>,
+        /// As [`Self::Confirm`]'s.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_us: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        person: Option<String>,
     },
     /// A look at the session the person named on `target`'s computer, in
     /// their words (#6274, [`crate::harness::Cli::look_session`]), on the
@@ -272,6 +297,7 @@ impl Request {
         match self {
             Self::Prepare { guard, .. }
             | Self::Confirm { guard, .. }
+            | Self::Skill { guard, .. }
             | Self::Cancel { guard, .. }
             | Self::Stop { guard, .. }
             | Self::Observe { guard, .. }
@@ -286,6 +312,7 @@ impl Request {
         matches!(
             self,
             Self::Confirm { .. }
+                | Self::Skill { .. }
                 | Self::Session { .. }
                 | Self::ForgetSessions {}
                 | Self::ClaimSpeech { .. }
@@ -342,6 +369,7 @@ impl Request {
             Self::WorkList { .. } => "work_list",
             Self::Prepare { .. } => "prepare",
             Self::Confirm { .. } => "confirm",
+            Self::Skill { .. } => "skill",
             Self::Session { .. } => "session",
             Self::ForgetSessions {} => "forget_sessions",
             Self::Cancel { .. } => "cancel",

@@ -91,6 +91,7 @@ impl ActionServer {
                 "work_list",
                 "prepare",
                 "confirm",
+                "skill",
                 "session",
                 "forget_sessions",
                 "cancel",

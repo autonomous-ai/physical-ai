@@ -141,6 +141,8 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::SkillEvent>(&mut failed, "topics.md skills/events", r#"{"skill": "example", "stage": "triggered", "why": "example", "allowed": true}"#);
     check::<pai_msgs::SkillFolder>(&mut failed, "topics.md skills/folder", r#"{"folder": "example", "fingerprint": "example"}"#);
     check::<pai_msgs::Impulses>(&mut failed, "topics.md skills/impulses", r#"{"impulses": [{"id": "example", "skill": "example", "kind": "owed", "words": true, "plain": true, "person": 1, "since_us": 1, "until_us": 1, "facts": {"example": "Flag"}}]}"#);
+    check::<pai_msgs::SkillsOpenReply>(&mut failed, "topics.md skills/open/reply", r#"{"page": "example", "folder": "example"}"#);
+    check::<pai_msgs::SkillsOpenRequest>(&mut failed, "topics.md skills/open/request", r#"{"skill": "example"}"#);
     check::<pai_msgs::SkillPush>(&mut failed, "topics.md skills/push_kept", r#"{"folder": "example", "sha256": "example"}"#);
     check::<pai_msgs::SkillsRunReply>(&mut failed, "topics.md skills/run/reply", r#"{"accepted": true, "why": "example"}"#);
     check::<pai_msgs::SkillsRunRequest>(&mut failed, "topics.md skills/run/request", r#"{"id": "example", "cause": "example", "claim": {"source": "example", "priority": "idle", "clock_id": "example", "until_us": 1}, "renews": "example", "skill": "example", "impulse": "example", "args": {"example": "Flag"}, "said_us": 1}"#);

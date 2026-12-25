@@ -49,6 +49,7 @@ pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod opened;
 pub mod package;
 pub mod product_env;
 pub mod relay_share;
@@ -198,9 +199,11 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
 /// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
-/// `voice/care` is the twenty-eighth (contract 0.186), for the mind alone.
-pub const NEVER_READ: [&str; 29] = [
+/// `tasks/progress` (contract 0.184) says who asked for each piece of work.
+/// `voice/care` (contract 0.186) is for the mind alone.
+pub const NEVER_READ: [&str; 30] = [
     "tasks/step",
+    pai_msgs::TasksProgress::TOPIC,
     "voice/decision",
     "robot/did",
     "voice/exchange",
@@ -783,8 +786,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
 /// Linux, where no kernel names a caller, or in the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
 /// under no unit: the one rule for who else may ask pai-skills' private
-/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`,
-/// `skills/call`).
+/// services (`skills/run`, `skills/brief`, `skills/open`, `skills/state`,
+/// `skills/catalog`, `skills/call`).
 pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
     if cfg!(not(target_os = "linux"))
         || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")

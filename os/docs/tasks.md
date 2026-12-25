@@ -52,6 +52,17 @@ when the service path already names it.
    `tasks/cancel` withdraws a proposal and `tasks/stop` also works for a
    task begun through a socket.
 
+**A skill on the robot starts at once** (contract 0.188): the same goal with
+`{skill, words, cause?, claim?, line_us?, person?}`, no offer and no guard, for
+the lamp's own agent. `words` is what the person said and what the work needs to
+know. The goal's `call_id` is the request's id, so the same ask twice is one
+run. The task keeps the skill's name and the words; as the run starts pai-tasks
+asks pai-skills for the skill (`skills/open`, private, to pai-tasks alone:
+`{skill}` gives `{page, folder}`) and hands the agent the page with the words
+after it, so the agent need not open the page itself. A skill that may not run
+ends `failed` with nothing handed over, its reason in the task's `code`
+(`skills_away` when pai-skills doesn't answer).
+
 Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 #11875): `who` `tasks`, `what` `run`, `ask` the goal's `call_id`, and
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
@@ -7161,6 +7172,12 @@ same as OpenClaw's skills. What is Hermes's own:
   `direct::KEPT_FILE`) from before the hand-over until the delete: a session
   left behind by a drop or a restart is deleted at a later look, at most 30 s
   apart while idle, and so is the one conversation an earlier version kept.
+- **The robot's own tools.** Hermes's settings name a server `robot`
+  (`/usr/bin/python3 -m pai.agent_tools`, from the SDK lamp-update puts in
+  `/usr/local/lib/pai/sdk-python`), started once for all its work. The model
+  sees each tool at once (`tools.tool_search` is `off`): left alone, Hermes
+  keeps a server's tools back and has the model search for them. A make's own
+  Hermes gets neither: its run has no task's number.
 - **Whose a tool call is.** Hermes keeps one server of tools for all its
   sessions and tells it nothing of whose a call is. So pai-tasks writes a
   small plugin into Hermes (`plugins/lamp-task`, switched on under
@@ -11499,6 +11516,30 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 
 In `pai-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.
+
+## Who asked for the work (`tasks/progress`)
+
+With `pai-tasks serve --progress` (on in the product unit), pai-tasks keeps
+on the bus the work started since the lamp's start, open or ended
+(`TasksProgress`, contract 0.184). For each: its number (`id`), how it stands
+(`status`: `started`, `done`, `failed` or `stopped`; `waits_for: person`
+while it has asked something), `line_us`, `cause` and `person`.
+
+- **`line_us`** is when the line that asked for it ended, on the bus's clock
+  (`pai_bus::monotonic_us`). The confirm says it (`line_us`, `person`, both
+  optional); a time still to come is refused `bad_request`. Not said, as from
+  the app, it is when the work was started.
+- **Before the hand-over.** Work is told in the pass that starts it, before
+  its launch leaves the store's thread, so whoever takes an act of it knows
+  the work by then. A publish that failed is tried again at the next pass.
+- **A person's stop** of work under way says `stopped` as it is asked, not
+  once its engine has ended the run: from then on none of its acts holds the
+  robot.
+- **Kept.** It is in the store with the task, so a restart of pai-tasks tells
+  it again. Work of an earlier start of the lamp is left out: its time is of
+  that start's clock.
+- It says who asked, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no
+  skill reads it (`NEVER_READ`).
 
 ## Brain data on the bus (#10724, steps 1-2)
 
