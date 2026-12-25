@@ -3273,11 +3273,17 @@ dependencies = [
 name = "pai-hear"
 version = "0.1.0"
 dependencies = [
+ "futures-util",
+ "log",
  "pai-turn-end-wire",
+ "rustls",
  "serde",
  "serde_json",
  "sonora-agc2",
  "sonora-simd",
+ "tokio",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]

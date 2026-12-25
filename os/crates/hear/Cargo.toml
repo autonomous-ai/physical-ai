@@ -14,6 +14,14 @@ sonora-agc2 = "=0.2.0"
 sonora-simd = "=0.2.0"
 serde.workspace = true
 serde_json.workspace = true
+# Live speech to text: the voice's own pins and TLS setup, so no new package.
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
+futures-util = { version = "=0.3.34", default-features = false, features = ["std", "sink"] }
+tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake", "rustls-tls-webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+webpki-roots = "1"
+# Tungstenite traces the opening's headers, the key among them: those lines are left out of the build.
+log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
 
 [lints]
 workspace = true
