@@ -515,7 +515,11 @@ fn serve(arguments: &[String], admin: PathBuf) -> Result<(), String> {
     // `pose`, asked of pai-npu on the bus's npu/app, only with a bus.
     let npu = bus.as_ref().map(pai_control::npu::Npu::new);
     // `tool.call`, asked of the robot's own programs, only with a bus.
-    let tools = bus.as_ref().map(pai_control::tools::Tools::new);
+    let tools = bus
+        .as_ref()
+        .map(pai_control::tools::Tools::new)
+        .transpose()
+        .map_err(|error| format!("the work on the bus: {error}"))?;
     // The `volume` op, asked of pai-actions on the bus's actions/call, only with a bus.
     let volume = bus.as_ref().map(pai_control::parts::actions_calls);
     // agent.task's `status` and `targets` asked on the bus, with one (#10152).
