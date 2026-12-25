@@ -6,8 +6,8 @@
 The model is told the question, the lines found, and how many lines of the record it hasn't been shown. It names what else it
 would look up, in its own words, or nothing. What all its searches found is told together, oldest first. ASK_AGAIN=N lets it
 do so N times (2). With ASK_AS_ONE=1 the model answers or searches in the same call, so a question whose first lines are enough
-costs one call and no wait; `ask` then brings its `answer` too, and `ms` is the whole time to it. Everything but `ask` goes to the arm as it is. The words below were written before any score of this arm."""
-import json, os, re, subprocess, sys, urllib.request
+costs one call and no wait; ASK_STREAM=1 reads its reply as it is written, and `first_ms` is when the answer's first word came. `ask` then brings its `answer` too, and `ms` is the whole time to it. Everything but `ask` goes to the arm as it is. The words below were written before any score of this arm."""
+import json, os, re, subprocess, sys, time, urllib.request
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -27,15 +27,27 @@ what was asked. {more}Return one JSON object: {form}."""
 MORE = """The lines are what one search found, by their words and by their meaning, and you are told how many were not shown. If \
 something the answer rests on is missing, such as a second fact, who a name is, or whether a thing changed later, don't answer \
 yet: name what to search for, as you would expect it to have been said. """
+FIRST = []  # when the first whole word of the last call's answer was there
 
 
 def call(system, words):
     asked = {"model": "bench", "temperature": 0, "response_format": {"type": "json_object"},
              "messages": [{"role": "system", "content": system}, {"role": "user", "content": words}]}
+    if os.environ.get("ASK_STREAM") == "1":
+        asked["stream"] = True
     ask = urllib.request.Request(f"{os.environ['BENCH_MODEL_URL'].rstrip('/')}/chat/completions", json.dumps(asked).encode(),
                                  {"content-type": "application/json"})
+    FIRST.clear()
     with urllib.request.urlopen(ask, timeout=300) as answer:
-        said = json.loads(answer.read())["choices"][0]["message"]["content"] or ""
+        if "stream" not in asked:
+            said = json.loads(answer.read())["choices"][0]["message"]["content"] or ""
+        else:
+            said = ""
+            for line in answer:
+                if line.startswith(b"data: {"):
+                    said += "".join((choice.get("delta") or {}).get("content") or "" for choice in json.loads(line[6:]).get("choices", []))
+                    if not FIRST and re.search(r'"answer"\s*:\s*"\w+\W', said):
+                        FIRST.append(time.time())
     try:
         return json.loads(re.search(r"\{.*\}", said, re.S)[0])
     except (TypeError, ValueError):
@@ -58,6 +70,7 @@ def main(folder, arm):
 
     held, searched = 0, 0
     for asked in map(json.loads, sys.stdin):
+        begun = time.time()
         answer = do(asked)
         if asked["op"] == "load":
             held += len(asked["lines"])
@@ -91,7 +104,8 @@ def main(folder, arm):
                     ids |= dict.fromkeys(also["ids"])
                 if len(found) == before and not AS_ONE:
                     break
-            answer = {"found": "\n".join(sorted(found)), "ids": list(ids), **({"answer": reply or ""} if AS_ONE else {})}
+            answer = {"found": "\n".join(sorted(found)), "ids": list(ids), **({"answer": reply or ""} if AS_ONE else {}),
+                      **({"first_ms": round((FIRST[0] - begun) * 1000)} if FIRST else {})}
         print(json.dumps(answer, ensure_ascii=False), flush=True)
     below.stdin.close()
     below.wait()

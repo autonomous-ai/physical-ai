@@ -103,7 +103,7 @@ def play(arm, lines, questions, forgets, keep):
             loading += do(op="settle")[1] / 1000
             for question in due.pop(line["id"]):
                 answer, ms = do(op="ask", text=question["text"], at_ms=question["at_ms"], who=question["who"])
-                keep({**question, "found": answer.get("found", ""), "ids": answer.get("ids", []), "ms": ms, **({"answer": answer["answer"]} if "answer" in answer else {})})
+                keep({**question, "found": answer.get("found", ""), "ids": answer.get("ids", []), "ms": ms, **{name: answer[name] for name in ("answer", "first_ms") if name in answer}})
     if due:
         sys.exit(f"bench: {sum(map(len, due.values()))} question(s) come after a line the record doesn't have")
     end = do(op="look", words="")[0]

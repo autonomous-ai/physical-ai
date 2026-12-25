@@ -7,7 +7,7 @@
     broker.py PORT COUNTS --stand-in answers with made-up facts, to try an arm with no model at all
 
 It listens on this machine alone, and takes the OpenAI chat form on any path that ends in /chat/completions. An arm needs
-no key. COUNTS gets one JSON object a call: when, how long, the shape of reply asked for, the tokens, how it ended, never a word of it."""
+no key. BENCH_STREAM=1 hands a stream on as the model writes it, and counts when its first words came. COUNTS gets one JSON object a call: when, how long, the shape of reply asked for, the tokens, how it ended, never a word of it."""
 import json, os, re, sys, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -97,6 +97,8 @@ class Door(BaseHTTPRequestHandler):
         begun, streamed = time.time(), asked.pop("stream", False)
         asked.pop("stream_options", None)
         asked |= {"model": MODEL, **WITH}
+        if streamed and not STAND_IN and os.environ.get("BENCH_STREAM") == "1":
+            return self.pass_on(asked, begun)
         status, body = self.stand_in(asked) if STAND_IN else self.relay(asked)
         try:
             answer = json.loads(body)
@@ -133,6 +135,33 @@ class Door(BaseHTTPRequestHandler):
                 if left == 0:
                     return 502, json.dumps({"error": {"message": type(error).__name__}}).encode()
             time.sleep(2 ** (TRIES - left))
+
+    def pass_on(self, asked, begun):
+        """The model's own stream, line by line. No second try: half an answer can't be taken back."""
+        ask = urllib.request.Request(RELAY + "/chat/completions", json.dumps({**asked, "stream": True, "stream_options": {"include_usage": True}}).encode(),
+                                     {"content-type": "application/json", "authorization": "Bearer " + KEY, "user-agent": "bench/1"})
+        first, used, status = None, {}, 200
+        try:
+            with urllib.request.urlopen(ask, timeout=600) as answer:
+                self.send_response(200)
+                self.send_header("content-type", "text/event-stream")
+                self.send_header("connection", "close")
+                self.end_headers()
+                for line in answer:
+                    self.wfile.write(line)
+                    self.wfile.flush()
+                    if line.startswith(b"data: {"):
+                        row = json.loads(line[6:])
+                        used = row.get("usage") or used
+                        if first is None and any((c.get("delta") or {}).get("content") for c in row.get("choices", [])):
+                            first = round(time.time() - begun, 3)
+        except urllib.error.HTTPError as error:
+            status = error.code
+            self.reply(status, error.read())
+        self.close_connection = True
+        with LOCK, open(COUNTS, "a", encoding="utf-8") as rows:
+            rows.write(json.dumps({"at": round(begun, 3), "s": round(time.time() - begun, 3), "first": first, "status": status, "for": self.path.split("/")[1],
+                                   "in": used.get("prompt_tokens"), "out": used.get("completion_tokens")}) + "\n")
 
     def as_a_stream(self, answer):
         """The whole answer in one piece, for a client that asked for a stream."""
