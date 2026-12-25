@@ -755,7 +755,7 @@ mod tests {
     #[test]
     fn a_new_file_is_an_act_at_once() {
         let mut lamp = Lamp::new("a4", "exit");
-        let count = r#"read first; n=$(ls "$0/acts" | wc -l | tr -d ' '); echo "{\"acts\": [{\"name\": \"act_$n\", \"line\": \"One.\"}]}""#;
+        let count = r#"read first; n=$(ls "$0/acts" | wc -l | tr -d ' '); echo "{\"acts\": [{\"name\": \"act_$n\", \"line\": \"One.\", \"digest\": \"$(printf '0a%.0s' $(seq 32))\"}]}""#;
         lamp.act.library(acts::Library::new(
             acts::Runner::Command(vec!["sh".into(), "-c".into(), count.into()]),
             vec![lamp.root.join("lib")],
