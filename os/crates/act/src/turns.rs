@@ -1312,7 +1312,7 @@ impl Turns {
                     Turn {
                         source: request.source().map(str::to_owned),
                         act: act_of(&request, now_us),
-                        rank: rank_of(request),
+                        rank: rank_of(&request),
                         asked: by_a_person(&request),
                         until_us: now_us.saturating_add(MOVE_HOLDS_US),
                     },
