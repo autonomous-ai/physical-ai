@@ -235,8 +235,8 @@ selftest)
       test -e \"\$SETUP_DONE\"" >/dev/null || { say "$n: not set up from the app"; exit; }
     kit || { say "$n: the kit could not be copied"; exit; }
     saved "$id"; sv=$?                       # RESET=yes resets the lamp by itself: what it holds so far
-    # a lamp whose results did not reach this Mac is not reset (0 saved; 2 saved here, the backend later)
-    [[ ${RESET:-no} != yes || $sv == 0 || $sv == 2 ]] || { say "$n: not started: RESET=yes and its results are not saved on this Mac (results.py exit $sv)"; exit; }
+    # a lamp whose results are not on this Mac and in the API, both, is not reset (0 both; 2 only here)
+    [[ ${RESET:-no} != yes || $sv == 0 ]] || { say "$n: not started: RESET=yes and its results are not on this Mac and in the API, both (results.py exit $sv)"; exit; }
     lamp "$(unit "systemd-run --unit=factory-run --collect --setenv=RESET=${RESET:-no} --setenv=KIT=$KIT /home/orangepi/factory-run.sh selftest $id && echo STARTED")" | grep -q STARTED \
       && say "$n ($HOST): self-test started (reset: ${RESET:-no})" || say "$n ($HOST): not started"
   ) & done; wait ;;

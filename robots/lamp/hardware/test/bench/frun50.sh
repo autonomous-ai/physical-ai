@@ -20,6 +20,7 @@ e=$(sed -n 's/^end0 \([0-9a-f:]\{17\}\)$/\1/p' <<<"$e"); [ -n "$e" ] || echo "WA
 [ "$e" = "${END0:-$e}" ] || { echo "the lamp-$ID at $2 is another board: its end0 is ${e:-not readable}, this run is for $END0; nothing copied"; exit 1; }
 END0=$e; OTHERS=; [ -z "$END0" ] || OTHERS=$(python3 $T/results.py boards "$ID" "$END0")
 [ -z "$OTHERS" ] || echo "WARN lamp-$ID is the name of another board too (end0 $OTHERS in this Mac's records); this one is $END0"
+bash "$D/api-key.sh" $ID $2   # the lamp sends its result itself at the end of the run
 sshpass -p orangepi scp -q $O $S50 $T/factory-run.sh $T/lamp-names.sh $T/lamp-updates.sh $T/lamp-guard.sh $T/factory-voice.py $T/head-nudge.py $T/input-check.py $T/ring-check.py $T/measure.py $T/servo-calibrate.py $T/servo-stress.py $T/device-tests.sh $H:/tmp/fkit/ && sshpass -p orangepi scp -q $O $K/prompts/*.wav $H:/tmp/fkit/prompts/ && sshpass -p orangepi scp -q -r $O $T/hatv2 $H:/tmp/fkit/ && \
 sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; }; hostname
 B='$PRE'-body; ex=$(systemctl cat $B | grep "^ExecStart=/" | tail -1); new=${ex/--servo-acceleration 60/--servo-acceleration 50}
@@ -31,6 +32,6 @@ P rm -f /var/lib/lamp-test/factory-run.status || exit 1; P systemctl reset-faile
   case $on in on\|*) echo "the connection broke, and lamp-$ID's run is on: ${on#on|}" ;; *) echo "STOPPED: the factory run did not start"; exit 1 ;; esac; }
 bash $D/run-watch.sh $ID $2; gone=$?; s=$(bash $D/run-look.sh $ID $2); echo "RESULT: ${s#*|}"
 sshpass -p orangepi ssh $O $H 'echo orangepi | sudo -S -p "" sh -c "grep -E \"^(CAMERA_4B|SPEAKER_LEVEL|INPUTS)=\" /var/lib/lamp-test/factory.env | cut -c1-70; grep \"stands at\" /var/lib/lamp-test/factory-run.log; grep -E \"^pad line [0-9]+: touch\" /var/lib/lamp-test/input-check.out; sleep 6; echo body \$(systemctl is-active '$PRE'-body) \$(tr \"\\0\" \" \" < /proc/\$(systemctl show '$PRE'-body -p MainPID --value)/cmdline 2>/dev/null | grep -o \"servo-acceleration [0-9]*\"); journalctl -u '$PRE'-body --since -20s --no-pager -o cat | grep -oE \"it may stand|read back as[^\\\"]*|will not stand\" | tail -1"'; rc=$?
-python3 "$D/../tools/results.py" save "$ID" "$2"
+bash "$D/save.sh" "$ID" "$2"
 [ $gone = 0 ] || exit 1
 exit $rc

@@ -3,8 +3,8 @@
 # fan, fan speed, cpu stress test, pass, before ship" (01c0's fan stood still at full PWM).
 # Drives the fan at 100 %, 50 % and 0 % and counts its tacho at each (PD0 = gpiochip0 line 96, rising
 # edges, 2 a turn), then gives the fan back to lamp-fan (or leaves it at 100 % when lamp-fan is not running).
-# Limits from hat_fan.py's table (100 % -> 4197 RPM, 50 % -> 1769, 0 % -> 0): 100 % at least 3000 RPM,
-# 50 % 900 to 2700 and below the 100 % reading, 0 % at most 300.
+# Limits: 100 % at least 3000 RPM; 50 % between 35 and 65 % of this fan's own 100 % reading, since the fans fitted are not all as
+# fast (3620 to 5950 RPM at 100 %, each at 49 to 54 % of that when set to 50 %; the lead, 25 Dec 2026); 0 % at most 300.
 # Last line: FAN|PASS|text or FAN|FAIL|text. Exit 0 PASS, 1 FAIL, 2 the fan cannot be driven yet
 # (pwm5 not live: the overlay is written at setup and only takes effect after a power cycle).
 # pwm0 (2527000) is there without the overlay; only channel 5 refuses to turn on (ENODEV, "can't
@@ -17,7 +17,7 @@ import fcntl, glob, json, os, select, struct, subprocess, sys, time
 PWM_CTRL, CH, PERIOD_NS = "2527000", 5, 40000          # hat_fan.py: pwm0 channel 5 (PD5), 25 kHz, inverted
 TACHO_CHIP, TACHO_LINE = "/dev/gpiochip0", 96
 MANUAL = "/run/lamp-fan.manual"                         # lamp_fan.py's manual speed, {"speed": 0..100}
-FULL_MIN, HALF_MIN, HALF_MAX, OFF_MAX = 3000, 900, 2700, 300
+FULL_MIN, HALF_LOW, HALF_HIGH, OFF_MAX = 3000, 0.35, 0.65, 300
 SETTLE_S = {100: 6, 50: 6, 0: 10}                       # spin-up is quick, coasting down is not
 COUNT_S = 3.0
 FORCE_C = 85.0                                          # lamp_fan.py forces 100 % from this SoC temp
@@ -225,8 +225,8 @@ def main():
     bad = []
     if full < FULL_MIN:
         bad.append(f"100 % gave {full} RPM (needs {FULL_MIN}): " + ("the fan does not turn" if full < OFF_MAX else "too slow"))
-    if not (HALF_MIN <= half <= HALF_MAX and half < full):
-        bad.append(f"50 % gave {half} RPM (needs {HALF_MIN}-{HALF_MAX}, below 100 %): the speed does not follow the PWM")
+    if not HALF_LOW * full <= half <= HALF_HIGH * full:
+        bad.append(f"50 % gave {half} RPM (needs {HALF_LOW * full:.0f}-{HALF_HIGH * full:.0f}, 35 to 65 % of its {full}): the speed does not follow the PWM")
     if off > OFF_MAX:
         bad.append(f"0 % gave {off} RPM (needs at most {OFF_MAX})"
                    + (f": SoC {t} C, lamp-fan forces 100 % from {FORCE_C:.0f} C" if drive.svc and t and t >= FORCE_C else
