@@ -362,6 +362,7 @@ class Gone(unittest.TestCase):
                 ("talk", [story(97, 100, "broken")], [], True),
                 ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "speaking"})], True),
                 ("talk", [story(80, 88)], [(99 * s, "voice/state", {"state": "resting"})], False),
+                ("talk", [story(65, 70, "broken")], [(99 * s, "voice/state", {"state": "resting"})], False),   # it broke off by itself, long before
                 ("into", [], [(99 * s, "voice/state", {"state": "speaking"})], False),   # it said something, and no story
         ):
             with self.subTest(state=state, asked=asked, messages=messages):
