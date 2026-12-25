@@ -789,9 +789,9 @@ impl Call {
     }
 }
 
-/// Whether `words` open with a greeting and the lamp's name.
+/// Whether the lamp's name, as speech to text writes it, is anywhere among `words`.
 pub(crate) fn names_the_lamp(words: &str) -> bool {
-    asked::opening(words).names
+    asked::has_the_name(words)
 }
 
 impl Line {

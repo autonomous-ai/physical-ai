@@ -10526,6 +10526,10 @@ async fn a_name_written_wrong_is_told_as_the_name() {
         ("Hey Halen, what time is it?", Name, true),
         ("What time is it?", Name, true),
         ("Hey Lamp, what time is it?", Name, false),
+        ("Lamp, what time is it?", Name, false),
+        ("So, hey Lamp, what time is it?", Name, false),
+        ("Hey, hey Lamp, what time is it?", Name, false),
+        ("What time is it, Lamp?", Name, false),
         ("Halen called, what time is it?", ForMe, false),
     ] {
         let turns = vec![Turn::says(&["Ten past four."]), Turn::says(&["A Friday."])];

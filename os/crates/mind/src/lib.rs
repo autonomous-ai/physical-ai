@@ -315,7 +315,7 @@ fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
 /// Beside an earlier line that [`misnamed`] is true of.
 const MISNAMED: &str = " (they called you by your name, which was written down wrong)";
 
-/// Whether the lamp's name was heard in a line whose `words` don't open with it: its sound was known
+/// Whether the lamp's name was heard in a line whose `words` don't have it: its sound was known
 /// (`why`), and speech to text wrote it as another word, or left it out.
 fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
     why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
