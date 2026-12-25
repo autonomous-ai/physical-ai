@@ -71,7 +71,7 @@ def moment(side, scene, n, seeing, came, still_s, rest, sound=False):
     if side in ("fact", "both"):
         text += f"The last thing you chose to do was {long(still_s)} ago.\n"
     if side in ("rest", "both") and rest:
-        text += f"Nothing new has come since {rest['from']}, and you did nothing in that time.\n"
+        text += f"Up to your last step nothing new had come since {rest['from']}, and you did nothing in that time.\n"
         text += f"Your notes from it: \"{rest['notes']}\"\n" if rest["notes"] else ""
     text += f"Events since the last moment:\n  - 1 s ago: {SOUND}\n" if sound else ""
     text += f"Your camera's newest picture is attached (0 s ago).\nWhat you saw before, 3 s ago: \"{seeing}\"\n"
