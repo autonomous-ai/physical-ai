@@ -45,7 +45,7 @@ def answer(route, messages):
         return "ok", None
     if "Heard of the lamp's words" in text:   # whether they have had a timer: yes only with its own telling among the words they heard
         due, heard = text.split("Heard of the lamp's words", 1)
-        return "yes" if any(f'"{name}"' in due and f"Your {name} timer is done" in heard for name in script["timers"]) else "no", None
+        return "yes" if any(f'"{name}"' in due and "timer is done" in heard and name in heard for name in script["timers"]) else "no", None
     if "A new moment" in text:
         return RECORD, None
     if "somebody said" in low:

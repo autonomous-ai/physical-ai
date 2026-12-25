@@ -69,6 +69,11 @@ def write(path, text):
     os.rename(path + ".new", path)
 
 
+def done(timer, text):
+    """Whether `text` tells that timer: the model's sentence, or the lamp's own line when no model answers ("Your timer is done. rice")."""
+    return "timer is done" in text and timer in text
+
+
 def children(root):
     """`root` and every process below it."""
     below = {}
@@ -325,7 +330,7 @@ class Play:
                 cases.append((f"{'a dance asked for' if what == 'dance for me' else 'a question'} while it is gone | {which}", wrong,
                               f"a sign after {(sign - when) / S:.1f} s" if sign else ""))
             due = self.began + (one["set"] + one["seconds"]) * S
-            its = [w for w, text in said if f"Your {one['timer']} timer is done" in text]
+            its = [w for w, text in said if done(one['timer'], text)]
             wrong = []
             if len(its) != 1:
                 wrong.append(f"told {len(its)} time(s)")
@@ -408,7 +413,7 @@ class Play:
             old = [text for when, text in said if up <= when < up + one["fact_at"] * S and "timer is done" not in text]
             if old:
                 both.append("said something from before the cut again")
-            its = [when for when, text in said if f"Your {one['timer']} timer is done" in text]
+            its = [when for when, text in said if done(one['timer'], text)]
             cases.append((f"{KINDS[one['state']]} | off {one['off']} s", both, "answers again, and nothing old is said"))
             wrong = []
             due = up - one["late_by"] * S   # its time, on the scene's clock after the start
