@@ -7480,7 +7480,11 @@ fn conversation_with_gate_inner(
             };
             heard_level = crate::ring_face::level_of(&frame.samples);
             if let Some(mic) = mic_out.as_mut() {
-                mic.block(&frame.samples, at);
+                mic.block(
+                    &frame.samples,
+                    frame.over_voice.as_deref().unwrap_or(&frame.samples),
+                    at,
+                );
             }
             // While keeping an answer in a busy room, let it finish.
             let keeping_answer = reply.as_ref().is_some_and(|current| {
@@ -15309,6 +15313,7 @@ mod tests {
         let frame = |raw: Option<Vec<i16>>, linear: Option<Vec<i16>>| MicrophoneFrame {
             raw,
             linear,
+            over_voice: None,
             epoch: 1,
             dsp_epoch: 1,
             privacy_generation: 2,
@@ -15384,6 +15389,7 @@ mod tests {
             .send(MicrophoneFrame {
                 raw: None,
                 linear: None,
+                over_voice: Some(vec![i16::MIN; 160]),
                 epoch: 1,
                 dsp_epoch: 1,
                 privacy_generation: 2,
@@ -15423,6 +15429,8 @@ mod tests {
         .unwrap();
         assert_eq!(epoch, Some(1));
         assert_eq!(frame.samples, vec![123; 160]);
+        // The widest second sound there is fits beside it on the way.
+        assert_eq!(frame.over_voice, Some(vec![i16::MIN; 160]));
         assert_eq!(trace.len(), 1);
         frame.epoch = 2;
         assert!(
@@ -15686,6 +15694,7 @@ mod tests {
             .send(MicrophoneFrame {
                 raw: None,
                 linear: None,
+                over_voice: None,
                 epoch: 1,
                 dsp_epoch: 1,
                 privacy_generation: 2,

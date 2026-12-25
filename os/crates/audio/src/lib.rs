@@ -71,6 +71,9 @@ pub struct EchoProcessor {
     capture_output: [f32; CAPTURE_SAMPLES],
     linear_output: [[f32; CAPTURE_SAMPLES]; 1],
     linear: Option<CaptureBlock>,
+    /// The canceller of [`Self::with_over_voice`], and its last block.
+    over_voice: Option<Box<AudioProcessing>>,
+    over_voice_block: Option<CaptureBlock>,
 }
 
 impl EchoProcessor {
@@ -80,7 +83,7 @@ impl EchoProcessor {
 
     pub fn with_reference(noise_suppression: bool, reference: Reference) -> Self {
         Self {
-            inner: Self::build(noise_suppression, false),
+            inner: Self::build(noise_suppression, false, false),
             observer: evidence::EchoObserver::new(),
             steady: (reference == Reference::Steady).then(Box::default),
             noise_suppression,
@@ -91,6 +94,8 @@ impl EchoProcessor {
             capture_output: [0.0; CAPTURE_SAMPLES],
             linear_output: [[0.0; CAPTURE_SAMPLES]; 1],
             linear: None,
+            over_voice: None,
+            over_voice_block: None,
         }
     }
 
@@ -107,11 +112,29 @@ impl EchoProcessor {
         self
     }
 
-    fn build(noise_suppression: bool, export_linear: bool) -> AudioProcessing {
+    /// Also clean each block a second way, for [`Self::over_voice`]: by a
+    /// canceller that lets a person through as soon as the lamp's own sound
+    /// is over in a band. The first one is made for whoever asks "does
+    /// anybody speak?", and shuts out short words over the lamp with the echo;
+    /// this one is for a listener that knows the word it waits for, and
+    /// keeps more of the echo. Off by default. On, [`Self::capture`] returns
+    /// exactly the blocks it returns off, and costs a second canceller.
+    pub fn with_over_voice(mut self) -> Self {
+        self.over_voice = Some(Box::new(Self::build(self.noise_suppression, false, true)));
+        self.reset();
+        self
+    }
+
+    fn build(
+        noise_suppression: bool,
+        export_linear: bool,
+        keep_voice_over_echo: bool,
+    ) -> AudioProcessing {
         AudioProcessing::builder()
             .config(Config {
                 echo_canceller: Some(EchoCanceller {
                     export_linear_aec_output: export_linear,
+                    keep_voice_over_echo,
                     ..EchoCanceller::default()
                 }),
                 noise_suppression: noise_suppression.then(NoiseSuppression::default),
@@ -126,7 +149,11 @@ impl EchoProcessor {
     /// Reinitialize after lost reference/capture samples, device reopen or privacy.
     /// Reset is a cold operation and must be recorded as a discontinuity.
     pub fn reset(&mut self) {
-        self.inner = Self::build(self.noise_suppression, self.export_linear);
+        self.inner = Self::build(self.noise_suppression, self.export_linear, false);
+        if let Some(over_voice) = self.over_voice.as_deref_mut() {
+            *over_voice = Self::build(self.noise_suppression, false, true);
+        }
+        self.over_voice_block = None;
         self.observer.reset();
         if let Some(steady) = self.steady.as_mut() {
             steady.reset();
@@ -152,6 +179,11 @@ impl EchoProcessor {
         self.inner
             .process_render_f32(&[&self.render_input], &mut [&mut self.render_output])
             .map_err(|e| io::Error::other(format!("AEC render: {e:?}")))?;
+        if let Some(over_voice) = self.over_voice.as_deref_mut() {
+            over_voice
+                .process_render_f32(&[&self.render_input], &mut [&mut self.render_output])
+                .map_err(|e| io::Error::other(format!("AEC render: {e:?}")))?;
+        }
         self.observer.render(samples);
         Ok(())
     }
@@ -165,6 +197,7 @@ impl EchoProcessor {
         device_delay_ms: u16,
     ) -> Result<CaptureBlock> {
         self.linear = None;
+        self.over_voice_block = None;
         if device_delay_ms > 500 {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
@@ -203,7 +236,27 @@ impl EchoProcessor {
         {
             self.linear = Some(self.linear_output[0].map(float_to_pcm));
         }
+        // Only for `over_voice`: it never fails the block above.
+        if let Some(over_voice) = self.over_voice.as_deref_mut()
+            && over_voice
+                .set_stream_delay_ms(i32::from(device_delay_ms))
+                .is_ok()
+            && over_voice
+                .process_capture_f32(&[&self.capture_input], &mut [&mut self.capture_output])
+                .is_ok()
+            && self.capture_output.iter().all(|sample| sample.is_finite())
+        {
+            self.over_voice_block = Some(self.capture_output.map(float_to_pcm));
+        }
         Ok(clean)
+    }
+
+    /// The block [`Self::capture`] last returned, cleaned the second way (see
+    /// [`Self::with_over_voice`]), in step with it to the sample. `None`
+    /// without it, when that call failed, and until a capture has run since
+    /// the last reset.
+    pub fn over_voice(&self) -> Option<&CaptureBlock> {
+        self.over_voice_block.as_ref()
     }
 
     /// The canceller's linear output for the block [`Self::capture`] last

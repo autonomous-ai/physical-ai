@@ -1353,6 +1353,7 @@ pub fn play_with(
                 },
                 own_voice: OwnVoiceEvidence::Clear,
                 styles: Vec::new(),
+                kinds: Vec::new(),
             };
             out.ears.publish_json(now_us, &heard)?;
             played.talking += u64::from(talking);

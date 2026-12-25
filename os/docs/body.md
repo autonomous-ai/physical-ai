@@ -203,6 +203,16 @@ stayed over 30 off for 10 steps, ended on tracking (joint 1, goal 1,908, at
 servo stuck short of its goal still ends on tracking
 (`a_base_stuck_short_of_its_goal_still_ends_on_tracking`).
 
+Two loads are the body's own, and never a hand:
+
+- **What turning costs the base.** Its motor drives harder the faster it goes, so 0.25 for each count a second it really
+  turns toward its goal is taken off before the load is judged (`left_over`, `BASE_TURNING_COST`). By the real speed, not
+  the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
+  quick turns said 59 hands in two hours with nobody near (25 Dec).
+- **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
+  below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
+  it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.
+
 The bounds for the head and the base were 170 and 150 until 2026-10-13.
 With everything above in place the head still gave way now and then when
 it began to lift from rest, reading 173 to 203 for a little over 120 ms
@@ -5303,7 +5313,7 @@ They have one size and take no `level`. The tests hold them to the generator's b
 - **Its outcome** is reported under the name asked (`move.fear`).
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
 - **`goodbye` and `playful`** (contract 0.69) are cut from their recordings by the same generator but kept out of `clips::ALL` (`clips::V1_ONLY`), so the mood socket's gestures and the names an app's own move may not take stay rc12's. The energy levels size them as the others.
-- **`nod` and `headshake`** play as recorded without a `level` too (the product owner, 26 Dec); until then they played small, at level 1.
+- **`nod` and `headshake`** play as recorded without a `level` too (the product owner, 26 Dec); until then they played small, at level 1. The acts `nod`, `headshake`, `confused` and `laugh` play files of their own, made by `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a joint's reach, a motor's speed or the balance would not follow.
 - **`idle`** (contract 0.86, the calm feeling's move) is asked by name as the others are, as recorded without a `level`. The body's own shift at rest is cut from the same recording and has the same name. The asked one is told apart by which clip it is (`v1_moves::is_asked_idle`), so it gets its `robot/outcome` and gives way only as an asked move does.
 - **v1's eight dances** (contract 0.107) play by its files' names: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` and `music_waltz`.
   - Five are the mood socket's clips (`music_chill` is `dance_chill`, and so on). `classical`, `hiphop` and `rock` are cut for these names alone (`clips::V1_ONLY`).

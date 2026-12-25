@@ -423,6 +423,7 @@ impl CapturePeer {
             let frame = MicrophoneFrame {
                 raw: None,
                 linear: None,
+                over_voice: None,
                 epoch: 1,
                 dsp_epoch: 1,
                 privacy_generation: self.generation,

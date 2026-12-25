@@ -3,7 +3,10 @@
 //! for. No stand-in: on a desktop it runs as it does on a lamp with no slide
 //! (`PAI_PRIVACY_CONTROLS=no-slide`, no pins file, so it reads no pin and reports its input as
 //! missing) and says `no_privacy_slide` on every state, on this boot's clock, as the voice's
-//! fence requires (`crates/voice/src/privacy_bus.rs`). No button, touch or slide is simulated.
+//! fence requires (`crates/voice/src/privacy_bus.rs`). No button or slide is simulated.
+//!
+//! With `--pads` its head can be touched: it reads the product's four pads (and its button) from `DIR/pads`, by their names (`none`:
+//! no hand), as they would read their lines ([`with_pads`]), so what is a tap, a stroke or a hold is the product's own.
 //!
 //! On a scene's clock ([`crate::brain::scene_clock`]) the real one can't be heard: it stamps this
 //! boot's clock, which a reader on the scene's refuses. There pai-sim says the same state itself
@@ -23,13 +26,47 @@ pub const PROGRAM: &str = "pai-controls";
 /// The route with no slide wired (`crates/controls/src/privacy.rs`).
 pub const ROUTE: (&str, &str) = ("PAI_PRIVACY_CONTROLS", "no-slide");
 
-/// Whether `--controls` was given to `pai-sim run`.
+/// The flag that gives the real `pai-controls` a head to touch ([`with_pads`]); it starts it too.
+pub const PADS_FLAG: &str = "--pads";
+/// The file in `DIR` that names the pads touched now.
+pub const PADS: &str = "pads";
+/// The product's pins: the pads' names, lines and pace are taken from it.
+const PRODUCT_PINS: &str = include_str!("../../../deploy/product/settings/controls-pins.json");
+/// The product's settings, which name the same inputs.
+const PRODUCT_CONFIG: &str = include_str!("../../../deploy/product/settings/controls.json");
+
+/// The launch with a head: the product's pads, and its button (`primary`), read from `DIR/pads` (`--touch-from`), which
+/// says no hand yet. The reset and the slide stay out: a computer has no line to read them from.
+pub fn with_pads(mut launch: Launch, dir: &Path) -> io::Result<Launch> {
+    let mut pins: serde_json::Value = serde_json::from_str(PRODUCT_PINS)?;
+    if let Some(pins) = pins.as_object_mut() {
+        pins.remove("reset");
+        pins.remove("privacy");
+    }
+    let (config, file) = (dir.join("controls.json"), dir.join("controls-pins.json"));
+    let touched = dir.join(PADS);
+    std::fs::write(&config, PRODUCT_CONFIG)?;
+    std::fs::write(&file, serde_json::to_vec_pretty(&pins)?)?;
+    std::fs::write(&touched, "none")?;
+    launch.args.extend([
+        "--touch".to_owned(),
+        "--config".to_owned(),
+        config.display().to_string(),
+        "--pins".to_owned(),
+        file.display().to_string(),
+        "--touch-from".to_owned(),
+        touched.display().to_string(),
+    ]);
+    Ok(launch)
+}
+
+/// Whether `--controls` was given to `pai-sim run`, or `--pads`, which needs it.
 pub fn wanted(args: &[String]) -> bool {
-    args.iter().any(|arg| arg == FLAG)
+    args.iter().any(|arg| arg == FLAG || arg == PADS_FLAG)
 }
 
 /// What to run: the program, its arguments and the environment it is given.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Launch {
     pub program: PathBuf,
     pub args: Vec<String>,
@@ -235,6 +272,39 @@ mod tests {
             !made.args.iter().any(|a| a == "--pins" || a == "--touch"),
             "no pins file, no touch path: nothing to read"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn with_pads_it_reads_the_products_pads_from_a_file_and_no_line() {
+        let asked = ["pai-sim", "run", "/d", "--pads"].map(str::to_owned);
+        assert!(wanted(&asked));
+        let dir = folder("pads");
+        std::fs::write(dir.join(PROGRAM), "#!/bin/sh\n").unwrap();
+        let plain = launch(&dir, Path::new("/lamp/bus"), "boot-1234").unwrap();
+        let made = with_pads(plain.clone(), &dir).unwrap();
+        assert_eq!(made.env, plain.env);
+        let (pins, pads) = (dir.join("controls-pins.json"), dir.join(PADS));
+        assert_eq!(
+            made.args[plain.args.len()..],
+            [
+                "--touch",
+                "--config",
+                dir.join("controls.json").to_str().unwrap(),
+                "--pins",
+                pins.to_str().unwrap(),
+                "--touch-from",
+                pads.to_str().unwrap()
+            ]
+        );
+        assert_eq!(std::fs::read_to_string(&pads).unwrap(), "none");
+        let said: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&pins).unwrap()).unwrap();
+        let product: serde_json::Value = serde_json::from_str(PRODUCT_PINS).unwrap();
+        assert_eq!(said["head_pads"], product["head_pads"]);
+        assert_eq!(said["every_ms"], product["every_ms"]);
+        assert_eq!(said["buttons"], product["buttons"]);
+        assert!(said.get("reset").is_none() && said.get("privacy").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
