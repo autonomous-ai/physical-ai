@@ -2147,6 +2147,9 @@ pub struct Glimpse {
     /// A clip ran out of frames. Losing the stand is not completion.
     #[serde(skip)]
     pub gesture_finished: bool,
+    /// A whole-arm look (`aim_run`) has come to where it looks, and holds there or is on its way back.
+    #[serde(skip)]
+    pub gesture_there: bool,
     /// And no joint it asked something of went half as far as it asked
     /// (`crate::travel`): the lamp played it and did not make it.
     #[serde(skip)]
@@ -4803,6 +4806,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         gesture_source: None,
         gesture_asked: false,
         gesture_finished: false,
+        gesture_there: false,
         gesture_short: false,
         gesture_held: false,
         answered_name: false,
@@ -8013,6 +8017,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut arm_load = [0u16; 2];
     // What the lead added to the arm goals written last (signed as written): a stall's hold is made of the pose without it.
     let mut arm_led = [0.0f32; 2];
+    // The arm's own goals on the last step: what a gesture, its lead and a lean are laid over.
+    let mut arm_under = arm_written.map(f32::from);
     let mut pending: Option<(&'static Clip, Duration)> = None;
     // Who asked for the gesture playing and the one waiting (weighed
     // against each other only under `Limits::arbitration`), each priority with the name its asker gave (the
@@ -8454,18 +8460,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A whole-arm look (`aim_run`, contract 0.71): its marker swapped for the move made from
         // the pose the lamp is in, held to the reach it has now: the base inside the body's own
         // span around home, the head inside its bounds, the arm inside its window, none farther
-        // than a gesture may take it.
+        // than a gesture may take it. The arm's pose is its own, not what was last written: the
+        // last move's lead or a lean may still be in that, and goes as this one plays.
         if let Some((name, look)) = asked_now.gesture.and_then(crate::aim_run::marked) {
             let (pose, spans) = crate::aim_run::spans(crate::aim_run::Reach {
                 head: commanded,
-                arm: arm_written.map(f32::from),
+                arm: arm_under,
                 home: home_now,
                 own_yaw: (own_yaw_low, own_yaw_high),
                 gesture: (gesture_low, gesture_high),
                 bounds: (low, high),
                 arm_windows: bus.arm_windows,
             });
-            asked_now.gesture = crate::aim_run::played(name, look, pose, spans);
+            // Over a look that is there, it goes on from where that one holds the lamp.
+            let held = playing
+                .filter(|(old, since)| {
+                    paused.is_none()
+                        && crate::aim_run::is_look(old)
+                        && crate::blend::past_hand_over(old, stretch, now.saturating_sub(*since))
+                })
+                .map_or([0; 5], |_| gesture_now.map(|at| at.round() as i16));
+            asked_now.gesture = crate::aim_run::played(name, look, pose, spans, held);
             // No way there the CAD sweep calls clear: refused, never played part of the way.
             if asked_now.gesture.is_none() {
                 gesture_fates.push_told(
@@ -10307,8 +10322,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                     if early.steps > crate::blend::QUICK_LOOK_STEPS
                                         && table == play.table() =>
                                 {
+                                    let from = table.beside(gesture_now);
                                     ready = Some((
-                                        crate::blend::Settling::new(gesture_now, speed, len),
+                                        crate::blend::Settling::new(from, speed, len),
                                         table,
                                     ));
                                 }
@@ -10456,7 +10472,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 // carry begins from the pose and speed now,
                                 // which the re-look checks again.
                                 let carry = crate::blend::Carry {
-                                    from: gesture_now,
+                                    from: table.beside(gesture_now),
                                     speed: gesture_moved.map(|moved| moved / TICK.as_secs_f32()),
                                     len: judged.len,
                                 };
@@ -10481,8 +10497,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 // the carry is made from the pose and speed
                                 // now and judged as it is, a few ticks a step.
                                 let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
+                                let from = table.beside(gesture_now);
                                 plan.ready = Some((
-                                    crate::blend::Settling::new(gesture_now, speed, fade.len),
+                                    crate::blend::Settling::new(from, speed, fade.len),
                                     table,
                                 ));
                                 None
@@ -10575,6 +10592,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if blended.is_none() && yielding {
                 // The old way: it waits until the ease out is over.
             } else if ready && !yielding {
+                // Not laid over the look before it, it can't begin where that one held the lamp.
+                let clip = if blended.is_none() {
+                    crate::aim_run::from_the_pose(clip)
+                } else {
+                    clip
+                };
                 playing = Some((clip, now));
                 // The first move past a kept stop tries it once, whoever
                 // sent it: it may have been a hand, or friction ([`ReachStop`]).
@@ -11199,6 +11222,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         gesture_moved = std::array::from_fn(|index| gesture_now[index] - before[index]);
+        arm_under = arm_goals.map(f32::from);
         let gesturing = playing.is_some() || gesture_now != [0.0; 5];
         yaw_cut_said &= gesturing;
         yielding &= gesturing;
@@ -12710,6 +12734,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 under_move,
             );
         }
+        // A look is there once its ease in is over, nothing of the move before it is left in the
+        // pose, and the lamp was read to go.
+        let look_there = turning.is_none()
+            && paused.is_none()
+            && playing.is_some_and(|(clip, since)| {
+                let elapsed = now.saturating_sub(since);
+                crate::aim_run::is_look(clip)
+                    && crate::blend::past_hand_over(clip, stretch, elapsed)
+                    && clip
+                        .at_within(elapsed.as_micros().try_into().unwrap_or(u64::MAX), stretch)
+                        .is_some_and(|at| {
+                            std::iter::zip(at, gesture_now)
+                                .all(|(at, is)| (at - is).abs() <= lease::THERE_WITHIN)
+                        })
+            })
+            && travel.short().is_none();
         let mut glimpse = Glimpse {
             unplug_safe: false,
             unplug_unsafe: None,
@@ -12780,6 +12820,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .map(|(clip, _)| clip.name)
                 .or(playing.map(|(clip, _)| clip.name)),
             gesture_finished: std::mem::take(&mut gesture_finished) || there.is_some(),
+            gesture_there: look_there,
             gesture_short: std::mem::take(&mut gesture_short),
             gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
