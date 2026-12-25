@@ -230,6 +230,8 @@ class topics:
     """A block's header: sample rate, channels, sample format, the block's count."""
     mic2_audio = Topic("mic2/audio")
     """A block's header: sample rate, channels, sample format, the block's count."""
+    mic2_over_voice = Topic("mic2/over_voice")
+    """Microphone 2 at the same moment as `mic2/audio`, block for block, cleaned so that a person who speaks while the lamp does is kept."""
     mic2_sleep_audio = Topic("mic2/sleep_audio")
     """Legacy audio topic."""
     mind_decision = Topic("mind/decision")
