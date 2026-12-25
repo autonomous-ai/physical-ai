@@ -9,30 +9,14 @@ async fn a_similar_opening_is_never_replaced_with_the_lamps_name() {
     ] {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok(heard.to_owned())].into()),
-            chats: Mutex::new([vec![text("Sure."), Ok(ChatEvent::Done)]].into()),
             ..Script::default()
         });
-        let (engine, _) = scripted(script.clone());
-        let mut engine = engine;
+        let (mut engine, lines) = judged_as(&script, |_| (Some(CalledWhy::Name), None));
         engine.submit(start(1));
-        engine.submit(ProviderInput::Audio {
-            request: 1,
-            privacy_generation: 1,
-            sequence: 1,
-            read_completed_at_us: 5_000_000,
-            samples: vec![0; pai_audio::CAPTURE_SAMPLES],
-        });
+        engine.submit(audio(1, 1));
         engine.submit(end(1));
         assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-        let asked = script
-            .asked
-            .lock()
-            .unwrap()
-            .first()
-            .and_then(|messages| messages.last().cloned())
-            .and_then(|message| message.content)
-            .and_then(|content| content.as_str().map(str::to_owned));
-        assert_eq!(asked.as_deref(), Some(heard));
+        assert_eq!(*lines.lock().unwrap(), [(1, heard.to_owned())]);
     }
 }
 /// Set off as a name is: first, past a greeting at most, then a comma or

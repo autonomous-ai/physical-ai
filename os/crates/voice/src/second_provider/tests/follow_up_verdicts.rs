@@ -6,11 +6,9 @@ async fn interrupting_an_admitted_line_does_not_repeat_its_verdict() {
     for action in ["retire", "stop", "replace"] {
         let script = Arc::new(Script {
             heard: Mutex::new([Ok("What time is it?".to_owned())].into()),
-            chats: Mutex::new([vec![text("Well, ")]].into()),
-            hold_chat: true,
             ..Script::default()
         });
-        let (engine, _) = scripted(script);
+        let (engine, _) = judged_as(&script, |_| (Some(CalledWhy::Name), None));
         let (mut engine, told) = telling(engine);
         engine.submit(start(1));
         engine.submit(audio(1, 1));
