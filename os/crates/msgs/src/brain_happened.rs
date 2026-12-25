@@ -19,6 +19,12 @@ pub struct WorldHappened {
     /// lamp started again and so did the count.
     pub n: u64,
     pub entries: Vec<Happened>,
+    /// Which forget of memory's this knows of (contract 0.238), by when memory told it: the header
+    /// time of its `memory/forgot` or `memory/forgot_one`, the newest `pai-world` was told of. A
+    /// `pai-world` begun after it says when it began. Nothing said by then is in the list, or in
+    /// `signals.line`. A program that keeps what was made of this keeps the time beside it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
 }
 
 /// A picture by its time, never its bytes.

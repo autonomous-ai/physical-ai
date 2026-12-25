@@ -36,7 +36,10 @@ pub(crate) struct List {
     ends: VecDeque<(String, u64, HappenedCut)>,
     /// The asks whose cut end is told with their words.
     cut: VecDeque<String>,
+    /// What was said by then goes: when the last forget was read here.
     forgot_us: u64,
+    /// The forget this knows of, by the time memory gave it ([`WorldHappened::forgot_us`]).
+    knows_us: Option<u64>,
     picture: Option<WorldPicture>,
 }
 
@@ -245,6 +248,11 @@ impl List {
         self.forgot_us = self.forgot_us.max(at_us);
     }
 
+    /// The forget told at `told_us` is one of those let go for.
+    pub(crate) fn knows(&mut self, told_us: u64) {
+        self.knows_us = self.knows_us.max(Some(told_us));
+    }
+
     fn known(&self, id: Option<&String>) -> Option<&Line> {
         self.lines.iter().find(|line| Some(&line.id) == id)
     }
@@ -314,6 +322,7 @@ impl List {
             picture: self.picture,
             n: self.n,
             entries: self.entries.iter().cloned().collect(),
+            forgot_us: self.knows_us,
         }
     }
 }

@@ -3645,7 +3645,7 @@ fn a_remark_cut_before_a_forget_stays_forgotten_when_its_words_come() {
     let mut run = Replay::new();
     run.ended("voice", T0, cut_end("a-1", T0));
     assert_eq!(listed(&mut run).len(), 1);
-    run.world.forget(T0 + S);
+    run.world.forget(T0 + S, T0 + S);
     let words = spoke("You told me about Ann", None, "a-1", true);
     run.feed(Input::Line, "voice", T0 + 2 * S, words);
     let list = run.world.happened();
@@ -3681,6 +3681,51 @@ fn a_say_that_was_not_said_is_an_outcome() {
         named(3, Said, "a-3"),
     ];
     assert_eq!(listed(&mut run), list);
+}
+
+/// `happened.forgot_us` (contract 0.238): the newest forget by memory's own time for it, and never
+/// before what was said by then is gone; told at once, though it took nothing out.
+#[test]
+fn it_says_which_forget_it_knows_of() {
+    let mut run = Replay::new();
+    let knows = |run: &mut Replay| run.world.happened().forgot_us;
+    assert_eq!(knows(&mut run), None);
+    // Begun at `T0`: a line from before is not held, and a forget from before is known.
+    run.world.listens_from(T0);
+    let said = |id: &str, at| over(id, Some("I met Ann."), at);
+    run.feed(Input::HearingLine, "voice", T0 - S, said("l-0", T0 - S));
+    assert_eq!((listed(&mut run), knows(&mut run)), (vec![], Some(T0)));
+    let mut cadence = ViewCadence::default();
+    let mut told = |run: &mut Replay, at| cadence.take(run.world.view(at, false), at, false);
+    assert!(told(&mut run, T0 + MS).is_some());
+    assert!(told(&mut run, T0 + 2 * MS).is_none(), "nothing changed");
+    for (input, at) in [
+        (Input::ForgotOne, T0 + 100 * MS),
+        (Input::Forgot, T0 + 200 * MS),
+    ] {
+        // Read 30 ms after memory told it: a line in between goes too.
+        run.feed(Input::HearingLine, "voice", at + MS, said("l-1", at + MS));
+        let message = message(input, "memory", at, json!({}));
+        let clock = Clock {
+            boot: None,
+            now_us: at + 30 * MS,
+            now_unix_ms: 1_900_000_000_000,
+        };
+        feed(&mut run.world, input, &message, clock, &mut run.counts);
+        let view = told(&mut run, at + 30 * MS).expect("a forget is told at once");
+        view.check().unwrap();
+        let happened = view.happened.clone().unwrap();
+        assert_eq!((happened.entries.len(), happened.forgot_us), (0, Some(at)));
+        // It stays on the lamp with the list.
+        let bytes = serde_json::to_vec(&view).unwrap();
+        let skill = pai_msgs::WorldView::for_skills("world/state", &bytes);
+        assert!(!String::from_utf8_lossy(&skill).contains("forgot_us"));
+    }
+    // One read late is no newer, and one that claims to be of tomorrow is of now.
+    run.world.forget(T0 + S, T0 + 50 * MS);
+    assert_eq!(knows(&mut run), Some(T0 + 200 * MS));
+    run.world.forget(T0 + 2 * S, u64::MAX);
+    assert_eq!(knows(&mut run), Some(T0 + 2 * S));
 }
 
 /// A forget takes out what was said before it, by a person and by the lamp, and an answer that

@@ -1120,9 +1120,21 @@ impl World {
         self.signals.verdict(verdict);
     }
 
-    /// Memory forgot at `at_us`: what was said before it goes.
-    pub fn forget(&mut self, at_us: u64) {
+    /// Memory forgot, as read at `at_us`: what was said before it goes. `told_us` is when memory
+    /// told it, by which the view says which forget it knows of ([`WorldHappened::forgot_us`]).
+    pub fn forget(&mut self, at_us: u64, told_us: u64) {
         self.grown.happened.forget(at_us);
+        self.signals.lines_over(at_us);
+        // Never later than what was let go of.
+        self.grown.happened.knows(told_us.min(at_us));
+    }
+
+    /// It listens to every topic from `at_us` on: a forget from before is one its list knows of, as
+    /// nothing said by then is in it, or is the open line. A start is no forget: what other programs
+    /// say of themselves stays theirs to let go of.
+    pub fn listens_from(&mut self, at_us: u64) {
+        self.grown.happened.forget(at_us);
+        self.grown.happened.knows(at_us);
         self.signals.lines_over(at_us);
     }
 
@@ -1558,12 +1570,14 @@ pub fn wire(mut view: WorldView) -> serde_json::Result<Vec<u8>> {
     }
 }
 
-/// The same entries: each has its own number, and none changes once told.
+/// The same entries: each has its own number, and none changes once told. A forget that took none
+/// of them is a change too: whoever waits for it learns that it is known here.
 fn happened_same(a: Option<&WorldHappened>, b: Option<&WorldHappened>) -> bool {
     let numbers = |list: Option<&WorldHappened>| {
         list.map(|list| list.entries.iter().map(|told| told.n).collect::<Vec<_>>())
     };
-    numbers(a) == numbers(b)
+    let forgot = |list: Option<&WorldHappened>| list.and_then(|list| list.forgot_us);
+    numbers(a) == numbers(b) && forgot(a) == forgot(b)
 }
 
 /// The same was heard: everything but how long ago, or for how long, and in
