@@ -26,3 +26,13 @@ python tools/brain-counts/doors/doors.py DIR PORT --bin target/release     # the
   (`pip install ../sdk/python ../sdk/mcp`). Its `robot_light` borrows the light with `light/request`, and answers once the ring
   has said it showed it for 350 ms.
 - Every answer is checked, and wrong ones are counted.
+
+## On a robot's board
+
+`on_a_lamp.py` times the start of Python and of `import pai` there, with nothing but Python's own library. It opens no part of
+the robot, runs in about half a minute as any user, and takes its one folder away. A robot doesn't carry `pai`, so take it along:
+
+```sh
+D=$(ssh ROBOT mktemp -d)
+tar -czf - -C os/tools/brain-counts/doors on_a_lamp.py -C ../../../../sdk/python/src pai -C ../../../os/crates/tasks/script-helper/runtime websockets | ssh ROBOT "tar -C $D -xzf - && python3 $D/on_a_lamp.py $D; rm -r $D"
+```
