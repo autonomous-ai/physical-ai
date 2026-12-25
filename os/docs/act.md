@@ -337,7 +337,8 @@ before that.
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, until
     2 s after the body began it), and so while the body looks to them by itself, or a move plays that came another way:
     a laugh, a shy look or a dance stands on the first words. The answer's next one takes its place there
-    (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
+    (`withdrawn`), and a speech that is cut takes it along (`speech_over`). Behind a move that came another way,
+    which may be long, so does a speech said to its end;
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
     thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
     its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool

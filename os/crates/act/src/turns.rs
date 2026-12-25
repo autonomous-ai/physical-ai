@@ -1764,10 +1764,11 @@ impl Turns {
     }
 
     /// The speech `of` was said to its end: its mark that still waits out the one before it goes no
-    /// further, as its words are over. One that waits out a look goes on: it is the first of them.
-    pub fn speech_said(&mut self, of: &str) {
+    /// further, as its words are over, and so behind a move that came another way (`other_plays`, the
+    /// body's word), which may be long. One that waits out a look goes on: it is the first of them.
+    pub fn speech_said(&mut self, of: &str, other_plays: bool) {
         let turn = self.held.get(&Device::Head);
-        if turn.is_some_and(|turn| turn.speech.as_deref() == Some(of)) {
+        if other_plays || turn.is_some_and(|turn| turn.speech.as_deref() == Some(of)) {
             self.speech_cut(of);
         }
     }
@@ -5272,9 +5273,9 @@ mod tests {
             turns.request(&marked("a2b"), &open(), no, 35),
             Taken::Follows
         );
-        turns.speech_said("l-6");
+        turns.speech_said("l-6", false);
         assert_eq!(turns.waiting(), 1);
-        turns.speech_said("l-7");
+        turns.speech_said("l-7", false);
         let told = turns.passed_over();
         assert!(matches!(&told[..], [(late, "speech_over")] if late.id == "a2b"));
         assert!(turns.has_head("a2"));
@@ -5353,6 +5354,15 @@ mod tests {
             matches!(&done[..], [(None, Taken::Given(ask))] if laughs(ask)),
             "{done:?}"
         );
+        // A move that came another way may be long: there the mark ends with its words, and no other's.
+        let mut turns = Turns::new();
+        assert_eq!(turns.request(&laugh, &looking, no, 10), Taken::Follows);
+        turns.speech_said("l-6", true);
+        assert_eq!(turns.waiting(), 1);
+        turns.speech_said("l-7", true);
+        let told = turns.passed_over();
+        assert!(matches!(&told[..], [(laugh, "speech_over")] if laugh.id == "m1"));
+        assert!(turns.poll(&open(), no, 1_000_000).is_empty());
         // The turn is done.
         let mut turns = turned();
         let next = turns.outcome("t1-0", &Went::Did, &open(), 1_000_000);
@@ -5381,7 +5391,7 @@ mod tests {
         let mut turns = turned();
         turns.speech_cut("l-6");
         // Said to its end, it is the first of the words' moves, so it still goes.
-        turns.speech_said("l-7");
+        turns.speech_said("l-7", false);
         assert_eq!(turns.waiting(), 1);
         turns.speech_cut("l-7");
         assert_eq!(turns.waiting(), 0);
