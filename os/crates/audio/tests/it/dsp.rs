@@ -169,6 +169,76 @@ fn the_linear_output_is_off_by_default_and_on_changes_no_processed_block() {
     }
 }
 
+#[test]
+fn the_second_way_is_off_by_default_and_on_changes_no_processed_block() {
+    let mut plain = EchoProcessor::new(false);
+    let mut both = EchoProcessor::new(false).with_over_voice();
+    assert_eq!(both.over_voice(), None);
+    for i in 0..400 {
+        let (render, capture) = synthetic_echo_block(i);
+        plain.render(&render).unwrap();
+        both.render(&render).unwrap();
+        assert_eq!(
+            plain.capture(&capture, 18).unwrap(),
+            both.capture(&capture, 18).unwrap(),
+            "block {i}"
+        );
+        assert_eq!(plain.over_voice(), None);
+        assert!(both.over_voice().is_some());
+    }
+    assert!(both.capture(&[0; CAPTURE_SAMPLES], 501).is_err());
+    assert_eq!(both.over_voice(), None);
+    both.reset();
+    assert_eq!(both.over_voice(), None);
+}
+
+/// A noise of the lamp's own in bursts, and a person's in the gaps after them:
+/// what is left, each way, of 10 to 30 ms into every gap, where a word begins. (What
+/// comes out is 8 ms old, so the first 10 ms still hold the end of the lamp's sound.)
+fn left_of(person: bool) -> (f64, f64) {
+    let mut echo = EchoProcessor::new(false).with_over_voice();
+    let mut seed = 1u32;
+    let mut noise = |level: f64| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (f64::from(seed >> 16) / 32768.0 - 1.0) * level
+    };
+    let (mut one, mut other) = (0.0, 0.0);
+    // 240 ms each: the lamp sounds for 160, then a person for 80.
+    for i in 0..960usize {
+        let lamp = i % 24 < 16;
+        let mut render = [0i16; RENDER_SAMPLES];
+        if lamp {
+            // Held for 24 samples, so that both rates carry the same sound.
+            for held in render.chunks_exact_mut(24) {
+                held.fill(noise(9_000.0) as i16);
+            }
+        }
+        let mut capture = [0i16; CAPTURE_SAMPLES];
+        for (k, sample) in capture.iter_mut().enumerate() {
+            *sample = render[k * 3 / 2] / 2;
+            if person && !lamp {
+                *sample += noise(1_500.0) as i16;
+            }
+        }
+        echo.render(&render).unwrap();
+        let clean = echo.capture(&capture, 0).unwrap();
+        if i >= 480 && (17..19).contains(&(i % 24)) {
+            one += energy(&clean);
+            other += energy(echo.over_voice().unwrap());
+        }
+    }
+    (one, other)
+}
+
+#[test]
+fn the_second_way_keeps_a_person_who_speaks_right_after_the_lamps_own_sound() {
+    let (one, other) = left_of(true);
+    assert!(other > 2.0 * one, "kept {other:.0} against {one:.0}");
+    // More than nine tenths of it is the person: with nobody there it is this little.
+    let (_, nobody) = left_of(false);
+    assert!(nobody < 0.1 * other, "{nobody:.0} of {other:.0}");
+}
+
 fn energy(samples: &[i16]) -> f64 {
     samples.iter().map(|&x| f64::from(x).powi(2)).sum()
 }

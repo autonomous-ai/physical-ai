@@ -802,6 +802,8 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
                 {"track": "8", "ids": ["8"], "known": false}]);
             world["self"]["tasks"] = json!([{"id": 41, "status": "started", "line_us": 0,
                 "cause": "l-1", "person": "p-0123456789abcdef", "goal": "a present for Sam"}]);
+            // How far a sign-in is, as `pai-tasks` says it.
+            world["self"]["sign_in"] = json!({"stands": "asking", "id": 7, "since_us": 9});
             Some(world)
         }
         fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
@@ -832,6 +834,9 @@ async fn the_words_of_work_are_told_only_as_whoever_asked_for_it_speaks() {
             "{face:?}: {told}"
         );
         assert!(!told.contains("p-0123456789abcdef") && !told.contains("\"tasks\""));
+        // The sign-in is told in words to anybody, with no account in them.
+        assert!(told.contains("It waits for their yes to the account"));
+        assert!(!told.contains("\"sign_in\""), "{told}");
     }
 }
 
@@ -1035,6 +1040,7 @@ async fn a_line_is_answered_as_the_model_writes_from_the_moment_and_memory() {
             said: true,
             says: vec![],
             quiet: None,
+            withheld: None,
         }
     );
     assert_eq!(kept.all(), std::slice::from_ref(&decision));
@@ -2598,6 +2604,7 @@ impl Senses for Aware {
             text: "What kind?".to_owned(),
             cut: false,
             as_is: false,
+            of: Vec::new(),
             misnamed: false,
         }]
     }
@@ -2715,6 +2722,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 text: "Once a fox found a lamp.".to_owned(),
                 cut: false,
                 as_is: false,
+                of: Vec::new(),
                 misnamed: false,
             })
             .into_iter()
@@ -3358,6 +3366,7 @@ fn the_decision_is_the_contracts_and_passes_its_checks() {
         said: true,
         says: vec![],
         quiet: None,
+        withheld: None,
     };
     let said = bus_door::contract(&decision).unwrap();
     said.check().unwrap();
@@ -4096,6 +4105,7 @@ async fn a_moment_says_the_hello_through_the_voice_and_takes_it_at_its_first_wor
             said: true,
             says: vec![format!("{}-s1", decision.id)],
             quiet: None,
+            withheld: None,
         }]
     );
     bus_door::contract(&decision).unwrap().check().unwrap();
@@ -5151,6 +5161,17 @@ impl Tasks for Handed {
             why,
         })
     }
+    fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {
+        let kept = ("sign_in", ask.clone(), what.to_string());
+        self.asks.lock().unwrap().push(kept);
+        Ok(match what.as_str() {
+            Some("start") => {
+                json!({"sign_in": "code", "id": 7, "code": "12345678", "expires_in": 540})
+            }
+            Some(_) => json!({"sign_in": "asking", "id": 7, "email": "someone@example.com"}),
+            None => json!({"sign_in": "answered", "id": 7}),
+        })
+    }
     /// Two works are going, 7 and 9: one has to be named.
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped> {
         let named = task.map(|task| task.to_string()).unwrap_or_default();
@@ -5305,6 +5326,299 @@ async fn work_is_stopped_once_the_person_has_said_which() {
     assert_eq!(acts[0], [task("stop", "which")]);
     assert_eq!(acts[1], [task("stop", "accepted")]);
     assert!(acts[2].is_empty());
+}
+
+/// "Connect my computer": the code to say, then the account they are asked about once they approved
+/// it, then their yes with their own line. No row of the day's record has the code or the account, and
+/// each decision whose words may say them tells so before they are heard.
+#[tokio::test]
+async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
+    use pai_msgs::memory_record::Withheld;
+    struct Open(Mutex<Value>, std::sync::atomic::AtomicBool);
+    impl Senses for Open {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["self"]["sign_in"] = self.0.lock().unwrap().clone();
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        // The voice's line of the code, or of the question once that was asked, when it is over.
+        fn own_lines(&self) -> Vec<Own> {
+            let over = self.1.load(Ordering::SeqCst);
+            over.then(|| Own {
+                ago: Duration::from_secs(1),
+                theirs: false,
+                face: None,
+                text: "Type 1 2 3 4, 5 6 7 8.".to_owned(),
+                cut: false,
+                as_is: false,
+                of: vec!["l-4".to_owned(), "l-3".to_owned()],
+                misnamed: false,
+            })
+            .into_iter()
+            .collect()
+        }
+    }
+    let handed = Handed::answering(Ok(()));
+    let call = |args: Value| Turn::says(&[]).calling(crate::sign_in::SIGN_IN, args);
+    let model = Scripted::new(vec![
+        Turn::says(&["Sunny."]),
+        call(json!({"answer": "yes"})),
+        Turn::says(&["I haven't asked you anything yet."]),
+        // Words before the call: its decision is out by then, and is told again with the mark.
+        Turn::says(&["One moment."]).calling(crate::sign_in::SIGN_IN, json!({})),
+        Turn::says(&["Type 1 2 3 4, 5 6 7 8."]),
+        Turn::says(&["In Harness, on your computer."]),
+        // Said again, in any language, only as the tool gives it again.
+        call(json!({})),
+        Turn::says(&["Uno dos tres cuatro, cinco seis siete ocho."]),
+        // Cut in on, it goes on with its own words.
+        Turn::says(&["Cinco seis siete ocho."]),
+        call(json!({})),
+        Turn::says(&["Sign in as someone@example.com?"]),
+        call(json!({"answer": "yes"})),
+        Turn::says(&["On its way."]),
+    ]);
+    let senses = Arc::new(Open(
+        Mutex::new(Value::Null),
+        std::sync::atomic::AtomicBool::new(false),
+    ));
+    let (stage, decided) = (Stage::none(), Arc::new(Kept::default()));
+    let mind = Mind::with_tasks(
+        model.clone(),
+        senses.clone(),
+        decided.clone(),
+        stage.clone(),
+        handed.clone(),
+    );
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let asking = json!({"stands": "asking", "id": 7, "since_us": 1});
+    let mut marked = Vec::new();
+    for (id, words, open) in [
+        ("l-1", "How is the weather?", Value::Null),
+        ("l-2", "Yes.", Value::Null),
+        ("l-3", "Connect my computer.", Value::Null),
+        ("l-3a", "Where do I type it?", Value::Null),
+        ("l-3b", "Say that again?", Value::Null),
+        ("l-3c", "Slower.", Value::Null),
+        ("l-4", "I typed it.", asking.clone()),
+        ("l-5", "Yes.", asking),
+    ] {
+        *senses.0.lock().unwrap() = open;
+        senses
+            .1
+            .store(matches!(id, "l-3b" | "l-5"), Ordering::SeqCst);
+        let cut = (id == "l-3c").then(|| crate::CutHeard {
+            line: "l-3b".to_owned(),
+            heard: 16,
+            unheard: false,
+        });
+        let (decision, _) = hear(
+            &mind,
+            Line {
+                cut,
+                ..line(id, words)
+            },
+        )
+        .await;
+        let published = crate::bus_door::contract(&decision).unwrap();
+        assert_eq!(published.check(), Ok(()), "{id}");
+        // While it is said, the lamp's own talk is told as much.
+        let saying = mind.saying_note(&[]);
+        let was = match id {
+            "l-3" | "l-3b" | "l-3c" => Some(crate::sign_in::Secret::Code),
+            "l-4" => Some(crate::sign_in::Secret::Account),
+            _ => None,
+        };
+        assert_eq!(was.is_some(), published.withheld.is_some(), "{id}");
+        for one in [
+            crate::sign_in::Secret::Code,
+            crate::sign_in::Secret::Account,
+        ] {
+            assert_eq!(
+                saying.contains(one.told()),
+                was == Some(one),
+                "{id}: {saying}"
+            );
+        }
+        marked.push(published.withheld);
+    }
+    let secret = Some(Withheld::SignIn);
+    assert_eq!(
+        marked,
+        [None, None, secret, None, secret, secret, secret, None]
+    );
+    let of = |line: &str| -> Vec<_> {
+        let all = decided.all().into_iter();
+        all.filter(|told| told.cause_id == line)
+            .map(|told| told.withheld)
+            .collect()
+    };
+    assert_eq!(
+        of("l-3")[..2],
+        [None, secret],
+        "before the code's own words"
+    );
+    let asks: Vec<_> = (handed.asks().into_iter())
+        .map(|(verb, ask, what)| (verb, ask.cause.unwrap(), what))
+        .collect();
+    let answer = json!({"id": 7, "answer": "yes"}).to_string();
+    assert_eq!(
+        asks,
+        [
+            ("sign_in", "l-3".to_owned(), "\"start\"".to_owned()),
+            ("sign_in", "l-3b".to_owned(), "\"start\"".to_owned()),
+            ("sign_in", "l-4".to_owned(), "\"state\"".to_owned()),
+            ("sign_in", "l-5".to_owned(), answer),
+        ]
+    );
+    // The model has them to say, and is told what waits only while something does.
+    let asked = model.asked();
+    assert!(!asked[0].system.contains("connecting their computer"));
+    assert!(asked[9].system.contains("they approved it there"));
+    // The words are told to no answer after them, and the voice's line of them as what it was.
+    // Only the one that was cut in on is told what it goes on with.
+    assert!(asked[8].system.contains("cinco seis"));
+    for (n, one) in asked.iter().enumerate().filter(|(n, _)| *n != 8) {
+        let had = ["1 2 3 4", "tres cuatro", "someone@example.com"];
+        assert!(
+            !had.iter().any(|words| one.system.contains(words)),
+            "{n}: {}",
+            one.system
+        );
+    }
+    // Each as what the lamp did, so that their "Yes" is known for the answer to its question.
+    let (code, account) = (
+        crate::sign_in::Secret::Code.told(),
+        crate::sign_in::Secret::Account.told(),
+    );
+    assert!(asked[6].system.contains(code) && !asked[6].system.contains(account));
+    let to_their_yes = &asked[11].system;
+    assert!(to_their_yes.contains(account), "{to_their_yes}");
+    let rows: Vec<_> = rows.try_iter().collect();
+    let kept = json!(rows).to_string();
+    assert!(kept.contains("How is the weather?"), "{kept}");
+    for words in [
+        "1 2 3 4",
+        "12345678",
+        "someone@example.com",
+        "Uno dos tres",
+        "inco seis",
+    ] {
+        assert!(!kept.contains(words), "{words}: {kept}");
+    }
+    // Memory keeps what the person said, and not those answers.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    while stage.journalled.lock().unwrap().len() < 8 {
+        assert!(std::time::Instant::now() < deadline, "never journalled");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let mut said: Vec<_> = (stage.journalled.lock().unwrap().iter())
+        .map(|body| (body["heard"].to_string(), body["said"].to_string()))
+        .collect();
+    said.sort();
+    let said: Vec<_> = said
+        .iter()
+        .map(|(heard, said)| (heard.trim_matches('"'), said.trim_matches('"')))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("Connect my computer.", ""),
+            ("How is the weather?", "Sunny."),
+            ("I typed it.", ""),
+            ("Say that again?", ""),
+            ("Slower.", ""),
+            ("Where do I type it?", "In Harness, on your computer."),
+            ("Yes.", "I haven't asked you anything yet."),
+            ("Yes.", "On its way."),
+        ]
+    );
+}
+
+/// The world's list of what was said is as long as it has room, so it still has the words long after
+/// the talker is told them: a row of the world leaves out those of an answer no record may have, and
+/// of a line of care, and keeps the rest.
+#[test]
+fn a_rows_world_leaves_out_the_words_no_record_may_have() {
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    let told = record::Telling::new(Some(&record), "d-1", json!({"cause": "line"}));
+    let world = json!({"happened": {"n": 4, "entries": [
+        {"n": 1, "kind": "heard", "heard": {"words": "I can't go on.", "care": true}},
+        {"n": 2, "kind": "said", "said": {"text": "Type 1 2 3 4.", "withheld": "sign_in"}},
+        {"n": 3, "kind": "heard", "heard": {"words": "What time is it?"}},
+        {"n": 4, "kind": "said", "said": {"text": "Three."}}]}});
+    told.facts(Some(&world), &[]);
+    let kept = json!(rows.try_iter().collect::<Vec<_>>()).to_string();
+    for words in ["What time is it?", "Three.", "\"withheld\":\"sign_in\""] {
+        assert!(kept.contains(words), "{words}: {kept}");
+    }
+    assert!(
+        !kept.contains("I can't go on") && !kept.contains("1 2 3 4"),
+        "{kept}"
+    );
+}
+
+/// The lamp asks by itself: a talk that is the sign-in's question has the account read as it is
+/// worded, and its decision tells that no record may have its words. With nothing to ask, or with no
+/// answer from `pai-tasks`, it isn't said.
+#[tokio::test]
+async fn the_lamp_asks_by_itself_whether_to_sign_in() {
+    use pai_msgs::memory_record::Withheld;
+    let model = Scripted::new(vec![
+        Turn::says(&["Sign in as someone@example.com?"]),
+        Turn::says(&["Shall I?"]),
+    ]);
+    let handed = Handed::answering(Ok(()));
+    let with = |tasks: Option<Arc<Handed>>| {
+        let (senses, kept) = (Arc::new(Aware(None)), Arc::new(Kept::default()));
+        match tasks {
+            Some(tasks) => Mind::with_tasks(
+                model.clone(),
+                senses,
+                kept,
+                Arc::new(Stage::default()),
+                tasks,
+            ),
+            None => Mind::new(model.clone(), senses, kept, Arc::new(Stage::default())),
+        }
+    };
+    let asked: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": pai_msgs::MindTalk::SIGN_IN}))
+            .unwrap();
+    let mind = with(Some(handed.clone()));
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let by = || std::time::Instant::now() + Duration::from_secs(3);
+    let decision = mind.talk_by(mind.talk_of(&asked), by(), |_| {}).await;
+    assert!(decision.said, "{decision:?}");
+    assert_eq!(decision.acts, [task("sign_in", "accepted")]);
+    assert_eq!(decision.withheld, Some(Withheld::SignIn));
+    assert!(bus_door::contract(&decision).unwrap().check().is_ok());
+    assert_eq!(handed.asks()[0].2, "\"state\"");
+    let words = &model.asked()[0].words;
+    assert!(
+        words.contains("may sign in as someone@example.com"),
+        "{words}"
+    );
+    assert!(!words.contains("What to say: sign_in"), "{words}");
+    let kept = json!(rows.try_iter().collect::<Vec<_>>()).to_string();
+    assert!(!kept.contains("someone@example.com"), "{kept}");
+    // The next one is told that it was asked, without the account.
+    let next: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-8-1", "what": "ask them again"})).unwrap();
+    let after = mind.talk_by(mind.talk_of(&next), by(), |_| {}).await;
+    assert!(after.said && after.withheld.is_none(), "{after:?}");
+    let account = Some(crate::sign_in::Secret::Account);
+    assert_eq!(mind.untold([&decision.cause_id]), account);
+    assert_eq!(mind.untold(&decision.says), account);
+    let alone = with(None);
+    let unsaid = alone.talk_by(alone.talk_of(&asked), by(), |_| {}).await;
+    assert_eq!(unsaid.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
+    assert!(!unsaid.said && model.asked().len() == 2);
 }
 
 /// The work going is told with the next line only once the lamp really asked which, and never after
@@ -7681,6 +7995,7 @@ async fn the_talk_reads_the_picture_itself_and_no_record_has_it() {
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
     let asked = model.asked();
     assert!(asked[0].tools.iter().any(|tool| tool == see::NAME));
+    assert!(asked[0].system.contains(see::TOLD));
     let told = &asked[1].messages.last().unwrap()["content"];
     assert_eq!(
         serde_json::from_str::<Value>(told[0]["text"].as_str().unwrap()).unwrap(),
@@ -7781,6 +8096,7 @@ async fn no_picture_is_told_with_why_and_a_note_never_asks_one() {
     hear(&mind, note("l-note", "Tell them: the timer is done.")).await;
     let asked = model.asked();
     assert!(!asked[2].tools.iter().any(|tool| tool == see::NAME));
+    assert!(!asked[2].system.contains(see::TOLD), "nothing to look with");
 }
 
 /// "What time is it in Tokyo?": asked of the zones the lamp has, in the same answer, with no search
@@ -8975,6 +9291,46 @@ fn a_note_of_the_lamps_own_is_worded_by_a_talk_under_its_id() {
     served.join().unwrap().unwrap();
 }
 
+/// The voice keeps what it says too: each piece of an answer with a sign-in's code tells it that no
+/// record may have the words, and an answer without one says nothing of it.
+#[tokio::test]
+async fn the_voice_is_told_which_words_no_record_may_have() {
+    use pai_msgs::memory_record::Withheld;
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = Mind::with_tasks(
+        Scripted::new(vec![
+            Turn::says(&[]).calling(crate::sign_in::SIGN_IN, json!({})),
+            Turn::says(&["Type 1 2 3 4, 5 6 7 8."]),
+            Turn::says(&["In Harness."]),
+        ]),
+        Arc::new(Room::default()),
+        Arc::new(Kept::default()),
+        stage.clone(),
+        Handed::answering(Ok(())),
+    );
+    for (line, words) in [
+        ("h-1.2-3", "Connect my computer."),
+        ("h-1.2-4", "Where do I type it?"),
+    ] {
+        mind.hear_aloud(said_ago(line, words, 2))
+            .await
+            .expect("answered");
+        let pieces = std::mem::take(&mut *stage.pieces.lock().unwrap());
+        let worded = |piece: &&(pai_msgs::TalkPiece, _)| !piece.0.text.is_empty();
+        let marked: Vec<_> = (pieces.iter().filter(worded))
+            .map(|(piece, _)| piece.withheld)
+            .collect();
+        let why = (line == "h-1.2-3").then_some(Withheld::SignIn);
+        assert!(
+            !marked.is_empty() && marked.iter().all(|had| *had == why),
+            "{marked:?}"
+        );
+    }
+}
+
 /// A story is said whole, in pieces the voice takes, its end with the last; one the person cut ends
 /// there, and the next line is told how much of it was heard.
 #[tokio::test]
@@ -9148,6 +9504,7 @@ impl Senses for Room {
             text: "Three o'clock.".to_owned(),
             cut: false,
             as_is: false,
+            of: Vec::new(),
             misnamed: false,
         };
         self.quiet_now.then_some(said).into_iter().collect()
@@ -9981,6 +10338,7 @@ async fn a_call_whose_words_did_not_come_is_the_models_to_answer() {
         assert!(asked.contains(how), "{asked}");
         assert!(asked.contains("lasted 2.1 s"), "{asked}");
         assert!(lamp.model.asked()[0].tools.is_empty());
+        assert!(!lamp.model.asked()[0].system.contains(see::TOLD));
         lamp.asks_after_a_while().await;
         let answers = lamp.stage.said_answers.lock().unwrap().clone();
         assert_eq!(answers, [Some("h-1.2-3".to_owned())]);

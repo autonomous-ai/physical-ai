@@ -24,6 +24,10 @@ pub const FRAME: Duration = Duration::from_millis(40);
 /// at the desk took 2.2 to 3.8 s. Its own outcome ends the wait.
 pub const ARRIVED: Duration = Duration::from_secs(4);
 
+/// What the model is told where it is offered `see`, and only there: with the text's old "you ask to
+/// see it", it asked the person to hold up what it could have looked at (8069215920 on #12964).
+pub const TOLD: &str = "\n\nWhat you see is also what see shows you now: look before you guess.";
+
 /// Why there is no picture.
 pub mod why {
     /// The slide is shut, or the lamp is muted.

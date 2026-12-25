@@ -6,7 +6,8 @@
 //!
 //! Raw 16-bit samples: the microphone at 16 kHz, what the speaker played at
 //! 24 kHz, both from the same moment. OUT is what `mic2/audio` would carry, and
-//! OUT.linear the canceller's linear output, before its suppressor.
+//! OUT.linear the canceller's linear output, before its suppressor, and OUT.over
+//! the sound cleaned to keep a voice over the lamp's.
 //! No audio device is opened.
 use pai_audio::{CAPTURE_SAMPLES, EchoProcessor, RENDER_SAMPLES};
 
@@ -22,9 +23,12 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     for files in args.chunks_exact(3) {
         let (microphone, render) = (samples(&files[0]), samples(&files[1]));
-        let mut canceller = EchoProcessor::new(false).with_linear_output();
+        let mut canceller = EchoProcessor::new(false)
+            .with_linear_output()
+            .with_over_voice();
         let mut linear = Vec::with_capacity(microphone.len() * 2);
         let mut out = Vec::with_capacity(microphone.len() * 2);
+        let mut over = Vec::with_capacity(microphone.len() * 2);
         let blocks = microphone
             .chunks_exact(CAPTURE_SAMPLES)
             .zip(render.chunks_exact(RENDER_SAMPLES));
@@ -37,9 +41,12 @@ fn main() {
                 .expect("captured");
             let before = canceller.linear().copied().unwrap_or([0; CAPTURE_SAMPLES]);
             linear.extend(before.iter().flat_map(|s| s.to_le_bytes()));
+            let kept = canceller.over_voice().copied().unwrap_or(clean);
+            over.extend(kept.iter().flat_map(|s| s.to_le_bytes()));
             out.extend(clean.iter().flat_map(|s| s.to_le_bytes()));
         }
         std::fs::write(&files[2], out).expect("written");
         std::fs::write(format!("{}.linear", files[2]), linear).expect("written");
+        std::fs::write(format!("{}.over", files[2]), over).expect("written");
     }
 }

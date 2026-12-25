@@ -130,8 +130,10 @@ the pet is told apart at about 1.2 s, after the Stroke at 1 s. So a pet never
 skips the Stroke: the lean, and a sleeping lamp's wake by a kept hand, stay.
 From the pet on, that contact asks no Hold, and its `held_us` reads none, as
 a pushed head's does, so neither the ring's countdown nor the voice's sleep
-breath plays toward a sleep that will not come. Expression lets its lean go
-as for a hand let go. A pet let go under a second is never a Tap.
+breath plays toward a sleep that will not come. The hand is there all the
+same: Expression leans into it (`world/state`'s `signals.pat`) and the ring
+glows (`controls/pet`) until the pet ends. A pet let go under a second is
+never a Tap.
 
 `pai_msgs/HeadPet` v1 on `controls/pet` (Event, 500 ms lifespan) is its own
 type on its own topic, so a reader of `controls/touch` or `controls/touch_state`

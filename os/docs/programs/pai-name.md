@@ -19,6 +19,9 @@ It keeps no sound: a fraction of a second, then only numbers.
 - It does not decide that the lamp was called. `pai-mind` does, from this score
   and other facts.
 - It does not turn the head. `pai-attention` asks for that and `pai-body` moves.
+- It does not tell the lamp's own words. It knows from the voice what the lamp
+  says and when each word sounds, as `pai-stop` does, so a "Lamp" of its own is
+  told on none of its topics.
 - It does not hear "stop". `pai-stop` does, with its own model and this crate's
   code.
 - It does not open the microphone. `pai-voice` does, and shares the sound.
@@ -30,6 +33,10 @@ It keeps no sound: a fraction of a second, then only numbers.
 | Topic | Kind | Written by |
 |---|---|---|
 | `mic2/audio` | – | `pai-voice` |
+| `voice/line` | – | `pai-voice` |
+| `voice/playout` | – | `pai-voice` |
+| `voice/said` | – | `pai-voice` |
+| `voice/sentence` | event | `pai-voice` |
 
 ## What it writes
 
@@ -44,7 +51,7 @@ It keeps no sound: a fraction of a second, then only numbers.
 
 - **Code:** `os/crates/name`
 - **On a lamp:** `os/deploy/product/pai-name.service`
-- **Tests:** beside the code and in `os/crates/name/tests/it/quiet_models.rs`, `os/crates/name/tests/it/review_2026_10_14.rs`, `os/crates/name/tests/it/shared_models.rs`, `os/crates/name/tests/it/step_models.rs`
+- **Tests:** beside the code and in `os/crates/name/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-name`
 - **Scenes that check a topic it writes:** `act-turns`
 

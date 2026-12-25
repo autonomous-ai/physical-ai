@@ -529,6 +529,72 @@ impl TasksRequest {
     }
 }
 
+/// How far signing a person's computer in has come (`tasks/sign_in`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SignInStands {
+    /// None since the tasks part started.
+    #[default]
+    None,
+    /// Begun; no code yet.
+    Starting,
+    /// It waits for the person to type its code, or scan its QR.
+    Code,
+    /// They approved it on their computer: it waits for their yes to the account.
+    Asking,
+    /// They answered; how it went isn't known yet.
+    Answered,
+    Done,
+    /// It ended without signing in: `why` says how.
+    Failed,
+}
+
+/// Signing a person's computer in, as far as it has come. Never its code, its link or the account:
+/// whoever says those asks the tasks part for them.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskSignIn {
+    pub stands: SignInStands,
+    /// Which sign-in: none with [`SignInStands::None`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<u64>,
+    /// When it came to stand so, on the bus's clock: with every sign-in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since_us: Option<u64>,
+    /// It was started in the owner's app and is answered there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_app: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+impl TaskSignIn {
+    pub const TYPE: &str = "pai_msgs/TaskSignIn";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/sign_in";
+    /// The tasks part alone says it.
+    pub const WRITERS: &[pai_bus::Writer] = TasksProgress::WRITERS;
+
+    /// A kept value, replaced when anything in it changes.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let none = self.stands == SignInStands::None;
+        if none != self.id.is_none()
+            || none != self.since_us.is_none()
+            || (self.stands == SignInStands::Failed) != self.why.is_some()
+            || self.why.as_deref().is_some_and(|why| !crate::is_code(why))
+        {
+            return Err(Invalid(
+                "tasks/sign_in: an id and a time with every sign-in, and why it failed, as a code"
+                    .into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// What a [`TaskStep`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -791,6 +857,7 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
         (TaskStep::TOPIC, TaskStep::declaration()),
         (TasksProgress::TOPIC, TasksProgress::declaration()),
         (TasksRequest::TOPIC, TasksRequest::declaration()),
+        (TaskSignIn::TOPIC, TaskSignIn::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
         (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]

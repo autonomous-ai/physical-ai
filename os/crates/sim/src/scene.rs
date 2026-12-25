@@ -57,6 +57,8 @@
 //!   second while it holds), and its newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the
 //!   eyes' own code. Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a
 //!   permission's life is the host's.
+//! - `far`, `near`: they stand across the room, their face a tenth of the picture tall, or at the desk again. Said after
+//!   they arrive; whoever arrives is at the desk.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
 //!   (`Face::facing` and its `yaw`, as the eyes say it). A face looks at the
 //!   lamp until it is told to look away.
@@ -109,9 +111,13 @@ use std::time::Duration;
 
 /// How often the eyes look, as the stand-in in `people.rs` says it.
 pub const LOOK_EVERY: Duration = Duration::from_millis(200);
+/// How finely the scene's clock goes between two looks at real speed.
+const CLOCK_STEP: Duration = Duration::from_millis(20);
 /// The face's height as a share of the picture's, at the desk (`people.rs`'s
 /// fixed face).
 const FACE_SIZE: f32 = 0.6;
+/// The same for somebody across the room (`far`).
+const FAR_SIZE: f32 = 0.1;
 /// How far to the side a face comes in (`arrive left`, `arrive right`), as a share of the picture's width: wholly in it.
 const SIDE: f32 = 0.25;
 /// How far to the side one with a place in the room comes in (`arrive left there`): about 137 counts of the base, 12 degrees,
@@ -198,6 +204,14 @@ impl Clock {
         };
         self.write(next)?;
         Ok(next)
+    }
+
+    /// The clock at `since` after `from`, which is one of its own readings.
+    fn stand_at(&self, from: Reading, since: Duration) -> io::Result<()> {
+        self.write(Reading {
+            monotonic_us: from.monotonic_us + since.as_micros() as u64,
+            wall_ms: from.wall_ms + since.as_millis() as u64,
+        })
     }
 
     fn write(&self, reading: Reading) -> io::Result<()> {
@@ -344,6 +358,8 @@ pub enum Act {
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
     LookAway(bool),
+    /// They stand across the room (true), or at the desk.
+    Far(bool),
     /// The same face under a new id, as the eyes give one they lost and found again.
     NewFace,
     /// The lamp's body: standing (true) or folded.
@@ -459,6 +475,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
                     }
                 }
             }
+            ("far", "") => Act::Far(true),
+            ("near", "") => Act::Far(false),
             ("look", "away") => Act::LookAway(true),
             ("look", "back") => Act::LookAway(false),
             ("face", "new") => Act::NewFace,
@@ -528,6 +546,8 @@ struct Person {
     laughing_until_us: Option<u64>,
     /// Turned away from the lamp (`look away`), until `look back`.
     looking_away: bool,
+    /// Across the room (`far`), until `near` or until they arrive anew.
+    far: bool,
     /// When they were seen turned to the lamp, for a line's `faced`.
     faced: pai_msgs::FacedLooks,
     /// Where the base pointed as they came in, for one with a place in the room.
@@ -636,8 +656,8 @@ struct RealBody {
     limits: Subscriber,
     newest_limits: Option<BodyLimits>,
     limits_said: Option<u64>,
-    /// The base's yaw as last said, in radians.
-    yaw: Option<f64>,
+    /// The base's yaw as last said, in radians, and when the body read it, on the host's clock.
+    yaw: Option<(f64, u64)>,
 }
 
 impl RealBody {
@@ -663,12 +683,17 @@ impl RealBody {
     }
 
     /// The newest of what waits on `from`, passing over what a scene said.
-    fn newest<T: serde::de::DeserializeOwned>(from: &mut Subscriber) -> Option<T> {
+    fn newest<T: serde::de::DeserializeOwned>(from: &mut Subscriber) -> Option<(T, u64)> {
         let mut newest = None;
         // The body says 50 a second: far more than wait between two looks.
         for _ in 0..1_000 {
             match from.recv(Duration::ZERO) {
-                Ok(Some(message)) if Self::its_own(&message) => newest = message.parse().ok(),
+                Ok(Some(message)) if Self::its_own(&message) => {
+                    newest = message
+                        .parse::<T>()
+                        .ok()
+                        .map(|said| (said, message.header.at_us));
+                }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
             }
@@ -682,11 +707,11 @@ impl RealBody {
         now_us: u64,
         (joints, limits): &mut (Publisher, Publisher),
     ) -> io::Result<()> {
-        if let Some(newest) = Self::newest(&mut self.limits) {
+        if let Some((newest, _)) = Self::newest(&mut self.limits) {
             self.newest_limits = Some(newest);
             self.limits_said = None;
         }
-        let Some(pose) = Self::newest::<JointState>(&mut self.joints) else {
+        let Some((pose, read_us)) = Self::newest::<JointState>(&mut self.joints) else {
             return Ok(());
         };
         if let Some(said) = &self.newest_limits
@@ -701,7 +726,7 @@ impl RealBody {
             .name
             .iter()
             .position(|name| name == "base_yaw")
-            .and_then(|at| pose.position.get(at).copied());
+            .and_then(|at| Some((pose.position.get(at).copied()?, read_us)));
         joints.publish_json(now_us, &pose)?;
         Ok(())
     }
@@ -1016,7 +1041,8 @@ pub fn play_with(
         _ => None,
     };
     std::thread::sleep(warmup);
-    let start_us = clock.read()?.monotonic_us;
+    let start = clock.read()?;
+    let start_us = start.monotonic_us;
     let length = events
         .iter()
         .find(|event| event.act == Act::End)
@@ -1045,6 +1071,7 @@ pub fn play_with(
                 Act::Arrive(side) => {
                     person.came_in_at = *side;
                     person.yaw_at_arrival = None;
+                    person.far = false;
                     person.in_view = true;
                     person.arrived_us = Some(now_us);
                 }
@@ -1174,6 +1201,7 @@ pub fn play_with(
                     played.reminders += 1;
                 }
                 Act::LookAway(away) => person.looking_away = *away,
+                Act::Far(far) => person.far = *far,
                 Act::NewFace => person.face += 1,
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Mute(on) => {
@@ -1213,32 +1241,39 @@ pub fn play_with(
             real.pass_on(now_us, body)?;
         }
         // The look: the face while in view, an empty list while not.
+        let tall = if person.far { FAR_SIZE } else { FACE_SIZE };
         if person.in_view {
             person.last_us = Some(now_us);
-            out.near
-                .publish_json(now_us, &EyesNear { size: FACE_SIZE })?;
+            out.near.publish_json(now_us, &EyesNear { size: tall })?;
         }
         let side = person
             .arrived_us
             .filter(|at| person.came_in_at.stays() || now_us.saturating_sub(*at) < COMES_IN_US)
             .map_or(0.0, |_| person.came_in_at.side());
         let yaw = real_body.as_ref().and_then(|real| real.yaw);
+        // Said with the look: a head that turns has gone on since the pose their place is from.
+        let mut posed_us = None;
         let side = match yaw {
-            Some(now) if person.in_view && person.came_in_at.there() => {
+            Some((now, read_us)) if person.in_view && person.came_in_at.there() => {
                 let came = *person.yaw_at_arrival.get_or_insert(now);
+                posed_us = Some(read_us);
                 side + pai_msgs::head_settle::picture_moved([came, 0.0], [now, 0.0])[0]
             }
             _ => side,
         };
-        let mut faces = if person.in_view {
+        // As wide as a real face so tall, and cut where the picture ends, as the eyes' box is. They
+        // hardly find one more than half outside.
+        let middle = 0.5 + side;
+        let half = tall * pai_msgs::FACE_WIDE_BY_TALL / 2.0;
+        let mut faces = if person.in_view && (0.0..=1.0).contains(&middle) {
             vec![Face {
                 pitch: None,
                 looking: None,
                 id: format!("scene{}", person.face),
-                xmin: 0.3 + side,
-                ymin: 0.2,
-                xmax: 0.7 + side,
-                ymax: 0.8,
+                xmin: (middle - half).max(0.0),
+                ymin: 0.5 - tall / 2.0,
+                xmax: (middle + half).min(1.0),
+                ymax: 0.5 + tall / 2.0,
                 confidence: 0.99,
                 // Turned away: about 45 degrees, past what the eyes call facing.
                 yaw: Some(if person.looking_away { 0.8 } else { 0.0 }),
@@ -1286,10 +1321,11 @@ pub fn play_with(
                 follows: None,
             });
         }
-        // The place is where the face is as this is said: a picture taken now.
+        // The place is where the face is as this is said, a picture taken now, or as the body last read its joints.
+        let age_us = posed_us.map_or(0, |at| pai_ipc::monotonic_us().saturating_sub(at));
         let seen = FacesAged {
             faces: Faces { faces },
-            age_ms: Some(0),
+            age_ms: Some(u32::try_from(age_us / 1_000).unwrap_or(u32::MAX)),
         };
         out.faces.publish_json(now_us, &seen)?;
         person.faced.look(&seen.faces, now_us);
@@ -1317,6 +1353,7 @@ pub fn play_with(
                 },
                 own_voice: OwnVoiceEvidence::Clear,
                 styles: Vec::new(),
+                kinds: Vec::new(),
             };
             out.ears.publish_json(now_us, &heard)?;
             played.talking += u64::from(talking);
@@ -1379,8 +1416,8 @@ pub fn play_with(
         if !after_tick(elapsed) || elapsed >= length {
             break;
         }
-        clock.advance(LOOK_EVERY)?;
         elapsed += LOOK_EVERY;
+        clock.stand_at(start, elapsed)?;
     }
     Ok(played)
 }
@@ -1573,15 +1610,33 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
         if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
-            let due = at.div_f64(speed);
-            if let Some(wait) = due.checked_sub(began.elapsed()) {
-                std::thread::sleep(wait);
-            }
+            wait_for(&clock, at.div_f64(speed), began, speed);
         }
         true
     });
     clock.leave_mute(false)?;
     played
+}
+
+/// Waits for the next look, `due` after `began`. At real speed the clock goes on meanwhile, so that what is told by it (how
+/// old a picture is by the time the head turns to a face in it) is as long as it took.
+fn wait_for(clock: &Clock, due: Duration, began: std::time::Instant, speed: f64) {
+    let look = clock.read().ok();
+    loop {
+        let left = due.saturating_sub(began.elapsed());
+        if left.is_zero() {
+            return;
+        }
+        std::thread::sleep(left.min(CLOCK_STEP));
+        // Never as far as the next look: that is the player's own to say.
+        let left = due.saturating_sub(began.elapsed()).mul_f64(speed);
+        let gone = LOOK_EVERY.checked_sub(left.max(Duration::from_millis(1)));
+        if speed <= 1.0
+            && let (Some(look), Some(gone)) = (look, gone)
+        {
+            let _ = clock.stand_at(look, gone);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1911,6 +1966,46 @@ mod tests {
         assert!(parse("0 remind 0:30").is_err());
     }
 
+    /// Between two looks the clock goes on at real speed, short of the next look; faster than that it stands.
+    #[test]
+    fn at_real_speed_the_clock_goes_on_between_two_looks() {
+        let dir = folder("goes-on");
+        for (speed, least, most) in [(1.0, 150, 199), (2.0, 0, 0)] {
+            let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+            wait_for(&clock, LOOK_EVERY.div_f64(speed), Instant::now(), speed);
+            let gone = (clock.read().unwrap().monotonic_us - 1_000_000) / 1_000;
+            assert!((least..=most).contains(&gone), "{speed}: {gone} ms");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// Across the room their face is small, in the same place, until they are near again or come in anew.
+    #[test]
+    fn somebody_across_the_room_has_a_small_face() {
+        assert!(parse("0:05 far left").is_err());
+        let events =
+            parse("0 arrive\n0:02 far\n0:04 near\n0:06 far\n0:08 arrive\n0:10 end\n").unwrap();
+        let dir = folder("far");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let mut seen = Vec::new();
+        play(&events, &clock, &bus, |at| {
+            if at.as_secs() % 2 == 1 && at.subsec_millis() == 0 {
+                let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let face = &faces.parse::<Faces>().unwrap().faces[0];
+                let hundredths = |share: f32| (share * 100.0).round() as i32;
+                seen.push((
+                    hundredths(face.ymax - face.ymin),
+                    hundredths((face.xmin + face.xmax) / 2.0),
+                ));
+            }
+            true
+        })
+        .unwrap();
+        assert_eq!(seen, [(60, 50), (10, 50), (60, 50), (10, 50), (60, 50)]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     /// Someone with a place in the room is seen from where the base points: at the right as they come in, in the middle once it
     /// has turned to them, and on the other side when it has turned past.
     #[test]
@@ -1990,9 +2085,12 @@ mod tests {
         assert!(parse("0:05 face old").is_err());
         let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
         let bus = clock.bus(&dir.join("bus")).unwrap();
-        let face = |bus: &Bus| -> Option<(String, f32)> {
+        // Its id, and where its middle is across the picture, in hundredths.
+        let face = |bus: &Bus| -> Option<(String, i32)> {
             let faces = bus.latest(Faces::TOPIC).ok()??.parse::<Faces>().ok()?;
-            faces.faces.first().map(|face| (face.id.clone(), face.xmin))
+            let face = faces.faces.first()?;
+            let middle = (face.xmin + face.xmax) * 50.0;
+            Some((face.id.clone(), middle.round() as i32))
         };
         let mut seen = Vec::new();
         play(&events, &clock, &bus, |at| {
@@ -2002,7 +2100,7 @@ mod tests {
             true
         })
         .unwrap();
-        let id = |n: u32| Some((format!("scene{n}"), 0.3));
+        let id = |n: u32| Some((format!("scene{n}"), 50));
         assert_eq!(seen, [(3, id(0)), (7, id(1)), (12, id(2))]);
         let _ = fs::remove_dir_all(&dir);
     }

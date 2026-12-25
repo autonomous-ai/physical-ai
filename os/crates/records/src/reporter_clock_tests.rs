@@ -88,7 +88,7 @@ fn declaration_samples_the_clock_before_the_separate_real_header_start() {
 }
 
 #[test]
-fn the_records_constructor_installs_the_original_scan_and_presence_cadence() {
+fn the_records_constructor_finds_a_reader_at_once_and_installs_the_presence_cadence() {
     let scratch = Scratch::new();
     let bus = Bus::new(&scratch.0).unwrap();
     let mut first = bus
@@ -107,19 +107,17 @@ fn the_records_constructor_installs_the_original_scan_and_presence_cadence() {
     let mut later = bus
         .subscribe_typed(Diagnostic::TOPIC, "later", Diagnostic::TYPE)
         .unwrap();
-    for (at, sequence) in [(0, 2), (199_999, 3)] {
+    // The folder says that somebody came: the very next message reaches them, before any boundary.
+    for (at, sequence) in [(0, 2), (199_999, 3), (200_000, 4)] {
         micros.store(at, Ordering::SeqCst);
         reporter.publish(&report).unwrap();
-        assert_eq!(
-            first.recv(Duration::ZERO).unwrap().unwrap().header.seq,
-            sequence
-        );
-        assert!(later.recv(Duration::ZERO).unwrap().is_none());
+        for reader in [&mut first, &mut later] {
+            assert_eq!(
+                reader.recv(Duration::ZERO).unwrap().unwrap().header.seq,
+                sequence
+            );
+        }
     }
-    micros.store(200_000, Ordering::SeqCst);
-    reporter.publish(&report).unwrap();
-    assert_eq!(first.recv(Duration::ZERO).unwrap().unwrap().header.seq, 4);
-    assert_eq!(later.recv(Duration::ZERO).unwrap().unwrap().header.seq, 4);
 
     let mut entries = fs::read_dir(scratch.0.join("diagnostics/pubs")).unwrap();
     let entry = entries.next().unwrap().unwrap().path();
