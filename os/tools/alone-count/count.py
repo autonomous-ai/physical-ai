@@ -15,6 +15,7 @@ import collections
 import json
 import math
 import pathlib
+import re
 import statistics
 import sys
 
@@ -23,8 +24,14 @@ TOPICS = ("act/request", "act/turns", "robot/outcome", "body/joint_states", "bod
 RECORD = f"pai-bus record DIR {' '.join(TOPICS)} --seconds 3600 --max-mb 200"
 PEOPLE = ("app", "computer")        # asks of a person or a person's program, whatever `asked_by` says
 ARM = (1, 2)                        # the shoulder and the elbow, of base, shoulder, elbow, roll, pitch
+NAMED = ("act", "body", "light", "skill")   # the kinds whose `what` is a name; any other's may be words, and only its kind is told
 NOT_ACTS = ("feel", "withdraw", "call")
 GAP_S = 5.0                         # joints or states not told for this long: the recording has a hole there
+
+
+def code(said):
+    """`said` if it is a name or a code as the bus writes one; anything else could be somebody's words, and isn't printed."""
+    return said if isinstance(said, str) and re.fullmatch(r"[a-z0-9_./:-]{1,64}", said) else "not a code"
 
 
 def files(paths):
@@ -113,17 +120,18 @@ def hour(rows, band):
             people.add(said.get("id"))
         else:
             # A light asked again under its id is the same light, going on.
-            asks.setdefault(said.get("id"), (said.get("from"), action.get("kind"), str(action.get("what") if action.get("kind") != "talk" else "talk")))
+            kind = code(action.get("kind"))
+            asks.setdefault(said.get("id"), (code(said.get("from")), code(action.get("what")) if kind in NAMED else kind))
     acts, whys = collections.defaultdict(collections.Counter), collections.Counter()
     done = collections.Counter()
-    for ident, (who, kind, what) in asks.items():
+    for ident, (who, what) in asks.items():
         end = ends.get(ident)
-        went = end["outcome"] if end else "dropped" if ident in passed else "no end seen"
+        went = code(end.get("outcome")) if end else "dropped" if ident in passed else "no end seen"
         acts[who][went] += 1
         if went == "did":
             done[what] += 1
         elif went != "no end seen":
-            whys[(what, went, (end or {}).get("why") or passed.get(ident) or "no why")] += 1
+            whys[(what, went, code((end or {}).get("why") or passed.get(ident) or "none_told"))] += 1
     joints = [(at, [math.degrees(p) for p in said["position"]]) for at, said in by["body/joint_states"] if len(said.get("position") or ()) >= 5]
     ring, last = [], None
     for at, said in by["light/drawn"]:
@@ -136,7 +144,7 @@ def hour(rows, band):
     for at, said in by["expression/state"]:
         one = (said.get("mood") or {}).get("felt") or {}
         if one.get("since_us") is not None:
-            kept = felt.setdefault(one["since_us"], {"kind": one.get("kind"), "from": at, "lit": 0.0})
+            kept = felt.setdefault(one["since_us"], {"kind": code(one.get("kind")), "from": at, "lit": 0.0})
             kept["to"] = at
     shows = by["light/show"]
     for (at, said), (then, _) in zip(shows, shows[1:]):
@@ -152,10 +160,10 @@ def hour(rows, band):
         "felt": len(felt), "kinds": collections.Counter(one["kind"] for one in felt.values()),
         "moved": len(moved), "lit": sum(one["lit"] >= 1 for one in felt.values()),
         "seen": sum(since in moved or one["lit"] >= 1 for since, one in felt.items()),
-        "stand": lasting(by["body/posture"], lambda said: said.get("stand")),
+        "stand": lasting(by["body/posture"], lambda said: code(said.get("stand"))),
         "someone": lasting(by["room/presence"], lambda said: bool(said.get("someone_now")))[True],
         "talk": sum(s for state, s in lasting(by["voice/state"], lambda said: said.get("state")).items() if state != "resting"),
-        "thinking": lasting(by["mind/state"], lambda said: "thinking" if said.get("thinking") else said.get("why") or "not told why"),
+        "thinking": lasting(by["mind/state"], lambda said: "thinking" if said.get("thinking") else code(said.get("why") or "no_why")),
         "steps": len(by["thought/step"]), "missing": [t for t in TOPICS if not by[t]],
     }
 

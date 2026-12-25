@@ -82,16 +82,27 @@ class Count(unittest.TestCase):
         self.assertEqual(dict(self.hour(*said)["thinking"]), {"thinking": 60.0, "asleep": 120.0})
 
     def test_the_hours_are_apart_by_the_rooms_clock_and_no_word_is_printed(self):
+        words = "SECRET WORDS"
+        kinds = ("talk", "task", "note", "timer", "look_up", "find", "act", "body", "light", "skill", words)
+        # Each done, so that its `what` would come out in "Done", and each dropped, so that it would in "Not done"; one word in small
+        # letters, which looks like a name, under the kinds that write words.
+        secret = [line for n, kind in enumerate(kinds) for line in (
+            ask(2, f"d{n}", "mind", kind, words), end(3, f"d{n}", "did"), ask(2, f"n{n}", "mind", kind, words), end(3, f"n{n}", "dropped", words))]
+        secret += [line for n, kind in enumerate(kinds[:6]) for line in (ask(2, f"w{n}", "thought", kind, "secret"), end(3, f"w{n}", "did"))]
+        secret += [ask(2, "f", words, "act", "nod"), row("act/turns", 2, {"id": "f", "turn": "passed", "why": words}),
+                   row("mind/state", 2, {"thinking": False, "why": words}), row("mind/state", 3, {"thinking": True}),
+                   row("body/posture", 2, {"stand": words}), row("body/posture", 3, {"stand": words}),
+                   row("expression/state", 2, {"mood": {"felt": {"kind": words, "since_us": 5}}}), end(3, "x", words)]
         with tempfile.TemporaryDirectory() as folder:
             path = pathlib.Path(folder, "a.jsonl")
-            path.write_text("\n".join((ask(1, "a", "thought", "act", "peek"), ask(2, "t", "mind", "talk", "SECRET WORDS"), pose(3, 0), pose(3700, 0))), encoding="utf-8")
+            path.write_text("\n".join((ask(1, "a", "thought", "act", "peek"), *secret, pose(3, 0), pose(3700, 0))), encoding="utf-8")
             said = io.StringIO()
             with contextlib.redirect_stdout(said):
                 count.main([str(path)])
         self.assertIn("| 20:00 |", said.getvalue())
         self.assertIn("| 21:00 |", said.getvalue())
-        self.assertIn("mind: no end seen 1", said.getvalue())
-        self.assertNotIn("SECRET", said.getvalue())
+        self.assertIn("task 2", said.getvalue())
+        self.assertNotIn("secret", said.getvalue().lower())
 
 
 if __name__ == "__main__":
