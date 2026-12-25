@@ -1543,7 +1543,7 @@ fn a_line_that_ends_at_its_pause_is_settled_with_nobody_asked_again() {
     for (said, open) in [(Answer::ForTheLamp, true), (Answer::NotForIt, false)] {
         let mut call = Call::new();
         begun(&mut call, "l-1", 100 * S);
-        at_a_pause(&mut call, "l-1", "what time is it", 102 * S);
+        at_a_pause(&mut call, "l-1", "what time is it?", 102 * S);
         assert_eq!(asked_at_pauses(&mut call, 102 * S), [(102 * S, true)]);
         assert!(asked_at_pauses(&mut call, 102 * S).is_empty(), "once");
         call.answered_at_a_pause("l-1", 102 * S, said);
@@ -1556,7 +1556,7 @@ fn a_line_that_ends_at_its_pause_is_settled_with_nobody_asked_again() {
             ("l-1", 102 * S, Finished::Yes)
         );
         assert!(take(&mut call, 103 * S).is_empty(), "no verdict yet");
-        // Speech to text writes the whole line with its marks.
+        // The same words, in another case: its marks were there at the pause already.
         words(&mut call, "l-1", "What time is it?", 103 * S);
         let settled = settled_of(&mut call, 103 * S);
         assert_eq!(settled.called.open, open);
