@@ -8,17 +8,18 @@ from pai_act.flow import Flow, glow
 
 
 async def skeleton_dance(robot, size=1.0, speed=1.0):
-    """Shuffles low, rattles up tall and kicks to either side as white ribs dance around a violet ring."""
+    """Shuffles low, rattles up tall and kicks to either side as white ribs rattle round a dark ring."""
     side = random.choice((-1, 1))
 
+    ivory = (1, 0.95, 0.82)
+
     def ribs(beat, pixel):
-        # The pairs climb the ring on one foot and come back down on the other.
+        # Four pairs of white ribs. Each joint lights before the next as they
+        # travel. A whole pair stays bright as the one behind it falls dark.
         arc = min(pixel, 32 - pixel)
-        swing = math.sin(math.pi * beat) * side
-        stripe = (1 + math.cos(math.pi / 2 * (arc - 1.5 * swing))) / 2
-        step = (1 + math.cos(math.pi * beat)) / 2
-        bone = stripe * (0.3 + 0.7 * step)
-        return (0.24 + 0.76 * bone, 0.04 + 0.96 * bone, 0.66 + 0.34 * bone)
+        wave = (1 + math.cos(math.pi / 2 * (arc - side * beat * 2))) / 2
+        shine = 0.02 + 0.98 * wave**2
+        return tuple(shine * channel for channel in ivory)
 
     dance = Flow(
         body=[
@@ -35,16 +36,20 @@ async def skeleton_dance(robot, size=1.0, speed=1.0):
             (11.8, {"turn": -19 * side, "shoulder": 14, "elbow": 10, "nod": 13}),
             (12.8, {"turn": 2 * side, "shoulder": -1, "elbow": -6, "nod": -6}),
             (13.8, {"turn": 20 * side, "shoulder": 15, "elbow": 11, "nod": 15}),
-            (15.9, {"turn": -10 * side, "shoulder": -19, "elbow": -25, "nod": -10, "dip": 0}),
-            (18.54, {"turn": 7 * side, "shoulder": 19, "elbow": 24, "nod": 16}),
+            (15, {"turn": -9 * side, "shoulder": -10, "elbow": -12, "nod": 5, "dip": 0}),
+            (15.8, {"turn": -15 * side, "shoulder": -5, "elbow": -29, "nod": -16}),
+            (16.15, {"turn": -10 * side, "nod": -16}),
+            (17.2, {"turn": 10 * side, "shoulder": 6, "elbow": -8, "nod": 1}),
+            (18.55, {"turn": 2 * side, "shoulder": 20, "elbow": 20, "nod": 16}),
             (19.7, {}),
         ],
         light=[
-            (0, ribs), (10, glow("purple"), 0.7),
-            (11.4, glow("white"), 0.6), (12, ribs, 0.6), (13.5, glow("white"), 0.5),
-            (14, glow("purple", 0.27), 1.9), (16, ribs, 1.1), (18, glow("white"), 0.8),
-            (18.9, glow("warm", 0.36), 1),
+            (0, ribs), (10.9, glow(ivory, 0.16), 0.35),
+            (11.45, glow(ivory), 0.55), (12, ribs, 0.55),
+            (13.45, glow(ivory), 0.55), (14, ribs, 0.6),
+            (15.15, glow(ivory, 0.04), 0.6), (16.15, ribs, 0.9),
+            (18, glow(ivory), 0.8), (18.95, glow(ivory, 0.32), 1),
         ],
         beat=0.497 / speed, size=size,
     )
-    await dance.play(robot, "purple")
+    await dance.play(robot, "white")
