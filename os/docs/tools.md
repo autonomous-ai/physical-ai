@@ -275,7 +275,7 @@ and none of the skills' own (`crate::use_skill`):
   At most 4,096 bytes (`SECTION_MOST_BYTES`). While every line fits they
   are told whole in the tools file's order, as before. Past it the lines
   keep that order, but the core skills' (the tools file's `core`:
-  `dance`, `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
+  `lamp_help`, `set_pose`, `move_lamp`, `wellbeing_nudges`, and
   `prepare_to_unplug` and `stay_plugged_in` with `PAI_UNPLUG=on`) are
   kept whole first; every other skill is given a short line, its name and
   its description's first sentence, at most 200 bytes of it
@@ -745,7 +745,7 @@ since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
 `look_at_my_desk` and `stop_looking_at_my_desk`
 (#6543); its `offer_desk_noticing` only with
 `PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
-17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
+17 and `use_skill`, which reaches Pose's `set_pose`
 (#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
 owner's rule, on #2614; [install.md](install.md)), and on the chat route
@@ -765,13 +765,13 @@ switch off and installable skills added it was past 48 (lamp-9adf, 6 Nov:
 `the_time`, `reports_state` and `fetch_page` left out). In a Live session, a per-lamp drop-in, the
 voice's own come first and the actions part's catalog fills only the room
 left, so its last are left out, and the cut then takes `reports_state`;
-`reports_stop` and `dance` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
+`reports_stop` and `set_pose` stay in both. With `PAI_USE_SKILL=on`, `use_skill` carries every
 core skill, so it is a core name and never the one cut. Whatever is cut is
 said once, at start, on a plain journal line naming the bound (`past the
 bound of 32, left out: …` on Live, 64 on the chat route); only the lamp's own
 and core skills' functions alone past it are an error line (`alone are past
 the bound of 32; left out: …`). Tests:
-`with_reports_on_dance_stays_at_the_bound`
+`with_reports_on_a_core_skill_stays_at_the_bound`
 (`crates/update/tests/functions.rs`),
 `reports_add_two_functions_and_the_last_skills_are_cut_past_32` and
 `past_the_bound_use_skill_and_the_lamps_actions_stay`.
