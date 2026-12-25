@@ -1068,10 +1068,17 @@ const UNTOLD_KEPT: usize = 64;
 /// the stream's is: with no such file the build fails, and a lamp never runs without it.
 pub const CHARACTER: &str = include_str!("../../../deploy/robots/lamp/thought/character.md");
 
-/// Who the lamp is ([`CHARACTER`]), then how it is asked to speak. Short and plain: the voice
-/// says every word of it.
+/// What the lamp is made of: the robot's own file too, as another robot has another body. It is a
+/// fact told, so that the lamp needn't guess when somebody asks. The stream (`pai-thought`) doesn't
+/// read it yet.
+pub const BODY: &str = include_str!("../../../deploy/robots/lamp/thought/body.md");
+
+/// Who the lamp is ([`CHARACTER`]), what it is made of ([`BODY`]), then how it is asked to speak.
+/// Short and plain: the voice says every word of it.
 pub const PERSONA: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    "\n",
+    include_str!("../../../deploy/robots/lamp/thought/body.md"),
     "\n",
     "You answer what was just said to you, out loud, in plain spoken words, the way you would say \
 them across a desk. You talk like a curious kid: short, warm, everyday words, one thought at a \
