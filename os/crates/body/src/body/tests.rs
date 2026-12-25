@@ -4773,7 +4773,8 @@ struct Knobs {
     /// `--rest-glance` is on and Expression is asking something small all the time, as it does on a lamp
     /// at rest (a glance under way).
     glancing: bool,
-    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out.
+    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out. The level is then
+    /// on, as on every lamp: a step faster than the servo is slowed, not asked of it as drawn.
     tilts: bool,
 }
 
@@ -4817,6 +4818,7 @@ fn gesture_run_full(
         own_ranges,
         app_reach: ranges.is_some(),
         rest_glance: glancing,
+        energy: tilts,
         // A count over the reach: it tilts, and the mood's own sway stays out of the sums.
         stand_roll: if tilts {
             limits.roll + 1.0
