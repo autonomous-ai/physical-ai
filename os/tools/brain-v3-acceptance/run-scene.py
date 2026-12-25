@@ -254,8 +254,13 @@ SCENES = {
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
+    "made-arrivals": dict(made="arrivals", at="10:00", speed=1, run=LOOP),
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
+    "made-timers-restarted": dict(made="timers-restarted", at="10:00", speed=1, run=LOOP),
+    "made-forgets-restarted": dict(made="forgets-restarted", at="10:00", speed=1, record=True, pages=True,
+                                   run=LOOP + ("--thought-script", SEAM_NOBODY_THOUGHT)),
+    "made-gate": dict(made="gate", at="10:00", speed=1, run=LOOP),
     "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
     "made-stops": dict(made="stops", at="10:00", speed=1, run=LOOP),
@@ -732,7 +737,36 @@ def write_topics(recording, path):
             out.write(f"{topic}\t{counts[topic]}\t{','.join(sorted(sources[topic]))}\n")
 
 
+# The internet gone and the power gone, counted: a player of its own (gone-play.py), which cuts them while the lamp runs. `gone-mixed` is the one
+# or the other, by the number, `gone-each` one of the three. Not in SCENES: it brings its own answers and its own checks.
+GONE = {"gone-net": "net", "gone-net-long": "net-long", "gone-power": "power", "gone-mixed": ("net", "power"), "gone-each": ("net", "power", "net-long")}
+GONE_MINUTES = {"net": 10, "net-long": 15, "power": 9}
+
+
+def play_gone(argv):
+    """`run-scene.py gone-… --seed N --root DIR`, on the programs already built. None is begun that wouldn't be over by plays.json's `over_by_utc`."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("scene", choices=sorted(GONE))
+    parser.add_argument("--seed", default="1")
+    parser.add_argument("--root", default="~/.lampsim")
+    parser.add_argument("--bin", default=os.path.join(os.environ.get("CARGO_TARGET_DIR") or os.path.join(OS, "target"), "release"))
+    parser.add_argument("--no-build", action="store_true")
+    arguments = parser.parse_args(argv)
+    kind = GONE[arguments.scene]
+    if isinstance(kind, tuple):
+        kind = kind[int(arguments.seed) % len(kind)]
+    with open(os.path.join(HERE, "plays.json")) as handle:
+        over = json.load(handle).get("over_by_utc")
+    if over and time.time() + GONE_MINUTES[kind] * 60 > datetime.datetime.fromisoformat(over).replace(tzinfo=datetime.timezone.utc).timestamp():
+        say(f"{arguments.scene}, number {arguments.seed}: not begun, it would not be over by {over} UTC")
+        return 0
+    return subprocess.run([sys.executable, "-B", "-I", os.path.join(HERE, "gone-play.py"), kind, arguments.seed, "--root", arguments.root,
+                           "--bin", arguments.bin]).returncode
+
+
 def main(argv):
+    if argv and argv[0] in GONE:
+        return play_gone(argv)
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("scene", choices=sorted(SCENES))
     parser.add_argument("--root", default="~/.lampsim", help="where this run's folder is made (private, short)")

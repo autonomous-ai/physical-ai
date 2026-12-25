@@ -67,7 +67,7 @@ fn run(seconds: u64, co2: impl Fn(u64) -> Option<u16>) -> Seen {
             {
                 seen.triggered.push(at);
             }
-            if run.calls.iter().any(|call| matches!(call, Call::Say(_))) {
+            if run.calls.iter().any(|call| matches!(call, Call::Words(_))) {
                 seen.said.push(at);
             }
             if run.calls == [Call::Ends] {
