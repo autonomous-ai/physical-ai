@@ -1128,6 +1128,16 @@ impl World {
         }
     }
 
+    /// `act/progress`: how the lamp's own acts go.
+    pub fn act_goes(&mut self, act: &pai_msgs::ActProgress) {
+        self.grown.outcomes.act_goes(act);
+    }
+
+    /// `pai-act` began again.
+    pub fn acts_gone(&mut self) {
+        self.grown.outcomes.acts_gone();
+    }
+
     /// `mind/decision`: the cause of the reply to the line it answers.
     pub fn decision(&mut self, decision: &crate::contract::MindDecision) {
         self.grown.outcomes.decision(decision);

@@ -1779,6 +1779,7 @@ impl Mind {
                     out.push(pai_msgs::WordMark {
                         id: name.clone(),
                         at,
+                        voice: mark.voice(answer.marks.acts()),
                     });
                 }
                 pai_msgs::ActPhrase {

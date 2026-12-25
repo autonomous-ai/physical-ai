@@ -53,7 +53,7 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`body/now`](#topic-body-now) | `pai_msgs/BodyNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… |
 | [`body/posture`](#topic-body-posture) | `pai_msgs/BodyPosture` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… |
 | [`body/request`](#topic-body-request) | `pai_msgs/BodyRequest` | event | as it happens | not seen on the lamp read | — |
-| [`body/stand_asked`](#topic-body-stand_asked) | `pai_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma… |
+| [`body/stand_asked`](#topic-body-stand_asked) | `pai_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`), and `person`, the one a person asked for (… |
 | [`body/unplug_cancel`](#topic-body-unplug_cancel) | `pai_body/UnplugCancel` | latest | once, when the person says never mind | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`body/unplug_request`](#topic-body-unplug_request) | `pai_body/UnplugRequest` | latest | once, when the person says they are unplugging the lamp; kept until cancelled | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`body/unplug_state`](#topic-body-unplug_state) | `pai_body/UnplugState` | latest | — | none in 4 s | — |
@@ -443,7 +443,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/BodyPosture` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `moving`, `at_us`; and since 0.82 `since_us`, when `stand` became what it is on the clock of `at_us` (0 from an older writer), and `asked` (`AskedStand`: `share` 1 to 100, `at_unix_ms`), the stand a person asked on the kept `body/stand_asked`, which the body holds in place of its own, or null (none kept, or 100, the stand as made), and `by_hand`, a hand left it where it is (the last turn of a joint came while `body/hand` said pushed)
+Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `moving`, `at_us`; and since 0.82 `since_us`, when `stand` became what it is on the clock of `at_us` (0 from an older writer), and `asked` (`AskedStand`: `share` 1 to 100, `at_unix_ms`), the stand a person asked on the kept `body/stand_asked` (its `person`; a lower one of the lamp's own isn't told here), or null (none kept, or 100, the stand as made), and `by_hand`, a hand left it where it is (the last turn of a joint came while `body/hand` said pushed)
 
 Fields of `BodyPosture` (`crates/msgs/src/brain_v3.rs`):
 
@@ -493,19 +493,21 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StandAsked` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. The newest ask wins, whoever sent it: an app's height is no hold (#4135). While an app holds the body through `pai-control`, or its own move through `pai-bridge` plays, the height stays as it is, and the newest ask is taken once that ends. A hold ends when the app lets go or stops renewing it, at "stop", at a hand on the head, and when the lamp is paused, private or asleep, among others. Read by pai-body with the asked stand in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
+The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`), and `person`, the one a person asked for (contract 0.222: 100 while nobody did; absent, `share` is theirs); kept until the next or until the bus is made again at power-up. The newest ask wins, whoever sent it: an app's height is no hold (#4135). While an app holds the body through `pai-control`, or its own move through `pai-bridge` plays, the height stays as it is, and the newest ask is taken once that ends. A hold ends when the app lets go or stops renewing it, at "stop", at a hand on the head, and when the lamp is paused, private or asleep, among others. Read by pai-body with the asked stand in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
 
 Fields of `StandAsked` (`crates/msgs/src/lib.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `share` | integer | — | — |
+| `person` | integer (may be absent) | — | The height a person asked for, theirs until they ask for another: 100, the stand as made, while nobody did (contract 0.222). |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
-  "share": 1
+  "share": 1,
+  "person": 1
 }
 ```
 
@@ -6437,7 +6439,7 @@ Topics no group above takes.
 |---|---|---|---|---|---|
 | [`act/ask/reply`](#topic-act-ask-reply) | `pai_msgs/ActAskReply` | event | as it happens | not seen on the lamp read | `turn` (`given`, `waits` or `refused`), `behind` (the ask it waits behind), `why` (a short code, only when refused), and the part's own `next` and `result` as they came. |
 | [`act/ask/request`](#topic-act-ask-request) | `pai_msgs/ActAskRequest` | event | as it happens | not seen on the lamp read | The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… |
-| [`act/library`](#topic-act-library) | `pai_msgs/ActLibrary` | latest | at least every 1 s | not seen on the lamp read | Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself). |
+| [`act/library`](#topic-act-library) | `pai_msgs/ActLibrary` | latest | at least every 1 s | not seen on the lamp read | Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself)… |
 | [`act/now`](#topic-act-now) | `pai_msgs/ActNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… |
 | [`act/progress`](#topic-act-progress) | `pai_msgs/ActProgress` | event | as it happens | not seen on the lamp read | How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`waits` from `pai-act` alone, `started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `se`… |
 | [`act/request`](#topic-act-request) | `pai_msgs/ActRequest` | event | as it happens | not seen on the lamp read | One act a mind of the lamp asks of `pai-act`, the shared action layer (`WRITERS`: `pai-thought.service` as root, `pai-mind.service`, `pai-attention.service` and `pai-expression.service` as `pai`; e… |
@@ -6520,7 +6522,7 @@ The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-
 
 **Type** `pai_msgs/ActLibrary` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself). Read from the files, none of them run, and told again when one changes
+Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself), and with 0.221 `voice` (how the voice says the words it is marked on) and `voice_only` (it asks nothing of the body or the light). Read from the files, none of them run, and told again when one changes
 
 Fields of `ActLibrary` (`crates/msgs/src/brain_act.rs`):
 
@@ -6537,7 +6539,9 @@ Example values (made up from the type, not from a lamp):
       "name": "example",
       "line": "example",
       "digest": "example",
-      "open": true
+      "open": true,
+      "voice": "example",
+      "voice_only": true
     }
   ]
 }
@@ -6652,6 +6656,7 @@ Fields of `ActProgress` (`crates/msgs/src/act_progress.rs`):
 | `kind` | one of `speech`, `move`, `light`, `timer`, `setting` | — | — |
 | `what` | string | — | The act by its name, as `RobotOutcome::what`: never words. |
 | `cause` | string (may be absent) | — | — |
+| `asked_by` | string (may be absent) | — | The line, touch or app's ask in which a person asked for it, by `pai-act` as an act starts or waits. |
 | `from` | one of `reflex`, `other` (may be absent) | — | For an act nobody asked for by an id: what it came from. |
 | `task` | integer (may be absent) | — | The work it was for, by `pai-tasks`' number, where its teller knows it. |
 | `heard` | integer (may be absent) | — | Of speech: how many of its characters were played to their end, spaces left out. |
@@ -6672,6 +6677,7 @@ Example values (made up from the type, not from a lamp):
   "kind": "speech",
   "what": "example",
   "cause": "example",
+  "asked_by": "example",
   "from": "reflex",
   "task": 1,
   "heard": 1,
@@ -6766,7 +6772,8 @@ Example values (made up from the type, not from a lamp):
     "marks": [
       {
         "id": "example",
-        "at": 1
+        "at": 1,
+        "voice": "example"
       }
     ],
     "ended": "whole",
@@ -8829,6 +8836,8 @@ One act the lamp can do: its file's name, and what it shows.
 | `line` | string | — | The first line of what its file says of it: what a mind chooses it by. |
 | `digest` | string | — | The sha256 of its file and of each file of the library it names: two lamps that have the same one do the same act. |
 | `open` | boolean (may be absent) | — | Its file says that another lamp may ask for it. |
+| `voice` | string (may be absent) | — | How the voice says the words the act is marked on, in plain words (`whispers`; contract 0.221). |
+| `voice_only` | boolean (may be absent) | — | It has that and asks nothing of the body or the light. |
 
 <a id="type-outcome"></a>
 
@@ -9660,6 +9669,7 @@ A phrase of the lamp's words that something goes with.
 |---|---|---|---|
 | `id` | string | — | The writer's own, one of a kind in its answer. |
 | `at` | integer | — | How many characters of the whole answer's words come before the phrase, spaces and speech tags counted. |
+| `voice` | string (may be absent) | — | How the voice says that phrase, up to the end of its sentence, in plain words: the marked act's own (`crate::NamedAct::voice`, contract 0.221). |
 
 <a id="type-brain_thought-place"></a>
 

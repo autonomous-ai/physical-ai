@@ -75,7 +75,7 @@ export declare const topics: {
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
-  /** The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma… */
+  /** The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`), and `person`, the one a person asked for (… */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly body_unplug_cancel: Topic<"body/unplug_cancel", unknown>;
@@ -476,7 +476,7 @@ export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cau
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
 /** How one act goes: that it waits, its start, or its end. */
-export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
+export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; asked_by?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
 
 /** One device's turn, and those waiting behind it, the next first. */
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };
@@ -1309,7 +1309,7 @@ export type SpokeKind = "answer" | "reminder" | "greeting" | "other";
 export type Stand = "folded" | "rising" | "standing" | "folding";
 
 /** The stand last asked for (`body/stand_asked`, #4135), by voice or an app: a share of the lamp's own factory stand in percent, 1 to 100 (the stand as made), as pai-body's `--stand-share`. */
-export type StandAsked = { share: number };
+export type StandAsked = { share: number; person?: number | null };
 
 /** What a `TaskStep` is. */
 export type StepKind = "call" | "reply" | "error" | "prompt";

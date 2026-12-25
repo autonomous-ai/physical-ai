@@ -58,7 +58,15 @@ const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 pub const ROBOT_TOOLS: [RobotTool; 16] = [
     RobotTool {
         name: "move",
-        line: |_| "Make one or more of your own moves, in order. stand, lower and sit set your height.",
+        line: |caller| match caller {
+            ToolCaller::Talk | ToolCaller::Thinking => {
+                "Make one or more of your own moves, in order. stand, lower and sit set your height."
+            }
+            ToolCaller::Agent => {
+                "Make one or more of your own moves, in order. stand, lower and sit set your height; \
+                stand is the height a person asked you to have, when one did."
+            }
+        },
         parts: &["pai-body"],
         answers: ToolAnswers::Begins,
         callers: ALL,
@@ -462,11 +470,11 @@ pub fn tool_moves() -> Vec<&'static str> {
         .collect()
 }
 
-/// A move a model named as `pai-act` is asked for it: the body's own word, and for a stand how high, in percent of the
-/// lamp's own (`args.share`, contract 0.194), the Pose skill's heights.
+/// A move a model named as `pai-act` is asked for it: the body's own word, and for `lower` how high, in percent of the
+/// lamp's own (`args.share`, contract 0.194), the Pose skill's. `stand` names none: it is at the height a person
+/// asked for, else at the lamp's own (0.222).
 pub fn body_move(name: &str) -> (&str, Option<u8>) {
     match name {
-        BodyMoveRequest::STAND => (BodyMoveRequest::STAND, Some(100)),
         "lower" => (BodyMoveRequest::STAND, Some(60)),
         "sit" => (BodyMoveRequest::FOLD, None),
         other => (other, None),

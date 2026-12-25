@@ -3712,8 +3712,16 @@ fn prepare(
             request.words = Words::Sound(recordings.cached(text)?);
         }
         Words::Exact(text) => {
+            let given = text;
             let text = &*crate::language::ring_said(crate::language::at_start(), text);
-            let (played, said) = recordings.played(text, request.line.voice.as_deref())?;
+            let sounds = request.line.marks.as_deref().filter(|_| text == given);
+            let sounds =
+                sounds.and_then(|marks| crate::second_provider::sounds::parts(text, marks));
+            let voice = request.line.voice.as_deref();
+            let (played, said) = match sounds {
+                Some(parts) => (recordings.voiced(&parts, voice)?, text),
+                None => recordings.played(text, voice)?,
+            };
             let (samples, pieces) = match played {
                 tts_cache::Played::Whole(samples) => (samples, None),
                 tts_cache::Played::Pieces(pieces) => (Vec::new(), Some(pieces)),
@@ -4252,6 +4260,21 @@ impl Recordings {
         cache
             .render_played(text, voice)
             .map(|played| (played, text))
+    }
+
+    /// An exact line with a sound of its own, `parts` of it asked for one after another
+    /// (`second_provider::sounds`), rendered now and never kept, or why not.
+    fn voiced(&self, parts: &[String], voice: Option<&str>) -> Result<tts_cache::Played, String> {
+        let cache = self
+            .cache
+            .as_ref()
+            .ok_or_else(|| "the speech service is off (no speech cache)".to_owned())?;
+        let rendered = parts.iter().map(|part| match voice {
+            Some(voice) => cache.render_once_in(part, voice),
+            None => cache.render_once(part),
+        });
+        let whole: Result<Vec<_>, _> = rendered.collect();
+        Ok(tts_cache::Played::Whole(whole?.concat()))
     }
 
     /// An exact `text` rendered now in the lamp's voice named `voice`, never

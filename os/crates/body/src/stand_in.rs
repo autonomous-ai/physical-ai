@@ -76,20 +76,20 @@ mod tests {
         let mut out = bus
             .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
             .unwrap();
-        out.publish_json(1, &StandAsked { share: 60 }).unwrap();
+        out.publish_json(1, &StandAsked::theirs(60)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(0.6));
-        out.publish_json(2, &StandAsked { share: 101 }).unwrap();
+        out.publish_json(2, &StandAsked::theirs(101)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), None);
-        out.publish_json(3, &StandAsked { share: 0 }).unwrap();
+        out.publish_json(3, &StandAsked::theirs(0)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), None);
-        out.publish_json(4, &StandAsked { share: 30 }).unwrap();
+        out.publish_json(4, &StandAsked::theirs(30)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(0.3));
         // Within the second it is read again only as a `stand` is asked.
-        out.publish_json(5, &StandAsked { share: 60 }).unwrap();
+        out.publish_json(5, &StandAsked::theirs(60)).unwrap();
         assert_eq!(stand.share(), Some(0.3));
         stand.look_now();
         assert_eq!(stand.share(), Some(0.6));
@@ -112,10 +112,10 @@ mod tests {
         let mut skills = bus
             .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
             .unwrap();
-        app.publish_json(1, &StandAsked { share: 30 }).unwrap();
+        app.publish_json(1, &StandAsked::theirs(30)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(0.3));
-        skills.publish_json(1, &StandAsked { share: 100 }).unwrap();
+        skills.publish_json(1, &StandAsked::theirs(100)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(1.0), "stood up");
         let _ = std::fs::remove_dir_all(&root);

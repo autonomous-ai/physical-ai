@@ -237,6 +237,17 @@ def test_the_list_has_each_act_and_runs_none(tmp_path):
     assert "broken.py is no act" in journal and "silent.py is no act" in journal
 
 
+def test_an_act_says_how_the_voice_says_its_words(tmp_path):
+    body = 'async def {0}(robot):\n    """It does."""\n'
+    added(tmp_path, "hush", 'VOICE = "whispers"\n' + body.format("hush"))
+    added(tmp_path, "gape", 'VOICE = "yawning"\n' + body.format("gape") + '    await robot.move({"down": 5})\n')
+    added(tmp_path, "worked", 'VOICE = "a" + "b"\n' + body.format("worked"))
+    told = {act["name"]: act for act in acts(motion.Library(LAMP, tmp_path))}
+    assert (told["hush"]["voice"], told["hush"]["voice_only"]) == ("whispers", True)
+    assert told["gape"]["voice"] == "yawning" and "voice_only" not in told["gape"]
+    assert not {"voice", "voice_only"} & set(told["worked"])
+
+
 def test_two_robots_can_tell_that_their_act_is_the_same(tmp_path):
     added(tmp_path, "sway", """
         OPEN = True

@@ -91,6 +91,8 @@ pub(crate) fn of(acts: &[(&str, &str)]) -> Arc<ActLibrary> {
         line: (*line).into(),
         digest: "0".repeat(64),
         open: false,
+        voice: None,
+        voice_only: false,
     });
     let library = ActLibrary {
         acts: acts.collect(),

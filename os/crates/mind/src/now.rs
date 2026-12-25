@@ -19,7 +19,7 @@ pub struct Now {
     /// Where the line someone is saying is, and since when. To whom isn't known until it is over.
     pub turn: Option<(pai_msgs::TurnState, u64)>,
     /// The lamp's acts under way: whose (body, light...), what, and since when.
-    pub doing: Vec<(String, String, u64)>,
+    pub doing: Vec<(String, String, u64, bool)>,
     /// The body's posture (`self.posture`): its stand, how far up, since when (once `pai-body`
     /// says it, #12703), and the share a person asked it to hold, if any.
     pub posture: Option<Posture>,
@@ -60,7 +60,7 @@ pub struct Posture {
     /// From folded (0) to standing (100), in percent; a stand from [`FULL_SHARE`] up is 100.
     pub share: u64,
     pub since_us: Option<u64>,
-    /// The share a person asked the body to hold in place of its own.
+    /// The share a person asked for, in place of the lamp's own.
     pub asked: Option<u64>,
     /// Who had it stand or fold so ([`Now::chosen`]); none when that isn't known.
     pub chosen: Option<Chosen>,
@@ -96,6 +96,7 @@ impl Now {
                             act["who"].as_str()?.to_owned(),
                             act["what"].as_str()?.to_owned(),
                             since(act)?,
+                            act["asked_by"].is_string(),
                         ))
                     })
                     .collect()
@@ -201,7 +202,7 @@ impl Now {
                 text.push_str(&format!(", for {}", long(since)));
             }
             if let Some(asked) = posture.asked {
-                text.push_str(&format!(" (holding the {asked}% a person asked for)"));
+                text.push_str(&format!(" (a person asked you to stand at {asked}%)"));
             }
             text.push_str(match posture.chosen {
                 _ if posture.by_hand => ", because a hand left you there",
@@ -228,7 +229,14 @@ impl Now {
             let acts: Vec<String> = self
                 .doing
                 .iter()
-                .map(|(who, what, since)| format!("{what} ({who}, for {})", long(*since)))
+                .map(|(who, what, since, asked)| {
+                    let asked = if *asked {
+                        ", a person asked for it"
+                    } else {
+                        ""
+                    };
+                    format!("{what} ({who}, for {}{asked})", long(*since))
+                })
                 .collect();
             text.push_str(&format!("What you are doing now: {}.\n", acts.join("; ")));
         }

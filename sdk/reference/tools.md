@@ -27,7 +27,15 @@ An agent is always answered at the end.
 
 Done by `pai-body`.
 
+For talk and thinking:
+
 Make one or more of your own moves, in order. stand, lower and sit set your height.
+
+- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+
+For agent:
+
+Make one or more of your own moves, in order. stand, lower and sit set your height; stand is the height a person asked you to have, when one did.
 
 - `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
 
