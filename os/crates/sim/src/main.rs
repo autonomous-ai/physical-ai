@@ -681,7 +681,7 @@ impl VoicePlan {
                     .extend(pai_sim::real_voice::tasks_environment(folder, harness));
             }
         }
-        // The voice says `voice/camera_permit` for its readers left (the thinking and the world view); the eyes go by the
+        // The voice says `voice/camera_permit` for its last reader (`pai-bridge`); the eyes go by the
         // real `pai-gate`: `pai_sim::eyes` says `camera/image` from the lamp's picture while `gate/senses` is open.
         if self.eyes {
             launch.set.extend(pai_sim::eyes::voice_environment());

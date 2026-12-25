@@ -1361,8 +1361,8 @@ impl Stream {
         self.finding = None;
     }
 
-    /// The camera's permission was taken back (a no on `voice/camera_permit`, or no yes for its
-    /// `LIFESPAN`): the stream sees nothing from now. Every picture goes, and a step whose ask
+    /// The camera's permission was taken back (a shut on `gate/senses`, or no word for its
+    /// `LASTS`): the stream sees nothing from now. Every picture goes, and a step whose ask
     /// carries one is let go at once, its moment's words and events kept for the next step, so
     /// nothing more with a picture leaves the lamp (blue's privacy read on #12668). Says the step
     /// let go.

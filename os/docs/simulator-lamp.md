@@ -320,7 +320,7 @@ written: the prints stay in the voice's memory and go with it.
 
 The camera (with `--camera`; in the container `--body mujoco` gives it): the real `pai-gate` says on
 `gate/senses` whether the camera may be open, which pai-sim's stand-in eyes subscribe to with
-no writer list. A real voice says `voice/camera_permit` beside it, for the thinking and the world view. They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
+no writer list. A real voice says `voice/camera_permit` beside it, for a released program (`pai-bridge`). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
 the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the gate is open) is written to
 `DIR/run/pai-eyes-image/camera.jpg` and said by `eyes`. A desktop has no `/run` of the lamp's: `DIR/run` stands for it. The voice takes no picture
 itself any more: a look is `pai-mind`'s ([mind.md](mind.md)).

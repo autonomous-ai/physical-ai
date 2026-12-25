@@ -159,38 +159,42 @@ impl Glimpses {
     }
 }
 
-/// `voice/camera_permit`'s reader: on Linux it takes the permission only from the voice's
-/// service, as the eyes do (`CameraPermit::WRITERS`), so a picture goes only while the camera may
+/// `gate/senses`' reader: on Linux it takes the permission only from the gate's
+/// service, as the eyes do (`GateSenses::WRITERS`), so a picture goes only while the camera may
 /// be open (blue's privacy read on #12668).
 #[cfg(target_os = "linux")]
 pub fn permits(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
-    use pai_msgs::CameraPermit;
+    use pai_msgs::GateSenses;
     bus.subscribe_from(
-        CameraPermit::TOPIC,
+        GateSenses::TOPIC,
         name,
-        CameraPermit::TYPE,
-        CameraPermit::WRITERS,
+        GateSenses::TYPE,
+        GateSenses::WRITERS,
     )
 }
 
 /// Off Linux no sender is named, so a writer list would take nothing.
 #[cfg(not(target_os = "linux"))]
 pub fn permits(bus: &Bus, name: &str) -> std::io::Result<pai_bus::Subscriber> {
-    use pai_msgs::CameraPermit;
-    bus.subscribe_typed(CameraPermit::TOPIC, name, CameraPermit::TYPE)
+    use pai_msgs::GateSenses;
+    bus.subscribe_typed(GateSenses::TOPIC, name, GateSenses::TYPE)
 }
 
-/// Whether the camera may be open now: its last yes is younger than its lifespan. A no ends it at
-/// once; with none yet, it is shut, as the gate starts.
+/// Whether the camera may be open now: the gate's last word is an open younger than its life. A
+/// shut ends it at once; with no word yet, it is shut, as the gate starts.
 #[derive(Default)]
 pub struct Permit {
     until: Option<Instant>,
 }
 
 impl Permit {
-    /// One permit as said: a yes holds for `CameraPermit::LIFESPAN`, a no shuts it.
-    pub fn said(&mut self, allowed: bool, now: Instant) {
-        self.until = allowed.then(|| now + pai_msgs::CameraPermit::LIFESPAN);
+    /// One word of the gate's: an open holds for `GateSenses::LASTS`. A shut ends it, and so
+    /// does a word that can't be read.
+    pub fn said(&mut self, word: &pai_bus::Message, now: Instant) {
+        let open = word
+            .parse::<pai_msgs::GateSenses>()
+            .is_ok_and(|senses| senses.check().is_ok() && senses.open);
+        self.until = open.then(|| now + pai_msgs::GateSenses::LASTS);
     }
 
     pub fn open(&self, now: Instant) -> bool {

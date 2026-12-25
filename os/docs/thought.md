@@ -282,9 +282,9 @@ the camera: while awake the loop asks when `Stream::wants_picture` says so (alwa
 pictures rest) and takes the answer at its next tick. A `no picture` answer (the camera shut,
 the lamp muted, its frame stale) lets every picture go at once
 (`Stream::no_picture`). **The camera's own permission gates every picture:** the stream reads
-`voice/camera_permit` from the voice's service alone, as the eyes do (`glimpse::permits`,
-`CameraPermit::WRITERS`; a yes holds for its 1.5 s `LIFESPAN`, a no shuts it at once, and it
-is shut until the first yes). While it is shut no glimpse is asked and none given is taken, and
+`gate/senses` from the gate's service alone, as the eyes do (`glimpse::permits`,
+`GateSenses::WRITERS`; an open holds for its 3 s `LASTS`, a shut ends it at once, and it
+is shut until the first open). While it is shut no glimpse is asked and none given is taken, and
 the moment it shuts every picture goes and a step whose ask carries one is let go at once
 (`Stream::eyes_closed`), its words and events kept for the next step: a mute stops pictures
 leaving the lamp at once, not one ask later (blue's privacy read on #12668). A step with a

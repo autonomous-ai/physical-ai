@@ -110,7 +110,7 @@ From the hardware: microphone 2.
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
-| `voice/camera_permit` | – | `pai-thought`, `pai-world` |
+| `voice/camera_permit` | – | no program |
 | `voice/care` | – | `pai-mind` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |

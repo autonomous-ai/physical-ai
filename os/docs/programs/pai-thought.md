@@ -27,6 +27,7 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `act/now` | – | `pai-act` |
 | `call/verdict` | kept | `pai-mind` |
 | `camera/decoded` (the design's; not seen in the code) | kept | by the design, not seen in the code: `pai-eyes` |
+| `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-mind`, `pai-voice` |
 | `memory/ahead` | kept | `pai-memory` |
 | `memory/forgot` | – | `pai-memory` |
@@ -39,7 +40,6 @@ The stream: one conversation with a model that goes on all day. As soon as one s
 | `skills/changed` | kept | `pai-skills` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `tasks/sign_in` | kept | `pai-tasks` |
-| `voice/camera_permit` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
 | `world/events` | event | `pai-world` |
 | `world/state` | kept | `pai-world` |
