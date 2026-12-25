@@ -161,20 +161,22 @@ impl Player {
                 }
                 ask.blocks.pop_front();
             }
-            let Some((from, samples)) = ask.blocks.front_mut() else {
-                if ask.total.is_some() {
-                    let ask = self.asks.pop_front().expect("the first ask");
-                    self.ends(ask.of, PlayedEnd::Whole);
-                    continue;
-                }
+            // Where its next sound begins; with none in hand, where the ask ends. What is missing before that was lost.
+            let next = ask.blocks.front().map(|(from, _)| *from).or(ask.total);
+            let Some(next) = next else {
                 // Its sound comes too slowly: a pause.
                 break;
             };
+            if ask.blocks.is_empty() && next <= ask.next {
+                let ask = self.asks.pop_front().expect("the first ask");
+                self.ends(ask.of, PlayedEnd::Whole);
+                continue;
+            }
             if room == 0 {
                 break;
             }
-            if *from > ask.next {
-                let gap = (*from - ask.next).min(room as u64) as usize;
+            if next > ask.next {
+                let gap = (next - ask.next).min(room as u64) as usize;
                 block[at..at + gap].fill(0);
                 ask.next += gap as u64;
                 self.lost += gap as u64;
@@ -182,6 +184,9 @@ impl Player {
                 at += gap;
                 continue;
             }
+            let Some((from, samples)) = ask.blocks.front_mut() else {
+                break;
+            };
             let frames = samples.len().min(room);
             let sound: Vec<i16> = samples.drain(..frames).collect();
             block[at..at + frames].copy_from_slice(&sound);

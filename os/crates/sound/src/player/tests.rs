@@ -141,6 +141,37 @@ fn a_lost_block_is_silence_of_its_length_and_was_not_heard() {
     assert_eq!(card.player.lost, 480);
 }
 
+/// The same at the end, where only `last` tells of it: with no sound of its own, and for a block that didn't fit in
+/// hand. What was missing isn't told as heard, and is counted.
+#[test]
+fn a_block_lost_at_the_end_is_silence_of_its_length_too() {
+    let mut card = Card::default();
+    card.player.take(say("a", 0), sound(0, 480));
+    card.player.take(last("a", 960), Vec::new());
+    card.player.take(last("b", 0), sound(0, 240));
+    card.play(10);
+    assert_eq!(card.out[..480], sound(0, 480));
+    assert!(card.out[480..960].iter().all(|&sample| sample == 0));
+    assert_eq!(card.out[960..1_200], sound(0, 240));
+    assert_eq!(card.heard("a"), [(0, 480)]);
+    let whole = PlayedEnd::Whole;
+    assert_eq!(card.ends(), [(Some("a"), whole), (Some("b"), whole)]);
+    assert_eq!(card.player.lost, 480);
+
+    let mut player = Player::default();
+    let most = MOST_IN_HAND as u64;
+    for from in (0..most).step_by(2_400) {
+        player.take(say("a", from), sound(from, 2_400));
+    }
+    player.take(last("a", most), sound(most, 100));
+    let mut block = [0; BLOCK];
+    for _ in 0..MOST_IN_HAND / BLOCK + 1 {
+        player.fill(&mut block);
+        player.given(BLOCK, 0);
+    }
+    assert_eq!(player.lost, 100);
+}
+
 #[test]
 fn sound_that_comes_too_slowly_makes_a_pause_and_loses_nothing() {
     let mut card = Card::default();
