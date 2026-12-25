@@ -1030,7 +1030,8 @@ declarations are in [`schedule/src/tools.rs`](../crates/schedule/src/tools.rs):
 Text is 1–300 UTF-8 bytes, nonblank and without controls. Seconds are whole
 integers from 1 through 31,536,000. `time` is exact `HH:MM`; `day` is `today`,
 `tomorrow`, `next`, or `YYYY-MM-DD` in 1970–9999. An omitted day means the next
-strictly future occurrence. Zone is a valid IANA name; an omitted zone uses
+strictly future occurrence; for `move_reminder` it means the date the reminder
+has now. Zone is a valid IANA name; an omitted zone uses
 Schedule's configured zone. Fold is `earlier`, `later`, or `reject`. `every`
 is `daily` or `weekly`; weekday uses its full lowercase English name. IDs
 must come from a current list, never a guess. Omit optional values rather

@@ -471,6 +471,42 @@ fn a_one_time_reminder_moved_with_no_day_stays_on_its_date() {
     );
 }
 
+/// Set for after midnight and moved to this evening, it needs its day said: without one it stays on its
+/// date and comes a day late (the virtual lamp, 26 Dec). So the tool's words say what an omitted day is.
+#[test]
+fn one_set_for_after_midnight_is_moved_to_this_evening_by_its_day() {
+    let schedule = Schedule::new();
+    let actions = schedule.actions();
+    let date = |told: &Value| told["result"]["local"].as_str().unwrap()[..10].to_owned();
+    let zone = "Asia/Ho_Chi_Minh";
+    let today = date(&actions.call(
+        "set_reminder",
+        json!({"text":"Lock up","time":"23:00","day":"today","zone":zone}),
+    ));
+    let set = actions.call(
+        "set_reminder",
+        json!({"text":"Drink water","time":"00:28","zone":zone}),
+    );
+    assert_ne!(date(&set), today, "{set}");
+    let stays = actions.call(
+        "move_reminder",
+        json!({"text":"drink water","time":"23:29"}),
+    );
+    assert_eq!(date(&stays), date(&set), "no day: its own date, {stays}");
+    let comes = actions.call(
+        "move_reminder",
+        json!({"text":"drink water","time":"23:29","day":"today"}),
+    );
+    assert_eq!(date(&comes), today, "{comes}");
+    let told = catalog()
+        .into_iter()
+        .find(|tool| tool.name == "move_reminder")
+        .and_then(|tool| tool.parameters)
+        .unwrap();
+    let day = told["properties"]["day"]["description"].as_str().unwrap();
+    assert!(day.contains("omitted means it stays on the date"), "{day}");
+}
+
 /// #8840: a weekly reminder moved by its id keeps its weekday and its zone.
 #[test]
 fn a_weekly_reminder_moved_by_id_keeps_its_weekday_and_zone() {
