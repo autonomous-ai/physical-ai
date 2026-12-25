@@ -286,7 +286,7 @@ impl acts::Actors for Stage {
         cause: &str,
         text: &str,
         marks: &[pai_msgs::WordMark],
-        answers: Option<&str>,
+        to: acts::SaidFor,
         within: Duration,
     ) -> Result<String, String> {
         // An ask past its own deadline is never started by the voice: nothing said.
@@ -304,7 +304,7 @@ impl acts::Actors for Stage {
             .push((call_id.to_owned(), text.to_owned()));
         self.said_causes.lock().unwrap().push(cause.to_owned());
         self.said_marks.lock().unwrap().push(marks.to_vec());
-        let answers = answers.map(str::to_owned);
+        let answers = to.line().map(str::to_owned);
         self.said_answers.lock().unwrap().push(answers);
         self.say_ends(call_id, cause);
         Ok(format!("goal-{call_id}"))
@@ -6283,13 +6283,21 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     .unwrap();
     let actors = acts::BusActors::with_outcomes(bus, Default::default());
     let asked = std::thread::spawn(move || {
-        actors.say(
-            "d-1.ab-1-s1",
-            "d-1.ab-1",
-            "Nice to see you.",
-            &[word_mark("m1", 3)],
-            Some("h-1.2-3"),
-            Duration::from_secs(3),
+        let say = |id, cause, marks: &[pai_msgs::WordMark], to| {
+            actors.say(
+                id,
+                cause,
+                "Nice to see you.",
+                marks,
+                to,
+                Duration::from_secs(3),
+            )
+        };
+        let line = acts::SaidFor::Line("h-1.2-3");
+        let answer = say("d-1.ab-1-s1", "d-1.ab-1", &[word_mark("m1", 3)], line);
+        (
+            answer,
+            say("d-1.ab-2-s1", "d-1.ab-2", &[], acts::SaidFor::Due),
         )
     });
     let goal = loop {
@@ -6322,7 +6330,21 @@ fn the_minds_words_are_asked_of_the_voice_with_their_cause_and_a_skill_claim() {
     let start_before = body["start_before_us"].as_u64().unwrap();
     assert!(start_before > now + acts::SAY_START_WITHIN_US && start_before <= until);
     let id = voice.accept(goal).unwrap();
-    assert_eq!(asked.join().unwrap(), Ok(id));
+    // What a person asked to be told of answers no line, is at their rank (contract 0.177), and
+    // has an answer's time.
+    let now = pai_bus::monotonic_us();
+    let due = loop {
+        if let Some(goal) = voice.recv_goal(Duration::from_millis(100)).unwrap() {
+            break goal;
+        }
+    };
+    assert_eq!(due.body["claim"]["priority"], "person");
+    assert_eq!(due.body["answers"], false);
+    assert!(due.body.get("answers_line").is_none());
+    let start_before = due.body["start_before_us"].as_u64().unwrap();
+    assert!(start_before > now + acts::SAY_START_WITHIN_US);
+    let due = voice.accept(due).unwrap();
+    assert_eq!(asked.join().unwrap(), (Ok(id), Ok(due)));
 }
 
 /// An answer goes to the action layer a piece at a time: the first is the whole talk's ask, with the
@@ -6408,15 +6430,15 @@ fn an_answers_pieces_are_asked_of_the_action_layer() {
 /// The rest of the lamp's own words is asked while the first still play, so it has longer to begin (24 Dec, #12464).
 #[test]
 fn the_rest_of_its_own_words_has_longer_to_begin_than_the_first() {
-    let own = |call_id| acts::start_within_us(call_id, false);
+    let own = |call_id| acts::start_within_us(call_id, acts::SaidFor::Own);
     assert_eq!(own("d-1.ab-1-s1"), acts::SAY_START_WITHIN_US);
     assert_eq!(own("d-1.ab-1-s2"), acts::REST_START_WITHIN_US);
     const { assert!(acts::REST_START_WITHIN_US > acts::SAY_START_WITHIN_US) };
     const { assert!(acts::REST_START_WITHIN_US < acts::CLAIM_US) };
-    assert_eq!(
-        acts::start_within_us("d-1.ab-1-s1", true),
-        acts::ANSWER_START_WITHIN_US
-    );
+    for to in [acts::SaidFor::Line("h-1.2-3"), acts::SaidFor::Due] {
+        let within = acts::start_within_us("d-1.ab-1-s1", to);
+        assert_eq!(within, acts::ANSWER_START_WITHIN_US, "{to:?}");
+    }
 }
 
 /// The PM's 06:44 item on #11876: a newer line came while the model was still in the round whose
@@ -8287,9 +8309,16 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     // While the lamp's own remark is said: nothing of the answer is.
     let (mind, _, room, stage, _) = in_a_room(Room::default(), None, vec![Turn::says(&[&story])]);
     let remark = "I wonder about that cat.".to_owned();
-    mind.say("d-9", 1, remark, &[], None, Duration::from_secs(1))
-        .await
-        .unwrap();
+    mind.say(
+        "d-9",
+        1,
+        remark,
+        &[],
+        acts::SaidFor::Own,
+        Duration::from_secs(1),
+    )
+    .await
+    .unwrap();
     let asked = said_ago("h-1.2-3", "tell me a story", 3);
     let stopping = async {
         tokio::time::sleep(Duration::from_millis(200)).await;

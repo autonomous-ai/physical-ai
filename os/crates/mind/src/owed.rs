@@ -371,9 +371,10 @@ mod tests {
             _: &str,
             text: &str,
             _: &[pai_msgs::WordMark],
-            _: Option<&str>,
+            to: acts::SaidFor,
             _: Duration,
         ) -> Result<String, String> {
+            assert_eq!(to, acts::SaidFor::Due, "what a person asked to be told of");
             self.0.said.lock().unwrap().push(text.to_owned());
             Ok(id.to_owned())
         }

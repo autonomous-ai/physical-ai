@@ -299,6 +299,42 @@ fn the_minds_own_line_waits_while_someone_talks() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// What a person asked to be told of, as a reminder that is due, starts in a pause of the talk and
+/// not in the middle of their words (`starts_in_a_pause` in `crates/voice/src/say.rs`).
+#[test]
+fn what_a_person_asked_to_be_told_starts_in_a_pause_of_the_talk() {
+    let (dir, bus, mut mind) = door("due");
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+        .unwrap();
+    let latest = |topic| bus.publisher(topic, pai_bus::Kind::Latest, "t").unwrap();
+    let (mut world, mut eyes) = (latest("world/state"), latest("humans/faces/tracked"));
+    let mut speaks = |speaking: bool| {
+        eyes.publish_json(
+            pai_bus::monotonic_us(),
+            &json!({"faces": [{"speaking": speaking}]}),
+        )
+        .unwrap();
+    };
+    world
+        .publish_json(pai_bus::monotonic_us(), &json!({"someone_talking": true}))
+        .unwrap();
+    speaks(true);
+    let mut asked = minds_words("d-1", minds_claim("person", 25_000_000), 20_000_000);
+    asked["expires_in_ms"] = json!(25_000);
+    assert!(first_goal(&mut mind, "d-1-s1", &asked).is_ok());
+    assert!(outcomes.recv(Duration::from_secs(1)).unwrap().is_none());
+    speaks(false);
+    let outcome: RobotOutcome = (outcomes.recv(Duration::from_secs(25)).unwrap().unwrap())
+        .parse()
+        .unwrap();
+    assert_eq!(
+        (outcome.ask.as_str(), outcome.outcome),
+        ("d-1-s1", Went::Did)
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The mind asks on the host's clock while the stand-in voice speaks on a scene's (contract 0.12).
 /// A scene's wall clock set an hour ahead (`pai-sim scene-clock --at`) left the mind's say judged
 /// stale and dropped unseen, so the moment read `quiet: late` (Bench M2 (b), scenes 5 and 7 at
