@@ -410,9 +410,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // refused already, so no lamp does anything else. Nor is reminders one:
         // the mind has a due reminder said. faq's knowledge no longer names
         // a search setting the voice had; a comment only.
+        // Nor is light-show: the shows are acts of pai-act's library, and faq's
+        // knowledge says "stop" ends one.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "fcf1cc61356182cb5d747ee5060e0e09ef83586b9cc10ed0a96060b148bcd869",
+            "c9c4b77103a399a5f1bc1f2deaff1bfc2f8b4d80814b0ecaefac7b6787d78b76",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
