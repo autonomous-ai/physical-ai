@@ -10869,6 +10869,34 @@ async fn an_early_talk_told_where_a_story_stopped_is_the_answer_unless_a_stop_ca
     }
 }
 
+/// As many lines answered as are kept: the next one's coming in pushes the oldest out, which is no
+/// news, and its early talk is the answer. A line said meanwhile is news, however many are kept.
+#[tokio::test]
+async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
+    for said_more in [false, true] {
+        let turns = (0..LINES_KEPT + 2).map(|_| Turn::says(&["Yes."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        for n in 0..LINES_KEPT {
+            hear(&mind, line(&format!("l-{n}"), &format!("line number {n}"))).await;
+        }
+        let keys = said_ago("h-1.2-3", "where are my keys?", 0);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, LINES_KEPT + 1).await;
+        assert!(model.asked()[LINES_KEPT].system.contains("line number 0"));
+        if said_more {
+            mind.lines.lock().unwrap().push_back(crate::LineKept {
+                id: "h-1.2-2".to_owned(),
+                words: "in the kitchen".to_owned(),
+                face: None,
+                at_us: crate::clock::now_us(),
+            });
+        }
+        mind.hear_aloud(keys).await.expect("answered");
+        let asks = LINES_KEPT + 1 + usize::from(said_more);
+        assert_eq!(model.asked().len(), asks, "{said_more}");
+    }
+}
+
 /// What the begun talk was told is no longer so: a forget, or the line itself is told another way.
 /// It is asked anew, and nothing of the first is said.
 #[tokio::test]
