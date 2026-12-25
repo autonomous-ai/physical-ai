@@ -2587,7 +2587,7 @@ def made_arrivals_test():
              {"arrival": 3, "what": "both lost and found", "gone_s": 3}, {"arrival": 4, "what": "comes back", "gone_s": 95}]
 
     def run(arrived=(5.2, 205.2), found="f1", beside="f1", both="f1", focus=(5.4, 205.4), more=(), second=(41.0,), blur=False, given=cases,
-            lamp_until=220):
+            lamp_until=220, known_at=205):
         r = Recording().world(4.0)
         for n in range(5, 220):
             name = ("scene0" if n < 20 else "scene1" if 30 <= n < 85 else "scene2" if 88 <= n < 100 else "scene3" if n >= 205 else None)
@@ -2595,7 +2595,10 @@ def made_arrivals_test():
             blurred = "blur1" if 60 <= n < 63 else None
             r.add(float(n), "humans/faces/tracked", {"faces": [{"id": i} for i in (name, other, blurred) if i]}, source="eyes")
             track = ("f1" if n < 20 else "f9" if n >= 205 else both if n >= 88 else beside if other else found)
-            people = [{"track": one} for one in (name and track, other, blur and blurred) if one]
+            ids = {"f9": ["f9", "scene3"]}.get(track, [track])
+            if 205 <= n < known_at:
+                track, ids = "scene3", ["scene3"]
+            people = [{"track": one, "ids": ids if one == track else [one]} for one in (name and track, other, blur and blurred) if one]
             if n < lamp_until:
                 r.add(n + 0.1, "world/state", {"people": people})
         told = [(at, "arrived", None) for at in arrived] + [(at, "face_came", "another0") for at in second]
@@ -2603,7 +2606,8 @@ def made_arrivals_test():
         for at, kind, ref in sorted(told, key=lambda one: one[0]):
             r.add(at, "world/events", {"kind": kind, "at_us": int(at * S), "ref": ref})
         for at in focus:
-            r.add(at, "attention/focus", {"track": "f1" if at < 100 else "f9", "why": "arrived"})
+            track = at if isinstance(at, str) else "f1" if at < 100 else "f9"
+            r.add(205.4 if isinstance(at, str) else at, "attention/focus", {"track": track, "why": "arrived"})
         r.files = {"cases.json": json.dumps({"cases": given})}
         return r.world(221.0).run("made-arrivals", "--cases", "{dir}/cases.json")
     expect("made-arrivals: told once and attended to passes", run(), 0, "CASE ok 1-walks-in: told once, 0.2 s after they came")
@@ -2612,6 +2616,10 @@ def made_arrivals_test():
     expect("made-arrivals: what was no face is nobody", run(), 0, "CASE ok 4-nobody-there: three times")
     expect("made-arrivals: both lost and found, the known one is the same", run(), 0, "CASE ok 5-both-lost-and-found: 3 s out of view")
     expect("made-arrivals: back after a good minute is told again", run(), 0, "CASE ok 6-comes-back: told once, 0.2 s after they came")
+    expect("made-arrivals: known some looks late, the attention on the number before is on them", run(known_at=207, focus=(5.4, "scene3")), 0,
+           "CASE ok 6-comes-back: told once")
+    expect("made-arrivals: known some looks late, and the attention on somebody else, is bad", run(known_at=207, focus=(5.4, "f1")), 1,
+           "CASE bad 6-comes-back: the lamp's attention didn't go to them")
     expect("made-arrivals: never told is bad", run(arrived=(5.2,)), 1, "CASE bad 6-comes-back: told as arrived 0 time(s)")
     expect("made-arrivals: told twice is bad", run(arrived=(5.2, 6.4, 205.2)), 1, "CASE bad 1-walks-in: told as arrived 2 time(s)")
     expect("made-arrivals: told late is bad", run(arrived=(5.2, 209.0)), 1, "CASE bad 6-comes-back: told only 4.0 s after they came")

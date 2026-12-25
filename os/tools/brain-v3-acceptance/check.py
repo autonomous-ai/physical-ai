@@ -4668,8 +4668,9 @@ def scene_made_arrivals(messages, report, args, requests):
                 wrong.append(f"told as arrived {len(told)} time(s)")
             elif told[0].at_us > at + ARRIVAL_TOLD_US:
                 wrong.append(f"told only {(told[0].at_us - at) / 1e6:.1f} s after they came")
-            now = track(at, at + 9_000_000)
-            if not any(m.payload.get("track") == now and at <= m.at_us <= at + ARRIVAL_TOLD_US for m in on(messages, "attention/focus") if now):
+            # They may get their old number back some looks after they came: all the world holds as theirs.
+            theirs = {one for m in states if at <= m.at_us < at + 9_000_000 for one in (m.payload.get("people") or [{}])[0].get("ids") or []}
+            if not any(m.payload.get("track") in theirs and at <= m.at_us <= at + ARRIVAL_TOLD_US for m in on(messages, "attention/focus")):
                 wrong.append("the lamp's attention didn't go to them")
             right = f"told once, {(told[0].at_us - at) / 1e6:.1f} s after they came, and the lamp attends to them" if told else ""
         else:
