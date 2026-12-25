@@ -593,7 +593,7 @@ mod tests {
                 .map(|tool| tool.name)
                 .collect()
         };
-        assert_eq!(of(ToolCaller::Talk).len(), 16);
+        assert_eq!(of(ToolCaller::Talk).len(), 17);
         let agent = [
             "move",
             "look",

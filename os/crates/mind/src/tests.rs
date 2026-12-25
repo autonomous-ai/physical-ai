@@ -10603,34 +10603,32 @@ async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
     }
 }
 
-/// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the
-/// voice holds open for it is told there will be no answer. With no turn open, nothing is said.
+/// A line settled as said to the lamp whose words the mind hasn't, as after a restart: whoever called the lamp
+/// is told that there is no answer, though the voice has no turn open for it. For one only the stream took as
+/// for the lamp nothing is said.
 #[tokio::test]
-async fn a_line_whose_words_are_not_here_ends_the_voices_turn_as_failed() {
-    use pai_msgs::VoiceNow;
+async fn whoever_called_is_told_when_the_words_are_not_here() {
+    use pai_msgs::AnswerEnd;
     let mut lamp = OnABus::new(says_all(), Vec::new()).await;
-    lamp.settled("h-1.2-3", Some("name"));
-    tokio::time::sleep(crate::acts::ASK_LIMIT + Duration::from_millis(400)).await;
-    assert!(lamp.stage.pieces.lock().unwrap().is_empty());
-    let mut now = lamp
-        .bus
-        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")
-        .unwrap();
-    let at_us = crate::clock::now_us();
-    let answers = VoiceNow {
-        answers: Some("h-1.2-4".into()),
-        at_us,
-    };
-    now.publish_json(at_us, &answers).unwrap();
-    lamp.settled("h-1.2-4", Some("name"));
-    let by = std::time::Instant::now() + Duration::from_secs(5);
-    while lamp.stage.pieces.lock().unwrap().is_empty() {
-        assert!(std::time::Instant::now() < by, "the turn was never ended");
-        tokio::time::sleep(Duration::from_millis(10)).await;
+    for (n, (why, end)) in [
+        ("name", AnswerEnd::Failed),
+        ("touch", AnswerEnd::Failed),
+        ("for_me", AnswerEnd::Whole),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        lamp.settled(&format!("h-1.2-{}", n + 3), Some(why));
+        let by = std::time::Instant::now() + Duration::from_secs(5);
+        while lamp.stage.pieces.lock().unwrap().len() <= n {
+            assert!(std::time::Instant::now() < by, "{why}: never told");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let ended = lamp.stage.pieces.lock().unwrap().clone();
+        assert_eq!(ended.len(), n + 1, "{why}");
+        assert_eq!(ended[n].0.ended, Some(end), "{why}");
+        assert!(ended[n].0.text.is_empty(), "{why}");
     }
-    let ended = lamp.stage.pieces.lock().unwrap().clone();
-    assert_eq!(ended.len(), 1);
-    assert_eq!(ended[0].0.ended, Some(pai_msgs::AnswerEnd::Failed));
     assert_eq!(lamp.asks_after_a_while().await, 0);
 }
 
