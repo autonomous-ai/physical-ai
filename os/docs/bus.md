@@ -1036,7 +1036,7 @@ of each, and its kind and period as a declaration, are in
 
 | Topic | What it carries | Kind | Published by | How often |
 |---|---|---|---|---|
-| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop` and `pai-name` | stream | The voice, with `mic2/audio` | 50 a second |
+| `mic2/over_voice` | The same 20 ms of microphone 2 as on `mic2/audio`, with a person over the lamp's voice kept, and more of that voice: for `pai-stop` | stream | The voice, with `mic2/audio` | 50 a second |
 | `mic1/audio`, `mic2/audio` | Sound, 20 ms at a time (16 kHz, one channel), as `json+pcm`: what the voice hears after its echo canceller | stream | The voice, only with `PAI_BUS=on` and `PAI_BUS_AUDIO=on` (`bus_out.rs`, `MicOut`); the capture worker itself never touches the bus | 50 a second |
 | `camera/image` | Where the newest picture is, and when it was taken. The picture itself stays in a file. Read by the voice for take a look's picture (#10152, always since #10242; subscriber `voice_look`, only while a look waits, which the eyes take as a look pending; [second-voice.md](second-voice.md)) and by pai-seen, and by pai-control's fast camera stream (subscriber `control`, only while a computer's stream runs, #10547), and by pai-bridge's `camera/jpeg` (its kept message, `Bus::latest`, at each look while a kit client subscribes, the kit is on, the lamp is not private and the ring shows its mark: the PM's c7719145864 ruling 2; [developer-kit-product.md](developer-kit-product.md)) | latched | Eyes | Every frame the camera makes, 25 a second (its one rate since #10314) |
 | `body/joint_states` | Position, speed and load of each joint | latched | Body | 10 to 20 a second |

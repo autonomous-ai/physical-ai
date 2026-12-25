@@ -33,7 +33,7 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
                 Nothing else changes. Off unless set
   --bus-root    the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
-It listens to mic2/over_voice (or mic1/audio) and publishes name/rising as each hearing begins,
+It listens to MICROPHONE/audio and publishes name/rising as each hearing begins,
 name/heard when it is over, name/near with --near, and how it is on diagnostics.
 It keeps no sound and writes none down.
 
@@ -228,16 +228,6 @@ fn report(
         .with("sound_lost", counted.lost)
 }
 
-/// The topic with a microphone's sound: mic2's is the one with a person over
-/// the lamp's voice kept. Mic1 never passes the canceller and has one sound.
-fn sound_of(microphone: &str) -> &'static str {
-    if microphone == "mic1" {
-        Audio::TOPICS[0]
-    } else {
-        Audio::OVER_VOICE_TOPIC
-    }
-}
-
 /// Both event topics are shown alive while no name is heard, so that a
 /// quiet longer than the bus's lease never takes either for gone (#891).
 fn renew(heard: &mut Publisher, rising: &mut Publisher) {
@@ -260,8 +250,8 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         Some(root) => Bus::new(root)?,
         None => Bus::from_environment()?,
     };
-    let topic = sound_of(&arguments.microphone);
-    let mut sound = bus.subscribe_typed(topic, NAME, Audio::TYPE)?;
+    let topic = format!("{}/audio", arguments.microphone);
+    let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
     // The first sign of each hearing, as soon as the score reaches the bar
@@ -1016,12 +1006,6 @@ mod tests {
             "{}",
             lines[10]
         );
-    }
-
-    #[test]
-    fn microphone_two_is_heard_with_a_person_over_the_lamp_kept() {
-        assert_eq!(sound_of("mic2"), "mic2/over_voice");
-        assert_eq!(sound_of("mic1"), "mic1/audio");
     }
 
     #[test]

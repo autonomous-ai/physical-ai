@@ -12,10 +12,7 @@ ngoại tuyến, đặt tùy chọn trước các tệp âm thanh.
 
 Nếu không truyền `--bus-root`, `pai-name` đọc `PAI_BUS_ROOT`, mặc định là
 `/run/pai-bus`. Khi bật cả `PAI_BUS=on` và `PAI_BUS_AUDIO=on` trong dịch vụ
-giọng nói, `pai-voice` phát âm thanh trên `mic2/audio`, và cùng âm thanh đó
-trên `mic2/over_voice`. `pai-name` và `pai-stop` nghe `mic2/over_voice`: ở đó
-giọng của đèn đã được lọc bớt, nhưng lời một người nói chen vào khi đèn đang
-nói vẫn được giữ lại.
+giọng nói, `pai-voice` phát âm thanh trên `mic2/audio`.
 
     pai-name --models /opt/pai/name/models --name-model /opt/robot/call.onnx
     pai-name check /opt/pai/name/models --name-model /opt/robot/call.onnx sample.wav

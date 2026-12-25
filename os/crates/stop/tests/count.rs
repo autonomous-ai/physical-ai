@@ -140,7 +140,7 @@ fn count(
                 .unwrap()
         };
     }
-    let mut microphone = says!("mic2/audio", Audio, "voice");
+    let mut microphone = says!(Audio::OVER_VOICE_TOPIC, Audio, "voice");
     let mut said = says!("voice/said", Speech, "voice");
     let mut playout = says!(VoicePlayout::TOPIC, VoicePlayout, "voice");
     let mut state = says!(VoiceState::TOPIC, VoiceState, "voice");
@@ -158,7 +158,7 @@ fn count(
             .unwrap(),
     );
     let up_by = Instant::now() + Duration::from_secs(20);
-    while bus.subscribers("mic2/audio").unwrap().is_empty() {
+    while bus.subscribers(Audio::OVER_VOICE_TOPIC).unwrap().is_empty() {
         assert!(Instant::now() < up_by, "pai-stop never listened");
         std::thread::sleep(Duration::from_millis(10));
     }

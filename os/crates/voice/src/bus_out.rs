@@ -308,12 +308,12 @@ struct SoundOut {
 }
 
 impl SoundOut {
-    fn on(bus: &Bus, topic: &str) -> io::Result<Self> {
-        Ok(Self {
-            to: bus.publisher_declared(topic, &pai_msgs::Audio::declaration(), SOURCE)?,
+    fn new(to: Publisher) -> Self {
+        Self {
+            to,
             held: Vec::with_capacity(AUDIO_BLOCK_BYTES * 2),
             sequence: 0,
-        })
+        }
     }
 
     /// Nothing waits for a listener, and a bus that fails costs the sound
@@ -366,11 +366,15 @@ impl MicOut {
             .into_iter()
             .find(|topic| topic.strip_suffix("/audio") == Some(microphone))
             .ok_or_else(|| io::Error::other("no audio topic for that microphone"))?;
-        let over_voice = pai_msgs::Audio::OVER_VOICE_TOPIC;
+        let sound = pai_msgs::Audio::declaration();
         Ok(Self {
-            audio: SoundOut::on(bus, topic)?,
-            over_voice: (over_voice.strip_suffix("/over_voice") == Some(microphone))
-                .then(|| SoundOut::on(bus, over_voice))
+            audio: SoundOut::new(bus.publisher_declared(topic, &sound, SOURCE)?),
+            // Only microphone 2 passes the canceller.
+            over_voice: (microphone == "mic2")
+                .then(|| {
+                    bus.publisher_declared(pai_msgs::Audio::OVER_VOICE_TOPIC, &sound, SOURCE)
+                        .map(SoundOut::new)
+                })
                 .transpose()?,
             alive_at_us: 0,
         })
