@@ -2524,12 +2524,17 @@ impl Mind {
     /// The lamp's own last lines and the ones said to it, oldest first, but for `now`: the
     /// lines being answered, which the model is given by themselves.
     async fn last_lines(&self, now: &[String]) -> Vec<Own> {
+        self.last_lines_at(now, clock::now_us).await
+    }
+
+    /// [`Self::last_lines`] by `clock`, read once the senses have answered.
+    async fn last_lines_at(&self, now: &[String], clock: impl FnOnce() -> u64) -> Vec<Own> {
         let senses = self.senses.clone();
         let (mut said, forgot_us) =
             tokio::task::spawn_blocking(move || (senses.own_lines(), senses.forgot_us()))
                 .await
                 .unwrap_or_default();
-        let now_us = clock::now_us();
+        let now_us = clock();
         self.withhold_while_told(&said, now_us);
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
