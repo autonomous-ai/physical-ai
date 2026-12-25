@@ -3057,6 +3057,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 quiet: quiet_now(),
                 heard: name.as_mut().is_some_and(|name| name.heard_line()),
                 stopped,
+                just_stopped: stop_in.as_ref().is_some_and(|stop| stop.holding(now_us)),
                 held_still,
                 maybe_stop,
                 program,

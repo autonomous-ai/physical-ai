@@ -38,6 +38,8 @@ pub(crate) struct Playing {
     light: Option<(ActRequest, u64)>,
     /// It has lit the ring.
     lit: bool,
+    /// Its light is on the ring, not given back.
+    has_ring: bool,
     /// Its script is done: it ends with its last move.
     done: bool,
 }
@@ -221,6 +223,7 @@ impl Act {
                     hushed: Vec::new(),
                     light: None,
                     lit: false,
+                    has_ring: false,
                     done: false,
                 });
             }
@@ -420,8 +423,9 @@ impl Act {
                 }
                 if kind == ActionKind::Light {
                     playing.lit = true;
-                    let holds = matches!(ask, turns::Ask::Light { back: false, .. })
-                        && !request.action.args.contains_key("lasts_ms");
+                    let lit = matches!(ask, turns::Ask::Light { back: false, .. });
+                    playing.has_ring = lit;
+                    let holds = lit && !request.action.args.contains_key("lasts_ms");
                     playing.light = holds.then(|| (request.clone(), now_us));
                 }
                 if !playing.open.iter().any(|(open, _)| *open == id) {
@@ -437,6 +441,13 @@ impl Act {
             }
             _ => {}
         }
+        let whose = &playing.request;
+        let lights = turns::Lights {
+            line: turns::heard_line(whose),
+            asked_us: self.turns.asked_us(&whose.id),
+        };
+        let keeps = playing.has_ring && turns::by_a_person(whose);
+        self.turns.ring_has(keeps.then_some(lights));
         self.taken(&request, taken, now_us);
     }
 
@@ -484,6 +495,7 @@ impl Act {
         now_us: u64,
     ) {
         let id = playing.request.id.clone();
+        self.turns.ring_has(None);
         if self.turns.has_head(&id) {
             for of in playing.moves() {
                 self.parts.send(turns::Ask::End {
@@ -889,6 +901,63 @@ mod tests {
         assert_eq!((end.who, end.outcome), (pai_msgs::Actor::Light, Went::Did));
         assert_eq!(end.took_ms, (over_us - lit_us) / 1_000);
         assert_eq!(lamp.moves(), 0);
+    }
+
+    /// A show a person asked for keeps the ring until it is over: a mark in the lamp's words, an idea of its own and
+    /// the light for the call it answers are passed over. What a person asks for since goes, and the light for a newer call.
+    #[test]
+    fn a_show_somebody_asked_for_keeps_the_ring_until_it_is_over() {
+        let show = r#"echo '{"id": "light", "action": {"kind": "light", "what": "blue"}}'; sleep 1; echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("show", show);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        for (line, at_us) in [("l-0", 500), ("l-1", 1_000), ("l-2", 2_000)] {
+            lamp.act.turns.line_ended(line, at_us);
+        }
+        let now = pai_ipc::monotonic_us();
+        let show = json!({"id": "a1", "at_us": now, "cause": "l-1", "asked_by": "l-1", "from": "talk",
+            "action": {"kind": "act", "what": "sway"}});
+        lamp.requests.publish_json(now, &show).unwrap();
+        lamp.until("its light", |lamp| !lamp.lit.is_empty());
+        let called = |line: Value| json!({"cause": ActRequest::CALLED, "args": {"line": line}});
+        let mark = |line: &str| json!({"when": {"of": line, "mark": "k1"}, "asked_by": line});
+        let asks = [
+            ("talk", mark("l-1"), false),
+            ("talk", mark("l-2"), false),
+            ("thought", json!({}), false),
+            ("thought", json!({"asked_by": "l-1"}), false),
+            ("thought", json!({"asked_by": "l-0"}), false),
+            ("expression", called(json!("l-1")), false),
+            ("expression", called(json!("l-0")), false),
+            ("expression", called(Value::Null), true),
+            ("expression", called(json!("l-2")), true),
+            ("talk", json!({"asked_by": "l-2"}), true),
+        ];
+        let ask = |lamp: &mut Lamp, n: usize, from: &str, with: &Value| {
+            let now = pai_ipc::monotonic_us();
+            let mut ask = json!({"id": format!("n{n}"), "at_us": now, "cause": "l-1", "from": from,
+                "action": {"kind": "light", "what": "red", "args": with["args"]}});
+            if with["args"].is_null() {
+                ask["action"]["args"] = json!({"level": 3});
+            }
+            for name in ["when", "asked_by", "cause"] {
+                if let Some(value) = with.get(name) {
+                    ask[name] = value.clone();
+                }
+            }
+            let ask: ActRequest = serde_json::from_value(ask).unwrap();
+            let gate = lamp.act.gate(now);
+            lamp.act.turns.request(&ask, &gate, &|_| Some(true), now)
+        };
+        for (n, (from, with, goes)) in asks.iter().enumerate() {
+            let taken = ask(&mut lamp, n, from, with);
+            match goes {
+                true => assert!(matches!(taken, turns::Taken::Given(_)), "{with}: {taken:?}"),
+                false => assert_eq!(taken, turns::Taken::Passed("busy"), "{with}"),
+            }
+        }
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        let taken = ask(&mut lamp, 20, "thought", &json!({}));
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
     }
 
     /// A person's stop ends an act whole: its script is gone, its light is given back, and no other

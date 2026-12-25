@@ -25,6 +25,7 @@ pub mod door;
 pub mod for_me;
 pub mod held;
 pub mod http;
+pub mod lately;
 pub mod library;
 pub mod looked;
 pub mod marks;
@@ -367,6 +368,31 @@ impl Sayer {
     }
 }
 
+/// The words `line` brought, each speaker's apart, oldest first: an answer to two people is still
+/// two people's lines. Lines one after another are one entry when one face said them, or when no
+/// face was seen saying either: nobody can tell those apart.
+fn by_speaker(line: &Line, world: Option<&Value>) -> Vec<(Sayer, String)> {
+    let earlier = line.earlier.iter().map(|one| (&one.face, &one.words));
+    let mut said: Vec<(Sayer, String)> = Vec::new();
+    for (face, words) in earlier.chain([(&line.face, &line.words)]) {
+        let (by, words) = (Sayer::seen(face.as_deref(), world), words.trim());
+        if words.is_empty() {
+            continue;
+        }
+        match said.last_mut() {
+            Some((before, all))
+                if by.is(before, world) == Some(true)
+                    || (by.face.is_none() && before.face.is_none()) =>
+            {
+                all.push('\n');
+                all.push_str(words);
+            }
+            _ => said.push((by, words.to_owned())),
+        }
+    }
+    said
+}
+
 /// Memory's id of the known person whose face said `line`; none when the lamp can't tell who did.
 /// For asking the lamp's own programs alone: no model is given it.
 fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
@@ -409,15 +435,34 @@ fn misnamed(why: Option<pai_msgs::CalledWhy>, words: &str) -> bool {
     why == Some(pai_msgs::CalledWhy::Name) && !call::names_the_lamp(words)
 }
 
-/// What the model is told of a line called by the lamp's name when its words don't have it. Told
-/// nothing of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp,
-/// 25 Dec). Nothing for any other.
+/// What the model is told of a line said to the lamp when its words don't have its name. Told nothing
+/// of it, it asked about the word: "you called me Halen again, is that me?" (the test lamp, 25 Dec).
+/// A line taken as said to it by its words alone may have the name in it too: "Hey Lamp" was written
+/// as another word 35 of 37 times (26 Dec). There it isn't sure, and is told so, as the judge is
+/// ([`for_me`]). That the word was written wrong is not enough: it is told that they never said it.
+/// This stands with the line being answered alone; beside an earlier one only the sure one does
+/// ([`MISNAMED`]), as told of each ordinary line it took their words for its name.
 fn name_note(line: &Line) -> &'static str {
-    if misnamed(line.why, &line.words) {
-        "\n\nThey called you by your name as they began this line: you know the sound of it. Its \
-         words have another word there, or none, because your name was written down wrong."
-    } else {
-        ""
+    use pai_msgs::CalledWhy::{ForMe, Name};
+    match line.why {
+        Some(Name | ForMe) if call::names_the_lamp(&line.words) => "",
+        Some(Name) => {
+            "\n\nThey called you by your name as they began this line: you know the sound of it. \
+             It was written down wrong, so its words have another word there, or none. If the line \
+             is only such a word, they said \"Lamp\" and nothing more: they are calling you and \
+             want to hear that you're there. They never said the word that was written, so they'd \
+             be puzzled to be asked about it. Where you asked about such a word before, the \
+             writing was wrong, not they."
+        }
+        Some(ForMe) => {
+            "\n\nThis line was said to you, and your name isn't in its words. If it is only a \
+             name, a place or another short word that asks nothing, then most likely they said \
+             \"Lamp\" and it was written down wrong. They are calling you and want to hear that \
+             you're there. They never said the word that was written, so they'd be puzzled to be \
+             asked about it. Where you asked about such a word before, the writing was wrong, not \
+             they. If it says more, it means what it says, and a name in it is whoever they mean."
+        }
+        _ => "",
     }
 }
 
@@ -656,37 +701,6 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
         },
     );
     format!("Your light now: {shows}, {whose}, {since}.")
-}
-
-/// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
-/// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
-/// and from what it was answered. A line of theirs is told as another person's than the one speaking
-/// `now` only when their faces say so ([`Sayer::is`]). Nothing when nothing was said.
-pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> String {
-    if lines.is_empty() {
-        return String::new();
-    }
-    let mut text = String::from("\n\nWhat was said in the last 10 minutes, oldest first:");
-    for line in lines {
-        let ago = ago(line.ago);
-        if line.as_is {
-            text.push_str(&format!("\n- {ago}, {}", line.text));
-            continue;
-        }
-        let words: String = line.text.chars().take(OWN_CHARS).collect();
-        text.push_str(&format!(
-            "\n- {ago}, {}: \"{}\"{}{}",
-            match line.by.is(now, world) {
-                _ if !line.theirs => "you said",
-                Some(false) => "another person, not the one speaking to you now, said",
-                _ => "they said",
-            },
-            words.replace('"', "'").replace(['\n', '\r'], " "),
-            if line.cut { " (cut short)" } else { "" },
-            if line.misnamed { MISNAMED } else { "" }
-        ));
-    }
-    text
 }
 
 /// The slowest the lamp speaks, in characters a second, and what it may wait before it begins: how
@@ -1043,10 +1057,17 @@ const UNTOLD_KEPT: usize = 64;
 /// the stream's is: with no such file the build fails, and a lamp never runs without it.
 pub const CHARACTER: &str = include_str!("../../../deploy/robots/lamp/thought/character.md");
 
-/// Who the lamp is ([`CHARACTER`]), then how it is asked to speak. Short and plain: the voice
-/// says every word of it.
+/// What the lamp is made of: the robot's own file too, as another robot has another body. It is a
+/// fact told, so that the lamp needn't guess when somebody asks. The stream (`pai-thought`) doesn't
+/// read it yet.
+pub const BODY: &str = include_str!("../../../deploy/robots/lamp/thought/body.md");
+
+/// Who the lamp is ([`CHARACTER`]), what it is made of ([`BODY`]), then how it is asked to speak.
+/// Short and plain: the voice says every word of it.
 pub const PERSONA: &str = concat!(
     include_str!("../../../deploy/robots/lamp/thought/character.md"),
+    "\n",
+    include_str!("../../../deploy/robots/lamp/thought/body.md"),
     "\n",
     "You answer what was just said to you, out loud, in plain spoken words, the way you would say \
 them across a desk. You talk like a curious kid: short, warm, everyday words, one thought at a \
@@ -1136,9 +1157,12 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 19] = [
+const NOT_TOLD: [&str; 21] = [
     "/signals",
+    // Told in words, with its times ([`lately`]), as these two are, which have a part of it.
     "/happened",
+    "/news",
+    "/self/last",
     "/memory",
     "/self/motors",
     "/self/mood/breath",
@@ -1644,9 +1668,12 @@ impl Mind {
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
         self.person_said(&line);
+        // Before the world is read: a forget between the two is then one since.
+        let forgot_us = self.senses.forgot_us();
         let world = self.senses.world();
         let by = Sayer::seen(line.face.as_deref(), world.as_ref());
         let face_n = by.face_n;
+        let said_by = by_speaker(&line, world.as_ref());
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
                 lines.push_back(LineKept {
@@ -1832,7 +1859,13 @@ impl Mind {
             } else {
                 &answer.text
             };
-            self.journal(&line, self.still_known(&answer), face_n, said);
+            // Nobody found before a forget is told of after it: it may have been of them.
+            let forgot = forgot_us != self.senses.forgot_us();
+            let said_by = said_by.into_iter().map(|(by, words)| match by.person {
+                Some(_) if forgot => (Sayer { person: None, ..by }, words),
+                _ => (by, words),
+            });
+            self.journal(&line, said_by.collect(), said);
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
@@ -1997,11 +2030,8 @@ impl Mind {
         }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
-        system.push_str(&own_lines_note(
-            &own,
-            &Sayer::seen(line.face.as_deref(), world.as_ref()),
-            world.as_ref(),
-        ));
+        let now = Sayer::seen(line.face.as_deref(), world.as_ref());
+        system.push_str(&self.lately(&own, &now, world.as_ref(), &[&line.line]));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self
@@ -2278,15 +2308,13 @@ impl Mind {
     /// is not kept, nor a program's note ([`Line::is_note`]): nobody said it, so it is never
     /// recalled or learned as the person's words; nor a care turn. Off the answer's path, and a refusal changes
     /// nothing but the journal's line. Of an answer whose words no record may have, `said` is empty.
-    fn journal(&self, line: &Line, person: Option<String>, face_n: Option<u64>, said: &str) {
-        let heard = line.all_words();
-        let heard = heard.trim();
-        if heard.is_empty() || line.is_note() || line.care {
+    fn journal(&self, line: &Line, said_by: Vec<(Sayer, String)>, said: &str) {
+        if said_by.is_empty() || line.is_note() || line.care {
             return;
         }
         // The time of the clock its lines are heard on, which on the virtual lamp is the scene's.
         let at_unix_ms = clock::wall_ms().unwrap_or(0);
-        let (heard, said) = (heard.to_owned(), said.trim().to_owned());
+        let said = said.trim().to_owned();
         let (actors, senses) = (self.actors.clone(), self.senses.clone());
         let unnamed = self.unnamed.clone();
         tokio::task::spawn_blocking(move || {
@@ -2307,23 +2335,30 @@ impl Mind {
                     Err(why) => eprintln!("pai-mind: earlier lines not told whose: {why}"),
                 }
             }
-            // One whose face was given a name only while the lamp answered is known now.
-            let person = person.or_else(|| person_with(face_n, world.as_ref()));
-            let nobody = person.is_none();
-            let body = journal_line(at_unix_ms, &heard, &said, person);
-            match actors.journal(&new_id("journal"), &body) {
-                Ok(kept) => {
-                    if let (true, Some(face_n), Some(id)) = (nobody, face_n, kept["id"].as_u64()) {
-                        unnamed.push(Unnamed {
-                            face_n,
-                            id,
-                            at: at_unix_ms,
-                            forgot_us,
-                            stay_us,
-                        });
+            let last = said_by.len() - 1;
+            for (n, (by, heard)) in said_by.into_iter().enumerate() {
+                // One whose face was given a name only while the lamp answered is known now.
+                let person = by.person.or_else(|| person_with(by.face_n, world.as_ref()));
+                let nobody = person.is_none();
+                // The one answer is to them all, and stands with the newest.
+                let said = if n == last { said.as_str() } else { "" };
+                let body = journal_line(at_unix_ms, &heard, said, person);
+                match actors.journal(&new_id("journal"), &body) {
+                    Ok(kept) => {
+                        if let (true, Some(face_n), Some(id)) =
+                            (nobody, by.face_n, kept["id"].as_u64())
+                        {
+                            unnamed.push(Unnamed {
+                                face_n,
+                                id,
+                                at: at_unix_ms,
+                                forgot_us,
+                                stay_us,
+                            });
+                        }
                     }
+                    Err(why) => eprintln!("pai-mind: a line not journalled: {why}"),
                 }
-                Err(why) => eprintln!("pai-mind: a line not journalled: {why}"),
             }
         });
     }
@@ -2988,7 +3023,7 @@ impl Mind {
         said
     }
 
-    /// The answer the lamp is still saying, as a last line after [`own_lines_note`]'s: the lamp's
+    /// The answer the lamp is still saying, as a last line after [`lately::note`]'s: the lamp's
     /// own remark, worded meanwhile, doesn't begin the same story again. Empty once `own` has a
     /// line of the lamp's from since that answer began, or when its words must be over.
     fn saying_note(&self, own: &[Own]) -> String {
