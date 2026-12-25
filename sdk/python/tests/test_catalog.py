@@ -66,7 +66,7 @@ def test_sensor_fields_explain_each_reading_and_its_unit():
             "swaps": "swaps", "swaps_per_second": "swaps/s",
         },
         "ears/level": {"level_db": "dBFS", "floor_db": "dBFS"},
-        "ears/sudden": {"peak_db": "dBFS", "floor_db": "dBFS", "loud_ms": "ms", "ago_ms": "ms"},
+        "ears/sudden": {"sure": "0 to 1", "peak_db": "dBFS", "floor_db": "dBFS", "loud_ms": "ms", "ago_ms": "ms"},
         "room/presence": {"nobody_s": "s"},
         "eyes/near": {"size": "0 to 1"},
         "board/heat": {"c": "°C", "trip_c": "°C"},
