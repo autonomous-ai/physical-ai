@@ -23,13 +23,16 @@ from websockets.sync.client import unix_connect
 
 from ._catalog import catalog
 from .errors import NotConnected
-from .mcp_server import NoSuchTool, Refused, Server, WithPictures, serve
+from .mcp_server import NoSuchTool, Server, WithPictures, serve
 
 SOCKET = "/run/pai-control/control.sock"
 
 # One call through the robot's door: a tool's name and its inputs, and what came of it,
 # ``{"ok": true, "result": ..., "pictures": [base64 JPEG, ...]}`` or ``{"ok": false, "why": ...}``.
 Door = Callable[[str, dict[str, Any]], dict[str, Any]]
+
+# How long the door may take to answer the hello, as `pai.connect` gives the bridge.
+HELLO_WITHIN = 5.0
 
 # The work's number, which Hermes puts beside a call's inputs (its plugin of ours, never the model).
 TASK = "_task"
@@ -53,8 +56,11 @@ class ControlDoor:
             raise NotConnected(f"the robot's door: {error}") from error
         try:
             self._door.send(json.dumps(hello))
-            while (said := json.loads(self._door.recv())).get("re") != 1:
+            while (said := json.loads(self._door.recv(timeout=HELLO_WITHIN))).get("re") != 1:
                 pass
+        except TimeoutError as error:
+            self._door.close_socket()
+            raise NotConnected("the robot's door didn't answer the hello") from error
         except (OSError, WebSocketException) as error:
             raise NotConnected(f"the robot's door closed: {error}") from error
         if said.get("ok") is not True:
@@ -107,12 +113,17 @@ def _why(said: dict[str, Any]) -> str:
 
 class AgentTools(Server):
     """One server for all of an agent's work: each call says which piece it is for (:data:`TASK`), and
-    ``open_door`` makes a door for that number at its first call."""
+    ``open_door`` makes a door for that number at its first call.
+
+    What the robot doesn't do is an answer, in words. Only a door that can't be reached is an error: an
+    agent such as Hermes counts errors against the whole server, and after a few lets no work's call
+    through, a stop neither."""
 
     def __init__(self, open_door: Callable[[int], Door]) -> None:
         super().__init__("this robot")
         self._open = open_door
         self._doors: dict[int, Door] = {}
+        self._opening: dict[int, threading.Lock] = {}
         self._tools = {tool["name"]: tool for tool in catalog()["tools"] if "agent" in tool["inputs"]}
 
     def tools(self) -> list[dict[str, Any]]:
@@ -127,16 +138,19 @@ class AgentTools(Server):
         args = dict(args)
         task = args.pop(TASK, None)
         if type(task) is not int:
-            raise Refused(f"{name} wasn't done: it is for no piece of work the robot knows")
+            return f"{name} wasn't done: it is for no piece of work the robot knows"
         came = self._door(task)(name, args)
         if came.get("ok") is not True:
             # What was done before it ended is part of the answer: two moves of three, say.
             done = f" (so far: {json.dumps(came['result'], ensure_ascii=False)})" if came.get("result") else ""
-            raise Refused(f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}")
+            return f"{name} wasn't done: {came.get('why') or 'the robot gave no reason'}{done}"
         return WithPictures(came.get("result"), came["pictures"]) if came.get("pictures") else came.get("result")
 
     def _door(self, task: int) -> Door:
         with self._lock:
+            opening = self._opening.setdefault(task, threading.Lock())
+        # Under this work's own lock: a door that doesn't answer holds up no other work.
+        with opening:
             door = self._doors.get(task)
             # A door that closed, as pai-control started anew say, is made again.
             if door is None or getattr(door, "lost", None):
@@ -159,8 +173,8 @@ def main() -> None:
     reading, writing = sys.stdin.buffer, sys.stdout.buffer
     # Only the protocol goes to stdout; anything else printed would break it.
     sys.stdout = sys.stderr
-    # It closes its doors when its reading ends.
-    serve(AgentTools(lambda task: ControlDoor(task, socket=socket, token=token)), reading, writing)
+    # Each call lasts as long as its act, and a stop waits behind none. It closes its doors when its reading ends.
+    serve(AgentTools(lambda task: ControlDoor(task, socket=socket, token=token)), reading, writing, at_once=None)
 
 
 if __name__ == "__main__":
