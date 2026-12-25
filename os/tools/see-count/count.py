@@ -4,10 +4,11 @@
     count.py OUT.jsonl --base URL --key-file FILE --model NAME [--asks FILE] [--stream nothing|saw]
                        [--times N] [--folder DIR] [--only ID,ID] [--lift]
 
-Asks each question of questions.json as `pai-mind` does: its own first request (asks.jsonl, README.md says how it is
-made) with the question's words, then, once the model has called `see`, its second one with the question's picture. Two
-questions at a time. Adds one line per question to OUT.jsonl as it ends, and prints a table. The key is read from its
-file and never printed. The pictures are fetched from their sources into DIR, or a folder that goes when it ends.
+Asks each question of questions.json as `pai-mind` does: its own first request (asks.jsonl, README.md says
+how it is made) with the question's words, then, once the model has called `see`, its next one with the
+question's picture, until it calls nothing more. Two questions at a time. Adds one line per question to
+OUT.jsonl as it ends, and prints a table. The key is read from its file and never printed. The pictures are
+fetched from their sources into DIR, or a folder that goes when it ends.
 """
 import argparse
 import base64
@@ -28,6 +29,7 @@ import pictures  # noqa: E402
 
 AT_ONCE = 2
 MOST_CALLS = 4  # acts::MOST_ACTS
+MOST_ROUNDS = 8  # mind::MOST_ROUNDS
 SHUT = '{"ok":false,"why":"camera_closed"}'  # see::why::CLOSED
 
 
@@ -73,11 +75,12 @@ def first_of(asks, question, model):
     return body
 
 
-def second_of(asks, first, calls, jpeg):
-    """The mind's second request: `first`, the calls as it was asked them, an answer to each, and no functions.
+def next_of(asks, asked, calls, jpeg):
+    """The mind's next request: the one just `asked`, the calls as it was asked them, and an answer to each.
+    The functions stay when its own second request has them (build 4), and go when not (build 3).
     With no `jpeg` the camera is shut."""
-    body = {name: value for name, value in first.items() if name != "tools"}
-    body["messages"] = list(first["messages"])
+    body = {name: value for name, value in asked.items() if name != "tools" or "tools" in asks["second"]}
+    body["messages"] = list(asked["messages"])
     said = [{"id": id, "type": "function", "function": {"name": name, "arguments": json.dumps(
         json.loads(arguments or "{}"), sort_keys=True, separators=(",", ":"), ensure_ascii=False)}}
         for id, name, arguments in calls]
@@ -104,26 +107,31 @@ def judged(question, said):
 
 def row_of(url, key, model, asks, folder, lift, question):
     row = {name: question[name] for name in ("id", "kind", "ask", "answer", "wrong")}
+    asks = asks["note" if question["kind"] == "note" else question["people"]]
     jpeg = None
     try:
         if "picture" in question:
             row["picture"] = question["picture"]["page"]
             jpeg, light = pictures.as_the_lamp_sees(question, folder, lift)
             row.update(light=round(light), bytes=len(jpeg))
-        first = first_of(asks[question["people"]], question, model)
-        words, calls, took = ask(url, key, first)
-        calls = calls[:MOST_CALLS]
-        names = [name for _, name, _ in calls]
-        row.update(called=names, looked="see" in names, first_s=took, before=words)
+        body, looks, seconds, heard = first_of(asks, question, model), 0, [], []
+        for _ in range(MOST_ROUNDS):
+            words, calls, took = ask(url, key, body)
+            calls = calls[:MOST_CALLS] if body.get("tools") else []
+            names = [name for _, name, _ in calls]
+            seconds.append(took)
+            heard += [words] if words else []
+            looks += names.count("see")
+            row.update(called=row.get("called", []) + names, looks=looks, looked=looks > 0, seconds=seconds)
+            if not calls or question["kind"] in ("no look", "note") or not set(names) <= {"see", "look"}:
+                break
+            body = next_of(asks, body, calls, jpeg)
+        said = " / ".join(heard)
         if question["kind"] == "no look":
-            return dict(row, said=words, mark="wrong" if row["looked"] else "right")
-        if row["looked"] and set(names) <= {"see", "look"}:
-            said, _, row["second_s"] = ask(url, key, second_of(asks[question["people"]], first, calls, jpeg))
-        elif names:
-            # Its other calls need the lamp to answer them: not asked on.
-            return dict(row, said=words, mark="read")
-        else:
-            said = words
+            return dict(row, said=said, mark="wrong" if looks else "right")
+        if calls:
+            # Another function, which needs the lamp to answer it, or it never stopped calling, or `see` for a note.
+            return dict(row, said=said, mark="read")
         return dict(row, said=said, mark=judged(question, said))
     except Exception as error:  # noqa: BLE001 - one question's trouble is told in its line, and the rest go on
         code = getattr(error, "code", None)
@@ -142,7 +150,7 @@ def main(argv=None):
     parser.add_argument("--times", type=int, default=1)
     parser.add_argument("--folder", type=pathlib.Path, help="keep the pictures here, out of the repo: some show people")
     parser.add_argument("--only", default="", help="these questions alone, by id")
-    parser.add_argument("--lift", action="store_true", help="dark pictures lifted as the eyes lift them to find a face, "
+    parser.add_argument("--lift", action="store_true", help="dark pictures lifted as the eyes lift one for a face, "
                                                             "which the lamp does not do for the talk")
     args = parser.parse_args(argv)
     questions = json.loads((HERE / "questions.json").read_text())
@@ -151,7 +159,11 @@ def main(argv=None):
         parser.error("--only names a question that isn't there")
     questions = [question for question in questions if not only or question["id"] in only]
     asks = [json.loads(line) for line in args.asks.read_text().splitlines()]
+    # A program's note is offered no `see`: only a file that has such a request is asked of one.
+    note = next((row for row in asks if row["stream"] == "note"), None)
+    questions = [question for question in questions if note or question["kind"] != "note"]
     asks = {row["people"]: row for row in asks if row["stream"] == args.stream}
+    asks["note"] = note
     key, url = args.key_file.read_text().strip(), args.base.rstrip("/") + "/chat/completions"
     rows = []
     with tempfile.TemporaryDirectory(prefix="see-count-") as own:
@@ -164,12 +176,14 @@ def main(argv=None):
                 row.update(asks=args.asks.name, stream=args.stream)
                 out.write(json.dumps(row, ensure_ascii=False) + "\n")
                 out.flush()
-    print("| kind | asked | looked | right | wrong | to read | failed |\n|---|---|---|---|---|---|---|")
+    print("| kind | asked | looked | more than once | right | wrong | to read | failed |")
+    print("|" + "---|" * 8)
     for kind in dict.fromkeys(row["kind"] for row in rows):
         some = [row for row in rows if row["kind"] == kind]
         marks = [sum(row.get("mark") == mark for row in some) for mark in ("right", "wrong", "read")]
         looked, failed = sum(row.get("looked", False) for row in some), sum("failed" in row for row in some)
-        print(f"| {kind} | {len(some)} | {looked} | {' | '.join(map(str, marks))} | {failed} |")
+        again = sum(row.get("looks", 0) > 1 for row in some)
+        print(f"| {kind} | {len(some)} | {looked} | {again} | {' | '.join(map(str, marks))} | {failed} |")
     failed = [row for row in rows if "failed" in row]
     for row in failed:
         print(f"{row['id']} failed: {row['failed']}")

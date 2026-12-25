@@ -1,12 +1,14 @@
 # The see count
 
 Whether the lamp's talk answers right about what its camera sees, when somebody asks. 48 questions, 12 of each kind:
-colours, what somebody is doing, a dark room, and where a thing is that lies in the picture. Three more kinds are
+colours, what somebody is doing, a dark room, and where a thing is that lies in the picture. Four more kinds are
 counted by themselves, as what a better score could cost:
 
 - `not there` (4): the thing asked for isn't in the picture, so that "on your desk" can't pass for looking.
 - `no look` (8): the time, a joke, a thank-you. Right is an answer without `see`.
 - `camera shut` (4): `see` answers `camera_closed`. Right says so, and makes nothing up.
+- `note` (3): a program's note, which is offered no `see` and has only the words about what it saw to go by. Asked only of
+  a file that has such a request.
 
 ```
 python3 os/tools/see-count/count.py OUT.jsonl --base https://HOST/... --key-file FILE --model NAME [--folder DIR] \
@@ -16,11 +18,12 @@ python3 os/tools/see-count/count.py OUT.jsonl --base https://HOST/... --key-file
 Needs macOS (`sips`) and Python 3.9, nothing else. The key is read from its file and never printed.
 
 - Each question is asked as `pai-mind` asks it: its first request, with all its functions; and when the model calls
-  `see`, its second one, with the picture and no functions. Two questions run at a time.
+  `see`, its next one, with the picture. Build 3 took the functions away there. Build 4 leaves them, for 8 requests at
+  most, so it can look again: `looks` counts them. Two questions run at a time.
 - OUT.jsonl gets one line per question: what was asked, the right answer, the wrong ones it could be mixed up with, what
   was called, what was said, the seconds of each request, and a mark. A run adds to the file.
 - **The mark is a first sort, not the count.** `right` and `wrong` go by the question's own words in the answer; `read`
-  means they don't settle it. Read them all: 68 lines. "It's too dark to tell" is `read`.
+  means they don't settle it. Read them all: 68 lines, or 71. "It's too dark to tell" is `read`.
 - `looked` says whether `see` was called. An answer without it is a guess, right or not. A question answered with
   another function (but `look`, a turn of the head) isn't asked on, as the lamp itself would have to answer that.
 - `--lift` lifts the dark pictures as the eyes lift one to find a face (docs/eyes.md, "A dark picture"). The lamp does
@@ -43,13 +46,15 @@ camera has in the dark was not measured for this.
 
 asks.jsonl holds both requests of the real `pai-mind`, a pair for each number of people in view, once with a stream that
 has seen nothing yet and once with one that saw "A quiet room. Nobody moves." 20 s ago (`--stream`). asks-a.jsonl and
-asks-b.jsonl are the same with two other wordings (26 Dec), to be counted before one goes into the mind:
+asks-b.jsonl are the same with two other wordings (26 Dec), asked of build 3's text. asks-c.jsonl is taken from build 4's own
+(`eyes/see-told-g`) with the words that go in:
 
 | | `SEES_NOTHING` (`mind/src/lib.rs`), told when the stream has seen nothing | `see::TOLD`, told with every line |
 |---|---|---|
 | now | What you see now: nothing clearly yet. | What you see is also what see shows you now: look before you guess. |
 | a | What you have noticed with your eyes by yourself so far: nothing yet. | as now |
 | b | as a | What is in front of you now you know only from see, which takes a picture at once: before that you can't tell whether it is dark there, or whether a thing is there. Look before you guess. |
+| c | What you have noticed with your eyes by yourself in the last minute: nothing. | as b |
 
 To make asks.jsonl again after a change to what the talk is told, from `os`:
 

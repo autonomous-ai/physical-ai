@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import unittest.mock
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -49,9 +50,12 @@ class Model(http.server.BaseHTTPRequestHandler):
 class Count(unittest.TestCase):
     def test_the_second_request_is_the_minds_own(self):
         for row in ASKS:
+            if row["stream"] == "note":
+                self.assertNotIn("see", [tool["function"]["name"] for tool in row["first"]["tools"]])
+                continue
             call = row["second"]["messages"][2]["tool_calls"][0]
             calls = [(call["id"], call["function"]["name"], call["function"]["arguments"])]
-            self.assertEqual(count.second_of(row, row["first"], calls, b"the picture"), row["second"])
+            self.assertEqual(count.next_of(row, row["first"], calls, b"the picture"), row["second"])
 
     def test_the_first_request_has_the_questions_words_and_see(self):
         people = {question["people"] for question in QUESTIONS}
@@ -69,11 +73,11 @@ class Count(unittest.TestCase):
 
     def test_the_questions_are_whole(self):
         kinds = [question["kind"] for question in QUESTIONS]
-        self.assertEqual([kinds.count(kind) for kind in dict.fromkeys(kinds)], [12, 12, 12, 12, 4, 8, 4])
+        self.assertEqual([kinds.count(kind) for kind in dict.fromkeys(kinds)], [12, 12, 12, 12, 4, 8, 4, 3])
         self.assertEqual(len({question["id"] for question in QUESTIONS}), len(QUESTIONS))
         for question in QUESTIONS:
             self.assertEqual("dark" in question, question["kind"] == "dark")
-            if question["kind"] in ("no look", "camera shut"):
+            if question["kind"] in ("no look", "camera shut", "note"):
                 self.assertNotIn("picture", question)
                 continue
             self.assertTrue(question["right"] and question["wrong"] and question["picture"]["by"], question["id"])
@@ -110,9 +114,17 @@ class Count(unittest.TestCase):
         self.assertEqual(rows["no-look-time"]["mark"], "wrong", "it looked for nothing")
         shut = [body for body in Model.asked if body["messages"][-1].get("content") == count.SHUT]
         self.assertEqual((len(shut), rows["shut-mug"]["mark"]), (1, "wrong"))
-        self.assertIn("| colour | 2 | 1 | 1 | 0 | 1 | 0 |", told.getvalue())
+        self.assertIn("| colour | 2 | 1 | 0 | 1 | 0 | 1 | 0 |", told.getvalue())
         sent = [body for body in Model.asked if body["messages"][-1]["role"] == "tool"]
         self.assertTrue(all("tools" not in body and body["model"] == "real" for body in sent))
+
+    def test_one_that_never_stops_looking_is_followed_as_far_as_the_mind_goes(self):
+        row = next(row for row in ASKS if "tools" in row.get("second", {}) and row["people"] == 0)
+        answers = lambda *_: ("", [("c", "see", "{}")], 0.1)  # noqa: E731
+        shut = next(question for question in QUESTIONS if question["kind"] == "camera shut")
+        with unittest.mock.patch.object(count, "ask", answers):
+            told = count.row_of("", "", "real", {0: row}, None, False, shut)
+        self.assertEqual((told["looks"], told["mark"]), (count.MOST_ROUNDS, "read"))
 
     def test_a_picture_that_changed_at_its_source_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:

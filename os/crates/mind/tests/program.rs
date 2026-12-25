@@ -359,6 +359,14 @@ fn the_requests_for_the_see_count() {
         .write(true)
         .open(std::env::var("SEE_ASKS").expect("a new file"))
         .unwrap();
+    // A program's note, which is offered no `see`.
+    let note = serde_json::json!({"words": "Hey Lamp, what colour is my mug?", "over": [],
+        "stop_sound": false});
+    let first = request_for(&note)["body"].clone();
+    let offered = first["tools"].as_array().unwrap();
+    assert!((offered.iter()).all(|tool| tool["function"]["name"] != "see"));
+    let row = serde_json::json!({"people": 0, "stream": "note", "first": first});
+    writeln!(out, "{row}").unwrap();
     for saw in [None, Some("A quiet room. Nobody moves.")] {
         for case in each.values() {
             writeln!(out, "{}", requests_with_a_picture(case, saw)).unwrap();
