@@ -859,6 +859,12 @@ impl Act {
         for id in self.turns.acts_of(task) {
             waits |= self.take_back(request, &id, now_us) == Ok(true);
         }
+        // Nobody waits for this one: most work has no light with a time.
+        self.parts.send(turns::Ask::Unlight {
+            id: format!("work-over.{task}"),
+            source: ActRequest::agents(task),
+            of: None,
+        });
         waits
     }
 
@@ -904,7 +910,16 @@ impl Act {
                 Ok(true)
             }
             turns::Withdrawn::Holds(_) => Err("not_carried"),
-            turns::Withdrawn::Over => Err("over"),
+            // An agent's light with a time is held by `pai-light`, which says whether it is over.
+            turns::Withdrawn::Over => {
+                let task = request.task.ok_or("over")?;
+                self.parts.send(turns::Ask::Unlight {
+                    id: request.id.clone(),
+                    source: ActRequest::agents(task),
+                    of: Some(id.to_owned()),
+                });
+                Ok(true)
+            }
         }
     }
 
@@ -1671,6 +1686,7 @@ impl Parts {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
             turns::Ask::Call { name, .. } if of_the_light(name) => &self.light,
+            turns::Ask::Unlight { .. } => &self.light,
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
             turns::Ask::Task { .. } => &self.tasks,
@@ -1857,6 +1873,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             })
             .and_then(|client| client.call(&id, &json!({"id": id, "end": of}), ACT_WAIT));
             taken(reply, clients.body)
+        }
+        Ask::Unlight { id, source, of } => {
+            let mut claim = claim(Priority::Idle);
+            claim.source = source;
+            let asked = json!({"op": "withdraw", "id": id, "of": of, "claim": claim});
+            let reply = held(clients.light, || light_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.light)
         }
         Ask::Skill {
             id,
@@ -2417,6 +2441,73 @@ mod tests {
             ]
         );
         assert!(shone && act.lit.is_empty(), "{:?}", act.lit);
+    }
+
+    /// An agent's light with a time is its work's own at `pai-light`, and is taken back there: by its
+    /// id, and with the work.
+    #[test]
+    fn an_agents_light_for_a_while_is_taken_back_where_it_is_held() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-unlight-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut light = Server::bind_private_for_test(
+            &bus,
+            LIGHT_CALL_SERVICE,
+            LIGHT_CALL_TYPE,
+            "part",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| ())).unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.turns.line_ended("line-1", now);
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        let gate = act.gate(now);
+        let start: ActRequest = serde_json::from_value(json!({"id": "d1-a1", "at_us": now,
+            "cause": "line-1", "asked_by": "line-1", "from": "talk",
+            "action": {"kind": "task", "what": "start", "args": {"start": "d0-a1"}}}))
+        .unwrap();
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.turns.work_started("d1-a1", 7);
+        let agents = |id: &str, kind: &str, what: &str, args: Value| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": now, "from": "agent", "task": 7,
+                "action": {"kind": kind, "what": what, "args": args}}))
+            .unwrap()
+        };
+        let mut heard = || {
+            let call = light.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let body = call.body.clone();
+            light.reply(call, Ok(json!({"ok": true}))).unwrap();
+            assert_eq!(body["claim"]["source"], "agent:7");
+            body
+        };
+        let blue = agents("c1", "call", "light", json!({"to": "blue", "seconds": 60}));
+        let taken = act.weigh(&blue, &gate, now);
+        act.taken(&blue, taken, now);
+        let body = heard();
+        assert_eq!((&body["op"], &body["id"]), (&json!("call"), &json!("c1")));
+        assert_eq!(body["said_us"], Value::Null, "a stop ends it");
+        let back = agents("c2", "withdraw", "c1", json!({}));
+        assert_eq!(act.withdraw(&back, now), Ok(true));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &json!("c1"))
+        );
+        let over = agents("c3", "withdraw", "7", json!({}));
+        assert_eq!(act.withdraw(&over, now), Ok(false));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &Value::Null)
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The wait between two turns ends as the talker asks, and as the part it waits for answers.

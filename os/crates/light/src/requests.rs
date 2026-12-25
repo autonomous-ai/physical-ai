@@ -326,6 +326,15 @@ impl Requests {
         }
     }
 
+    /// Its asker takes the ask `id` back: its light goes, and its end is told with the next.
+    pub fn withdraw(&mut self, id: &str) {
+        let is = |held: &Held| held.request.id.as_deref() == Some(id);
+        if let Some(at) = self.held.iter().position(is) {
+            let mut held = self.held.swap_remove(at);
+            self.cut_short(&mut held, "withdrawn", None);
+        }
+    }
+
     fn cut_short(&mut self, held: &mut Held, why: &'static str, by: Option<String>) {
         let went = if held.reached {
             Went::Cut

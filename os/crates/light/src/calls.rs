@@ -77,6 +77,8 @@ pub struct Calls {
     waiting: Option<Waiting>,
     /// The newest light asked for a while, until it is taken.
     lit: Option<Lit>,
+    /// An asker that takes its light for a while back, until it is answered.
+    back: Option<Request>,
     /// The number of the next act whose ask carried no id.
     next: u64,
     pub answered: u64,
@@ -111,6 +113,7 @@ impl Calls {
             },
             waiting: None,
             lit: None,
+            back: None,
             next: 0,
             answered: 0,
         })
@@ -119,6 +122,20 @@ impl Calls {
     /// The light asked for in the last look to end by itself, if one was.
     pub fn for_a_while(&mut self) -> Option<Lit> {
         self.lit.take()
+    }
+
+    /// Answers an ask of the last look to take a light for a while back (`op: "withdraw"`), if there
+    /// was one: `end`s it by its asker and its id, any of the asker's where it names none.
+    pub fn taken_back(&mut self, end: impl FnOnce(&str, Option<&str>) -> bool) {
+        if let Some(request) = self.back.take() {
+            let source = request.body["claim"]["source"].as_str().unwrap_or_default();
+            let line = if end(source, request.body["of"].as_str()) {
+                serde_json::json!({"ok": true})
+            } else {
+                serde_json::json!({"ok": false, "code": "over"})
+            };
+            self.reply(request, line);
+        }
     }
 
     /// The socket to wait on: the ring's word while an ask waits for it, and
@@ -164,6 +181,10 @@ impl Calls {
                 return false;
             }
         };
+        if request.body["op"] == "withdraw" {
+            self.back = Some(request);
+            return false;
+        }
         if request.body["name"] != jobs::LIGHT {
             let failed = Outcome::Failed("I can't do that.".into());
             self.answer(request, &failed, now_us, now_us);

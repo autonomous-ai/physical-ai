@@ -174,6 +174,10 @@ claim}`, and answers its asker with what comes back
   person's stop (`act/request` from `pai-gate`, read here itself) ends one the
   lamp asked for itself, or a skill or an agent did, in work a person asked for too (`cut`, `stop`,
   by `person`). One a person asked for (`said_us`, which `pai-act` sends along for those alone) stays, as their own light does, and so does a computer's.
+- **An agent's is its work's own** (`claim.source` `agent:<task>`), so it never takes the place of one a
+  person asked for. `pai-act` takes it back here (`op: "withdraw"`) when the agent does, by its id, and
+  as the work ends or is stopped, whichever it has. It ends `cut`, or `dropped` if it was never shown,
+  why `withdrawn`. One that is over is refused `over` (contract 0.199).
 - **Without `seconds` it is refused to the thinking and an agent** (`not_theirs`, by
   `pai-act`): the light that stays is a person's.
 - **The answer has the light now** (`result.light`: `{on, colour, level}`),

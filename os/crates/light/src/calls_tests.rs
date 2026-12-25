@@ -70,10 +70,14 @@ impl Rig {
 
     /// [`Self::call`], for the asker `source` that `pai-act` names.
     fn call_as(&self, source: &str, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
-        let (told, answer) = mpsc::channel();
-        let mut client = Client::new_private(&self.bus, SERVICE, TYPE, "act").unwrap();
         let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1",
             "claim": {"source": source, "priority": "conversation"}, "said_us": 7});
+        self.send(id, body)
+    }
+
+    fn send(&self, id: &str, body: Value) -> mpsc::Receiver<Value> {
+        let (told, answer) = mpsc::channel();
+        let mut client = Client::new_private(&self.bus, SERVICE, TYPE, "act").unwrap();
         let id = id.to_owned();
         std::thread::spawn(move || {
             let _ = told.send(client.call(&id, &body, Duration::from_secs(5)).unwrap());
@@ -297,6 +301,30 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
         (Priority::Conversation, Some(7))
     );
     assert_eq!(rig.calls.for_a_while(), None);
+    assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
+    assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
+}
+
+/// Taking a light for a while back is answered by whether there was one, and asks for no light.
+#[test]
+fn a_light_taken_back_is_answered_by_whether_there_was_one() {
+    let mut rig = Rig::new();
+    for (id, was) in [("back-1", true), ("back-2", false)] {
+        let claim = json!({"source": "agent:7", "priority": "idle"});
+        let body = json!({"op": "withdraw", "id": id, "of": "ask-1", "claim": claim});
+        let answer = rig.send(id, body);
+        let mut asked = Vec::new();
+        let told = rig.until(|rig, _| {
+            rig.calls.taken_back(|source, of| {
+                asked.push((source.to_owned(), of.map(str::to_owned)));
+                was
+            });
+            answer.try_recv().ok()
+        });
+        assert_eq!(asked, [("agent:7".to_owned(), Some("ask-1".to_owned()))]);
+        assert_eq!(told["ok"], was);
+        assert_eq!(told["code"].as_str(), (!was).then_some("over"));
+    }
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
 }

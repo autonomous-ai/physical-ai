@@ -239,6 +239,12 @@ pub enum Ask {
     },
     /// Ends the move `of`, which its asker took back.
     End { id: String, of: String },
+    /// Puts out the light with a time that `source` asked for: `of`, or none, whichever it has.
+    Unlight {
+        id: String,
+        source: String,
+        of: Option<String>,
+    },
     /// A note memory keeps (`memory/note`).
     Note(Note),
     /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
@@ -279,6 +285,7 @@ impl Ask {
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
+            | Self::Unlight { id, .. }
             | Self::Task { id, .. } => id,
             Self::Note(note) => &note.id,
         }
@@ -1455,7 +1462,7 @@ impl Turns {
                 priority,
             }),
             ActionKind::Call if !what.is_empty() => Some(Ask::Call {
-                source: whose,
+                source: whose.or_else(|| request.task.map(ActRequest::agents)),
                 id,
                 cause,
                 name: what.to_owned(),

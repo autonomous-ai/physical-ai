@@ -181,6 +181,23 @@ impl Asks {
         }
     }
 
+    /// The light held for a while for `source` is taken back: the ask `of`, or none, whichever it
+    /// is. Whether there was one.
+    pub fn take_back(&mut self, source: &str, of: Option<&str>) -> bool {
+        let its = |held: &ForAWhile| {
+            let id = held.request.id.as_deref();
+            held.request.claim.source == source && of.is_none_or(|of| id == Some(of))
+        };
+        let Some(at) = self.for_a_while.iter().position(its) else {
+            return false;
+        };
+        let held = self.for_a_while.swap_remove(at);
+        let id = held.request.id.unwrap_or_default();
+        let goes = self.requests.goes_on(&id).is_some();
+        self.requests.withdraw(&id);
+        goes
+    }
+
     /// Renew the claim of each light held for a while, until its time is up.
     fn renew(&mut self, now_us: u64) {
         let requests = &mut self.requests;
@@ -621,6 +638,52 @@ mod tests {
         assert_eq!(shown(&asks, 4).as_deref(), Some("pink"));
         asks.look(14 * S);
         assert_eq!(shown(&asks, 14).as_deref(), Some("blue"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Its asker alone takes a light with a time back, by its id or whichever it has. It ends once,
+    /// as taken back; one that is over can't be.
+    #[test]
+    fn an_asker_takes_back_its_own_light_for_a_while() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-back-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut told = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+            .unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        for (id, source) in [("a-1", SOURCE), ("a-2", "agent:7"), ("a-3", "agent:8")] {
+            let light = Light::new(true, "blue", 3).unwrap();
+            let lit = Lit {
+                id: id.into(),
+                source: source.into(),
+                cause: None,
+                light: light.clone(),
+                pattern: None,
+                seconds: 60,
+                priority: Priority::Skill,
+                said_us: None,
+            };
+            asks.light_for(lit, S);
+            asks.requests.reached(source, &light);
+        }
+        assert!(!asks.take_back("agent:7", Some("a-1")), "another's");
+        assert!(asks.take_back("agent:7", Some("a-2")));
+        assert!(!asks.take_back("agent:7", Some("a-2")), "it is over");
+        assert!(asks.take_back("agent:8", None));
+        asks.look(2 * S);
+        let mut ends = Vec::new();
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            let end: RobotOutcome = message.parse().unwrap();
+            assert_eq!(
+                (end.outcome, end.why.as_deref(), end.by.as_deref()),
+                (Went::Cut, Some("withdrawn"), None)
+            );
+            ends.push(end.ask);
+        }
+        assert_eq!(ends, ["a-2", "a-3"]);
+        assert_eq!(asks.for_a_while.len(), 1);
         let _ = std::fs::remove_dir_all(&root);
     }
 
