@@ -1173,7 +1173,12 @@ order is kept. A written turn is the same from the chat on.
      it stays open, and ends as it did before. Words of self-harm wait for nobody.
   5. The voice talks on, and that is the next line. Nobody called the lamp in it, so the answer to the
      asker waits for none of it: once the answer is there, that line ends (`ProviderOutput::AnswerReady`),
-     and what comes until the answer begins opens the one after. Called in it, the lamp waits as for anybody.
+     and what comes until the answer is said opens the one after. Called in it, the lamp waits as for anybody.
+  6. That voice talked before the lamp did, so it is not cutting in: it neither takes the turn from that
+     answer nor makes the lamp fall silent for it (`others`, `PlaybackMask::others_talk_on`). Calling the
+     lamp takes the turn at once; its button and a touch stop it as ever. **A word without its name does not,
+     "stop" neither, until that answer is over:** as it is said, nothing tells it from the other voice's.
+     After a sound of nobody's, anybody still cuts in.
 
   It can't be told, and the line ends as before (when that voice stops, or at the longest a line may be):
   without the lamp's name, when the other voice wasn't in the same line for a piece's length before the
