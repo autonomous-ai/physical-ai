@@ -6117,7 +6117,7 @@ Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 | `from` | one of `reflex`, `other` (may be absent) | — | For an act nobody asked for by an id of their own, so that `ask` is only the actor's: what it came from. |
 | `at_us` | integer | µs | When it ended. |
 | `took_ms` | integer | ms | From the ask to the end, in milliseconds. |
-| `undone` | list of object, see [`Undone`](#type-undone) (may be absent) | — | Of a skill's run (contract 0.115): each of its steps that wasn't done. |
+| `undone` | list of object, see [`Undone`](#type-undone) (may be absent) | — | Of a skill's run (contract 0.115), or an act of the library's: each of its steps that wasn't done. |
 | `heard` | integer (may be absent) | — | Of a talk (`voice/say` in pieces, contract 0.153): how many of its characters were played to their end, spaces left out. |
 
 Example values (made up from the type, not from a lamp):
