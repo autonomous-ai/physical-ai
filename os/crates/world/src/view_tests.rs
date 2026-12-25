@@ -2508,6 +2508,30 @@ fn desk(run: &mut Replay, at: u64, yes: bool) {
     run.feed(Input::Consent, "voice", at, consents(yes));
 }
 
+/// What a new lamp has not met yet stands in the view until all of it has happened, and on a lamp
+/// that was never told of it there is nothing.
+#[test]
+fn what_a_new_lamp_has_not_met_yet_is_in_the_view_until_it_has() {
+    let mut run = Replay::new();
+    let told = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().meeting;
+    assert_eq!(told(&mut run, T0), None);
+    run.feed(
+        Input::Meeting,
+        "setup",
+        T0,
+        json!({"seen_ms": 1, "updating": false}),
+    );
+    let later = told(&mut run, T0 + 3_600 * S).unwrap();
+    assert_eq!((later.seen_ms, later.face_ms), (Some(1), None));
+    let mut met = json!({"began_ms": 1, "ended_ms": 9, "seen_ms": 1, "face_ms": 2, "petted_ms": 3,
+        "called_ms": 4, "updating": true});
+    run.feed(Input::Meeting, "setup", T0 + 3_601 * S, met.clone());
+    assert!(told(&mut run, T0 + 3_602 * S).unwrap().updating);
+    met["updating"] = json!(false);
+    run.feed(Input::Meeting, "setup", T0 + 3_603 * S, met);
+    assert_eq!(told(&mut run, T0 + 3_604 * S), None);
+}
+
 /// Where the lamp is, once a person has given it a time zone: kept, however long ago it was said,
 /// until another is given or none is.
 #[test]

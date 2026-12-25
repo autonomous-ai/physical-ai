@@ -48,7 +48,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
-           "split-conversation")
+           "split-conversation", "new-lamp")
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -2055,6 +2055,41 @@ def scene_first_look(messages, report, args, requests):
 def scene_first_hey(messages, report, args, requests):
     """Hey Lamp gives words: the line is answered, spoken within 3 s."""
     answered_line(messages, report, args.line, requests)
+
+
+def scene_new_lamp(messages, report, args, requests):
+    """A new lamp's first talk: the mind is told it is new, the talk's beginning and end are kept on `setup/meeting`, and the
+    end needs none of the facts still open. The first line is answered as on any lamp."""
+    answered_line(messages, report, "what time is it", requests)
+    met = on(messages, "setup/meeting")
+    lines = heard_lines(messages)
+    if not (need(report, met, "said-new", "`setup/meeting`") and need(report, lines[1:], "second-line", "a second heard line")):
+        return
+    one, two = lines[0], lines[1]
+    before = [m for m in met if m.n < one.n]
+    new = bool(before) and not any(m.payload.get("began_ms") or m.payload.get("called_ms") for m in before)
+    report.check(new, "new-at-first", "before the first line it had talked with nobody" if new
+                 else "nothing said before the first line that it had talked with nobody")
+    began = next((m for m in met if m.payload.get("began_ms")), None)
+    report.check(began is not None and began.n > one.n and not began.payload.get("ended_ms"), "talk-began",
+                 f"the first talk's beginning at n={began.n}" if began else "the first talk's beginning was never said")
+    ended = next((m for m in met if m.payload.get("ended_ms")), None)
+    report.check(ended is not None and ended.n < two.n, "talk-ended",
+                 f"its end at n={ended.n}, before the next talk" if ended else "its end was never said")
+    last = met[-1].payload
+    left = [name for name in ("face_ms", "petted_ms") if not last.get(name)]
+    report.check(len(left) == 2 and bool(last.get("called_ms")), "facts-kept",
+                 "called by its name; no face learned and no touch, which the end didn't wait for" if len(left) == 2 and
+                 last.get("called_ms") else f"the last said: {json.dumps(last)}")
+    for line, name, want in ((one, "told-new", True), (two, "told-what-is-left", False)):
+        words = line.payload["text"].lower()
+        told = next((r for r in requests or [] if any(words in t for t in texts(r, newest=True))), None)
+        if not report.check(told is not None, name, "the mind was asked with the line" if told else "the mind was never asked with the line"):
+            continue
+        newest = " ".join(texts(told))
+        open_as = "what you don't know yet and would love to" if want else "you have not yet"
+        report.check(("you are new here" in newest) == want and open_as in newest, name + "-words",
+                     "told that it is new here, and what it would love to know" if want else "told only what is open, no longer that it is new")
 
 
 def scene_first_stop(messages, report, args, requests):

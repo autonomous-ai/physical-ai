@@ -342,6 +342,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         "product/pai-setup-language.service" => {
             Some("1a5f297bd51485a5dcd142fa63f0436bc30c354124965ca7950352a65975cfd3")
         }
+        // What a new lamp has met (contract 0.212).
+        "product/pai-setup-meeting.service" => {
+            Some("9f39302f5d4ea2b391f063274c205521e56f626848daa4b757f7f509dd7360c0")
+        }
         _ => None,
     }
 }
@@ -1492,7 +1496,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
     // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
     // its socket (contract 0.197).
-    assert_eq!(install::PRODUCT.len(), 75);
+    // What a new lamp has met (contract 0.212).
+    assert_eq!(install::PRODUCT.len(), 76);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1532,7 +1537,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
-    assert_eq!(build.units.len(), 63);
+    // What a new lamp has met (contract 0.212).
+    assert_eq!(build.units.len(), 64);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

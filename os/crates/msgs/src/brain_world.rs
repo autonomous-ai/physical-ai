@@ -180,6 +180,10 @@ pub struct WorldSelf {
     /// (contract 0.184): absent until `pai-tasks` has said it, and empty when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<Vec<crate::TaskWork>>,
+    /// What a new lamp has not met yet (`setup/meeting`, contract 0.212): absent once all of it has
+    /// happened, and on a lamp set up before it was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting: Option<crate::SetupMeeting>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from

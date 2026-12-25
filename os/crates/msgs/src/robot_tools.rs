@@ -162,7 +162,7 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "remember_face",
-        line: |_| "Know this person again. Only when they ask. It takes a few seconds, and they should face you.",
+        line: |_| "Know this person again. When they ask, or said yes when you asked if you may. What you keep of their face stays on the lamp. It takes a few seconds, and they should face you.",
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ASKED,

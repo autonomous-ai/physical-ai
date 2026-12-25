@@ -1336,6 +1336,12 @@ each under the quiet rule. A round
 
    **The setup walk under way (#3689, `walk.rs`):** a build with changes
    is not fetched while the person is being walked through onboarding.
+   A lamp with `/var/lib/pai-setup/meeting.json` (contract 0.212) goes by
+   that file alone: under way from setup's end until its first talk is over
+   (`ended_ms`), begun once somebody talked with it (`began_ms`), and one
+   that can't be read is no walk. The bound of 8 rounds is the same, so a
+   lamp nobody talks with is updated too. The rest of this is for a lamp
+   without that file.
    Under way means setup is done (`/var/lib/pai-setup/done`) and the
    voice's onboarding file has no outcome for one of
    `pai_msgs::ONBOARDING_STEPS`, the voice's nine step ids, the same since

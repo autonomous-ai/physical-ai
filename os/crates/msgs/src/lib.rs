@@ -318,6 +318,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_meeting;
+pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
 mod setup_zone;
