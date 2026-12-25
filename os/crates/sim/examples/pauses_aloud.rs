@@ -347,6 +347,27 @@ impl Told {
 }
 
 #[allow(clippy::too_many_lines)]
+/// The lamp's own unit's switches for how a line is heard, each set as it is there. Without PAI_EXPRESSION_OUT no line is
+/// said before its end, and without PAI_SPOKEN_TO nobody is asked at a pause.
+const HEARING_SWITCHES: &[&str] = &[
+    "PAI_ATTENTION",
+    "PAI_CUT_KEEPS_NAME",
+    "PAI_EXPRESSION_OUT",
+    "PAI_FIRST_SECONDS_QUIET",
+    "PAI_FIRST_WORDS",
+    "PAI_FOLLOW_UPS",
+    "PAI_JOIN_CUT_WORDS",
+    "PAI_JOIN_SAME_VOICE",
+    "PAI_ONE_AS_LAMP",
+    "PAI_SAID_TO_ME",
+    "PAI_SAID_TO_ME_NAME_IN_LINE",
+    "PAI_SAME_VOICE_FOR",
+    "PAI_SECOND_OWN_ECHO",
+    "PAI_SHORT_SOUNDS",
+    "PAI_SPOKEN_STOP_ENDS",
+    "PAI_SPOKEN_TO",
+];
+
 fn main() -> io::Result<()> {
     let mut args = std::env::args().skip(1);
     let mut path = |name: &str| {
@@ -606,8 +627,13 @@ fn main() -> io::Result<()> {
     });
 
     // As the lamp's own unit starts it.
-    // It says a line as it opens, as the lamp's unit has it: with none open nobody can be asked at a pause.
-    launch.set.push(("PAI_EXPRESSION_OUT".into(), "on".into()));
+    launch.set.extend(
+        include_str!("../../../deploy/product/pai-voice.service")
+            .lines()
+            .filter_map(|line| line.strip_prefix("Environment=")?.split_once('='))
+            .filter(|(name, _)| HEARING_SWITCHES.contains(name))
+            .map(|(name, value)| (name.to_owned(), value.to_owned())),
+    );
     launch.set.push((
         "PAI_SAME_VOICE_MODEL".into(),
         bin.join("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")
@@ -634,6 +660,11 @@ fn main() -> io::Result<()> {
             return Err(io::Error::other("the voice did not listen: pai-voice.log"));
         }
         thread::sleep(Duration::from_millis(100));
+    }
+    if !fs::read_to_string(dir.join("pai-voice.log"))?.contains("a conversation opens only with") {
+        return Err(io::Error::other(
+            "the voice doesn't hear a line as the lamp's own does: pai-voice.log",
+        ));
     }
     thread::sleep(Duration::from_secs(3));
 

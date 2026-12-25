@@ -111,7 +111,7 @@ jobs:
           sudo renice -n -15 -p $$
           bin/pauses_aloud /dev/shm/al/run bin clips 1 --part ${{ matrix.part }}/4
       - if: always()
-        run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; grep -v '^{' /tmp/al/run/pai-voice.log | tail -40
+        run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; echo "asked at $(grep '"topic":"hearing/line"' /tmp/al/run/told.jsonl | grep -c '"until_us":[0-9]') pauses, answered $(grep -c '"topic":"call/pause"' /tmp/al/run/told.jsonl) times"; grep -v '^{' /tmp/al/run/pai-voice.log | tail -40
       - if: always()
         uses: actions/upload-artifact@v4
         with:
