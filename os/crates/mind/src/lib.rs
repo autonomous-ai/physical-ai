@@ -267,7 +267,7 @@ fn who_note(
         return "";
     }
     let Some(face) = face else {
-        return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
+        return "\n\nYou didn't see who this line is from, so you don't know who is speaking. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
     };
     let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
     let then = (list("/happened/entries").into_iter().flatten())
@@ -281,7 +281,7 @@ fn who_note(
     match (known, now) {
         (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
         (false, Some(_)) => {
-            "\n\nYou saw who said this line, and you don't know whose face it is. Your days and your memory tell of the people you know, and this may be none of them."
+            "\n\nYou saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them."
         }
         // Out of view by now, and nobody said whose it was.
         (false, None) => "\n\nYou saw who said this line.",
