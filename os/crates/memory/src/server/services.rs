@@ -146,6 +146,10 @@ impl Operation {
             // The mind's two writes, on the one write service: a thing kept
             // (`remember`, the default) or a line it answered (`append`).
             Self::Remember if unit == Some(MIND.unit) => match op {
+                // In place of a kept thing, by the number a recall gave it (0.239).
+                None | Some("remember") if object.contains_key("replaces") => {
+                    object.insert("op".into(), "correct".into());
+                }
                 None => {
                     object.insert("op".into(), "remember".into());
                 }
@@ -559,7 +563,8 @@ impl Server {
         // an answer is the person the ask names (`this`), or the room's,
         // `everyone`'s or every person's, whose speaker memory can't tell
         // (`unknown`). Said on each entry, where the mind reads it.
-        let speaker = if op == Operation::Recall {
+        // One with the room's lines says it of each itself (0.239).
+        let speaker = if op == Operation::Recall && request.body["with_room"] != true {
             match request.body.get("person").and_then(Value::as_str) {
                 Some(person) if person != crate::Person::EVERYONE => Some("this"),
                 _ => Some("unknown"),
@@ -624,10 +629,7 @@ impl Server {
         if op == Operation::Forget {
             self.tell_what_is_known(store, clock(), log);
         }
-        self.tell(forgot, log);
-        if one {
-            self.tell_one(log);
-        }
+        self.tell(forgot, one, log);
         changes
     }
 }

@@ -2746,6 +2746,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
             with: String::new(),
             chosen_us: None,
             task: None,
+            forgot_us: None,
         };
         let by = std::time::Instant::now() + Duration::from_secs(3);
         mind.talk_by(talk, by, |_| {}).await;
@@ -2768,6 +2769,69 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
     assert_eq!(mind.saying_note(&own), "");
 }
 
+/// A world, and the forget the talker's own senses knew of before it was read.
+struct Knows(Mutex<Value>, AtomicU64);
+
+impl Senses for Knows {
+    fn world(&self) -> Option<Value> {
+        Some(self.0.lock().unwrap().clone())
+    }
+    fn recall(&self, _: &str, _: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn knows_us(&self) -> u64 {
+        self.1.load(Ordering::SeqCst)
+    }
+}
+
+/// Each row says the oldest forget that what it was told from knew of: the talker's own, the
+/// world's, or that of the step whose words it says. A world that says none knows of none.
+#[tokio::test]
+async fn a_row_knows_no_more_of_a_forget_than_all_it_was_told_from() {
+    for (own, world, step, knows) in [
+        (9, Some(9), None, 9),
+        (9, Some(4), None, 4),
+        (4, Some(9), None, 4),
+        (9, None, None, 0),
+        (9, Some(9), Some(5), 5),
+    ] {
+        let mut state = standing();
+        state["happened"]["forgot_us"] = json!(world);
+        let mind = Mind::new(
+            Scripted::new(vec![Turn::says(&["I'm here."])]),
+            Arc::new(Knows(Mutex::new(state), own.into())),
+            Arc::new(Kept::default()),
+            Arc::new(Stage::default()),
+        );
+        let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+        mind.recording(record);
+        match step {
+            None => drop(hear(&mind, line("l-1", "Are you there?")).await),
+            Some(_) => {
+                let talk = moment::Talk {
+                    id: "s-1-1".into(),
+                    what: "say you are here".into(),
+                    answers: None,
+                    with: String::new(),
+                    task: None,
+                    forgot_us: step,
+                    chosen_us: None,
+                };
+                let by = std::time::Instant::now() + Duration::from_secs(3);
+                mind.talk_by(talk, by, |_| {}).await;
+            }
+        }
+        let told: Vec<_> = rows.try_iter().collect();
+        assert!(
+            told.iter().any(|row| row.what == "asked"),
+            "{own} {world:?}"
+        );
+        for row in told {
+            assert_eq!(row.forgot_us, Some(knows), "{} {own} {world:?}", row.what);
+        }
+    }
+}
+
 /// The stream asks one question again before it has heard the lamp ask it. The talker is told what
 /// the lamp said since the step that chose it began, and nothing of what it said before.
 #[tokio::test]
@@ -2785,6 +2849,7 @@ async fn a_talk_is_told_what_the_lamp_said_since_it_was_chosen() {
             id: "s-2-1".into(),
             what: "ask what kind".into(),
             answers: None,
+            forgot_us: None,
             args: (chosen_s.into_iter())
                 .map(|ago| crate::clock::now_us() - ago * 1_000_000)
                 .map(|at| (pai_msgs::MindTalk::CHOSEN_US.to_owned(), json!(at)))
@@ -8430,6 +8495,7 @@ async fn the_streams_talk_is_worded_in_one_call_with_its_awareness_and_said() {
         with: String::new(),
         chosen_us: None,
         task: None,
+        forgot_us: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -8653,6 +8719,7 @@ async fn a_talk_that_answers_a_line_reads_its_words_and_names_the_line() {
         with: String::new(),
         chosen_us: None,
         task: None,
+        forgot_us: None,
     };
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
     let decision = mind.talk_by(talk, by, |_| {}).await;
@@ -8771,6 +8838,7 @@ async fn an_answer_with_no_turn_of_the_voices_gives_the_line_with_a_place_to_tur
             with: String::new(),
             chosen_us: None,
             task: None,
+            forgot_us: None,
         };
         let by = std::time::Instant::now() + Duration::from_millis(3_000);
         mind.talk_by(talk, by, |_| {}).await;
@@ -10237,6 +10305,7 @@ async fn a_talk_answering_a_line_takes_its_words_from_the_lines_heard() {
     hear(&mind, line("h-1.2-3", "where are my keys?")).await;
     let talk = |answers: &str| pai_msgs::MindTalk {
         task: None,
+        forgot_us: None,
         id: "t-1.2-0".into(),
         what: "tell her they're on the shelf".into(),
         answers: Some(answers.into()),
@@ -10285,6 +10354,7 @@ async fn a_talk_answering_a_line_the_mind_was_not_handed_has_its_words() {
     let ask = |id: &str| {
         let talk = mind.talk_of(&pai_msgs::MindTalk {
             task: None,
+            forgot_us: None,
             id: "t-1.2-0".into(),
             what: "ask what it is".into(),
             answers: Some(id.into()),
@@ -10451,6 +10521,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
         with: String::new(),
         chosen_us: None,
         task: None,
+        forgot_us: None,
     };
     let (tx, rx) = std::sync::mpsc::channel();
     let by = std::time::Instant::now() + Duration::from_millis(3_000);
@@ -10478,6 +10549,7 @@ async fn a_talk_answering_a_line_the_talker_heard_is_not_said_again() {
 async fn a_talk_answers_a_line_the_talker_was_left_silent_on() {
     let talk = || moment::Talk {
         task: None,
+        forgot_us: None,
         id: "t-1.2-0".into(),
         what: "say you are sorry about his dog".into(),
         answers: Some(moment::Answers {
@@ -10822,6 +10894,7 @@ async fn the_talker_may_leave_the_streams_remark_unsaid() {
     let mind = bare(&model, &stage);
     let asked = pai_msgs::MindTalk {
         task: None,
+        forgot_us: None,
         id: "s-7-1".into(),
         what: "say the rain stopped".into(),
         answers: None,

@@ -700,6 +700,12 @@ pub trait Senses: Send + Sync + 'static {
     fn forgot_us(&self) -> u64 {
         0
     }
+    /// The newest forget the lamp's memory told of until now, on the same clock, or when it began to
+    /// hear of them: nothing it holds is from before that. For the day's record, and asked before
+    /// anything else is read ([`pai_msgs::memory_record::Row::forgot_us`]).
+    fn knows_us(&self) -> u64 {
+        0
+    }
     /// The newest step, of those read by [`Senses::aware`], that was told of words the record may not
     /// have (`thought/step`'s `withheld`): when it began, and why.
     fn step_withheld(&self) -> Option<(u64, Withheld)> {
@@ -1259,8 +1265,10 @@ impl Mind {
     }
 
     /// The record's rows for the decision `id`, which begins now. `care`: a care turn's own.
-    fn telling(&self, id: &str, cause: Value, care: bool) -> record::Telling {
+    /// `knows_us`: [`Senses::knows_us`], from before anything it is told was read.
+    fn telling(&self, id: &str, cause: Value, care: bool, knows_us: u64) -> record::Telling {
         let mut telling = record::Telling::new(self.record.get(), id, cause);
+        telling.knows(knows_us);
         if care {
             self.withhold(Withheld::Care);
         }
@@ -1275,6 +1283,10 @@ impl Mind {
     fn told_from(&self, telling: &mut record::Telling, world: Option<&Value>, none: &[bool]) {
         if let Some(why) = self.withheld() {
             telling.withhold(why);
+        }
+        // The world lets go of what was forgotten a moment after memory does, and says when it has.
+        if let Some(world) = world {
+            telling.knows(world["happened"]["forgot_us"].as_u64().unwrap_or(0));
         }
         telling.facts(world, none);
     }
@@ -1459,6 +1471,7 @@ impl Mind {
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
                 line.care,
+                self.senses.knows_us(),
             ),
         };
         // No words, of a sound that cut an answer: the model says what is said now. A person who

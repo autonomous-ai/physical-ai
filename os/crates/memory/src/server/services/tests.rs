@@ -1733,3 +1733,28 @@ fn the_tidys_routines_are_the_persons_section_and_only_tasks_may_write_them() {
     );
     assert_eq!(callers, &[TASKS]);
 }
+
+/// Contract 0.239: `pai-mind` puts a thing right by the number a recall gave it. It is the only one
+/// of its writes that reaches past the room, and nobody else's `replaces` changes its meaning.
+#[test]
+fn only_the_minds_correction_goes_by_the_number_of_a_line() {
+    let ask = json!({"op": "remember", "at_unix_ms": NOW, "text": "she is called Hannah",
+        "replaces": 7, "shown": [7]});
+    let op_of = |unit: &str, ask: &Value| {
+        let line = Operation::Remember.line(Some(unit), ask.clone()).unwrap();
+        serde_json::from_slice::<Value>(&line).unwrap()["op"].clone()
+    };
+    assert_eq!(op_of(MIND.unit, &ask), "correct");
+    assert_eq!(op_of(VOICE.unit, &ask), "remember");
+    let plain = json!({"at_unix_ms": NOW, "text": "she is called Hannah"});
+    assert_eq!(op_of(MIND.unit, &plain), "remember");
+    let itself =
+        json!({"op": "correct", "at_unix_ms": NOW, "text": "x", "replaces": 7, "shown": [7]});
+    for unit in [MIND.unit, VOICE.unit] {
+        assert!(
+            Operation::Remember
+                .line(Some(unit), itself.clone())
+                .is_err()
+        );
+    }
+}
