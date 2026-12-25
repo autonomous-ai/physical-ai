@@ -732,11 +732,7 @@ impl FixtureProvider {
                 Some(Control::ProviderOutputCapacity { through }) => {
                     self.output_flow.grant(through)?;
                 }
-                Some(
-                    Control::StartCapture
-                    | Control::RingHold { .. }
-                    | Control::ConnectReference { .. },
-                ) => {
+                Some(Control::StartCapture | Control::ConnectReference { .. }) => {
                     return Err(invalid("invalid fixture provider control"));
                 }
                 None => return Ok(ControlDrain::Empty),

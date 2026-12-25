@@ -121,8 +121,6 @@ pub struct Known {
     /// The one known held unsure (#5738; the old `known-unsure`): the name
     /// is moved here and [`Self::named`] is `None`.
     pub unsure: Option<Named>,
-    /// The required-face v2 record and when the eyes wrote it.
-    pub v2: Option<(pai_msgs::required_face::KnownObservation, Instant)>,
     /// The eyes' count of changes of who said yes to being named; `None`
     /// with no answer.
     pub names_rev: Option<u64>,
@@ -147,12 +145,6 @@ impl Known {
             held: answer.held,
             unsure: answer.unsure.and_then(|unsure| {
                 Named::of(unsure.name, unsure.id, unsure.face, unsure.age_ms, clocks)
-            }),
-            v2: answer.v2.and_then(|v2| {
-                Some((
-                    v2.observation,
-                    at.checked_sub(Duration::from_millis(v2.age_ms))?,
-                ))
             }),
             names_rev: Some(answer.names_rev),
             changed_us: answer.changed_us,
@@ -562,14 +554,6 @@ pub(crate) fn unsure(key: &Path, unsure: Option<(&str, Option<&str>)>) {
 pub(crate) fn names_changed(key: &Path) {
     change(key, |known| {
         known.names_rev = Some(known.names_rev.unwrap_or(0) + 1)
-    });
-}
-
-/// For tests: the eyes' v2 record, written now; `None`, gone.
-#[cfg(test)]
-pub(crate) fn v2(key: &Path, observation: Option<pai_msgs::required_face::KnownObservation>) {
-    change(key, |known| {
-        known.v2 = observation.map(|observation| (observation, Instant::now()));
     });
 }
 

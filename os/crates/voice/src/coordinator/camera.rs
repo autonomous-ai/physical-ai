@@ -639,7 +639,6 @@ mod tests {
             privacy,
             privacy_controls: false,
             capture_held: false,
-            privacy_receipts: false,
             ring: None.into(),
             camera: Some(camera),
             motor: None,

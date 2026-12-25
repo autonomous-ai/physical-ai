@@ -535,7 +535,6 @@ fn privacy_peer(
             channels.control.send(WorkerEvent::Privacy {
                 acquired_at_us,
                 muted,
-                receipt: None,
             })?;
             let after_send_at_us = monotonic_us();
             seen.lock()
@@ -1231,7 +1230,6 @@ fn run_policy_with_peers_held(
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,
@@ -1865,7 +1863,6 @@ fn run_with_endpoint(
                         channels
                             .control
                             .send(WorkerEvent::Privacy {
-                                receipt: None,
                                 acquired_at_us: monotonic_us(),
                                 muted: true,
                             })
@@ -1897,7 +1894,6 @@ fn run_with_endpoint(
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,

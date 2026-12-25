@@ -3079,8 +3079,3 @@ mod tests {
         crate::person::set_for_test(None);
     }
 }
-
-#[cfg(test)]
-pub(crate) fn refresh_owner_for_test(file: &Path, socket: &Path) {
-    refresh_owner(Some(file), Some(socket));
-}

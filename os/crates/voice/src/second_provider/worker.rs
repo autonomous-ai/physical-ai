@@ -379,11 +379,7 @@ impl Gate {
                     self.install(monotonic_us(), snapshot, engine)?
                 }
                 Some(Control::ProviderOutputCapacity { through }) => self.flow.grant(through)?,
-                Some(
-                    Control::StartCapture
-                    | Control::RingHold { .. }
-                    | Control::ConnectReference { .. },
-                ) => {
+                Some(Control::StartCapture | Control::ConnectReference { .. }) => {
                     return Err(invalid("invalid second route provider control"));
                 }
                 None => {

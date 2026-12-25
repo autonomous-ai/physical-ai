@@ -471,7 +471,6 @@ impl PrivacyPeer {
             self.channels
                 .control
                 .send(WorkerEvent::Privacy {
-                    receipt: None,
                     acquired_at_us: monotonic_us(),
                     muted: false,
                 })
@@ -782,7 +781,6 @@ impl Setup {
             privacy,
             privacy_controls: false,
             capture_held: false,
-            privacy_receipts: false,
             ring: None.into(),
             camera: None,
             motor: None,

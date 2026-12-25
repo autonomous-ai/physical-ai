@@ -26,7 +26,6 @@ impl From<Control> for RingControl {
     fn from(control: Control) -> Self {
         match control {
             Control::Authority { snapshot } => Self::Authority { snapshot },
-            Control::RingHold { token, held } => Self::RingHold { token, held },
             Control::Stop => Self::Stop,
             Control::StartCapture
             | Control::ConnectReference { .. }
@@ -40,15 +39,6 @@ impl From<RingEvent> for WorkerEvent {
         match event {
             RingEvent::Ready => Self::Ready,
             RingEvent::Ring { report } => Self::Ring { report },
-            RingEvent::RingHeld {
-                token,
-                held,
-                finished_at_us,
-            } => Self::RingHeld {
-                token,
-                held,
-                finished_at_us,
-            },
             RingEvent::Fault { code } => Self::Fault { code },
         }
     }

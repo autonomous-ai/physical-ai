@@ -1583,7 +1583,6 @@ impl PrivacyPeer {
                 seen.last_privacy_us = Some(at);
             }
             let _ = self.peer.channels.control.send(WorkerEvent::Privacy {
-                receipt: None,
                 acquired_at_us: if stale {
                     at - 60_000
                 } else if backwards {
@@ -1611,7 +1610,6 @@ impl PrivacyPeer {
         self.muted.store(true, Ordering::SeqCst);
         let at = monotonic_us();
         self.peer.channels.control.send(WorkerEvent::Privacy {
-            receipt: None,
             acquired_at_us: at,
             muted: true,
         })?;
@@ -1699,7 +1697,6 @@ fn run_in(script: Script, trace: &mut SessionState) -> Run {
             PrivacyStart::ControlsStall | PrivacyStart::ControlsClosedOnce | PrivacyStart::Controls
         ),
         capture_held: false,
-        privacy_receipts: false,
         ring: ring.into(),
         camera,
         motor: None,

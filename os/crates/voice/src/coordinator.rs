@@ -849,10 +849,6 @@ struct Rig {
     /// authority aren't renewed, so their leases lapse and capture closes
     /// the microphone as on a stall.
     capture_held: bool,
-    /// The Controls route reads a slide (`PAI_PRIVACY_CONTROLS=on`), so its
-    /// observations carry a physical receipt; `no-slide` has none to give
-    /// (#2155's P3).
-    privacy_receipts: bool,
     ring: OptionalRing,
     camera: Option<OptionalCamera>,
     motor: Option<OptionalMotor>,
@@ -4157,7 +4153,6 @@ fn spawn_rig(
         privacy,
         privacy_controls: privacy_route.is_some(),
         capture_held: false,
-        privacy_receipts: matches!(privacy_route, Some((_, crate::privacy_bus::Route::Slide))),
         ring,
         camera,
         motor: None,
@@ -5062,7 +5057,7 @@ fn conversation_with_gate_inner(
     let mut last_hand_health = 0;
     let mut choreography = if rig.ring.is_active() {
         rig.ring_channel_ceiling
-            .map(|ceiling| RingChoreographer::for_worker(ceiling, false, monotonic_us()))
+            .map(RingChoreographer::new)
             .transpose()?
     } else {
         None
@@ -13506,7 +13501,7 @@ fn service_optional_ring(
     if rig.ring.restart_tick(trace)? {
         *choreography = rig
             .ring_channel_ceiling
-            .map(|ceiling| RingChoreographer::for_worker(ceiling, false, monotonic_us()))
+            .map(RingChoreographer::new)
             .transpose()?;
         *ring_trace = RingTrace::default();
     }
@@ -13578,23 +13573,6 @@ fn service_ring_with_clock(
     let result: Result<()> = (|| {
         for _ in 0..16 {
             match worker.channels.control.receive::<WorkerEvent>()? {
-                Some(WorkerEvent::RingHeld {
-                    token,
-                    held,
-                    finished_at_us,
-                }) => {
-                    choreography.capture_hold_feedback(
-                        token,
-                        held,
-                        finished_at_us,
-                        clock().as_micros(),
-                    )?;
-                    record(
-                        trace,
-                        json!({"kind":"onboarding_face_light_hold",
-                        "held":held,"write_finished_at_us":finished_at_us,"at_us":clock().as_micros()}),
-                    )?;
-                }
                 Some(WorkerEvent::Ring { report }) => {
                     let validation = owner
                         .snapshot(clock())
@@ -13607,17 +13585,6 @@ fn service_ring_with_clock(
                 Some(WorkerEvent::Fault { code }) => return Err(io::Error::other(code).into()),
                 Some(_) => return Err(io::Error::other("unexpected ring worker event").into()),
                 None => break,
-            }
-        }
-        if let Some((token, held)) = choreography.capture_hold_command() {
-            match worker
-                .channels
-                .control
-                .send(Control::RingHold { token, held })
-            {
-                Ok(()) => choreography.capture_hold_sent(),
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-                Err(error) => return Err(error.into()),
             }
         }
         if let Some(frame) = choreography.prepare(owner, clock())? {
@@ -15223,7 +15190,6 @@ mod tests {
             privacy,
             privacy_controls: false,
             capture_held: false,
-            privacy_receipts: false,
             ring: Some(ring).into(),
             camera: None,
             motor: None,

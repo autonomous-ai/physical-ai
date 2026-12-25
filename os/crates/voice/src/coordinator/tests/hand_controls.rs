@@ -683,7 +683,6 @@ fn conversation_sends_hand_stop_before_a_provider_fault_queued_in_the_same_tick(
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,
@@ -1474,7 +1473,6 @@ impl SteppedPeer {
             }
             self.privacy_said_us = Some(now_us);
             self.peer.control.send(WorkerEvent::Privacy {
-                receipt: None,
                 acquired_at_us: now_us,
                 muted,
             })?;
@@ -1704,7 +1702,6 @@ fn run_loop_ringed(
         privacy,
         privacy_controls: RIG_PRIVACY_CONTROLS.with(std::cell::Cell::get),
         capture_held: false,
-        privacy_receipts: false,
         ring: ring.into(),
         camera,
         motor: None,

@@ -596,7 +596,6 @@ mod tests {
             &mut budget,
             || {
                 sender.control.send(WorkerEvent::Privacy {
-                    receipt: None,
                     acquired_at_us: monotonic_us(),
                     muted: true,
                 })?;

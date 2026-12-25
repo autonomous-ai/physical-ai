@@ -1181,7 +1181,6 @@ impl PrivacyPeer {
         }
         if !self.peer.stopped && crate::scenario_clock::instant() >= self.next {
             let _ = self.peer.channels.control.send(WorkerEvent::Privacy {
-                receipt: None,
                 acquired_at_us: monotonic_us(),
                 muted: self.muted.load(Ordering::SeqCst),
             });
@@ -1296,7 +1295,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         privacy: spawn("privacy"),
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: Some(spawn("ring")).into(),
         camera: None,
         motor: None,

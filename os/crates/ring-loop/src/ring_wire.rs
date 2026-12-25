@@ -50,8 +50,6 @@ impl RingPhase {
 pub enum RingControl {
     /// Who owns the turn now, and until when. The ring's only permission to be lit.
     Authority { snapshot: Snapshot },
-    /// Hold the ring dark for a capture, or let it go. Answered by [`RingEvent::RingHeld`] once it is dark.
-    RingHold { token: u64, held: bool },
     /// Go black, say so, and end.
     Stop,
     /// A command that is not the ring's. The ring fails closed on it.
@@ -65,11 +63,6 @@ pub enum RingEvent {
     Ready,
     Ring {
         report: RingFeedback,
-    },
-    RingHeld {
-        token: u64,
-        held: bool,
-        finished_at_us: u64,
     },
     Fault {
         code: String,
