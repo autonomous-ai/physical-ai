@@ -1747,11 +1747,8 @@ async fn ask_mind(
     if let Some(care) = &shared.care {
         let now = Instant::now();
         let beside = shared.overtaken.beside(request);
-        let asks = care.holds(now)
-            && (crate::care_line::asks_who_to_call(&words)
-                || beside
-                    .iter()
-                    .any(|line| crate::care_line::asks_who_to_call(&line.words)));
+        let asks = care.asked_again(&words, now)
+            || beside.iter().any(|line| care.asked_again(&line.words, now));
         if harm || asks || beside.iter().any(|line| line.harm) {
             care.mark(now, asks);
             care.turn(request);
@@ -15129,7 +15126,7 @@ async fn spoken(
     // note (the safety read's P1 on #7752).
     if let Some(care) = &shared.care {
         let now = Instant::now();
-        let asks = care.holds(now) && crate::care_line::asks_who_to_call(&text);
+        let asks = care.asked_again(&text, now);
         if care_caught || asks {
             care.mark(now, asks);
             care.turn(request);

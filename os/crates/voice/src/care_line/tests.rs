@@ -245,6 +245,22 @@ fn the_lamps_own_line_heard_back_is_not_caught() {
     ));
 }
 
+/// Nor is it somebody asking who to call: China's English line says "hotline", and heard back it
+/// owes the line no second time.
+#[test]
+fn the_lamps_own_line_heard_back_asks_for_no_line() {
+    let care = Care::new(CareLines::shipped(), Some("CN".into()), "en");
+    let start = std::time::Instant::now();
+    care.mark(start, false);
+    let line = care.line();
+    assert!(asks_who_to_call(&line), "{line}");
+    care.said(&line, start);
+    assert!(!care.take(&line, start).turn);
+    assert_eq!(care.owed_line(start), None);
+    assert!(care.take("who can I call?", start).turn);
+    assert!(care.owed_line(start).is_some());
+}
+
 /// Where the lamp is: the hand-set region first, then pai-cloud's CN,
 /// then the country of its set time zone; none of those, the default
 /// (both P1s on #7752: a US or VN lamp's placement is only ever empty).

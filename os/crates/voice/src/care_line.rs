@@ -576,15 +576,22 @@ impl Care {
         let harm = said_harm(words) && !self.own_line_heard(words, now);
         Heard {
             harm,
-            turn: harm || (self.holds(now) && asks_who_to_call(words)),
+            turn: harm || self.asked_again(words, now),
         }
+    }
+
+    /// Whether `words`, heard at `now`, ask who to call within the hold after
+    /// a care turn, and aren't the lamp's own care line heard back (China's
+    /// English one says "hotline").
+    pub fn asked_again(&self, words: &str, now: std::time::Instant) -> bool {
+        self.holds(now) && asks_who_to_call(words) && !self.own_line_heard(words, now)
     }
 
     /// [`Self::of_words`], and a care turn is marked by it, so `voice/care`
     /// says that the line follows before the words are told: the mind may
     /// answer them at once.
     pub fn take(&self, words: &str, now: std::time::Instant) -> Heard {
-        let asks = self.holds(now) && asks_who_to_call(words);
+        let asks = self.asked_again(words, now);
         let heard = self.of_words(words, now);
         if heard.turn {
             self.mark(now, asks);
