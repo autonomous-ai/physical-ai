@@ -369,7 +369,7 @@ class OnTheLamp(unittest.TestCase):
             self.assertEqual(f.read(), before)
         done = self.run_script("back", keep=("pai-voice",))
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(os.listdir(os.path.join(self.lamp, "control")), [])
+        self.assertFalse(os.path.exists(os.path.join(self.lamp, "control")))
         self.assertIn("--old-world", self.effective("pai-world"))
         self.assertIn("--old-voice", self.effective("pai-voice"))
         self.assertTrue(os.path.isfile(voice))
