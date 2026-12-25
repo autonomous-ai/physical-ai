@@ -55,6 +55,7 @@ async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
         let mark = WordMark {
             id: "m1".into(),
             at: 5,
+            voice: None,
         };
         let marked = TalkPiece {
             marks: vec![mark.clone()],

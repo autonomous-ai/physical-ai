@@ -339,6 +339,8 @@ pub enum Taken {
     /// The same id again, its turn renewed; `Some` when the part is asked
     /// again too (a light, whose claim the ring renews by its id).
     Renewed(Option<Ask>),
+    /// An act that is only how the voice says its phrase, which begins now: it takes no device.
+    Voiced,
     /// A step's later move: it waits for the move before it.
     Follows,
     /// A talk answering a line, waiting for `pai-call`'s verdict; or what a
@@ -431,6 +433,8 @@ pub struct Turns {
     stopped_works: Vec<u64>,
     /// The names of the library's acts.
     library: BTreeSet<String>,
+    /// Those of them that are the voice's alone.
+    voice_only: BTreeSet<String>,
     /// The pose held, which takes no turn.
     poses: Poses,
 }
@@ -795,6 +799,12 @@ impl Turns {
         if action.kind == ActionKind::Act && !self.library.contains(action.what.trim()) {
             return Taken::Passed("unknown_act");
         }
+        if action.kind == ActionKind::Act && self.voice_only.contains(action.what.trim()) {
+            return match request.phrase() {
+                Some(_) => Taken::Voiced,
+                None => Taken::Passed("voice_only"),
+            };
+        }
         if device == Device::Head && gate.head_leased && gives_way(request) {
             return Taken::Passed("leased");
         }
@@ -958,6 +968,11 @@ impl Turns {
     /// The names of the acts there are.
     pub fn knows(&mut self, acts: impl Iterator<Item = String>) {
         self.library = acts.collect();
+    }
+
+    /// The names of those that are the voice's alone.
+    pub fn knows_voiced(&mut self, acts: impl Iterator<Item = String>) {
+        self.voice_only = acts.collect();
     }
 
     /// Whether the act `id` has the head.
@@ -3315,6 +3330,32 @@ mod tests {
             turns.request(&glance, &gate, no, 2_000_000),
             Taken::Given(_)
         ));
+    }
+
+    /// An act that is only the voice's takes no head from what goes with the same words, and one asked
+    /// for with no words to say isn't told as done.
+    #[test]
+    fn an_act_of_the_voice_alone_leaves_the_head_free() {
+        let (gate, no) = (open(), &unjudged);
+        let mut turns = Turns::new();
+        turns.knows(["nod", "whisper"].map(str::to_owned).into_iter());
+        turns.knows_voiced(std::iter::once("whisper".to_owned()));
+        let mut marked = |name: &str| {
+            let mut act = req(&format!("a-{name}"), "asks", "talk", "act", name);
+            act.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+                of: "asks".into(),
+                mark: "m1".into(),
+            }));
+            turns.request(&act, &gate, no, 300)
+        };
+        assert_eq!(marked("whisper"), Taken::Voiced);
+        assert!(matches!(marked("nod"), Taken::Given(_)));
+        assert_eq!(marked("whisper"), Taken::Passed("seen"));
+        let called = req("c1", "asks", "talk", "act", "whisper");
+        assert_eq!(
+            turns.request(&called, &gate, no, 400),
+            Taken::Passed("voice_only")
+        );
     }
 
     /// Who called from out of view is turned to when their face is found. What they asked for in

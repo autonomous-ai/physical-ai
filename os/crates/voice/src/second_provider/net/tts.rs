@@ -113,7 +113,7 @@ pub(crate) fn request(
                 // Speed 1.0 is given because, absent, the voice's stored
                 // speed applies (V1).
                 body: json!({
-                    "text": text,
+                    "text": told(model, text),
                     "model_id": model,
                     "voice_settings": {"speed": 1.0},
                 }),
@@ -526,6 +526,16 @@ fn auth(provider: TtsProvider, key: &str) -> (&'static str, String) {
     match provider {
         TtsProvider::OpenAi => ("authorization", format!("Bearer {key}")),
         TtsProvider::ElevenLabs => ("xi-api-key", key.to_owned()),
+    }
+}
+
+/// `text` as `model` is given it: ElevenLabs' v3 and v4 say a phrase as the words in square brackets
+/// before it tell them to (contract 0.221), and any other model would read those out.
+fn told<'a>(model: &str, text: &'a str) -> std::borrow::Cow<'a, str> {
+    if model.starts_with("eleven_v") {
+        text.into()
+    } else {
+        without_tags(text).into()
     }
 }
 
@@ -987,7 +997,7 @@ impl Tts {
     /// HTTP; `Some(Ok(None))` when nothing in it would be spoken.
     async fn on_socket(&self, text: &str, turn: Turn) -> Option<Result<Option<TtsStream>>> {
         if let Some((socket, opened)) = self.take_ahead(turn.request) {
-            let Some(piece) = socket_piece(text) else {
+            let Some(piece) = socket_piece(&told(self.socket_model(), text)) else {
                 return Some(Ok(None));
             };
             let messages = vec![piece, socket_end()];
@@ -3030,5 +3040,27 @@ mod tests {
         let asked = lamps_asked.lock().unwrap();
         let text: Value = serde_json::from_str(&asked[1]).unwrap();
         assert_eq!(text["text"], "And again.", "said once");
+    }
+
+    /// Words in brackets go to a model that says them so, and to no other, which would read them out.
+    #[test]
+    fn only_a_model_that_takes_a_sound_is_told_it() {
+        let text = |model| {
+            let asked = request(
+                TtsProvider::ElevenLabs,
+                "https://api.elevenlabs.io/v1",
+                "k",
+                None,
+                Some(model),
+                "[whispers] Come closer.",
+            );
+            asked.unwrap().unwrap().body["text"]
+                .as_str()
+                .unwrap()
+                .trim()
+                .to_owned()
+        };
+        assert_eq!(text(DIALOGUE_MODEL), "[whispers] Come closer.");
+        assert_eq!(text(ELEVENLABS_MODEL), "Come closer.");
     }
 }

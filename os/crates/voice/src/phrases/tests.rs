@@ -3,7 +3,11 @@ use super::*;
 const SECOND: usize = pai_audio::RENDER_RATE as usize;
 
 fn mark(id: &str, at: u32) -> WordMark {
-    WordMark { id: id.into(), at }
+    WordMark {
+        id: id.into(),
+        at,
+        voice: None,
+    }
 }
 
 /// `told` as (mark, when in ms), or (end, when).

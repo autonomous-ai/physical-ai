@@ -6113,14 +6113,15 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
             "light": {"on": true, "colour": "warm", "level": 3, "whose": "lamp",
                 "since_us": 60_000_000, "drawn": true},
             "hand": {"pushed": true, "since_us": 96_000_000},
-            "doing": [{"who": "body", "what": "move.nod", "since_us": 99_000_000}]}});
+            "doing": [{"who": "body", "what": "move.nod", "since_us": 99_000_000},
+                {"who": "body", "what": "dance_529", "since_us": 98_000_000, "asked_by": "l-1"}]}});
     let words = now::Now::of(&world).words(100_000_000);
     assert_eq!(
         words,
         "Someone has been here with you for 1 min.\nSomeone is speaking, for 2 s.\n\
          Your body: folded, 0% up, for 30 s.\nA hand is pushing your body, for 4 s.\n\
          Your light now: warm at level 3, the light you asked for, since 40 s ago.\n\
-         What you are doing now: move.nod (body, for 1 s).\n"
+         What you are doing now: move.nod (body, for 1 s); dance_529 (body, for 2 s, a person asked for it).\n"
     );
     let told = prompt(&library::todays(), Some(&world), None, &[]);
     assert!(told.ends_with(&format!("\n{}", words.trim_end())), "{told}");
@@ -9976,7 +9977,11 @@ fn asked_of_act(stage: &Stage) -> Vec<(String, Option<(String, String)>)> {
 }
 
 fn word_mark(id: &str, at: u32) -> pai_msgs::WordMark {
-    pai_msgs::WordMark { id: id.into(), at }
+    pai_msgs::WordMark {
+        id: id.into(),
+        at,
+        voice: None,
+    }
 }
 
 fn at_phrase(of: &str, mark: &str) -> Option<(String, String)> {
@@ -10056,6 +10061,83 @@ async fn the_first_mark_of_an_act_just_called_is_that_act() {
         let asked: Vec<String> = asked_of_act(&stage).into_iter().map(|one| one.0).collect();
         assert_eq!(asked, left, "{called} {taken}");
     }
+}
+
+/// Senses with a library whose `whisper` says how the voice says its words.
+struct Voiced;
+
+impl Senses for Voiced {
+    fn world(&self) -> Option<Value> {
+        None
+    }
+    fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+        Vec::new()
+    }
+    fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+        let mut acts = (*library::of(&[("nod", "Nods."), ("whisper", "Whispers.")])).clone();
+        acts.acts[1].voice = Some("whispers".into());
+        Arc::new(acts)
+    }
+}
+
+/// The voice is told with the mark how to say its phrase (contract 0.221), and never in the words.
+#[tokio::test]
+async fn an_acts_sound_goes_to_the_voice_with_its_mark() {
+    let model = Scripted::new(vec![Turn::says(&[
+        "Lean in. [whisper] [nod] I have a secret.",
+    ])]);
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Voiced),
+        Arc::new(Kept::default()),
+        stage.clone(),
+    );
+    mind.hear_aloud(line("l-1", "What is it?"))
+        .await
+        .expect("answered");
+    assert_eq!(stage.said.lock().unwrap()[0].1, "Lean in. I have a secret.");
+    let marks: Vec<_> = (stage.pieces.lock().unwrap().iter())
+        .flat_map(|(piece, _)| piece.marks.clone())
+        .collect();
+    let whisper = pai_msgs::WordMark {
+        voice: Some("whispers".into()),
+        ..word_mark("m1", 9)
+    };
+    assert_eq!(marks, [whisper, word_mark("m2", 9)]);
+    let asked: Vec<_> = asked_of_act(&stage)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(asked, ["whisper", "nod"]);
+}
+
+/// "[whisper] I have a secret" of the whisper it has just called: asked once, and still whispered.
+#[tokio::test]
+async fn a_whisper_just_called_and_marked_is_asked_once_and_still_whispered() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(acts::ACT, json!({"name": "whisper"})),
+        Turn::says(&["[whisper] I have a secret."]),
+    ]);
+    let stage = Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    };
+    let stage = Arc::new(stage.answering(BODY_MOVE, Ok(json!({"accepted": true}))));
+    let kept = Arc::new(Kept::default());
+    let mind = Mind::new(model.clone(), Arc::new(Voiced), kept, stage.clone());
+    mind.hear_aloud(line("l-1", "Tell me a secret"))
+        .await
+        .expect("answered");
+    let pieces = stage.pieces.lock().unwrap();
+    let voices: Vec<_> = (pieces.iter().flat_map(|(piece, _)| &piece.marks))
+        .map(|mark| mark.voice.as_deref())
+        .collect();
+    assert_eq!(voices, [Some("whispers")]);
+    assert_eq!(asked_of_act(&stage).len(), 0);
 }
 
 /// With no caller to say when a phrase begins, or no words at all, a marked move goes at once.

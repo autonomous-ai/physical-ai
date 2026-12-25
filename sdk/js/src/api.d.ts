@@ -476,7 +476,7 @@ export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cau
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
 /** How one act goes: that it waits, its start, or its end. */
-export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
+export type ActProgress = { id: string; status: ActStatus; kind: ActSort; what: string; cause?: string | null; asked_by?: string | null; from?: OutcomeFrom | null; task?: number | null; heard?: number | null; why?: string | null; by?: string | null; by_ask?: string | null; began?: boolean; undone?: Array<Undone>; at_us: number; took_ms: number };
 
 /** One device's turn, and those waiting behind it, the next first. */
 export type ActQueue = { now?: ActHeld | null; waiting: Array<ActHeld> };

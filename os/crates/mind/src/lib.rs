@@ -1770,12 +1770,18 @@ impl Mind {
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
             let Some(act) = mark.act() else { continue };
-            // The act this answer has just begun, named where its words speak of it.
-            if let marks::Marked::Act(name) = &mark
-                && let Some(at) = answer.begun.iter().position(|begun| begun == name)
-            {
-                answer.begun.remove(at);
-                continue;
+            let voice = mark.voice(answer.marks.acts());
+            // The act this answer has just begun, named where its words speak of it: not asked
+            // again, and its words are still said its way.
+            let begun = match &mark {
+                marks::Marked::Act(name) => answer.begun.iter().position(|begun| begun == name),
+                _ => None,
+            };
+            if let Some(begun) = begun {
+                answer.begun.remove(begun);
+                if voice.is_none() {
+                    continue;
+                }
             }
             if answer.marked as usize == pai_msgs::WordMark::MOST {
                 break;
@@ -1788,6 +1794,7 @@ impl Mind {
                     out.push(pai_msgs::WordMark {
                         id: name.clone(),
                         at,
+                        voice,
                     });
                 }
                 pai_msgs::ActPhrase {
@@ -1795,6 +1802,9 @@ impl Mind {
                     mark: name.clone(),
                 }
             });
+            if begun.is_some() {
+                continue;
+            }
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
                 self.actors.request(&request);

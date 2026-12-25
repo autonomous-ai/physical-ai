@@ -43,6 +43,13 @@ impl Marked {
         }
     }
 
+    /// How the voice says the phrase it stands before, when it is an act whose file says so.
+    pub fn voice(&self, acts: &ActLibrary) -> Option<String> {
+        let Self::Act(name) = self else { return None };
+        let act = acts.acts.iter().find(|act| act.name == *name)?;
+        act.voice.clone()
+    }
+
     /// The act as the decision names it; none for a quiet.
     pub fn act(&self) -> Option<crate::Act> {
         match self {
@@ -127,6 +134,11 @@ impl Marks {
             acts,
             ..Self::default()
         }
+    }
+
+    /// The acts its marks may name.
+    pub fn acts(&self) -> &ActLibrary {
+        &self.acts
     }
 
     /// The words and marks `piece` completed, in order.
