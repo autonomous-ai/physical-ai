@@ -16,6 +16,7 @@ mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one u
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
 mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
+mind/lib.rs They never said the word that was written, so they'd be puzzled to be asked about it.	plumbing	tells the model what it can't see: the bare name is written as another word 35 of 37 times, and whoever called doesn't know that; what it answers is the model's own (a call answered as one: 7 of 66 without it, 39 with it, 26 Dec)
 mind/lib.rs UNTOLD_KEPT	plumbing	the room for the ids of words with a sign-in's code or account in them; the lines they stand for are gone long before it is full
 mind/lib.rs Who is with you now you don't know:	plumbing	a fact told beside the line: nobody has told the lamp whose face or voice this is; it asks for nothing and forbids nothing
 mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is speaking.	plumbing	a fact told beside the line: the eyes saw no face saying it; it asks for nothing and forbids nothing
@@ -37,3 +38,5 @@ mind/see.rs LONGEST	signal	the size of the picture the talk's model is shown, th
 mind/see.rs WITHIN	plumbing	how long the eyes have to make a picture; past it the model is told the camera is away, and a camera that is shut answers at once
 mind/sounding.rs JOIN_US	plumbing	how long after the newest piece of the lamp's own sound nothing sounds any more
 mind/status.rs WITHIN	plumbing	how long an ask of another program waits, as every ask of an actor
+mind/typed.rs ANSWER_WITHIN	plumbing	The longest the command that types a line waits for the running mind to say it was taken.
+mind/typed.rs ASKED_WITHIN	plumbing	The longest the mind waits for the one line of whoever opened its socket.

@@ -12,9 +12,8 @@ use crate::model::{Ask, Piece};
 use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
-    prompt_remembering, repair, rules, search, set_note, sign_in, status, tasks, timed, timers,
-    who_note, work,
+    earlier_note, early_note, learned_note, name_note, over_note, person_of, prompt_remembering,
+    repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -54,6 +53,8 @@ pub(crate) struct First {
     pub forgot_us: u64,
     /// The kept things it tells, by memory's number.
     pub kept: Vec<(u64, String)>,
+    /// What takes back each wish it tells.
+    pub wishes: Vec<pai_msgs::memory_asked::TakeBack>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -421,8 +422,12 @@ impl Mind {
             system.push_str(&told);
         }
         system.push_str(&learned_note(&read.learned));
+        let answering: Vec<&str> = (line.earlier.iter())
+            .map(|earlier| earlier.line.as_str())
+            .chain([line.line.as_str()])
+            .collect();
         let now = crate::Sayer::seen(line.face.as_deref(), world);
-        system.push_str(&own_lines_note(&read.own, &now, world));
+        system.push_str(&self.lately(&read.own, &now, world, &answering));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
@@ -507,6 +512,7 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            wishes: read.remembered.takes_back(person.as_deref()),
             person,
             forgot_us: read.forgot_us,
             kept: read.recalled.kept,

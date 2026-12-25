@@ -1569,56 +1569,15 @@ fn a_line_heard_out_is_said_as_its_words_come() {
     assert!(finals(&mut hearing).is_empty());
 }
 
-/// A line typed on the lamp itself is said once, final, called for `typed`, with no `who`, from
-/// the same count as a heard line, and it passes the contract's check; a typed line that isn't
-/// final, or that names someone, doesn't.
-#[test]
-fn a_typed_line_is_said_once_final_and_called_for_typed() {
-    let mut hearing = Hearing::new("voice1");
-    let id = hearing.typed(5_000, "do a happy wiggle").unwrap();
-    assert_eq!(id, "voice1-typed-1");
-    let (turns, lines) = hearing.take();
-    assert!(turns.is_empty(), "nobody spoke: no turn");
-    assert_eq!(lines.len(), 1);
-    let line = &lines[0];
-    assert_eq!(line.line, id);
-    assert!(line.r#final);
-    assert_eq!(
-        line.called,
-        Called {
-            open: true,
-            why: Some(CalledWhy::Typed)
-        }
-    );
-    assert_eq!(line.who, None);
-    assert_eq!(line.words.as_deref(), Some("do a happy wiggle"));
-    assert_eq!(line.opened, Some(OpenedBy::Typed));
-    assert!(line.check().is_ok());
-    assert_eq!(
-        hearing.typed(6_000, "and again").as_deref(),
-        Some("voice1-typed-2")
-    );
-    let _ = hearing.take();
-    hearing.shut(true, 7_000);
-    assert_eq!(hearing.typed(8_000, "muted"), None);
-    assert!(hearing.take().1.is_empty());
-    let mut open = line.clone();
-    open.r#final = false;
-    assert!(open.check().is_err());
-    let mut named = line.clone();
-    named.who = Some(1);
-    assert!(named.check().is_err());
-}
-
-/// Words of self-harm say so on the line itself, heard or typed, so no reader
+/// Words of self-harm say so on the line itself, so no reader
 /// of the words keeps them; any other line says nothing of it.
 #[test]
 fn a_line_of_self_harm_says_it_is_one() {
     let mut hearing = Hearing::new("w");
     hearing.activity(&activity(3, true, S), S);
     hearing.words(3, "Whatever, I wish I was dead", 2 * S);
-    hearing.typed(3 * S, "I wish I was dead");
-    hearing.typed(4 * S, "what's the weather");
+    hearing.activity(&activity(4, true, 3 * S), 3 * S);
+    hearing.words(4, "what's the weather", 4 * S);
     let (_, lines) = hearing.take();
     let care: Vec<_> = lines
         .iter()
@@ -1626,7 +1585,7 @@ fn a_line_of_self_harm_says_it_is_one() {
         .map(|line| (line.care, line.harm))
         .collect();
     let (harm, none) = ((true, true), (false, false));
-    assert_eq!(care, [harm, harm, none], "{lines:?}");
+    assert_eq!(care, [harm, none], "{lines:?}");
 }
 
 /// What the voice itself takes a line for is what the line says: "who can I
@@ -1745,15 +1704,6 @@ fn when_a_line_began_is_known_by_its_id() {
     keep_began(&line(&id, 7));
     keep_began(&line(&format!("{id}0"), 9));
     assert_eq!(began(&id), Some(7));
-}
-
-/// A typed line the thread doesn't come to is refused, and no longer there to be said later: typed
-/// again, it is answered once.
-#[test]
-fn a_typed_line_nobody_came_to_is_taken_back() {
-    let told = Told::default();
-    assert!(typed_line_by(&told, 5_000, "do a happy wiggle").is_err());
-    assert!(told.typed.lock().unwrap().is_empty());
 }
 
 /// All that was said up to a pause is told with since when they are quiet, by

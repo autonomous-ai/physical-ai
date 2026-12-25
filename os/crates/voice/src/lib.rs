@@ -52,6 +52,7 @@ pub mod app_help;
 pub mod app_make;
 pub mod app_triggers;
 pub mod asker_first;
+pub mod asker_gone;
 pub mod at_desk;
 pub mod attachments;
 pub mod attention;
@@ -148,7 +149,6 @@ pub mod turn_language;
 pub mod silent_capture;
 pub mod spoken_stop;
 pub mod turned_away;
-pub mod typed_line;
 pub use pai_ipc::{log_relay, stalls};
 // The ring of light is a crate of its own; the voice runs its loop (`ring_link`) until `pai-light` does.
 pub use pai_ring_loop::{
