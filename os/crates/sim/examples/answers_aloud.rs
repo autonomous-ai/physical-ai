@@ -41,14 +41,23 @@ struct Clip {
     sound: Vec<u8>,
 }
 
-/// The words of the clip playing, given once: the room says nothing else.
-struct Words(Arc<Mutex<String>>);
+/// The words of the clip playing and how many of its frames are loud: every stream that heard at least half of them
+/// has the words, as a real service gives each stream its own (the voice may have two on one line).
+struct Words(Arc<Mutex<(String, usize)>>);
+
+fn loud(samples: impl Iterator<Item = i16>) -> usize {
+    let samples: Vec<i16> = samples.collect();
+    let frames = samples.chunks(320);
+    let loud = |frame: &&[i16]| frame.iter().any(|sample| sample.unsigned_abs() > 1_000);
+    frames.filter(loud).count()
+}
 
 impl listen::Recognizer for Words {
     fn words(&self, samples: &[i16]) -> io::Result<String> {
-        let loud = samples.iter().any(|sample| sample.unsigned_abs() > 1_000);
-        Ok(if loud {
-            std::mem::take(&mut *self.0.lock().unwrap())
+        let (words, frames) = &*self.0.lock().unwrap();
+        let heard = loud(samples.iter().copied());
+        Ok(if heard > 0 && heard * 2 >= *frames {
+            words.clone()
         } else {
             String::new()
         })
@@ -236,7 +245,7 @@ fn main() -> io::Result<()> {
     )?;
 
     // Speech to text and text to speech.
-    let words = Arc::new(Mutex::new(String::new()));
+    let words = Arc::new(Mutex::new((String::new(), 0)));
     let spoken = Arc::new(Mutex::new(Vec::new()));
     let hears = listen::bind(here)?;
     let speaks = speech::bind(here)?;
@@ -438,7 +447,11 @@ fn main() -> io::Result<()> {
         }
         let from = Instant::now();
         let (written_before, sound_before) = (written(&mind), sound_us.load(Ordering::Relaxed));
-        *words.lock().unwrap() = clip.words.clone();
+        let samples = clip
+            .sound
+            .chunks_exact(2)
+            .map(|two| i16::from_le_bytes([two[0], two[1]]));
+        *words.lock().unwrap() = (clip.words.clone(), loud(samples));
         for (at, block) in clip.sound.chunks_exact(mic_feed::BLOCK_BYTES).enumerate() {
             // "Hey Lamp" is over about 0.7 s in.
             if at == 40 && clip.kind != "unnamed" {
