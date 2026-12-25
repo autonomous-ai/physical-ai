@@ -3686,8 +3686,8 @@ nothing on the lamp reads it yet.
   numbers.
 - **The read (`doing_now::Window`):** each embedding made of length one; the
   last 4 kept (`KEPT`: 20 s at one each 5 s), their mean made of length one
-  again; the linear head (`doing_now/head.rs`, made by lamp-vision-evals
-  `tools/activity/head_rs.py` from `train_head2.py`'s JSON, its SHA-256 in
+  again; the linear head (`doing_now/head.rs`, made by
+  `models/training/activity/head_rs.py` from `fit.py`'s JSON, its SHA-256 in
   the file's header and `head::SOURCE` in the journal's start line), then
   a softmax over the seven; the largest share
   named at 0.35 or more (`NAMED_FROM`, set from the measure below), else
@@ -3727,7 +3727,16 @@ nothing on the lamp reads it yet.
   minute how many reads there were, how many pai-npu answered and how long
   one took, never what one named, and once each time the yes comes or goes.
 
-**Offline:** each item read as the lamp reads it, the mean of 4 frames'
+**The head since 25 December** (#12964, models/activity/SOURCE.md): the one
+measured below named one of the six for most people who did none of them, 139
+of 182 it had never seen. It was fitted on, from where it stood, with 3,392
+people doing none and 2,602 doing one. On 690 photos and clips neither had
+seen (float, on a Mac): 563 right against 468; none 136 of 182 against 43; the
+six 427 of 508 against 425; and of the times it names one it is wrong 81 of
+508 against 210 of 635. Not read again with it: the three measures below, the
+int16 embedding, a lamp.
+
+**Offline, the head before it:** each item read as the lamp reads it, the mean of 4 frames'
 embeddings (a still's one frame), each frame cut as the eyes cut it
 (lamp-vision-evals `tools/activity/face_crop.py`, `embed_face.py`), named
 at 0.35. Three measures:
