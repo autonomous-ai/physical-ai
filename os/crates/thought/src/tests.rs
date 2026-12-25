@@ -122,7 +122,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(examples.len(), 3, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited, medium");
-    assert!(crate::rest::named(&example.answers.mood).is_some());
+    assert!(crate::feeling::named(&example.answers.mood).is_some());
     assert_eq!(
         example.answers.notes,
         "(what is new here, what you still want to know, how he seems)"
@@ -150,7 +150,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     // talker's.
     let sad = record::parse(examples[1]).unwrap();
     assert_eq!(sad.answers.mood, "sad, medium");
-    assert!(crate::rest::named(&sad.answers.mood).is_some());
+    assert!(crate::feeling::named(&sad.answers.mood).is_some());
     let acts: Vec<(Kind, &str)> = sad
         .actions
         .iter()
@@ -484,12 +484,15 @@ fn the_door_is_one_line_a_program_and_the_owners_line_wins() {
 fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     let world = json!({
         "people_in_view": 1, "facing_lamp": 1, "seq": 9, "at_ms": 5,
-        "self": {"mood": {"awake": 0.8}, "health": "ok"},
+        "self": {"mood": {"energy": 0.3, "warmth": 0.6,
+            "breath": {"phase": 0.5, "pace": 1.0, "at_us": 7},
+            "felt": {"kind": "sad", "strength": "small", "until_us": 90, "step": "s-1"}}, "health": "ok"},
         "room": null,
     });
     let told: serde_json::Value = serde_json::from_str(&picture(&world)).unwrap();
     assert_eq!(told["people_in_view"], 1);
-    assert_eq!(told["mood"]["awake"], 0.8);
+    // Two numbers, and never what it feels by name: told it, it would name it again (0.116).
+    assert_eq!(told["mood"], json!({"energy": 0.3, "warmth": 0.6}));
     assert!(told.get("seq").is_none() && told.get("room").is_none());
     // Which passing ids a face has had, and whose it is, are for programs, not for the model
     // (contracts 0.139 and 0.159).
@@ -1177,20 +1180,17 @@ fn a_step_the_contract_refuses_never_goes_out() {
     assert!(record::parse(&many).is_err());
 }
 
-/// Awake is the mood's alone, and online (the product owner's one sleep rule, #12464
-/// c7974470185): mute, the slide, quiet hours and the gate's holds only close the lamp's ears,
-/// eyes or speech, and never stop its thinking. A muted lamp with someone at it keeps stepping,
-/// and its picture keeps going to the model (the PM's ruling on Reviewer 1's HOLD, c7975499673).
+/// Awake is a world to think about, and online: mute, the slide, quiet hours and the gate's holds
+/// only close the lamp's ears, eyes or speech, and never stop its thinking. A muted lamp with
+/// someone at it keeps stepping, and its picture keeps going to the model (the PM's ruling on
+/// Reviewer 1's HOLD, c7975499673).
 #[test]
-fn awake_is_the_moods_alone_and_online() {
+fn awake_is_a_world_and_online() {
     let world = json!({"muted": false, "quiet_hours": false, "privacy": "open", "hold": []});
-    assert!(awake_for(Some(&world), None, Some(false)));
-    assert!(awake_for(Some(&world), Some(true), Some(false)));
-    // No fresh world or mood: asleep.
-    assert!(!awake_for(None, None, Some(false)));
-    assert!(!awake_for(Some(&world), None, None));
-    assert!(!awake_for(Some(&world), None, Some(true)));
-    assert!(!awake_for(Some(&world), Some(false), Some(false)));
+    assert!(awake_for(Some(&world), None));
+    assert!(awake_for(Some(&world), Some(true)));
+    assert!(!awake_for(None, None));
+    assert!(!awake_for(Some(&world), Some(false)));
     for (field, value) in [
         ("muted", json!(true)),
         ("quiet_hours", json!(true)),
@@ -1200,30 +1200,8 @@ fn awake_is_the_moods_alone_and_online() {
     ] {
         let mut held = world.clone();
         held[field] = value;
-        assert!(awake_for(Some(&held), None, Some(false)), "{field}");
+        assert!(awake_for(Some(&held), None), "{field}");
     }
-}
-
-/// A wake is the mood's own word: `asleep` true, then false. A gap (no fresh mood, offline)
-/// changes nothing remembered, so it is no wake, before or after (Mood's HOLD on #12525).
-#[test]
-fn a_wake_is_the_moods_word_and_a_gap_is_none() {
-    use crate::stream::Waking;
-    let mut waking = Waking::default();
-    // The first word after the start is no wake.
-    assert!(!waking.saw(Some(false)));
-    // Awake, a gap, awake: no wake.
-    assert!(!waking.saw(None));
-    assert!(!waking.saw(Some(false)));
-    // Asleep, a gap, awake: a wake, once.
-    assert!(!waking.saw(Some(true)));
-    assert!(!waking.saw(None));
-    assert!(waking.saw(Some(false)));
-    assert!(!waking.saw(Some(false)));
-    // Asleep at the start, then awake: a wake.
-    let mut waking = Waking::default();
-    assert!(!waking.saw(Some(true)));
-    assert!(waking.saw(Some(false)));
 }
 
 /// What the world said just before the wake is told in the first step, and starts it; what it
@@ -1937,6 +1915,50 @@ fn a_steps_acts_go_to_pai_act_in_order() {
     assert_eq!(serde_json::to_value(&app).unwrap()["from"], "app");
     assert_eq!(ActRequest::TOPIC, "act/request");
     assert!(pai_msgs::stays_on_the_lamp(ActRequest::TOPIC));
+}
+
+/// What a step feels is asked as an act of its own, before its others, and is none of its actions.
+/// An answer that names no feeling asks nothing.
+#[test]
+fn what_a_step_feels_is_the_first_act_it_asks() {
+    use crate::stream::act_requests;
+    let step = |mood: &str| pai_msgs::ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        seen_at_us: None,
+        last_saw: None,
+        felt: None,
+        attends: None,
+        withheld: None,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: pai_msgs::StepAnswers {
+            mood: mood.into(),
+            ..Default::default()
+        },
+        actions: record::parse("thought: hi\nactions:\n- body: nod\n")
+            .unwrap()
+            .actions,
+    };
+    for (mood, feels) in [
+        (
+            "happy, big",
+            json!({"kind": "feel", "what": "happy", "args": {"strength": "big"}}),
+        ),
+        (
+            "Sad",
+            json!({"kind": "feel", "what": "sad", "args": {"strength": "small"}}),
+        ),
+        ("calm", json!({"kind": "feel", "what": "calm"})),
+    ] {
+        let acts = act_requests(&step(mood), 9);
+        let ids: Vec<&str> = acts.iter().map(|act| act.id.as_str()).collect();
+        assert_eq!(ids, ["r1-7-feel", "r1-7-0"], "{mood}");
+        acts[0].check().unwrap();
+        assert_eq!(acts[0].cause.as_deref(), Some("r1-7"));
+        assert_eq!(serde_json::to_value(&acts[0].action).unwrap(), feels);
+    }
+    assert_eq!(act_requests(&step("glad to see him"), 9).len(), 1);
 }
 
 /// What the model's `listening` line says of what it heard, with the slips it makes.
@@ -2801,7 +2823,7 @@ fn the_moment_says_what_the_light_shows_whose_it_is_and_since_when() {
     let told = "Your light now: warm at level 3, the light you asked for, since 40 s ago.\n";
     assert_eq!(Now::of(&world).words(now), told);
     // In words alone: the picture holds no ask's id and no monotonic time.
-    let seen = view(Some(&world), Some(true), Some(false));
+    let seen = view(Some(&world), Some(true));
     assert_eq!(seen.now.words(now), told);
     assert!(!seen.picture.contains("light"), "{}", seen.picture);
     assert_eq!(Now::of(&json!({"self": {}})).words(now), "");
@@ -3606,11 +3628,11 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
     ] {
         let world = json!({"turn": {"state": state, "since_us": now - 2_000_000}});
         assert_eq!(Now::of(&world).words(now), words);
-        let picture = view(Some(&world), Some(true), Some(false)).picture;
+        let picture = view(Some(&world), Some(true)).picture;
         assert!(!picture.contains(state), "{picture}");
     }
     // The picture keeps whether someone is here, never since when.
-    let seen = view(Some(&world), Some(true), Some(false));
+    let seen = view(Some(&world), Some(true));
     let picture: serde_json::Value = serde_json::from_str(&seen.picture).unwrap();
     assert_eq!(picture["here"], json!({"someone": true}));
     assert!(picture.get("turn").is_none(), "{picture}");

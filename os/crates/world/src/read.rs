@@ -3,15 +3,14 @@
 //! only it says.
 use crate::World;
 use crate::contract::{
-    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, MoodSeen,
-    RobotOutcome,
+    BodyPosture, FocusSeen, GateHold, HearingTurn, Impulses, LineSeen, MindDecision, RobotOutcome,
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
     ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict, CameraPermit,
-    ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet, Health,
-    HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot,
-    MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard, RoomActivity,
+    ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged, Hand, HeadPet,
+    Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow,
+    MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard, RoomActivity,
     RoomPresence, RoomState, SaidLine, ScheduleDue, SetupZone, SoundClasses, Speech, StoodUp,
     StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
     VoiceState, VoiceTurn,
@@ -95,7 +94,7 @@ pub enum Input {
     Outcome,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
     Decision,
-    /// Brain v3: `mood/state`, the feeling.
+    /// Brain v3: `expression/state`, for what the lamp feels.
     Mood,
     /// Brain v3: `robot/health`.
     Health,
@@ -231,7 +230,7 @@ impl Input {
             Input::Verdict => (CallVerdict::TOPIC, CallVerdict::TYPE),
             Input::Forgot => (MemoryForgot::TOPIC, MemoryForgot::TYPE),
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
-            Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
+            Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
@@ -508,10 +507,9 @@ pub fn feed(
         Input::ForgotOne => message
             .parse::<MemoryForgotOne>()
             .map(|_| world.forget(clock.now_us)),
-        Input::Mood => message.parse::<MoodSeen>().map(|v| {
-            world.mood(&v, at);
-            if let Ok(whole) = message.parse::<MoodState>() {
-                world.signals.mood(&whole, at);
+        Input::Mood => message.parse::<ExpressionState>().map(|v| {
+            if let Some(mood) = v.mood {
+                world.mood(mood, at);
             }
         }),
         Input::Health => message.parse::<Health>().map(|v| world.health(&v, at)),

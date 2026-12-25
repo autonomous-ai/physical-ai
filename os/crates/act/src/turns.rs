@@ -72,7 +72,8 @@ pub enum Device {
 
 /// The device a kind takes: none for the light, which takes every request,
 /// nor for work for the agent, which `pai-tasks` queues itself, nor for a timer or a setting (two set in one step are both set), nor for a note, which
-/// memory writes down, nor for an intention, which stays in the stream.
+/// memory writes down, nor for a feeling, which moves nothing itself, nor for an intention, which
+/// stays in the stream.
 pub fn device_of(kind: ActionKind) -> Option<Device> {
     match kind {
         ActionKind::Body => Some(Device::Head),
@@ -85,6 +86,7 @@ pub fn device_of(kind: ActionKind) -> Option<Device> {
         | ActionKind::Call
         | ActionKind::Withdraw
         | ActionKind::Stop
+        | ActionKind::Feel
         | ActionKind::Intention
         | ActionKind::Search => None,
     }
@@ -220,6 +222,8 @@ pub enum Ask {
     End { id: String, of: String },
     /// A note memory keeps (`memory/note`).
     Note(Note),
+    /// What the lamp feels (`expression/feel`).
+    Feel { id: String, feel: pai_msgs::FeelAsk },
     /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
     /// `start`, the work that ask offered started. `line` is the person's line
     /// it came from: a start's yes.
@@ -268,6 +272,7 @@ impl Ask {
             | Self::Timer { id, .. }
             | Self::Call { id, .. }
             | Self::End { id, .. }
+            | Self::Feel { id, .. }
             | Self::Task { id, .. } => id,
             Self::Note(note) => &note.id,
         }
@@ -478,8 +483,9 @@ impl Turns {
             return Taken::Passed("not_ours");
         }
         // A note moves nothing and says nothing aloud: it waits for no turn
-        // and no verdict, and no stop or hold keeps it off its page.
-        if action.kind == ActionKind::Note {
+        // and no verdict, and no stop or hold keeps it off its page. Nor does
+        // a feeling: what shows of it is asked for by itself, and held then.
+        if matches!(action.kind, ActionKind::Note | ActionKind::Feel) {
             if self.seen.contains(&request.id) {
                 return Taken::Passed("seen");
             }
@@ -1453,6 +1459,16 @@ impl Turns {
                 let cause = cause.as_deref().unwrap_or(&id);
                 Note::of(&id, cause, action).map(Ask::Note)
             }
+            ActionKind::Feel => Some(Ask::Feel {
+                feel: pai_msgs::FeelAsk {
+                    // The step it is felt by.
+                    id: Some(cause.unwrap_or_else(|| id.clone())),
+                    kind: what.to_owned(),
+                    dials: None,
+                    strength: action.strength().ok()?,
+                },
+                id,
+            }),
             ActionKind::Task => {
                 let start = action.args.get(ActRequest::START).and_then(Value::as_str);
                 let stop = action.args.get(ActRequest::STOP).map(|stop| {

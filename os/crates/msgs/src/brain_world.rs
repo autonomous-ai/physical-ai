@@ -11,8 +11,8 @@ use crate::brain_v3::{
     Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
 use crate::{
-    AirFeel, FamiliarLevel, FeltKind, Invalid, Light, MusicStyle, PatternKind, TouchGesture,
-    WorldState, invalid,
+    AirFeel, FamiliarLevel, Invalid, Light, MusicStyle, PatternKind, TouchGesture, WorldState,
+    invalid,
 };
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -85,18 +85,6 @@ pub struct LastAct {
     pub by_ask: Option<String>,
 }
 
-/// The lamp's feeling, as `mood/state` holds it. `felt` stays on the lamp
-/// (`FIELDS_STAY_ON_THE_LAMP`).
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct SelfMood {
-    /// Each from 0 to 1.
-    pub awake: f32,
-    pub energy: f32,
-    pub warmth: f32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub felt: Option<FeltKind>,
-}
-
 /// The lamp's posture, as `body/posture` last said it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SelfPosture {
@@ -166,7 +154,7 @@ pub struct WorldSelf {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub passed: Vec<LastAct>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mood: Option<SelfMood>,
+    pub mood: Option<crate::Mood>,
     /// Its health, as a short code (`ok`, `hot`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<String>,
@@ -297,9 +285,7 @@ impl WorldSelf {
             }
         }
         if let Some(mood) = &self.mood {
-            check_unit("self.mood.awake", mood.awake)?;
-            check_unit("self.mood.energy", mood.energy)?;
-            check_unit("self.mood.warmth", mood.warmth)?;
+            mood.check()?;
         }
         if let Some(health) = &self.health {
             check_code("self.health", health)?;

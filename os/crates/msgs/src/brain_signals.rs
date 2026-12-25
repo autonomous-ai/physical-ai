@@ -6,9 +6,8 @@
 //! field it takes.
 use crate::brain_v3::check_id;
 use crate::{
-    Activity, Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light,
-    MindState, ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource,
-    VoiceMute,
+    Activity, Body, CallVerdict, ControlGesture, FacesAged, HearingTurn, Invalid, Light, MindState,
+    ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource, VoiceMute,
 };
 use serde::{Deserialize, Serialize};
 
@@ -50,10 +49,6 @@ pub struct WorldSignals {
     /// The reminder that is due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<ScheduleNotice>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub asleep: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub felt: Option<Felt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<VoiceMute>,
     /// The camera may be open now: only while the voice says so.

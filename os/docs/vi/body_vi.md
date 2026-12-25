@@ -289,7 +289,7 @@ servo không chờ bus. Định dạng `body/gesture` và `robot/did` vẫn như
 Khi đứng thẳng và không có việc gì, cánh tay hạ xuống một chút theo đường gập của nó rồi lên lại, không bao giờ cao hơn mức được yêu cầu (`crate::breath`, quyết định 23:07 ngày 23/12 của PM trên #12464). Một hơi thở bằng 0,13 quãng đường gập (`SWING`), khoảng 60 đơn vị ở vai.
 
 - **Vì sao là cánh tay:** hơi thở của Expression nâng đầu 1,7 độ, mà đầu của đèn đang đứng gần như hết chỗ để nâng. Trong 69 trên 109 quãng yên của một phiên, mục tiêu của đầu không đổi.
-- **Cảm xúc chỉ đổi tốc độ và chiều cao** (`look`, đọc `felt` trên `mood/state`, `crate::felt_in`):
+- **Cảm xúc chỉ đổi tốc độ và chiều cao** (`look`, đọc `self.mood.felt` trên `world/state`, `crate::felt_in`):
 
 | Cảm xúc | Đỉnh hơi thở, phần đường gập | Một hơi thở |
 |---|---|---|
