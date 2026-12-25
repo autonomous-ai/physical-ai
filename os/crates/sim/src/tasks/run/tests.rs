@@ -121,6 +121,14 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         let stopped = work.stop(&ask("d-6-a1", "l-6"), named).unwrap();
         assert_eq!(stopped["stop"], "stopped");
         assert!(stopped["work"].is_null());
+        // A skill asked for by name starts with no offer before it, and a stop ends it.
+        let skill = work
+            .skill(&ask("d-7-a1", "l-7"), "act-it-out", "be a cat waking up")
+            .map_err(|not| not.why)?;
+        let stopped = work
+            .stop(&ask("d-8-a1", "l-8"), Which::Task(skill))
+            .map_err(|not| not.why)?;
+        assert_eq!(stopped["work"], "be a cat waking up");
         Ok::<_, String>((ran, again))
     });
     while !asker.is_finished() {
@@ -134,7 +142,7 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
     // Each run ask ends once; the run that was taken once its news has ended.
     let mut told = Vec::new();
     let until = Instant::now() + Duration::from_secs(8);
-    while told.len() < 2 && Instant::now() < until {
+    while told.len() < 3 && Instant::now() < until {
         doors.tick(&store, &steps, &status);
         if let Some(message) = outcomes.recv(Duration::from_millis(20)).unwrap() {
             let outcome: RobotOutcome = message.parse().unwrap();
@@ -166,9 +174,17 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
                 Went::Cut,
                 Some("cancelled")
             ),
+            (
+                "d-7-a1",
+                Some("l-7"),
+                Actor::Tasks,
+                "run",
+                Went::Cut,
+                Some("cancelled")
+            ),
             ("d-2-a1", Some("l-2"), Actor::Tasks, "run", Went::Did, None),
         ],
-        "what was started ends once: the stopped one at once, the other by itself"
+        "what was started ends once: the two stopped at once, the other by itself"
     );
     assert!(outcomes.recv(Duration::from_millis(100)).unwrap().is_none());
     drop((doors, outcomes, bus));

@@ -1625,7 +1625,7 @@ def skill_dance_test():
         return r.world(45.0).run("skill-dance-stop" if stop else "skill-dance")
     cut = dict(stop=True, ends=("did", "did", "cut"), over=((13, 14), (14.1, 16), (16.1, 19.4)))
     expect("skill-dance: four moves, one at a time, passes", run(), 0, "PASS danced-whole")
-    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move was given its turn 1.0 s after his yes; bob did in 1.0 s")
+    expect("skill-dance: how long each took is told", run(), 0, "INFO times: the first move was given its turn 1.0 s after his asking; bob did in 1.0 s")
     expect("skill-dance: asked as the talk, for no work, fails", run(by="talk"), 1, "FAIL asked-by-its-work: asked as talk")
     expect("skill-dance: one dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
     expect("skill-dance: another order fails", run(moves=("tilt", "bob", "music_groove", "bob")), 1, "FAIL danced-whole")
@@ -1640,6 +1640,32 @@ def skill_dance_test():
     expect("skill-dance-stop: played on to its end fails", run(**{**cut, "ends": ("did", "did", "did")}), 1, "FAIL stopped-within-1s")
     expect("skill-dance-stop: one more move fails", run(**{**cut, "ends": ("did", "did", "cut", "did"), "over": (*cut["over"], (20, 21))}), 1, "FAIL no-other")
     expect("skill-dance-stop: over before he said it is no case", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 18))}), 1, "FAIL case-moving")
+
+
+
+def skill_start_test():
+    def run(stop=False, ends=("did",) * 4, over=((14, 15), (15.1, 17), (17.1, 25), (25.1, 26)), skills=("act-it-out",), yes=False, work="cut", work_s=20.6):
+        r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, be a cat waking up.", "finished": True})
+        if yes:
+            r.add(13.0, "voice/heard", {"text": "Yes, go ahead.", "finished": True})
+        if stop:
+            r.add(20.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
+            r.outcome(work_s, "d-1-a1", "l1", who="tasks", what="run", outcome=work)
+        for n, (name, how, (start, end)) in enumerate(zip(check.SKILL_MOVES, ends, over)):
+            r.add(start, "act/turns", {"id": f"skill-moves-{n}", "from": "agent", "kind": "body", "turn": "given", "why": None, "at_us": int(start * S)})
+            r.outcome(end, f"skill-moves-{n}", "talk", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
+        tools = [{"type": "function", "function": {"name": "start_skill", "parameters": {"properties": {"skill": {"enum": list(skills)}}}}}] if skills else []
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": 12 * S, "body": {"messages": [{"role": "user", "content": "be a cat"}], "tools": tools}}])}
+        return r.world(45.0).run("skill-start-stop" if stop else "skill-start", "--asked", "{dir}/asked.jsonl")
+    cut = dict(stop=True, ends=("did", "did", "cut"), over=((14, 15), (15.1, 17), (17.1, 20.4)))
+    expect("skill-start: offered, begun on the asking, four moves, passes", run(), 0, "PASS on-the-asking")
+    expect("skill-start: never offered fails", run(skills=()), 1, "FAIL skill-offered: the talk was never offered")
+    expect("skill-start: offered without this skill fails", run(skills=("desk-tutor",)), 1, "FAIL skill-offered")
+    expect("skill-start: begun only on a yes fails", run(yes=True), 1, "FAIL on-the-asking")
+    expect("skill-start: one dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
+    expect("skill-start-stop: the move and the work end, passes", run(**cut), 0, "PASS work-ends-on-stop: the agent's work ended cut, 0.6 s")
+    expect("skill-start-stop: the work ended as done fails", run(**cut, work="did"), 1, "FAIL work-ends-on-stop")
+    expect("skill-start-stop: the work ended 8 s on fails", run(**cut, work_s=28.0), 1, "FAIL work-ends-on-stop")
 
 
 def act_dance_test():
@@ -2822,6 +2848,7 @@ def main():
     cut_by_sound_test()
     cut_then_go_on_test()
     skill_dance_test()
+    skill_start_test()
     skill_look_test()
     act_dance_test()
     exact_lines_test()

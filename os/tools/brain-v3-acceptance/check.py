@@ -45,7 +45,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-look", "act-dance", "act-dance-stop", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3307,6 +3307,7 @@ def scene_cut_then_go_on(messages, report, args, requests):
 
 SKILL_MOVES = ("bob", "tilt", "music_groove", "bob")      # what `skill-moves.py` asks for, in order (run-scene.py)
 SKILL_LOOKS = ("aim_desk", "aim_left", "aim_right")
+STARTED_SKILL = "act-it-out"
 
 
 def skill_moves(messages, report, word="dance"):
@@ -3323,14 +3324,14 @@ def skill_moves(messages, report, word="dance"):
     given = {m.payload.get("id"): m.at_us for m in turns if m.payload.get("turn") == "given"}
     made = [(given.get(m.payload["ask"], m.at_us), m.at_us, str(m.payload.get("what")).partition(".")[2], m.payload.get("outcome")) for m in ends]
     lines = [m for m in heard_lines(messages) if "go ahead" in m.payload["text"].lower()][:1] or lines
-    report.say("INFO", "times", f"the first move was given its turn {(made[0][0] - lines[0].at_us) / 1e6:.1f} s after his yes; "
+    report.say("INFO", "times", f"the first move was given its turn {(made[0][0] - lines[0].at_us) / 1e6:.1f} s after his {'yes' if "go ahead" in lines[0].payload["text"].lower() else 'asking'}; "
                + "; ".join(f"{name} {how} in {(end - start) / 1e6:.1f} s" for start, end, name, how in made))
     return lines[0], made
 
 
-def scene_skill_dance(messages, report, args, requests):
+def scene_skill_dance(messages, report, args, requests, word="dance"):
     """A skill's script asks `pai-act` for four moves, one at a time: each is made, in order, and never two at once."""
-    line, made = skill_moves(messages, report)
+    line, made = skill_moves(messages, report, word)
     if not made:
         return
     did = [name for _, _, name, how in made if how == "did"]
@@ -3340,9 +3341,9 @@ def scene_skill_dance(messages, report, args, requests):
     report.check(not twice, "one-at-a-time", "no move began before the one before it was over" if not twice else f"begun over the one before: {twice}")
 
 
-def scene_skill_dance_stop(messages, report, args, requests):
+def scene_skill_dance_stop(messages, report, args, requests, word="dance"):
     """A person's stop ends the skill's move under way within 1 s, and the script gets no other."""
-    line, made = skill_moves(messages, report)
+    line, made = skill_moves(messages, report, word)
     stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
     if not made or not need(report, stops, "the-stop", "a heard \"stop\""):
         return
@@ -3355,6 +3356,35 @@ def scene_skill_dance_stop(messages, report, args, requests):
     report.check(how == "cut" and end - stop <= STOP_WITHIN_US * args.speed, "stopped-within-1s", f"{name} ended {how}, {(end - stop) / 1000:.0f} ms after his stop")
     after = [f"{name} {how}" for start, end, name, how in made if start > stop and how in ("did", "cut")]
     report.check(not after, "no-other", "the script got no other move" if not after else f"after his stop: {', '.join(after)}")
+
+
+def skill_started(messages, report, requests):
+    """He asked for what a skill does: the talk was offered `start_skill` with that skill, and it began with no other line of his."""
+    offered = [f["function"] for r in requests for f in (r.get("body") or {}).get("tools") or [] if (f.get("function") or {}).get("name") == "start_skill"]
+    names = sorted({n for f in offered for n in f["parameters"]["properties"]["skill"].get("enum") or []})
+    report.check(STARTED_SKILL in names, "skill-offered", f"the talk was offered `start_skill` with {', '.join(names)}" if STARTED_SKILL in names
+                 else f"`start_skill` was offered with {', '.join(names)}, not {STARTED_SKILL}" if names else "the talk was never offered `start_skill`")
+    given = [m for m in on(messages, "act/turns") if str(m.payload.get("id")).startswith("skill-moves-") and m.payload.get("turn") == "given"]
+    before = [m for m in heard_lines(messages) if given and m.at_us < given[0].at_us]
+    report.check(len(before) == 1, "on-the-asking", "it began on his asking alone" if len(before) == 1 else f"{len(before)} line(s) of his were heard before its first move")
+
+
+def scene_skill_start(messages, report, args, requests):
+    """A skill of the agent's starts on the asking alone (contract 0.201), and its four moves are made, one at a time."""
+    skill_started(messages, report, requests)
+    scene_skill_dance(messages, report, args, requests, "cat")
+
+
+def scene_skill_start_stop(messages, report, args, requests):
+    """A stop into it ends its move within 1 s, no other comes, and the work ends in the agent too."""
+    skill_started(messages, report, requests)
+    scene_skill_dance_stop(messages, report, args, requests, "cat")
+    stops = [m for m in heard_lines(messages) if re.search(r"\bstop\b", m.payload["text"].lower())]
+    ends = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks" and m.payload.get("what") == "run"]
+    if stops and need(report, ends, "work-ends", "the end of the agent's work"):
+        after = (ends[0].at_us - stops[0].at_us) / 1e6
+        report.check(ends[0].payload.get("outcome") == "cut" and 0 <= after <= 2 * args.speed, "work-ends-on-stop",
+                     f"the agent's work ended {ends[0].payload.get('outcome')}, {after:.1f} s after his stop")
 
 
 def scene_skill_look(messages, report, args, requests):

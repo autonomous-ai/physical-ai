@@ -99,6 +99,7 @@ ACT_DANCE = os.path.join(SCENE_FILES, "act-dance.model.json")
 ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
 SKILL_DANCE = ("--brain", "--tasks", "--tasks-for", "60", "--mind-script", os.path.join(SCENE_FILES, "skill-dance.model.json"))
 SKILL_LOOK = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-look.model.json"))
+SKILL_START = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-start.model.json"))
 # `beside`: a script that runs with the lamp, as an agent's would, and the moves it asks `pai-act` for.
 SKILL_DANCE_MOVES = ("skill-moves.py", "bob", "tilt", "music_groove", "bob")
 SKILL_LOOK_MOVES = ("skill-moves.py", "aim_desk", "aim_left", "aim_right")
@@ -251,6 +252,8 @@ SCENES = {
     "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
     "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
+    "skill-start": dict(file="skill-start.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
+    "skill-start-stop": dict(file="skill-start-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_START),
     "skill-look": dict(file="skill-look.scene", at="10:00", speed=1, beside=SKILL_LOOK_MOVES, run=SKILL_LOOK),
     "cut-then-go-on": dict(file="cut-then-go-on.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_THEN_GO_ON)),
     "cut-by-sound": dict(file="cut-by-sound.scene", at="10:00", speed=1, run=("--brain", "--mind-script", CUT_BY_SOUND)),

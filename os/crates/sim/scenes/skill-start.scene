@@ -1,0 +1,8 @@
+# A skill of the lamp's agent, asked for by what it does (contracts 0.200 and 0.201): "be a cat waking up". The talk is offered
+# `start_skill` with the skills there are, and starts it on the asking alone, with no yes after it (the PM, 25 Dec 13:19, #12831). The
+# stand-in for the agent plays four moves of its work, one at a time, through `pai-act`.
+# Run it with `pai-sim run DIR --brain --tasks --tasks-for 60 --mind-script skill-start.model.json`, and skill-moves.py beside it.
+0:05 arrive
+0:08 sit
+0:12 say Hey Lamp, be a cat waking up.
+0:45 end
