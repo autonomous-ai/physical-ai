@@ -3595,7 +3595,7 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
     assert_eq!(
         told,
         "Someone has been here with you for 40 min.\n\
-         Their line to you: speaking, for 2 s.\n\
+         Someone is speaking, for 2 s.\n\
          What you are doing now: move.look_at_face (body, for 4 s); light.warm (light, for 2 min).\n"
     );
     // With nobody seen here it is never told that nobody is: someone out of its sight may be
@@ -3616,11 +3616,29 @@ fn the_moment_says_how_long_someone_has_been_here_and_what_it_is_doing() {
         Now::of(&looks_down).words(now),
         "Someone has been here with you for 12 min.\n"
     );
-    // The picture keeps whether someone is here and the line's state, never their times.
+    // A line's state is never told by its name, in the words or the picture: "resumed" read as
+    // something they had said (a lamp, 25 Dec).
+    for (state, words) in [
+        (
+            "pausing",
+            "Someone has paused in the middle of speaking, for 2 s.\n",
+        ),
+        (
+            "resumed",
+            "Someone is speaking again after a pause, for 2 s.\n",
+        ),
+        ("ended", ""),
+    ] {
+        let world = json!({"turn": {"state": state, "since_us": now - 2_000_000}});
+        assert_eq!(Now::of(&world).words(now), words);
+        let picture = view(Some(&world), Some(true), Some(false)).picture;
+        assert!(!picture.contains(state), "{picture}");
+    }
+    // The picture keeps whether someone is here, never since when.
     let seen = view(Some(&world), Some(true), Some(false));
     let picture: serde_json::Value = serde_json::from_str(&seen.picture).unwrap();
     assert_eq!(picture["here"], json!({"someone": true}));
-    assert_eq!(picture["turn"], json!({"state": "speaking"}));
+    assert!(picture.get("turn").is_none(), "{picture}");
     assert!(picture.get("doing").is_none(), "{picture}");
     assert!(!seen.picture.contains("since_us"), "{}", seen.picture);
 }
