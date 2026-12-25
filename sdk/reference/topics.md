@@ -6611,7 +6611,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ActTurn` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a fixed code, only when passed over: `busy`, `before_ended`, `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `not_ours`, `already_set`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`, `too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`) and `at_us`. Ids and codes only, never words, so it may leave the lamp; a line not for the lamp is said `held` here (`ActTurn::check`)
+What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a fixed code, only when passed over: `busy`, `before_ended`, `not_a_turn`, `leased`, `held`, `shut`, `world_holds`, `unknown_move`, `empty`, `seen`, `not_ours`, `already_set`, `not_carried`, `speech_over`, `phrase_passed`, `no_speech`, `too_many`, `withdrawn`, `over`, `stopped`, `unknown_work`, `not_theirs`) and `at_us`. Ids and codes only, never words, so it may leave the lamp; a line not for the lamp is said `held` here (`ActTurn::check`)
 
 Fields of `ActTurn` (`crates/msgs/src/brain_act.rs`):
 

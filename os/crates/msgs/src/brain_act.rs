@@ -59,7 +59,7 @@ impl ActTurn {
     pub const TURNS: [&str; 4] = ["given", "follows", "waits", "passed"];
     /// Why one was passed over: codes only, never words, since this topic
     /// may leave the lamp.
-    pub const WHYS: [&str; 21] = [
+    pub const WHYS: [&str; 22] = [
         // A move marked in the lamp's words: its speech ended before its
         // phrase, its phrase had passed, its speech never came, or too many
         // waited.
@@ -88,6 +88,8 @@ impl ActTurn {
         // doesn't know, so that nobody can tell.
         "stopped",
         "unknown_work",
+        // A light that stays, which only a person asks for.
+        "not_theirs",
         // Its asker took it back; and one taken back that neither waits nor
         // is under way.
         "withdrawn",
