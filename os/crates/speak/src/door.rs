@@ -1,7 +1,9 @@
 //! What comes in on `speak/say`, read: who asks, for whom, until when, and the words.
 use crate::desk::Ask;
 use pai_bus::action::Goal;
-use pai_msgs::{ActFor, AnswerEnd, Claim, Priority, TalkPiece, is_id};
+use pai_msgs::{
+    ActFor, AnswerEnd, Claim, LineBy, LineSource, Priority, SaidLine, TalkPiece, is_id,
+};
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -20,6 +22,8 @@ const ACT: &str = "pai-act.service";
 const MIND: [&str; 2] = ["pai-mind.service", ACT];
 const SKILLS: &str = "pai-skills.service";
 const SEEN: &str = "pai-seen.service";
+/// The `skill` of a paired computer's line, whose name is in `by`.
+const COMPUTER: &str = "control";
 /// They say only what a person asked for: the app's two doors.
 const PERSONS: [&str; 2] = ["pai-cloud.service", "pai-control.service"];
 
@@ -43,6 +47,21 @@ fn whose(unit: &str, priority: Option<Priority>, caused: bool) -> Option<ActFor>
 
 fn text(body: &Value, field: &str) -> Option<String> {
     body.get(field)?.as_str().map(str::to_owned)
+}
+
+/// `words` without how they are to be said, which stands in `[]`: that is told nowhere (0.256).
+fn untagged(words: &str) -> String {
+    let mut inside = 0_u32;
+    let mut said = String::with_capacity(words.len());
+    for c in words.chars() {
+        match c {
+            '[' => inside += 1,
+            ']' if inside > 0 => inside -= 1,
+            _ if inside == 0 => said.push(c),
+            _ => {}
+        }
+    }
+    said.trim().to_owned()
 }
 
 /// Reads `goal`, which came at `now_us`, or says why it isn't taken.
@@ -123,6 +142,33 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
         return Err("not_made");
     }
+    let line = piece.as_ref().map(|piece| {
+        let (by, app) = match text(body, "skill") {
+            _ if is_talk => (LineBy::Lamp, None),
+            Some(skill) if skill == COMPUTER => (LineBy::Computer, text(body, "by")),
+            skill => (LineBy::Skill, skill),
+        };
+        SaidLine {
+            text: if is_talk {
+                String::new()
+            } else {
+                untagged(&piece.text)
+            },
+            by,
+            source: if is_talk {
+                LineSource::Reply
+            } else {
+                LineSource::Exact
+            },
+            app,
+            request: None,
+            cut: false,
+            scope: None,
+            ask: Some(call.to_owned()),
+            own: None,
+            answers: text(body, "answers_line").filter(|line| is_id(line)),
+        }
+    });
     let ask = Ask {
         id: call.to_owned(),
         cause,
@@ -131,6 +177,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         asked_us: now_us,
         by_us,
         waits: waits.is_some() && !gives_way,
+        line,
         gives_way,
     };
     let ask = Box::new(ask);
@@ -195,6 +242,7 @@ mod tests {
             "claim": claim("skill")});
         let ask = first(&sound, "pai-act.service").unwrap();
         assert!(ask.gives_way && !ask.waits);
+        assert_eq!(ask.line.unwrap().text, "Mrrrow?");
         sound["made_only"] = json!(true);
         assert_eq!(first(&sound, "pai-act.service"), Err("not_made"));
         sound["claim"] = json!(null);

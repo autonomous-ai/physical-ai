@@ -146,6 +146,11 @@ impl Talk {
         });
     }
 
+    /// Its words as far as they are written.
+    pub fn words(&self) -> String {
+        self.parts.iter().map(|part| part.words.as_str()).collect()
+    }
+
     /// The next part to be asked of the service: its number, and its words with how they are to be
     /// said, in brackets.
     pub fn to_ask(&mut self) -> Option<(usize, String)> {

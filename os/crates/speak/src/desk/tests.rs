@@ -13,6 +13,7 @@ fn ask(id: &str) -> Ask {
         asked_us: S,
         by_us: 5 * S,
         waits: false,
+        line: None,
         gives_way: false,
     }
 }

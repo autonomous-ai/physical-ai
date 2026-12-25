@@ -1,14 +1,14 @@
 //! The whole program over a real bus: a goal on `speak/say`, a stand-in service over HTTP, and a
 //! stand-in `pai-sound` that plays 20 ms every 20 ms.
 use pai_bus::{
-    Bus, Subscriber,
+    Bus, Message, Subscriber,
     action::{Client, Server},
     monotonic_us,
     service::Caller,
 };
 use pai_msgs::{
-    ActRequest, Diagnostic, GateHold, GateStop, HearingTurn, PlayedEnd, RobotOutcome, SpeakerPlay,
-    SpeakerPlayed, StopBy, VoicePhrase,
+    ActRequest, Diagnostic, GateHold, GateStop, HearingTurn, LineSource, PlayedEnd, RobotOutcome,
+    SaidLine, SpeakerPlay, SpeakerPlayed, StopBy, Voice, VoicePhrase, VoiceState,
 };
 use pai_speak::{
     serve::{Doors, NAME, SAY, Serve},
@@ -141,6 +141,8 @@ struct Lamp {
     heard: Heard,
     client: Client,
     outcomes: Subscriber,
+    lines: Subscriber,
+    states: Subscriber,
     phrases: Subscriber,
     over: Arc<AtomicBool>,
     /// What the program says of itself.
@@ -176,6 +178,8 @@ impl Lamp {
         Self {
             client: Client::asking_private(&bus, SAY, "pai_msgs/Say", "act").unwrap(),
             outcomes: bus.subscribe(RobotOutcome::TOPIC, "test").unwrap(),
+            lines: bus.subscribe(SaidLine::TOPIC, "test").unwrap(),
+            states: bus.subscribe(VoiceState::TOPIC, "test").unwrap(),
             phrases: bus.subscribe(VoicePhrase::TOPIC, "test").unwrap(),
             bus,
             heard,
@@ -189,6 +193,12 @@ impl Lamp {
     fn goal(&mut self, id: &str, body: Value) -> Result<String, String> {
         let within = Duration::from_secs(3);
         self.client.goal(id, &body, within).unwrap()
+    }
+
+    /// What `voice/line` tells next, if anything.
+    fn line(&mut self) -> Option<SaidLine> {
+        let message = self.lines.recv(Duration::ZERO).unwrap()?;
+        Some(message.parse().unwrap())
     }
 
     fn outcome(&mut self) -> RobotOutcome {
@@ -287,6 +297,20 @@ fn a_talk_is_heard_and_ends_once() {
         phrases.push(phrase.mark);
     }
     assert_eq!(phrases, [Some("m-1".to_owned()), None]);
+    // Its words, as they ended, and that it spoke.
+    let line = lamp.line().unwrap();
+    assert_eq!((line.text.as_str(), line.cut), ("Hello. I am here.", false));
+    assert_eq!(
+        (line.source, line.ask.as_deref()),
+        (LineSource::Reply, Some("c-1"))
+    );
+    assert!(lamp.line().is_none());
+    let mut states = Vec::new();
+    while let Some(message) = lamp.states.recv(Duration::ZERO).unwrap() {
+        states.push(message.parse::<VoiceState>().unwrap().state);
+    }
+    states.dedup();
+    assert_eq!(states.last(), Some(&Voice::Resting));
     assert!(lamp.outcomes.recv(Duration::ZERO).unwrap().is_none());
 }
 
@@ -361,6 +385,9 @@ fn a_stop_ends_it() {
     lamp.goal("c-1", talk(1, "One two three four. Five six. ", json!({})))
         .unwrap();
     lamp.soon(|heard| heard.contains(&2));
+    let speaks = |message: Message| message.parse::<VoiceState>().unwrap().state;
+    let within = Duration::from_secs(2);
+    while lamp.states.recv(within).unwrap().map(speaks) != Some(Voice::Speaking) {}
     let declared = ActRequest::declaration();
     let mut gate = lamp
         .bus
@@ -378,4 +405,10 @@ fn a_stop_ends_it() {
     assert_eq!(end.outcome, pai_msgs::Went::Cut);
     let (why, by) = (end.why.as_deref(), end.by.as_deref());
     assert_eq!((why, by), (Some("stopped"), Some("person")));
+    let line = lamp.line().unwrap();
+    assert!(line.cut && line.text.starts_with("One two three four."));
+    assert_eq!(
+        lamp.states.recv(within).unwrap().map(speaks),
+        Some(Voice::Resting)
+    );
 }

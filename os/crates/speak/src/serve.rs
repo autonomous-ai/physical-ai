@@ -1,7 +1,7 @@
 //! The program's one loop: what is asked on `speak/say` is made into sound, goes to `pai-sound` on
 //! `speaker/play`, and ends as `speaker/played` tells.
 use crate::{
-    desk::{Desk, Outcome, Tell},
+    desk::{Desk, Outcome, Tell, of_a_talk},
     door::{self, Read},
     recording,
     service::{Fault, Provider, Service, Setting},
@@ -15,7 +15,8 @@ use pai_bus::{
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
     ActProgress, ActRequest, Actor, Audio, Diagnostic, GateHold, GateStop, HearingTurn, Level,
-    PhrasesEnd, RobotOutcome, SpeakerPlay, SpeakerPlayed, VoicePhrase, Went,
+    PhrasesEnd, RobotOutcome, SaidLine, SpeakerPlay, SpeakerPlayed, Voice, VoicePhrase, VoiceState,
+    Went,
 };
 use serde_json::json;
 use std::{
@@ -106,6 +107,10 @@ pub struct Serve {
     play: Publisher,
     phrases: Publisher,
     ends: ActEnds,
+    lines: Publisher,
+    state: Publisher,
+    /// The state told last, and when.
+    told: Option<(Voice, u64)>,
     /// The voice that couldn't say the last answer, though it was to be its first.
     passed: Option<(Provider, Fault)>,
 }
@@ -136,6 +141,9 @@ impl Serve {
                 NAME,
             )?,
             ends: ActEnds::on(bus, NAME)?,
+            lines: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), NAME)?,
+            state: bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), NAME)?,
+            told: None,
             passed: None,
             recordings: Vec::new(),
         })
@@ -223,7 +231,8 @@ impl Serve {
         }
         self.make();
         self.sound()?;
-        self.told()
+        self.told()?;
+        self.says_state()
     }
 
     fn asked(&mut self) -> io::Result<()> {
@@ -370,6 +379,24 @@ impl Serve {
         Ok(())
     }
 
+    /// Whether it speaks: as that changes, and once a second.
+    fn says_state(&mut self) -> io::Result<()> {
+        let now_us = monotonic_us();
+        let state = if self.desk.speaks() {
+            Voice::Speaking
+        } else {
+            Voice::Resting
+        };
+        let again = |(told, at): (Voice, u64)| {
+            told != state || now_us >= at + VoiceState::LASTS.as_micros() as u64 / 3
+        };
+        if self.told.is_none_or(again) {
+            self.told = Some((state, now_us));
+            self.state.publish_json(now_us, &VoiceState { state })?;
+        }
+        Ok(())
+    }
+
     fn told(&mut self) -> io::Result<()> {
         let now_us = monotonic_us();
         for tell in self.desk.tell(now_us) {
@@ -378,6 +405,9 @@ impl Serve {
                     let Some(open) = self.open.get(&ask.id) else {
                         continue;
                     };
+                    if let Some(line) = ask.line.as_ref().filter(|line| !of_a_talk(line)) {
+                        self.lines.publish_json(now_us, line)?;
+                    }
                     let begun = json!({"event": "begun", "at_us": at_us});
                     self.doors.goals.feedback(&open.goal, &begun)?;
                     let took_ms = at_us.saturating_sub(ask.asked_us) / 1_000;
@@ -418,6 +448,16 @@ impl Serve {
         let Some(open) = self.open.remove(&id) else {
             return Ok(());
         };
+        // Nobody heard a talk that ended before it began.
+        let heard = matches!(end.outcome, Went::Did | Went::Cut) || end.heard > 0;
+        let line = end
+            .ask
+            .line
+            .as_ref()
+            .filter(|line| of_a_talk(line) && heard);
+        if let Some(line) = line.filter(|line| !line.text.trim().is_empty()) {
+            self.lines.publish_json(now_us, line)?;
+        }
         if open.marked {
             let how = if end.outcome == Went::Did {
                 PhrasesEnd::Done

@@ -5,8 +5,8 @@
 //! ended it. No clock of its own: whoever holds it says what time it is.
 use crate::talk::{How, Refused, Talk};
 use pai_msgs::{
-    ActFor, GateHold, GateStop, HearingTurn, Output, SpeakerPlayed, StopBy, TalkPiece, TurnState,
-    Went,
+    ActFor, GateHold, GateStop, HearingTurn, LineSource, Output, SaidLine, SpeakerPlayed, StopBy,
+    TalkPiece, TurnState, Went,
 };
 
 /// Who asks, and what for.
@@ -24,6 +24,8 @@ pub struct Ask {
     pub by_us: u64,
     /// While another sounds it waits, for as long as `by_us` leaves it. Without, it is refused.
     pub waits: bool,
+    /// What `voice/line` tells of it; nothing of a recording. A talk's words come as it ends.
+    pub line: Option<SaidLine>,
     /// Its asker says that it is a sound beside something else, an act's own: any words end it.
     pub gives_way: bool,
 }
@@ -73,6 +75,11 @@ pub struct Desk {
     /// Somebody talks, or pauses in it.
     talks: bool,
     tell: Vec<Tell>,
+}
+
+/// Whether its words are the mind's, written while they are said.
+pub fn of_a_talk(line: &SaidLine) -> bool {
+    line.source == LineSource::Reply
 }
 
 /// The gate as an outcome names it.
@@ -168,6 +175,11 @@ impl Desk {
                 saying.end(why, Some(PERSON.to_owned()));
             }
         }
+    }
+
+    /// Whether the lamp is speaking.
+    pub fn speaks(&self) -> bool {
+        self.asks.iter().any(|saying| saying.begun.is_some())
     }
 
     /// Where somebody's line is; none if nobody talks. Whoever begins over its words ends them.
@@ -272,6 +284,10 @@ impl Saying {
         let Some(end) = self.words.ended() else {
             return Vec::new();
         };
+        if let Some(line) = self.ask.line.as_mut().filter(|line| of_a_talk(line)) {
+            line.text = self.words.words();
+            line.cut = end.how != How::Whole;
+        }
         let (outcome, why, by) = match (end.how, self.ended_by.take()) {
             (How::Whole, _) => (Went::Did, None, None),
             (How::Cut, Some((why, by))) if self.begun.is_some() => (Went::Cut, Some(why), by),

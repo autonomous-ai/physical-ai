@@ -3,6 +3,8 @@
 [Unit]
 Description=lampOS speech (pai-speak)
 PartOf=pai.target
+# Both say voice/state and voice/line.
+Conflicts=pai-voice.service
 # It speaks through pai-sound, and starts without it: an ask it can't play ends as failed.
 After=pai-sound.service
 # Not before setup has finished (#806). The target's own condition holds back none of its parts.
