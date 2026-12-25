@@ -8904,7 +8904,6 @@ fn conversation_with_gate_inner(
                 choreography,
                 reply.as_ref().map(|current| current.notice.origin()),
                 held,
-                listen_first,
             );
             choreography.set_offline(offline || service_down || model_refusing.refusing());
         }
@@ -11489,21 +11488,21 @@ fn made_run_now(request: u64, skill: &str, trace: &mut SessionState) -> Result<(
 /// and as the person wakes a hand's sleep (#1362), show the listening face,
 /// with the hum, which the ring keeps at rest for the tap's window; a
 /// skill's sound (#1144) and a hand's sleep's breath (#1362, under the
-/// hold's own dimming) show nothing, so no frame is asked for while they
-/// play. A person's line `held` by `PAI_SIMPLE_CALL` until a call
-/// ([`quiet_line::QuietLine::holds`], #8875) shows nothing either: room
-/// noise does not light the ring.
+/// hold's own dimming) show no face, so the ring goes on in the lamp's own
+/// light while they play. So it does under a person's line `held` by
+/// `PAI_SIMPLE_CALL` until a call ([`quiet_line::QuietLine::holds`], #8875):
+/// room noise does not light the ring. What lifts for a call is
+/// `pai-expression`'s, at the name's first sign (contract 0.258).
 fn tell_ring_of_turn(
     choreography: &mut RingChoreographer,
     origin: Option<SpeechOrigin>,
     held: bool,
-    listen_first: bool,
 ) {
     let cue = matches!(
         origin,
         Some(SpeechOrigin::HeadCue | SpeechOrigin::UnclearHum | SpeechOrigin::WakeHum)
     );
-    choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio) || listen_first);
+    choreography.set_listening(cue || origin == Some(SpeechOrigin::RequestedAudio));
     choreography.set_unshown(held || origin.is_some_and(SpeechOrigin::ring_unshown) && !cue);
     choreography.set_uncalled(held);
 }

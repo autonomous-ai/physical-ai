@@ -1078,6 +1078,8 @@ impl VoiceState {
     pub const TYPE: &str = "pai_msgs/VoiceState";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/state";
+    /// Said each second, it holds this long: a voice gone quiet thinks no more.
+    pub const LASTS: Duration = Duration::from_secs(3);
 
     /// The state now replaces the one before. When it changes, and once a
     /// second.
@@ -2260,6 +2262,10 @@ impl NameHeard {
     /// reached the listener's bar is said here too. Nothing reads it as
     /// the name alone.
     pub const NEAR_TOPIC: &str = "name/near";
+    /// The first sign of something so like the name that it may be it (`pai-name --nearing`,
+    /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
+    /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
+    pub const NEARING_TOPIC: &str = "name/nearing";
     /// One step's score of the listener, at `pai-name --steps`' score or
     /// over (#9697): said as it comes, about every 80 ms while the score is
     /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
@@ -3681,6 +3687,7 @@ pub fn name_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (NameHeard::RISING_TOPIC, NameHeard::declaration()),
         (NameHeard::NEAR_TOPIC, NameHeard::declaration()),
+        (NameHeard::NEARING_TOPIC, NameHeard::declaration()),
     ]
 }
 
@@ -5109,7 +5116,11 @@ mod tests {
             declaration_of(NameHeard::RISING_TOPIC),
             Some(declared.clone())
         );
-        assert_eq!(declaration_of(NameHeard::NEAR_TOPIC), Some(declared));
+        assert_eq!(
+            declaration_of(NameHeard::NEAR_TOPIC),
+            Some(declared.clone())
+        );
+        assert_eq!(declaration_of(NameHeard::NEARING_TOPIC), Some(declared));
         // `name/step` (#9697) is in no list: only `pai-name --steps` says
         // it, declared by its publisher, for the voice's words rule alone.
         assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
@@ -5118,7 +5129,8 @@ mod tests {
             first_topics()
                 .iter()
                 .all(|(topic, _)| *topic != NameHeard::RISING_TOPIC
-                    && *topic != NameHeard::NEAR_TOPIC)
+                    && *topic != NameHeard::NEAR_TOPIC
+                    && *topic != NameHeard::NEARING_TOPIC)
         );
     }
 
