@@ -2274,7 +2274,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     declared with the lamp's words goes to the lamp even when the `lamp`
     target went away since (the lamp's reading went stale): it is said not
     set up, never sent to a computer. A finished task's news adds that it was
-    done here on the lamp ("I did it here on the lamp"), for Hermes,
+    done here on the lamp ("I did it here on the lamp"; but a skill done by its page, `get_task`'s
+    `task.skill`, was done with the lamp's own body and light, and its end is told as the lamp's own
+    words, "You did it yourself", with no agent named), for Hermes,
     OpenClaw, or another of the lamp's own engines as the tasks part last
     said them (Codex, Claude Code run directly, #9646, #9647; so a computer
     someone named `lamp` stays a computer); a session joined on a computer
