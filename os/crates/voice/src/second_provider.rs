@@ -1122,7 +1122,7 @@ struct Shared {
     /// `PAI_CARE_LINE` (#7689): words of self-harm caught on a line, and
     /// the fixed care line said after its answer ([`Engine::caring`]).
     care: Option<Arc<crate::care_line::Care>>,
-    spare: Mutex<Option<Kept>>,
+    spare: Arc<Mutex<Option<Kept>>>,
     spares: AtomicU64,
     /// The write's send under way, or answered, for a turn a newer line may
     /// cut before its round is carried ([`SentWrite`], #5853).
@@ -3216,7 +3216,7 @@ impl Engine {
                 name_in_line: None,
                 own_echo: false,
                 care: None,
-                spare: Mutex::new(None),
+                spare: Arc::default(),
                 sent_write: Mutex::new(Vec::new()),
                 write_sent_in: Mutex::new(None),
                 spares: AtomicU64::new(0),
@@ -3857,6 +3857,10 @@ impl Engine {
         }
         *warmed = Some(generation);
         drop(warmed);
+        // Under the speech split the first line is the room's ([`keep_novas_listener`]).
+        if self.shared.services.splits() {
+            return;
+        }
         if self.shared.spare.lock().is_ok_and(|spare| spare.is_none()) {
             keep_a_listener(&self.shared, generation);
             eprintln!(
@@ -6326,10 +6330,15 @@ async fn spoken(
     // On the carry's clock: a held call's carry is judged from the line's
     // start, as the worker's carry after a call let out is.
     let begun_at = tokio::time::Instant::now();
+    let conversation = shared.in_the_reply_window(monotonic_us()) || marks.over_the_lamps_voice;
     // The listener kept ready for this line, if one is, of this privacy
     // generation, and still open; otherwise its own, opened now. One found
     // closed is dropped without a word.
-    let kept = shared.spare.lock().ok().and_then(|mut spare| spare.take());
+    // Under the speech split the one kept is Nova's: a conversation's line takes it, and any other
+    // leaves it for the next.
+    let kept = (!shared.services.splits() || conversation)
+        .then(|| shared.spare.lock().ok().and_then(|mut spare| spare.take()))
+        .flatten();
     let kept = match kept {
         Some(kept) if kept.generation == marks.privacy => match kept.opening.await {
             Ok(Ok(listener)) if listener.open() => Some(listener),
@@ -6350,13 +6359,10 @@ async fn spoken(
     // (begun within the reply window of the lamp's words, cutting in or over its voice) is
     // Nova's from its first sound; any other line is Parakeet's, re-read by Nova from its kept
     // sound if it is answered ([`reread`]).
-    let heard_by = shared.services.splits().then(|| {
-        let conversation = shared.in_the_reply_window(monotonic_us()) || marks.over_the_lamps_voice;
-        if conversation {
-            crate::second_config::SttModel::Nova
-        } else {
-            crate::second_config::SttModel::Parakeet
-        }
+    let heard_by = (shared.services.splits()).then_some(if conversation {
+        crate::second_config::SttModel::Nova
+    } else {
+        crate::second_config::SttModel::Parakeet
     });
     let mut heard_by = heard_by;
     let connected = match (kept, heard_by) {
@@ -6420,7 +6426,7 @@ async fn spoken(
         heard.len() * 10
     );
     // And the next line's, opened while this one is heard.
-    if shared.keep_listener {
+    if shared.keep_listener && (heard_by.is_none() || conversation) {
         keep_a_listener(&shared, marks.privacy);
     }
     // Whether the words so far end unfinished, told to the coordinator as
@@ -9232,34 +9238,51 @@ fn unsay_pieces(shared: &Shared, request: u64, carried: &Carried) -> Option<usiz
 
 /// Opens a listener for the next line under privacy `generation` and keeps
 /// it, in place of any kept before, at most [`KEPT_FOR`]: a lamp nobody
-/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]). None
-/// under the speech split, where the next line's model is not known until it
-/// begins.
-fn keep_a_listener(shared: &Arc<Shared>, generation: u64) {
-    if shared.services.splits() {
-        return;
-    }
+/// talks to keeps nothing open ([`Engine::keeping_a_listener_ready`]). Under
+/// the speech split it is Nova's, for a line in the conversation going on.
+fn keep_a_listener(shared: &Shared, generation: u64) {
+    let opening = if shared.services.splits() {
+        (shared.services).listen_as(crate::second_config::SttModel::Nova)
+    } else {
+        shared.services.listen()
+    };
     let number = shared.spares.fetch_add(1, Ordering::Relaxed) + 1;
     if let Ok(mut spare) = shared.spare.lock()
         && let Some(old) = spare.replace(Kept {
             number,
             generation,
-            opening: tokio::spawn(shared.services.listen()),
+            opening: tokio::spawn(opening),
         })
     {
         old.opening.abort();
     }
-    let expiring = Arc::downgrade(shared);
+    let expiring = Arc::downgrade(&shared.spare);
     tokio::spawn(async move {
         tokio::time::sleep(KEPT_FOR).await;
-        if let Some(shared) = expiring.upgrade()
-            && let Ok(mut spare) = shared.spare.lock()
+        if let Some(spare) = expiring.upgrade()
+            && let Ok(mut spare) = spare.lock()
             && spare.as_ref().is_some_and(|kept| kept.number == number)
             && let Some(kept) = spare.take()
         {
             kept.opening.abort();
         }
     });
+}
+
+/// Under the speech split the lamp has begun to speak, so a line begun from now until its reply
+/// window ends is Nova's ([`Shared::in_the_reply_window`]): its listener is opened now. Opened as the
+/// line begins, the line's first second goes out in one burst, and one of 1 to 2.5 s waited 0.9 s for
+/// its last words where it waits 0.3 s in real time (hear-m2 on #12831, 25 Dec 2026).
+fn keep_novas_listener(shared: &Shared) {
+    if !shared.keep_listener || !shared.services.splits() {
+        return;
+    }
+    let listening = shared.warmed.lock().ok().and_then(|warmed| *warmed);
+    if let Some(generation) = listening
+        && shared.spare.lock().is_ok_and(|spare| spare.is_none())
+    {
+        keep_a_listener(shared, generation);
+    }
 }
 
 /// A listener opening, or open, for the next line
@@ -10007,6 +10030,7 @@ impl Playback<'_> {
                             did(Did::Spoke(monotonic_us()));
                         }
                         shared.asks_ahead_again();
+                        keep_novas_listener(shared);
                         reached(times, |times| &mut times.audio);
                         let first_ms = began.elapsed().as_millis();
                         eprintln!(

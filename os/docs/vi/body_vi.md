@@ -391,8 +391,8 @@ Khi người nói "dừng", hoặc bấm nút dừng, động cơ dừng ngay. `
 
 - **Cái đang chạy dừng ngay,** lui ra nhẹ nhàng, dù ai yêu cầu, trừ khi nó cho biết một người đã
   yêu cầu nó không sớm hơn lệnh dừng (`said_us` của nó so với của lệnh dừng, hợp đồng 0.122;
-  `claims::ended_by_stop`). `body/move` mang thông tin đó, và cử chỉ hay động tác của skill trên mood
-  socket hoặc `body/request` cũng vậy; của một chương trình ở đó thì không được tin. Vì thế nó kết thúc động tác của skill, của chính đèn, của cuộc
+  `claims::ended_by_stop`). `body/move` mang thông tin đó; điều một cử chỉ hay động tác trên mood
+  socket hoặc `body/request` nói về nó thì không được tin khi đến từ một chương trình. Vì thế nó kết thúc động tác của skill, của chính đèn, của cuộc
   trò chuyện hay của chính người đó. Chỉ động tác an toàn chạy tiếp. `robot/outcome` của nó là
   `cut`, lý do `stop`, do `person` (`body::STOPPED`).
 - **Cái đang chờ bị bỏ,** theo cùng quy tắc, và cử chỉ được yêu cầu đúng bước ấy cũng vậy: `dropped`, lý do `stop`, do

@@ -54,7 +54,7 @@ export const topics = Object.freeze({
   board_state: new Topic("board/state"),
   /** body/gaze_command */
   body_gaze_command: new Topic("body/gaze_command"),
-  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
+  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   body_gesture: new Topic("body/gesture"),
   /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
   body_hand: new Topic("body/hand"),
@@ -70,7 +70,7 @@ export const topics = Object.freeze({
   body_motors: new Topic("body/motors"),
   /** `accepted`, or not with a `why`. */
   body_move_reply: new Topic("body/move/reply"),
-  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
+  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_`… */
   body_move_request: new Topic("body/move/request"),
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   body_now: new Topic("body/now"),
@@ -78,7 +78,7 @@ export const topics = Object.freeze({
   body_posture: new Topic("body/posture"),
   /** body/request */
   body_request: new Topic("body/request"),
-  /** The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
+  /** The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma… */
   body_stand_asked: new Topic("body/stand_asked"),
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   body_unplug_cancel: new Topic("body/unplug_cancel"),

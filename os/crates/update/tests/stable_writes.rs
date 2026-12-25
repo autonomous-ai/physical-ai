@@ -657,6 +657,12 @@ const EDITED: &[(&str, &str, &str)] = &[
          # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
          InaccessiblePaths=-/var/lib/pai-cloud\n",
     ),
+    // So are its pose and its look (contract 0.194): it sends nothing on the body's own sockets.
+    (
+        "product/pai-skills.service",
+        " --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock --actions-socket",
+        " --actions-socket",
+    ),
     // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
     // ring is gone.
     (

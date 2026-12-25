@@ -49,7 +49,7 @@ export declare const topics: {
   readonly board_state: Topic<"board/state", BoardState>;
   /** body/gaze_command */
   readonly body_gaze_command: Topic<"body/gaze_command", unknown>;
-  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, let go, replaced, or the run stopped) or `dro`… */
+  /** What became of one of the body's gestures: its `name` (the clip's, the body's own `idle` and shifts included) and `state`, `began`, `over` (played out, replaced, or the run stopped) or `dropped` (a… */
   readonly body_gesture: Topic<"body/gesture", BodyGesture>;
   /** Whether a hand is pushing the lamp now, as the body feels it (`pushed`), and when that push began on the body's own clock (`since_us`, 0 when not pushed); said with every step pai-body passes on th… */
   readonly body_hand: Topic<"body/hand", Hand>;
@@ -65,7 +65,7 @@ export declare const topics: {
   readonly body_motors: Topic<"body/motors", BodyMotors>;
   /** `accepted`, or not with a `why`. */
   readonly body_move_reply: Topic<"body/move/reply", BodyMoveReply>;
-  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… */
+  /** The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_`… */
   readonly body_move_request: Topic<"body/move/request", BodyMoveRequest>;
   /** What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… */
   readonly body_now: Topic<"body/now", BodyNow>;
@@ -73,7 +73,7 @@ export declare const topics: {
   readonly body_posture: Topic<"body/posture", BodyPosture>;
   /** body/request */
   readonly body_request: Topic<"body/request", unknown>;
-  /** The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. */
+  /** The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma… */
   readonly body_stand_asked: Topic<"body/stand_asked", StandAsked>;
   /** Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. */
   readonly body_unplug_cancel: Topic<"body/unplug_cancel", unknown>;
@@ -508,7 +508,7 @@ export type ActionServer = "actions" | "light" | "body_mood" | "body_gaze" | "ta
 export type Activity = "away" | "at_desk" | "leaning_in" | "head_down";
 
 /** An actor: the one program that owns an output and takes asks for it. */
-export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" | "schedule";
+export type Actor = "voice" | "body" | "light" | "actions" | "skills" | "tasks" | "schedule" | "apps";
 
 /** How an agent stands, as Harness last listed it (`harness ps`). */
 export type AgentState = "working" | "idle" | "needs_input" | "starting" | "installing" | "stopped" | "offline" | "failed" | "unknown" | "missing";

@@ -8318,8 +8318,11 @@ Nova takes over once a line is for the lamp. Chosen per line, at its start, in t
 route's spoken turn:
 
 - **A line in a conversation is Nova's from its first sound:** one begun while the lamp speaks
-  or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
-  between lines, as a line's model is chosen when it begins; its sound waits while it opens.
+  or within 20 s of its last words (the reply window), or that cuts in. Its socket is
+  opened as the lamp begins to speak, and the next one's as a line takes it, so its sound goes out as
+  it is said: opened with the line, the first second went out in one burst, and a line of 1 to 2.5 s
+  waited 0.9 s for its last words, not 0.3 s (hear-m2, 25 Dec). It is kept as in "the next line's
+  socket is kept open" above. A room line never takes it, and Parakeet's is never kept.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
   and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll). A longer
   one is not read again, as its end is missing: Parakeet's words answer.

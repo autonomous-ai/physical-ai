@@ -77,6 +77,7 @@ mod hand;
 mod holding;
 mod key_refusals;
 mod line_speech;
+mod lite_veto;
 mod model_refusing;
 mod notices;
 mod open_name;
@@ -3202,10 +3203,15 @@ fn accepted_without_cloud(
     reply: &mut Option<Reply>,
     admission: &mut InputAdmission,
     trace: &mut SessionState,
+    drain: bool,
 ) -> Result<(Snapshot, bool)> {
     let displaced = reply.as_ref().map(|current| current.owner);
     cancel_reply(owner, reply, trace, "user_interrupted")?;
-    admission.discard_stream_until_end(monotonic_us())?;
+    // Not for a line the ReSpeaker Lite held to its End: it has no stream
+    // left, and a newer line may wait undecided behind it (#12837).
+    if drain {
+        admission.discard_stream_until_end(monotonic_us())?;
+    }
     let state = owner.snapshot(now())?;
     record(
         trace,
@@ -5490,6 +5496,18 @@ fn conversation_with_gate_inner(
     // answer is awaited, where its own speech began and its last chance.
     // The answer's first block waits for it until then.
     let mut asker_waited: Option<(crate::admission::CandidateId, u64, u64, u64)> = None;
+    // The ReSpeaker Lite's veto of the room's lines (#12837): a line begun
+    // with the lamp quiet is held until speech to text hears a word in it,
+    // or says it heard none. None off the Lite, and then nothing of it runs.
+    let mut lite_veto = lite_veto::Kept::take();
+    // A held line judged to be admitted, taken as a candidate is at the
+    // next admission's decision.
+    let mut lite_released: Option<Accepted> = None;
+    // Its End, handled as an admitted line's End once it is admitted.
+    let mut lite_end: Option<ObservedAudio> = None;
+    // The blocks it was admitted with, still in the provider's queue: the
+    // queue's bound for its later blocks is that much higher.
+    let mut lite_backlog = 0;
     // The line the answer was last held for, so that `asker_first_answer_held`
     // is recorded once a line.
     let mut asker_held_for: Option<crate::admission::CandidateId> = None;
@@ -6561,12 +6579,8 @@ fn conversation_with_gate_inner(
             }
         }
         // The unplug authority lost, or the say's asker cancelled it on its
-        // own connection: only the turn that ticket rides on is cut.
-        if let Some(why) = reply
-            .as_ref()
-            .and_then(|current| current.say.as_ref())
-            .and_then(|ticket| ticket.cut_why(monotonic_us()))
-        {
+        // own connection, or a talk was taken back: only the turn that says it is cut.
+        if let Some(why) = asker_cut(reply.as_ref(), &phrases) {
             cancel_reply(owner, reply, trace, why)?;
             provider_queue.clear();
             speaker_pending = None;
@@ -6906,12 +6920,8 @@ fn conversation_with_gate_inner(
                         return Err(io::Error::other("invalid provider audio frame").into());
                     }
                     // The unplug authority lost, or the say's asker cancelled it on its
-                    // own connection: only the turn that ticket rides on is cut.
-                    if let Some(why) = reply
-                        .as_ref()
-                        .and_then(|current| current.say.as_ref())
-                        .and_then(|ticket| ticket.cut_why(monotonic_us()))
-                    {
+                    // own connection, or a talk was taken back: only the turn that says it is cut.
+                    if let Some(why) = asker_cut(reply.as_ref(), &phrases) {
                         cancel_reply(owner, reply, trace, why)?;
                         provider_queue.clear();
                         speaker_pending = None;
@@ -7970,6 +7980,17 @@ fn conversation_with_gate_inner(
                     }),
                 step => step,
             };
+            // The ReSpeaker Lite's held line (#12837): each block is kept
+            // with it until a word is heard in it or none is. Admitted, it
+            // goes as a candidate deciding now; the room's, it is drained
+            // unsent.
+            let step = lite_veto::lite_step(
+                step,
+                lite_veto.as_mut(),
+                &mut lite_released,
+                &mut lite_end,
+                &mut admission,
+            )?;
             match step {
                 AdmissionStep::None => {}
                 AdmissionStep::Rejected(rejection) => record_input_rejection(trace, rejection)?,
@@ -8058,13 +8079,18 @@ fn conversation_with_gate_inner(
                             .map(|current| (current.owner.turn(), answer_unheard(current))),
                         candidate.first_read_at_us,
                     );
-                    if paused {
-                        // Paused by the keeper: a new sound takes no turn,
-                        // whether or not one is under way; that one goes on.
-                        if let Some(rejection) = admission.release_prospective(monotonic_us())? {
-                            record_input_rejection(trace, rejection)?;
+                    // A held line released by the ReSpeaker Lite's veto
+                    // (#12837) passed these as it was first decided.
+                    let lite_release = lite_released.take();
+                    // All but the keeper's pause, read again at the release
+                    // itself: one begun while the line was held for its
+                    // words stops it as it stops any new sound (the
+                    // Reviewer-lead's P2 on #12843). It is let go as the
+                    // room's is, never admitted.
+                    if lite_release.is_some() && (rig.paused)() {
+                        if lite_end.take().is_none() {
+                            admission.discard_stream_until_end(monotonic_us())?;
                         }
-                        detector.clear_prospective();
                         if !refused_while_paused {
                             refused_while_paused = true;
                             record(
@@ -8074,144 +8100,195 @@ fn conversation_with_gate_inner(
                         }
                         continue;
                     }
-                    if holding {
-                        let held_back = for_the_answer
-                            .then(|| admission.pending_audio(candidate.id).map(<[_]>::to_vec))
-                            .flatten();
-                        // Read the clock again: the admission's own must
-                        // not be handed a time before its last.
-                        if let Some(rejection) = admission.release_prospective(monotonic_us())? {
-                            record_input_rejection(trace, rejection)?;
-                        }
-                        match held_back {
-                            Some(audio) => detector.hold_back(&audio),
-                            None => detector.clear_prospective(),
-                        }
-                        let turn = reply.as_ref().map(|current| current.owner.turn());
-                        if floor_held_for != turn {
-                            floor_held_for = turn;
-                            record(
-                                trace,
-                                json!({"kind":"floor_held","turn":turn,"at_us":at_us,
-                                    "boundary":"a new sound did not take the turn while an answer was awaited, in a busy room or ready to be said"}),
-                            )?;
-                        }
-                        continue;
-                    }
-                    // While an answer is awaited, speech well under the
-                    // asker's is someone else's talk: it takes no turn, and
-                    // the lamp keeps the answer (#829). It is judged on its
-                    // own blocks, from its own start, and waits, kept as it
-                    // is, until enough of them are heard.
-                    let own_start_us = candidate
-                        .trigger_read_at_us
-                        .saturating_sub(u64::from(crate::activity::START_BLOCKS - 1) * BLOCK_US);
-                    // Its last chance: before its deadline, or its oldest
-                    // block's read history, runs out.
-                    let last_chance_at_us = candidate
-                        .decision_deadline_us
-                        .min(
-                            candidate
-                                .first_read_at_us
-                                .saturating_add(crate::turn_taking::HISTORY_US),
-                        )
-                        .saturating_sub(ASKER_LAST_CHANCE_US);
-                    // A line the rule waits on is judged on its own blocks
-                    // until its last chance, though the answer begins over
-                    // it: the asker going on after a soft "um" still takes
-                    // the turn (the reviewer on #1197). Judged at the
-                    // answer's first block, it was let go on its soft start.
-                    let waited = asker_waited.is_some_and(|(id, ..)| id == candidate.id);
-                    if !waited {
-                        asker_waited = None;
-                    }
-                    let over_answer = reply
-                        .as_ref()
-                        .is_some_and(|current| current.playback.is_some());
-                    let judged = reply
-                        .as_ref()
-                        .filter(|current| {
-                            current.local_input_ended && (current.playback.is_none() || waited)
-                        })
-                        .and_then(|current| {
-                            let turn = current.owner.turn();
-                            // Nor does one whose utterance has ended, which
-                            // would refuse the next one's Start while it
-                            // waited (the first builder on #1092).
-                            let last_chance =
-                                admission.pending_ended() || at_us >= last_chance_at_us;
-                            Some((
-                                turn,
-                                asker_first
-                                    .as_ref()?
-                                    .judge(turn, own_start_us, at_us, last_chance),
-                            ))
-                        });
-                    match judged {
-                        // Neither let go nor admitted: on a later block.
-                        Some((turn, crate::asker_first::Judgement::Wait))
-                            if asker_mode == crate::asker_first::Mode::On =>
-                        {
-                            asker_waited =
-                                Some((candidate.id, turn, own_start_us, last_chance_at_us));
-                            continue;
-                        }
-                        // Recorded only, it never waits: it is taken now,
-                        // and followed as `on` would follow it.
-                        Some((turn, crate::asker_first::Judgement::Wait)) => {
-                            asker_shadow = Some((turn, own_start_us, last_chance_at_us));
-                        }
-                        // Well under the asker at its last chance, it is let
-                        // go, so the answer plays, if it has begun: left to
-                        // the duplex rule then, it was admitted a block into
-                        // the answer and replaced it.
-                        Some((turn, crate::asker_first::Judgement::Keep(kept))) => {
-                            asker_waited = None;
-                            let acts = asker_mode == crate::asker_first::Mode::On;
-                            if acts {
-                                if let Some(rejection) =
-                                    admission.release_prospective(monotonic_us())?
-                                {
-                                    record_input_rejection(trace, rejection)?;
-                                }
-                                detector.clear_prospective();
+                    if lite_release.is_none() {
+                        if paused {
+                            // Paused by the keeper: a new sound takes no turn,
+                            // whether or not one is under way; that one goes on.
+                            if let Some(rejection) = admission.release_prospective(monotonic_us())?
+                            {
+                                record_input_rejection(trace, rejection)?;
                             }
-                            if let Some(rule) = asker_first.as_mut() {
-                                rule.kept_line(at_us);
-                                record_asker_first(
-                                    rule,
+                            detector.clear_prospective();
+                            if !refused_while_paused {
+                                refused_while_paused = true;
+                                record(
                                     trace,
-                                    turn,
-                                    at_us,
-                                    kept,
-                                    acts,
-                                    if over_answer {
-                                        "after_its_answer_began"
-                                    } else {
-                                        "at_its_last_chance"
-                                    },
+                                    json!({"kind":"input_not_taken_paused","at_us":at_us}),
                                 )?;
                             }
-                            if acts {
+                            continue;
+                        }
+                        if holding {
+                            let held_back = for_the_answer
+                                .then(|| admission.pending_audio(candidate.id).map(<[_]>::to_vec))
+                                .flatten();
+                            // Read the clock again: the admission's own must
+                            // not be handed a time before its last.
+                            if let Some(rejection) = admission.release_prospective(monotonic_us())?
+                            {
+                                record_input_rejection(trace, rejection)?;
+                            }
+                            match held_back {
+                                Some(audio) => detector.hold_back(&audio),
+                                None => detector.clear_prospective(),
+                            }
+                            let turn = reply.as_ref().map(|current| current.owner.turn());
+                            if floor_held_for != turn {
+                                floor_held_for = turn;
+                                record(
+                                    trace,
+                                    json!({"kind":"floor_held","turn":turn,"at_us":at_us,
+                                    "boundary":"a new sound did not take the turn while an answer was awaited, in a busy room or ready to be said"}),
+                                )?;
+                            }
+                            continue;
+                        }
+                        // While an answer is awaited, speech well under the
+                        // asker's is someone else's talk: it takes no turn, and
+                        // the lamp keeps the answer (#829). It is judged on its
+                        // own blocks, from its own start, and waits, kept as it
+                        // is, until enough of them are heard.
+                        let own_start_us = candidate.trigger_read_at_us.saturating_sub(
+                            u64::from(crate::activity::START_BLOCKS - 1) * BLOCK_US,
+                        );
+                        // Its last chance: before its deadline, or its oldest
+                        // block's read history, runs out.
+                        let last_chance_at_us = candidate
+                            .decision_deadline_us
+                            .min(
+                                candidate
+                                    .first_read_at_us
+                                    .saturating_add(crate::turn_taking::HISTORY_US),
+                            )
+                            .saturating_sub(ASKER_LAST_CHANCE_US);
+                        // A line the rule waits on is judged on its own blocks
+                        // until its last chance, though the answer begins over
+                        // it: the asker going on after a soft "um" still takes
+                        // the turn (the reviewer on #1197). Judged at the
+                        // answer's first block, it was let go on its soft start.
+                        let waited = asker_waited.is_some_and(|(id, ..)| id == candidate.id);
+                        if !waited {
+                            asker_waited = None;
+                        }
+                        let over_answer = reply
+                            .as_ref()
+                            .is_some_and(|current| current.playback.is_some());
+                        let judged = reply
+                            .as_ref()
+                            .filter(|current| {
+                                current.local_input_ended && (current.playback.is_none() || waited)
+                            })
+                            .and_then(|current| {
+                                let turn = current.owner.turn();
+                                // Nor does one whose utterance has ended, which
+                                // would refuse the next one's Start while it
+                                // waited (the first builder on #1092).
+                                let last_chance =
+                                    admission.pending_ended() || at_us >= last_chance_at_us;
+                                Some((
+                                    turn,
+                                    asker_first.as_ref()?.judge(
+                                        turn,
+                                        own_start_us,
+                                        at_us,
+                                        last_chance,
+                                    ),
+                                ))
+                            });
+                        match judged {
+                            // Neither let go nor admitted: on a later block.
+                            Some((turn, crate::asker_first::Judgement::Wait))
+                                if asker_mode == crate::asker_first::Mode::On =>
+                            {
+                                asker_waited =
+                                    Some((candidate.id, turn, own_start_us, last_chance_at_us));
                                 continue;
                             }
+                            // Recorded only, it never waits: it is taken now,
+                            // and followed as `on` would follow it.
+                            Some((turn, crate::asker_first::Judgement::Wait)) => {
+                                asker_shadow = Some((turn, own_start_us, last_chance_at_us));
+                            }
+                            // Well under the asker at its last chance, it is let
+                            // go, so the answer plays, if it has begun: left to
+                            // the duplex rule then, it was admitted a block into
+                            // the answer and replaced it.
+                            Some((turn, crate::asker_first::Judgement::Keep(kept))) => {
+                                asker_waited = None;
+                                let acts = asker_mode == crate::asker_first::Mode::On;
+                                if acts {
+                                    if let Some(rejection) =
+                                        admission.release_prospective(monotonic_us())?
+                                    {
+                                        record_input_rejection(trace, rejection)?;
+                                    }
+                                    detector.clear_prospective();
+                                }
+                                if let Some(rule) = asker_first.as_mut() {
+                                    rule.kept_line(at_us);
+                                    record_asker_first(
+                                        rule,
+                                        trace,
+                                        turn,
+                                        at_us,
+                                        kept,
+                                        acts,
+                                        if over_answer {
+                                            "after_its_answer_began"
+                                        } else {
+                                            "at_its_last_chance"
+                                        },
+                                    )?;
+                                }
+                                if acts {
+                                    continue;
+                                }
+                            }
+                            _ => asker_waited = None,
                         }
-                        _ => asker_waited = None,
                     }
-                    let Some(accepted) = decide_prospective_input(
-                        &playback_mask,
-                        &mut detector,
-                        &mut admission,
-                        candidate,
-                        AdmissionContext {
-                            capture: lineage,
-                            authority: owner.snapshot(now())?,
-                        },
-                        monotonic_us(),
-                        trace,
-                    )?
-                    else {
-                        continue;
+                    let fresh = lite_release.is_none();
+                    let accepted = match lite_release {
+                        Some(accepted) => accepted,
+                        None => {
+                            let Some(accepted) = decide_prospective_input(
+                                &playback_mask,
+                                &mut detector,
+                                &mut admission,
+                                candidate,
+                                AdmissionContext {
+                                    capture: lineage,
+                                    authority: owner.snapshot(now())?,
+                                },
+                                monotonic_us(),
+                                trace,
+                            )?
+                            else {
+                                continue;
+                            };
+                            accepted
+                        }
+                    };
+                    // On the ReSpeaker Lite, a line begun with the lamp
+                    // quiet is not a turn until speech to text hears a word
+                    // in it (#12837): held, accepted but cancelling nothing.
+                    // One over the lamp's voice (a cut-in, a stop) is
+                    // admitted now. Only on the second route: the Live route
+                    // refuses audio older than 2.5 s, which a held line's
+                    // first blocks can be.
+                    let accepted = match lite_veto.as_mut() {
+                        Some(veto)
+                            if fresh
+                                && rig.provider.role == "second"
+                                && !lamps_voice_heard(reply.as_ref()) =>
+                        {
+                            let line = accepted.candidate.trigger_sequence;
+                            let Some(accepted) = veto.hold(line, accepted) else {
+                                continue;
+                            };
+                            accepted
+                        }
+                        _ => accepted,
                     };
                     // Recheck priority immediately before admitting a new owner.
                     // A coalesced recovery is a session change even when its outage
@@ -8274,11 +8351,20 @@ fn conversation_with_gate_inner(
                             turn_blocks.extend(loose_blocks.drain(..).map(|(_, level)| level));
                             continue;
                         }
-                        let (state, draining) =
-                            accepted_without_cloud(accepted, owner, reply, &mut admission, trace)?;
+                        // A held line whose End has come has nothing more to
+                        // drain, and no owner for its End (#12837).
+                        let lite_ended = lite_end.take().is_some();
+                        let (state, draining) = accepted_without_cloud(
+                            accepted,
+                            owner,
+                            reply,
+                            &mut admission,
+                            trace,
+                            !lite_ended,
+                        )?;
                         provider_queue.clear();
                         speaker_pending = None;
-                        submission_draining = draining;
+                        submission_draining = draining && !lite_ended;
                         snapshot = state;
                         rig.publish(snapshot)?;
                         last_publish = monotonic_us();
@@ -8351,6 +8437,7 @@ fn conversation_with_gate_inner(
                         trace,
                         |state| rig.publish(state),
                     )?;
+                    lite_backlog = if fresh { 0 } else { provider_queue.len() };
                     // A line begun in a computer's turn is a call, as a tap
                     // is: told to the worker's rule right after its Start.
                     if let Some(current) = reply.as_ref() {
@@ -8429,7 +8516,7 @@ fn conversation_with_gate_inner(
                             current,
                             snapshot.microphone_generation(),
                             audio,
-                            provider_queue_bound,
+                            provider_queue_bound + lite_backlog,
                         )?;
                         if let Some(early_finalize) = early_finalize.as_mut()
                             && early_finalize.heard(turn, detector.pause_blocks())
@@ -8438,7 +8525,7 @@ fn conversation_with_gate_inner(
                                 &mut provider_queue,
                                 current,
                                 snapshot.microphone_generation(),
-                                provider_queue_bound,
+                                provider_queue_bound + lite_backlog,
                             );
                         }
                         // The end sent early, after a short quiet. Not for
@@ -8462,7 +8549,7 @@ fn conversation_with_gate_inner(
                                 &mut provider_queue,
                                 current,
                                 snapshot.microphone_generation(),
-                                provider_queue_bound,
+                                provider_queue_bound + lite_backlog,
                                 false,
                                 took_over_turn == Some(turn),
                             )?;
@@ -8687,7 +8774,7 @@ fn conversation_with_gate_inner(
                             current,
                             snapshot.microphone_generation(),
                             audio,
-                            provider_queue_bound,
+                            provider_queue_bound + lite_backlog,
                         )?;
                     }
                     owner.input_ended(now(), current.owner)?;
@@ -8709,7 +8796,7 @@ fn conversation_with_gate_inner(
                             current.local_only.is_some(),
                             snapshot.microphone_generation(),
                             provider_queue.len(),
-                            provider_queue_bound,
+                            provider_queue_bound + lite_backlog,
                         ) {
                             provider_queue.push_back(called);
                         }
@@ -8720,7 +8807,7 @@ fn conversation_with_gate_inner(
                             current.owner.turn(),
                             current.local_only.is_some(),
                             snapshot.microphone_generation(),
-                            (provider_queue.len(), provider_queue_bound),
+                            (provider_queue.len(), provider_queue_bound + lite_backlog),
                         ) {
                             provider_queue.push_back(voiced);
                         }
@@ -8728,7 +8815,7 @@ fn conversation_with_gate_inner(
                             &mut provider_queue,
                             current,
                             snapshot.microphone_generation(),
-                            provider_queue_bound,
+                            provider_queue_bound + lite_backlog,
                             as_sound,
                             took_over_turn == Some(current.owner.turn()),
                         )?;
@@ -8953,12 +9040,8 @@ fn conversation_with_gate_inner(
             )?;
         }
         // The unplug authority lost, or the say's asker cancelled it on its
-        // own connection: only the turn that ticket rides on is cut.
-        if let Some(why) = reply
-            .as_ref()
-            .and_then(|current| current.say.as_ref())
-            .and_then(|ticket| ticket.cut_why(monotonic_us()))
-        {
+        // own connection, or a talk was taken back: only the turn that says it is cut.
+        if let Some(why) = asker_cut(reply.as_ref(), &phrases) {
             cancel_reply(owner, reply, trace, why)?;
             provider_queue.clear();
             speaker_pending = None;
@@ -12922,6 +13005,20 @@ fn heard_of(current: &Reply) -> crate::said_as_heard::HeardOfCut {
             _ => current.handed,
         },
     }
+}
+
+/// Why the turn in hand is cut for its asker: what its ticket says ([`crate::say::Ticket::cut_why`]),
+/// or, for a talk that answers a line and so has none, that its asker took it back.
+fn asker_cut(reply: Option<&Reply>, phrases: &crate::phrases::Phrases) -> Option<&'static str> {
+    let current = reply?;
+    let ticket = current.say.as_ref();
+    ticket
+        .and_then(|ticket| ticket.cut_why(monotonic_us()))
+        .or_else(|| {
+            phrases
+                .asker_stopped(current.owner.turn())
+                .then_some(crate::say::ASKER_STOPPED)
+        })
 }
 
 /// What was not said whole of the mind's own line `reply`, as a newer line
@@ -17074,6 +17171,32 @@ mod tests {
         );
     }
 
+    /// A talk that answers a line rides on no ticket: the turn that says it is cut once its asker
+    /// took it back, and no other turn.
+    #[test]
+    fn a_turn_is_cut_for_the_talk_its_asker_took_back() {
+        let (_owner, current, _permit) = active_reply();
+        let turn = current.owner.turn();
+        let phrases = crate::phrases::Phrases::default();
+        phrases.talk_opened("h-1", false, Some("a-1"));
+        phrases.observe(&crate::provider_worker::ProviderOutput::Answering {
+            request: turn,
+            of: "h-1".into(),
+        });
+        assert_eq!(asker_cut(Some(&current), &phrases), None);
+        phrases.take_back("h-1");
+        assert_eq!(
+            asker_cut(Some(&current), &phrases),
+            Some(crate::say::ASKER_STOPPED)
+        );
+        assert_eq!(asker_cut(None, &phrases), None);
+        phrases.observe(&crate::provider_worker::ProviderOutput::Answering {
+            request: turn + 1,
+            of: "h-1".into(),
+        });
+        assert_eq!(asker_cut(Some(&current), &phrases), None);
+    }
+
     #[test]
     fn interruption_after_provider_slice_revokes_old_pcm_before_speaker_dispatch() {
         let dir = SessionDirectory::create().unwrap();
@@ -18607,9 +18730,15 @@ mod tests {
         );
         let mut trace = SessionState::default();
         let accepted = accepted_decision(decision, &mut trace).unwrap().unwrap();
-        let (state, draining) =
-            accepted_without_cloud(accepted, &mut owner, &mut reply, &mut admission, &mut trace)
-                .unwrap();
+        let (state, draining) = accepted_without_cloud(
+            accepted,
+            &mut owner,
+            &mut reply,
+            &mut admission,
+            &mut trace,
+            true,
+        )
+        .unwrap();
         assert!(reply.is_none());
         assert!(draining);
         assert!(state.owner().is_none());

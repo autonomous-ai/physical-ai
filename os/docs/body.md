@@ -1939,8 +1939,8 @@ body takes it from `pai-gate.service` alone, by datagram, never from the kept va
 
 - **What plays ends now,** eased out, whoever asked it, unless it says a person asked for it
   no earlier than the stop (its `said_us` against the stop's, contract 0.122;
-  `claims::ended_by_stop`). `body/move` carries that, and so does a skill's gesture or move on the mood
-  socket or `body/request`; a program's there isn't believed. So it ends a skill's, the body's own, the
+  `claims::ended_by_stop`). `body/move` carries that; what a gesture or a move on the mood
+  socket or `body/request` says of it isn't believed from a program. So it ends a skill's, the body's own, the
   conversation's and a person's own. Only safety's plays on. Its `robot/outcome` is `cut`, why
   `stop`, by `person` (`body::STOPPED`).
 - **What waits goes,** by the same rule, and so does a gesture asked in that same step: `dropped`, why `stop`, by
@@ -1999,11 +1999,13 @@ A person can ask the lamp lower ("get lower",
 "sit down") and back ("back to normal") (#4135). The ask arrives as a share of
 the lamp's own stand on `body/stand_asked` (`pai_msgs::StandAsked`, kept
 like `robot/pause` until the next ask or until the bus is made again at power-up).
-pai-body reads it at most once a second (`stand_in.rs`) and takes it in place
+pai-body reads it at most once a second, and at once as a `stand` is asked (`stand_in.rs`), and takes it in place
 of `--stand-share` for as long as it is kept, never above it: a lamp brought up with `--stand-share 30` stands at most at 30 % whatever is asked (the Reviewer-lead's P2 on #4278), and a bus read that fails keeps the last share read. Anyone the lamp hears may ask, a TV included; an ask only ever lowers the lamp within its own stand, and stays until the next one or power-up. The core skill Pose
-(`skills/pose`, its tool `set_pose`) publishes it through pai-skills' `stand`
+(`skills/pose`, its tool `set_pose`) asks it through pai-skills' `stand`
 step: 100 for normal, 60 for lower, 30 for sit ([skills.md](skills.md),
 `do.stand`); on since lamp-52e6's run of 29 Oct.
+`pai-act` alone writes it, for a `stand` with `args.share` (contract 0.213), and then asks the body to `stand`, which is
+`did` once the lamp is at that height, up or down.
 Asked taller than its usual height, the lamp says so in words and
 calls nothing:
 
@@ -2055,14 +2057,13 @@ The declarations are
 
 | Topic and type | Example | Effect |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. `"let_go":true` beside a face: they are there (the lamp stays up for them, answers a call and can look at them), but the head doesn't follow them now and goes back as after talk (contract 0.143). `"thing":{"x":-0.1,"y":0.6,"age_ms":1500,"look":1}`: a thing to look at instead, placed as a face is and with its own picture's age (contract 0.134). The head turns to it once, from where it pointed as that picture was taken (`src/placed.rs`, which keeps the joints for 8 s), and stays while it is said (`Gaze::look_at_thing`); another `look` is another turn. Subscribed only with the gaze socket configured; pai-attention sends the head's aim here after each look of the eyes, as `pai-attention.service` as `pai` ([attention-focus.md](attention-focus.md)); pai-skills sends a skill's `look_at` here when it runs as `pai-skills.service` as `pai` (the one sender pai-body can name; on the gaze socket elsewhere), and reads pai-body's own live subscriber (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. `"let_go":true` beside a face: they are there (the lamp stays up for them, answers a call and can look at them), but the head doesn't follow them now and goes back as after talk (contract 0.143). `"thing":{"x":-0.1,"y":0.6,"age_ms":1500,"look":1}`: a thing to look at instead, placed as a face is and with its own picture's age (contract 0.134). The head turns to it once, from where it pointed as that picture was taken (`src/placed.rs`, which keeps the joints for 8 s), and stays while it is said (`Gaze::look_at_thing`); another `look` is another turn. Subscribed only with the gaze socket configured; pai-attention sends the head's aim here after each look of the eyes, as `pai-attention.service` as `pai` ([attention-focus.md](attention-focus.md)); a skill's `look_at` is asked of `pai-act`; pai-skills reads pai-body's own live subscriber here (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
 
 The body checks each datagram's kernel credentials against both the systemd
-unit and its user. Gaze accepts pai-eyes and pai-skills as `pai`.
-Mood accepts pai-voice as `root` and pai-skills as `pai`. Control sends
-moves or gestures on the socket, outside these target streams; pai-skills sends
-its own on `body/request` on a lamp ("Who may ask: `senders`" below).
+unit and its user. Gaze accepts pai-attention and pai-bridge as `pai`.
+Mood accepts pai-voice as `root`. Control sends
+moves or gestures on the socket, outside these target streams.
 While Connect SDK is on (the default after setup), the bridge (pai-bridge.service as `pai`)
 can publish both, using the same type and lifetime even on the first send.
 A claimed source alone grants nothing. An unknown sender or unavailable
@@ -2094,10 +2095,10 @@ Not yet run on a lamp. This is what the code does against simulated servos
 and a simulated camera.
 
 With `--gaze-socket PATH` and `--gaze YAW,PITCH` the body takes where a face
-is from `body/gaze_command` (pai-attention, pai-skills or pai-bridge, named by
+is from `body/gaze_command` (pai-attention or pai-bridge, named by
 the kernel): `{"face":{"x":..,"y":..,"size":..,"turned":..}}` or
 `{"face":null}`. It takes the same text on that socket, one datagram a look,
-from the simulator's stand-in face, a skill off a lamp or the developer
+from the simulator's stand-in face or the developer
 bridge's `body/gaze`. Anything else is ignored, and only the newest waiting
 counts. The eyes send the body nothing.
 
@@ -2106,9 +2107,8 @@ lamp attends to, and no face when that one isn't in the look or the looks
 stop. With no face the body holds its aim, and after a while lets it go
 ([attention-focus.md](attention-focus.md), "Aiming the head").
 
-A skill's look (`pai-skills`, "look at the face") comes the same way
-in the same shape, and the body does not tell it from pai-attention's: it is
-taken or dropped by the same rules, and a look alone never stands a folded
+A skill's look (`pai-skills`, "look at the face") is asked of `pai-act` as a
+move, `look_at_face`. An aim alone never stands a folded
 lamp up. A face across the room is not a reason to get up; being spoken to,
 somebody sitting in front of it for a second, or a gesture asked is. When
 whether a face in view is looked at changes, the journal says so once, with
@@ -2796,7 +2796,7 @@ that has already gone names none and is refused (a lamp's 5.15 kernel has no
 |---|---|---|---|---|
 | root (`pai-voice` runs as root today, and so does every root tool: they get the voice's rights, no more) | yes | no | conversation | no |
 | `pai-voice` as `pai`, should it ever | yes | no | conversation | no |
-| `pai-control`, `pai-skills` as `pai` | yes | yes | conversation (what a request with no priority gets today) | yes |
+| `pai-control` as `pai` | yes | yes | conversation (what a request with no priority gets today) | yes |
 | `pai-bridge` as `pai` (the PhysicalAI SDK's bridge: `body/mood`, tutorial 6's `lamp.move`) | yes | yes | conversation | yes |
 | `pai-act` as `pai` (contract 0.194: a pose held for whoever asked it there; its moves go to `body/move`) | yes | no | conversation | no |
 | anyone else, or no sender named | no | no | | |
@@ -2819,29 +2819,16 @@ topic requests and 500 datagrams one step's intake took under 1.1 ms
 (25 steps in five runs, one x86 build server; the five printed lines are in
 #11519, taken from #10939), not on a lamp (the step is 20 ms); the lamp's own figure, the first ask after a body restart (p95 at most 26.6 ms, 98 or more of 100), is still owed and is not measured yet.
 
-**Who sends on `body/request`.** pai-skills does, as its first publisher
-(#10709, C8): a skill's gesture, its move sent whole and its mood held (said
-again every second) go there as events, the mood socket's JSON byte for byte,
-wherever the body can name it as `pai-skills.service` as `pai`, the same one
-check (`pai_skills::named_on_bus`) that sends its look on `body/gaze_command`.
+**Who sends on `body/request`.** `pai-act` does: a pose held for whoever
+asked it there (contract 0.213), said again every second as the mood socket's
+JSON. A skill sends nothing here: its gesture, move, look, pose and height are asked of `pai-act`.
 The topic's name, its type (`pai_msgs/BodyRequest`, an event, declared by
 `pai_msgs::body_command::request`) and the body's subscriber name on it
 (`pai_body`) are `pai_msgs::body_command::REQUESTS_TOPIC`, `REQUESTS_TYPE` and
-`REQUESTS_READER`, read by both ends: pai-skills publishes it declared, and
-pai-body subscribes expecting that type
-(`Bus::subscribe_typed_passing_callers`). Only that subscriber counts as the body: a tap, a recording or the
-bridge on the topic does not. When the body is not on the topic (a body that
-could not open the bus reads the socket alone), the same JSON goes to the mood
-socket; when it is on it and its queue did not take the request, the run says
-"the body was not reached (the body did not take body/request (dropped 1))".
-Off Linux, or not in that unit (the simulator, the virtual lamp, a Mac), the
-JSON goes to the mood socket, as before. The journal says the route at start
-(`pai-skills: a skill's moods, gestures and moves go on …`). Tests
-`a_body_request_reaches_only_the_bodys_own_subscriber` and
-`a_gesture_and_a_mood_hold_take_the_bus_route_and_fall_back_to_the_socket`.
+`REQUESTS_READER`, read by both ends (`Bus::subscribe_typed_passing_callers`).
 In one step the body reads the socket before the topic, and of two gestures
-read in one step the newer is kept at the same priority (`kept_of`), so a
-skill's gesture on the topic wins over one on the socket in the same step.
+read in one step the newer is kept at the same priority (`kept_of`), so one
+on the topic wins over one on the socket in the same step.
 
 `--accept-own-user on` (the virtual lamp) lets in the user the body runs as with
 no unit; on a laptop, which names no sender, an unnamed datagram is then that
@@ -3188,7 +3175,7 @@ blended gesture as they end any other (a hand or talk does not end the product's
 own dances, which are asked at the conversation's priority; they play on, as
 before the blend), and so does the lamp's name heard (a
 conversation beginning), for a gesture that is not at the conversation's priority (a
-skill's or idle's, as `PAI_BODY_REQUESTS=on` stamps it, and only while its carry
+skill's or idle's, as its `priority` says, and only while its carry
 lasts): one handed over or blended is ended and eased out, never paused. The
 product's own dances are asked at the conversation's priority, so neither a hand
 nor a call ends them. The held pose is taken fresh every step, and when it has
@@ -3197,10 +3184,9 @@ longer fits the reach or the anti-tip share the gesture ends, eased out, said
 `ended early: the pose under it moved and it no longer fits`. A lease let go and sleep do not: a
 playing gesture, blended or not, plays to its end first.
 
-A long dance is what uses this today, and the one case laid over at the
-conversation's level. `pai-skills` sends the second dance as soon as the body
-says the first began. Both asks carry the skill's name (`"source":"skill:dance"`,
-with or without `PAI_BODY_REQUESTS`) and, without that switch, no `priority`,
+A dance asked twice in a row on the mood socket uses this, and is the one case laid over at the
+conversation's level. A skill's long dance no longer comes this way: `pai-act` plays it as an act. Both asks
+carry the skill's name (`"source":"skill:dance"`) and no `priority`,
 so a long dance plays on through talk as a short one does. The body keeps that
 name on one of the five dances even without `--arbitration on`. An ask for the
 dance that is playing, from the same skill at the same priority, is held until
@@ -3421,8 +3407,8 @@ So the callers' stamping and every lamp's switch need not flip together.
 The sender's own ceiling applies either way: a stamped `priority` or `replace`
 above it is lowered even with `--arbitration off` (see
 [Who may ask: `senders`](#who-may-ask-senders-goal-9)).
-`pai-skills` stamps `skill:<name>` at `skill` with `PAI_BODY_REQUESTS=on`
-([skills.md](skills.md), #1252); the voice sends its gestures unstamped,
+`pai-skills` sends no gesture or move here: it asks `pai-act`
+([skills.md](skills.md)). The voice sends its gestures unstamped,
 so they are the conversation's.
 
 - Safety wins without asking: the anti-tip rule, the guard on every arm
@@ -4270,7 +4256,7 @@ before.
 | `diagnostics` | `pai_msgs/Diagnostic` | once a second, and once more when it stops; let go for its pose, once per change and the same again every 2 s | How the body is, under the name `body` |
 | `body/motors` | `pai_msgs/BodyMotors` | with its report, once a second; not while let go for its pose | Each motor's temperature and load, and the reading (69) at which the body sits down by itself (contract 0.144) |
 | `body/hand` | `pai_msgs/Hand` | with every step passed on | Whether a hand pushes it (below, "A hand on the bus") |
-| `body/gesture` | `pai_msgs/BodyGesture` | an event, each time, whatever the step | What became of a gesture: `{"name", "state"}`, `began` when the body begins it, `over` when it ends (played out, let go as it played, replaced by another, whose `began` follows its `over`, or ended by the run stopping: a goal refused, a surprise, asked to), `dropped` when one asked is dropped before it began (paused, a hand, held by a hand or busy under arbitration, another playing or asked after it, slumped, stale, refused whole by the anti-tip rule as `dropped: it would tip`) or one playing is ended for a higher ask (`ended: by WHO`, #1239) or by pai-control's `replace` (`ended: replaced by a newer motion`) or by reads that failed five steps in a row (`ended: 5 servo reads in a row were missed`, #8266), which no `over` follows. A long dance's second laid over its first (`ended: handed on to the next motion`) says the first `dropped` and, in the same step, `began` for the second under the same name: no `over` is said for the first, and the second's `over` is the dance's only one. A gesture still waiting to begin when the run stops is not in the body's last step, so nothing is said of it. Several in one step are each said. Said where the journal says `gesture NAME`, `gesture over` and `gesture NAME dropped: ...` (one `GestureSaid` reads both), so the two never differ, but for the journal saying a repeated drop once in five seconds. The publisher looks for listeners with every message, so one that subscribed before it asked gets the `began`. Read-only: it asks nothing and changes no motion. A gesture let go as it played (a joint could not keep up) began, so it says `over`, not `dropped`, though its journal line says `dropped: a joint could not keep up with it`. One the publishing thread has no room for is let go and counted apart from the steps (`gestures_let_go`); pai-body's last line says both counts. Under `--arbitration on` (#940), a `dropped` also says whose it was, why and who holds the body, so the asker that lost is told: `source`, the name its datagram gave (kept only up to 64 printable bytes, inline, so the motor loop never allocates; a longer one is not kept); `why`, the journal's own reason (`dropped: busy, skill`, `ended: by conversation`); and `by`, the holder's name, only when a skill or the conversation that named itself holds the body, never for a hand, a pause or a lamp that doesn't stand. The body carries each name with its priority (`playing_by`, `pending_by`), and who wins, and every goal it writes, is as without them. Of two asks read in the same step, the one dropped as it is read (`kept_of`) is told on `body/gesture` too, with its asker and the one that keeps the body as `by` (the reviewer on #1473: two skills asking at once). Each is left out when not known, and with the switch off the message is byte for byte `{"name", "state"}` |
+| `body/gesture` | `pai_msgs/BodyGesture` | an event, each time, whatever the step | What became of a gesture: `{"name", "state"}`, `began` when the body begins it, `over` when it ends (played out, replaced by another, whose `began` follows its `over`, or ended by the run stopping: a goal refused, a surprise, asked to), `dropped` when one asked is dropped before it began (paused, a hand, held by a hand or busy under arbitration, another playing or asked after it, slumped, stale, refused whole by the anti-tip rule as `dropped: it would tip`) or one playing is ended for a higher ask (`ended: by WHO`, #1239) or by pai-control's `replace` (`ended: replaced by a newer motion`) or by reads that failed five steps in a row (`ended: 5 servo reads in a row were missed`, #8266), or let go as it played because a joint could not keep up (`dropped: a joint could not keep up with it`; until 25 Dec told `over`, which a program took for played out: Pipeline and the laptop team on #12831), which no `over` follows. A long dance's second laid over its first (`ended: handed on to the next motion`) says the first `dropped` and, in the same step, `began` for the second under the same name: no `over` is said for the first, and the second's `over` is the dance's only one. A gesture still waiting to begin when the run stops is not in the body's last step, so nothing is said of it. Several in one step are each said. Said where the journal says `gesture NAME`, `gesture over` and `gesture NAME dropped: ...` (one `GestureSaid` reads both), so the two never differ, but for the journal saying a repeated drop once in five seconds. The publisher looks for listeners with every message, so one that subscribed before it asked gets the `began`. Read-only: it asks nothing and changes no motion. A gesture let go as it played (a joint could not keep up) began, so it says `over`, not `dropped`, though its journal line says `dropped: a joint could not keep up with it`. One the publishing thread has no room for is let go and counted apart from the steps (`gestures_let_go`); pai-body's last line says both counts. Under `--arbitration on` (#940), a `dropped` also says whose it was, why and who holds the body, so the asker that lost is told: `source`, the name its datagram gave (kept only up to 64 printable bytes, inline, so the motor loop never allocates; a longer one is not kept); `why`, the journal's own reason (`dropped: busy, skill`, `ended: by conversation`); and `by`, the holder's name, only when a skill or the conversation that named itself holds the body, never for a hand, a pause or a lamp that doesn't stand. The body carries each name with its priority (`playing_by`, `pending_by`), and who wins, and every goal it writes, is as without them. Of two asks read in the same step, the one dropped as it is read (`kept_of`) is told on `body/gesture` too, with its asker and the one that keeps the body as `by` (the reviewer on #1473: two skills asking at once). Each is left out when not known, and with the switch off the message is byte for byte `{"name", "state"}` |
 
 The joints are `base_yaw`, `shoulder`, `elbow`, `head_roll`, `head_pitch`,
 in the order of their servos' numbers, 1 to 5.
@@ -5355,8 +5341,8 @@ for a `glance`. A glance up is the head's alone (40). The claimed `look_up` is s
 The socket's list of gestures is unchanged.
 
 A move a skill drew comes whole, in the ask's `drawn` (`step_ms`, `frames` and,
-if it has one, `hand_over_at_ms`), and `move` names it. Only `pai-skills` may
-send one, or `pai-act`, which passes a skill's on unread. Whoever sends it, it is held to what the body
+if it has one, `hand_over_at_ms`), and `move` names it. `pai-act` passes
+one on unread, a skill's or an act's. Whoever drew it, it is held to what the body
 holds its own clips to (`moves::check_positions`): this lamp's reach (220 counts for the head, 360 for the
 arm, the base's own), with the head's roll as far as it and the base's turn of the same frame come to 470 together
 (`roll_over_base`: the 220 over the base's 250, or 303 over 159), the tip rule as it begins, 1.5 to 20 seconds as it is played, steps of 20 ms or more,

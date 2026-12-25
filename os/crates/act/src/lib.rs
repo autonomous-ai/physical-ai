@@ -28,11 +28,13 @@
 pub mod acts;
 pub mod carried;
 mod fold;
+mod moves;
 pub mod opening;
 mod own_face;
 pub mod phrases;
 mod pieces;
 mod playing;
+pub mod poses;
 mod record;
 mod settings;
 mod talks;
@@ -46,7 +48,7 @@ use pai_bus::{
 };
 use pai_msgs::{
     ActAskReply, ActNow, ActRequest, ActTurn, ActionKind, BodyLease, BodyNow, GateHold, LeaseState,
-    Priority, TasksProgress, Went, memory_note,
+    Priority, TasksProgress, Went, body_command, memory_note,
 };
 use serde_json::{Value, json};
 use std::{
@@ -88,6 +90,8 @@ const VERDICTS_KEPT: usize = 32;
 pub const TALK_WITHIN_MS: u64 = 3_000;
 /// The talker answers by its deadline; past this more, its answer is lost.
 const TALK_ANSWER_GRACE_MS: u64 = 1_500;
+/// A part that didn't answer in time: it may have taken the ask.
+const NO_ANSWER: &str = "no_answer";
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
 /// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
@@ -164,7 +168,7 @@ impl Replied {
     fn failed(error: &io::Error) -> Self {
         Self::refused(match error.kind() {
             io::ErrorKind::NotConnected => "not_there",
-            io::ErrorKind::TimedOut => "no_answer",
+            io::ErrorKind::TimedOut => NO_ANSWER,
             io::ErrorKind::PermissionDenied => "not_allowed",
             io::ErrorKind::WouldBlock => "busy",
             _ => return Self::refused(&error.to_string()),
@@ -197,7 +201,11 @@ impl Ended {
         let (who, what) = match request.action.kind {
             ActionKind::Body => {
                 let word = turns::body_word(what);
-                (Actor::Body, named(RobotOutcome::MOVE, word.as_deref()))
+                let what = match request.pose() {
+                    Some(pose) => named(ActRequest::POSE, Some(pose.name)),
+                    None => named(RobotOutcome::MOVE, word.as_deref()),
+                };
+                (Actor::Body, what)
             }
             ActionKind::Act => (Actor::Body, named("act", Some(what.trim()))),
             ActionKind::Light => (Actor::Light, "light".to_owned()),
@@ -296,6 +304,8 @@ pub struct Act {
     /// The work under way (`pai-tasks` alone), whoever started it.
     works: Subscriber,
     lights: pai_bus::Publisher,
+    /// `body/request`: the pose held, said to the body.
+    posed: pai_bus::Publisher,
     told: pai_bus::Publisher,
     /// `act/now`, and what it last said and when.
     now: pai_bus::Publisher,
@@ -335,6 +345,8 @@ pub struct Act {
     lit: Vec<Lit>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
+    /// The moves the body has, whose end is told here once the body can't.
+    moves: moves::Moves,
     /// The talks said as they are written, open now.
     pieces: pieces::Pieces,
     /// `mind/decision`: the voice's asks that carry a talk's words.
@@ -469,6 +481,11 @@ impl Act {
                 &pai_msgs::LightRequest::declaration(),
                 BUS_NAME,
             )?,
+            posed: bus.publisher_declared(
+                body_command::REQUESTS_TOPIC,
+                &body_command::request(),
+                BUS_NAME,
+            )?,
             told: bus.publisher_declared(ActTurn::TOPIC, &ActTurn::declaration(), BUS_NAME)?,
             now: bus.publisher_declared(ActNow::TOPIC, &ActNow::declaration(), BUS_NAME)?,
             said: None,
@@ -499,6 +516,7 @@ impl Act {
             stopped: None,
             lit: Vec::new(),
             talks: talks::Talks::default(),
+            moves: moves::Moves::default(),
             pieces: pieces::Pieces::default(),
             minds: one_writer(
                 bus,
@@ -694,7 +712,30 @@ impl Act {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
         self.fold_alone(&gate, now_us);
+        self.pose(now_us);
         self.say_now(now_us);
+    }
+
+    /// Says the pose held to the body when that is due, and tells the end of each that is over.
+    fn pose(&mut self, now_us: u64) {
+        if let Some(say) = self.turns.pose_due(now_us) {
+            let sent = self.posed.publish_json(pai_ipc::monotonic_us(), &say);
+            let heard = sent.is_ok()
+                && self.posed.subscribers().iter().any(|reader| {
+                    reader.socket.split('.').next() == Some(body_command::REQUESTS_READER)
+                        && reader.delivered > 0
+                });
+            if !heard {
+                self.turns.pose_unheard();
+            }
+        }
+        for over in self.turns.poses_over() {
+            if let Some(ended) = Ended::of(&over.request) {
+                let mut end = ended.outcome(over.went, over.why, now_us);
+                end.took_ms = now_us.saturating_sub(over.began_us) / 1_000;
+                self.tell_end(&end, now_us);
+            }
+        }
     }
 
     /// Asks the lamp down when nobody can think for it and nobody is there ([`fold`]).
@@ -837,7 +878,7 @@ impl Act {
         let taken = self.weigh(&request, gate, now_us);
         // The part's own answer is the asker's, but the light has none: the
         // ring is told on a topic. An act is played here.
-        let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Act(_)));
+        let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Pose { .. } | turns::Ask::Act(_)));
         let reply = match &taken {
             turns::Taken::Given(_) | turns::Taken::Renewed(_) => given(),
             turns::Taken::Follows | turns::Taken::Waits => ActAskReply {
@@ -981,6 +1022,7 @@ impl Act {
                 });
                 Ok(true)
             }
+            turns::Withdrawn::Posed => Ok(false),
             turns::Withdrawn::Holds(_) => Err("not_carried"),
             // An agent's light with a time is held by `pai-light`, which says whether it is over.
             turns::Withdrawn::Over => {
@@ -1100,9 +1142,24 @@ impl Act {
                 }
             }
             turns::Ask::Act(request) => self.begin(*request, now_us),
+            // Said to the body as its time comes, now first ([`Self::pose`]).
+            turns::Ask::Pose { .. } => {}
             mut ask => {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
+                }
+                if let turns::Ask::Move {
+                    id, cause, name, ..
+                } = &ask
+                {
+                    let what =
+                        pai_msgs::RobotOutcome::act(pai_msgs::RobotOutcome::MOVE, Some(name));
+                    self.moves.sent(Ended {
+                        ask: id.clone(),
+                        cause: cause.clone(),
+                        who: pai_msgs::Actor::Body,
+                        what: what.unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
+                    });
                 }
                 if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
                     let line = by.line.as_deref();
@@ -1264,9 +1321,16 @@ impl Act {
             let held = lease.state != LeaseState::Free;
             self.lease_at = Some((now_us, held));
         }
-        if let Some(plays) = newest::<BodyNow>(&mut self.plays, &*self.note) {
-            self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
-            self.plays_at = Some((now_us, plays.ask));
+        while let Ok(Some(message)) = self.plays.recv(Duration::ZERO) {
+            match message.parse::<BodyNow>() {
+                Ok(plays) => {
+                    let said = &message.header;
+                    self.moves.body(&said.boot, &plays, said.at_us, now_us);
+                    self.reflex_at = Some((now_us, plays.reflex.is_some() || plays.other));
+                    self.plays_at = Some((now_us, plays.ask));
+                }
+                Err(error) => (self.note)(format!("body/now not read: {error}")),
+            }
         }
         while let Ok(Some(message)) = self.verdicts.recv(Duration::ZERO) {
             if let Ok(verdict) = message.parse::<pai_msgs::CallVerdict>() {
@@ -1325,6 +1389,7 @@ impl Act {
                 self.record.did(&outcome, now_us);
                 self.step_over(&outcome.ask, &outcome.outcome, outcome.why.as_deref());
                 self.pieces.over(&outcome.ask);
+                self.moves.over(&outcome.ask);
                 self.talks.ended(&outcome);
             }
         }
@@ -1351,6 +1416,7 @@ impl Act {
             work,
         }) = (self.came.take()).or_else(|| self.answers.try_recv().ok())
         {
+            self.moves.answered(&id, replied.accepted, now_us);
             if !replied.accepted {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
@@ -1385,6 +1451,14 @@ impl Act {
         }
         for end in self.talks.over(now_us) {
             self.tell_end(&end, now_us);
+        }
+        // Heard back here as any other end, so its turn is free and its act goes on.
+        for ended in self.moves.untold(now_us) {
+            (self.note)(format!(
+                "act/request {}: the body that took it is gone",
+                ended.ask
+            ));
+            self.end(ended, Went::Failed, "not_known", now_us);
         }
         for ask in next {
             (self.note)(format!("act/request {}: the next move goes", ask.id()));
@@ -1887,6 +1961,7 @@ impl Parts {
             turns::Ask::Move { .. }
             | turns::Ask::End { .. }
             | turns::Ask::Light { .. }
+            | turns::Ask::Pose { .. }
             | turns::Ask::Act(_) => &self.body,
         };
         let _ = part.send(ask);
@@ -2046,6 +2121,22 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
     }
 }
 
+/// The height kept on `body/stand_asked`: with none, the lamp's own.
+fn height(bus: &Bus) -> io::Result<u8> {
+    use pai_msgs::StandAsked;
+    let kept = bus.latest(StandAsked::TOPIC)?;
+    let kept = kept.and_then(|kept| kept.parse::<StandAsked>().ok());
+    Ok(kept.map_or(StandAsked::MOST, |kept| kept.share))
+}
+
+/// The height the lamp stands at from now on, kept on `body/stand_asked` until the next.
+fn keep_height(bus: &Bus, share: u8) -> io::Result<()> {
+    use pai_msgs::StandAsked;
+    bus.publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), BUS_NAME)?
+        .publish_json(pai_ipc::monotonic_us(), &StandAsked { share })
+        .map(drop)
+}
+
 /// One act asked of its part: taken, or refused with a short code.
 fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
     use turns::Ask;
@@ -2055,6 +2146,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             name,
             level,
+            share,
             priority,
             drawn,
             asked_at_us,
@@ -2063,6 +2155,15 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             from,
             source,
         } => {
+            // The height first: the body reads it as it takes the `stand`, and is there once the
+            // lamp is.
+            let mut before = None;
+            if let Some(share) = share {
+                match height(bus).and_then(|was| keep_height(bus, share).map(|()| was)) {
+                    Ok(was) => before = Some(was),
+                    Err(error) => return Replied::failed(&error),
+                }
+            }
             // A move holds its claim long enough to play whole from a fold.
             let mut claim = claim_for(priority, turns::MOVE_HOLDS_US);
             claim.source = source.unwrap_or(claim.source);
@@ -2084,7 +2185,15 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 Client::new(bus, "body/move", "pai_msgs/BodyMove", BUS_NAME)
             })
             .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.body)
+            let replied = taken(reply, clients.body);
+            // A `stand` the body doesn't take leaves the height as it was, unless another asked since.
+            // One it didn't answer may have been taken.
+            if let Some(was) = before.filter(|_| !replied.accepted && replied.why != NO_ANSWER)
+                && height(bus).is_ok_and(|kept| Some(kept) == share)
+            {
+                let _ = keep_height(bus, was);
+            }
+            replied
         }
         Ask::Say { .. } | Ask::More { .. } | Ask::Hush { .. } => {
             voice::ask(bus, clients.voice, ask)
@@ -2286,7 +2395,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             }
         }
         // The light is sent at once, and an act is played here.
-        Ask::Light { .. } | Ask::Act(_) => Replied::refused("not_here"),
+        Ask::Light { .. } | Ask::Pose { .. } | Ask::Act(_) => Replied::refused("not_here"),
     }
 }
 
@@ -3785,6 +3894,160 @@ mod tests {
         // The same step's again is no second ask.
         let taken = act.weigh(&request, &gate, 8);
         assert!(matches!(taken, turns::Taken::Passed("seen")), "{taken:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A pose is said to the body as it is asked, and is over with one end when its asker takes it
+    /// back. With no body there it is told as not sent.
+    #[test]
+    fn a_pose_is_said_to_the_body_and_ends_when_taken_back() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-pos-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut ends = bus
+            .subscribe(pai_msgs::RobotOutcome::TOPIC, "ends")
+            .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let ask = |act: &mut Act, id: &str, now_us: u64| {
+            let request: ActRequest = serde_json::from_value(json!({
+                "id": id, "at_us": 5, "cause": "w", "from": "skill",
+                "action": {"kind": "body", "what": "pose", "args": {"name": "reading"}}
+            }))
+            .unwrap();
+            let taken = act.weigh(&request, &gate, now_us);
+            act.taken(&request, taken, now_us);
+            act.pose(now_us);
+            request
+        };
+        let mut end = || -> pai_msgs::RobotOutcome {
+            let told = ends.recv(Duration::from_secs(5)).unwrap();
+            let end: pai_msgs::RobotOutcome = told.expect("an end").parse().unwrap();
+            end.check().unwrap();
+            assert_eq!(end.what, "pose.reading");
+            end
+        };
+        ask(&mut act, "p-1", 7);
+        let lost = end();
+        assert_eq!(
+            (lost.ask.as_str(), lost.outcome, lost.why.as_deref()),
+            ("p-1", Went::Failed, Some("not_sent"))
+        );
+        // A publisher looks for readers once a second at most: another `pai-act` finds the body at once.
+        drop(act);
+        let mut body = bus
+            .subscribe_typed(
+                body_command::REQUESTS_TOPIC,
+                body_command::REQUESTS_READER,
+                body_command::REQUESTS_TYPE,
+            )
+            .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut back = ask(&mut act, "p-2", 8);
+        let said = body.recv(Duration::from_secs(5)).unwrap().expect("said");
+        assert_eq!(
+            said.parse::<Value>().unwrap(),
+            json!({"mood": "reading", "level": 0})
+        );
+        back.action.kind = pai_msgs::ActionKind::Withdraw;
+        back.action.what = std::mem::replace(&mut back.id, "p-3".into());
+        assert_eq!(act.withdraw(&back, 9), Ok(false));
+        act.pose(9);
+        let over = end();
+        assert_eq!(
+            (over.ask.as_str(), over.outcome, over.why.as_deref()),
+            ("p-2", Went::Cut, Some("withdrawn"))
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A `stand` at a height: the height is kept for the body before the body is asked to stand, and
+    /// the ask is the body's own, whose end is the body's to tell.
+    #[test]
+    fn a_height_is_kept_before_the_body_is_asked_to_stand() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-hgt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut body = Server::bind_for_test(
+            &bus,
+            "body/move",
+            "pai_msgs/BodyMove",
+            "body",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        // One without a height leaves the last one kept.
+        for (n, share, kept, takes) in [
+            (1, Some(60), 60, true),
+            (2, None, 60, true),
+            (3, Some(100), 100, true),
+            (4, Some(30), 30, false),
+        ] {
+            let mut request: ActRequest = serde_json::from_value(json!({
+                "id": format!("w-{n}"), "at_us": 5, "cause": "w", "from": "skill",
+                "action": {"kind": "body", "what": "stand"}
+            }))
+            .unwrap();
+            if let Some(share) = share {
+                let args = &mut request.action.args;
+                args.insert(ActRequest::SHARE.into(), json!(share));
+            }
+            let taken = act.weigh(&request, &gate, 7);
+            assert!(matches!(taken, turns::Taken::Given(_)), "{n}: {taken:?}");
+            act.taken(&request, taken, 7);
+            let call = body
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the body is asked");
+            assert_eq!(
+                (&call.body["move"], &call.body["id"]),
+                (&json!("stand"), &json!(format!("w-{n}")))
+            );
+            let height = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap().unwrap();
+            let height: pai_msgs::StandAsked = height.parse().unwrap();
+            assert_eq!(height.share, kept);
+            let reply = if takes {
+                json!({"accepted": true})
+            } else {
+                json!({"accepted": false, "why": "playing"})
+            };
+            body.reply(call, Ok(reply)).unwrap();
+            // Over, so that the next has the head.
+            act.turns.outcome(&request.id, &Went::Did, &gate, 7);
+        }
+        // The last wasn't taken, so the height is again what it was.
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while height(&bus).unwrap() != 100 {
+            assert!(
+                std::time::Instant::now() < until,
+                "still {:?}",
+                height(&bus)
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

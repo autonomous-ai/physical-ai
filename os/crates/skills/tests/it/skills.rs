@@ -5,18 +5,18 @@ use crate::act_stand_in::ActStandIn;
 use crate::choice_standin;
 use pai_bus::Bus;
 use pai_msgs::{
-    ActAskReply, BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest,
-    PatternKind, Priority, SkillEvent, SkillStage, Speech, VoiceState,
+    ActAskReply, Faces, Hand, Light, LightPattern, LightRequest, PatternKind, Priority, SkillEvent,
+    SkillStage, Speech, VoiceState,
 };
 use pai_skills::{
-    Admission, BODY_STEP_US, CLIP_GAP_US, Call, Engine, Permissions, SkillKind, clip_us, load,
-    load_all, run_tests, run_tests_at, tools_file,
+    Admission, Call, Engine, Permissions, SkillKind, load, load_all, run_tests, run_tests_at,
+    tools_file,
 };
 use std::{
     ffi::OsStr,
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::net::{UnixDatagram, UnixListener, UnixStream},
+    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     process::{Child, Command},
     sync::{
@@ -1862,13 +1862,15 @@ impl Drop for Running {
 /// What the program did with one face.
 struct Seen {
     events: Vec<SkillEvent>,
-    looked: Option<String>,
+    /// Whether a look at the face in view was asked for.
+    looked: bool,
     /// Each call to the actions part, in order.
     calls: Vec<String>,
     /// What the voice was asked to say.
     asked: Option<String>,
     /// What the body's mood socket was told, for a skill that holds a pose.
-    moods: Vec<String>,
+    /// Each pose asked for, a renewal too, with how long it is held.
+    poses: Vec<serde_json::Value>,
     /// The run's lights, as `pai-act` passes them on.
     requests: Vec<LightRequest>,
 }
@@ -2006,14 +2008,6 @@ fn the_program_timed(
     fs::create_dir(root.join("skills")).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let gaze = UnixDatagram::bind(root.join("gaze.sock")).unwrap();
-    // The body is told to look before the run's done, so by then it is in
-    // the socket.
-    gaze.set_read_timeout(Some(Duration::from_millis(100)))
-        .unwrap();
-    let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    mood.set_read_timeout(Some(Duration::from_millis(1_500)))
-        .unwrap();
     let clock = if on_the_host {
         Clock::host()
     } else {
@@ -2074,10 +2068,6 @@ fn the_program_timed(
         root.join("skills").as_os_str(),
         "--bus-root".as_ref(),
         root.join("bus").as_os_str(),
-        "--gaze-socket".as_ref(),
-        root.join("gaze.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
         "--say-socket".as_ref(),
@@ -2087,7 +2077,7 @@ fn the_program_timed(
     // With `skip`, a stand-in choice lets each impulse through at once.
     command.env(choice_standin::ENV.0, choice_standin::ENV.1);
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
-    let _act = (act == Act::There).then(|| ActStandIn::on(&bus));
+    let layer = (act == Act::There).then(|| ActStandIn::on(&bus));
     // Its sound first, then the skill. On a clock the test moves, put in
     // after the start and found by the reload. On the host's clock, there
     // before the start and loaded at once: the reload would cost `RELOAD`,
@@ -2148,19 +2138,6 @@ fn the_program_timed(
         eyes.publish_json(1, &serde_json::json!({ "faces": [] }))
             .unwrap();
     }
-    // A held pose is said when the say begins and then every second of its
-    // `for`: a second on at a time, each pose waited for, until a second
-    // brings none.
-    let mut buffer = [0u8; 512];
-    let mut moods = Vec::new();
-    while skill.contains("mood =")
-        && let Ok(length) = mood.recv(&mut buffer)
-    {
-        moods.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
-        mood.set_read_timeout(Some(Duration::from_millis(500)))
-            .unwrap();
-        clock.skip(Duration::from_secs(1));
-    }
     let mut seen = Vec::new();
     let mut busy_refusals = 0;
     while seen.len() < wanted && Instant::now() < deadline {
@@ -2183,16 +2160,16 @@ fn the_program_timed(
         release_voice.is_none(),
         "voice reply not released before the fixture deadline: {busy_refusals} busy refusals; {seen:?}"
     );
-    let looked = gaze
-        .recv(&mut buffer)
-        .ok()
-        .map(|length| String::from_utf8_lossy(&buffer[..length]).into_owned());
-    // And then nothing more.
-    while skill.contains("mood =")
-        && let Ok(length) = mood.recv(&mut buffer)
-    {
-        moods.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
-    }
+    let asked_of_act = layer.map_or(Vec::new(), |layer| layer.asked());
+    let of = |what| {
+        asked_of_act
+            .iter()
+            .filter(move |ask| ask.action.what == what)
+    };
+    let looked = of("look_at_face").next().is_some();
+    let poses = of("pose")
+        .map(|ask| serde_json::json!(ask.action.args))
+        .collect();
     let mut asked_of_the_ring: Vec<LightRequest> = Vec::new();
     while let Some(message) = first
         .take()
@@ -2205,7 +2182,7 @@ fn the_program_timed(
         looked,
         calls: calls.try_iter().collect(),
         asked: asked.try_recv().ok(),
-        moods,
+        poses,
         requests: asked_of_the_ring,
     }
 }
@@ -2373,7 +2350,7 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     );
     assert_eq!(seen.events[2].allowed, Some(true));
     let done = &seen.events[3].why;
-    assert!(done.contains("look at the face: told the body"), "{done}");
+    assert!(done.contains("look at the face: asked"), "{done}");
     assert!(
         done.contains("light warm: asked of the ring at level 3"),
         "{done}"
@@ -2387,10 +2364,7 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
             "{\"expires_in_ms\":30000,\"moment\":true,\"note\":\"Greet them.\",\"priority\":5,\"skill\":\"hello\"}\n"
         )
     );
-    assert_eq!(
-        seen.looked.as_deref(),
-        Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
-    );
+    assert!(seen.looked, "{done}");
     asked_and_given_back(&seen, &Light::new(true, "warm", 3).unwrap());
 }
 
@@ -2515,7 +2489,7 @@ fn a_say_never_begun_moves_nothing_and_changes_no_light() {
     let done = &seen.events[3].why;
     assert_eq!(done, "say: expired");
     assert!(seen.asked.is_some());
-    assert_eq!((seen.looked, seen.requests.len()), (None, 0));
+    assert_eq!((seen.looked, seen.requests.len()), (false, 0));
 }
 
 /// With no choice to let it through, what a skill starts by itself is
@@ -2529,7 +2503,7 @@ fn the_program_does_nothing_without_the_choice() {
     );
     assert_eq!(
         (seen.looked, seen.requests.len(), seen.asked),
-        (None, 0, None)
+        (false, 0, None)
     );
 }
 
@@ -4272,14 +4246,11 @@ say = "Tutor: a hint or a question, never the answer."
 "#;
 
 #[test]
-fn a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go() {
+fn a_reading_pose_is_asked_of_pai_act_for_its_for() {
     let reading = AT_ONCE.replace(
         "body = { look_at = \"face\" }",
         "body = { mood = \"reading\", for = \"1500ms\" }",
     );
-    // On the lamp's own clock, as a lamp runs it: the pose said again on
-    // the host's seconds. 1.5 s, the shortest `for` that is still said
-    // again: one second on, and half a second short of the next.
     let seen = the_program_timed(
         &reading,
         true,
@@ -4290,14 +4261,11 @@ fn a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go() {
         (Act::There, After::Nothing),
         true,
     );
-    // Told at once when the say begins, then every second while it lasts:
-    // two in all for 1.5 s, and then nothing, so the body comes back.
-    assert_eq!(
-        seen.moods,
-        vec![r#"{"level":0,"mood":"reading"}"#; 2],
-        "{:?}",
-        seen.events
-    );
+    // One ask, for as long as it is held: `pai-act` lets it go by itself.
+    assert_eq!(seen.poses.len(), 1, "{:?}", seen.events);
+    assert_eq!(seen.poses[0]["name"], "reading");
+    let lasts = seen.poses[0]["lasts_ms"].as_u64().unwrap();
+    assert!((1_000..=1_500).contains(&lasts), "{lasts}");
 }
 
 /// A reading pose's definition, checked with no program and no clock: the
@@ -4860,23 +4828,17 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
     let act = ActStandIn::on(&bus);
-    let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    mood.set_read_timeout(Some(Duration::from_millis(200)))
-        .unwrap();
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_SKILLS_ANY_ASKER", "on")
-            .env_remove("PAI_BODY_REQUESTS")
             .args(["--boot-id", "boot-test"])
             .args([
                 "--dir".as_ref(),
                 root.join("skills").as_os_str(),
                 "--bus-root".as_ref(),
                 root.join("bus").as_os_str(),
-                "--mood-socket".as_ref(),
-                root.join("mood.sock").as_os_str(),
                 "--actions-socket".as_ref(),
                 root.join("actions.sock").as_os_str(),
                 "--tools-dir".as_ref(),
@@ -4912,69 +4874,30 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    // The hold ends three seconds from the first send, but its worker
-    // schedules repeats from its own start. Skipping a second before the
-    // worker starts loses the last repeat (#10545). Its first datagram
-    // proves it has set its schedule. Count it inside the original window.
-    let poses = |window: Duration, due: usize| {
-        let until = clock.now() + window;
-        let mut buffer = [0u8; 256];
-        let mut count = 0;
-        if due > 0 {
-            mood.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-            let length = mood.recv(&mut buffer).expect("no first pose repeat");
-            assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
-            count += 1;
-            mood.set_read_timeout(Some(Duration::from_millis(200)))
-                .unwrap();
-        }
-        while clock.now() < until {
-            clock.skip_to((clock.now() + Duration::from_secs(1)).min(until));
-            if let Ok(length) = mood.recv(&mut buffer) {
-                assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
-                count += 1;
-            }
-        }
-        mood.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
-        while count < due {
-            let Ok(length) = mood.recv(&mut buffer) else {
-                break;
-            };
-            assert_eq!(&buffer[..length], br#"{"level":0,"mood":"reading"}"#);
-            count += 1;
-        }
-        mood.set_read_timeout(Some(Duration::from_millis(200)))
-            .unwrap();
-        count
-    };
     ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
         .unwrap();
-    // Whether the pose was already said when the call was answered.
-    let posed = || {
-        mood.set_nonblocking(true).unwrap();
-        let mut buffer = [0u8; 256];
-        let said = mood.recv(&mut buffer).is_ok();
-        mood.set_nonblocking(false).unwrap();
-        said
+    // Each pose and light asked for by the time a call is answered, a renewal of the light left out.
+    let made = || {
+        let mut last = None;
+        let mut made = act.asked();
+        made.retain(|ask| ask.action.kind != pai_msgs::ActionKind::Withdraw);
+        made.retain(|ask| last.replace(ask.id.clone()) != Some(ask.id.clone()));
+        let made: Vec<_> = made.into_iter().map(|ask| ask.action.what).collect();
+        made
     };
-    assert_eq!(call()["ok"], true);
     // The head sent down and the page lit before the answer (#1146): the
     // voice asks the eyes as the answer's first audio plays, with the head
     // already moving, so the eyes wait for it to settle over the page.
-    assert!(posed(), "the pose came after the answer");
-    assert_eq!(act.lights(), ["white"], "the light came after the answer");
-    let first = 1 + poses(Duration::from_millis(3_500), 2);
-    // Let go: nothing said between the pose's end and the second call.
-    let quiet = poses(Duration::from_millis(1_500), 0);
+    assert_eq!(call()["ok"], true);
+    let mut first = made();
+    first.sort();
+    assert_eq!(first, ["pose", "white"], "made before the answer");
+    clock.skip(Duration::from_secs(5));
+    // The second call made only the pose.
     let again = call();
     assert_eq!(again["ok"], true, "{again}");
-    assert!(posed(), "the pose again came after the answer");
-    let second = 1 + poses(Duration::from_millis(3_500), 2);
-    assert_eq!((first, quiet, second), (3, 0, 3));
-    // The light was made once, taken above: the second call made only the
-    // pose.
-    let lights = act.lights();
-    assert!(!lights.contains(&"white".to_owned()), "{lights:?}");
+    let second = made();
+    assert!(second.contains(&"pose".to_owned()), "{second:?}");
 }
 
 #[test]
@@ -5228,234 +5151,6 @@ light = { colour = "warm" }
 body = { gesture = "nod", again_if = "long" }
 "#;
 
-/// The body's rule for a gesture on its mood socket
-/// (`crates/body/src/body.rs`, `run_body`): at each step it reads what came
-/// since the step before, once, takes a gesture only while none plays, and
-/// lets a clip go at the first step that reaches its length, after that
-/// step's read. A gesture that comes while one plays is dropped.
-#[derive(Default)]
-struct StandInBody {
-    /// Since when the clip plays, its length and name.
-    playing: Option<(u64, u64, String)>,
-}
-
-/// What the stand-in body says on `body/gesture` of the clips it takes.
-#[derive(Clone, Copy, PartialEq)]
-enum Says {
-    /// `began`, then `over` when it has played, or at once when a hand
-    /// pushes it (`body/hand`), as pai-body does.
-    BeganOver,
-    /// `dropped`, and plays nothing: paused, or a hand holds it.
-    Dropped,
-    /// `began`, and nothing when it ends: a body without the topic.
-    NoOver,
-    /// `began`, then, a step later, `dropped`: ended for a higher ask
-    /// (#1239, `ended: by conversation`), as pai-body says it (#1230).
-    EndedBy,
-    /// `dropped` as [`Says::Dropped`], naming the asker, why and who holds
-    /// the body, as pai-body says it under `--arbitration on` (#940).
-    Busy,
-    /// As [`Says::BeganOver`], with another skill's `nod` said dropped
-    /// first, which is not the run's.
-    AnothersFirst,
-    /// As [`Says::BeganOver`] for the first, and [`Says::Busy`] for the
-    /// second: the run's last clip dropped.
-    LastBusy,
-}
-
-impl StandInBody {
-    /// One step at `now_us`, with the gesture read in it: whether it was
-    /// taken (and so began), and the clip that ended in it, if one did.
-    fn step(&mut self, now_us: u64, gesture: Option<&str>) -> (Option<bool>, Option<String>) {
-        let taken = gesture.map(|name| {
-            let free = self.playing.is_none();
-            if free {
-                self.playing = Some((now_us, clip_us(name).unwrap(), name.to_owned()));
-            }
-            free
-        });
-        let mut ended = None;
-        if let Some((since, length, name)) = &self.playing
-            && now_us - since >= *length
-        {
-            ended = Some(name.clone());
-            self.playing = None;
-        }
-        (taken, ended)
-    }
-
-    /// Steps every `BODY_STEP_US` on `mood`, as the body does, until the
-    /// socket is gone, on the program's `clock`, saying on `bus`'s
-    /// `body/gesture` what `says`: each clip begun, and when, on `played`;
-    /// each gesture taken (or, with [`Says::Dropped`], said dropped) on
-    /// `took`; each dropped as another played on `dropped`.
-    fn run(
-        mood: UnixDatagram,
-        bus: &Bus,
-        says: Says,
-        clock: Clock,
-        took: mpsc::Sender<Instant>,
-        played: mpsc::Sender<(Instant, String)>,
-        dropped: mpsc::Sender<(Instant, String)>,
-    ) {
-        mood.set_nonblocking(true).unwrap();
-        let mut gestures = bus
-            .publisher_declared(BodyGesture::TOPIC, &BodyGesture::declaration(), "body")
-            .unwrap();
-        let bus = bus.clone();
-        std::thread::spawn(move || {
-            let mut body = Self::default();
-            let began = clock.now();
-            let mut next = Instant::now();
-            let mut buffer = [0u8; 512];
-            // Each gesture said, with whose it was and who holds the body
-            // for a drop told under arbitration.
-            let mut say = |name: &str, state, told: Option<(Option<String>, &str)>| {
-                let (source, by) = told.unzip();
-                let _ = gestures.publish_json(
-                    1,
-                    &BodyGesture {
-                        name: name.to_owned(),
-                        state,
-                        source: source.flatten(),
-                        why: by.map(|_| "dropped: busy, skill".to_owned()),
-                        by: by.map(str::to_owned),
-                        mark: None,
-                    },
-                );
-            };
-            let mut heard = 0;
-            loop {
-                let mut asked = None;
-                loop {
-                    match mood.recv(&mut buffer) {
-                        Ok(length) => {
-                            asked = Some(String::from_utf8_lossy(&buffer[..length]).into_owned());
-                        }
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
-                        Err(_) => return,
-                    }
-                }
-                let now = clock.now();
-                let ask = asked
-                    .as_deref()
-                    .map(|text| serde_json::from_str::<serde_json::Value>(text).unwrap());
-                let name = ask
-                    .as_ref()
-                    .map(|ask| ask["gesture"].as_str().unwrap().to_owned());
-                let source = ask
-                    .as_ref()
-                    .and_then(|ask| ask["source"].as_str().map(str::to_owned));
-                heard += usize::from(name.is_some());
-                let busy = says == Says::Busy || (says == Says::LastBusy && heard == 2);
-                let now_us = u64::try_from((now - began).as_micros()).unwrap();
-                if says == Says::Dropped || busy {
-                    if let Some(name) = name {
-                        let told = busy.then_some((source, "skill:stretch-break"));
-                        say(&name, GestureState::Dropped, told);
-                        let _ = took.send(now);
-                    }
-                } else {
-                    if says == Says::AnothersFirst
-                        && let Some(name) = &name
-                    {
-                        let other = Some((Some("skill:other".to_owned()), "skill:nods"));
-                        say(name, GestureState::Dropped, other);
-                    }
-                    // A hand on it: the clip is let go, and said over.
-                    let pushed = bus
-                        .latest(Hand::TOPIC)
-                        .ok()
-                        .flatten()
-                        .and_then(|message| message.parse::<Hand>().ok())
-                        .is_some_and(|hand| hand.pushed);
-                    let began_over =
-                        matches!(says, Says::BeganOver | Says::AnothersFirst | Says::LastBusy);
-                    if pushed
-                        && began_over
-                        && let Some((_, _, name)) = body.playing.take()
-                    {
-                        say(&name, GestureState::Over, None);
-                    }
-                    if says == Says::EndedBy
-                        && let Some((since, _, playing)) = &body.playing
-                        && now_us > *since
-                    {
-                        say(playing, GestureState::Dropped, None);
-                        body.playing = None;
-                    }
-                    let (taken, ended) = body.step(now_us, name.as_deref());
-                    match (taken, asked, name) {
-                        (Some(true), Some(text), Some(name)) => {
-                            say(&name, GestureState::Began, None);
-                            let _ = took.send(now);
-                            if played.send((now, text)).is_err() {
-                                return;
-                            }
-                        }
-                        (Some(false), Some(text), _) => {
-                            let _ = dropped.send((now, text));
-                        }
-                        _ => {}
-                    }
-                    if let Some(name) = ended
-                        && began_over
-                    {
-                        say(&name, GestureState::Over, None);
-                    }
-                }
-                next += Duration::from_micros(BODY_STEP_US);
-                std::thread::sleep(next.saturating_duration_since(Instant::now()));
-            }
-        });
-    }
-}
-
-#[test]
-fn the_body_drops_a_clip_sent_at_the_first_ones_length_and_takes_one_sent_a_few_steps_later() {
-    // A long dance sends a second clip after the first (#999). In time of
-    // the body's own steps, at every phase of them against the sends.
-    for name in [
-        "nod",
-        "dance_chill",
-        "dance_waltz",
-        "dance_groove",
-        "dance_hype",
-        "dance_jazz",
-    ] {
-        let length = clip_us(name).unwrap();
-        for phase_us in (0..BODY_STEP_US).step_by(1_000) {
-            let taken = |second_us: u64| -> Vec<bool> {
-                let mut body = StandInBody::default();
-                let sends = [0, second_us];
-                let mut sent = 0;
-                let mut taken = Vec::new();
-                let mut now_us = phase_us;
-                while now_us < 3 * length {
-                    let mut asked = None;
-                    while sent < sends.len() && sends[sent] <= now_us {
-                        asked = Some(name);
-                        sent += 1;
-                    }
-                    taken.extend(body.step(now_us, asked).0);
-                    now_us += BODY_STEP_US;
-                }
-                taken
-            };
-            // The clip's length after the first, as it was sent before: dropped.
-            assert_eq!(taken(length), [true, false], "{name} at {phase_us}");
-            // Sooner, while it plays: dropped too.
-            assert_eq!(taken(length - BODY_STEP_US), [true, false]);
-            // The program's: taken.
-            assert_eq!(
-                taken(length + CLIP_GAP_US),
-                [true, true],
-                "{name} at {phase_us}"
-            );
-        }
-    }
-}
-
 /// How the model's line ends in [`the_dance`].
 #[derive(Clone, Copy, PartialEq)]
 enum Line {
@@ -5469,47 +5164,21 @@ enum Line {
     Cut,
 }
 
-/// What the program did with one call of `nods` with `long`, against a
-/// stand-in body that drops a gesture sent while one plays and says on
-/// `body/gesture` what `says`: with `push`, a hand pushes the body 1 s into
-/// the first nod. When the voice stopped, each gesture the body began and
-/// when, the actions part's calls, the run's done event, and how many
-/// gestures reached the body. No gesture is dropped for another playing.
-fn the_dance(
-    push: bool,
-    ending: Line,
-) -> (Instant, Vec<(Instant, String)>, Vec<String>, SkillEvent) {
-    let (stopped, played, lights, done, _) = the_dance_saying(push, ending, Says::BeganOver);
-    (stopped, played, lights, done)
+/// What the program did with one call of `nods` with `long`, beside a stand-in for `pai-act`.
+struct Danced {
+    /// When the voice stopped.
+    stopped: Instant,
+    /// Each nod asked for, and when.
+    nods: Vec<Instant>,
+    lights: Vec<String>,
+    /// What the run said at its end.
+    done: String,
 }
 
-fn the_dance_saying(
-    push: bool,
-    ending: Line,
-    says: Says,
-) -> (
-    Instant,
-    Vec<(Instant, String)>,
-    Vec<String>,
-    SkillEvent,
-    usize,
-) {
-    the_dance_asking(push, ending, says, false)
-}
-
-/// The same, with `PAI_BODY_REQUESTS=on` when `body_requests` (#940).
-fn the_dance_asking(
-    push: bool,
-    ending: Line,
-    says: Says,
-    body_requests: bool,
-) -> (
-    Instant,
-    Vec<(Instant, String)>,
-    Vec<String>,
-    SkillEvent,
-    usize,
-) {
+/// One call of `nods` with `long`: `ends` is how each nod it asks for ends, told once the test has
+/// seen that nothing else is asked while it is under way. With `push`, a hand pushes the body
+/// during the first, which is then left without an end.
+fn the_dance(ending: Line, push: bool, ends: &[(pai_msgs::Went, Option<&'static str>)]) -> Danced {
     // Short: a socket's whole path has to fit in 103 bytes.
     let dir = tempfile::Builder::new()
         .prefix("dn")
@@ -5520,17 +5189,9 @@ fn the_dance_asking(
     skill_with(&root.join("skills"), "nods", NODS);
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let light = ActStandIn::on(&bus);
-    bus.publisher_declared("light/state", &Light::declaration(), "ring")
-        .unwrap()
-        .publish_json(1, &Light::new(true, "blue", 3).unwrap())
-        .unwrap();
-    let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    let (moved, gestures) = mpsc::channel();
-    let (lost, dropped) = mpsc::channel();
+    let act = ActStandIn::on(&bus);
+    act.ends(None);
     let clock = Clock::at(root);
-    let (took, taken) = mpsc::channel();
-    StandInBody::run(mood, &bus, says, clock.clone(), took, moved, lost);
     let tools = root.join("tools");
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     // The tests' stand-in for pai-voice's cgroup: their calls are the voice's.
@@ -5543,16 +5204,10 @@ fn the_dance_asking(
             root.join("bus").as_os_str(),
             "--actions-socket".as_ref(),
             root.join("actions.sock").as_os_str(),
-            "--mood-socket".as_ref(),
-            root.join("mood.sock").as_os_str(),
             "--tools-dir".as_ref(),
             tools.as_os_str(),
         ])
-        .args(clock.args())
-        .env_remove("PAI_BODY_REQUESTS");
-    if body_requests {
-        command.env("PAI_BODY_REQUESTS", "on");
-    }
+        .args(clock.args());
     let _running = Running(command.spawn().unwrap());
     let deadline = Instant::now() + Duration::from_secs(20);
     while !tools.join("tools.json").exists() {
@@ -5603,8 +5258,8 @@ fn the_dance_asking(
         std::thread::sleep(Duration::from_millis(500));
     }
     // Nothing moves or lights while the lamp speaks its line.
-    assert!(gestures.try_recv().is_err());
-    assert!(light.lights().is_empty());
+    let early = act.asked();
+    assert!(early.is_empty(), "{early:?}");
     // A line said to its end leaves the voice resting (lamp-06c1's asks 8,
     // 14 and 16); one spoken over, listening.
     let after = if ending == Line::Cut {
@@ -5616,243 +5271,108 @@ fn the_dance_asking(
         .publish_json(1, &serde_json::json!({ "state": after }))
         .unwrap();
     let stopped = clock.now();
-    let nod = Duration::from_micros(clip_us("nod").unwrap());
-    let gap = Duration::from_micros(CLIP_GAP_US);
-    let mut played = Vec::new();
-    let mut reached = 0;
-    if ending != Line::Cut {
-        // Sent at the line's end, and taken (or said dropped) at once.
-        taken.recv_timeout(Duration::from_secs(5)).unwrap();
-        reached += 1;
-        if !matches!(says, Says::Dropped | Says::Busy) {
-            played.push(gestures.recv_timeout(Duration::from_secs(5)).unwrap());
-        }
-        if push {
-            clock.skip_to(stopped + Duration::from_secs(1));
-            hand.publish_json(1, &serde_json::json!({"pushed": true, "since_us": 5}))
-                .unwrap();
-        } else if says == Says::NoOver {
-            // The clip ends and nothing says so: past its length, the gap
-            // and the 3 s the program waits for `over`.
-            clock.skip_to(played[0].0 + nod + gap + Duration::from_millis(3_100));
-        } else if matches!(says, Says::BeganOver | Says::AnothersFirst | Says::LastBusy) {
-            // Nothing more is sent while the clip plays.
-            std::thread::sleep(Duration::from_millis(300));
-            assert!(taken.try_recv().is_err());
-            // It ends at its length: the body says `over`, and the program
-            // sends the next, which the body takes.
-            clock.skip_to(played[0].0 + nod);
-            let second = taken.recv_timeout(Duration::from_secs(5)).unwrap();
-            reached += 1;
-            if says == Says::LastBusy {
-                // Said dropped as it came: the run ends at its length.
-                clock.skip_to(second + nod + gap);
-            } else {
-                played.push(gestures.recv_timeout(Duration::from_secs(5)).unwrap());
-                // The run is done once that one has played too.
-                clock.skip_to(played[1].0 + nod + gap);
-            }
-        }
+    let mut nods = Vec::new();
+    for end in ends {
+        let nod = act.next_move().expect("a nod");
+        nods.push(clock.now());
+        assert_eq!(nod.action.what, "nod");
+        let beside = act.move_within(Duration::from_millis(200));
+        assert!(beside.is_none(), "asked while one is under way: {beside:?}");
+        act.end(&nod, *end);
+    }
+    if push {
+        act.next_move().expect("a nod");
+        nods.push(clock.now());
+        hand.publish_json(1, &serde_json::json!({"pushed": true, "since_us": 5}))
+            .unwrap();
     }
     let done = loop {
         assert!(Instant::now() < deadline, "the run never ended");
         if let Some(message) = events.recv(Duration::from_millis(100)).unwrap() {
             let event: SkillEvent = message.parse().unwrap();
             if event.stage == SkillStage::Done {
-                break event;
+                break event.why;
             }
         }
     };
-    // The body steps on a little after the run: a gesture it dropped is
-    // seen.
-    std::thread::sleep(Duration::from_millis(3 * BODY_STEP_US / 1_000));
-    let dropped: Vec<_> = dropped.try_iter().collect();
-    assert!(dropped.is_empty(), "dropped {dropped:?}; {}", done.why);
-    played.extend(gestures.try_iter());
-    reached += taken.try_iter().count();
-    (stopped, played, light.lights(), done, reached)
+    let more = act.move_within(Duration::from_millis(100));
+    assert!(more.is_none(), "{more:?}; {done}");
+    Danced {
+        stopped,
+        nods,
+        lights: act.lights(),
+        done,
+    }
 }
+
+const PLAYED: (pai_msgs::Went, Option<&str>) = (pai_msgs::Went::Did, None);
 
 #[test]
 fn a_dance_waits_for_the_line_plays_twice_and_gives_the_light_back_at_its_end() {
-    let (stopped, gestures, lights, done) = the_dance(false, Line::Said);
-    let nod = Duration::from_micros(clip_us("nod").unwrap());
-    // Both taken by a body that drops a gesture sent while one plays.
-    assert_eq!(gestures.len(), 2, "{gestures:?}; {}", done.why);
-    assert!(
-        gestures
-            .iter()
-            .all(|(_, text)| text == r#"{"gesture":"nod"}"#)
-    );
-    // The first within 300 ms of the line's end (#999's target); the second
-    // once the body said the first was over, at its length.
-    let first = gestures[0].0 - stopped;
+    let danced = the_dance(Line::Said, false, &[PLAYED, PLAYED]);
+    // The first within 300 ms of the line's end (#999's target).
+    let first = danced.nods[0] - danced.stopped;
     assert!(first < Duration::from_millis(300), "{first:?}");
-    let between = gestures[1].0 - gestures[0].0;
-    assert!(
-        between >= nod && between < nod + Duration::from_millis(300),
-        "{between:?}"
-    );
-    assert_eq!(lights, ["warm", "back"]);
-    assert!(done.why.contains("light given back"), "{}", done.why);
+    assert_eq!(danced.lights, ["warm", "back"]);
+    let done = &danced.done;
+    assert!(done.contains("light given back"), "{done}");
+    assert!(!done.contains("dropped"), "{done}");
 }
 
+/// A nod that wasn't done, never begun or cut, is followed by nothing, and the run says why.
 #[test]
-fn a_clip_the_body_said_dropped_is_followed_by_nothing() {
-    // `body/gesture` said `dropped` for the first: nothing more is sent.
-    let (_, played, _, done, reached) = the_dance_saying(false, Line::Said, Says::Dropped);
-    assert!(played.is_empty(), "{played:?}");
-    assert_eq!(reached, 1, "{}", done.why);
-    assert!(
-        done.why.contains(
-            "gesture nod: not sent, the body dropped nod (body/gesture), so nothing more is sent"
-        ),
-        "{}",
-        done.why
-    );
-}
-
-/// #940: under arbitration the body names whose a drop was, why and who
-/// holds the body; the run says so. The next three tests are the same
-/// dance's other cases, one each so that each runs beside the others
-/// (#1806: together they took 4.4 s).
-#[test]
-fn a_clip_dropped_for_another_skill_says_why_and_who_holds_the_body() {
-    let (_, played, _, done, reached) = the_dance_asking(false, Line::Said, Says::Busy, true);
-    assert!(played.is_empty(), "{played:?}");
-    assert_eq!(reached, 1, "{}", done.why);
-    assert!(
-        done.why.contains(
-            "gesture nod: not sent, the body dropped nod (dropped: busy, skill, held by \
-             skill:stretch-break), so nothing more is sent"
-        ),
-        "{}",
-        done.why
-    );
-}
-
-/// #940: the run's last clip has no next to wait on it: its drop is said at
-/// the run's end.
-#[test]
-fn a_last_clip_dropped_for_another_skill_is_said_at_the_runs_end() {
-    let (_, played, _, done, reached) = the_dance_asking(false, Line::Said, Says::LastBusy, true);
-    assert_eq!((played.len(), reached), (1, 2), "{}", done.why);
-    assert!(
-        done.why
-            .contains("the body dropped nod (dropped: busy, skill, held by skill:stretch-break)"),
-        "{}",
-        done.why
-    );
-}
-
-/// Without the skill's switch (and so on a product lamp, the body's off
-/// too), the run says nothing new of a last clip dropped (the reviewer on
-/// #1473).
-#[test]
-fn without_body_requests_a_last_clip_dropped_is_not_said() {
-    let (_, played, _, done, _) = the_dance_asking(false, Line::Said, Says::LastBusy, false);
-    assert_eq!(played.len(), 1, "{}", done.why);
-    assert!(!done.why.contains("the body dropped"), "{}", done.why);
-}
-
-/// #940: another skill's nod dropped is not this run's: both are played.
-#[test]
-fn another_skills_dropped_clip_is_not_the_runs_own() {
-    let (_, played, _, done, reached) =
-        the_dance_asking(false, Line::Said, Says::AnothersFirst, true);
-    assert_eq!((played.len(), reached), (2, 2), "{}", done.why);
-    assert!(!done.why.contains("dropped"), "{}", done.why);
-}
-
-#[test]
-fn a_clip_ended_for_a_higher_ask_is_followed_by_nothing() {
-    // The first began, then the body ended it for the conversation's
-    // gesture and said `dropped` (`ended: by conversation`): no second.
-    let (_, played, _, done, reached) = the_dance_saying(false, Line::Said, Says::EndedBy);
-    assert_eq!(played.len(), 1, "{played:?}");
-    assert_eq!(reached, 1, "{}", done.why);
-    assert!(
-        done.why.contains(
-            "gesture nod: not sent, the body dropped nod (body/gesture), so nothing more is sent"
-        ),
-        "{}",
-        done.why
-    );
-}
-
-#[test]
-fn with_no_over_from_the_body_the_second_clip_is_not_sent() {
-    // The first played, and `body/gesture` never said it was over: past its
-    // length and 3 s more, the second is not sent, and `done` says why.
-    let (_, played, _, done, reached) = the_dance_saying(false, Line::Said, Says::NoOver);
-    assert_eq!(played.len(), 1, "{played:?}");
-    assert_eq!(reached, 1, "{}", done.why);
-    assert!(
-        done.why.contains(
-            "gesture nod: not sent, the body said no over for nod on body/gesture within"
-        ),
-        "{}",
-        done.why
-    );
-}
-
-/// #940's skills half: with `PAI_BODY_REQUESTS=on`, each gesture a skill
-/// sends says who asks, `skill:<name>` at `skill`, as a body with
-/// `--arbitration on` weighs it. Without it, as before (the test above).
-#[test]
-fn with_body_requests_each_gesture_a_skill_sends_says_who_asks() {
-    let (_, gestures, _, done, _) = the_dance_asking(false, Line::Said, Says::BeganOver, true);
-    assert_eq!(gestures.len(), 2, "{gestures:?}; {}", done.why);
-    for (_, text) in &gestures {
-        assert_eq!(
-            serde_json::from_str::<serde_json::Value>(text).unwrap(),
-            serde_json::json!({"gesture": "nod", "source": "skill:nods", "priority": "skill"}),
-        );
+fn a_nod_that_was_not_done_is_followed_by_nothing() {
+    use pai_msgs::Went::{Cut, Dropped};
+    for (went, why, said) in [
+        (Dropped, "busy", "gesture nod: dropped (busy)"),
+        (Cut, "outranked", "gesture nod: cut (outranked)"),
+    ] {
+        let danced = the_dance(Line::Said, false, &[(went, Some(why))]);
+        let not_sent = format!("gesture nod: not sent, {said}");
+        assert!(danced.done.contains(&not_sent), "{}", danced.done);
+        // The run's last has no next to wait on it: its end is said at the run's.
+        let danced = the_dance(Line::Said, false, &[PLAYED, (went, Some(why))]);
+        assert!(danced.done.contains(said), "{}", danced.done);
+        assert!(!danced.done.contains("not sent"), "{}", danced.done);
     }
 }
 
 #[test]
-fn a_hand_on_the_body_ends_the_dance_and_the_clip_is_not_sent_again() {
-    // The body lets the clip go under the hand and says it `over`: the
-    // second is not sent all the same.
-    let (_, gestures, lights, done, reached) = the_dance_saying(true, Line::Said, Says::BeganOver);
-    assert_eq!(gestures.len(), 1, "{gestures:?}; {}", done.why);
-    assert_eq!(reached, 1, "{}", done.why);
+fn a_hand_on_the_body_ends_the_dance_and_the_nod_is_not_asked_again() {
+    let danced = the_dance(Line::Said, true, &[]);
+    let done = &danced.done;
     assert!(
-        done.why
-            .contains("gesture nod: not sent, the body was pushed"),
-        "{}",
-        done.why
+        done.contains("gesture nod: not sent, the body was pushed"),
+        "{done}"
     );
-    assert_eq!(lights.last().unwrap(), "back");
+    assert_eq!(danced.lights.last().unwrap(), "back");
 }
 
 #[test]
 fn thinking_after_a_moment_of_speaking_is_still_the_line() {
     // Nothing moves in the 1.5 s of thinking (checked in `the_dance`); the
-    // clip comes when the turn ends.
-    let (stopped, gestures, _, done) = the_dance(false, Line::Thinking);
-    let first = gestures[0].0 - stopped;
+    // nod comes when the turn ends.
+    let danced = the_dance(Line::Thinking, false, &[PLAYED, PLAYED]);
+    let first = danced.nods[0] - danced.stopped;
     assert!(
         first < Duration::from_millis(300),
         "{first:?}; {}",
-        done.why
+        danced.done
     );
 }
 
 #[test]
 fn a_line_the_person_spoke_over_is_not_followed_by_the_dance() {
     // The voice went from speaking to listening: the lamp stops and
-    // listens. No clip, no glow, and so no light to give back.
-    let (_, gestures, lights, done) = the_dance(false, Line::Cut);
-    assert!(gestures.is_empty(), "{gestures:?}; {}", done.why);
-    assert!(lights.is_empty(), "{lights:?}; {}", done.why);
+    // listens. No nod, no glow, and so no light to give back.
+    let danced = the_dance(Line::Cut, false, &[]);
+    assert!(danced.lights.is_empty(), "{:?}", danced.lights);
     assert!(
-        done.why.contains(
+        danced.done.contains(
             "the line was cut (the voice went from speaking to listening): nothing after it is made"
         ),
         "{}",
-        done.why
+        danced.done
     );
 }
 
@@ -6112,14 +5632,8 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     skill_with(&root.join("skills"), "jig", AGAIN_SHORT);
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    let (moved, gestures) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut buffer = [0u8; 512];
-        while let Ok(length) = mood.recv(&mut buffer) {
-            let _ = moved.send(String::from_utf8_lossy(&buffer[..length]).into_owned());
-        }
-    });
+    let act = ActStandIn::on(&bus);
+    act.ends(None);
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
@@ -6130,8 +5644,6 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
                 root.join("skills").as_os_str(),
                 "--bus-root".as_ref(),
                 root.join("bus").as_os_str(),
-                "--mood-socket".as_ref(),
-                root.join("mood.sock").as_os_str(),
                 "--tools-dir".as_ref(),
                 tools.as_os_str(),
             ])
@@ -6162,7 +5674,11 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
         BufReader::new(&stream).read_line(&mut line).unwrap();
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     };
-    let gesture = || gestures.recv_timeout(Duration::from_secs(5)).unwrap();
+    let danced = || {
+        let dance = act.next_move().unwrap();
+        assert_eq!(dance.action.what, "acknowledge");
+        dance
+    };
     let mut done = || {
         loop {
             assert!(Instant::now() < deadline, "the run never ended");
@@ -6173,14 +5689,10 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
             }
         }
     };
-    // A run is done once its clip has played, from when it was sent.
-    let clip = Duration::from_micros(clip_us("acknowledge").unwrap());
-    let played = clip + Duration::from_micros(CLIP_GAP_US);
     // The dance.
     let answer = call();
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
-    clock.skip(played);
+    act.end(&danced(), PLAYED);
     done();
     // A noise heard as "¿Qué?", and the model calls again: refused with the
     // model's words, and nothing moves.
@@ -6188,25 +5700,23 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     let answer = call();
     assert_eq!(answer["ok"], false, "{answer}");
     assert_eq!(answer["error"], "You just danced.");
-    assert!(gestures.recv_timeout(Duration::from_millis(300)).is_err());
+    assert!(act.move_within(Duration::from_millis(300)).is_none());
     // "Dance again!", still coming: it dances.
     hear("Dance again!", false);
     let again = clock.now();
     let answer = call();
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
-    let sent = clock.now();
+    let dance = danced();
     // "One more!" 1 s into it, while it plays: refused with the model's
     // words, nothing more moves, and it is no run.
-    assert!(clip > Duration::from_millis(1_500), "{clip:?}");
     clock.skip_to(again + Duration::from_secs(1));
     hear("One more!", true);
     let answer = call();
     assert_eq!(answer["ok"], false, "{answer}");
     assert_eq!(answer["error"], "I'm still dancing.");
-    clock.skip_to(sent + played);
+    act.end(&dance, PLAYED);
     done();
-    assert!(gestures.recv_timeout(Duration::from_millis(300)).is_err());
+    assert!(act.move_within(Duration::from_millis(300)).is_none());
     // A noise after it: the while is still the dance's, from `again`, not
     // from the call refused 1 s later.
     hear("¿Qué?", true);
@@ -6214,7 +5724,7 @@ fn the_program_dances_again_on_dance_again_but_not_on_a_noise() {
     clock.skip_to(again + Duration::from_millis(6_300));
     let answer = call();
     assert_eq!(answer["ok"], true, "{answer}");
-    assert_eq!(gesture(), r#"{"gesture":"acknowledge"}"#);
+    danced();
 }
 
 /// A dim held while someone is in view, given back when they go (#1021).
@@ -7693,16 +7203,22 @@ fn camera_yes(root: &Path, names: &[&str]) -> PathBuf {
 }
 
 /// A program on a bus of its own whose skills a test calls by their tools,
-/// with the body's mood socket, the actions part (which says each colour on
+/// with the actions part (which says each colour on
 /// `light/state` at 3, as the real one shows it) and the voice's state
 /// stood in for, on a clock the test skips (#1679).
 struct ToolProgram {
     _dir: tempfile::TempDir,
     tools: PathBuf,
     clock: Clock,
-    mood: UnixDatagram,
+    /// Each pose asked of `pai-act`, under its id, and each ask taken back.
+    posed: mpsc::Receiver<(String, Option<(String, u64)>)>,
+    /// The pose held now, by its id, until when, and when it was last looked at.
+    held: std::sync::Mutex<Option<(String, String, Instant)>>,
+    looked: std::sync::Mutex<Instant>,
     /// Each call to the actions part, and each act asked of `pai-act`, in order.
     lights: mpsc::Receiver<String>,
+    /// Each move asked of `pai-act`, by its name, done as soon as it is asked.
+    moves: mpsc::Receiver<String>,
     /// `act/ask` is served while this is held.
     _acts: Arc<()>,
     voice: pai_bus::Publisher,
@@ -7710,9 +7226,9 @@ struct ToolProgram {
     /// [`ToolProgram::restart_voice`].
     heard: std::sync::Mutex<Option<pai_bus::Publisher>>,
     _running: Running,
-    /// The body's gaze socket, bound as pai-body binds it with a measured
-    /// `--gaze`; `None` for a body whose gaze is not measured (#5766's P2).
-    _gaze: Option<UnixDatagram>,
+    /// The body on `body/gaze_command`, as pai-body is with a measured `--gaze`; `None` for a body
+    /// whose gaze is not measured (#5766's P2).
+    _gaze: Option<pai_bus::Subscriber>,
 }
 
 impl ToolProgram {
@@ -7763,8 +7279,8 @@ impl ToolProgram {
         Self::start(name, toml, shows, env, true)
     }
 
-    /// As [`ToolProgram::with`], beside a body with no measured gaze: its
-    /// gaze socket is not listened on, as pai-body runs without `--gaze`.
+    /// As [`ToolProgram::with`], beside a body with no measured gaze, which takes no
+    /// `body/gaze_command`, as pai-body runs without `--gaze`.
     fn without_gaze(name: &str, toml: &str) -> Self {
         Self::start(name, toml, &[], &[], false)
     }
@@ -7804,11 +7320,22 @@ impl ToolProgram {
         let serving = Arc::new(());
         let served = Arc::downgrade(&serving);
         let (kept, showing) = (called.clone(), bus.clone());
+        let (moved, moves) = mpsc::channel();
+        let (pose, posed) = mpsc::channel();
+        let outcomes = bus
+            .publisher_declared(
+                pai_msgs::RobotOutcome::TOPIC,
+                &pai_msgs::RobotOutcome::declaration(),
+                "act",
+            )
+            .unwrap();
+        let outcomes = std::sync::Mutex::new(outcomes);
         std::thread::spawn(move || {
             let mut shown = showing
                 .publisher_declared("light/state", &Light::declaration(), "ring")
                 .unwrap();
             let mut last = serde_json::Value::Null;
+            let mut poses = std::collections::BTreeSet::new();
             while served.strong_count() > 0 {
                 let Ok(Some(call)) = acts.recv(Duration::from_millis(100)) else {
                     continue;
@@ -7828,8 +7355,21 @@ impl ToolProgram {
                 } else {
                     action["what"].clone()
                 };
+                let ask: pai_msgs::ActRequest = serde_json::from_value(call.body.clone()).unwrap();
+                let of_a_pose = ask.action.what == "pose" || poses.contains(&ask.action.what);
+                if ask.action.what == "pose" {
+                    let args = &ask.action.args;
+                    let lasts_ms = args["lasts_ms"].as_u64().unwrap();
+                    let toward = args.get("toward").map(|to| format!(" toward {to}"));
+                    let name = args["name"].as_str().unwrap();
+                    let words = format!("{name}{}", toward.unwrap_or_default());
+                    poses.insert(ask.id.clone());
+                    let _ = pose.send((ask.id.clone(), Some((words, lasts_ms))));
+                } else if of_a_pose {
+                    let _ = pose.send((ask.action.what.clone(), None));
+                }
                 // Kept before it is answered: a call answered was seen.
-                if action != last {
+                if action != last && !of_a_pose {
                     let _ =
                         kept.send(serde_json::json!({ "args": args, "what": what }).to_string());
                     last = action;
@@ -7839,6 +7379,16 @@ impl ToolProgram {
                     ..ActAskReply::default()
                 };
                 acts.reply(call, Ok(serde_json::json!(given))).unwrap();
+                let moves = matches!(
+                    ask.action.kind,
+                    pai_msgs::ActionKind::Act | pai_msgs::ActionKind::Body
+                );
+                if moves && !of_a_pose {
+                    let share = ask.action.args.get("share");
+                    let share = share.map_or(String::new(), |share| format!(" {share}"));
+                    let _ = moved.send(format!("{}{share}", ask.action.what));
+                    crate::act_stand_in::tell(&outcomes, &ask, PLAYED);
+                }
             }
         });
         let shown = bus.clone();
@@ -7870,10 +7420,7 @@ impl ToolProgram {
         let voice = bus
             .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
             .unwrap();
-        let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
-        mood.set_read_timeout(Some(Duration::from_millis(200)))
-            .unwrap();
-        let gaze = measured_gaze.then(|| UnixDatagram::bind(root.join("gaze.sock")).unwrap());
+        let gaze = measured_gaze.then(|| bus.subscribe("body/gaze_command", "body").unwrap());
         let tools = root.join("tools");
         let clock = Clock::at(&root);
         let running = Running(
@@ -7885,10 +7432,6 @@ impl ToolProgram {
                     root.join("skills").as_os_str(),
                     "--bus-root".as_ref(),
                     root.join("bus").as_os_str(),
-                    "--mood-socket".as_ref(),
-                    root.join("mood.sock").as_os_str(),
-                    "--gaze-socket".as_ref(),
-                    root.join("gaze.sock").as_os_str(),
                     "--actions-socket".as_ref(),
                     root.join("actions.sock").as_os_str(),
                     "--tools-dir".as_ref(),
@@ -7913,12 +7456,16 @@ impl ToolProgram {
             assert!(Instant::now() < deadline, "no tools file");
             std::thread::sleep(Duration::from_millis(50));
         }
+        let now = clock.now();
         Self {
             _dir: dir,
             tools,
             clock,
-            mood,
+            posed,
+            held: std::sync::Mutex::new(None),
+            looked: std::sync::Mutex::new(now),
             lights,
+            moves,
             _acts: serving,
             voice,
             heard: std::sync::Mutex::new(None),
@@ -7942,8 +7489,7 @@ impl ToolProgram {
         serde_json::from_str::<serde_json::Value>(&line).unwrap()
     }
 
-    /// What the mood socket was told over `window` of the program's clock,
-    /// a second on at a time, each second's said waited for.
+    /// The pose held over `window` of the program's clock, looked at a second on at a time.
     fn poses(&self, window: Duration) -> Vec<String> {
         let until = self.clock.now() + window;
         let mut said = self.said();
@@ -7955,17 +7501,31 @@ impl ToolProgram {
         said
     }
 
-    /// What the mood socket holds, once the program's threads have had a
-    /// moment to say what is due.
+    /// Each pose asked for since the last look, once the program's threads have had a moment to ask
+    /// for what is due, and the one still held if the program's clock went on.
     fn said(&self) -> Vec<String> {
         std::thread::sleep(Duration::from_millis(100));
-        self.mood.set_nonblocking(true).unwrap();
-        let mut buffer = [0u8; 256];
+        let now = self.clock.now();
+        let mut held = self.held.lock().unwrap();
         let mut said = Vec::new();
-        while let Ok(length) = self.mood.recv(&mut buffer) {
-            said.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
+        for (id, asked) in self.posed.try_iter() {
+            match asked {
+                Some((words, lasts_ms)) => {
+                    said.push(words.clone());
+                    *held = Some((id, words, now + Duration::from_millis(lasts_ms)));
+                }
+                None if held.as_ref().is_some_and(|(of, ..)| *of == id) => *held = None,
+                None => {}
+            }
         }
-        self.mood.set_nonblocking(false).unwrap();
+        let went_on = std::mem::replace(&mut *self.looked.lock().unwrap(), now) < now;
+        if let Some((_, words, until)) = &*held
+            && said.is_empty()
+            && went_on
+            && now < *until
+        {
+            said.push(words.clone());
+        }
         said
     }
 
@@ -8031,10 +7591,7 @@ fn a_scene_keeps_the_persons_light_and_the_next_scene_lets_the_pose_go() {
     assert_eq!(program.colours(1), ["white"]);
     let held = program.poses(Duration::from_secs(2));
     assert!(
-        held.len() >= 2
-            && held
-                .iter()
-                .all(|pose| pose == r#"{"level":0,"mood":"reading"}"#),
+        held.len() >= 2 && held.iter().all(|pose| pose == "reading"),
         "{held:?}"
     );
     let relax = program.call("light_scene", r#"{"scene":"relax"}"#);
@@ -8048,6 +7605,25 @@ fn a_scene_keeps_the_persons_light_and_the_next_scene_lets_the_pose_go() {
     // Past the run's end, nothing given back: the warm light stays theirs.
     program.clock.skip(Duration::from_secs(2));
     assert_eq!(program.colours(0), Vec::<String>::new());
+}
+
+/// A pose longer than one ask holds it is asked again under its own id, and taken back by it once
+/// the skill's next call has none.
+#[test]
+fn a_long_pose_is_asked_again_under_its_id_and_taken_back_by_it() {
+    let long = SCENES.replace("for = \"5s\"", "for = \"40s\"");
+    let program = ToolProgram::with("long-scenes", &long, &[]);
+    let next = || program.posed.recv_timeout(Duration::from_secs(5)).unwrap();
+    program.call("light_scene", r#"{"scene":"reading"}"#);
+    let (id, first) = next();
+    assert_eq!(first, Some(("reading".to_owned(), 15_000)));
+    program.clock.skip(Duration::from_secs(10));
+    assert_eq!(next(), (id.clone(), first), "the same ask again");
+    program.call("light_scene", r#"{"scene":"relax"}"#);
+    assert_eq!(next(), (id, None), "taken back");
+    program.clock.skip(Duration::from_secs(12));
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(program.posed.try_recv().is_err(), "nothing asked since");
 }
 
 /// The review on #1730: a pose held again by a call while its run was under
@@ -8067,9 +7643,10 @@ fn a_scene_after_the_run_ended_still_lets_a_pose_held_again_go() {
         program.call("light_scene", r#"{"scene":"reading"}"#)["ok"],
         true
     );
-    let _ = program.colours(1);
-    // Past the first run's end (5 s), inside the second hold (7 s).
-    let held = program.poses(Duration::from_millis(3_800));
+    // The same light again is no new one.
+    assert_eq!(program.colours(0), Vec::<String>::new());
+    // Past the first run's end (5 s), inside the second hold (7 s): the calls took their time too.
+    let held = program.poses(Duration::from_secs(3));
     assert!(!held.is_empty(), "the hold said again: {held:?}");
     assert_eq!(
         program.call("light_scene", r#"{"scene":"relax"}"#)["ok"],
@@ -8101,8 +7678,8 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
 "#;
     let program = ToolProgram::with("point", point, &[]);
     assert_eq!(program.call("point_light", "{}")["ok"], true);
-    let plain = r#"{"level":0,"mood":"reading"}"#;
-    let turned = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
+    let plain = "reading";
+    let turned = "reading toward -0.5";
     let before = program.poses(Duration::from_secs(2));
     assert!(
         before.len() >= 2 && before.iter().all(|pose| pose == plain),
@@ -8145,7 +7722,7 @@ body = { mood = "reading", for = "10s", toward = -0.5 }
 "#;
     let program = ToolProgram::without_gaze("point", point);
     assert_eq!(program.call("point_light", "{}")["ok"], true);
-    let turned = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
+    let turned = "reading toward -0.5";
     let left = program.call("point_light", r#"{"toward":"left"}"#);
     assert_eq!(left["ok"], false, "{left}");
     assert_eq!(left["error"], pai_skills::CANNOT_TURN, "{left}");
@@ -8281,7 +7858,7 @@ body = { gesture = "nod" }
         assert_eq!(answer["ok"], false, "{answer}");
         let error = answer["error"].as_str().unwrap_or_default().to_owned();
         assert!(error.starts_with(pai_skills::CANNOT_MOVE), "{answer}");
-        assert!(program.said().iter().all(|said| !said.contains("nod")));
+        assert!(program.moves.try_recv().is_err());
         error
     };
     // Let go and asking for a hand: refused, with what it asks.
@@ -8300,9 +7877,10 @@ body = { gesture = "nod" }
     limits.publish_json(3, &stands(true)).unwrap();
     let answer = program.call("jive", "{}");
     assert_eq!(answer["ok"], true, "{answer}");
-    assert!(program.said().iter().any(|said| said.contains("nod")));
+    let moved = program.moves.recv_timeout(Duration::from_secs(5));
+    assert_eq!(moved.as_deref(), Ok("nod"));
     // The dance that ran is the one the while counts from: once its run
-    // is over (no `over` comes, so it gives up on the clip), 20 s on, a
+    // is over, 20 s on, a
     // call is refused as just danced.
     program.clock.skip(Duration::from_secs(20));
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -8400,33 +7978,16 @@ fn the_pose_skill_asks_a_stand_for_each_of_its_three_choices() {
     }
 }
 
-/// #4135: a call publishes one stand on `body/stand_asked`, as `skills`.
+/// #4135: a height is asked of `pai-act`, as a move is.
 #[test]
-fn a_stand_is_published_to_the_body() {
+fn a_height_is_asked_of_pai_act() {
     let skill = "tool = \"set_pose\"\n[permissions]\nbody = true\nspeak = true\n\
                  [choice]\nname = \"pose\"\nabout = \"How tall.\"\none_of = [\"lower\"]\n\
                  [[do]]\nsay = \"Say it.\"\n[[do]]\nif_choice = [\"lower\"]\nstand = 60\n";
-    let stand = |program: &ToolProgram| {
-        Bus::new(program._dir.path().join("bus"))
-            .unwrap()
-            .latest(pai_msgs::StandAsked::TOPIC)
-            .unwrap()
-    };
-    let on = ToolProgram::with_env("pose", skill, &[], &[]);
+    let on = ToolProgram::with("pose", skill, &[]);
     assert_eq!(on.call("set_pose", r#"{"pose":"lower"}"#)["ok"], true);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let kept = loop {
-        if let Some(kept) = stand(&on) {
-            break kept;
-        }
-        assert!(Instant::now() < deadline, "no stand published");
-        std::thread::sleep(Duration::from_millis(20));
-    };
-    assert_eq!(kept.header.source, "skills");
-    assert_eq!(
-        kept.parse::<pai_msgs::StandAsked>().unwrap(),
-        pai_msgs::StandAsked { share: 60 }
-    );
+    let moved = on.moves.recv_timeout(Duration::from_secs(5));
+    assert_eq!(moved.as_deref(), Ok("stand 60"));
 }
 
 /// A short show for the program's tests: three frames of two seconds.
@@ -9136,8 +8697,8 @@ fn search_with_found() -> String {
 #[test]
 fn a_search_told_found_keeps_its_pose_and_takes_no_look() {
     let program = ToolProgram::with("look", &search_with_found(), &[]);
-    let left = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
-    let right = r#"{"level":0,"mood":"reading","toward":0.5}"#;
+    let left = "reading toward -0.5";
+    let right = "reading toward 0.5";
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
     assert_eq!(program.call("look_for", r#"{"place":"left"}"#)["ok"], true);
@@ -9235,9 +8796,9 @@ fn a_searchs_found_is_held_to_its_rules() {
 #[test]
 fn a_search_looks_at_the_desk_first_then_where_asked_and_no_more_than_its_looks() {
     let program = ToolProgram::with("look", SEARCH, &[]);
-    let plain = r#"{"level":0,"mood":"reading"}"#;
-    let left = r#"{"level":0,"mood":"reading","toward":-0.5}"#;
-    let right = r#"{"level":0,"mood":"reading","toward":0.5}"#;
+    let plain = "reading";
+    let left = "reading toward -0.5";
+    let right = "reading toward 0.5";
     // No place named: the desk.
     let first = program.call("look_for", "{}");
     assert_eq!(first["ok"], true, "{first}");
@@ -9321,7 +8882,7 @@ fn picture_waits_for_the_yes(toml: &str) {
         .path()
         .join("state")
         .join(pai_skills::CAMERA_FILE);
-    let desk = r#"{"level":0,"mood":"reading"}"#;
+    let desk = "reading";
     let refused = |answer: serde_json::Value| {
         assert_eq!(answer["ok"], false, "{answer}");
         assert_eq!(answer["error"], pai_skills::CAMERA_NOT_ALLOWED, "{answer}");
@@ -9402,7 +8963,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     let again = program.said();
     assert_eq!(
         again.last().map(String::as_str),
-        Some(r#"{"level":0,"mood":"reading","toward":-0.5}"#),
+        Some("reading toward -0.5"),
         "{again:?}"
     );
 }
@@ -9691,7 +9252,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
         program.said()
     };
     let mut program = ToolProgram::with("look", SEARCH, &[]);
-    let right = r#"{"level":0,"mood":"reading","toward":0.5}"#;
+    let right = "reading toward 0.5";
     assert_eq!(program.call("look_for", "{}")["ok"], true);
     assert_eq!(program.colours(1), ["white"]);
     let _desk = skipped(&program, Duration::from_secs(8));
@@ -16645,7 +16206,7 @@ light = { colour = "warm" }
         let expired = the_program_with(&skill, true, &[r#"{"outcome":"expired"}"#], 3, 1, 4);
         assert_eq!(expired.events.len(), 4);
         assert_eq!(expired.events[3].why, "say: expired");
-        assert_eq!((expired.looked, expired.requests.len()), (None, 0));
+        assert_eq!((expired.looked, expired.requests.len()), (false, 0));
         let ask: serde_json::Value =
             serde_json::from_str(expired.asked.as_deref().unwrap()).unwrap();
         assert_eq!(ask["from"], "tasks");
@@ -16661,10 +16222,7 @@ light = { colour = "warm" }
             4,
         );
         assert_eq!(begun.events.len(), 4);
-        assert_eq!(
-            begun.looked.as_deref(),
-            Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
-        );
+        assert!(begun.looked);
         assert_eq!(begun.requests.len(), 2, "one light change and its return");
         assert!(begun.events[3].why.contains("say: spoken"));
     }
@@ -16709,7 +16267,7 @@ light = { colour = "warm" }
         );
         assert!(seen.asked.is_some());
         // Never a look or a light without a begun response.
-        assert_eq!((seen.looked, seen.requests.len()), (None, 0));
+        assert_eq!((seen.looked, seen.requests.len()), (false, 0));
     }
 }
 

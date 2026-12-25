@@ -258,23 +258,27 @@ fn first_word(text: &str, over: bool) -> Option<&str> {
     }
 }
 
-/// Asks who the line was said to. It answers at the first whole word; what the model may write
-/// after it isn't waited for.
+/// Asks who the line was said to.
 pub async fn ask(model: &dyn Model, heard: &Heard) -> Result<To, NoAnswer> {
-    let read = |word: &str| To::of(word).ok_or_else(|| NoAnswer("another word".into()));
-    let mut pieces = model.ask(ask_of(heard));
+    let word = one_word(model, ask_of(heard)).await?;
+    To::of(&word).ok_or_else(|| NoAnswer("another word".into()))
+}
+
+/// The first whole word of the model's answer; what it may write after it isn't waited for.
+pub(crate) async fn one_word(model: &dyn Model, ask: Ask) -> Result<String, NoAnswer> {
+    let mut pieces = model.ask(ask);
     let mut text = String::new();
     while let Some(piece) = pieces.recv().await {
         match piece {
             Piece::Text(more) => {
                 text.push_str(&more);
                 if let Some(word) = first_word(&text, false) {
-                    return read(word);
+                    return Ok(word.to_owned());
                 }
             }
             Piece::Done => {
                 return match first_word(&text, true) {
-                    Some(word) => read(word),
+                    Some(word) => Ok(word.to_owned()),
                     None => Err(NoAnswer("nothing written".into())),
                 };
             }

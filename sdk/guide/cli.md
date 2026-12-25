@@ -459,7 +459,7 @@ behaviour. Remove your deployment with `pai skill rm pep-talk`.
 
 The Store takes a [package with app.json](ship.md) and a `src/` directory.
 For package schema validation, install the check extra with
-`pip install 'physical-ai-sdk[check]==0.1.113rc14'`. Use the same version as your SDK.
+`pip install 'physical-ai-sdk[check]==0.1.113rc15'`. Use the same version as your SDK.
 Run `pai skill check desk-greeter` locally. When ready to send it for review,
 run `pai skill publish desk-greeter`. Publishing packs the folder and asks for
 an emailed code on first use. Keep credentials out of the package.
@@ -469,8 +469,10 @@ an emailed code on first use. Keep credentials out of the package.
 In a scored working folder, run `pai env submit --dry-run` and inspect every
 file. Keep the upload within 60 files and 5,000,000 bytes before compression.
 Remove secrets. `pai login` signs in to robot.autonomous.ai with a browser code.
-Run `pai env submit` to send the program. Keep the run link to see the score,
-reasons and rank even if you interrupt the wait. Official runs play in real time.
+Run `pai env submit` to send the program. It plays on the site in real time, which can take
+ten minutes or more, and the command ends with a link. Sign in there and watch your run: the
+site then shows its score and what to look at. The next run in that environment can start once
+you have watched the last one. Ctrl-C stops the wait, not the run.
 
 To [submit an environment you made](create-environment.md#put-it-on-the-site), give its source
 folder. Add `--dry-run` to review the files first. `--remove` takes it off the site.

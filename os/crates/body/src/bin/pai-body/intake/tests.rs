@@ -603,7 +603,7 @@ fn a_flood_on_the_topic_and_the_socket_is_bounded_per_step() {
 }
 
 /// What a sender may claim is its unit's ceiling, not its payload's, all the
-/// way through the intake: pai-skills' own `replace` is kept and its claim of
+/// way through the intake: pai-control's own `replace` is kept and its claim of
 /// `person` comes back at the conversation's level, and the voice's
 /// `replace` is dropped.
 #[test]
@@ -612,7 +612,7 @@ fn a_claim_above_the_senders_unit_is_lowered_on_the_way_in() {
     let moves = pai_body::moves::Loaded::default();
     let asked = br#"{"gesture":"nod","priority":"person","replace":true}"#;
     for (unit, priority, replace) in [
-        ("pai-skills.service", Priority::Conversation, true),
+        ("pai-control.service", Priority::Conversation, true),
         ("pai-bridge.service", Priority::Conversation, true),
         ("pai-voice.service", Priority::Conversation, false),
     ] {
@@ -633,7 +633,7 @@ fn a_claim_above_the_senders_unit_is_lowered_on_the_way_in() {
 }
 
 /// Only pai-control may name its asks `control:<client>`, the name the body
-/// takes a `replace` and the lease holder's own by: a skill's or the
+/// takes a `replace` and the lease holder's own by: the voice's or the
 /// bridge's such name is taken off on the way in, pai-control's is kept
 /// (Reviewer 4's HOLD on #12570).
 #[test]
@@ -643,7 +643,7 @@ fn only_pai_control_may_name_its_asks_pai_controls() {
     let asked = br#"{"gesture":"nod","replace":true,"source":"control:c_9","priority":"skill"}"#;
     for (unit, kept) in [
         ("pai-control.service", true),
-        ("pai-skills.service", false),
+        ("pai-voice.service", false),
         ("pai-bridge.service", false),
     ] {
         let named = Caller {
@@ -721,8 +721,8 @@ fn a_programs_ask_is_told_by_its_unit_and_not_by_the_name_it_writes() {
         ("pai-bridge.service", Some("tutorial"), true),
         ("pai-control.service", Some("control:c_1"), true),
         ("pai-control.service", None, true),
-        ("pai-skills.service", Some("control:c_1"), false),
-        ("pai-skills.service", Some("skill:dance"), false),
+        ("pai-voice.service", Some("control:c_1"), false),
+        ("pai-voice.service", Some("skill:dance"), false),
         ("pai-voice.service", Some("pai-control/control:c_1"), false),
     ] {
         let mut ask = serde_json::json!({"gesture": "nod", "priority": "skill"});

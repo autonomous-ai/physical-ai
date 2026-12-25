@@ -389,6 +389,8 @@ pub enum Actor {
     Tasks,
     /// `pai-schedule`: timers and reminders set, moved, snoozed or cancelled, never one said.
     Schedule,
+    /// `pai-apps`: a running app's own tool, asked on the mind's word; the act's setting names the app.
+    Apps,
 }
 
 impl Actor {

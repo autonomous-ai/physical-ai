@@ -27,9 +27,9 @@ An agent is always answered at the end.
 
 Done by `pai-body`.
 
-Make one or more of your own moves, in order. stand and sit set your height.
+Make one or more of your own moves, in order. stand, lower and sit set your height.
 
-- `moves`: a list of `stand`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
 
 ## `look`
 
@@ -79,7 +79,15 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
+For talk and thinking:
+
 What is in front of you now, with no move.
+
+It takes nothing.
+
+For agent:
+
+What is in front of you now, with no move, and where your head points. A move such as look_left brings your head back: to see another place, use look.
 
 It takes nothing.
 

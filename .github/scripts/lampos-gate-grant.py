@@ -116,8 +116,8 @@ def plan(inputs, start, now, public):
     require(m["sequence"] == seq and m["commit"] == commit
             and m["files_url"] == f"https://github.com/{REPO}/releases/download/{tag}/"
             # A build that asks updater 18 keeps the lamps it already admits; a first
-            # grant or one that adds a lamp needs 19.
-            and (m["min_updater"] == 19 or m["min_updater"] == 18 and renewal)
+            # grant or one that adds a lamp needs 19 or 20 (20 when it carries parts).
+            and (m["min_updater"] in (19, 20) or m["min_updater"] == 18 and renewal)
             and m["rollout_bps"] == 1000
             and any(f["name"] == "lamp-update" for f in m["files"]), "wrong signed build policy")
     # No distinct CDN candidate is approved. Only these identical bytes can match either slot.

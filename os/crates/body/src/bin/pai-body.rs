@@ -2998,6 +2998,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let held_still = hold_in
                 .as_mut()
                 .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
+            if gesture.is_some_and(|clip| clip.name == pai_msgs::BodyMoveRequest::STAND)
+                && let Some(stand) = stand_asked.as_mut()
+            {
+                stand.look_now();
+            }
             let aimed: Option<pai_body::targets::Aimed> = eyes();
             let asked = pai_body::body::Asked {
                 deadlines,

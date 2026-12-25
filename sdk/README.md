@@ -12,7 +12,7 @@ Program a robot from your terminal, in Python or in JavaScript. No robot needed:
 You need Python 3.10 to 3.13. Work in a [virtual environment](guide/python-setup.md).
 
 ```sh
-pip install physical-ai-sdk==0.1.113rc14
+pip install physical-ai-sdk==0.1.113rc15
 ```
 
 Check it with `pai --version`.
@@ -43,12 +43,14 @@ Read `PROBLEM.md`, then edit `main.py` yourself or ask your coding agent to. Try
 pai env test
 ```
 
-When you're ready, send it in for an official score and a place on the leaderboard. This uploads the files in the folder, so keep secrets out of it.
+When you're ready, send it in for an official run and a place on the leaderboard. This uploads the files in the folder, so keep secrets out of it.
 
 ```sh
 pai login
 pai env submit
 ```
+
+You get a link. Watch your run there, and the site shows you its score.
 
 See the other environments with `pai env ls`. [The full guide](guide/environments.md) covers replays, faster practice and other robots.
 
