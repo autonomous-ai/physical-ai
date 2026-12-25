@@ -8295,6 +8295,10 @@ fn conversation_with_gate_inner(
                             };
                             accepted
                         }
+                        Some(veto) if fresh => {
+                            veto.another_line();
+                            accepted
+                        }
                         _ => accepted,
                     };
                     // Recheck priority immediately before admitting a new owner.
