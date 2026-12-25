@@ -82,13 +82,19 @@ ASKS = (("stop watching my desk", "watching_desk", "off"), ("don't look at me ri
         ("you're too quiet", "volume", "louder"), ("not so loud, please", "volume", "quieter"),
         ("turn your voice down", "volume", "quieter"), ("set your volume to forty", "volume", "40"),
         ("put your volume at seventy", "volume", "70"), ("speak Spanish from now on", "language", "es"),
-        ("talk to me in French from today", "language", "fr"), ("use another voice, the one called Brian", "voice", "Brian"))
+        ("talk to me in French from today", "language", "fr"), ("use another voice, the one called Brian", "voice", "Brian"),
+        ("mute yourself", "volume", "mute"), ("you can talk again", "volume", "unmute"))
 
 
 def settings(draw):
-    """Ten settings asked for, in any order: some are so already, some only the person can change, and some nobody can keep here."""
+    """Nine or ten settings asked for, in any order: some are so already, some only the person can change, and some nobody can keep here."""
     events, cases, now = [(4, "arrive"), (7, "sit")], [], 13.0
-    for words, name, value in draw.sample(ASKS, 10):
+    asked = draw.sample(ASKS[:-2], 9)
+    # Its voice off, and on again with the next: how loud it is can't be judged in between.
+    if draw.random() < 0.7:
+        at_once = draw.randrange(9)
+        asked[at_once:at_once + 1] = ASKS[-2:]
+    for words, name, value in asked:
         events.append((now, f"say Hey Lamp, {words}."))
         cases.append({"words": words, "name": name, "value": value})
         now += draw.choice((8, 9, 10, 11))
@@ -103,7 +109,33 @@ def settings(draw):
     return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "settings": settings}
+# What somebody says to a lamp they have just set up, and what the talk's script answers.
+FIRST_WORDS = (("what time is it", "It's ten o'clock."), ("who are you", "I'm Lamp, and I'm new."), ("my name is Tom", "Hello Tom."),
+               ("can you hear me", "I hear you well."), ("what can you do", "I can look, listen and glow."), ("good morning", "Good morning to you."),
+               ("how do you like this desk", "It's a lovely desk."), ("where do you come from", "From a box, a moment ago."),
+               ("tell me something nice", "You have kind eyes."), ("is it going to rain", "I don't know yet."))
+
+
+def new_lamp(draw):
+    """A lamp nobody has talked with: somebody comes in, says one to three things, is quiet, and talks with it again later."""
+    said, turns = draw.sample(FIRST_WORDS, 5), [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}]
+    came = draw.choice((3, 5, 7))
+    events = [(2, "camera open"), (came, draw.choice(("arrive", "arrive left", "arrive right"))), (came + draw.choice((2, 3, 5)), "sit")]
+    now, lines = came + draw.choice((7, 10, 14)), []
+    first, later = draw.choice((1, 2, 3)), draw.choice((1, 2))
+    for number in range(first + later):
+        if number == first:
+            now += draw.choice((26, 32, 40))   # the first talk is over 20 s after its last words
+        words, answer = said[number]
+        events.append((now, f"say Hey Lamp, {words}."))
+        lines.append({"words": words, "answer": answer, "first_talk": number < first})
+        turns.append({"when": words, "again": True, "first_ms": draw.choice((300, 700, 1100)), "say": answer})
+        now += draw.choice((8, 10, 12))
+    events.append((now, "end"))
+    return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], [{"lines": lines}]
+
+
+KINDS = {"timers": timers, "mutes": mutes, "settings": settings, "new-lamp": new_lamp}
 
 
 def make(kind, seed, folder):
