@@ -1,6 +1,5 @@
 //! Forward reads preserve committed work, not a future request's meaning.
 use pai_schedule::{
-    delivery::{Correlation, DeliveryLedger, PendingEvidence},
     engine::{Engine, Persistence},
     protocol::{Guard, Request},
     store::{MAX_STATE_BYTES, Store},
@@ -522,18 +521,12 @@ fn newer_schema_reports_once_and_a_second_start_reports_no_recovery() {
 }
 
 /// The reviewer's P2 on #1562: after a newer store is set aside, a reminder
-/// the lamp says is set must still be said. The voice's delivery ledger is
-/// fenced to Schedule's store identity and refuses a changed one, so the
-/// empty store keeps the set-aside one's identity and goes on from its
-/// revision and ids: the ledger prepares the new reminder, and its id
-/// can't meet one the ledger already holds.
+/// the lamp says is set must still be said. Who says it knows an item by
+/// the store's identity and the item's id, so the empty store keeps the
+/// set-aside one's identity and goes on from its revision and ids: the new
+/// reminder's id can't meet one already said.
 #[test]
-fn after_a_newer_store_is_set_aside_the_delivery_ledger_prepares_a_new_reminder() {
-    const LEDGER: &str = "abcdef0123456789abcdef0123456789";
-    let correlation = |sequence| Correlation {
-        consumer_session: "consumer-one".into(),
-        sequence,
-    };
+fn after_a_newer_store_is_set_aside_a_new_reminder_comes_due_under_its_own_id() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("store");
     let mut engine = Engine::open(Store::open(&dir).unwrap(), "Etc/UTC", &now(0), STORE).unwrap();
@@ -542,11 +535,7 @@ fn after_a_newer_store_is_set_aside_the_delivery_ledger_prepares_a_new_reminder(
         .unwrap();
     let first = first["id"].as_u64().unwrap();
     engine.tick(&now(1_000)).unwrap();
-    let get = Request::Get { id: first };
-    let due =
-        PendingEvidence::from_get(&get, &engine.answer(get.clone(), &now(1_000)).unwrap()).unwrap();
-    let mut ledger = DeliveryLedger::open(Memory::default(), LEDGER).unwrap();
-    ledger.prepare(&due, correlation(1)).unwrap();
+    assert_eq!(engine.counts(&now(1_000)).0, 1);
     let before = engine.revision();
     drop(engine);
     // A later build writes schema 3 over the same store.
@@ -567,22 +556,23 @@ fn after_a_newer_store_is_set_aside_the_delivery_ledger_prepares_a_new_reminder(
         engine.revision()
     );
     assert_eq!(engine.counts(&now(2_000)), (0, 0, 0));
-    // "Remind me", said now, is prepared for the voice to say.
+    // "Remind me", said now, comes due.
     let second = engine
         .answer(set(&engine, When::After { seconds: 1 }), &now(2_000))
         .unwrap();
     let second = second["id"].as_u64().unwrap();
     assert!(second > first);
     engine.tick(&now(3_000)).unwrap();
-    let get = Request::Get { id: second };
-    let due =
-        PendingEvidence::from_get(&get, &engine.answer(get.clone(), &now(3_000)).unwrap()).unwrap();
-    ledger.prepare(&due, correlation(2)).unwrap();
+    let due = engine
+        .answer(Request::Get { id: second }, &now(3_000))
+        .unwrap();
+    assert_eq!(due["store_id"], STORE);
+    assert_eq!(due["item"]["id"], second);
+    assert_eq!(engine.counts(&now(3_000)).0, 1);
 }
 
 /// Where the set-aside store's identity can't be read, the empty store gets a
-/// fresh one, as before, and the ledger refuses it loudly (`store_changed`)
-/// rather than taking a store it can't tell from another's.
+/// fresh one, as before, never one it can't tell from another's.
 #[test]
 fn a_set_aside_store_without_a_readable_identity_starts_fresh() {
     let root = tempfile::tempdir().unwrap();
@@ -601,7 +591,7 @@ fn a_set_aside_store_without_a_readable_identity_starts_fresh() {
 /// The reviewer's P3 on #1616: a crash after a newer store was renamed aside
 /// and before its successor was committed leaves an empty store with the kept
 /// one beside it. The next start carries the kept store's identity as the
-/// set-aside would have, so the delivery ledger still follows.
+/// set-aside would have.
 #[test]
 fn an_empty_store_beside_one_set_aside_keeps_its_identity_after_a_crash() {
     let root = tempfile::tempdir().unwrap();

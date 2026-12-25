@@ -6,31 +6,16 @@ use crate::{provider_link::LinkFailure, visual_context::Source as VisualSource};
 use serde::{Deserialize, Serialize};
 use std::{io, str::FromStr};
 
-mod reminder_policy;
 /// Files the provider worker is told of by its flags.
 #[derive(Default)]
 pub struct Files {
-    /// The eyes' newest frame (`--eyes-look`).
-    pub look: Option<std::path::PathBuf>,
-    /// A look is a full look (`--eyes-look-full`, #836).
-    pub look_full: bool,
     /// The conversation's thread (`--thread-file`).
     pub thread: Option<std::path::PathBuf>,
-    /// Whether a new session is told how things stand (`--session-fact`).
-    pub session_fact: bool,
-    /// Whether the session is told how busy the room is (`--room-facts`).
-    pub room_facts: bool,
     /// Whether a line said over the lamp's reply and left unanswered is
     /// kept out of the busy room's count (`--cut-ins-not-talk`).
     pub cut_ins_not_talk: bool,
     /// Where the room is kept across a restart (`--room-file`, #1465).
     pub room_file: Option<std::path::PathBuf>,
-    /// Whether a stuffy room is told beside what a person says
-    /// (`--air-facts`, `crate::air_told`).
-    pub air_facts: bool,
-    /// Whether an unwell part is told beside what a person says
-    /// (`--health-facts`, `crate::health_told`).
-    pub health_facts: bool,
     /// What the model may do other than speak (`--tools`, `--actions-dir`).
     pub tools: crate::tools::Settings,
     /// Whether the lamp's own rule for whom it answers is applied
@@ -84,10 +69,6 @@ pub struct Files {
     /// published, and let out in a busy room (`--addressed`,
     /// `crate::addressed`).
     pub addressed: bool,
-    /// Always false: the name signal (`--name-signal`, `PAI_NAME_SIGNAL`)
-    /// was removed as measured worse (attention.md). Kept only for the
-    /// second route's worker, which still reads it.
-    pub name_signal: bool,
     /// Whether the model is told beside what it hears that the lamp's
     /// name was heard (`--name-note`).
     pub name_note: bool,
@@ -109,12 +90,6 @@ pub struct Files {
     /// something shows it was said to the lamp (`--sounds-checked`,
     /// `crate::not_speech::CHECKED`). Only with `attention`.
     pub sounds_checked: bool,
-    /// Whether the model is told, while a request is heard, that its words
-    /// name one of the staff (`--staff-note`, `crate::staff_note`). Only
-    /// with the tasks part.
-    pub staff_note: bool,
-    /// Whether a holding-only answer is reported for one continuation.
-    pub holding_answer: bool,
     /// Whether, on both routes, a face turned to the lamp lets no line out
     /// alone and the conversation going on ends soon after the lamp's own
     /// words (`--name-or-follow-up`, `PAI_NAME_OR_FOLLOW_UP`,
@@ -127,15 +102,9 @@ pub struct Files {
 /// refused (by the camera context's parse, which takes the rest).
 pub type Parsed = (Files, Option<VisualSource>);
 pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed> {
-    let (look, flags) = crate::sight::take_look(flags)?;
-    let (look_full, flags) = crate::sight::take_look_full(flags);
     let (thread, flags) = crate::thread::take_file(flags)?;
-    let (session_fact, flags) = crate::session_fact::take(flags);
-    let (room_facts, flags) = crate::room_told::take(flags);
     let (cut_ins_not_talk, flags) = crate::room_told::take_cut_ins(flags);
     let (room_file, flags) = crate::room_told::take_file(flags)?;
-    let (air_facts, flags) = crate::air_told::take(flags);
-    let (health_facts, flags) = crate::health_told::take(flags);
     let (mut tools, flags) = crate::tools::take(flags)?;
     let (attention, flags) = crate::attention::take(flags);
     let (attention_busy, flags) = crate::attention::take_busy(flags);
@@ -157,7 +126,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     let (sounds_checked, flags) = crate::not_speech::take_checked(flags);
     let (staff_note, flags) = crate::staff_note::take(flags);
     let (spoken_stop_ends, flags) = crate::spoken_stop::take(flags);
-    let (holding_answer, flags) = crate::holding_answer::take(flags);
     let (messages, flags) = crate::messages::take(flags);
     let (going_on_same_one, flags) = crate::going_on_same_one::take(flags);
     let (turned_away, flags) = crate::turned_away::take(flags);
@@ -171,15 +139,9 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
     }
     let visual = VisualSource::parse(dir, flags)?;
     let files = Files {
-        look,
-        look_full,
         thread,
-        session_fact,
-        room_facts,
         cut_ins_not_talk,
         room_file,
-        air_facts,
-        health_facts,
         tools,
         attention,
         attention_busy,
@@ -190,7 +152,6 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         same_voice,
         same_voice_for_services,
         addressed,
-        name_signal: false,
         name_note,
         name_note_busy_face,
         name_note_heard_as,
@@ -198,9 +159,7 @@ pub fn parse_flags(dir: &std::path::Path, flags: &[String]) -> io::Result<Parsed
         bus_root,
         first_output,
         sounds_checked,
-        staff_note,
         spoken_stop_ends,
-        holding_answer,
         messages,
         going_on_same_one,
         turned_away,
@@ -436,32 +395,6 @@ pub enum ProviderInput {
     /// the second route's replies drop the walk's step words in its own
     /// process, which never reads the coordinator's (#5931). The Live
     /// worker takes nothing from it.
-    /// The look the coordinator still holds as this line begins, parked or
-    /// about to go (`PAI_LOOK_CARRIES_STILL`): the turn that asked it and
-    /// the id its still was asked with (`sight::still_id`). Only that look,
-    /// with that still, may be carried by this line on the second route;
-    /// one the coordinator let go (a stop, a head touch, a gap, a mute, a
-    /// privacy close, a line that played) is never told. Sent just after the
-    /// line's Start, and only with the switch on. The Live worker takes
-    /// nothing from it.
-    LookHeld {
-        request: u64,
-        privacy_generation: u64,
-        look: u64,
-        still: u64,
-    },
-    /// The look told held with the line `request` (`LookHeld`) let go by the
-    /// coordinator before that line answered it: the lines that parked it
-    /// did not end in time, one of them played, a newer look was asked, or a
-    /// push. The route carries it no more, lets go one it carries now, never
-    /// putting it back, and lets go its own parked ask of it
-    /// (`PAI_LOOK_CARRIES_STILL`, the re-review's P3 on #9756). The Live
-    /// worker takes nothing from it.
-    LookLetGo {
-        request: u64,
-        privacy_generation: u64,
-        look: u64,
-    },
     WalkUnderWay {
         request: u64,
         privacy_generation: u64,
@@ -493,27 +426,6 @@ pub enum ProviderInput {
         session: u64,
         privacy_generation: u64,
         text: String,
-        /// The lamp is taking a look: the eyes' newest frame goes with the
-        /// note, if they are open and this worker was told where it is.
-        #[serde(default)]
-        look: bool,
-        /// The turn goes on with a skill's search a person asked for on the
-        /// second route: its newest look's turn
-        /// (`coordinator::look_note`). A skill's look asked in it is taken,
-        /// though the lamp wrote it (`PAI_SECOND_SKILL_LOOK`); every other
-        /// turn the lamp wrote takes none. Sent only when true, so the wire
-        /// is as before for every other turn and on the Live route.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        search: bool,
-        /// For a look's turn (`look`) with `PAI_LOOK_OUTLASTS_WORDLESS` on:
-        /// the turn that asked that look. The second route takes only that
-        /// look's parked ask for it, never another look's (the re-review's
-        /// P3 on #9756). The coordinator sets it on every look's turn while
-        /// that switch is on, whichever route answers; the Live worker reads
-        /// nothing from it. With the switch off, and for every other turn,
-        /// it is left off the wire, as before.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        look_of: Option<u64>,
         /// A skill's own note marked `moment` (`say::Ticket::moment`,
         /// #10683): the second route frames it as a moment and offers
         /// `stay_quiet` on it alone. Left off the wire when false; the Live
@@ -535,10 +447,10 @@ pub enum ProviderInput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         news: bool,
         /// A person's line typed on the lamp itself (`crate::typed_line`): the person's words,
-        /// not the lamp's note, answered as a line said to it, called for `typed`. Sent only
-        /// when true.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        typed: bool,
+        /// not the lamp's note, answered as a line said to it. Its `hearing/line` id, by which
+        /// the mind's talk for it is known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        typed: Option<String>,
     },
     /// A turn of its own for a talk sent in pieces (`voice/say`'s `talk`),
     /// by the name its words are kept under. The second route's alone.
@@ -547,35 +459,6 @@ pub enum ProviderInput {
         session: u64,
         privacy_generation: u64,
         name: String,
-    },
-    /// A due occurrence whose durable identity is owned by the coordinator's
-    /// consumer. The provider receives data, never permission to run tools.
-    Reminder {
-        request: u64,
-        session: u64,
-        privacy_generation: u64,
-        text: String,
-        late: bool,
-        late_by_ms: Option<u64>,
-        /// Others as late, said with it in one line (29e7, 2 Nov).
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        also: Vec<String>,
-        /// Said once more after a line cut it with some of it played: a
-        /// repeat ([`crate::reminders::Offer::again`]).
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        again: bool,
-        /// The Schedule ids said in it, its own then those joined, for the
-        /// second route's reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`,
-        /// [`crate::service_records::reminder_rows::said`]). Given only
-        /// with that switch on, so the packet is as before when off.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        ids: Vec<u64>,
-        /// A timer (Schedule's `kind`), not a reminder: at the usage limit
-        /// the second route rings it with its own fixed line
-        /// (#7642). Sent only when true, so an
-        /// older build's packet is a reminder's.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        timer: bool,
     },
 }
 /// First and last microphone read completions of one setup-control input.
@@ -590,12 +473,6 @@ impl SetupCapture {
     pub(crate) fn valid(self) -> bool {
         self.first_read_us != 0 && self.last_read_us >= self.first_read_us
     }
-}
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SearchCall {
-    pub name: String,
-    pub args: serde_json::Value,
 }
 /// Device monotonic microseconds on an explicitly instrumented second-route turn.
 /// POST timing is the first poll of the HTTP client, before any network receipt.
@@ -671,13 +548,6 @@ pub enum ProviderOutput {
         failed: Vec<pai_msgs::doctor::FailedCall>,
         proofs: Vec<pai_msgs::doctor::Proof>,
     },
-    /// A holding answer (a short wait phrase, or a last sentence promising
-    /// a check, `holding_answer::holding_only`) with no function call.
-    /// Observed before its idle TurnComplete; no input or speech is granted.
-    HoldingAnswer {
-        request: u64,
-        session: u64,
-    },
     /// pai-skills (`skills/call`) offered a recording for this spoken tool call.
     /// The coordinator still owns confirmation playback and every final guard.
     RequestedAudio {
@@ -699,65 +569,6 @@ pub enum ProviderOutput {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         cut_in: bool,
     },
-    /// A skill's function the model called for `request` was answered with
-    /// `"look": true` (a skill's look step, #941): the coordinator takes
-    /// the full look for that turn itself, as if the lamp had said it
-    /// would look, for `session`, the one that made the call. With
-    /// `dropped`, the look is not taken, and why: the answer never reached
-    /// the model, or the turn is one the lamp wrote itself.
-    LookAsked {
-        request: u64,
-        session: u64,
-        dropped: Option<String>,
-        /// A skill's look on the second route: a search the person asked
-        /// for, which may go on in the lamp's own turns after it
-        /// (`ProviderInput::Written`'s `search`). Never for the route's own
-        /// look call (`take_a_look`), nor on the Live route. Sent only when
-        /// true, so the wire is as before for every other look.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        search: bool,
-        /// With `search`, the skill's call that asked the look, as the model
-        /// made it. Sent only when there is one.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        call: Option<SearchCall>,
-    },
-    /// A spoken line `request` on the second route carried the still of a
-    /// look parked by it (`PAI_LOOK_CARRIES_STILL`): the look asked in turn
-    /// `look` is answered in that line's turn, so the coordinator lets its
-    /// parked look go and never sends its look turn after the line. Sent
-    /// only with the switch on.
-    LookCarried {
-        request: u64,
-        session: u64,
-        look: u64,
-    },
-    /// A spoken line `request` that carried the still of the look asked in
-    /// turn `look` (`LookCarried` not sent) put it back as parked: its answer
-    /// played nothing (a silent decline, a failure, a chat that never began,
-    /// a still refused), or a newer line cut it first. The look was not
-    /// answered: what that line played (a wait sound, "my thoughts are
-    /// slow") never drops it, and the coordinator sends it on as its own look
-    /// turn once the lines over it end. Sent only with
-    /// `PAI_LOOK_CARRIES_STILL` on (the look run's finding on #9756, 9 Dec).
-    LookPutBack {
-        request: u64,
-        session: u64,
-        look: u64,
-    },
-    /// `PAI_LOOK_SAYS_AT_ONCE` (`crate::look_at_once`): the second route
-    /// said its look phrase ("Let me look.") for the spoken line `request`
-    /// as its forced round 1 was asked, before any call (`taken_back`
-    /// false): the look the phrase's words ask is that line's own, which its
-    /// call's ask (or the route's own, for a round with none) joins, its wait
-    /// to begin counted from that ask. Told again with `taken_back` when
-    /// that round was refused (a usage limit, a 4xx) before any look was
-    /// asked: the look the phrase's words asked is dropped, and the line's
-    /// later words ask none, so no still is sent for it. Sent only with the
-    /// switch on; no input or speech is granted by it.
-    LookAtOnce {
-        request: u64,
-        taken_back: bool,
-    },
     /// `check_agent_task` answered `request` with a finished task's news, and
     /// the answer reached the model (#1390): the coordinator puts its `key` on
     /// that turn, so the tasks part is told it was heard only once the turn
@@ -767,9 +578,7 @@ pub enum ProviderOutput {
         key: String,
     },
     /// The second route answered `request` as a stop said over, or just
-    /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`): a reminder's ring
-    /// that line cut is held, not rung once more (always, the
-    /// Reviewer-lead's P2 on #5351).
+    /// after, the lamp's answer (`PAI_SPOKEN_STOP_ENDS`).
     StopAnswered {
         request: u64,
     },
@@ -788,19 +597,6 @@ pub enum ProviderOutput {
         request: u64,
         skill: String,
     },
-    /// The model called a linked service's function
-    /// ([`crate::services::NAMES`]: `service_read` and the rest) for
-    /// `request` on the second route, so its own "Let me look." in that
-    /// turn was it looking something up, never asking for the eyes
-    /// (lamp-9adf, 4 Nov 21:45: "what's on my calendar tomorrow?" opened
-    /// "Let me look.", called `service_read`, and once the calendar was
-    /// read the lamp took a picture and described the room unasked). The
-    /// coordinator drops that turn's look asked by words, and takes none
-    /// from its later words; a tool's look stands. Sent once a request,
-    /// before its calls run; no input or speech is granted by it.
-    ServiceCalled {
-        request: u64,
-    },
     /// A line begun while onboarding's `how_you_sound` waits for a call
     /// (`ProviderInput::StepCall`) whose words were the lamp's name alone
     /// (#3923): the coordinator gives the step its start, as a call heard by
@@ -816,11 +612,10 @@ pub enum ProviderOutput {
     OwnWordsSaid {
         request: u64,
     },
-    /// The second route said its down line ([`crate::second_provider::DOWN_LINE`]
-    /// or the shorter one) for `request`, a spoken turn whose chat refused it
-    /// before any word (#4332): the person was told it broke, so its failure
-    /// says no `turn_lost` over it. Sent after the line's audio, before its
-    /// `TurnFailed`; nothing is asked or answered.
+    /// The route said the usage limit's line for `request`, a spoken turn
+    /// its model refused before any word: the person was told, so its
+    /// failure says no `turn_lost` over it (#4332). Sent after the line's
+    /// audio, before its `TurnFailed`; nothing is asked or answered.
     DownLineSaid {
         request: u64,
     },
@@ -851,14 +646,6 @@ pub enum ProviderOutput {
     /// phrase near its end has its time before the next piece comes. Only
     /// for an answer with a marked phrase.
     PieceOver {
-        request: u64,
-    },
-    /// With the make's one run path (always on, #7371),
-    /// the make's waiting line, or its long-wait line, was said whole for
-    /// `request`: sent just after that line's `GenerationComplete`, which
-    /// follows its last audio. The turn stays open for the make's answer;
-    /// the coordinator shows thinking until audio comes again.
-    MakeWaiting {
         request: u64,
     },
     /// A moment's turn `request` (`say::moment_turn`, #10683) ended with the
@@ -934,13 +721,6 @@ pub enum ProviderOutput {
         stage: FailedStage,
         reason: Fault,
     },
-    /// A local policy refusal, not completion or a provider failure. The due
-    /// occurrence stays pending and ordinary input remains available.
-    ReminderDeferred {
-        request: u64,
-        session: u64,
-        reason: ReminderDeferral,
-    },
     /// Input up to `request` was abandoned, not continued, while the
     /// transport still kept some of it or had written some of it without an
     /// End. Only under `Continuation::KeptStart`. `dropped_samples` were
@@ -964,33 +744,6 @@ pub enum ProviderOutput {
         fault: Fault,
         attempts: u32,
     },
-}
-/// What a voice route is asked to say for a due item's `text`, or why it
-/// cannot be said.
-pub(crate) fn reminder_note(
-    text: &str,
-    also: &[String],
-    late: bool,
-    late_by_ms: Option<u64>,
-    again: bool,
-) -> std::result::Result<String, ReminderDeferral> {
-    reminder_policy::checked_note(text, also, late, late_by_ms, again)
-}
-/// Whether a due item is said on time, alone and not again
-/// (`PAI_REMINDER_SAID_FIXED`, #9784).
-pub(crate) fn reminder_plain(
-    also: &[String],
-    late: bool,
-    late_by_ms: Option<u64>,
-    again: bool,
-) -> bool {
-    reminder_policy::plain(also, late, late_by_ms, again)
-}
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ReminderDeferral {
-    Disabled,
-    Invalid,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1038,24 +791,10 @@ pub enum Fault {
     /// A fault inside this process, including a closed or overloaded queue.
     Local,
 }
-/// What the model is told beside a request that was only the lamp's name,
-/// with nothing more said in the call's wait (`--call-wait-ms`, #782). A
-/// person who hears their name and nothing more says "Yes?" and waits.
-pub(crate) const CALLED_NOTE: &str = "The person said your name, Lamp, and nothing more: they are calling you. Answer as someone who hears their name does, with one short word such as \"Yes?\", and wait for them to go on.";
-pub(crate) fn called_note() -> &'static str {
-    crate::call_name::robot().map_or(CALLED_NOTE, |robot| robot.called_note.as_str())
-}
-/// What the model is told beside the first request after a hand or the
-/// lamp's head stopped its speech (#829, the first builder at 16:33: after
-/// each tap that stopped a story, the story began again). In the form of the lamp's other notes, which
-/// its character says nobody said aloud: never answered, never mentioned
-/// (the first builder on #1148: "Okay, I'll stop" said aloud is no better).
-pub(crate) const STOPPED_NOTE: &str = "(For you to know, not to answer: the person stopped you just now, with a touch or the stop button, while you were speaking. What you were saying is over: do not go back to it or start it again unless they ask for it, and say nothing about the stop.)";
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use serde_json::json;
-    use std::path::Path;
 
     #[test]
     fn audio_spoken_provenance_defaults_false_and_roundtrips_true() {
@@ -1290,41 +1029,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// `--staff-note` is read after the tasks part's flag, and sets the
-    /// tasks part's switch too, so `start_agent_task` says what the note
-    /// asks; out of its place it is refused; without it, both are off.
-    #[test]
-    fn the_staff_note_is_read_after_the_tasks_flag_and_reaches_the_tasks_part() {
-        let dir = std::path::Path::new("/run/test");
-        let flags =
-            |list: &[&str]| -> Vec<String> { list.iter().map(|flag| (*flag).to_owned()).collect() };
-        let (files, _) = parse_flags(
-            dir,
-            &flags(&[
-                crate::agent_tasks::FLAG,
-                "/run/tasks",
-                crate::staff_note::FLAG,
-            ]),
-        )
-        .unwrap();
-        assert!(files.staff_note);
-        assert!(files.tools.tasks.as_ref().unwrap().staff_note);
-        let (files, _) =
-            parse_flags(dir, &flags(&[crate::agent_tasks::FLAG, "/run/tasks"])).unwrap();
-        assert!(!files.staff_note && !files.tools.tasks.as_ref().unwrap().staff_note);
-        assert!(
-            parse_flags(
-                dir,
-                &flags(&[
-                    crate::staff_note::FLAG,
-                    crate::agent_tasks::FLAG,
-                    "/run/tasks"
-                ])
-            )
-            .is_err()
-        );
-    }
-
     /// A `Started` names its source session, and one without it is refused:
     /// it cannot borrow the current connection's.
     #[test]
@@ -1346,24 +1050,6 @@ pub(crate) mod tests {
             }))
             .is_err()
         );
-    }
-
-    #[test]
-    fn the_holding_flag_is_opt_in_and_parsed_after_the_spoken_stop_flag() {
-        let dir = Path::new("/run/test");
-        assert!(!parse_flags(dir, &[]).unwrap().0.holding_answer);
-        let flag = crate::holding_answer::FLAG.to_owned();
-        assert!(
-            parse_flags(dir, std::slice::from_ref(&flag))
-                .unwrap()
-                .0
-                .holding_answer
-        );
-        let combined = vec![crate::spoken_stop::FLAG.to_owned(), flag.clone()];
-        let files = parse_flags(dir, &combined).unwrap().0;
-        assert!(files.spoken_stop_ends && files.holding_answer);
-        assert!(parse_flags(dir, &[flag.clone(), flag]).is_err());
-        assert!(parse_flags(dir, &["--holding-answer=on".into()]).is_err());
     }
 
     /// The worker reads `--sounds-checked` where the coordinator puts it, after
@@ -1442,8 +1128,9 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn ordinary_written_wire_bytes_stay_exact_and_reminder_is_a_separate_variant() {
-        let old = r#"{"kind":"written","request":7,"session":4,"privacy_generation":2,"text":"note","look":false}"#;
+    fn ordinary_written_wire_bytes_stay_exact() {
+        let old =
+            r#"{"kind":"written","request":7,"session":4,"privacy_generation":2,"text":"note"}"#;
         let input: ProviderInput = serde_json::from_str(old).unwrap();
         assert_eq!(serde_json::to_string(&input).unwrap(), old);
         let old_end = r#"{"kind":"end","request":7,"privacy_generation":2}"#;
@@ -1454,19 +1141,5 @@ pub(crate) mod tests {
         let input: ProviderInput = serde_json::from_str(sound_end).unwrap();
         assert!(matches!(input, ProviderInput::End { sound: true, .. }));
         assert_eq!(serde_json::to_string(&input).unwrap(), sound_end);
-        let new = r#"{"kind":"reminder","request":7,"session":4,"privacy_generation":2,"text":"Tea","late":true,"late_by_ms":1200}"#;
-        let input: ProviderInput = serde_json::from_str(new).unwrap();
-        assert_eq!(serde_json::to_string(&input).unwrap(), new);
-        let mut value: serde_json::Value = serde_json::from_str(new).unwrap();
-        value["look"] = json!(true);
-        assert!(serde_json::from_value::<ProviderInput>(value).is_err());
-        for missing in ["request", "session", "privacy_generation", "text", "late"] {
-            let mut value: serde_json::Value = serde_json::from_str(new).unwrap();
-            value.as_object_mut().unwrap().remove(missing);
-            assert!(
-                serde_json::from_value::<ProviderInput>(value).is_err(),
-                "{missing}"
-            );
-        }
     }
 }

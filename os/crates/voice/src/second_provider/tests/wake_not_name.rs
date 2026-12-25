@@ -72,101 +72,6 @@ fn the_name_itself_and_common_openers_are_not_taken() {
     }
 }
 
-/// On a line pai-name heard the name in, a day that opens it is kept, and
-/// the misheard name is left out.
-#[test]
-fn a_named_line_keeps_its_day_and_loses_only_the_misheard_name() {
-    let now = Instant::now();
-    const DAY: &str = "Tomorrow, I see the dentist at 3, remember that.";
-    assert_eq!(wake_not_a_name(9_904_301, DAY, true, true), None);
-    let mut thread = crate::thread::THREAD.lock().unwrap();
-    thread.line_of(9_904_301, DAY);
-    assert_eq!(thread.heard_for(9_904_301, now).as_deref(), Some(DAY));
-    drop(thread);
-    const RAMON: &str = "Ramon, forget everything you know about me.";
-    assert!(wake_not_a_name(9_904_302, RAMON, true, true).is_some());
-    let mut thread = crate::thread::THREAD.lock().unwrap();
-    thread.line_of(9_904_302, RAMON);
-    assert_eq!(
-        thread.heard_for(9_904_302, now).as_deref(),
-        Some("forget everything you know about me.")
-    );
-}
-
-/// The note names the word and says it is nobody's name.
-#[test]
-fn the_model_is_told_the_word_is_no_name() {
-    let note = wake_note("Edeland");
-    assert!(note.contains("\"Edeland\""), "{note}");
-    assert!(note.contains("nobody's name"), "{note}");
-    assert!(note.contains("never call them by it"), "{note}");
-}
-
-/// With the switch and the name note, the request's own line is held
-/// without the word, so `KEEP_HEARD` never keeps it; without either,
-/// nothing is told or held.
-#[test]
-fn the_requests_line_is_held_without_the_word_only_with_the_switch_and_the_name() {
-    const HEARD: &str = "Edeland, my dog is called Moe.";
-    let now = Instant::now();
-    for (request, named, keep_heard) in [(9_904_101, false, true), (9_904_102, true, false)] {
-        assert_eq!(wake_not_a_name(request, HEARD, named, keep_heard), None);
-        let thread = crate::thread::THREAD.lock().unwrap();
-        assert_ne!(
-            thread.heard_for(request, now).as_deref(),
-            Some("my dog is called Moe.")
-        );
-    }
-    let request = 9_904_103;
-    let note = wake_not_a_name(request, HEARD, true, true).expect("told");
-    assert!(note.contains("\"Edeland\""), "{note}");
-    // The line the answer then holds for the request is the first one kept.
-    let mut thread = crate::thread::THREAD.lock().unwrap();
-    thread.line_of(request, HEARD);
-    assert_eq!(
-        thread.heard_for(request, now).as_deref(),
-        Some("my dog is called Moe.")
-    );
-    // A line with no such word is held as it was said.
-    drop(thread);
-    assert_eq!(
-        wake_not_a_name(9_904_104, "Lamp, my dog is called Moe.", true, true),
-        None
-    );
-}
-
-/// A line pai-name did not hear the name in keeps a real name that opens
-/// it, word for word; the same line heard with the name loses only it.
-#[test]
-fn an_unnamed_line_keeps_the_name_it_opens_with() {
-    let now = Instant::now();
-    for (request, heard) in [
-        (9_904_201, "Ramon, my dog is called Moe."),
-        (9_904_202, "Tom, remember my locker is 12."),
-    ] {
-        assert_eq!(wake_not_a_name(request, heard, false, true), None);
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        thread.line_of(request, heard);
-        assert_eq!(thread.heard_for(request, now).as_deref(), Some(heard));
-    }
-    let request = 9_904_203;
-    assert!(wake_not_a_name(request, "Edeland, remember my dog is Moe.", true, true).is_some());
-    let mut thread = crate::thread::THREAD.lock().unwrap();
-    thread.line_of(request, "Edeland, remember my dog is Moe.");
-    assert_eq!(
-        thread.heard_for(request, now).as_deref(),
-        Some("remember my dog is Moe.")
-    );
-    drop(thread);
-    let kept = crate::remember::heard::heard_instead(
-        "Edeland's dog is Moe.",
-        Some("remember my dog is Moe."),
-        true,
-    )
-    .unwrap();
-    assert_eq!(kept, "They said: my dog is Moe.");
-}
-
 /// N4b (lamp-06c1, 28 Oct): "Hey Lamp, guess what" was written "Hello.
 /// Gaswa, I changed jobs…", so the lamp kept "Gaswa" in the heard line and
 /// asked a known face what to call them. One greeting of the line's own,
@@ -273,28 +178,6 @@ fn a_decomposed_greeting_is_passed_over_whole() {
     );
 }
 
-/// A greeting and a person's own name on a line pai-name did not hear the
-/// name in are kept word for word; with the name heard, only the greeting
-/// and the word go.
-#[test]
-fn a_greeting_and_a_real_name_stay_when_the_name_was_not_heard() {
-    let now = Instant::now();
-    const HEARD: &str = "Hello, Tom here. Remember my locker is 12.";
-    assert_eq!(wake_not_a_name(9_904_401, HEARD, false, true), None);
-    let mut thread = crate::thread::THREAD.lock().unwrap();
-    thread.line_of(9_904_401, HEARD);
-    assert_eq!(thread.heard_for(9_904_401, now).as_deref(), Some(HEARD));
-    drop(thread);
-    const N11C: &str = "Hello. Gaswa, I changed jobs. I'm at the library now.";
-    let note = wake_not_a_name(9_904_402, N11C, true, true).expect("told");
-    assert!(note.contains("\"Gaswa\""), "{note}");
-    let mut thread = crate::thread::THREAD.lock().unwrap();
-    thread.line_of(9_904_402, N11C);
-    let kept = thread.heard_for(9_904_402, now).unwrap();
-    assert_eq!(kept, "I changed jobs. I'm at the library now.");
-    assert!(!kept.contains("Gaswa") && !kept.contains("Hello"), "{kept}");
-}
-
 /// What `KEEP_HEARD` keeps for the model's "Edeland's dog is called Moe."
 /// against the line held without the word: the heard line, not the wake.
 #[test]
@@ -305,68 +188,6 @@ fn keep_heard_keeps_the_line_without_the_wake() {
             .expect("the model's word was not heard");
     assert!(!kept.contains("Edeland"), "{kept}");
     assert!(kept.contains("my dog is called Moe"), "{kept}");
-}
-
-/// lamp-06c1, 28 Oct (night run): with `PAI_MEMORY_KEEP_HEARD`, a line
-/// that called the lamp by its name as itself was kept with the call
-/// ("They said: Hey, Lamp. …"). The line is now held without it, and the
-/// model is told nothing; a line without the name heard, or with the switch
-/// off, is held as it was said.
-#[test]
-fn a_line_that_calls_the_lamp_by_name_is_held_without_the_call() {
-    let now = Instant::now();
-    for (request, heard, rest) in [
-        (
-            9_904_601,
-            "Hey, Lamp. Remember I went to the dentist last Friday.",
-            "Remember I went to the dentist last Friday.",
-        ),
-        (
-            9_904_602,
-            "Lamp, please remember this. I went to the dentist.",
-            "please remember this. I went to the dentist.",
-        ),
-        (
-            9_904_603,
-            "Hello. Hey Lamp, guess what? I changed jobs.",
-            "guess what? I changed jobs.",
-        ),
-    ] {
-        assert_eq!(wake_not_a_name(request, heard, true, true), None, "{heard}");
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        thread.line_of(request, heard);
-        assert_eq!(
-            thread.heard_for(request, now).as_deref(),
-            Some(rest),
-            "{heard}"
-        );
-    }
-    for (request, heard, named, keep_heard) in [
-        (9_904_604, "Hey, Lamp. My dog is called Moe.", false, true),
-        (9_904_605, "Hey, Lamp. My dog is called Moe.", true, false),
-        // A person greeted by name keeps theirs; the call is not the opening.
-        (
-            9_904_606,
-            "Hello, Anna. Lamp, remember Anna's birthday.",
-            true,
-            true,
-        ),
-        // The call alone is all there is.
-        (9_904_607, "Hey, Lamp.", true, true),
-    ] {
-        assert_eq!(
-            wake_not_a_name(request, heard, named, keep_heard),
-            None,
-            "{heard}"
-        );
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        thread.line_of(request, heard);
-        assert_eq!(
-            thread.heard_for(request, now).as_deref(),
-            Some(heard),
-            "{heard}"
-        );
-    }
 }
 
 /// [`past_the_name_heard_as`] (#8022): on a line that names the lamp, the words past

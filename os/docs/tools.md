@@ -362,13 +362,12 @@ and none of the skills' own (`crate::use_skill`):
     The rules and the word map are in [skills.md](skills.md), row `[stop]`.
 - **A plain ask that must call its skill** (always, on the second
   route; #5744, #5745): a line that is only
-  "movie light", "reading light", "night light", "light show", "party
-  lights" and the like, beside a greeting, the lamp's name, "wait",
+  "movie light", "reading light", "night light" and the like, beside a greeting, the lamp's name, "wait",
   "please" or a request said before it ("show me a", "can you", "I'd
   like a"; `tools::skill_asked::asks_for`), has its first
   chat round sent with `tool_choice` naming `use_skill` and its `skill`
-  told only `light_scene` or `light_show`, when `use_skill` offers that
-  skill now; the scene or the show is still the model's. A preference or
+  told only `light_scene`, when `use_skill` offers that
+  skill now; the scene is still the model's. A preference or
   a question ("I like movie light", "do you like movie light?") is the
   model's: "I", "like", "do" and "you" alone are no request. Any other word,
   two asks, a skill not offered and a round after a call are asked as
@@ -507,20 +506,7 @@ uncertainty; read current reminders first. The new exchange has a 1,250 ms
 Actions deadline across all hops and a 1,500 ms Voice deadline; ordinary tools
 keep their existing transport.
 
-`PAI_SCHEDULE_SPEAK=on` (or `skill`, as the product's unit sets it;
-`reminders::speaks`) is independent of tool declaration. It starts Voice's
-single optional delivery consumer, requiring an explicit persistent
-`PAI_SCHEDULE_DELIVERY_DIR`. The due text is JSON-quoted reminder data in a
-fixed instruction. Every tool call on that autonomous request is denied before
-the tool desk, so reminder text cannot change the light, memory, schedule or
-another tool. Privacy, current input, normal readiness and final output
-ownership remain authoritative. Unknown, Busy and Quiet room classifications
-all allow a due reminder at the next local silence; they do not defer an
-already requested timer or reminder. A deferral has no failure announcement and
-does not stop ordinary intake. Whole playout evidence is persisted before Ack;
-interrupted or uncertain speech remains pending. Provisioning, recovery and
-the requested-reminder admission policy are described in
-[the consumer contract](schedule.md#optional-voice-consumer).
+How a due one is said: [schedule.md](schedule.md#how-a-due-one-is-said).
 
 The schema review used Google's official
 [Live tool guide](https://ai.google.dev/gemini-api/docs/live-api/tools),
@@ -746,13 +732,12 @@ a skill cut for it is named on the setup line (#1706).
 
 The switch declares two functions, `reports_stop` and `reports_state`
 (below), so a session is told two more than without it. The product's
-unit sets it: a product lamp's chat request offers 56 of the lamp's own
+unit sets it: a product lamp's chat request offers 54 of the lamp's own
 functions (`PRODUCT_FUNCTIONS`, `crates/update/tests/functions.rs`), the
-voice's own 36 with these two among them (and `change_language` and
+voice's own 35 with these two among them (and `change_language` and
 `change_voice`, the language and the voice asked out loud, declared
 wherever root's change helper's socket is, `change_voice` only with
-`PAI_CHOSEN_VOICE=on` too, on in the product, #10737, and `desk_time` since
-`PAI_DESK_TIME` is on in the product, #7694, and `change_skill` beside
+`PAI_CHOSEN_VOICE=on` too, on in the product, #10737, and `change_skill` beside
 `make_skill` since #8008, and pai-services' three since
 `PAI_SERVICES` is on in the product, `set_role` and `end_role`
 since `PAI_MEMORY_ROLE` is on in the product, 9 Nov, and `go_to_sleep`
@@ -761,7 +746,7 @@ since `PAI_SLEEP_ASKED` is on in the product, #6853, and seen activity's
 (#6543); its `offer_desk_noticing` only with
 `PAI_SEEN_VOICE_OFFER=on`, off in the product), the actions part's
 17 and `use_skill`, which reaches Dance's `dance` and Pose's `set_pose`
-(#4135, #2826), Move's `move_lamp` (#10552), Light show's `light_show` (#5745), and Light scenes'
+(#4135, #2826), Move's `move_lamp` (#10552), and Light scenes'
 `light_scene` and Point the light's `point_light` (#5744). At the bound a core skill's function is never the one cut (the
 owner's rule, on #2614; [install.md](install.md)), and on the chat route
 neither is `reports_stop` nor any of the actions part's (the first builder,
@@ -1128,8 +1113,7 @@ Task 31's new fixtures use synthetic provider events, real local Actions and
 Schedule sockets, the durable consumer, and Voice's owner/playout handling.
 They do not qualify the six new schemas on the installed model, faithful
 spoken reminder wording, room admission or final acoustic completion on a
-lamp. Its separate opt-in contract and lamp cases are in
-[schedule.md](schedule.md#task-31-lamp-qualification). The older counts and
+lamp. The older counts and
 lamp observations below concern the previously existing tools.
 
 Host tests: the router and the executive's client against a scripted

@@ -74,7 +74,7 @@ changed):
 | Drift (PARKED: off on every lamp since 24 December, `alive.rs` `DRIFTS`, #12872: it moved by a clock) | As the breath | Every 30 to 90 s (not on a beat), the head eases over 3 s to a new small lift (0 to 0.035 rad, about 23 counts) and tilt (up to 0.02 rad either way), and stays there until the next |
 | Coming in and going out | When the breath may begin or must stop | Over 0.35 s (the catalogue's `blend_us`); over the 4 s of settling when it falls asleep |
 | Still for work (PARKED (#5955): off on every lamp, `WORK_GATE` in alive.rs, even where an installed catalogue still has `work`; the product has none) | A face of at least 0.04 of the picture (about a fifth of it each way) whose middle has stayed within 0.05 of the picture for 5 s; held 30 s after (a head bent over work is often no face) | Nothing from this layer: the body moves plainly and little |
-| Falling asleep | The one sleep rule says so (`mood/state`'s `asleep`, at any hour: [One sleep rule](#one-sleep-rule)), the voice resting, the body free, no hand on the head | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
+| Falling asleep | A hand held on the head, or the voice's mute to sleep: a person's ask ([One sleep rule](#one-sleep-rule)) | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
 | Asleep | Until woken | Only a slow breath: the head lifts 0.015 rad (10 counts) over 9 s. No clip begins: a bang, talk in the room, the voice listening are not answered by Expression |
 | Stirring | With `PAI_REST_THROUGH_SOUNDS=on`, asleep by the sleep rule: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
 | Waking | Its name (with `PAI_REST_THROUGH_SOUNDS=on`, asleep by the sleep rule, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `PAI_REST_THROUGH_SOUNDS=on` in `pai-expression`, asleep by the sleep rule, speaking only, #1672: see below); Mood saying awake (an arrival, its name, a touch: [One sleep rule](#one-sleep-rule)) | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
@@ -173,23 +173,27 @@ independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 
 ## The feeling in the head and the ring
 
-What the lamp feels (`mood/state`, [thought.md](thought.md#awake-asleep-and-the-feeling-held))
+What the lamp feels ([mood.md](mood.md))
 shows in both at once, from one planner (Brain v3's amygdala,
 [brain-v3.md](brain-v3.md); `feeling.rs` for the head, `glow.rs` for the ring).
 
-| Felt | The head | The ring, over a white or warm light |
+Both read the feeling's dials ([mood.md](mood.md)) and never its name, as the
+body's breath does, so they rise and brighten, or sink and dim, together (the
+living lamp, #12872).
+
+| Dial | The head | The ring |
 |---|---|---|
-| Curious | Its own height | Cyan, their level, a 5 s breath |
-| Excited | Tallest | Yellow, two levels up, a deep 4 s breath |
-| Happy | Taller | Warm, one level up, a 6 s breath |
-| Amused | Taller | Yellow, one level up, a 5 s breath |
-| Playful | Taller | Orange, one level up, a deep 4.5 s breath |
-| Surprised | Tallest, at once | White, two levels up, still |
-| Scared | Low, at once | White, one level down, a 4 s breath |
-| Shy | Lower | Pink, one level down, still |
-| Sad | Lower, sinking slowly | Blue, one level down, a 10 s breath |
-| Sleepy | Lowest, slower still | Orange, one level down, a 12 s breath |
-| Confused | Its own height | Purple, their level, a 7 s breath |
+| Height: the energy, but low for a feeling that pulls away | Up or down | Up to two levels brighter or dimmer |
+| Energy | How fast it comes in, 0.6 to 4.5 s | One breath in 4 to 12 s |
+| Warmth | | Warm over a white light, or white over a warm one |
+
+**Their work light is theirs.** Over a light above level 2 (`glow::LOW`) a
+feeling asks once, for 2 s, eased in over 1 s: one level up, or white to warm. It
+never dims it or breathes in it, and a feeling that follows another straight away
+doesn't lift it again. Over a low light a breath goes down to the person's own
+level, or one level where the ring is dimmed. What the table says is for
+a light at level 1 or 2, which the lamp may breathe in for as long as it feels
+so. At level 1 there is no room to breathe or dim.
 
 Calm is the lamp with nothing added. The sizes are in
 [expression.md](expression.md#the-feeling-in-the-head-brain-v3) and `glow::over`.
@@ -201,11 +205,11 @@ Calm is the lamp with nothing added. The sizes are in
   that begins midway, the ring is asked no more and what it was asked runs out
   within 2 s, the time the head takes to go back.
 - **Nothing over a light they put out.** A colour they chose, any but white and
-  warm, stays: there the brightness and the breath say it.
+  warm, stays: there the brightness and, over a low light, the breath say it.
 - **Theirs comes first.** It asks on `act/request`, and `pai-act` gives it
   to the ring at `idle`, under every other asker. A person who changes their light has it back
   until the lamp feels something anew.
-- **As long as it is felt,** at any hour: the lamp's own feeling decides, with
+- **Over a low light, as long as it is felt,** at any hour: the lamp's own feeling decides, with
   no quiet hours and no limits of the ring's (the PM's rulings 2 and 5 on
   #12464, 23 Dec). After a nod or a thought it comes back with the head.
 
@@ -226,8 +230,8 @@ the light answers first (`crates/expression/src/notice.rs`).
   `true`. The world keeps someone here until presence
   ([presence.md](presence.md)) has said nobody for a minute, so a person at
   the desk isn't met again when they look up from the page or come back from
-  the next room. `pai-body`'s turn to the person goes by the same `here`, so
-  the light and the head answer the same arrival. With `here` not known
+  the next room. The head's turn to them is
+  `pai-attention`'s, by the same `here` ([attention-focus.md](attention-focus.md)). With `here` not known
   (stale, or never said), there is no arrival. The ring lifts one level over the
   person's light in that tick, with the ring's own quick ease (no `fade_ms`:
   the contract keeps those for a second or more), for 1.5 s.
@@ -241,6 +245,18 @@ the light answers first (`crates/expression/src/notice.rs`).
   work every half minute is answered about five times in ten minutes, not
   twenty. A look that comes sooner is passed over, never answered later. A
   glance away and back is no look.
+- **A line heard,** "I heard you" (the living lamp, #12872): the moment someone
+  begins to speak to the lamp, `world/state`'s `focus` names their `line`,
+  before the head moves, and the ring lifts in the next tick. It stays
+  lifted for as long as the line is named, renewed under one `id`, and is back
+  within a second of its end: once the line is over, or it is settled that it
+  was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
+  is named, so nothing lifts. Nor does it for people who talk to each other: while the last
+  line judged (`happened`) was not for the lamp and no conversation is open, a
+  line lifts the ring only once it is called. Over a light someone works by, levels 3 to 5
+  (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
+  meant for somebody else. It lifts the whole ring; the side they are on isn't shown
+  yet.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
   step warm and a colour they chose has none. Before anyone set a light (a
   lamp untouched since it started, and the virtual lamp, which never says
@@ -263,19 +279,10 @@ Tests: `crates/expression/src/notice.rs`.
 
 ## One sleep rule
 
-The head has no sleep rule of its own (Brain v3, the PM on #12464, 23 Dec).
-`pai-thought` holds the rule ([thought.md](thought.md#awake-asleep-and-the-feeling-held)), and the head follows
-`world/state`'s `signals.asleep`, which has it from `mood/state`, so the head and the stream sleep
-and wake together:
-
-- **`asleep` true:** the head bows, once the voice rests, the body is free
-  and no hand is on it.
-- **`asleep` false:** the sleep the rule put it in ends with the waking stretch.
-  A person's own sleep (a hand held on the head, the voice's mute to sleep)
-  and a skill's leased rest (Bedtime) are not the rule's to end. A skill's rest
-  let go while the rule says asleep stays down, by the sleep rule.
-- **No fresh state** (`pai-thought` down for 2.5 s): the head stays as it is. The
-  reflexes in the table above still wake it.
+The lamp doesn't fall asleep by itself (the product owner's, 23 Dec). A person's own sleep (a hand
+held on the head, the voice's mute to sleep) and a skill's leased rest (Bedtime) are the ways it does.
+Until 0.175 `pai-thought` said a parked rule's `asleep`, always false, and the head followed it. The
+planner still has its place for such a rule (`Engine::set_rule_asleep`), and nothing sets it.
 
 Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
 (`alive.sleep`'s `night` and `nobody_us`; an installed catalogue that still

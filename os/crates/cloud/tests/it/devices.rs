@@ -24,6 +24,7 @@ fn lamp(name: &str, on: bool) -> (Real, PathBuf) {
     let lamp = Real {
         places: Places {
             actions: pai_cloud::lamp::actions_client,
+            act: pai_cloud::lamp::act_client,
             proc: root.join("proc"),
             sys: root.join("sys"),
             etc: root.join("etc"),

@@ -1,12 +1,12 @@
 //! Whether the lamp is acting without a word: its body moves, or a skill
 //! runs (`body/posture`, `skills/events`), or a plan with other lamps waits
 //! to start (`lamps/plan`). `pai-stop` listens then and
-//! `pai-call` takes a stop then, as both do while the lamp speaks.
+//! `pai-mind` takes a stop then, as both do while the lamp speaks.
 //!
 //! What a stop may take is what somebody or something set going, never what
 //! the body does by itself at rest: its breath turns a joint as a move does
 //! (contract 0.128). So `pai-stop` listens whenever a joint turns, and
-//! `pai-call` goes by [`Acting::set_going`].
+//! `pai-mind` goes by [`Acting::set_going`].
 use crate::{
     BodyLease, BodyNow, BodyPosture, LampsPlan, LampsPlanState, LeaseState, SkillEvent, SkillStage,
     Stand,
@@ -91,8 +91,9 @@ impl Acting {
 
     /// Whether it does what somebody or something set going: a move plays, it
     /// stands up or folds, a computer that holds the body moves it, a skill
-    /// runs, or it agreed to a plan with other lamps that isn't off or over. Its breath, a small shift at rest and following a face are none of
-    /// these, however fast a joint turns.
+    /// runs, or it agreed to a plan with other lamps that isn't off or over. Its
+    /// breath, a small shift at rest and following a face are none of these,
+    /// however fast a joint turns.
     pub fn set_going(&self, now_us: u64) -> bool {
         let says = |said, lasts| still_said(said, lasts, now_us) == Some(true);
         says(self.plays, BodyNow::LASTS)

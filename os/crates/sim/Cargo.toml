@@ -71,7 +71,7 @@ pai-tasks = { path = "../tasks" }
 pai-act = { path = "../act" }
 # The mind reads the keys' `second.json` too: a test of real_voice.rs holds the file to it.
 pai-mind = { path = "../mind" }
-# A stand-in mind on a test bus: `mind/hear` is private, and only a test names its caller.
+# A stand-in on a test bus: a private service's caller is named only by a test.
 pai-bus = { path = "../bus", features = ["test-seam"] }
 # body_entrances.rs: who sent a SIGTERM to a test (the origin's pid), which the runner's orphan cleanup cannot say.
 signal-hook = { version = "=0.4.4", default-features = false, features = ["iterator", "extended-siginfo"] }

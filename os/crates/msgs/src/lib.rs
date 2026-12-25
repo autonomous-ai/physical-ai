@@ -54,7 +54,9 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_linked;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_linked::*;
 
 mod expression;
 pub use expression::*;
@@ -111,10 +113,17 @@ mod brain_act;
 pub use brain_act::*;
 mod brain_lamps;
 pub use brain_lamps::*;
+mod robot_tools;
+pub use robot_tools::*;
 mod changed;
 pub use changed::*;
 mod people_topics;
 pub use people_topics::*;
+/// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
+pub mod memory_told;
+pub use memory_told::{
+    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+};
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -129,13 +138,16 @@ pub use people_topics::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), what the lamp
+/// remembers of the days (`memory/today`, `memory/week`), and the voice's care line (`voice/care`,
+/// contract 0.186).
 /// So do the lamps' own topics (`lamps/ask`'s two, `lamps/heard`, `lamps/invited`, `lamps/plan`, `lamps/sent`):
 /// the words and names of other lamps, for this lamp's mind.
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
-/// which no list can name.
+/// which no list can name. `act/library` is here as an act somebody made on the lamp has a line of
+/// their own words.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,
@@ -148,6 +160,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     ActRequest::TOPIC,
+    ActLibrary::TOPIC,
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
@@ -158,22 +171,30 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     LampsInvited::TOPIC,
     LampsPlan::TOPIC,
     LampsSent::TOPIC,
+    MemoryToday::TOPIC,
+    MemoryWeek::TOPIC,
+    TasksProgress::TOPIC,
+    VoiceCare::TOPIC,
+    ScheduleNext::TOPIC,
 ];
 
-/// The fields that never leave the lamp though their topic does: what Mood
-/// felt (`mood/state`'s `felt`), which a face read starts (glad at a smile,
+/// The fields that never leave the lamp though their topic does: what the lamp
+/// feels (`expression/state`'s `mood.felt`), which a face read starts (glad at a smile,
 /// low beside someone low). A part that carries the bus off the lamp sends
 /// each such message as [`leaving_the_lamp`] makes it.
 /// A field inside another is named by its dotted path: Brain v3's world
 /// view holds the feeling as `self.mood.felt`. A path walks into every item
 /// of a list it meets, so a field of each item is named the same way.
 pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
-    (MoodState::TOPIC, MoodState::FELT),
+    (ExpressionState::TOPIC, Mood::FELT),
     (WorldView::TOPIC, WorldView::FELT),
     (WorldView::TOPIC, WorldView::HAPPENED),
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
+    (WorldView::TOPIC, WorldView::FOCUS_LINE),
+    (WorldView::TOPIC, WorldView::TIMERS),
+    (WorldView::TOPIC, WorldView::TASKS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -287,6 +308,10 @@ mod privacy;
 pub use privacy::*;
 mod consent_state;
 pub use consent_state::*;
+mod computers;
+mod setting;
+pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use setting::*;
 mod output_caps;
 pub use output_caps::*;
 mod chat;
@@ -299,6 +324,10 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_voice;
+pub use setup_voice::*;
+mod setup_zone;
+pub use setup_zone::*;
 mod peek_monitor;
 pub use peek_monitor::*;
 mod eyes_near;
@@ -342,6 +371,8 @@ pub use world::*;
 pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// What a person asked of the lamp from then on: its list, and the asks that change it.
+pub mod memory_asked;
 /// A moment kept for good with its picture: the stream's `memory/remember` ask.
 pub mod memory_moment;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
@@ -440,6 +471,13 @@ pub const SLEEP_LINE: &str = "Going to sleep. Tap my head to wake me.";
 /// played from the voice's speech cache (rendered at start). The cache is
 /// keyed by these exact words.
 pub const BACK_LINE: &str = "I'm back and listening.";
+
+/// What `pai-mind` asks the voice to say for a timer that is due, before the timer's own text, when
+/// no model words it (contract 0.177). The voice says it in the owner's language
+/// (`pai_voice::language::ring_said`) and keeps the whole line rendered (`pai_voice::ring_clips`).
+pub const RING_TIMER_DONE: &str = "Your timer is done.";
+/// [`RING_TIMER_DONE`] for a reminder.
+pub const RING_REMINDER_DUE: &str = "You have a reminder.";
 
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -3658,6 +3696,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(world_topics())
         .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
+        .or_else(|| person_of_topic(topic).map(|_| MemoryOfPerson::declaration()))
 }
 
 /// Optional operational logs; the original first-topic inventory stays intact.
@@ -3720,6 +3759,7 @@ mod tests {
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
                 super::ActRequest::TOPIC,
+                super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
@@ -3730,6 +3770,11 @@ mod tests {
                 super::LampsInvited::TOPIC,
                 super::LampsPlan::TOPIC,
                 super::LampsSent::TOPIC,
+                super::MemoryToday::TOPIC,
+                super::MemoryWeek::TOPIC,
+                super::TasksProgress::TOPIC,
+                super::VoiceCare::TOPIC,
+                super::ScheduleNext::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");
@@ -3738,38 +3783,43 @@ mod tests {
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
         assert_eq!(super::ActRequest::TOPIC, "act/request");
+        assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
+        assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
 
-    /// What Mood felt never leaves the lamp, though the rest of its state
+    /// What the lamp feels never leaves it, though the rest of its state
     /// does (#1671): `felt` is taken out, every other field kept; a state
     /// with no feeling, and every other topic, leave byte for byte; a state
     /// that isn't a JSON object leaves as `{}`.
     #[test]
-    fn what_mood_felt_stays_on_the_lamp_and_the_rest_of_its_state_leaves() {
+    fn what_the_lamp_feels_stays_on_it_and_the_rest_of_its_state_leaves() {
         assert_eq!(
             super::FIELDS_STAY_ON_THE_LAMP,
             [
-                ("mood/state", "felt"),
+                ("expression/state", "mood.felt"),
                 ("world/state", "self.mood.felt"),
                 ("world/state", "happened"),
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
+                ("world/state", "focus.line"),
+                ("world/state", "self.timers"),
+                ("world/state", "self.tasks"),
             ]
         );
-        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
+        let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;
         let left: Value =
-            serde_json::from_slice(&super::leaving_the_lamp("mood/state", felt)).unwrap();
-        assert_eq!(left, json!({"energy": 0.4, "warmth": 0.6}));
-        let plain = br#"{"warmth":0.6,  "energy":0.4}"#;
-        assert_eq!(&*super::leaving_the_lamp("mood/state", plain), plain);
+            serde_json::from_slice(&super::leaving_the_lamp("expression/state", felt)).unwrap();
+        assert_eq!(left, json!({"mood": {"energy": 0.4, "warmth": 0.6}}));
+        let plain = br#"{"mood":{"warmth":0.6,  "energy":0.4}}"#;
+        assert_eq!(&*super::leaving_the_lamp("expression/state", plain), plain);
         assert_eq!(&*super::leaving_the_lamp("ears/level", felt), felt);
         for odd in [&b"not json"[..], b"[1,2]", br#""felt""#] {
-            assert_eq!(&*super::leaving_the_lamp("mood/state", odd), b"{}");
+            assert_eq!(&*super::leaving_the_lamp("expression/state", odd), b"{}");
         }
     }
 
@@ -4100,55 +4150,6 @@ mod tests {
         .faces
         .remove(0);
         assert_eq!((face.pitch, face.looking), (None, None));
-    }
-
-    /// A skill sees what Mood felt only with the face-expressions yes, as it
-    /// sees where a face looks (#1671): a skill can send what it reads off
-    /// the lamp, and a smile or someone low starts the feeling. Without the
-    /// yes (`consent/state` with none, run out, or a no) `felt` is taken out
-    /// and the rest of the state kept; with it, or a state with no feeling,
-    /// or another topic, the message is as it came, and the yes is asked only
-    /// for a state that carries a feeling.
-    #[test]
-    fn skills_see_what_mood_felt_only_with_the_expressions_yes() {
-        let felt = br#"{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}"#;
-        let seen = |allowed: bool| {
-            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
-                allowed
-            }))
-            .unwrap()
-        };
-        assert_eq!(seen(false), json!({"energy": 0.4, "warmth": 0.6}), "no yes");
-        assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, felt, || true),
-            felt,
-            "a yes: as it came"
-        );
-        assert!(matches!(
-            MoodState::for_skills(MoodState::TOPIC, felt, || true),
-            std::borrow::Cow::Borrowed(_)
-        ));
-        let plain = br#"{"energy":0.4,"warmth":0.6}"#;
-        assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, plain, || panic!("asked")),
-            plain
-        );
-        assert_eq!(
-            &*MoodState::for_skills("room/activity", felt, || panic!("asked")),
-            felt
-        );
-        assert_eq!(
-            &*MoodState::for_skills(MoodState::TOPIC, b"[1]", || panic!("asked")),
-            b"[1]"
-        );
-        // The yes as a reader of `consent/state` holds it: none heard is no.
-        let follow = ConsentFollow::default();
-        let state =
-            serde_json::from_slice::<Value>(&MoodState::for_skills(MoodState::TOPIC, felt, || {
-                follow.allowed(consent::FACE_EXPRESSIONS)
-            }))
-            .unwrap();
-        assert!(state.get("felt").is_none(), "none heard");
     }
 
     #[test]

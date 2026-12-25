@@ -85,15 +85,13 @@ pub fn read(text: &str) -> Result<Action, Refused> {
                 if light.is_some_and(|light| !pai_mind::lamps::together_lights().contains(&light)) {
                     return Err(refused());
                 }
-                let name = name.trim().trim_end_matches('.').to_ascii_lowercase();
-                let name = name.replace([' ', '-'], "_");
+                let name = crate::record::act_name(name);
                 if light.is_none() && pai_mind::lamps::together_lights().contains(&name.as_str()) {
                     // A light alone.
                     action(INVITE, pai_msgs::LampsAsk::LIGHT_ALONE, to, Some(&name))
-                } else if pai_msgs::BodyMoveRequest::NAMED.contains(&name.as_str()) {
-                    action(INVITE, &name, to, light)
                 } else {
-                    return Err(refused());
+                    // `pai-lamps` has the library, and says why one can't be done together.
+                    action(INVITE, &name, to, light)
                 }
             }
             _ => return Err(refused()),
@@ -178,9 +176,7 @@ mod tests {
             "tell all",
             "tell all:",
             "tell the other lamp: hi",
-            "invite all: explode",
             "invite all: nod, strobe",
-            "invite all: settle",
             "join",
             "join me now",
             "run all: x",

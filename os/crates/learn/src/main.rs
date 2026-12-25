@@ -1,43 +1,33 @@
-//! pai-learn: reads `robot/outcome`, and what just happened and the line being
-//! said (`world/state`'s `happened` and `signals.turn`), and says what the person did after each act on `learn/notes`
-//! (`docs/learn.md`, `docs/brain-v3.md`). It runs until SIGTERM or SIGINT,
+//! pai-learn: in each quiet, makes the list of what the lamp has learned about the people it
+//! talks with, and keeps it as pai-memory's `learned` pages (`docs/learn.md`, contract 0.100).
+//! `world/state`'s `happened` tells it when somebody was heard. It runs until SIGTERM or SIGINT,
 //! and then says that it stops on purpose.
 use pai_bus::{Bus, Message, Subscriber, monotonic_us};
-use pai_learn::{Learn, PUBLISHER, SUBSCRIBER, World};
-use pai_msgs::{Diagnostic, LearnNote, Level, RobotOutcome, WorldView};
+use pai_learn::{Heard, PUBLISHER, SUBSCRIBER, World};
+use pai_msgs::{Diagnostic, Level, WorldView};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "learn";
-const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] [--second-config FILE] [--clock-file FILE --boot-id ID]\n\
+const USAGE: &str = "usage: pai-learn [--bus-root ABSOLUTE_DIR] --second-config FILE\n\
   --bus-root    the bus's directory (default PAI_BUS_ROOT, or /run/pai-bus)\n\
-  --second-config  the voice's second route's settings: with it, the list of what\n\
-                it has learned about the people is made in each quiet and kept in\n\
-                pai-memory's learned page (docs/learn.md, \"The list\"); without\n\
-                it, the notes alone\n\
-  --clock-file  with --boot-id: run on another clock, as the virtual lamp's scripted\n\
-                desk does (pai-sim scene-clock: DIR/scene-clock and pai-sim-scene): its\n\
-                stamps, its judging of others' and its own time are the file's\n\
-                (\"MONOTONIC_US WALL_MS\"), read at each use, under that boot id\n\
-       pai-learn replay FILE [--check]\n\
-  a recording of the bus (pai-bus record-all) taken through pai-learn: one line\n\
-  for each note it would say; with --check, status 1 if the recording holds\n\
-  learn/notes and they are not those\n\
+  --second-config  the voice's second route's settings: the model the list is asked of,\n\
+                made in each quiet and kept in pai-memory's learned pages\n\
+                (docs/learn.md, \"The list\")\n\
        pai-learn list --second-config FILE [--model NAME]\n\
   the list engine once, off the bus: what's new and the current list as JSON on\n\
   stdin, the new list as JSON on stdout, asked of the model the second route's\n\
   settings file reaches (DeepSeek on a lamp; --model over its name)\n\
   (docs/learn.md, \"The list\")";
-/// Nothing waiting on any topic: rest this long before looking again. A
-/// note is about what a person did seconds later: a tenth of a second is
-/// nothing to it.
+/// Nothing waiting: rest this long before looking again. The quiet it times is a minute long: a
+/// tenth of a second is nothing to it.
 const REST: Duration = Duration::from_millis(100);
-/// The most messages taken from one topic before looking at the next.
+/// The most messages taken before it reports.
 const MOST_AT_ONCE: usize = 64;
 /// How often pai-learn says how it is on `diagnostics`.
 const DIAGNOSTIC_US: u64 = 1_000_000;
@@ -48,25 +38,6 @@ struct Counts {
     received: u64,
     unreadable: u64,
     failing: u64,
-    noted: u64,
-}
-
-/// Whether `message` is timed on this process's clock: any is on the
-/// host's; on another clock (`only`, its boot id), one stamped as that
-/// clock's. On the virtual lamp a part not yet on the scene's clock stamps
-/// with the host's, and times on two clocks can't be compared.
-fn on_this_clock(message: &Message, only: Option<&str>) -> bool {
-    only.is_none_or(|boot| message.header.clock.as_deref() == Some(boot))
-}
-
-/// `outcome` as this process's clock dates it: its own end when it is on
-/// this clock, else `now_us`, when it was read, which is within milliseconds
-/// of its being said. How long it took is the same on both.
-fn dated(mut outcome: RobotOutcome, here: bool, now_us: u64) -> RobotOutcome {
-    if !here {
-        outcome.at_us = now_us;
-    }
-    outcome
 }
 
 /// Takes what is waiting on `subscriber`, without waiting, and gives each
@@ -97,102 +68,32 @@ fn take(
     any
 }
 
-/// Another clock to run on: a file of `MONOTONIC_US WALL_MS`, and its boot id.
-struct Clock {
-    file: PathBuf,
-    boot: String,
-}
-
-/// The clock file read at each use, its last good reading kept: a file gone
-/// or half there mid-run (the scene's folder removed) holds the time where it
-/// was, never sends it back to nothing (as `pai-gate`).
-struct Reading {
-    file: PathBuf,
-    last: Mutex<(u64, u64)>,
-}
-
-impl Reading {
-    fn read(file: &Path) -> Option<(u64, u64)> {
-        let text = std::fs::read_to_string(file).ok()?;
-        let mut words = text.split_whitespace();
-        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
-    }
-
-    /// `(monotonic_us, wall_ms)` now.
-    fn now(&self) -> (u64, u64) {
-        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(read) = Self::read(&self.file) {
-            *last = read;
-        }
-        *last
-    }
-}
-
-fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io::Result<()> {
-    let mut bus = Bus::new(&root)?;
-    // This process's time: the host's monotonic clock, or the file's.
-    let clock_now: Box<dyn Fn() -> u64> = match &clock {
-        None => Box::new(monotonic_us),
-        Some(clock) => {
-            let Some(first) = Reading::read(&clock.file) else {
-                return Err(std::io::Error::new(
-                    std::io::ErrorKind::InvalidInput,
-                    format!(
-                        "{} is not a clock: two numbers, MONOTONIC_US WALL_MS",
-                        clock.file.display()
-                    ),
-                ));
-            };
-            let reading = Arc::new(Reading {
-                file: clock.file.clone(),
-                last: Mutex::new(first),
-            });
-            let (wall, monotonic) = (Arc::clone(&reading), Arc::clone(&reading));
-            bus = bus
-                .clocks(move || wall.now().1, move || monotonic.now().0)
-                .boot_id(Some(&clock.boot));
-            Box::new(move || reading.now().0)
-        }
-    };
-    let only = clock.as_ref().map(|clock| clock.boot.as_str());
+fn run(root: PathBuf, config: PathBuf) -> std::io::Result<()> {
+    let bus = Bus::new(&root)?;
     let stop = Arc::new(AtomicBool::new(false));
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
-    let mut outcomes = bus.subscribe_typed(RobotOutcome::TOPIC, SUBSCRIBER, RobotOutcome::TYPE)?;
     let mut world = bus.subscribe_typed(WorldView::TOPIC, SUBSCRIBER, WorldView::TYPE)?;
-    let mut out = bus.publisher_declared(LearnNote::TOPIC, &LearnNote::declaration(), PUBLISHER)?;
     let mut diagnostics =
         bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), PUBLISHER)?;
-    if clock.is_some() {
-        // Its stamps are that clock's, so a reader on it judges them by it,
-        // and the scene's checks see one clock (`one-clock`).
-        out.stamp_monotonic_clock();
-        diagnostics.stamp_monotonic_clock();
-    }
-    // When the last line was heard, on the host's clock, for the learner's quiet.
+    diagnostics.stamp_monotonic_clock();
+    // When the last line was heard, for the learner's quiet.
     let heard_us = Arc::new(AtomicU64::new(0));
     // Never joined: a stop is not held up by a model's answer on its way.
-    let _learner = config.map(|config| {
+    let _learner = {
         let (heard_us, stop) = (Arc::clone(&heard_us), Arc::clone(&stop));
         thread::spawn(move || learning(root, config, heard_us, stop))
-    });
-    let mut learn = Learn::new();
-    // On another clock: what the world says not stamped as that clock's,
-    // passed over.
-    let mut other_clock: u64 = 0;
+    };
+    let mut heard = Heard::default();
     let mut counts = Counts::default();
     let mut said_at: Option<u64> = None;
     let mut trouble_said = 0;
-    eprintln!("pai-learn: started, a note on learn/notes for each act, within 10 s of its end");
+    eprintln!("pai-learn: started");
     while !stop.load(Ordering::Relaxed) {
-        // What just happened first: an outcome taken after it finds the line
-        // that cut it.
-        let mut any = take(&mut world, &mut counts, |message| {
+        let any = take(&mut world, &mut counts, |message| {
             match message.parse::<World>() {
                 Ok(view) if view.fits() => {
-                    if !on_this_clock(message, only) {
-                        other_clock += 1;
-                    } else if learn.world(&view, clock_now()) {
+                    if heard.hears(&view) {
                         heard_us.store(monotonic_us(), Ordering::Relaxed);
                     }
                     true
@@ -200,41 +101,17 @@ fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io:
                 _ => false,
             }
         });
-        any |= take(&mut outcomes, &mut counts, |message| {
-            match message.parse::<RobotOutcome>() {
-                Ok(outcome) if outcome.check().is_ok() => {
-                    let now = clock_now();
-                    let outcome = dated(outcome, on_this_clock(message, only), now);
-                    learn.outcome(&outcome, now);
-                    true
-                }
-                _ => false,
-            }
-        });
-        let now = clock_now();
-        learn.tick(now);
-        for note in learn.take() {
-            if note.check().is_ok() {
-                let _ = out.publish_json(now, &note);
-                counts.noted += 1;
-            }
-        }
+        let now = monotonic_us();
         if said_at.is_none_or(|at| now.saturating_sub(at) >= DIAGNOSTIC_US) {
             let trouble = counts.unreadable + counts.failing;
-            let mut diagnostic = if trouble > trouble_said {
+            let diagnostic = if trouble > trouble_said {
                 Diagnostic::new(Level::Warn, HEALTH_NAME, "a message could not be read")
             } else {
                 Diagnostic::ok(HEALTH_NAME)
             }
             .with("received", counts.received)
             .with("unreadable", counts.unreadable)
-            .with("failing", counts.failing)
-            .with("noted", counts.noted)
-            .with("watching", learn.watching())
-            .with("let_go", learn.let_go);
-            if only.is_some() {
-                diagnostic = diagnostic.with("other_clock", other_clock);
-            }
+            .with("failing", counts.failing);
             trouble_said = trouble;
             let _ = diagnostics.publish_json(now, &diagnostic);
             said_at = Some(now);
@@ -245,57 +122,9 @@ fn run(root: PathBuf, clock: Option<Clock>, config: Option<PathBuf>) -> std::io:
     }
     // Stopped on purpose: pai-health forgets the part rather than count its
     // silence as a part that stopped working.
-    let _ = diagnostics.publish_json(clock_now(), &Diagnostic::stopping(HEALTH_NAME));
+    let _ = diagnostics.publish_json(monotonic_us(), &Diagnostic::stopping(HEALTH_NAME));
     eprintln!("pai-learn: stopped on purpose");
     Ok(())
-}
-
-/// `pai-learn replay FILE [--check]` (Brain v3's test rig).
-fn replay(args: &[String]) -> ExitCode {
-    let (file, check) = match args {
-        [file] => (file, false),
-        [file, flag] if flag == "--check" => (file, true),
-        _ => {
-            eprintln!("{USAGE}");
-            return ExitCode::from(2);
-        }
-    };
-    let replayed = match std::fs::File::open(file)
-        .and_then(|opened| pai_learn::replay::replay(std::io::BufReader::new(opened)))
-    {
-        Ok(replayed) => replayed,
-        Err(error) => {
-            eprintln!("pai-learn: replay: {file}: {error}");
-            return ExitCode::FAILURE;
-        }
-    };
-    for (n, note) in &replayed.notes {
-        println!("{}", serde_json::json!({"n": n, "note": note}));
-    }
-    let gave: Vec<&LearnNote> = replayed.notes.iter().map(|(_, note)| note).collect();
-    let differs = !replayed.said.is_empty() && replayed.said.iter().collect::<Vec<_>>() != gave;
-    eprintln!(
-        "pai-learn: replay: {} notes; {} messages taken, {} unreadable, {} acts still watched at the end; {}",
-        gave.len(),
-        replayed.taken,
-        replayed.unreadable,
-        replayed.watching,
-        if replayed.said.is_empty() {
-            "the recording holds no learn/notes to compare".to_string()
-        } else if differs {
-            format!(
-                "they differ from the {} learn/notes said live",
-                replayed.said.len()
-            )
-        } else {
-            "the same as said live".to_string()
-        }
-    );
-    if check && differs {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    }
 }
 
 /// The most bytes `pai-learn list` reads from stdin.
@@ -432,10 +261,10 @@ const LEARN_LOOK: Duration = Duration::from_secs(5);
 /// The most a memory ask is waited for.
 const MEMORY_WITHIN: Duration = Duration::from_secs(5);
 
-/// The learner (contract 0.100), on a thread of its own and the host's clock, as every ask is:
+/// The learner (contract 0.100), on a thread of its own, so an answer on its way holds up no stop:
 /// in each quiet ([`pai_learn::learner::due`]) the talk journalled since the last list and
 /// today's new notes go to the engine with the list as it is, and the new list replaces memory's
-/// `learned` page. It never holds up the notes. `heard_us` is when the last line was heard, 0 for
+/// `learned` page. `heard_us` is when the last line was heard, 0 for
 /// none yet.
 fn learning(root: PathBuf, config: PathBuf, heard_us: Arc<AtomicU64>, stop: Arc<AtomicBool>) {
     use pai_bus::service::Client;
@@ -550,22 +379,17 @@ impl pai_learn::learner::World for Lamp {
 
 fn main() -> ExitCode {
     let given: Vec<String> = std::env::args().skip(1).collect();
-    if given.first().map(String::as_str) == Some("replay") {
-        return replay(&given[1..]);
-    }
     if given.first().map(String::as_str) == Some("list") {
         return list(&given[1..]);
     }
     let mut root = pai_env::var_os("PAI_BUS_ROOT")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("/run/pai-bus"));
-    let (mut clock_file, mut boot, mut config) = (None, None, None);
+    let mut config = None;
     let mut args = given.into_iter();
     while let Some(arg) = args.next() {
         match (arg.as_str(), args.next()) {
             ("--bus-root", Some(value)) => root = PathBuf::from(value),
-            ("--clock-file", Some(value)) => clock_file = Some(PathBuf::from(value)),
-            ("--boot-id", Some(value)) => boot = Some(value),
             ("--second-config", Some(value)) => config = Some(PathBuf::from(value)),
             _ => {
                 eprintln!("{USAGE}");
@@ -577,15 +401,11 @@ fn main() -> ExitCode {
         eprintln!("pai-learn: --bus-root must be absolute\n{USAGE}");
         return ExitCode::from(2);
     }
-    let clock = match (clock_file, boot) {
-        (None, None) => None,
-        (Some(file), Some(boot)) => Some(Clock { file, boot }),
-        _ => {
-            eprintln!("pai-learn: --clock-file and --boot-id go together\n{USAGE}");
-            return ExitCode::from(2);
-        }
+    let Some(config) = config else {
+        eprintln!("{USAGE}");
+        return ExitCode::from(2);
     };
-    match run(root, clock, config) {
+    match run(root, config) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("pai-learn: stopped: {error}");

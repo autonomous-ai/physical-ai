@@ -344,10 +344,9 @@ heard its name, and asked again.
 Under the product's simple call (`PAI_SIMPLE_CALL=on`)
 `second_provider::unless_simple` held it off, so it never ran there.
 Brain v3 removed it (`second_look.rs`, its trace kinds `second_look_due`
-and `second_look_dropped`, and the `lamp_looks_again` admission). The units'
-`PAI_SECOND_LOOK=on` line is now read by nothing. A line said to the
+and `second_look_dropped`, and the `lamp_looks_again` admission). A line said to the
 lamp by name reaches the mind with `called: {why: "name"}` on
-`hearing/line` and `mind/hear` ([brain-v3-contract.md](brain-v3-contract.md)). The score from which a
+`hearing/line` ([brain-v3-contract.md](brain-v3-contract.md)). The score from which a
 hearing counts, 0.9, is now `called::LEAST_SCORE`.
 
 ### The same sign, given while the person is still speaking

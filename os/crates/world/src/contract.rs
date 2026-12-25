@@ -1,14 +1,13 @@
 //! The Brain v3 contract's messages that pai-world writes or reads
 //! (`docs/brain-v3-contract.md`), as `pai_msgs` defines them, and the few
-//! things pai-world adds: how it makes a short code, and what it reads of
-//! `mood/state`. Counts, states and closed
+//! things pai-world adds: how it makes a short code. Counts, states and closed
 //! names only: no word a person said, and no name. `happened` alone has the words
 //! (`happened.rs`).
 pub use pai_msgs::{
     Actor, BodyPosture, FocusWhy, GateHold, HearingTurn, Impulse, Impulses, LastAct, MindDecision,
-    RobotOutcome, SelfDoing, SelfMood, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir,
-    WorldEvent, WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson,
-    WorldPlace, WorldSeen, WorldSelf, WorldTouch, WorldTurn, WorldView,
+    RobotOutcome, SelfDoing, SelfPosture, Stand, TurnState, Waiting, Went, WorldAir, WorldEvent,
+    WorldEventKind, WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace,
+    WorldSeen, WorldSelf, WorldTouch, WorldTurn, WorldView,
 };
 use serde::{Deserialize, Serialize};
 
@@ -48,11 +47,13 @@ pub fn wire_name<T: Serialize>(value: &T) -> Option<String> {
 }
 
 /// What pai-world reads of the focus (`attention/focus`, kept, from
-/// `pai-attention`): the face and why. Its aim and times are passed over.
+/// `pai-attention`): the face, why, and the line they say. Its aim and times are passed over.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FocusSeen {
     pub track: Option<String>,
     pub why: Option<FocusWhy>,
+    #[serde(default)]
+    pub line: Option<String>,
 }
 
 impl FocusSeen {
@@ -84,15 +85,6 @@ pub struct LineSeen {
 /// Whether a field says anything: what it says is let go here.
 fn is_said<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
     Option::<serde::de::IgnoredAny>::deserialize(value).map(|said| said.is_some())
-}
-
-/// What pai-world reads of `mood/state`: the feeling's numbers. The rest is
-/// passed over, `felt` with it: it never reaches the world view.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct MoodSeen {
-    pub awake: f32,
-    pub energy: f32,
-    pub warmth: f32,
 }
 
 /// `body/posture` is said on change and each second: three periods old, it

@@ -1190,7 +1190,8 @@ pub struct WaitHealth {
     /// fresh voice timing through dbda's whole move). None if the topic
     /// could not be declared, said once.
     state: Option<Publisher>,
-    reported: Option<(u64, Waiting, bool)>,
+    reported: Option<(u64, Waiting)>,
+    bus: Bus,
 }
 
 impl WaitHealth {
@@ -1223,8 +1224,16 @@ impl WaitHealth {
                 SOURCE,
             )?,
             state,
+            bus: bus.clone(),
             reported: None,
         })
+    }
+
+    fn a_reminder_is_due(&self) -> bool {
+        let due = self.bus.latest(pai_msgs::ScheduleDue::TOPIC).ok().flatten();
+        due.filter(|due| !due.expired)
+            .and_then(|due| due.parse::<pai_msgs::ScheduleDue>().ok())
+            .is_some_and(|due| due.oldest.is_some())
     }
 
     /// Resting, as a voice with its microphones closed is.
@@ -1257,15 +1266,17 @@ impl WaitHealth {
         self.say_resting(now_us);
     }
 
-    /// Call on every look of the wait, with whether a due reminder is owed
-    /// ([`waiting_health`]): at once when either changes.
-    pub fn report(&mut self, now_us: u64, waiting: Waiting, owed: bool) {
-        if self.reported.is_some_and(|(at, said, was_owed)| {
-            said == waiting && was_owed == owed && now_us.saturating_sub(at) < 950_000
-        }) {
+    /// Call on every look of the wait: at once when `waiting` changes, and each second with whether
+    /// a reminder is due (`schedule/due`), which waits for the microphones as the wait does.
+    pub fn report(&mut self, now_us: u64, waiting: Waiting) {
+        if self
+            .reported
+            .is_some_and(|(at, said)| said == waiting && now_us.saturating_sub(at) < 950_000)
+        {
             return;
         }
-        self.reported = Some((now_us, waiting, owed));
+        self.reported = Some((now_us, waiting));
+        let owed = waiting.closed() && self.a_reminder_is_due();
         crate::bus_out::loud(
             self.health
                 .publish_json(now_us, &waiting_health(waiting, owed)),
@@ -2388,7 +2399,7 @@ mod tests {
             .subscribe_typed(VoiceState::TOPIC, "expression", VoiceState::TYPE)
             .unwrap();
         let mut health = WaitHealth::on(&bus).unwrap();
-        health.report(5, Waiting::Reading, false);
+        health.report(5, Waiting::Reading);
         let said = hears.recv(WAIT).unwrap().unwrap();
         assert_eq!(said.parse::<VoiceState>().unwrap().state, Voice::Resting);
         let _ = std::fs::remove_dir_all(root);
@@ -2498,21 +2509,64 @@ mod tests {
         );
     }
 
-    /// #1545: a reminder coming due, or said, in the wait is told at once,
-    /// not a second later.
+    /// #1545: a reminder that comes due in the wait is told within a second,
+    /// read from Schedule's own `schedule/due`, and no longer told once
+    /// nothing is due.
     #[test]
-    fn a_reminder_owed_in_the_wait_is_said_at_once() {
+    fn a_reminder_due_in_the_wait_is_told_within_a_second() {
+        use pai_msgs::{ClockStamp, Diagnostic, ScheduleDue, ScheduleNotice};
         let (bus, root) = bus("owed");
+        let mut schedule = bus
+            .publisher_declared(ScheduleDue::TOPIC, &ScheduleDue::declaration(), "schedule")
+            .unwrap();
+        let mut say = |sequence: u64, pending: u32| {
+            let at_us = pai_bus::monotonic_us();
+            schedule
+                .publish_json(
+                    at_us,
+                    &ScheduleDue {
+                        stamp: ClockStamp {
+                            clock_id: "schedule".into(),
+                            at_us,
+                            sequence,
+                        },
+                        store_id: "0123456789abcdef0123456789abcdef".into(),
+                        revision: sequence,
+                        enabled: true,
+                        ready: true,
+                        pending,
+                        waiting_for_clock: 0,
+                        oldest: (pending > 0).then_some(ScheduleNotice {
+                            id: 1,
+                            delivery: 1,
+                            due_unix_ms: 1_792_130_400_000,
+                            late_by_ms: None,
+                            late: false,
+                        }),
+                    },
+                )
+                .unwrap();
+        };
+        let mut hears = bus
+            .subscribe_typed(Diagnostic::TOPIC, "test", Diagnostic::TYPE)
+            .unwrap();
+        let mut told = || {
+            let said = hears.recv(WAIT).unwrap().unwrap();
+            let report = said.parse::<Diagnostic>().unwrap();
+            report
+                .values
+                .iter()
+                .any(|fact| fact.key == "reminder" && fact.value == "owed")
+        };
         let mut health = WaitHealth::on(&bus).unwrap();
-        health.report(0, Waiting::Switch, false);
-        let first = health.reported;
-        health.report(2_000, Waiting::Switch, true);
-        assert_ne!(health.reported, first);
-        assert_eq!(health.reported, Some((2_000, Waiting::Switch, true)));
-        health.report(4_000, Waiting::Switch, true);
-        assert_eq!(health.reported, Some((2_000, Waiting::Switch, true)));
-        health.report(6_000, Waiting::Switch, false);
-        assert_eq!(health.reported, Some((6_000, Waiting::Switch, false)));
+        health.report(0, Waiting::Switch);
+        assert!(!told());
+        say(1, 1);
+        health.report(1_000_000, Waiting::Switch);
+        assert!(told());
+        say(2, 0);
+        health.report(2_000_000, Waiting::Switch);
+        assert!(!told());
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -2529,7 +2583,7 @@ mod tests {
         let mut now = 0;
         while now <= hour_us {
             let before = health.reported;
-            health.report(now, Waiting::Switch, false);
+            health.report(now, Waiting::Switch);
             if health.reported != before {
                 said.push(now);
             }
@@ -2548,9 +2602,9 @@ mod tests {
             )
             .unwrap();
         let mut health = WaitHealth::on(&bus).unwrap();
-        health.report(0, Waiting::Switch, false);
-        health.report(2_000, Waiting::Switch, false);
-        health.report(4_000, Waiting::Opening, false);
+        health.report(0, Waiting::Switch);
+        health.report(2_000, Waiting::Switch);
+        health.report(4_000, Waiting::Opening);
         let mut heard = Vec::new();
         while let Some(message) = hears.recv(Duration::from_millis(50)).unwrap() {
             heard.push(message.parse::<pai_msgs::Diagnostic>().unwrap().message);

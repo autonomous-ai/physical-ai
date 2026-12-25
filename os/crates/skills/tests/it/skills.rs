@@ -1,11 +1,12 @@
 //! Every skill folder in `skills/` against its own recordings, the
 //! loader's refusals, and the program on a real bus with the body's and the
 //! actions part's sockets stood in for.
+use crate::act_stand_in::ActStandIn;
 use crate::choice_standin;
 use pai_bus::Bus;
 use pai_msgs::{
-    BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest, PatternKind,
-    Priority, SkillEvent, SkillStage, Speech, VoiceState,
+    ActAskReply, BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest,
+    PatternKind, Priority, SkillEvent, SkillStage, Speech, VoiceState,
 };
 use pai_skills::{
     Admission, BODY_STEP_US, CLIP_GAP_US, Call, Engine, Permissions, SkillKind, clip_us, load,
@@ -14,7 +15,7 @@ use pai_skills::{
 use std::{
     ffi::OsStr,
     fs,
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Write},
     os::unix::net::{UnixDatagram, UnixListener, UnixStream},
     path::{Path, PathBuf},
     process::{Child, Command},
@@ -246,18 +247,18 @@ fn the_loader_refuses_what_it_cannot_do() {
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
             "say = { from = \"calendar\" }",
-            "say.from is \"schedule\" or \"tasks\", not \"calendar\"",
+            "say.from is \"tasks\", not \"calendar\"",
         ),
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
-            "say = { from = \"schedule\", note = \"x\" }",
+            "say = { from = \"tasks\", note = \"x\" }",
             "a say table has from and nothing else",
         ),
         // A say that is neither, told in plain words (Fourth on #1033).
         (
             "say = { note = \"They are back at their desk. Say only a hello and their name if you know it, in one short line: nothing else.\", expires = \"60s\" }",
             "say = 5",
-            "say is a note in words, or { from = \"schedule\" } or { from = \"tasks\" }",
+            "say is a note in words, or { from = \"tasks\" }",
         ),
         (
             "[ask]",
@@ -513,6 +514,7 @@ fn every_skill_folder_says_its_kind_and_version() {
     assert_eq!(
         named(SkillKind::Core),
         [
+            "act-it-out",
             "bedtime-morning",
             "company-lean",
             "company-look",
@@ -524,7 +526,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "laugh-glance",
             "light-out",
             "light-scenes",
-            "light-show",
             "move",
             "music-sway",
             "not-feeling-well",
@@ -533,7 +534,6 @@ fn every_skill_folder_says_its_kind_and_version() {
             "pose",
             "posture",
             "prepare-unplug",
-            "reminders",
             "room-humidity",
             "room-temperature",
             "seen-celebrate",
@@ -725,9 +725,9 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
         ),
         // A look at a face reads the faces, whatever starts the skill.
         (
-            "reminders",
-            "topics = [\"schedule/due\", \"humans/faces/tracked\", \"voice/state\"]",
-            "topics = [\"schedule/due\", \"voice/state\"]",
+            "seen-drink",
+            "\"expression/state\", \"humans/faces/tracked\"]",
+            "\"expression/state\"]",
             "not permitted: a look at a face reads humans/faces/tracked",
         ),
         // What was heard is a person's words: [again] needs them declared.
@@ -811,6 +811,12 @@ fn a_skill_reads_and_does_only_what_its_permissions_declare() {
             "\"voice/state\"]",
             "\"voice/state\", \"robot/did\"]",
             "[permissions] topics: robot/did is never a skill's to read",
+        ),
+        (
+            "welcome-back",
+            "\"voice/state\"]",
+            "\"voice/state\", \"voice/care\"]",
+            "[permissions] topics: voice/care is never a skill's to read",
         ),
         // What the lamp remembers about a person: no list names each of them.
         (
@@ -1265,13 +1271,13 @@ fn in_format_2_look_is_presence_alone_and_camera_the_only_picture() {
     );
 }
 
-/// A skill that has the voice say the person's reminder or the news of
-/// their work reads those words, so it declares their topic: a skill
-/// started by the air could otherwise say the person's reminders at its own
+/// A skill that has the voice say the news of the person's work reads those
+/// words, so it declares their topic: a skill
+/// started by the air could otherwise say the person's news at its own
 /// moment (the reviewer on #1698, 08:39). It reads them through the voice,
 /// so the program does not listen to the topic for it.
 #[test]
-fn a_say_of_the_persons_reminder_or_task_news_reads_its_topic() {
+fn a_say_of_the_persons_task_news_reads_its_topic() {
     let dir = tempfile::tempdir().unwrap();
     let toml = |topics: &str, from: &str| {
         format!(
@@ -1281,31 +1287,28 @@ fn a_say_of_the_persons_reminder_or_task_news_reads_its_topic() {
              [[do]]\nsay = {{ from = \"{from}\" }}\n"
         )
     };
-    for (from, topic) in [("schedule", "schedule/due"), ("tasks", "tasks/status")] {
-        let skill = skill_with(
-            &dir.path().join(from),
-            "stuffy-says",
-            &toml("\"air/state\"", from),
-        );
-        let error = load(&skill).unwrap_err();
-        assert_eq!(
-            error,
-            format!(
-                "not permitted: a say from {from} reads {topic}, and {topic} is not in [permissions] topics"
-            )
-        );
-        let skill = skill_with(
-            &dir.path().join(format!("{from}-declared")),
-            "stuffy-says",
-            &toml(&format!("\"air/state\", \"{topic}\""), from),
-        );
-        let engine = Engine::new(vec![load(&skill).unwrap()]);
-        assert_eq!(engine.topics(), ["air/state"]);
-    }
-    // Reminders and Task news say those words, and declare them.
-    for name in ["reminders", "task-news"] {
-        load(&skills_root().join(name)).unwrap();
-    }
+    let (from, topic) = ("tasks", "tasks/status");
+    let skill = skill_with(
+        &dir.path().join(from),
+        "stuffy-says",
+        &toml("\"air/state\"", from),
+    );
+    let error = load(&skill).unwrap_err();
+    assert_eq!(
+        error,
+        format!(
+            "not permitted: a say from {from} reads {topic}, and {topic} is not in [permissions] topics"
+        )
+    );
+    let skill = skill_with(
+        &dir.path().join(format!("{from}-declared")),
+        "stuffy-says",
+        &toml(&format!("\"air/state\", \"{topic}\""), from),
+    );
+    let engine = Engine::new(vec![load(&skill).unwrap()]);
+    assert_eq!(engine.topics(), ["air/state"]);
+    // Task news says those words, and declares them.
+    load(&skills_root().join("task-news")).unwrap();
 }
 
 /// A function the model calls is one skill's. The reviewer's probe on
@@ -1826,28 +1829,20 @@ struct Seen {
     events: Vec<SkillEvent>,
     looked: Option<String>,
     /// Each call to the actions part, in order.
-    lights: Vec<String>,
-    /// When each call to the actions part was answered.
-    lit_at: Vec<Instant>,
-    /// When the voice wrote each of its answers.
-    answered_at: Vec<Instant>,
+    calls: Vec<String>,
     /// What the voice was asked to say.
     asked: Option<String>,
     /// What the body's mood socket was told, for a skill that holds a pose.
     moods: Vec<String>,
-    /// What was asked on `light/request`, with the ring standing in.
+    /// The run's lights, as `pai-act` passes them on.
     requests: Vec<LightRequest>,
 }
 
-/// How the program is to light (#940).
+/// Whether `pai-act` is there to take the run's light.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Ring {
-    /// Without `PAI_LIGHT_REQUESTS`: through the actions part.
-    Off,
-    /// With it, and a ring that takes `light/request`.
-    Asked,
-    /// With it, and nothing that takes `light/request`.
-    Deaf,
+enum Act {
+    There,
+    Away,
 }
 
 /// What happens after the faces.
@@ -1898,10 +1893,10 @@ fn the_program_with(
     faces: usize,
     wanted: usize,
 ) -> Seen {
-    the_program_on(skill, skip, answers, level, faces, wanted, Ring::Off)
+    the_program_on(skill, skip, answers, level, faces, wanted, Act::There)
 }
 
-/// The same, lighting as `lighting` says.
+/// The same, with `pai-act` there or not.
 fn the_program_on(
     skill: &str,
     skip: bool,
@@ -1909,7 +1904,7 @@ fn the_program_on(
     level: u8,
     faces: usize,
     wanted: usize,
-    lighting: Ring,
+    act: Act,
 ) -> Seen {
     the_program_timed(
         skill,
@@ -1918,7 +1913,7 @@ fn the_program_on(
         level,
         faces,
         wanted,
-        (lighting, After::Nothing),
+        (act, After::Nothing),
         false,
     )
 }
@@ -1941,12 +1936,12 @@ fn the_program_then(
         level,
         faces,
         wanted,
-        (Ring::Off, then.map_or(After::Nothing, After::Leaves)),
+        (Act::There, then.map_or(After::Nothing, After::Leaves)),
         false,
     )
 }
 
-/// The program, lighting as `lighting` says and then as `then` says, with
+/// The program, with `pai-act` there or not and then as `then` says, with
 /// `on_the_host` on the lamp's own clock, not a test's.
 #[allow(clippy::too_many_arguments)]
 fn the_program_timed(
@@ -1956,7 +1951,7 @@ fn the_program_timed(
     level: u8,
     faces: usize,
     wanted: usize,
-    (lighting, then): (Ring, After),
+    (act, then): (Act, After),
     on_the_host: bool,
 ) -> Seen {
     // These runs show what a run does once the choice lets it through: a
@@ -1990,37 +1985,19 @@ fn the_program_timed(
         Clock::at(root)
     };
     let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    let ring = bus.clone();
+    let (called, calls) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut shown = ring
-            .publisher_declared("light/state", &Light::declaration(), "ring")
-            .unwrap();
-        let mut light = Light::new(true, "blue", level).unwrap();
         for stream in actions.incoming().flatten() {
             let mut line = String::new();
             BufReader::new(&stream).read_line(&mut line).unwrap();
-            let call: serde_json::Value = serde_json::from_str(&line).unwrap();
-            match call["name"].as_str().unwrap() {
-                "light_colour" => {
-                    light.on = true;
-                    light.colour = call["args"]["colour"].as_str().unwrap().into();
-                }
-                "light_dimmer" => light.level = light.level.saturating_sub(1).max(1),
-                "light_brighter" => light.level = (light.level + 1).min(5),
-                "light_off" => light.on = false,
-                _ => {}
-            }
-            shown.publish_json(1, &light).unwrap();
             (&stream)
                 .write_all(b"{\"ok\":true,\"result\":{}}\n")
                 .unwrap();
-            let _ = called.send((line, Instant::now()));
+            let _ = called.send(line);
         }
     });
     let voice = UnixListener::bind(root.join("say.sock")).unwrap();
     let (heard, asked) = mpsc::channel();
-    let (wrote, written) = mpsc::channel();
     let release_after = match &then {
         After::VoiceAfterBusyRefusals(count) => Some(*count),
         _ => None,
@@ -2048,7 +2025,6 @@ fn the_program_timed(
                 (&stream)
                     .write_all(format!("{answer}\n").as_bytes())
                     .unwrap();
-                let _ = wrote.send(Instant::now());
             }
             if release_after.is_some() {
                 return;
@@ -2075,13 +2051,8 @@ fn the_program_timed(
     command.args(clock.args());
     // With `skip`, a stand-in choice lets each impulse through at once.
     command.env(choice_standin::ENV.0, choice_standin::ENV.1);
-    command.env_remove("PAI_LIGHT_REQUESTS");
-    if lighting != Ring::Off {
-        command.env("PAI_LIGHT_REQUESTS", "on");
-        command.args(["--boot-id", "boot-test"]);
-    }
-    let mut requests =
-        (lighting == Ring::Asked).then(|| bus.subscribe(LightRequest::TOPIC, "ring").unwrap());
+    let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+    let _act = (act == Act::There).then(|| ActStandIn::on(&bus));
     // Its sound first, then the skill. On a clock the test moves, put in
     // after the start and found by the reload. On the host's clock, there
     // before the start and loaded at once: the reload would cost `RELOAD`,
@@ -2126,11 +2097,8 @@ fn the_program_timed(
     }
     let mut first = None;
     if let After::Removed = then {
-        first = Some(
-            lights
-                .recv_timeout(Duration::from_secs(5))
-                .expect("no call to the actions part before the removal"),
-        );
+        first = requests.recv(Duration::from_secs(5)).unwrap();
+        assert!(first.is_some(), "no light was asked for before the removal");
         fs::remove_dir_all(root.join("skills/hello")).unwrap();
         clock.skip(RELOAD);
     }
@@ -2190,21 +2158,38 @@ fn the_program_timed(
     {
         moods.push(String::from_utf8_lossy(&buffer[..length]).into_owned());
     }
-    let (lights, lit_at) = first.into_iter().chain(lights.try_iter()).unzip();
-    let mut asked_of_the_ring = Vec::new();
-    while let Some(Ok(Some(message))) = requests.as_mut().map(|ring| ring.recv(Duration::ZERO)) {
+    let mut asked_of_the_ring: Vec<LightRequest> = Vec::new();
+    while let Some(message) = first
+        .take()
+        .or_else(|| requests.recv(Duration::ZERO).unwrap())
+    {
         asked_of_the_ring.push(message.parse().unwrap());
     }
     Seen {
         events: seen,
         looked,
-        lights,
-        lit_at,
-        answered_at: written.try_iter().collect(),
+        calls: calls.try_iter().collect(),
         asked: asked.try_recv().ok(),
         moods,
         requests: asked_of_the_ring,
     }
+}
+
+/// The run asked for `light`, and its last word gave it back.
+fn asked_and_given_back(seen: &Seen, light: &Light) {
+    let now = pai_ipc::monotonic_us();
+    let (last, held) = seen.requests.split_last().expect("no light asked for");
+    assert!(
+        !last.claim.holds_at("boot-test", now),
+        "{:?}",
+        seen.requests
+    );
+    assert!(!held.is_empty(), "{:?}", seen.requests);
+    assert!(
+        seen.requests.iter().all(|asked| &asked.light == light),
+        "{:?}",
+        seen.requests
+    );
 }
 
 /// A light that dims a step while it greets.
@@ -2219,104 +2204,23 @@ light = { dim = 1 }
 say = "Greet them."
 "#;
 
+/// A skill's light is asked of `pai-act` as the skill, and given back; the
+/// actions part, which keeps the person's light, is never called.
 #[test]
-fn a_dim_at_the_lowest_level_changes_nothing_and_is_given_back_as_nothing() {
-    let seen = the_program_with(
-        DIMS,
-        true,
-        &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
-        1,
-        1,
-        4,
-    );
-    let done = &seen.events[3].why;
-    assert!(
-        done.contains("light given back to on blue at 1: it already was"),
-        "{done}"
-    );
-    assert_eq!(seen.lights.len(), 1, "{:?}", seen.lights);
-    // At 3 the dim is given back with one step brighter.
-    let seen = the_program_with(
-        DIMS,
-        true,
-        &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
-        3,
-        1,
-        4,
-    );
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-}
-
-#[test]
-fn a_level_is_stepped_to_from_the_level_shown_and_given_back() {
-    let to_five = AT_ONCE.replace(
-        "light = { colour = \"warm\" }",
-        "light = { colour = \"warm\", level = 5 }",
-    );
-    let seen = the_program_with(
-        &to_five,
-        true,
-        &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
-        3,
-        1,
-        4,
-    );
-    let names: Vec<String> = seen
-        .lights
-        .iter()
-        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap()["name"].to_string())
-        .collect();
-    // Blue at 3: warm, two steps up to 5, then blue and two steps down to 3.
-    assert_eq!(
-        names,
-        [
-            "\"light_colour\"",
-            "\"light_brighter\"",
-            "\"light_brighter\"",
-            "\"light_colour\"",
-            "\"light_dimmer\"",
-            "\"light_dimmer\""
-        ],
-        "{:?}",
-        seen.lights
-    );
-    let done = &seen.events[3].why;
-    assert!(
-        done.contains("light warm: done, to level 5: done, done"),
-        "{done}"
-    );
-    assert!(
-        done.contains("light given back to on blue at 3: done, done, done"),
-        "{done}"
-    );
-}
-
-/// #940: with the switch, the light is asked of the ring from the skill
-/// and given back by asking with a time already passed; the actions part,
-/// which keeps the person's light, is never called.
-#[test]
-fn with_the_switch_a_skills_light_is_asked_of_the_ring_and_the_persons_never_touched() {
+fn a_skills_light_is_asked_of_pai_act_and_the_persons_never_touched() {
     let to_five = AT_ONCE.replace(
         "light = { colour = \"warm\" }",
         "light = { colour = \"warm\", level = 5 }",
     );
     let words = &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#];
-    let seen = the_program_on(&to_five, true, words, 3, 1, 4, Ring::Asked);
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    let seen = the_program_on(&to_five, true, words, 3, 1, 4, Act::There);
+    assert!(seen.calls.is_empty(), "{:?}", seen.calls);
     let done = &seen.events[3].why;
     assert!(
         done.contains("light warm: asked of the ring at level 5"),
         "{done}"
     );
-    assert!(
-        done.contains("say: spoken; light given back: asked again with a time already passed"),
-        "{done}"
-    );
+    assert!(done.contains("say: spoken; light given back"), "{done}");
     assert_eq!(seen.requests.len(), 2, "{:?}", seen.requests);
     let (asked, back) = (&seen.requests[0], &seen.requests[1]);
     assert_eq!(
@@ -2334,25 +2238,22 @@ fn with_the_switch_a_skills_light_is_asked_of_the_ring_and_the_persons_never_tou
     assert!(asked.claim.until_us > back.claim.until_us);
 
     // Without a level, the level the light has; a dim steps down from it.
-    let seen = the_program_on(AT_ONCE, true, words, 3, 1, 4, Ring::Asked);
+    let seen = the_program_on(AT_ONCE, true, words, 3, 1, 4, Act::There);
     assert_eq!(seen.requests[0].light, Light::new(true, "warm", 3).unwrap());
-    let seen = the_program_on(DIMS, true, words, 3, 1, 4, Ring::Asked);
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    let seen = the_program_on(DIMS, true, words, 3, 1, 4, Act::There);
+    assert!(seen.calls.is_empty(), "{:?}", seen.calls);
     assert_eq!(seen.requests[0].light, Light::new(true, "blue", 2).unwrap());
 }
 
-/// With the switch but no ring that takes requests, the light is left as it
-/// is, and the run says why.
+/// With no `pai-act` to take it, the light is left as it is, and the run says
+/// why.
 #[test]
-fn with_the_switch_and_nothing_to_take_it_the_light_is_left_and_the_run_says_why() {
+fn without_pai_act_the_light_is_left_and_the_run_says_why() {
     let words = &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#];
-    let seen = the_program_on(AT_ONCE, true, words, 3, 1, 4, Ring::Deaf);
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    let seen = the_program_on(AT_ONCE, true, words, 3, 1, 4, Act::Away);
+    assert!(seen.calls.is_empty(), "{:?}", seen.calls);
     let done = &seen.events[3].why;
-    assert!(
-        done.contains("light warm: left alone, since nothing takes light/request (the ring needs PAI_LIGHT_REQUESTS=on)"),
-        "{done}"
-    );
+    assert!(done.contains("light warm: not asked ("), "{done}");
     assert!(!done.contains("given back"), "{done}");
     assert!(done.contains("say: spoken"), "{done}");
 }
@@ -2376,20 +2277,10 @@ fn a_dim_until_it_ends_stays_past_the_says_outcome_until_the_trigger_ends() {
         4,
         Some(None),
     );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-    let outcome = *seen.answered_at.last().unwrap();
-    assert!(seen.lit_at[0] < outcome && outcome < seen.lit_at[1]);
+    asked_and_given_back(&seen, &Light::new(true, "blue", 2).unwrap());
     let done = &seen.events[3].why;
     assert!(
-        done.contains(
-            "say: spoken; held until its trigger ended; light given back to on blue at 3: done"
-        ),
+        done.contains("say: spoken; held until its trigger ended; light given back"),
         "{done}"
     );
 }
@@ -2448,9 +2339,12 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
     assert_eq!(seen.events[2].allowed, Some(true));
     let done = &seen.events[3].why;
     assert!(done.contains("look at the face: told the body"), "{done}");
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("say: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
     // A trigger run's own note is asked as a moment (#10683).
     assert_eq!(
         seen.asked.as_deref(),
@@ -2462,17 +2356,11 @@ fn the_program_looks_and_lights_with_the_words_and_gives_the_light_back() {
         seen.looked.as_deref(),
         Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
     );
-    assert_eq!(
-        seen.lights,
-        [
-            "{\"args\":{\"colour\":\"warm\"},\"name\":\"light_colour\",\"op\":\"call\"}\n",
-            "{\"args\":{\"colour\":\"blue\"},\"name\":\"light_colour\",\"op\":\"call\"}\n"
-        ]
-    );
+    asked_and_given_back(&seen, &Light::new(true, "warm", 3).unwrap());
 }
 
-/// A skill whose words the voice keeps (#939, (c)): the reminder due.
-const FROM_SCHEDULE: &str = r#"
+/// A skill whose words the voice keeps (#939, (c)): the news of handed-over work.
+const FROM_TASKS: &str = r#"
 [trigger]
 topic = "humans/faces/tracked"
 when = "appears"
@@ -2480,16 +2368,16 @@ when = "appears"
 policy = "hello"
 [[do]]
 light = { colour = "warm" }
-say = { from = "schedule" }
+say = { from = "tasks" }
 "#;
 
-/// #939, (c): `say = { from = "schedule" }` asks the voice for what it
-/// keeps, at a reminder's priority, with no words of the skill's own; the
+/// #939, (c): `say = { from = "tasks" }` asks the voice for what it
+/// keeps, at news' priority, with no words of the skill's own; the
 /// light comes with its `begun` and is given back, as for a note.
 #[test]
 fn a_say_from_the_voices_own_asks_for_it_by_source_and_moves_with_it() {
     let seen = the_program_with(
-        FROM_SCHEDULE,
+        FROM_TASKS,
         true,
         &[r#"{"event":"begun","at_us":5}"#, r#"{"outcome":"spoken"}"#],
         3,
@@ -2498,14 +2386,15 @@ fn a_say_from_the_voices_own_asks_for_it_by_source_and_moves_with_it() {
     );
     assert_eq!(
         seen.asked.as_deref(),
-        Some(
-            "{\"expires_in_ms\":30000,\"from\":\"schedule\",\"priority\":8,\"skill\":\"hello\"}\n"
-        )
+        Some("{\"expires_in_ms\":30000,\"from\":\"tasks\",\"priority\":5,\"skill\":\"hello\"}\n")
     );
     let done = &seen.events[3].why;
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("say: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
 }
 
 /// #938: the sound is asked of the voice's say service by its absolute
@@ -2531,9 +2420,12 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
     );
     assert!(asked.get("note").is_none());
     let done = &seen.events[3].why;
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("sound: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
     let refused = the_program_with(
         CHIMES,
         true,
@@ -2546,7 +2438,10 @@ fn a_sound_is_asked_of_the_voice_and_its_refusal_is_said_in_the_event() {
         refused.events[3].why,
         "sound: refused (the lamp is speaking)"
     );
-    assert_eq!(refused.lights.len(), 0, "nothing made with a sound refused");
+    assert!(
+        refused.requests.is_empty(),
+        "nothing made with a sound refused"
+    );
 }
 
 /// A skill's reminder (#6066): its run asks the actions part for what is set
@@ -2573,8 +2468,8 @@ fn a_remind_step_is_made_through_the_actions_part() {
         done.contains("remind at 22:00: not set, what is set could not be read"),
         "{done}"
     );
-    assert_eq!(seen.lights.len(), 1, "{:?}", seen.lights);
-    let asked: serde_json::Value = serde_json::from_str(&seen.lights[0]).unwrap();
+    assert_eq!(seen.calls.len(), 1, "{:?}", seen.calls);
+    let asked: serde_json::Value = serde_json::from_str(&seen.calls[0]).unwrap();
     assert_eq!(asked["name"], "list_reminders");
     assert!(asked.get("caller").is_none());
     assert!(seen.asked.is_none(), "a remind says nothing itself");
@@ -2587,7 +2482,7 @@ fn a_say_never_begun_moves_nothing_and_changes_no_light() {
     let done = &seen.events[3].why;
     assert_eq!(done, "say: expired");
     assert!(seen.asked.is_some());
-    assert_eq!((seen.looked, seen.lights.len()), (None, 0));
+    assert_eq!((seen.looked, seen.requests.len()), (None, 0));
 }
 
 /// With no choice to let it through, what a skill starts by itself is
@@ -2600,7 +2495,7 @@ fn the_program_does_nothing_without_the_choice() {
         [SkillStage::Triggered, SkillStage::Asked]
     );
     assert_eq!(
-        (seen.looked, seen.lights.len(), seen.asked),
+        (seen.looked, seen.requests.len(), seen.asked),
         (None, 0, None)
     );
 }
@@ -4359,7 +4254,7 @@ fn a_reading_pose_is_held_on_the_mood_socket_for_its_for_and_then_let_go() {
         3,
         1,
         4,
-        (Ring::Off, After::Nothing),
+        (Act::There, After::Nothing),
         true,
     );
     // Told at once when the say begins, then every second while it lasts:
@@ -4494,7 +4389,7 @@ fn a_tool_needs_no_trigger_and_a_look_needs_a_tool() {
         (
             TUTOR.replace(
                 "say = \"Tutor: a hint or a question, never the answer.\"",
-                "say = { from = \"schedule\" }",
+                "say = { from = \"tasks\" }",
             ),
             "say.from, in a skill with a tool",
         ),
@@ -4732,33 +4627,7 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    // The actions part, saying the colour it shows as the real one does.
-    let shown = bus.clone();
-    std::thread::spawn(move || {
-        let mut shown = shown
-            .publisher_declared("light/state", &Light::declaration(), "ring")
-            .unwrap();
-        for stream in actions.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let call: serde_json::Value = serde_json::from_str(&line).unwrap();
-            if let Some(colour) = call["args"]["colour"].as_str() {
-                shown
-                    .publish_json(1, &Light::new(true, colour, 3).unwrap())
-                    .unwrap();
-            }
-            // Counted before it is answered, as in
-            // `a_held_dim_asked_of_the_policy`: the runs' `done` follow the
-            // answers, and the calls are read after them (Tests' P3 on
-            // #4703).
-            let _ = called.send(line);
-            (&stream)
-                .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                .unwrap();
-        }
-    });
+    let act = ActStandIn::on(&bus);
     let tools = root.join("tools");
     let clock = Clock::at(root);
     let _running = Running(
@@ -4861,311 +4730,9 @@ fn a_declared_tool_is_in_the_tools_file_and_a_call_runs_the_skills_steps() {
         ]
     );
     assert!(seen[2].why.contains("still under way"), "{seen:?}");
-    let lights: Vec<String> = lights.try_iter().collect();
     // The page lit once, and after its second given back: nothing made for
     // the second call.
-    assert_eq!(lights.len(), 2, "{lights:?}");
-    assert!(
-        lights[0].contains("\"light_colour\"") && lights[0].contains("white"),
-        "{lights:?}"
-    );
-    assert!(lights[1].contains("blue"), "{lights:?}");
-}
-
-/// Cancels only during explicit fixture teardown. A scoped worker is joined
-/// before the child outside the scope is dropped, including on unwind.
-struct CancelActionReply(Arc<AtomicBool>);
-
-impl Drop for CancelActionReply {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::SeqCst);
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum ActionReplyStage {
-    Listening,
-    PartialRequest,
-    RequestRead,
-    AckWriteFailed {
-        kind: io::ErrorKind,
-        raw_os_error: Option<i32>,
-    },
-}
-
-/// Witnesses for the two lifecycle controls, unused by the tool-call cohort.
-struct ActionReplyWatch {
-    stages: mpsc::SyncSender<ActionReplyStage>,
-    release_ack: Option<mpsc::Receiver<()>>,
-}
-
-/// One Actions request and its complete ACK. None means explicit teardown,
-/// never an I/O error. Separate absolute accept and exchange budgets keep
-/// partial requests and writes from renewing the wait indefinitely.
-fn one_action_reply(
-    listener: UnixListener,
-    cancelled: &AtomicBool,
-    watch: Option<ActionReplyWatch>,
-) -> io::Result<Option<serde_json::Value>> {
-    use rustix::event::{PollFd, PollFlags, Timespec, poll};
-
-    const SLICE: Duration = Duration::from_millis(20);
-    const ACK: &[u8] = b"{\"ok\":true,\"result\":{}}\n";
-    let remaining = |deadline: Instant| {
-        deadline
-            .checked_duration_since(Instant::now())
-            .filter(|left| !left.is_zero())
-            .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "Actions mock deadline"))
-    };
-    let record = |stage| -> io::Result<()> {
-        if let Some(watch) = &watch {
-            watch.stages.try_send(stage).map_err(io::Error::other)?;
-        }
-        Ok(())
-    };
-    listener.set_nonblocking(true)?;
-    record(ActionReplyStage::Listening)?;
-    // Longer than the unchanged 10 s registry wait; neither call waits here.
-    let accept_by = Instant::now() + Duration::from_secs(20);
-    let mut stream = loop {
-        if cancelled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        let left = remaining(accept_by)?;
-        match listener.accept() {
-            Ok((stream, _)) => break stream,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                pai_ipc::readable(&listener, left.min(SLICE))?;
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        }
-    };
-    remaining(accept_by)?;
-    stream.set_nonblocking(false)?;
-    let exchange_by = Instant::now() + Duration::from_secs(2);
-    let mut line = Vec::new();
-    loop {
-        if cancelled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        stream.set_read_timeout(Some(remaining(exchange_by)?.min(SLICE)))?;
-        let mut bytes = [0; 1_024];
-        let n = match stream.read(&mut bytes) {
-            Ok(0) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::UnexpectedEof,
-                    "Actions mock request ended before its newline",
-                ));
-            }
-            Ok(n) => n,
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::Interrupted
-                        | io::ErrorKind::WouldBlock
-                        | io::ErrorKind::TimedOut
-                ) =>
-            {
-                continue;
-            }
-            Err(error) => return Err(error),
-        };
-        remaining(exchange_by)?;
-        let first = line.is_empty();
-        line.extend_from_slice(&bytes[..n]);
-        if line.len() > 8_192 {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "Actions mock request too large",
-            ));
-        }
-        if line.contains(&b'\n') {
-            break;
-        }
-        if first {
-            record(ActionReplyStage::PartialRequest)?;
-        }
-    }
-    let request = serde_json::from_slice(&line)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    // Configure before the control may close the peer. The ACK's absolute
-    // budget is enforced around nonblocking writes and bounded POLLOUT waits.
-    stream.set_nonblocking(true)?;
-    record(ActionReplyStage::RequestRead)?;
-    if let Some(release) = watch.as_ref().and_then(|watch| watch.release_ack.as_ref()) {
-        loop {
-            if cancelled.load(Ordering::SeqCst) {
-                return Ok(None);
-            }
-            match release.recv_timeout(remaining(exchange_by)?.min(SLICE)) {
-                Ok(()) => break,
-                Err(mpsc::RecvTimeoutError::Timeout) => continue,
-                Err(error) => return Err(io::Error::other(error)),
-            }
-        }
-    }
-    let mut written = 0;
-    while written < ACK.len() {
-        if cancelled.load(Ordering::SeqCst) {
-            return Ok(None);
-        }
-        remaining(exchange_by)?;
-        match stream.write(&ACK[written..]) {
-            Ok(0) => return Err(io::Error::new(io::ErrorKind::WriteZero, "Actions mock ACK")),
-            Ok(n) => written += n,
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                let timeout = Timespec::try_from(remaining(exchange_by)?.min(SLICE))
-                    .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
-                let mut ready = [PollFd::new(&stream, PollFlags::OUT)];
-                match poll(&mut ready, Some(&timeout)) {
-                    Ok(_) | Err(rustix::io::Errno::INTR) => {}
-                    Err(error) => return Err(error.into()),
-                }
-            }
-            Err(error) => {
-                record(ActionReplyStage::AckWriteFailed {
-                    kind: error.kind(),
-                    raw_os_error: error.raw_os_error(),
-                })?;
-                return Err(error);
-            }
-        }
-        remaining(exchange_by)?;
-    }
-    Ok(Some(request))
-}
-
-#[test]
-fn the_one_action_reply_reports_an_ack_write_error() {
-    let dir = tempfile::Builder::new()
-        .prefix("ak")
-        .tempdir_in("/tmp")
-        .unwrap();
-    let socket = dir.path().join("actions.sock");
-    let listener = UnixListener::bind(&socket).unwrap();
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let (stages, observed) = mpsc::sync_channel(4);
-    let (release, release_ack) = mpsc::sync_channel(1);
-    std::thread::scope(|scope| {
-        let _cancel = CancelActionReply(Arc::clone(&cancelled));
-        let worker = scope.spawn(move || {
-            one_action_reply(
-                listener,
-                &cancelled,
-                Some(ActionReplyWatch {
-                    stages,
-                    release_ack: Some(release_ack),
-                }),
-            )
-        });
-        let mut caller = UnixStream::connect(&socket).unwrap();
-        caller
-            .set_write_timeout(Some(Duration::from_secs(2)))
-            .unwrap();
-        caller
-            .write_all(
-                b"{\"op\":\"call\",\"name\":\"light_colour\",\"args\":{\"colour\":\"white\"}}\n",
-            )
-            .unwrap();
-        assert_eq!(
-            observed.recv_timeout(Duration::from_secs(2)).unwrap(),
-            ActionReplyStage::Listening
-        );
-        // The whole request was read; close the peer before allowing the ACK.
-        loop {
-            match observed.recv_timeout(Duration::from_secs(2)).unwrap() {
-                ActionReplyStage::RequestRead => break,
-                ActionReplyStage::PartialRequest => {}
-                stage => panic!("unexpected stage: {stage:?}"),
-            }
-        }
-        drop(caller);
-        release.send(()).unwrap();
-        let error = worker.join().expect("Actions worker panicked").unwrap_err();
-        assert_eq!(
-            observed
-                .try_recv()
-                .expect("no actual ACK write failure witnessed"),
-            ActionReplyStage::AckWriteFailed {
-                kind: error.kind(),
-                raw_os_error: error.raw_os_error(),
-            }
-        );
-        assert!(
-            matches!(
-                error.kind(),
-                io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset
-            ),
-            "{error}"
-        );
-    });
-}
-
-#[test]
-fn the_one_action_reply_joins_on_unwind_before_connect_and_during_a_partial_request() {
-    for partial in [false, true] {
-        let dir = tempfile::Builder::new()
-            .prefix("au")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let socket = dir.path().join("actions.sock");
-        let listener = UnixListener::bind(&socket).unwrap();
-        let cancelled = Arc::new(AtomicBool::new(false));
-        let (stages, observed) = mpsc::sync_channel(4);
-        let (finished, outcome) = mpsc::sync_channel(1);
-        // Kept outside the unwinding scope: EOF must not stand in for cancel.
-        let mut caller = None;
-        let mut unwinding_at = None;
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            std::thread::scope(|scope| {
-                let _cancel = CancelActionReply(Arc::clone(&cancelled));
-                scope.spawn(move || {
-                    let result = one_action_reply(
-                        listener,
-                        &cancelled,
-                        Some(ActionReplyWatch {
-                            stages,
-                            release_ack: None,
-                        }),
-                    );
-                    finished.send(result).unwrap();
-                });
-                assert_eq!(
-                    observed.recv_timeout(Duration::from_secs(2)).unwrap(),
-                    ActionReplyStage::Listening
-                );
-                if partial {
-                    let mut stream = UnixStream::connect(&socket).unwrap();
-                    stream
-                        .set_write_timeout(Some(Duration::from_secs(2)))
-                        .unwrap();
-                    stream.write_all(b"{\"op\":").unwrap();
-                    caller = Some(stream);
-                    assert_eq!(
-                        observed.recv_timeout(Duration::from_secs(2)).unwrap(),
-                        ActionReplyStage::PartialRequest
-                    );
-                }
-                unwinding_at = Some(Instant::now());
-                panic!("deliberate Actions fixture unwind");
-            });
-        }));
-        let panic = result.expect_err("the fixture must unwind");
-        assert_eq!(
-            panic.downcast_ref::<&str>(),
-            Some(&"deliberate Actions fixture unwind")
-        );
-        // Returning from scope proves the worker joined; the result proves
-        // explicit cancellation, rather than timeout, EOF or a hidden panic.
-        assert_eq!(outcome.try_recv().unwrap().unwrap(), None);
-        assert!(
-            unwinding_at.unwrap().elapsed() < Duration::from_secs(2),
-            "partial={partial}: cleanup exceeded its bound"
-        );
-        drop(caller);
-    }
+    assert_eq!(act.lights(), ["white", "back"]);
 }
 
 /// A skill whose tool only makes things: nothing to tell the model, so a
@@ -5183,77 +4750,64 @@ fn a_repeat_call_with_only_made_steps_is_refused_while_its_run_is_under_way() {
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
+    let act = ActStandIn::on(&bus);
     let tools = root.join("tools");
-    // This child outlives the scope's worker, even if an assertion unwinds.
-    let mut running: Option<Running> = None;
-    let cancelled = Arc::new(AtomicBool::new(false));
-    std::thread::scope(|scope| {
-        let _cancel = CancelActionReply(Arc::clone(&cancelled));
-        let worker = scope.spawn(move || one_action_reply(actions, &cancelled, None));
-        running = Some(Running(
-            Command::new(env!("CARGO_BIN_EXE_pai-skills"))
-                .env("PAI_SKILLS_ANY_ASKER", "on")
-                .args([
-                    "--dir".as_ref(),
-                    root.join("skills").as_os_str(),
-                    "--bus-root".as_ref(),
-                    root.join("bus").as_os_str(),
-                    "--actions-socket".as_ref(),
-                    root.join("actions.sock").as_os_str(),
-                    "--tools-dir".as_ref(),
-                    tools.as_os_str(),
-                ])
-                .spawn()
-                .unwrap(),
-        ));
-        skill_with(
-            &root.join("skills"),
-            "glow",
-            &TUTOR
-                .replace("check_my_work", "glow")
-                .replace("look = true\n", "")
-                .replace(
-                    "say = \"Tutor: a hint or a question, never the answer.\"\n",
-                    "",
-                )
-                .replace("for = \"1s\"", "for = \"3s\""),
-        );
-        let deadline = Instant::now() + Duration::from_secs(10);
-        while !tools.join("tools.json").exists() {
-            assert!(Instant::now() < deadline, "no tools file");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        let call = || {
-            let stream = std::os::unix::net::UnixStream::connect(tools.join("call.sock")).unwrap();
-            writeln!(&stream, r#"{{"op":"call","name":"glow","args":{{}}}}"#).unwrap();
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            serde_json::from_str::<serde_json::Value>(&line).unwrap()
-        };
-        ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
-            .unwrap();
-        let first = call();
-        assert_eq!(first["ok"], true, "{first}");
-        assert_eq!(first["result"]["next"], "Done.");
-        // A tool without a look asks the voice for none.
-        assert!(first["result"].get("look").is_none(), "{first}");
-        let again = call();
-        assert_eq!(again["ok"], false, "{again}");
-        assert_eq!(again["error"], "I'm still doing that.");
-        // No wait was added before or between those calls. Join the initial
-        // exchange after both assertions, before Running can close its peer.
-        let made = worker
-            .join()
-            .expect("Actions worker panicked")
-            .expect("Actions exchange failed")
-            .expect("Actions exchange cancelled before teardown");
-        assert_eq!(
-            made,
-            serde_json::json!({"op":"call", "name":"light_colour", "args":{"colour":"white"}})
-        );
-    });
-    drop(running);
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-skills"))
+            .env("PAI_SKILLS_ANY_ASKER", "on")
+            .args([
+                "--dir".as_ref(),
+                root.join("skills").as_os_str(),
+                "--bus-root".as_ref(),
+                root.join("bus").as_os_str(),
+                "--actions-socket".as_ref(),
+                root.join("actions.sock").as_os_str(),
+                "--tools-dir".as_ref(),
+                tools.as_os_str(),
+            ])
+            .spawn()
+            .unwrap(),
+    );
+    skill_with(
+        &root.join("skills"),
+        "glow",
+        &TUTOR
+            .replace("check_my_work", "glow")
+            .replace("look = true\n", "")
+            .replace(
+                "say = \"Tutor: a hint or a question, never the answer.\"\n",
+                "",
+            )
+            .replace("for = \"1s\"", "for = \"3s\""),
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !tools.join("tools.json").exists() {
+        assert!(Instant::now() < deadline, "no tools file");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let call = || {
+        let stream = std::os::unix::net::UnixStream::connect(tools.join("call.sock")).unwrap();
+        writeln!(&stream, r#"{{"op":"call","name":"glow","args":{{}}}}"#).unwrap();
+        let mut line = String::new();
+        BufReader::new(&stream).read_line(&mut line).unwrap();
+        serde_json::from_str::<serde_json::Value>(&line).unwrap()
+    };
+    ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
+        .unwrap();
+    let first = call();
+    assert_eq!(first["ok"], true, "{first}");
+    assert_eq!(first["result"]["next"], "Done.");
+    // A tool without a look asks the voice for none.
+    assert!(first["result"].get("look").is_none(), "{first}");
+    let again = call();
+    assert_eq!(again["ok"], false, "{again}");
+    assert_eq!(again["error"], "I'm still doing that.");
+    let mut lights = act.lights();
+    while lights.is_empty() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+        lights = act.lights();
+    }
+    assert_eq!(lights, ["white"]);
 }
 
 /// A repeat call while the run's light is still on holds its pose again,
@@ -5272,19 +4826,7 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let mut ring = bus
         .publisher_declared("light/state", &Light::declaration(), "ring")
         .unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    std::thread::spawn(move || {
-        for stream in actions.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            // Kept before it is answered: a call answered was seen.
-            let _ = called.send(line);
-            (&stream)
-                .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                .unwrap();
-        }
-    });
+    let act = ActStandIn::on(&bus);
     let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
     mood.set_read_timeout(Some(Duration::from_millis(200)))
         .unwrap();
@@ -5293,7 +4835,6 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     let _running = Running(
         Command::new(env!("CARGO_BIN_EXE_pai-skills"))
             .env("PAI_SKILLS_ANY_ASKER", "on")
-            .env_remove("PAI_LIGHT_REQUESTS")
             .env_remove("PAI_BODY_REQUESTS")
             .args(["--boot-id", "boot-test"])
             .args([
@@ -5388,8 +4929,7 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     // voice asks the eyes as the answer's first audio plays, with the head
     // already moving, so the eyes wait for it to settle over the page.
     assert!(posed(), "the pose came after the answer");
-    let lit = lights.try_recv().expect("the light came after the answer");
-    assert!(lit.contains("white"), "{lit}");
+    assert_eq!(act.lights(), ["white"], "the light came after the answer");
     let first = 1 + poses(Duration::from_millis(3_500), 2);
     // Let go: nothing said between the pose's end and the second call.
     let quiet = poses(Duration::from_millis(1_500), 0);
@@ -5400,8 +4940,8 @@ fn a_repeat_tool_call_holds_the_runs_pose_again_and_only_that() {
     assert_eq!((first, quiet, second), (3, 0, 3));
     // The light was made once, taken above: the second call made only the
     // pose.
-    let lights: Vec<String> = lights.try_iter().collect();
-    assert!(lights.is_empty(), "{lights:?}");
+    let lights = act.lights();
+    assert!(!lights.contains(&"white".to_owned()), "{lights:?}");
 }
 
 #[test]
@@ -5947,28 +5487,11 @@ fn the_dance_asking(
     skill_with(&root.join("skills"), "nods", NODS);
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
-    let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
-    let (called, lights) = mpsc::channel();
-    let ring = bus.clone();
-    std::thread::spawn(move || {
-        let mut shown = ring
-            .publisher_declared("light/state", &Light::declaration(), "ring")
-            .unwrap();
-        let mut light = Light::new(true, "blue", 3).unwrap();
-        for stream in actions.incoming().flatten() {
-            let mut line = String::new();
-            BufReader::new(&stream).read_line(&mut line).unwrap();
-            let call: serde_json::Value = serde_json::from_str(&line).unwrap();
-            if call["name"] == "light_colour" {
-                light.colour = call["args"]["colour"].as_str().unwrap().into();
-            }
-            shown.publish_json(1, &light).unwrap();
-            (&stream)
-                .write_all(b"{\"ok\":true,\"result\":{}}\n")
-                .unwrap();
-            let _ = called.send(line);
-        }
-    });
+    let light = ActStandIn::on(&bus);
+    bus.publisher_declared("light/state", &Light::declaration(), "ring")
+        .unwrap()
+        .publish_json(1, &Light::new(true, "blue", 3).unwrap())
+        .unwrap();
     let mood = UnixDatagram::bind(root.join("mood.sock")).unwrap();
     let (moved, gestures) = mpsc::channel();
     let (lost, dropped) = mpsc::channel();
@@ -6048,7 +5571,7 @@ fn the_dance_asking(
     }
     // Nothing moves or lights while the lamp speaks its line.
     assert!(gestures.try_recv().is_err());
-    assert!(lights.try_recv().is_err());
+    assert!(light.lights().is_empty());
     // A line said to its end leaves the voice resting (lamp-06c1's asks 8,
     // 14 and 16); one spoken over, listening.
     let after = if ending == Line::Cut {
@@ -6114,7 +5637,7 @@ fn the_dance_asking(
     assert!(dropped.is_empty(), "dropped {dropped:?}; {}", done.why);
     played.extend(gestures.try_iter());
     reached += taken.try_iter().count();
-    (stopped, played, lights.try_iter().collect(), done, reached)
+    (stopped, played, light.lights(), done, reached)
 }
 
 #[test]
@@ -6137,13 +5660,8 @@ fn a_dance_waits_for_the_line_plays_twice_and_gives_the_light_back_at_its_end() 
         between >= nod && between < nod + Duration::from_millis(300),
         "{between:?}"
     );
-    assert!(lights[0].contains("warm"), "{lights:?}");
-    assert!(lights.last().unwrap().contains("blue"), "{lights:?}");
-    assert!(
-        done.why.contains("light given back to on blue at 3"),
-        "{}",
-        done.why
-    );
+    assert_eq!(lights, ["warm", "back"]);
+    assert!(done.why.contains("light given back"), "{}", done.why);
 }
 
 #[test]
@@ -6273,7 +5791,7 @@ fn a_hand_on_the_body_ends_the_dance_and_the_clip_is_not_sent_again() {
         "{}",
         done.why
     );
-    assert!(lights.last().unwrap().contains("blue"), "{lights:?}");
+    assert_eq!(lights.last().unwrap(), "back");
 }
 
 #[test]
@@ -6677,26 +6195,6 @@ policy = "nudge"
 light = { dim = 1, until = "ends" }
 "#;
 
-#[test]
-fn a_dim_until_it_ends_is_held_and_given_back_when_the_trigger_ends() {
-    let seen = the_program_then(DIM_WHILE, true, &[], 3, 1, 4, Some(None));
-    let done = &seen.events[3];
-    assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
-    assert!(
-        done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-}
-
 /// With the ring asked (#1132), a dim held until its trigger ends is asked
 /// of the ring, kept while it holds, and given back the same way.
 #[test]
@@ -6708,10 +6206,10 @@ fn a_dim_until_it_ends_asked_of_the_ring_is_given_back_when_the_trigger_ends() {
         3,
         1,
         4,
-        (Ring::Asked, After::Leaves(None)),
+        (Act::There, After::Leaves(None)),
         false,
     );
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.calls.is_empty(), "{:?}", seen.calls);
     let done = &seen.events[3].why;
     assert!(done.contains("held until its trigger ended"), "{done}");
     assert!(seen.requests.len() >= 2, "{:?}", seen.requests);
@@ -6747,10 +6245,10 @@ fn the_light_going_out_is_asked_of_the_ring_with_its_fade_and_given_back_when_th
         3,
         1,
         4,
-        (Ring::Asked, After::Leaves(None)),
+        (Act::There, After::Leaves(None)),
         false,
     );
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.calls.is_empty(), "{:?}", seen.calls);
     let done = &seen.events[3].why;
     assert!(
         done.contains("light out: asked of the ring, faded into over 30000 ms")
@@ -6760,7 +6258,7 @@ fn the_light_going_out_is_asked_of_the_ring_with_its_fade_and_given_back_when_th
     );
     assert!(seen.requests.len() >= 2, "{:?}", seen.requests);
     let (asked, back) = (&seen.requests[0], seen.requests.last().unwrap());
-    assert_eq!(asked.light, Light::new(false, "blue", 3).unwrap());
+    assert!(!asked.light.on, "{asked:?}");
     assert_eq!((asked.fade_ms, asked.pattern), (Some(30_000), None));
     assert!(asked.check().is_ok(), "{asked:?}");
     assert_eq!(back.light, asked.light);
@@ -6768,27 +6266,6 @@ fn the_light_going_out_is_asked_of_the_ring_with_its_fade_and_given_back_when_th
         !back.claim.holds_at("boot-test", pai_ipc::monotonic_us()),
         "{back:?}"
     );
-}
-
-/// #1677: without the ring's switch the light is left alone, never turned
-/// off as the person's own, and the run says why.
-#[test]
-fn without_the_ring_the_light_is_never_put_out() {
-    let seen = the_program_then(OUT_WHILE, true, &[], 3, 1, 4, Some(None));
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
-    let done = seen
-        .events
-        .iter()
-        .find(|event| event.stage == SkillStage::Done)
-        .expect("done");
-    assert!(
-        done.why.contains(
-            "light out: left alone, since only the ring puts it out (PAI_LIGHT_REQUESTS=on)"
-        ),
-        "{}",
-        done.why
-    );
-    assert!(!done.why.contains("held until"), "{}", done.why);
 }
 
 /// #1677: `out` is its own light step: only with `over` (1 to 60 s) and
@@ -6922,20 +6399,6 @@ fn a_blink_asked_of_a_made_skill_is_a_pulse_and_never_an_out_with_a_colour() {
     }
 }
 
-#[test]
-fn a_light_someone_changed_while_it_was_held_is_left_as_it_is() {
-    let theirs = Light::new(true, "red", 5).unwrap();
-    let seen = the_program_then(DIM_WHILE, true, &[], 3, 1, 4, Some(Some(theirs)));
-    let done = &seen.events[3];
-    assert!(
-        done.why
-            .contains("changed meanwhile or not known, so left as it is"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 1, "{:?}", seen.lights);
-}
-
 /// A dim held while someone is in view, its skill's folder removed while
 /// they are still there: the reload gives the light back and the run is
 /// done (#1066's P3).
@@ -6948,24 +6411,17 @@ fn a_dim_held_until_it_ends_is_given_back_when_its_skill_is_removed() {
         3,
         1,
         4,
-        (Ring::Off, After::Removed),
+        (Act::There, After::Removed),
         false,
     );
     let done = &seen.events[3];
     assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
     assert!(
-        done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
+        done.why.contains("held until its trigger ended") && done.why.contains("light given back"),
         "{}",
         done.why
     );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(
-        seen.lights[1].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
+    asked_and_given_back(&seen, &Light::new(true, "blue", 2).unwrap());
 }
 
 /// #1681: a pale breath held while someone is in view (Not feeling well's
@@ -6992,10 +6448,10 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
         3,
         1,
         4,
-        (Ring::Asked, After::Leaves(None)),
+        (Act::There, After::Leaves(None)),
         false,
     );
-    assert!(seen.lights.is_empty(), "{:?}", seen.lights);
+    assert!(seen.calls.is_empty(), "{:?}", seen.calls);
     let done = &seen.events[3].why;
     assert!(
         done.contains(
@@ -7023,46 +6479,6 @@ fn a_breath_until_it_ends_is_asked_of_the_ring_and_given_back_when_the_trigger_e
     );
 }
 
-/// #1681: without the ring the breath is the actions part's steady pale
-/// light, held until the trigger ends and then given back.
-#[test]
-fn a_breath_until_it_ends_without_the_ring_is_held_steady_and_given_back() {
-    let seen = the_program_then(BREATH_WHILE, true, &[], 3, 1, 4, Some(None));
-    let done = &seen.events[3];
-    assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
-    assert!(
-        done.why.contains("steady: its pattern needs the ring's")
-            && done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 4, "{:?}", seen.lights);
-    assert!(seen.lights[0].contains("\"white\""), "{:?}", seen.lights);
-    assert!(seen.lights[1].contains("light_dimmer"), "{:?}", seen.lights);
-    assert!(seen.lights[2].contains("\"blue\""), "{:?}", seen.lights);
-    assert!(
-        seen.lights[3].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
-}
-
-/// #1681: a light the person changed while the breath was held is theirs.
-#[test]
-fn a_light_changed_while_a_breath_was_held_is_left_as_it_is() {
-    let theirs = Light::new(true, "red", 5).unwrap();
-    let seen = the_program_then(BREATH_WHILE, true, &[], 3, 1, 4, Some(Some(theirs)));
-    let done = &seen.events[3];
-    assert!(
-        done.why
-            .contains("changed meanwhile or not known, so left as it is"),
-        "{}",
-        done.why
-    );
-    assert_eq!(seen.lights.len(), 2, "{:?}", seen.lights);
-}
-
 /// #1681: the breath held, its skill's folder removed while the trigger
 /// still holds: the reload gives the light back and the run is done.
 #[test]
@@ -7074,24 +6490,17 @@ fn a_breath_held_until_it_ends_is_given_back_when_its_skill_is_removed() {
         3,
         1,
         4,
-        (Ring::Off, After::Removed),
+        (Act::There, After::Removed),
         false,
     );
     let done = &seen.events[3];
     assert_eq!(done.stage, SkillStage::Done, "{:?}", seen.events);
     assert!(
-        done.why.contains("held until its trigger ended")
-            && done.why.contains("light given back to on blue at 3"),
+        done.why.contains("held until its trigger ended") && done.why.contains("light given back"),
         "{}",
         done.why
     );
-    assert_eq!(seen.lights.len(), 4, "{:?}", seen.lights);
-    assert!(seen.lights[2].contains("\"blue\""), "{:?}", seen.lights);
-    assert!(
-        seen.lights[3].contains("light_brighter"),
-        "{:?}",
-        seen.lights
-    );
+    asked_and_given_back(&seen, &Light::new(true, "white", 2).unwrap());
 }
 
 /// #1681: a colour takes `until = "ends"`, held and named so; never with a
@@ -7573,10 +6982,9 @@ fn each_item_of_a_list_comes_or_turns_and_a_restart_or_reload_is_not_news() {
     );
 }
 
-/// #1237: an item's `from = "tasks"` ask names its task, and a
-/// `from = "schedule"` ask never does, since the voice refuses `task` on it.
+/// #1237: an item's `from = "tasks"` ask names its task.
 #[test]
-fn an_items_tasks_ask_names_its_task_and_a_schedule_ask_does_not() {
+fn an_items_tasks_ask_names_its_task() {
     let dir = tempfile::tempdir().unwrap();
     let says = |from: &str| {
         let skill = load(&skill_with(
@@ -7603,10 +7011,6 @@ fn an_items_tasks_ask_names_its_task_and_a_schedule_ask_does_not() {
     assert_eq!(
         says("tasks"),
         [("say", serde_json::json!({ "from": "tasks", "task": 7 }))]
-    );
-    assert_eq!(
-        says("schedule"),
-        [("say", serde_json::json!({ "from": "schedule" }))]
     );
 }
 
@@ -8264,8 +7668,10 @@ struct ToolProgram {
     tools: PathBuf,
     clock: Clock,
     mood: UnixDatagram,
-    /// Each call to the actions part, in order.
+    /// Each call to the actions part, and each act asked of `pai-act`, in order.
     lights: mpsc::Receiver<String>,
+    /// `act/ask` is served while this is held.
+    _acts: Arc<()>,
     voice: pai_bus::Publisher,
     /// The voice's `voice/heard` publisher: one voice boot until
     /// [`ToolProgram::restart_voice`].
@@ -8347,6 +7753,61 @@ impl ToolProgram {
         let bus = Bus::new(root.join("bus")).unwrap();
         let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
         let (called, lights) = mpsc::channel();
+        // A light the person keeps is asked of `pai-act`, which has it made
+        // and shown before it answers.
+        let mut acts = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "act",
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let serving = Arc::new(());
+        let served = Arc::downgrade(&serving);
+        let (kept, showing) = (called.clone(), bus.clone());
+        std::thread::spawn(move || {
+            let mut shown = showing
+                .publisher_declared("light/state", &Light::declaration(), "ring")
+                .unwrap();
+            let mut last = serde_json::Value::Null;
+            while served.strong_count() > 0 {
+                let Ok(Some(call)) = acts.recv(Duration::from_millis(100)) else {
+                    continue;
+                };
+                let args = call.body["action"]["args"].clone();
+                if let Some(colour) = args["to"].as_str().filter(|to| Light::is_colour(to)) {
+                    shown
+                        .publish_json(1, &Light::new(true, colour, 3).unwrap())
+                        .unwrap();
+                }
+                // A light of a skill's own, once however often it is renewed, and
+                // `back` as it is given back.
+                let action = call.body["action"].clone();
+                let withdrawn = action["kind"] == "withdraw";
+                let what = if withdrawn {
+                    "back".into()
+                } else {
+                    action["what"].clone()
+                };
+                // Kept before it is answered: a call answered was seen.
+                if action != last {
+                    let _ =
+                        kept.send(serde_json::json!({ "args": args, "what": what }).to_string());
+                    last = action;
+                }
+                let given = ActAskReply {
+                    turn: "given".into(),
+                    ..ActAskReply::default()
+                };
+                acts.reply(call, Ok(serde_json::json!(given))).unwrap();
+            }
+        });
         let shown = bus.clone();
         std::thread::spawn(move || {
             let mut shown = shown
@@ -8425,6 +7886,7 @@ impl ToolProgram {
             clock,
             mood,
             lights,
+            _acts: serving,
             voice,
             heard: std::sync::Mutex::new(None),
             _running: running,
@@ -8484,7 +7946,12 @@ impl ToolProgram {
     fn colours_within(&self, least: usize, within: Duration) -> Vec<String> {
         let colour = |line: String| {
             let call: serde_json::Value = serde_json::from_str(&line).ok()?;
-            call["args"]["colour"].as_str().map(str::to_owned)
+            let args = &call["args"];
+            let to = args["to"].as_str().filter(|to| Light::is_colour(to));
+            let what = call["what"]
+                .as_str()
+                .filter(|to| Light::is_colour(to) || *to == "back");
+            to.or(what).map(str::to_owned)
         };
         let deadline = Instant::now() + within;
         let mut colours = Vec::new();
@@ -8968,7 +8435,7 @@ show = "short"
     assert_eq!(program.colours(1), ["green"]);
     program.clock.skip(Duration::from_millis(2_100));
     // Given back as it was: blue.
-    assert_eq!(program.colours(1), ["blue"]);
+    assert_eq!(program.colours(1), ["back"]);
     // Again, and someone speaks during its first frame: the next frame is
     // never shown, and the light is given back at once.
     assert_eq!(program.call("light_show", "{}")["ok"], true);
@@ -8988,7 +8455,7 @@ show = "short"
     // frame's two seconds end: a look at the frame's end alone is too late.
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        ["back"]
     );
     program.clock.skip(Duration::from_secs(5));
     assert_eq!(program.colours(0), Vec::<String>::new());
@@ -9058,7 +8525,7 @@ fn a_line_with_no_words_does_not_stop_a_light_show() {
 #[test]
 fn a_later_turns_words_stop_a_light_show() {
     let (after, done) = show_over_a_line("stop", 24);
-    assert_eq!(after, ["blue"], "{}", done.why);
+    assert_eq!(after, ["back"], "{}", done.why);
     assert!(
         done.why
             .contains("show short: stopped in frame 1 of 3, someone spoke to the lamp"),
@@ -9082,7 +8549,7 @@ fn the_asking_turns_late_words_do_not_stop_a_light_show() {
     );
 }
 
-/// A show after the model's line, as light-show has it (#5745).
+/// A show after the model's line (#5745).
 const SHOW_AFTER_SAY: &str = r#"
 tool = "light_show"
 [[do]]
@@ -9679,7 +9146,7 @@ fn a_found_with_no_look_held_is_refused() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        ["back"]
     );
     let after = program.call("look_for", r#"{"place":"found"}"#);
     assert_eq!(after["ok"], false, "{after}");
@@ -9879,7 +9346,7 @@ fn someone_speaking_ends_a_search_its_pose_and_its_light() {
     // Given back well before the search's ten seconds.
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        ["back"]
     );
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
@@ -9942,7 +9409,7 @@ fn a_line_with_no_words_does_not_end_a_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        ["back"]
     );
 }
 
@@ -9962,7 +9429,7 @@ fn words_after_the_voice_starts_again_end_a_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        ["back"]
     );
 }
 
@@ -9989,7 +9456,7 @@ fn the_asking_lines_late_words_do_not_end_its_search() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        ["back"]
     );
 }
 
@@ -10018,7 +9485,7 @@ fn a_pause_ends_a_search_its_pose_and_its_light() {
     program.clock.skip(Duration::from_millis(300));
     assert_eq!(
         program.colours_within(1, Duration::from_millis(600)),
-        ["blue"]
+        ["back"]
     );
     let _before = program.said();
     assert_eq!(program.poses(Duration::from_secs(3)), Vec::<String>::new());
@@ -10198,7 +9665,7 @@ fn a_searchs_pose_held_past_its_run_ends(paused: bool) {
     assert_eq!(program.call("look_for", r#"{"place":"right"}"#)["ok"], true);
     // The run's ten seconds end: its light given back, the right still held.
     let held = program.poses(Duration::from_secs(3));
-    assert_eq!(program.colours(1), ["blue"]);
+    assert_eq!(program.colours(1), ["back"]);
     assert!(
         held.iter().filter(|pose| *pose == right).count() >= 2,
         "{held:?}"
@@ -10638,9 +10105,12 @@ fn exact_words_reach_the_voice_unchanged_at_their_priority() {
     // its exact path.
     assert!(asked.get("exact").is_none(), "{asked}");
     let done = &seen.events[3].why;
-    assert!(done.contains("light warm: done"), "{done}");
+    assert!(
+        done.contains("light warm: asked of the ring at level 3"),
+        "{done}"
+    );
     assert!(done.contains("say: spoken"), "{done}");
-    assert!(done.contains("light given back to on blue at 3"), "{done}");
+    assert!(done.contains("light given back"), "{done}");
 }
 
 /// #5999: the skills' word-for-word lines (Smoky air's and each of Head
@@ -12069,6 +11539,7 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
     );
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+    let act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mut presence = bus
@@ -12113,7 +11584,6 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -12220,6 +11690,42 @@ fn guard_mode_texts_a_visit_on_messages_out_and_ends_on_the_askers_face() {
         "its mark shows: counting visits",
         "initial or re-asked mark",
     );
+    // It is asked for as a light that is owed, which a stop leaves on.
+    let marks = act.asked();
+    assert!(marks.iter().any(pai_msgs::ActRequest::owed), "{marks:?}");
+    // Its next renewal refused: nothing is counted from then on, until one is taken and shows.
+    let not_shown =
+        |why: &str| format!("its mark is not shown ({why}): no visit counted until it is");
+    act.refuse(Some("held"));
+    clock.skip(pai_skills::glow::GLOW_EVERY);
+    watch_said(&mut events, &not_shown("held"), "a refused renewal");
+    act.refuse(None);
+    act.asked();
+    clock.skip(pai_skills::glow::GLOW_EVERY);
+    let until = Instant::now() + Duration::from_secs(5);
+    while act.asked().is_empty() {
+        assert!(Instant::now() < until, "the mark was not asked for again");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // The ring's light ended, by the ring's own word: the same.
+    let mut shown = |events: &mut pai_bus::Subscriber, after| {
+        still_shows(&mut reached, &mark, events, after);
+    };
+    shown(&mut events, "a renewal taken again");
+    bus.publisher_declared(
+        pai_msgs::RobotOutcome::TOPIC,
+        &pai_msgs::RobotOutcome::declaration(),
+        "ring",
+    )
+    .unwrap()
+    .publish_json(
+        1,
+        &serde_json::json!({"ask": mark.id, "who": "light", "what": "light.blue",
+                "outcome": "cut", "why": "stopped", "at_us": 1, "took_ms": 1}),
+    )
+    .unwrap();
+    watch_said(&mut events, &not_shown("stopped"), "the ring ended it");
+    shown(&mut events, "shown again");
     // A leaves; someone comes and stays two minutes, then goes.
     eyes.know(None);
     eyes.heard();
@@ -12378,6 +11884,7 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
     );
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+    let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mut presence = bus
@@ -12412,7 +11919,6 @@ fn guard_mode_counts_only_while_its_mark_shows_and_asks_for_it_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -12578,6 +12084,7 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
     );
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+    let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mut presence = bus
@@ -12615,7 +12122,6 @@ fn guard_mode_pauses_under_the_persons_light_until_they_ask_again() {
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -12816,6 +12322,7 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
     );
     let bus = Bus::new(root.join("bus")).unwrap();
     let mut requests = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+    let _act = ActStandIn::on(&bus);
     let mut texts = bus.subscribe(MessageOut::TOPIC, "phone").unwrap();
     let mut events = bus.subscribe(SkillEvent::TOPIC, "test").unwrap();
     let mut presence = bus
@@ -12843,7 +12350,6 @@ fn guard_mode_counts_nothing_once_the_ring_has_not_confirmed_its_mark_for_30_s()
                 OsStr::new("boot-test"),
             ])
             .args(clock.args())
-            .env("PAI_LIGHT_REQUESTS", "on")
             .spawn()
             .unwrap(),
     );
@@ -15706,49 +15212,28 @@ fn a_history_from_before_its_words_says_the_built_in_ones_for_one_release() {
     );
 }
 
-/// #940's next move: Task news' and Reminders' words are their own
-/// `[news.words]` and `[reminder.words]`, which the voice reads from the
-/// installed file. pai-skills holds them to the voice's own check: a copy
-/// from before them still loads (the voice says its built-in words, for
-/// one release), a line with a slot not its own is refused, and so is the
-/// table in a skill whose say is not from its source.
+/// #940's next move: Task news' words are its own `[news.words]`, which the
+/// voice reads from the installed file. pai-skills holds them to the voice's
+/// own check: a copy from before them still loads (the voice says its
+/// built-in words, for one release), a line with a slot not its own is
+/// refused, and so is the table in a skill whose say is not from its source.
 #[test]
-fn news_and_reminder_words_are_checked_as_the_voice_reads_them() {
+fn news_words_are_checked_as_the_voice_reads_them() {
     let dir = tempfile::tempdir().unwrap();
-    for (name, toml, section, line, broken, from) in [
-        (
-            "task-news",
-            include_str!("../../../../../skills/task-news/skill.toml"),
-            "news",
-            "two = \"two\"",
-            "two = \"{who}\"",
-            "say = { from = \"tasks\" }",
-        ),
-        (
-            "reminders",
-            include_str!("../../../../../skills/reminders/skill.toml"),
-            "reminder",
-            "day = \"about {count} day\"",
-            "day = \"about one day\"",
-            "say = { from = \"schedule\" }",
-        ),
-    ] {
-        load(&skill_with(&dir.path().join("own"), name, toml)).unwrap();
-        let older = &toml[..toml.find("\n# What it says (#940)").unwrap()];
-        load(&skill_with(&dir.path().join("older"), name, older)).unwrap();
-        let bad = toml.replace(line, broken);
-        assert_ne!(bad, toml);
-        let why = load(&skill_with(&dir.path().join("bad"), name, &bad)).unwrap_err();
-        assert!(why.contains(&format!("[{section}.words] ")), "{why}");
-        // The same words in a skill whose say is a note of its own.
-        let noted = toml.replace(from, "say = \"Tell them.\"");
-        assert_ne!(noted, toml);
-        let why = load(&skill_with(&dir.path().join("noted"), name, &noted)).unwrap_err();
-        assert!(
-            why.contains(&format!("[{section}] is the words of a say")),
-            "{why}"
-        );
-    }
+    let name = "task-news";
+    let toml = include_str!("../../../../../skills/task-news/skill.toml");
+    load(&skill_with(&dir.path().join("own"), name, toml)).unwrap();
+    let older = &toml[..toml.find("\n# What it says (#940)").unwrap()];
+    load(&skill_with(&dir.path().join("older"), name, older)).unwrap();
+    let bad = toml.replace("two = \"two\"", "two = \"{who}\"");
+    assert_ne!(bad, toml);
+    let why = load(&skill_with(&dir.path().join("bad"), name, &bad)).unwrap_err();
+    assert!(why.contains("[news.words] "), "{why}");
+    // The same words in a skill whose say is a note of its own.
+    let noted = toml.replace("say = { from = \"tasks\" }", "say = \"Tell them.\"");
+    assert_ne!(noted, toml);
+    let why = load(&skill_with(&dir.path().join("noted"), name, &noted)).unwrap_err();
+    assert!(why.contains("[news] is the words of a say"), "{why}");
 }
 
 #[test]
@@ -16647,12 +16132,47 @@ fn resting_a_budget_queue_and_a_while_without_a_wait_say_why_not_run() {
     );
 }
 
-// The core skill offers a chance to Voice; a Schedule count is not a delivery
-// receipt. These tests keep that trigger boundary separate from the runner's
-// existing requirement that Voice begin the say before the body moves.
-mod reminder_pending {
+// `when = "changes"` on Schedule's queue, as a skill that watches it would
+// have it: one chance for each change of what is waiting, none for a renewal.
+mod queue_changes {
     use super::*;
     use pai_msgs::{ClockStamp, ScheduleDue, ScheduleNotice};
+
+    const WATCHES_THE_QUEUE: &str = r#"
+[permissions]
+topics = ["schedule/due", "humans/faces/tracked", "voice/state"]
+speak = true
+body = true
+[trigger]
+topic = "schedule/due"
+field = "pending"
+above = 0.5
+when = "changes"
+changes = ["store_id", "pending", "oldest.id", "oldest.delivery"]
+[[while]]
+topic = "schedule/due"
+field = "ready"
+equals = true
+[[while]]
+topic = "schedule/due"
+field = "enabled"
+equals = true
+[[while]]
+topic = "voice/state"
+field = "state"
+equals = "resting"
+[ask]
+policy = "moment"
+[[do]]
+body = { look_at = "face" }
+say = "Something is waiting."
+"#;
+
+    /// A skill that watches Schedule's queue.
+    fn watches() -> pai_skills::Skill {
+        let dir = tempfile::tempdir().unwrap();
+        load(&skill_with(dir.path(), "queue-watch", WATCHES_THE_QUEUE)).unwrap()
+    }
 
     fn report(pending: u32, ready: bool, enabled: bool) -> ScheduleDue {
         ScheduleDue {
@@ -16740,14 +16260,14 @@ mod reminder_pending {
                     "body.gaze",
                     serde_json::json!({"look_at":"face","x":0.0,"y":-0.25,"size":0.25}),
                 ),
-                ("say", serde_json::json!({"from":"schedule"})),
+                ("say", serde_json::json!({"note":"Something is waiting."})),
             ]
         );
     }
 
     #[test]
-    fn unchanged_held_reminder_has_one_chance_across_sixty_heartbeats() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn an_unchanged_queue_has_one_chance_across_sixty_heartbeats() {
+        let mut engine = Engine::new(vec![watches()]);
         let mut chances = Vec::new();
         // This bus metadata can remain positive for a held occurrence. Its
         // unchanged heartbeats are not sixty new delivery opportunities.
@@ -16758,8 +16278,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_can_request_again_after_talk_with_pending_still_positive() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_is_offered_again_after_talk_with_pending_still_positive() {
+        let mut engine = Engine::new(vec![watches()]);
         assert!(heartbeat(&mut engine, 0, 0, true, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 1, 1, true, true, "resting"));
 
@@ -16775,10 +16295,7 @@ mod reminder_pending {
             assert!(heartbeat(&mut engine, second, 1, true, true, voice).is_empty());
         }
 
-        // An older held occurrence can keep this same oldest/count positive
-        // when a later one becomes due. Held state and actual offers are not
-        // on this bus: only Voice's durable consumer may choose a delivery.
-        // The skill must offer another chance without requiring pending=0.
+        // Another chance is offered without requiring pending=0.
         one_chance(heartbeat(&mut engine, 31, 1, true, true, "resting"));
         assert!(heartbeat(&mut engine, 32, 1, true, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 33, 2, true, true, "resting"));
@@ -16787,8 +16304,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_keep_readiness_and_enablement_gates_on_repeated_chances() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_keeps_readiness_and_enablement_gates_on_repeated_chances() {
+        let mut engine = Engine::new(vec![watches()]);
         assert!(heartbeat(&mut engine, 0, 0, true, true, "resting").is_empty());
         assert!(heartbeat(&mut engine, 1, 1, false, true, "resting").is_empty());
         one_chance(heartbeat(&mut engine, 2, 1, true, true, "resting"));
@@ -16800,8 +16317,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_coalesce_queue_changes_and_ignore_renewal_metadata() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_coalesces_queue_changes_and_ignores_renewal_metadata() {
+        let mut engine = Engine::new(vec![watches()]);
         let mut due = report(1, true, true);
         one_chance(heartbeat_due(&mut engine, 0, due.clone(), "resting"));
         due.oldest.as_mut().unwrap().id = 9_007_199_254_740_992;
@@ -16834,8 +16351,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_notice_a_brief_talk_between_schedule_heartbeats() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn it_notices_a_brief_talk_between_schedule_heartbeats() {
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         for (at_us, state) in [(100_000, "listening"), (200_000, "resting")] {
             assert!(
@@ -16854,9 +16371,9 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_rearm_after_source_or_condition_expiry() {
+    fn it_rearms_after_source_or_condition_expiry() {
         for tick in [false, true] {
-            let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+            let mut engine = Engine::new(vec![watches()]);
             one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
             // Keep Schedule fresh while the resting observation expires.
             for second in 1..3 {
@@ -16890,8 +16407,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn core_reminders_keep_the_change_snapshot_across_unchanged_reload() {
-        let skill = || load(&skills_root().join("reminders")).unwrap();
+    fn it_keeps_the_change_snapshot_across_unchanged_reload() {
+        let skill = || watches();
         let mut engine = Engine::new(vec![skill()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         for second in 1..60 {
@@ -16906,8 +16423,8 @@ mod reminder_pending {
     }
 
     #[test]
-    fn invalid_selected_values_do_not_replace_or_rearm_a_reminder_snapshot() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+    fn invalid_selected_values_do_not_replace_or_rearm_a_snapshot() {
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let original = serde_json::to_value(report(1, true, true)).unwrap();
         let mut absent = original.clone();
@@ -16938,14 +16455,14 @@ mod reminder_pending {
     }
 
     #[test]
-    fn invalid_selected_trigger_values_do_not_rearm_a_reminder_snapshot() {
+    fn invalid_selected_trigger_values_do_not_rearm_a_snapshot() {
         for (label, replacement) in [
             ("missing", None),
             ("object", Some(serde_json::json!({"invalid": true}))),
             ("array", Some(serde_json::json!([1]))),
             ("oversized", Some(serde_json::json!("p".repeat(257)))),
         ] {
-            let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+            let mut engine = Engine::new(vec![watches()]);
             one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
             let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
             if let Some(value) = replacement {
@@ -16973,7 +16490,7 @@ mod reminder_pending {
 
     #[test]
     fn a_valid_empty_schedule_rearms_after_an_invalid_selected_trigger_value() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
         malformed.as_object_mut().unwrap().remove("pending");
@@ -16997,7 +16514,7 @@ mod reminder_pending {
 
     #[test]
     fn a_talk_rearms_even_while_a_selected_trigger_value_is_invalid() {
-        let mut engine = Engine::new(vec![load(&skills_root().join("reminders")).unwrap()]);
+        let mut engine = Engine::new(vec![watches()]);
         one_chance(heartbeat(&mut engine, 0, 1, true, true, "resting"));
         let mut malformed = serde_json::to_value(report(1, true, true)).unwrap();
         malformed["pending"] = serde_json::json!({"invalid": true});
@@ -17175,9 +16692,9 @@ light = {{ colour = "warm" }}
         for mode in ["present", "appears"] {
             changes_with_while_path(dir.path(), "count", "air/indoor", "count", mode).unwrap();
         }
-        // The product's ready/enabled guards share its trigger topic but
+        // The queue's ready/enabled guards share its trigger topic but
         // are independent of the selected pending/identity fields.
-        load(&skills_root().join("reminders")).unwrap();
+        watches();
     }
 
     #[test]
@@ -17247,7 +16764,7 @@ light = { colour = "warm" }
             (pai_skills::When::Appears, 1),
             (pai_skills::When::Present, 3),
         ] {
-            let mut skill = load(&skills_root().join("reminders")).unwrap();
+            let mut skill = watches();
             skill.triggers[0].when = mode;
             skill.triggers[0].changes.clear();
             let mut engine = Engine::new(vec![skill]);
@@ -17311,21 +16828,21 @@ light = { colour = "warm" }
     }
 
     #[test]
-    fn a_schedule_ask_only_moves_when_voice_begins_it() {
+    fn a_source_ask_only_moves_when_voice_begins_it() {
         // The executable fixture triggers on faces so it can isolate the
-        // runner's source-say handshake from Schedule and delivery policy.
-        let skill = FROM_SCHEDULE.replace(
+        // runner's source-say handshake from Tasks and delivery policy.
+        let skill = FROM_TASKS.replace(
             "light = { colour = \"warm\" }",
             "body = { look_at = \"face\" }\nlight = { colour = \"warm\" }",
         );
         let expired = the_program_with(&skill, true, &[r#"{"outcome":"expired"}"#], 3, 1, 4);
         assert_eq!(expired.events.len(), 4);
         assert_eq!(expired.events[3].why, "say: expired");
-        assert_eq!((expired.looked, expired.lights.len()), (None, 0));
+        assert_eq!((expired.looked, expired.requests.len()), (None, 0));
         let ask: serde_json::Value =
             serde_json::from_str(expired.asked.as_deref().unwrap()).unwrap();
-        assert_eq!(ask["from"], "schedule");
-        assert_eq!(ask["priority"], 8);
+        assert_eq!(ask["from"], "tasks");
+        assert_eq!(ask["priority"], 5);
         assert!(ask.get("note").is_none());
 
         let begun = the_program_with(
@@ -17341,16 +16858,15 @@ light = { colour = "warm" }
             begun.looked.as_deref(),
             Some(r#"{"face":{"size":0.25,"turned":0.0,"x":0.0,"y":-0.25}}"#)
         );
-        assert_eq!(begun.lights.len(), 2, "one light change and its return");
+        assert_eq!(begun.requests.len(), 2, "one light change and its return");
         assert!(begun.events[3].why.contains("say: spoken"));
     }
 
     #[test]
-    fn repeated_schedule_chances_keep_one_waiting_runner_and_no_look() {
-        // A held-only Schedule can leave a wildcard ask waiting until Voice
-        // expires it. Repeated trigger chances while that run waits must not
+    fn repeated_chances_keep_one_waiting_runner_and_no_look() {
+        // An ask can wait until Voice expires it. Repeated trigger chances while that run waits must not
         // queue more executions or move the body without a begun response.
-        let skill = FROM_SCHEDULE
+        let skill = FROM_TASKS
             .replace("when = \"appears\"", "when = \"present\"")
             .replace(
                 "light = { colour = \"warm\" }",
@@ -17367,7 +16883,7 @@ light = { colour = "warm" }
             3,
             3,
             12,
-            (Ring::Off, After::VoiceAfterBusyRefusals(0)),
+            (Act::There, After::VoiceAfterBusyRefusals(0)),
             false,
         );
         assert_eq!(
@@ -17386,7 +16902,7 @@ light = { colour = "warm" }
         );
         assert!(seen.asked.is_some());
         // Never a look or a light without a begun response.
-        assert_eq!((seen.looked, seen.lights.len()), (None, 0));
+        assert_eq!((seen.looked, seen.requests.len()), (None, 0));
     }
 }
 

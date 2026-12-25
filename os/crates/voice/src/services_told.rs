@@ -28,6 +28,9 @@
 //! Off unless the voice's environment says exactly `on`, and only with the
 //! services' folder (`PAI_SERVICES=on`, `--services-dir`).
 
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
+
 /// Where the second worker reads whether what is linked is told. `on` only.
 pub const ENVIRONMENT: &str = "PAI_SERVICES_TOLD";
 

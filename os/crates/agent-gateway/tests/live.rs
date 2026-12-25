@@ -44,6 +44,7 @@ impl Live {
     fn turn(&mut self, message: &str) -> Turn {
         self.n += 1;
         Turn {
+            work: None,
             task_id: format!("live{}", self.n),
             message: message.to_owned(),
             kind: TurnKind::Spoken,

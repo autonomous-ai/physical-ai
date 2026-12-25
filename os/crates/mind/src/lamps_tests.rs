@@ -58,6 +58,7 @@ fn plan(n: u64, state: LampsPlanState) -> Happened {
             index: 1,
             of: 2,
             actions: wiggle(),
+            digest: None,
             start_us: 20_000_000,
             state,
             why: (state == LampsPlanState::Off).then(|| "a_person_stopped_it".into()),
@@ -263,7 +264,12 @@ fn the_code_is_told_while_there_is_something_to_stop() {
 /// Asked for "cool white together", the talker had no such name, and chose `settle` (a real lamp, 25 Dec).
 #[test]
 fn every_colour_can_be_asked_for_together_and_is_told_by_how_it_looks() {
-    let tool = tools().remove(1);
+    let tool = tools(&crate::library::todays()).remove(1);
+    assert!(
+        tool["function"]["parameters"]["properties"]
+            .get("move")
+            .is_none()
+    );
     let light = &tool["function"]["parameters"]["properties"]["light"];
     assert_eq!(light["enum"], json!(together_lights()));
     let looks = LOOKS.to_lowercase();
@@ -280,4 +286,18 @@ fn every_colour_can_be_asked_for_together_and_is_told_by_how_it_looks() {
     }
     assert_eq!(together_lights().len(), pai_msgs::Light::COLOURS.len() + 2);
     assert!(looks.contains("cool white"));
+}
+
+/// Only what its file opens to other lamps is offered to do together, and the thinking is told which.
+#[test]
+fn only_open_acts_are_offered_together() {
+    let mut library = (*crate::library::of(&[("nod", "Nods."), ("hide", "Hides.")])).clone();
+    library.acts[0].open = true;
+    let tool = tools(&library).remove(1);
+    let named = &tool["function"]["parameters"]["properties"]["move"]["enum"];
+    assert_eq!(named, &json!(["nod"]));
+    assert_eq!(
+        crate::library::told_with_lamps(&library).unwrap(),
+        "nod: Nods. Other lamps can do it with you.\nhide: Hides."
+    );
 }

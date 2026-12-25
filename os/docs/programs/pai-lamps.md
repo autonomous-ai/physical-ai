@@ -21,6 +21,7 @@ The lamp's word to other lamps on the same network, and theirs to it. The whole 
 
 | Topic | Kind | Written by |
 |---|---|---|
+| `act/library` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `gate/hold` | kept | `pai-gate` |
 | `hearing/turn` | kept | `pai-voice` |
@@ -33,9 +34,9 @@ The lamp's word to other lamps on the same network, and theirs to it. The whole 
 |---|---|---|
 | `lamps/heard` | event | `pai-world` |
 | `lamps/invited` | event | `pai-world` |
-| `lamps/plan` | kept | `pai-act`, `pai-call`, `pai-world` |
+| `lamps/plan` | kept | `pai-act`, `pai-mind`, `pai-world` |
 | `lamps/sent` | event | `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-call`, `pai-learn`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
@@ -49,7 +50,7 @@ The lamp's word to other lamps on the same network, and theirs to it. The whole 
 - **On a lamp:** `os/deploy/product/pai-lamps.service`
 - **Tests:** beside the code
 - **Run them,** from `os/`: `cargo test --locked -p pai-lamps`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `task`, `task-stop`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

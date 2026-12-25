@@ -65,11 +65,13 @@ const PERK_UP: Shape = Shape {
     back: 10,
     times: 1,
 };
+/// 4.6 degrees: the head's servos follow 4.5 every time and stop short of less (#8635, Builder 4 on
+/// #12464), and at the 3 it was drawn with nobody saw it (Pipeline's readers on #12872).
 const BOB: Shape = Shape {
-    to: [35, 0, 0, 0, 0],
-    out: 3,
+    to: [52, 0, 0, 0, 0],
+    out: 4,
     hold: 0,
-    back: 3,
+    back: 4,
     times: 2,
 };
 

@@ -17,10 +17,10 @@ macro_rules! eprintln {
 use pai_bus::{Bus, Declaration, Kind, Publisher, Subscriber};
 use pai_msgs::{
     ActFor, BodyGesture, GestureState, Hand, LampDid, Light, LightOutranked, LightReached,
-    LightRequest, MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, RobotOutcome,
-    SkillEvent, SkillStage, Speech, StandAsked, Undone, Voice, VoiceState, Went,
+    MessageOut, Pause, RequestedAudioContext, RequestedAudioOperation, RobotOutcome, SkillEvent,
+    SkillStage, Speech, StandAsked, Undone, Voice, VoiceState, Went,
 };
-use pai_skills::glow::{GLOW_EVERY, Glow, Glows, REQUESTS_ENVIRONMENT};
+use pai_skills::glow::{Glow, Glows};
 use pai_skills::impulses::{RunCut, RunWent};
 use pai_skills::requested_audio::{self, Authority};
 use pai_skills::routine::Permit;
@@ -152,6 +152,8 @@ struct Sockets {
     gaze: PathBuf,
     mood: PathBuf,
     actions: pai_skills::actions::Actions,
+    /// The action layer, asked for a light the person keeps; none before the bus is known.
+    acts: Option<pai_skills::acts::Acts>,
     say: PathBuf,
     /// Whose run these are for, and what that skill may use: checked where
     /// each call is sent. The program's own, before a run, may use nothing.
@@ -184,6 +186,8 @@ struct May {
     moment: bool,
     /// When what the run is for was asked ([`pai_skills::Run::said_us`]).
     said_us: Option<u64>,
+    /// The id of the ask it runs for ([`pai_skills::Run::asked`]): its steps' `cause`.
+    run: Option<String>,
 }
 
 impl May {
@@ -237,6 +241,7 @@ fn main() -> ExitCode {
         gaze: "/run/pai-body/gaze.sock".into(),
         mood: "/run/pai-body/mood.sock".into(),
         actions: pai_skills::actions::Actions::socket("/run/pai-actions/call.sock".into()),
+        acts: None,
         say: "/run/pai-say/say.sock".into(),
         may: May::default(),
         body_on_bus: named_on_bus(),
@@ -369,7 +374,6 @@ fn main() -> ExitCode {
     let options = Options {
         tools,
         state,
-        light_requests: pai_env::var(REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         body_requests: pai_env::var(BODY_REQUESTS_ENVIRONMENT).is_ok_and(|value| value == "on"),
         boot_id,
         clock_control,
@@ -1058,8 +1062,6 @@ struct Options {
     /// turned off are kept across a restart (#1685); without it, until the
     /// program stops.
     state: Option<PathBuf>,
-    /// `PAI_LIGHT_REQUESTS=on`: a skill's light is asked of the ring.
-    light_requests: bool,
     /// `PAI_BODY_REQUESTS=on`: a skill's gestures and moves say who asks,
     /// for a body with `--arbitration on` (#940).
     body_requests: bool,
@@ -1293,19 +1295,14 @@ fn take_skips(
     }
 }
 
-/// The boot the claims are on: `given`, or the host's on Linux.
+/// This boot's id: `given`, or the kernel's.
 fn boot_clock(given: Option<&str>) -> io::Result<String> {
-    match given {
-        Some(id) => Ok(id.to_owned()),
-        None if cfg!(target_os = "linux") => {
-            Ok(std::fs::read_to_string("/proc/sys/kernel/random/boot_id")?
-                .trim()
-                .to_owned())
-        }
-        None => Err(io::Error::other(
-            "with PAI_LIGHT_REQUESTS=on, supply --boot-id on this development host",
-        )),
-    }
+    let id = match given {
+        Some(given) => Some(given),
+        None => pai_bus::kernel_boot_id(),
+    };
+    id.map(str::to_owned)
+        .ok_or_else(|| io::Error::other("the boot is not known: supply --boot-id"))
 }
 
 fn serve(
@@ -1348,8 +1345,13 @@ fn serve(
     pai_skills::relay_share::ask_on(&asks);
     // The actions part on `actions/call` where pai-actions names this
     // program, else on its socket (#10709), on the host's clock as any ask.
+    let acts = pai_skills::acts::Acts::on(&asks);
+    if let Err(error) = acts.ready() {
+        eprintln!("pai-skills: act/ask is not opened yet: {error}");
+    }
     let sockets = &Sockets {
         actions: sockets.actions.clone().on(&asks),
+        acts: Some(acts.clone()),
         ..sockets.clone()
     };
     eprintln!("{}", sockets.actions.route());
@@ -1414,21 +1416,7 @@ fn serve(
         requested_audio::from_environment(),
         out.boot().to_owned(),
     )));
-    let glows = if options.light_requests {
-        Some(Glows {
-            bus: bus.clone(),
-            clock_id: boot_clock(options.boot_id.as_deref())?,
-            out: Arc::new(Mutex::new(bus.publisher_declared(
-                LightRequest::TOPIC,
-                &LightRequest::declaration(),
-                "skills",
-            )?)),
-            every: GLOW_EVERY,
-            pulses: Arc::default(),
-        })
-    } else {
-        None
-    };
+    let glows = Glows::new(&bus, acts);
     let (woken, waker) = wake_pipe()?;
     let waker = Arc::new(waker);
     let (finished, done) = waking::<RunOver>(&waker);
@@ -1513,12 +1501,7 @@ fn serve(
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => eprintln!("pai-skills: holds.json from before not removed: {error}"),
         }
-        let boot = match options.boot_id.as_deref() {
-            Some(id) => Ok(id.to_owned()),
-            None => std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
-                .map(|id| id.trim().to_owned())
-                .map_err(|error| format!("the boot not known ({error}): supply --boot-id")),
-        };
+        let boot = boot_clock(options.boot_id.as_deref()).map_err(|error| error.to_string());
         match boot.and_then(|boot| {
             if boot.is_empty() {
                 Err("the boot not known".to_owned())
@@ -1597,6 +1580,17 @@ fn serve(
             Err(error) => eprintln!("pai-skills: daily chances disabled: {error}"),
         }
     }
+    // A skill's page as its run starts (`pai_skills::opened`).
+    let folders = pai_skills::opened::Folders {
+        root: dir.to_path_buf(),
+        dev: options.dev_dir.clone(),
+    };
+    let wake = waker.clone();
+    let opens = pai_skills::opened::Opens::serve(&asks, folders, move || {
+        let _ = rustix::io::write(&*wake, &[1]);
+    })
+    .inspect_err(|error| eprintln!("pai-skills: skills/open not served: {error}"))
+    .ok();
     // Brain v3's impulses: always on, as the choice (pai-choice) is.
     match ImpulseSide::open(&bus, &asks, &waker) {
         Ok(side) => IMPULSES.with(|slot| *slot.borrow_mut() = Some(side)),
@@ -1725,13 +1719,8 @@ fn serve(
     // What the needs check told (#9668), each line once a run.
     let mut needs_said: HashSet<String> = HashSet::new();
     eprintln!(
-        "pai-skills: skills from {}, a skill's own trigger offered to the stream, run on skills/run, a skill's light {}",
+        "pai-skills: skills from {}, a skill's own trigger offered to the stream, run on skills/run, a skill's light asked of pai-act",
         dir.display(),
-        if runner.glows.is_some() {
-            "asked of the ring on light/request"
-        } else {
-            "set through the actions part and given back"
-        }
     );
     loop {
         // Pending Policy answers and queued runs must see loss of clock
@@ -2081,6 +2070,9 @@ fn serve(
             handle(run, &mut runs, &mut out, &runner);
         }
         impulse_turn(&mut engine, &mut runs, &mut out, &runner);
+        if let Some(opens) = &opens {
+            opens.answer(&engine, clock::now_us());
+        }
         // One wait for any topic's message, a call, a skip or a run's end
         // (the wake), not each topic in its turn: a tool call waited out the
         // turn of whichever topic the loop was on (#1806).
@@ -2203,9 +2195,6 @@ struct ImpulseSide {
     /// ([`dispatch`]). `skills/run` runs the oldest whose step the ask names, or any, while
     /// its moment still holds, with the moment's details ([`Engine::still`]).
     offered: HashMap<String, VecDeque<Run>>,
-    /// The due reminders started, by Schedule's id and delivery
-    /// ([`pai_skills::impulses::said_again`]).
-    reminders_said: Vec<pai_skills::impulses::Due>,
 }
 
 impl ImpulseSide {
@@ -2287,7 +2276,6 @@ impl ImpulseSide {
             minds: bus.subscribe("mind/decision", "skills_impulses")?,
             decided: HashMap::new(),
             offered: HashMap::new(),
-            reminders_said: Vec::new(),
         })
     }
 
@@ -2480,13 +2468,11 @@ impl ImpulseSide {
             let Some(held) = raised.run.as_ref() else {
                 return refuse("no_run");
             };
-            // A reminder is owed for as long as Schedule offers it, its
-            // trigger or not. Any other owed run (an item's news) is made
+            // An owed run (an item's news) is made
             // only while its item still holds, as a queued item's was.
             let still = engine.still(held, clock::now_us());
             let calls = match still {
                 Some(calls) => calls,
-                None if raised.due.is_some() => held.calls.clone(),
                 None => {
                     let item = matches!(held.from, Some((_, Some(_))));
                     self.impulses.withdraw_id(id);
@@ -2569,10 +2555,6 @@ impl ImpulseSide {
         let Some(skill) = body["skill"].as_str() else {
             return refuse("no_skill");
         };
-        // A reminder is said when Schedule says it's due, never on another part's word.
-        if skill == pai_skills::impulses::REMINDERS {
-            return refuse("gone");
-        }
         let now_us = clock::now_us();
         // The run its own trigger offered, while its moment still holds, with the moment's
         // details: when the ask names that step (`args.on`), or none.
@@ -3081,16 +3063,12 @@ impl SkillsTold {
 
 /// The stream's list (contract 0.36, `all`): every skill its owner hasn't
 /// turned off, what it does (its `SKILL.md` description, else its brief) in
-/// one line, its steps by name when it has several, for `args.on`, and what
-/// else it takes in `args` (contract 0.118).
+/// one line, its steps by name when it has several, for `args.on`, what else
+/// it takes in `args` (contract 0.118), and whether an agent does it by its
+/// page (contract 0.200).
 fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
     let mut list = Vec::new();
-    // A reminder is said when Schedule says it's due, never asked (`skills/run` refuses it).
-    for skill in engine
-        .skills()
-        .iter()
-        .filter(|skill| skill.enabled && skill.name != pai_skills::impulses::REMINDERS)
-    {
+    for skill in engine.skills().iter().filter(|skill| skill.enabled) {
         let does =
             one_line(&skill.description).or_else(|| engine.brief(&skill.name).and_then(one_line));
         let Some(does) = does else { continue };
@@ -3109,6 +3087,8 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
         let listed = pai_msgs::SkillListed {
             skill: skill.name.clone(),
             does,
+            asked: skill.tool.is_some(),
+            page: skill.page,
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -3231,7 +3211,7 @@ fn made_for(
 /// Linux no kernel names a caller, and the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
-/// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+/// `mind/moment` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
         // The shared action layer, which carries out the skills the stream and
@@ -3260,7 +3240,6 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
         let mut slot = slot.borrow_mut();
         let Some(side) = slot.as_mut() else { return };
         let now = clock::stamp_us();
-        let schedule = engine.newest("schedule/due").cloned();
         // A hello is for whom the memory knows at the lamp (a known face's
         // id, as the eyes last pushed it, never on a topic): once an hour to
         // each person.
@@ -3272,10 +3251,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
             .person(KNOWN_FRESH, Instant::now());
         for run in std::mem::take(&mut side.pending) {
             let skill = run.skill.clone();
-            match side
-                .impulses
-                .raise_for(run, now, schedule.as_ref(), person.clone())
-            {
+            match side.impulses.raise_for(run, now, person.clone()) {
                 Some(id) => eprintln!("pai-skills: {skill} raised impulse {id}"),
                 None if skill == pai_skills::impulses::WELCOME_BACK => {
                     eprintln!("pai-skills: {skill} raised nothing: greeted within the hour")
@@ -3318,9 +3294,7 @@ fn impulse_turn(engine: &mut Engine, runs: &mut Runs, out: &mut Publisher, runne
                 side.impulses.said(&impulse, now);
             }
         }
-        // A reminder Schedule no longer offers was said (the voice owns its
-        // delivery and tells Schedule), or cut by Schedule: let go.
-        side.impulses.expire(now, schedule.as_ref());
+        side.impulses.expire(now);
         // A hello whose trigger no longer holds (they left, or the room
         // talks) is let go.
         for (skill, id) in side.impulses.moments() {
@@ -3421,7 +3395,7 @@ fn observe(
             _ => Some((boot.clone(), turn)),
         };
     }
-    // Where a face looks (#7442), and what Mood felt (#1671: a smile or
+    // Where a face looks (#7442), and what the lamp feels (#1671: a smile or
     // someone low starts it), only with the face-expressions yes: a skill
     // can send what it reads off the lamp.
     let allowed = || {
@@ -3432,7 +3406,7 @@ fn observe(
     // The words in the room, the memory and where people are, never.
     let world = pai_msgs::WorldView::for_skills(&message.header.topic, &message.payload);
     let faces = pai_msgs::Faces::for_skills(&message.header.topic, &world, allowed);
-    let payload = pai_msgs::MoodState::for_skills(&message.header.topic, &faces, allowed);
+    let payload = pai_msgs::Mood::for_skills(&message.header.topic, &faces, allowed);
     // `room/presence`'s gaps on the eyes' own clock (`header.at_us`), as
     // pai-world measures them: a slow read here never ends a held someone.
     let made = engine.observe_said(
@@ -3460,7 +3434,7 @@ fn observe(
 fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runner) {
     // The Dec 22 design: in the program, the stream (`pai-thought`) picks when a skill runs,
     // by `skills/run`. A skill's own trigger starts nothing but what keeps its own clock
-    // ([`pai_skills::impulses::keeps_own_clock`]: a warning, a reminder the person set) and the
+    // ([`pai_skills::impulses::keeps_own_clock`]: a warning) and the
     // lamp's own sleep, which is asked of nobody (`ask` none). A test's runner without the
     // program's side runs every skill as before.
     let stream_picks = IMPULSES.with(|side| side.borrow().is_some());
@@ -3519,33 +3493,7 @@ fn dispatch(made: Vec<Run>, runs: &mut Runs, out: &mut Publisher, runner: &Runne
         // (pai-choice) lets it through at a good moment, or not.
         if run.ask.is_some() && run.from.is_some() {
             if stream_picks {
-                // A due reminder the person set: said in its own words when Schedule says it's
-                // due, as its plain way was, `gate/hold` weighing it at its start. Once for each
-                // delivery Schedule offers: its trigger firing again starts nothing.
-                let due = runner
-                    .bus
-                    .latest(pai_msgs::ScheduleDue::TOPIC)
-                    .ok()
-                    .flatten()
-                    .and_then(|message| {
-                        serde_json::from_slice::<serde_json::Value>(&message.payload).ok()
-                    })
-                    .as_ref()
-                    .and_then(pai_skills::impulses::Due::oldest);
-                let again = due.as_ref().is_some_and(|due| {
-                    IMPULSES.with(|slot| {
-                        slot.borrow_mut().as_mut().is_some_and(|side| {
-                            pai_skills::impulses::said_again(&mut side.reminders_said, due)
-                        })
-                    })
-                });
-                if again {
-                    eprintln!(
-                        "pai-skills: skill:{}: not said again: this delivery was already started",
-                        run.skill
-                    );
-                    continue;
-                }
+                // A warning ([`pai_skills::impulses::keeps_own_clock`]).
                 run.ask = None;
                 handle(run, runs, out, runner);
             } else {
@@ -3708,8 +3656,8 @@ struct Runner {
     sockets: Sockets,
     finished: Waking<RunOver>,
     bus: Bus,
-    /// With `PAI_LIGHT_REQUESTS=on`, how a skill's light is asked of the ring.
-    glows: Option<Glows>,
+    /// How a skill's light is asked for.
+    glows: Glows,
     /// `PAI_BODY_REQUESTS=on`: a skill's gestures and moves say who asks.
     body_requests: bool,
     /// By skill, the run that holds something until its trigger ends.
@@ -3791,9 +3739,9 @@ struct Watching {
     /// (`known::Eyes`), so the loop, a watch, a hello and a tool call never
     /// wait on them.
     eyes: pai_skills::known::Eyes,
-    /// The ring's word on the marks: `light/outranked` and `light/reached`,
-    /// subscribed to before the first mark is asked, so no answer is missed.
-    signs: Option<(Option<Subscriber>, Option<Subscriber>)>,
+    /// The ring's word on the marks: `light/outranked`, `light/reached` and each light's end on
+    /// `robot/outcome`, subscribed to before the first mark is asked, so no answer is missed.
+    signs: Option<[Option<Subscriber>; 3]>,
     /// When each mark was last asked for again with a new claim.
     retaken: HashMap<String, Instant>,
 }
@@ -3815,14 +3763,11 @@ fn local_minute(runner: &Runner) -> Option<u16> {
     Some(watch::minute_of(now_ms, local.offset_minutes_at(now_ms)))
 }
 
-/// Whether a watch's mark can be shown: the ring takes `light/request`.
+/// Whether a watch's mark can be asked for: `pai-act` takes `act/ask`.
 fn can_mark(runner: &Runner) -> bool {
-    runner.glows.as_ref().is_some_and(|glows| {
-        glows
-            .bus
-            .subscribers(LightRequest::TOPIC)
-            .is_ok_and(|subscribers| !subscribers.is_empty())
-    })
+    let asks = format!("{}/request", pai_msgs::ActAskReply::SERVICE);
+    let takes = runner.bus.subscribers(&asks);
+    takes.is_ok_and(|subscribers| !subscribers.is_empty())
 }
 
 /// What the watches do: each mark shown or given back, each text sent on
@@ -3853,13 +3798,6 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
                     eprintln!("pai-skills: skill:{skill}: refused its mark: {why}");
                     continue;
                 }
-                let Some(glows) = &runner.glows else {
-                    said(
-                        out,
-                        format!("mark: not shown: the ring needs {REQUESTS_ENVIRONMENT}=on"),
-                    );
-                    continue;
-                };
                 if let Some(old) = watching.marks.remove(&skill) {
                     old.give_back();
                 }
@@ -3873,12 +3811,14 @@ fn watched(outs: Outs, watching: &mut Watching, out: &mut Publisher, runner: &Ru
                             })
                             .ok()
                     };
-                    watching.signs = Some((
+                    watching.signs = Some([
                         subscribe(LightOutranked::TOPIC, LightOutranked::TYPE),
                         subscribe(LightReached::TOPIC, LightReached::TYPE),
-                    ));
+                        subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE),
+                    ]);
                 }
-                let mut glow = Glow::new(glows, &skill, light_now(&runner.bus));
+                let shown = light_now(&runner.bus);
+                let mut glow = Glow::new(&runner.glows, &skill, shown).owed(true);
                 let how = glow.ask(&call);
                 watching.marks.insert(skill.clone(), glow);
                 said(out, format!("mark: {how}"));
@@ -4108,13 +4048,21 @@ fn watch_look(out: &mut Publisher, runner: &Runner) {
 /// (`light/outranked`), it counts nothing. By another program's light, its
 /// mark is asked for again with a new claim, which the ring hears over an
 /// older one of the same priority, at most once each `MARK_AGAIN`; by the
-/// person's own light, never: the watch pauses until they ask again. Each
+/// person's own light, never: the watch pauses until they ask again. With a mark
+/// `pai-act` did not take, or one the ring ended, it counts nothing either, and the
+/// mark's renewals go on. Each
 /// word is taken at `now_us`: a mark the ring has not said shows for 30 s
 /// counts nothing ([`watch::CONFIRMED_WITHIN_US`], Third's privacy read on
 /// #1963).
 fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs {
     let mut said: Vec<(String, bool, Option<String>)> = Vec::new();
-    if let Some((outranked, reached)) = &mut watching.signs {
+    let mut ended: Vec<RobotOutcome> = Vec::new();
+    if let Some([outranked, reached, outcomes]) = &mut watching.signs {
+        if let Some(outcomes) = outcomes {
+            while let Ok(Some(message)) = outcomes.recv(Duration::ZERO) {
+                ended.extend(message.parse::<RobotOutcome>().ok());
+            }
+        }
         if let Some(outranked) = outranked {
             while let Ok(Some(message)) = outranked.recv(Duration::ZERO) {
                 if let Ok(told) = message.parse::<LightOutranked>() {
@@ -4170,6 +4118,15 @@ fn mark_signs(watching: &mut Watching, out: &mut Publisher, now_us: u64) -> Outs
             );
         }
     }
+    // After the ring's word of before: a mark that ended, or whose newest ask was not taken, counts
+    // nothing from now on, and its next renewal the ring shows counts again.
+    for (skill, mark) in &watching.marks {
+        let over = ended.iter().find(|end| end.ask == mark.id());
+        let over = over.map(|end| end.why.clone().unwrap_or_else(|| "over".into()));
+        if let Some(why) = mark.refused().or(over) {
+            outs.extend(watching.watches.mark_out(skill, &why));
+        }
+    }
     outs
 }
 
@@ -4197,6 +4154,7 @@ impl Runner {
             lively: self.energy.get() > 1 && self.lively.borrow().contains(skill),
             moment: false,
             said_us: None,
+            run: None,
         };
         sockets
     }
@@ -4435,6 +4393,7 @@ fn start(
     );
     sockets.may.moment = moment;
     sockets.may.said_us = said_us;
+    sockets.may.run = asked.clone();
     let before = light_now(&bus);
     // A run that holds something until its trigger ends waits for the end.
     let end = calls.iter().any(Call::held_until_ends).then(|| {
@@ -4529,7 +4488,7 @@ fn start(
             &sockets,
             &bus,
             before,
-            (glows.as_ref(), asks_body, hides, asked.as_deref()),
+            (&glows, asks_body, hides, asked.as_deref()),
             (made, end),
         );
         let words = ran.joined();
@@ -6295,16 +6254,12 @@ fn say_unplug_ready(
     attempt()
 }
 
-/// How the light was changed, to give it back.
+/// What the run's steps changed.
 #[derive(Default)]
 struct Changed {
-    coloured: bool,
-    dimmed: u8,
+    /// A light was asked for.
+    lit: bool,
     lasting_us: u64,
-    /// The light as the run's steps left it, from the light shown before
-    /// it: a light held until its trigger ends is given back only if it is
-    /// still this.
-    left: Option<Light>,
 }
 
 /// What the body was told in this run: until when its last clip plays, and
@@ -6559,10 +6514,8 @@ fn body_gestures(bus: &Bus) -> Option<Subscriber> {
 /// are made when the voice begins it, so the look and the light come with
 /// the words, and none if it is never begun. Those after `Call::AfterSay`
 /// are made when the say ends: the skill's own, or in a tool's run, the
-/// line the model says. A light changed is given back when the say ends,
-/// after its `for`, or when the last clip ends, whichever is last. With
-/// `glows`, the light is asked of the ring instead, and given back the same
-/// way ([`Glow`]).
+/// line the model says. The run's light ([`Glow`]) is given back when the say
+/// ends, after its `for`, or when the last clip ends, whichever is last.
 fn perform(
     skill: &str,
     // `opening`: clips played to their end before anything else, the sound
@@ -6576,7 +6529,7 @@ fn perform(
     // gestures and moves say they are this skill's (#940); with `hides`
     // (#1671), its moves and light go out as `pai_skills::UNNAMED`'s.
     // And the ask it runs for, which its light names as its cause.
-    (glows, asks_body, hides, asked): (Option<&Glows>, bool, bool, Option<&str>),
+    (glows, asks_body, hides, asked): (&Glows, bool, bool, Option<&str>),
     // Told once the body and the light are made, and, for a dim held until
     // its trigger ends, told that end.
     (made, end): (mpsc::Sender<()>, Option<mpsc::Receiver<()>>),
@@ -6602,19 +6555,10 @@ fn perform(
     };
     let mut said = RunSaid::default();
     let asker = asks_body.then_some(skill);
-    // Asked of the ring, a light is never the person's to give back.
     let lit_as = if hides { pai_skills::UNNAMED } else { skill };
-    let mut glow = glows
-        .filter(|_| calls.iter().any(is_light))
-        .map(|glows| Glow::new(glows, lit_as, before.clone()).caused_by(asked));
-    if glow.is_none() && before.is_none() && calls.iter().any(is_light) {
-        said.step(Step::undone(
-            "light: left alone, since the light shown is not known and could not be given back",
-            "light".into(),
-            Went::Dropped,
-            "not_known",
-        ));
-    }
+    let owed = pai_skills::gate::warning(skill) || pai_skills::gate::owed(calls);
+    let glow = || Glow::new(glows, lit_as, before).caused_by(asked);
+    let mut glow = (calls.iter().any(is_light)).then(|| glow().owed(owed));
     let (first, after) = match calls.iter().position(|call| *call == Call::AfterSay) {
         Some(at) => (&calls[..at], &calls[at + 1..]),
         None => (calls, &[][..]),
@@ -6631,7 +6575,7 @@ fn perform(
                         | Call::Sound { .. }
                         | Call::Cue
                         | Call::Rest(_)
-                ) && (glow.is_some() || before.is_some() || !is_light(call))
+                )
             })
             .cloned()
             .collect()
@@ -6671,10 +6615,7 @@ fn perform(
         said.step(refused);
         return said;
     }
-    let mut changed = Changed {
-        left: before.clone(),
-        ..Changed::default()
-    };
+    let mut changed = Changed::default();
     let mut played = Played {
         dancer: (!asks_body).then(|| skill.to_owned()),
         hides,
@@ -6870,49 +6811,16 @@ fn perform(
         }
     }
     // A light held until its trigger ends (a dim, or a colour such as a
-    // pale breath, #1681) waits for that end, however long, the ring's
-    // request renewed meanwhile when it is asked of the ring.
-    let held = end.filter(|_| {
-        (changed.dimmed > 0 || changed.coloured) && (glow.is_some() || before.is_some())
-    });
-    let held_until_ends = held.is_some();
+    // pale breath, #1681) waits for that end, however long, asked again
+    // meanwhile.
+    let held = end.filter(|_| changed.lit);
     if let Some(end) = held {
         match trigger_ended(&end, stops) {
             Some(stop) => said.cut(&stop, format!("{stop}: no longer held")),
             None => said.words.push("held until its trigger ended".into()),
         }
     }
-    match glow {
-        Some(glow) => said.words.extend(glow.give_back()),
-        None => {
-            if let Some(before) = before
-                && (changed.coloured || changed.dimmed > 0)
-            {
-                // Held until its trigger ended: given back only if the
-                // light is still as this run left it.
-                // After a long hold, the newest light said, however old.
-                let now = if held_until_ends {
-                    bus.latest(Light::TOPICS[1])
-                        .ok()
-                        .flatten()
-                        .and_then(|message| message.parse::<Light>().ok())
-                } else {
-                    light_now(bus)
-                };
-                let left = |now: &Light| {
-                    changed.left.as_ref().is_some_and(|left| {
-                        now.on && now.colour == left.colour && now.level == left.level
-                    })
-                };
-                if held_until_ends && !now.as_ref().is_some_and(left) {
-                    said.words
-                        .push("light: changed meanwhile or not known, so left as it is".into());
-                } else {
-                    said.words.push(give_back(&before, now, sockets));
-                }
-            }
-        }
-    }
+    said.words.extend(glow.and_then(Glow::give_back));
     said
 }
 
@@ -6967,11 +6875,12 @@ fn act(
         };
         match call {
             // The person's light, set as they asked: nothing to give back,
-            // and through the actions part, never the ring's skill light.
+            // and through the action layer, never the ring's skill light.
             Call::Light { keep: true, .. } => {}
             // Each frame in turn, then given back as any light the run made.
             Call::Show { name, frames } => {
-                changed.coloured = true;
+                let Some(glow) = glow else { continue };
+                changed.lit = true;
                 let (words, shown, stopped) = show(name, frames, sockets, bus, glow);
                 said.went.begun |= shown > 0;
                 match stopped {
@@ -6981,8 +6890,7 @@ fn act(
                 continue;
             }
             Call::Light { lasting, .. } => {
-                changed.left = pai_skills::glow::asked(call, changed.left.as_ref());
-                changed.coloured = true;
+                changed.lit = true;
                 changed.lasting_us = changed.lasting_us.max(
                     lasting
                         .as_deref()
@@ -6990,15 +6898,7 @@ fn act(
                         .unwrap_or(0),
                 );
             }
-            Call::Dim { steps, .. } => {
-                if let Some(dimmed) = pai_skills::glow::asked(call, changed.left.as_ref()) {
-                    changed.left = Some(dimmed);
-                }
-                changed.dimmed += steps;
-            }
-            // Only the ring puts the light out (#1677): what it holds is
-            // given back by asking again, as any light of the ring's.
-            Call::Out { .. } if glow.is_some() => changed.dimmed += 1,
+            Call::Dim { .. } | Call::Out { .. } => changed.lit = true,
             // The run lasts while the pose is held.
             Call::Mood { lasting_us, .. } => {
                 changed.lasting_us = changed.lasting_us.max(*lasting_us);
@@ -7113,8 +7013,7 @@ fn act(
     }
 }
 
-/// A light show (#1679): each frame's light in turn, asked of the ring with
-/// `PAI_LIGHT_REQUESTS=on` or set through the actions part, held its while.
+/// A light show (#1679): each frame's light in turn, held its while.
 /// It stops before a frame once a person said stop, the body was pushed,
 /// the lamp paused, or words of a later turn were heard (someone spoke: the
 /// lamp stops and listens), as a search does ([`SearchStop`]). The voice listening alone
@@ -7126,7 +7025,7 @@ fn show(
     frames: &[pai_skills::Frame],
     sockets: &Sockets,
     bus: &Bus,
-    glow: &mut Option<Glow>,
+    glow: &mut Glow,
 ) -> (String, usize, Option<Stopped>) {
     // Subscribed before the first frame: words heard during it are kept.
     let mut stop = SearchStop::new(bus, Stops::for_run(&sockets.may.skill, sockets.may.said_us));
@@ -7148,10 +7047,7 @@ fn show(
             until_ends: false,
             no_brighter: false,
         };
-        let made = match glow {
-            Some(glow) => glow.ask(&light),
-            None => make(&light, sockets, bus, None).words,
-        };
+        let made = glow.ask(&light);
         if shown == 0 {
             eprintln!(
                 "pai-skills: skill:{}: show {name}: {made}",
@@ -7682,59 +7578,11 @@ fn spoken(bus: &Bus, said_us: Option<u64>) -> (String, bool) {
     }
 }
 
-/// The light as it was before the run, from the light shown now: off, or
-/// its colour again and its level stepped back. With the light now not
-/// known, its colour only.
-fn give_back(before: &Light, now: Option<Light>, sockets: &Sockets) -> String {
-    let call = |name: &str, args: serde_json::Value| answer(action(sockets, name, args));
-    let mut done = Vec::new();
-    if !before.on {
-        if now.as_ref().is_none_or(|now| now.on) {
-            done.push(call("light_off", json!({})));
-        }
-    } else {
-        if now
-            .as_ref()
-            .is_none_or(|now| !now.on || now.colour != before.colour)
-        {
-            done.push(call("light_colour", json!({ "colour": before.colour })));
-        }
-        match &now {
-            Some(now) => done.extend(step(now.level, before.level, sockets)),
-            None => done.push("its level is not known, so it is left".into()),
-        }
-    }
-    format!(
-        "light given back to {} {} at {}: {}",
-        if before.on { "on" } else { "off" },
-        before.colour,
-        before.level,
-        if done.is_empty() {
-            "it already was".into()
-        } else {
-            done.join(", ")
-        }
-    )
-}
-
-/// Steps the light from level `from` to `to`, a `light_brighter` or
-/// `light_dimmer` call a level, and says how each went.
-fn step(from: u8, to: u8, sockets: &Sockets) -> Vec<String> {
-    let (name, steps) = if from < to {
-        ("light_brighter", to - from)
-    } else {
-        ("light_dimmer", from - to)
-    };
-    (0..steps)
-        .map(|_| answer(action(sockets, name, json!({}))))
-        .collect()
-}
-
 fn answer(result: io::Result<Result<(), String>>) -> String {
     match result {
         Ok(Ok(())) => "done".into(),
         Ok(Err(refused)) => refused,
-        Err(error) => format!("the actions part was not reached ({error})"),
+        Err(error) => format!("it was not reached ({error})"),
     }
 }
 
@@ -9579,22 +9427,21 @@ fn request_route(sockets: &Sockets) -> String {
 /// `asker`'s, a skill's name, with `PAI_BODY_REQUESTS=on` (#940).
 fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Step {
     let tell = |what: &str, text: String| told_body(bus, what, act_name(call), &text, sockets);
-    let actions =
-        |what: &str, name: &str, args: serde_json::Value| match action(sockets, name, args) {
-            Ok(Ok(())) => Step::done(format!("{what}: done")),
-            Ok(Err(refused)) => Step::undone(
-                format!("{what}: {refused}"),
-                act_name(call),
-                Went::Dropped,
-                "refused",
-            ),
-            Err(error) => Step::undone(
-                format!("{what}: the actions part was not reached ({error})"),
-                act_name(call),
-                Went::Failed,
-                "not_reached",
-            ),
-        };
+    let made = |what: &str, answer: io::Result<Result<(), String>>| match answer {
+        Ok(Ok(())) => Step::done(format!("{what}: done")),
+        Ok(Err(refused)) => Step::undone(
+            format!("{what}: {refused}"),
+            act_name(call),
+            Went::Dropped,
+            "refused",
+        ),
+        Err(error) => Step::undone(
+            format!("{what}: it was not reached ({error})"),
+            act_name(call),
+            Went::Failed,
+            "not_reached",
+        ),
+    };
     let not = |words: &str, why: &str| Step::undone(words, act_name(call), Went::Dropped, why);
     match call {
         Call::PrepareUnplug => not(
@@ -9629,62 +9476,22 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Step 
         Call::Light {
             colour,
             level,
-            pattern,
-            keep,
+            keep: true,
             ..
         } => {
-            let what = if *keep {
-                format!("light {colour}, the person's, kept")
-            } else {
-                format!("light {colour}")
-            };
-            let mut said = actions(&what, "light_colour", json!({ "colour": colour }));
-            // No call sets a level: it is stepped to, from the level shown.
+            // The person's own light, set as they asked: an act like any other.
+            let what = format!("light {colour}, the person's, kept");
+            let mut said = made(&what, ask_act(sockets, "light", json!({ "to": colour })));
             if let Some(level) = level {
-                match light_now(bus) {
-                    Some(now) if now.level == *level => {}
-                    Some(now) => {
-                        said.words.push_str(&format!(", to level {level}: "));
-                        said.words
-                            .push_str(&step(now.level, *level, sockets).join(", "));
-                    }
-                    None => said
-                        .words
-                        .push_str(", its level is not known, so it is left"),
-                }
-            }
-            // A pattern is the ring's (#940 item 3): through the actions part
-            // the light is steady.
-            if pattern.is_some() {
-                said.words.push_str(&format!(
-                    ", steady: its pattern needs the ring's {REQUESTS_ENVIRONMENT}=on"
-                ));
+                let to = json!({ "to": level.to_string() });
+                let went = answer(ask_act(sockets, "light", to));
+                said.words.push_str(&format!(", to level {level}: {went}"));
             }
             said
         }
-        // Given back by `perform`: when the run ends, or with
-        // `until = "ends"` when its trigger stops holding.
-        Call::Dim { steps, .. } => {
-            let made: Vec<Step> = (0..*steps)
-                .map(|_| actions("dim", "light_dimmer", json!({})))
-                .collect();
-            Step {
-                words: made
-                    .iter()
-                    .map(|step| step.words.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", "),
-                undone: made.into_iter().find_map(|step| step.undone),
-            }
+        Call::Light { .. } | Call::Dim { .. } | Call::Out { .. } => {
+            Step::done("light: made by the run's own light")
         }
-        // Through the actions part it would be the person's light turned
-        // off, and kept so across a restart: only the ring is asked (#1677).
-        Call::Out { .. } => not(
-            &format!(
-                "light out: left alone, since only the ring puts it out ({REQUESTS_ENVIRONMENT}=on)"
-            ),
-            "no_ring",
-        ),
         Call::Mood {
             mood,
             lasting_us,
@@ -9890,11 +9697,10 @@ fn body_subscribed(bus: &Bus) -> bool {
         })
 }
 
-/// One action of the actions part's ([`pai_skills::actions::Actions`]): on
-/// `actions/call`, or a line each way on its socket. Only one the run's
-/// skill may call: the light's with `light = true`, any other only as its
-/// `[permissions]` actions name it.
-fn action(
+/// One setting asked of the action layer ([`pai_skills::acts::Acts`]) as a step of this run. Only
+/// one the run's skill may call: the light's with `light = true`, any other as its `[permissions]`
+/// actions name it.
+fn ask_act(
     sockets: &Sockets,
     name: &str,
     args: serde_json::Value,
@@ -9902,25 +9708,9 @@ fn action(
     if let Some(refused) = sockets.may.refuses_action(name) {
         return Ok(Err(refused));
     }
-    let call = json!({"op": "call", "name": name, "args": args});
-    let answer = match sockets.actions.on_bus(&call, ACTIONS_TIMEOUT) {
-        Some(answer) => answer?,
-        None => {
-            let mut stream = UnixStream::connect(&sockets.actions.socket)?;
-            stream.set_read_timeout(Some(ACTIONS_TIMEOUT))?;
-            stream.set_write_timeout(Some(ACTIONS_TIMEOUT))?;
-            writeln!(stream, "{call}")?;
-            let mut line = String::new();
-            BufReader::new(stream.take(8_193)).read_line(&mut line)?;
-            serde_json::from_str::<serde_json::Value>(&line)
-                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?
-        }
-    };
-    Ok(if answer["ok"] == true {
-        Ok(())
-    } else {
-        Err(answer["error"].as_str().unwrap_or("refused").to_owned())
-    })
+    let acts = sockets.acts.as_ref().ok_or(io::ErrorKind::NotConnected)?;
+    let run = sockets.may.run.as_deref();
+    acts.call(run, name, args, clock::stamp_us(), ACTIONS_TIMEOUT)
 }
 
 /// The say service's ask for a skill's say: its note, or its own words as
@@ -10000,7 +9790,13 @@ fn moment_marked(mut ask: serde_json::Value, call: &Call, moment: bool) -> serde
 }
 
 #[cfg(test)]
+#[allow(dead_code)] // The library's own tests use the rest.
+#[path = "../tests/it/act_stand_in.rs"]
+mod act_stand_in;
+
+#[cfg(test)]
 mod tests {
+    use super::act_stand_in::ActStandIn;
     use super::*;
 
     /// A person's stop ends a run's while and a light held until its trigger
@@ -10210,7 +10006,7 @@ mod tests {
             sockets: nowhere(dir.path(), Permissions::default()),
             finished,
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            glows: None,
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
             body_requests: false,
             ends: RefCell::default(),
             unplug: RefCell::default(),
@@ -10496,7 +10292,7 @@ mod tests {
             sockets: nowhere(dir.path(), Permissions::default()),
             finished,
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            glows: None,
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
             body_requests: false,
             ends: RefCell::default(),
             looks: RefCell::default(),
@@ -11503,40 +11299,83 @@ mod tests {
         );
     }
 
-    /// #10709: where pai-actions names pai-skills, a light's call and its
-    /// level steps go on `actions/call`, each the socket's line as it was,
-    /// the socket never dialled.
+    /// A light the person keeps is their act: its colour and its level are asked of
+    /// `pai-act`, naming the run they are of, and what it answers is the step's own end.
+    /// `pai-actions` is not asked.
     #[test]
-    fn a_light_and_its_steps_go_on_actions_call_where_named() {
+    fn a_kept_light_is_asked_of_pai_act_as_a_step_of_its_run() {
+        use pai_msgs::ActAskReply;
         let dir = tempfile::Builder::new()
-            .prefix("ac")
+            .prefix("al")
             .tempdir_in("/tmp")
             .unwrap();
         let bus = Bus::new(dir.path().join("bus")).unwrap();
-        let served = pai_ipc::actions_call::fake_actions(
+        let mut server = pai_bus::service::Server::bind_private_for_test(
             &bus,
-            "pai-skills.service",
-            3,
-            |_| json!({"ok": true}),
-        );
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "act",
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let mut ring = bus
+            .publisher_declared(Light::TOPICS[1], &Light::declaration(), "light")
+            .unwrap();
+        ring.publish_json(1, &Light::new(true, "blue", 3).unwrap())
+            .unwrap();
+        let serving = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for why in [None, None, Some("not_shown")] {
+                let call = server.recv(Duration::from_secs(20)).unwrap().unwrap();
+                asked.push(call.body.clone());
+                let turn = if why.is_some() { "refused" } else { "given" };
+                let reply = ActAskReply {
+                    turn: turn.into(),
+                    why: why.map(str::to_owned),
+                    ..ActAskReply::default()
+                };
+                server.reply(call, Ok(json!(reply))).unwrap();
+            }
+            asked
+        });
         let may_light = Permissions {
             light: true,
             ..Permissions::default()
         };
         let mut sockets = nowhere(dir.path(), may_light);
-        sockets.actions.calls = Some(pai_ipc::actions_call::calls_for_test(&bus, "skills"));
-        let red = action(&sockets, "light_colour", json!({"colour": "red"}));
-        assert_eq!(red.unwrap(), Ok(()));
-        assert_eq!(step(3, 5, &sockets), ["done", "done"]);
-        let brighter = json!({"op": "call", "name": "light_brighter", "args": {}});
-        assert_eq!(
-            served.join().unwrap(),
-            [
-                json!({"op": "call", "name": "light_colour", "args": {"colour": "red"}}),
-                brighter.clone(),
-                brighter,
-            ]
-        );
+        sockets.acts = Some(pai_skills::acts::Acts::on(&bus));
+        sockets.may.run = Some("talk-7".into());
+        let light = |level| Call::Light {
+            colour: "warm".into(),
+            level,
+            lasting: None,
+            pattern: None,
+            keep: true,
+            until_ends: false,
+            no_brighter: false,
+        };
+        let kept = make(&light(Some(4)), &sockets, &bus, None);
+        assert!(kept.undone.is_none(), "{}", kept.words);
+        let refused = make(&light(None), &sockets, &bus, None);
+        assert!(refused.undone.is_some(), "{}", refused.words);
+        let asked = serving.join().unwrap();
+        let to: Vec<_> = (asked.iter())
+            .map(|act| &act["action"]["args"]["to"])
+            .collect();
+        assert_eq!(to, ["warm", "4", "warm"]);
+        for act in &asked {
+            assert_eq!(act["action"]["what"], "light");
+            assert_eq!(
+                (&act["from"], &act["cause"]),
+                (&json!("skill"), &json!("talk-7"))
+            );
+            assert!(act.get("asked_by").is_none(), "{act}");
+        }
     }
 
     /// Sockets where nothing answers, for a run of a skill that may use
@@ -11546,6 +11385,7 @@ mod tests {
             gaze: dir.join("gaze.sock"),
             mood: dir.join("mood.sock"),
             actions: pai_skills::actions::Actions::socket(dir.join("actions.sock")),
+            acts: None,
             say: dir.join("say.sock"),
             may: May {
                 skill: "test".into(),
@@ -11555,6 +11395,7 @@ mod tests {
                 lively: false,
                 moment: false,
                 said_us: None,
+                run: None,
             },
             body_on_bus: false,
         }
@@ -11642,7 +11483,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, false, false, None),
+                (&Glows::on(&bus), false, false, None),
                 (made, None),
             );
             assert_eq!(
@@ -11805,7 +11646,7 @@ mod tests {
             &sockets,
             bus,
             None,
-            (None, false, false, None),
+            (&Glows::on(bus), false, false, None),
             (made, None),
         )
         .joined()
@@ -12284,7 +12125,7 @@ mod tests {
             sockets: nowhere(dir.path(), Permissions::default()),
             finished,
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            glows: None,
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
             body_requests: false,
             ends: RefCell::default(),
             looks: RefCell::default(),
@@ -12423,32 +12264,6 @@ mod tests {
             let text = std::fs::read_to_string(root.join(skill).join("skill.toml")).unwrap();
             assert_eq!(text.contains("\nwho = true"), given, "{skill}");
         }
-    }
-
-    /// The actions part is called only for what the skill may call: the
-    /// light's functions with `light`, any other only by name.
-    #[test]
-    fn the_actions_part_is_called_only_for_what_the_skill_may_call() {
-        let dir = tempfile::tempdir().unwrap();
-        let none = nowhere(dir.path(), Permissions::default());
-        let refused = action(&none, "light_colour", json!({}))
-            .unwrap()
-            .unwrap_err();
-        assert!(refused.contains("light_colour: refused"), "{refused}");
-        let lit = nowhere(
-            dir.path(),
-            Permissions {
-                light: true,
-                ..Permissions::default()
-            },
-        );
-        // Let through, to an actions part that is not there.
-        assert!(action(&lit, "light_colour", json!({})).is_err());
-        let refused = action(&lit, "volume_up", json!({})).unwrap().unwrap_err();
-        assert!(
-            refused.contains("not in [permissions] actions"),
-            "{refused}"
-        );
     }
 
     /// A lively skill's run above energy level 1 (#6893) marks its gestures
@@ -13140,7 +12955,7 @@ mod tests {
             said.words.iter().all(|line| line.contains("refused")),
             "{said:?}"
         );
-        assert!(!changed.coloured && changed.dimmed == 0 && changed.lasting_us == 0);
+        assert!(!changed.lit && changed.lasting_us == 0);
         assert!(played.last.is_none());
         // With the body given, the gesture goes (to a body that is not
         // there) and the light is still refused.
@@ -13167,7 +12982,7 @@ mod tests {
             "{said:?}"
         );
         assert!(said.words[1].contains("light: refused"), "{said:?}");
-        assert!(!changed.coloured);
+        assert!(!changed.lit);
     }
 
     /// A say the skill may not make is never asked of the voice, so nothing
@@ -13212,7 +13027,7 @@ mod tests {
                 &moved,
                 &bus,
                 None,
-                (None, false, false, None),
+                (&Glows::on(&bus), false, false, None),
                 (made, None),
             )
             .joined();
@@ -13278,7 +13093,7 @@ mod tests {
             &sockets,
             &bus,
             None,
-            (None, false, false, None),
+            (&Glows::on(&bus), false, false, None),
             (made, None),
         );
         let said = ran.joined();
@@ -13356,7 +13171,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, true, false, None),
+                (&Glows::on(&bus), true, false, None),
                 (made, None),
             );
             refuses.join().unwrap();
@@ -13372,45 +13187,6 @@ mod tests {
                 ("move.nod", Went::Dropped)
             );
         }
-    }
-
-    /// What was noted before the line stays: the light left alone is told beside a line not said.
-    #[test]
-    fn a_step_undone_before_the_line_is_told_with_it() {
-        let dir = tempfile::tempdir().unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        let sockets = nowhere(
-            dir.path(),
-            Permissions {
-                speak: true,
-                light: true,
-                ..Permissions::default()
-            },
-        );
-        let light = Call::Light {
-            colour: "red".into(),
-            level: Some(50),
-            keep: false,
-            lasting: None,
-            no_brighter: false,
-            pattern: None,
-            until_ends: false,
-        };
-        let (made, _told) = mpsc::channel();
-        let ran = perform(
-            "tells",
-            (&[light, Call::Say("the time".into())], &[], &[]),
-            &sockets,
-            &bus,
-            None,
-            (None, false, false, None),
-            (made, None),
-        );
-        let undone: Vec<&str> = (ran.went.undone.iter())
-            .map(|step| step.what.as_str())
-            .collect();
-        assert_eq!(undone, ["light", "say"]);
-        assert_eq!(ran.went.ended().0, Went::Failed);
     }
 
     /// A clip the body was never told of (its socket is gone) isn't one that played: a run of it
@@ -13433,7 +13209,7 @@ mod tests {
             &sockets,
             &bus,
             None,
-            (None, false, false, None),
+            (&Glows::on(&bus), false, false, None),
             (made, None),
         );
         let said = ran.joined();
@@ -13444,6 +13220,57 @@ mod tests {
         );
         assert_eq!(ran.went.undone.len(), 1, "{said}");
         assert_eq!(ran.went.undone[0].what, "move.nod");
+    }
+
+    /// A warning's light and that of news a person waits for are asked as owed, so that `pai-act` holds
+    /// neither; any other skill's isn't.
+    #[test]
+    fn a_warnings_light_and_the_news_are_owed() {
+        let dir = tempfile::Builder::new()
+            .prefix("ow")
+            .tempdir_in("/tmp")
+            .unwrap();
+        let bus = Bus::new(dir.path().join("bus")).unwrap();
+        let act = ActStandIn::on(&bus);
+        let glows = Glows::on(&bus);
+        let may = Permissions {
+            light: true,
+            speak: true,
+            ..Permissions::default()
+        };
+        let sockets = nowhere(dir.path(), may);
+        let amber = Call::Light {
+            colour: "warm".into(),
+            level: Some(2),
+            lasting: None,
+            pattern: None,
+            keep: false,
+            until_ends: false,
+            no_brighter: false,
+        };
+        let _voice = muted_voice(UnixListener::bind(&sockets.say).unwrap(), 0);
+        let news = Call::SayFrom(pai_skills::Source::Tasks, Some(1));
+        for (skill, calls, owed) in [
+            (pai_skills::gate::WARNINGS[0], vec![amber.clone()], true),
+            ("task-news", vec![amber.clone(), news], true),
+            ("stuffy-air", vec![amber], false),
+        ] {
+            let (made, _) = mpsc::channel();
+            let asked = (&glows, false, false, None);
+            let said = perform(
+                skill,
+                (&calls, &[], &[]),
+                &sockets,
+                &bus,
+                None,
+                asked,
+                (made, None),
+            );
+            let lights = act.asked();
+            let light = lights.iter().find(|ask| ask.action.what == "warm");
+            let light = light.unwrap_or_else(|| panic!("{skill}: {}", said.joined()));
+            assert_eq!(light.owed(), owed, "{skill}");
+        }
     }
 
     /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
@@ -13574,7 +13401,7 @@ mod tests {
                 &sockets,
                 &bus,
                 None,
-                (None, false, false, None),
+                (&Glows::on(&bus), false, false, None),
                 (made, None),
             )
             .joined();
@@ -13627,8 +13454,8 @@ mod tests {
                 let runner = Runner {
                     sockets: nowhere(root.path(), Permissions::default()),
                     finished,
+                    glows: Glows::on(&bus),
                     bus,
-                    glows: None,
                     body_requests: false,
                     ends: RefCell::default(),
                     unplug: RefCell::default(),
@@ -13819,8 +13646,8 @@ mod tests {
         let runner = Runner {
             sockets: nowhere(root.path(), Permissions::default()),
             finished,
+            glows: Glows::on(&bus),
             bus,
-            glows: None,
             body_requests: false,
             ends: RefCell::default(),
             unplug: RefCell::default(),
@@ -13910,7 +13737,7 @@ mod tests {
             sockets: nowhere(root.path(), Permissions::default()),
             finished,
             bus: bus.clone(),
-            glows: None,
+            glows: Glows::on(&bus),
             body_requests: false,
             ends: RefCell::default(),
             unplug: RefCell::default(),
@@ -13964,18 +13791,18 @@ mod tests {
             (said.skill.as_str(), said.stage, said.why.as_str()),
             ("water", SkillStage::Done, "not made: the gate holds it")
         );
-        // A reminder due is owed: it starts.
+        // The news of a person's work is owed: it starts.
         let mut busy = HashSet::new();
         let _ = start(
-            "reminders".into(),
-            vec![Call::SayFrom(pai_skills::Source::Schedule, None)],
-            (Some("schedule/due".into()), false, false, (None, None)),
+            "task-news".into(),
+            vec![Call::SayFrom(pai_skills::Source::Tasks, None)],
+            (Some("tasks/status".into()), false, false, (None, None)),
             false,
             &mut busy,
             &mut out,
             &runner,
         );
-        assert!(busy.contains("reminders"));
+        assert!(busy.contains("task-news"));
         // The same nudge asked for by a person starts.
         let mut busy = HashSet::new();
         let _ = start(
@@ -14033,7 +13860,7 @@ mod tests {
             sockets: nowhere(dir.path(), Permissions::default()),
             finished,
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            glows: None,
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
             body_requests: false,
             ends: RefCell::default(),
             unplug: RefCell::default(),
@@ -14089,7 +13916,7 @@ mod tests {
             sockets: nowhere(dir.path(), Permissions::default()),
             finished,
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            glows: None,
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
             body_requests: false,
             ends: RefCell::default(),
             unplug: RefCell::default(),
@@ -14238,7 +14065,7 @@ mod tests {
             sockets: nowhere(dir.path(), Permissions::default()),
             finished,
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            glows: None,
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
             body_requests: false,
             ends: RefCell::default(),
             unplug: RefCell::default(),
@@ -14358,7 +14185,7 @@ mod tests {
             sockets: nowhere(dir.path(), Permissions::default()),
             finished,
             bus: Bus::new(dir.path().join("bus")).unwrap(),
-            glows: None,
+            glows: Glows::on(&Bus::new(dir.path().join("bus")).unwrap()),
             body_requests: false,
             ends: RefCell::default(),
             unplug: RefCell::default(),
@@ -15421,6 +15248,7 @@ mod tests {
         body: UnixDatagram,
         done: mpsc::Receiver<RunOver>,
         _shown: Publisher,
+        _act: ActStandIn,
         _root: tempfile::TempDir,
     }
 
@@ -15449,7 +15277,9 @@ mod tests {
                 .publisher_declared(SkillEvent::TOPIC, &SkillEvent::declaration(), "skills")
                 .unwrap();
             let events = bus.subscribe(SkillEvent::TOPIC, "events").unwrap();
-            let ring = bus.subscribe(LightRequest::TOPIC, "ring").unwrap();
+            let ring = bus
+                .subscribe(pai_msgs::LightRequest::TOPIC, "ring")
+                .unwrap();
             let mut shown = bus
                 .publisher_declared(Light::TOPICS[1], &Light::declaration(), "actions")
                 .unwrap();
@@ -15459,27 +15289,15 @@ mod tests {
             // `nowhere`'s mood socket: where the body takes moves.
             let body = UnixDatagram::bind(root.path().join("mood.sock")).unwrap();
             body.set_nonblocking(true).unwrap();
-            let glows = Glows {
-                bus: bus.clone(),
-                out: Arc::new(Mutex::new(
-                    bus.publisher_declared(
-                        LightRequest::TOPIC,
-                        &LightRequest::declaration(),
-                        "skills",
-                    )
-                    .unwrap(),
-                )),
-                clock_id: "boot-test".into(),
-                every: Duration::from_secs(5),
-                pulses: Arc::default(),
-            };
+            let act = ActStandIn::on(&bus);
+            let glows = Glows::on(&bus);
             let (_woken, waker) = wake_pipe().unwrap();
             let (finished, done) = waking(&Arc::new(waker));
             let runner = Runner {
                 sockets: nowhere(root.path(), Permissions::default()),
                 finished,
                 bus: bus.clone(),
-                glows: Some(glows),
+                glows,
                 body_requests: false,
                 ends: RefCell::default(),
                 unplug: RefCell::default(),
@@ -15523,6 +15341,7 @@ mod tests {
                 body,
                 done,
                 _shown: shown,
+                _act: act,
                 _root: root,
             }
         }
@@ -15566,7 +15385,7 @@ mod tests {
             };
             let (mut sources, mut causes) = (HashSet::new(), HashSet::new());
             while let Ok(Some(message)) = self.ring.recv(Duration::ZERO) {
-                let request: LightRequest = message.parse().unwrap();
+                let request: pai_msgs::LightRequest = message.parse().unwrap();
                 sources.insert(request.claim.source);
                 causes.insert(request.cause);
             }

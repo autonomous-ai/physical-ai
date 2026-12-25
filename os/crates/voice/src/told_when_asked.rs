@@ -137,16 +137,6 @@ pub fn skill_of(skills: &[&Path], function: &str) -> Option<String> {
 /// The most skill folders [`skill_of`] reads in one place.
 pub const SKILLS_READ: usize = 512;
 
-/// The lamp's skills folders [`skill_of`] reads: the installed skills
-/// ([`crate::skill_words::installed_folder`]) and those the owner's
-/// computer pushed, beside them ([`crate::made_skill::pushed_folder`]), as
-/// pai-skills loads them, its own first.
-pub fn skills_folders() -> [std::path::PathBuf; 2] {
-    let installed = crate::skill_words::installed_folder();
-    let pushed = crate::made_skill::pushed_folder(&installed);
-    [installed, pushed]
-}
-
 /// The owner's spoken asks let go whole (#8475, the first builder's P3 on
 /// #8550): a forget, a stop or a privacy close ends what the owner asked
 /// just now, so no run is sent with no yes on an ask made before it.

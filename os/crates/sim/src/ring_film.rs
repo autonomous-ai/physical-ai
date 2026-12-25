@@ -161,7 +161,7 @@ fn draw(face: &mut Face, given: &Given, doing: Mood, loud: u8, now_us: u64) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::{Light, LightPattern, MoodState, PatternKind};
+    use pai_msgs::{Light, LightPattern, PatternKind, WorldState};
 
     fn given(level: u8, pattern: Option<LightPattern>) -> Given {
         Given {
@@ -224,7 +224,7 @@ mod tests {
         }
     }
 
-    /// In a scene the stream says the mood on the scene's clock, not the computer's: the film's ring still feels it.
+    /// In a scene the world says the mood on the scene's clock, not the computer's: the film's ring still feels it.
     #[test]
     fn a_feeling_said_on_a_scenes_clock_is_drawn() {
         let dir = crate::test_root().join(format!("ring-film-mood-{}", std::process::id()));
@@ -235,18 +235,16 @@ mod tests {
         let clock = Clock::create(&clock_path(&dir), at_us, 1_766_000_000_000).unwrap();
         let host = Bus::new(dir.join("bus")).unwrap();
         let mut film = RingFilm::on(&host, &dir.join("bus"), &dir).unwrap();
-        let state: MoodState = serde_json::from_value(json!({
-            "stamp": {"clock_id": "scene", "at_us": at_us, "sequence": 1}, "session_id": "s",
-            "awake": 0.7, "energy": 0.5, "warmth": 0.5, "asleep": false, "familiarity": "unknown",
+        let state = json!({"self": {"mood": {
+            "energy": 0.5, "warmth": 0.5, "breath": {"phase": 0.0, "pace": 1.0, "at_us": at_us},
             "felt": {"kind": "sad", "until_us": at_us + 90_000_000},
-        }))
-        .unwrap();
+        }}});
         let bus = clock.bus(&dir.join("bus")).unwrap();
         let mut mood = bus
             .publisher_declared(
-                MoodState::TOPIC,
-                &MoodState::declaration(),
-                MoodState::SOURCE,
+                WorldState::TOPIC,
+                &WorldState::declaration(),
+                WorldState::SOURCE,
             )
             .unwrap();
         mood.stamp_monotonic_clock();

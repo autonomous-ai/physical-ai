@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 
 use super::http::{self, Chunk, HttpError, Req, Sse, SseParser};
 use super::runs::{Applied, Runs};
+use super::sessions::{self, Kept, Sessions};
 use super::{ApprovalPolicy, ApprovalRequest, Logger};
 use crate::{DROPPED, RunId};
 
@@ -51,6 +52,9 @@ pub(crate) struct Ctx {
     pub policy: ApprovalPolicy,
     pub log: Logger,
     pub stop: Arc<AtomicBool>,
+    /// The run's own session, deleted at its end.
+    pub session: String,
+    pub sessions: Arc<Sessions>,
     /// The bound on one status read, stop or approval answer.
     pub call_timeout: Duration,
     /// No byte on the stream this long (the server writes a keepalive every
@@ -124,16 +128,44 @@ impl Ctx {
     }
 }
 
-/// Follows run `id` until it ends or `ctx.stop`.
+/// Follows run `id` until it ends or `ctx.stop`; ended, its session is
+/// deleted.
 pub(crate) fn follow(ctx: Ctx, id: RunId) {
+    to_its_end(&ctx, &id);
+    if !ctx.open(&id) {
+        delete_session(&ctx);
+    }
+}
+
+/// Hermes says the run's end a moment before its turn lets go of the
+/// session, and refuses the delete until then: asked again every `poll`,
+/// within `settle`. Still there after that (or the gateway gone), it stays
+/// in the file for [`super::Session::ready`]'s next look.
+fn delete_session(ctx: &Ctx) {
+    let until = Instant::now() + ctx.settle;
+    loop {
+        match sessions::delete(&ctx.base, &ctx.key, &ctx.session, ctx.call_timeout) {
+            Ok(()) => return ctx.sessions.gone(&ctx.session),
+            Err(Kept::Busy(_)) if !ctx.stopped() && Instant::now() < until => ctx.pause(ctx.poll),
+            Err(Kept::Busy(why)) => {
+                return (ctx.log)(&format!("session {} not deleted yet: {why}", ctx.session));
+            }
+            Err(Kept::Failed(e)) => {
+                return (ctx.log)(&format!("session {} not deleted yet: {e}", ctx.session));
+            }
+        }
+    }
+}
+
+fn to_its_end(ctx: &Ctx, id: &RunId) {
     let mut poll_only = false;
     let mut trouble: Option<Instant> = None;
     loop {
-        if ctx.stopped() || !ctx.open(&id) {
+        if ctx.stopped() || !ctx.open(id) {
             return;
         }
         if !poll_only && trouble.is_none() {
-            match stream_once(&ctx, &id) {
+            match stream_once(ctx, id) {
                 Stream::Ended => return,
                 Stream::Broke(why) => {
                     if ctx.stopped() {
@@ -142,14 +174,14 @@ pub(crate) fn follow(ctx: Ctx, id: RunId) {
                     (ctx.log)(&format!("run {}: the event stream broke ({why})", id.0));
                 }
                 Stream::NotFound => poll_only = true,
-                Stream::Gone(why) => return ctx.end(&id, &why, true),
-                Stream::Refused(why) => return ctx.end(&id, &why, false),
+                Stream::Gone(why) => return ctx.end(id, &why, true),
+                Stream::Refused(why) => return ctx.end(id, &why, false),
             }
         }
         if ctx.stopped() {
             return;
         }
-        match status_once(&ctx, &id) {
+        match status_once(ctx, id) {
             Status::Ended => return,
             Status::Live => {
                 trouble = None;
@@ -163,15 +195,15 @@ pub(crate) fn follow(ctx: Ctx, id: RunId) {
                 let since = *trouble.get_or_insert_with(Instant::now);
                 if since.elapsed() >= ctx.settle {
                     return ctx.end(
-                        &id,
+                        id,
                         &format!("no run status for {} s: {why}", ctx.settle.as_secs()),
                         true,
                     );
                 }
                 ctx.pause(ctx.poll);
             }
-            Status::Gone(why) => return ctx.end(&id, &why, true),
-            Status::Refused(why) => return ctx.end(&id, &why, false),
+            Status::Gone(why) => return ctx.end(id, &why, true),
+            Status::Refused(why) => return ctx.end(id, &why, false),
         }
     }
 }

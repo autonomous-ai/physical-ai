@@ -479,7 +479,7 @@ fn every_skill_abilities_speaks_of_is_named_so_its_state_is_told() {
             }
         }
     }
-    assert!(spoken >= 4, "{spoken}");
+    assert!(spoken >= 3, "{spoken}");
 }
 
 // Review regression (Reviewer-three on #5822): a 2,400-byte section with a

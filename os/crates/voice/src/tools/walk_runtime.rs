@@ -1238,7 +1238,7 @@ mod tests {
         assert!(publish(&t, &c, &mut told, &line, || true, |_| true));
         assert!(walk_v2::state().unwrap().step_closed);
         assert!(!walk_v2::try_words("Hang on. Turn blue."));
-        assert_eq!(walk_v2::after_its_step("Let's try a skill."), Some(None));
+
         walk_v2::set_state(None);
         walk_v2::set_on_for_test(false);
     }

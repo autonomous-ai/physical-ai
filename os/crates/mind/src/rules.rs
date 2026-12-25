@@ -51,11 +51,11 @@ pub const SCHEDULE: [&str; 6] = [
     "snooze_reminder",
 ];
 
-/// Whether a function `pai-actions` offers may be given to the model: the lamp's own volume and
-/// light, and its timers and reminders.
+/// Whether a function may be given to the model: the lamp's own settings and light, and its timers
+/// and reminders.
 pub fn lamps_own(name: &str) -> bool {
-    name.starts_with("volume_")
-        || name.starts_with("light_")
+    name == crate::acts::SET_SETTING
+        || name == pai_light::jobs::LIGHT
         || SCHEDULE.contains(&name)
         // Moving one of the lamp's own reminders to another time: pai-actions' seventh schedule
         // function (`schedule::MOVE`), as Schedule keeps the night's limits for it too.
@@ -74,8 +74,8 @@ pub fn settings(offered: &[Value]) -> Vec<Value> {
 /// The output a call of this function uses, if one the gate names: the body's moves, the light.
 pub fn output(function: &str) -> Option<Output> {
     match function {
-        "move" | crate::acts::SET_POSE => Some(Output::Move),
-        name if name.starts_with("light_") => Some(Output::Light),
+        crate::acts::ACT | crate::acts::LOOK | crate::acts::SET_POSE => Some(Output::Move),
+        pai_light::jobs::LIGHT => Some(Output::Light),
         _ => None,
     }
 }

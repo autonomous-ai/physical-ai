@@ -148,11 +148,11 @@ class Score(unittest.TestCase):
         times = score.read(self.dir, "times.json")
         self.assertEqual(sorted(times), ["c01", "c02"])
         (a, b), (c, d) = times["c01"], times["c02"]
-        lines = [json.dumps({"n": 1, "topic": "mood/state"})]  # the topic's own declaration carries no value
+        lines = [json.dumps({"n": 1, "topic": "expression/state"})]  # the topic's own declaration carries no value
         for at, kind in ((a - 5, None), (a + 1, "sad"), (b + 1, None), (c + 1, "happy"), (d + 9, None)):
             told = {"felt": {"kind": kind, "step": f"s{at}"}} if kind else {}
-            lines.append(json.dumps({"header": {"topic": "mood/state", "at_unix_ms": at + 700},
-                                     "payload_b64": base64.b64encode(json.dumps(told).encode()).decode()}))
+            lines.append(json.dumps({"header": {"topic": "expression/state", "at_unix_ms": at + 700},
+                                     "payload_b64": base64.b64encode(json.dumps({"mood": told}).encode()).decode()}))
         bus = self.dir / "bus.jsonl"
         bus.write_text("\n".join(lines) + "\n")
         self.assertEqual(score.held(self.dir, bus, 700), {"c02": "it never felt it"})

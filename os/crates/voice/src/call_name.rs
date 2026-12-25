@@ -34,7 +34,6 @@ pub(crate) struct RobotName {
     // The worker passes these as static notes. Render them once, before any turn.
     pub(crate) heard: String,
     pub(crate) heard_as: String,
-    pub(crate) called_note: String,
 }
 
 // Treat a compound or possessive as a single word. Match against the original
@@ -58,7 +57,6 @@ impl RobotName {
             name: name.to_owned(),
             heard: note(crate::called::NOTE),
             heard_as: note(crate::called::NOTE_HEARD_AS),
-            called_note: note(crate::provider_worker::CALLED_NOTE),
         }
     }
 
@@ -190,17 +188,11 @@ name = "Autonomous Lamp"
     #[test]
     fn call_notes_and_commands_use_the_same_name() {
         reachy();
-        for note in [
-            crate::called::note(false),
-            crate::called::note(true),
-            crate::provider_worker::called_note(),
-        ] {
+        for note in [crate::called::note(false), crate::called::note(true)] {
             assert!(note.contains("Reachy Mini"));
             assert!(!note.contains("Lamp"));
         }
-        assert!(crate::look_asked::asks_to_look(
-            "Hey Reachy Mini, what is this?"
-        ));
+
         assert!(crate::not_speech::short_word("Hello Reachy Mini!"));
         assert!(!crate::not_speech::short_word("Hey Lamp"));
     }

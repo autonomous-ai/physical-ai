@@ -31,7 +31,12 @@ macro_rules! eprintln {
     };
 }
 
+#[cfg(test)]
+#[allow(dead_code)] // The program's own tests use the rest.
+#[path = "../tests/it/act_stand_in.rs"]
+mod act_stand_in;
 pub mod actions;
+pub mod acts;
 pub mod app_package;
 pub mod app_views;
 pub mod catalog;
@@ -48,6 +53,7 @@ pub mod kept;
 pub mod knowledge;
 pub mod known;
 pub mod limits;
+pub mod opened;
 pub mod package;
 pub mod product_env;
 pub mod relay_share;
@@ -146,9 +152,8 @@ pub const PRESENCE_TOPICS: [&str; 2] = ["humans/faces/tracked", "room/stood_up"]
 
 /// `PAI_DESK_TIME=on` (#7694): a note's [`SITTING_SLOT`] says the person's
 /// current sitting at the desk, from `room/activity`'s `sitting_s`, so the
-/// voice's follow-up to a nudge knows what the nudge was about. The voice's
-/// `desk_time` function goes with the same switch. Off unless set: the slot
-/// is dropped and the note is said as before.
+/// voice's follow-up to a nudge knows what the nudge was about. Off unless
+/// set: the slot is dropped and the note is said as before.
 pub const DESK_TIME_ENVIRONMENT: &str = "PAI_DESK_TIME";
 
 /// Where a note says the current sitting ([`DESK_TIME_ENVIRONMENT`]): any
@@ -195,10 +200,15 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// twenty-second and twenty-third (contract 0.53): that someone spoke, when,
 /// and whether it was to the lamp. `act/request` is the twenty-fourth: the acts the lamp's mind
 /// asks of `pai-act`, a talk's or a note's words among them. `mind/turn` is the twenty-fifth
-/// (contract 0.155), for `call/verdict`'s reason. The last six are the lamps' own: the words and
-/// names of other lamps, for this lamp's mind.
-pub const NEVER_READ: [&str; 31] = [
+/// (contract 0.155), for `call/verdict`'s reason. `memory/today` and `memory/week` are the next two:
+/// what the lamp remembers of the days, the room's words and what it asked for among them.
+/// `tasks/progress` (contract 0.184) says who asked for each piece of work.
+/// `voice/care` (contract 0.186) is for the mind alone.
+/// The last six are the lamps' own: the words and names of other lamps, for this lamp's mind.
+pub const NEVER_READ: [&str; 37] = [
+    pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
+    pai_msgs::TasksProgress::TOPIC,
     "voice/decision",
     "robot/did",
     "voice/exchange",
@@ -229,6 +239,10 @@ pub const NEVER_READ: [&str; 31] = [
     pai_msgs::LampsInvited::TOPIC,
     pai_msgs::LampsPlan::TOPIC,
     pai_msgs::LampsSent::TOPIC,
+    pai_msgs::MemoryToday::TOPIC,
+    pai_msgs::MemoryWeek::TOPIC,
+    pai_msgs::VoiceCare::TOPIC,
+    pai_msgs::ScheduleNext::TOPIC,
 ];
 
 /// Whether no skill may read `topic`: one of [`NEVER_READ`], or a person's own topic
@@ -349,6 +363,10 @@ struct SkillFile {
     kind: Option<String>,
     /// The skill's own version, `MAJOR.MINOR.PATCH`: what a package says.
     version: Option<String>,
+    /// An agent does the skill by its page, `SKILL.md`, with the robot's own
+    /// tools (contract 0.200): then the file has nothing but [`PAGE_KEYS`].
+    #[serde(default)]
+    page: bool,
     /// What the skill may read and use; nothing without it.
     #[serde(default)]
     permissions: Permissions,
@@ -391,9 +409,6 @@ struct SkillFile {
     /// for, in the skill's own words (`[news.words]`, #940): the voice
     /// reads them from the installed file; here they are checked.
     news: Option<pai_voice::skill_words::Section<pai_voice::skill_words::NewsWords>>,
-    /// The same for a `say = { from = "schedule" }`, a due reminder
-    /// (`[reminder.words]`, #940).
-    reminder: Option<pai_voice::skill_words::Section<pai_voice::skill_words::ReminderWords>>,
     /// The core onboarding runner's order and words, checked by the same
     /// validator Voice uses when it takes its service-start snapshot.
     onboarding: Option<pai_voice::onboarding::skill::Definition>,
@@ -786,8 +801,8 @@ pub fn read_names(file: &Path) -> std::io::Result<BTreeSet<String>> {
 /// Linux, where no kernel names a caller, or in the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets), where its parts run
 /// under no unit: the one rule for who else may ask pai-skills' private
-/// services (`skills/run`, `skills/brief`, `skills/state`, `skills/catalog`,
-/// `skills/call`).
+/// services (`skills/run`, `skills/brief`, `skills/open`, `skills/state`,
+/// `skills/catalog`, `skills/call`).
 pub fn with_own_user(mut callers: Vec<pai_bus::Writer>) -> Vec<pai_bus::Writer> {
     if cfg!(not(target_os = "linux"))
         || pai_env::var_os("LAMPOS_CONTAINER").is_some_and(|value| value == "1")
@@ -1263,7 +1278,7 @@ struct AskFile {
 struct StepFile {
     body: Option<BodyFile>,
     light: Option<LightStep>,
-    /// A note in words, or `{ from = "schedule" | "tasks" }` for words the
+    /// A note in words, or `{ from = "tasks" }` for words the
     /// voice keeps itself (#939): read by hand ([`say_step`]), so that a
     /// wrong one is told in plain words.
     say: Option<toml::Value>,
@@ -1830,7 +1845,7 @@ fn say_step(say: toml::Value) -> Result<Step, String> {
 
 /// A say's call, and with a list of lines, each line's.
 fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
-    const WHAT: &str = "say is a note in words, or { from = \"schedule\" } or { from = \"tasks\" }, \
+    const WHAT: &str = "say is a note in words, or { from = \"tasks\" }, \
                         or { text = ... } or { note = ... } with an optional priority and expires";
     match say {
         toml::Value::String(note) if note.trim().is_empty() => Err(WHAT.into()),
@@ -1840,12 +1855,9 @@ fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
                 return Err(format!("{WHAT}: a say table has from and nothing else"));
             }
             match table["from"].as_str() {
-                Some("schedule") => Ok((Call::SayFrom(Source::Schedule, None), None)),
                 Some("tasks") => Ok((Call::SayFrom(Source::Tasks, None), None)),
                 Some("onboarding") => Ok((Call::SayFrom(Source::Onboarding, None), None)),
-                Some(other) => Err(format!(
-                    "say.from is \"schedule\" or \"tasks\", not {other:?}"
-                )),
+                Some(other) => Err(format!("say.from is \"tasks\", not {other:?}")),
                 None => Err(format!("{WHAT}: from is a word")),
             }
         }
@@ -2089,10 +2101,12 @@ impl SkillKind {
     }
 }
 
-/// The actions part's functions a skill's light steps call (a colour, a
-/// step brighter or dimmer) and its give-back (off again): what
-/// `light = true` lets it call.
-pub const LIGHT_ACTIONS: [&str; 4] = [
+/// What `light = true` lets a skill call: the `light` tool, which a light it
+/// keeps for the person asks for, and the actions part's functions its light
+/// steps call (a colour, a step brighter or dimmer) with its give-back (off
+/// again).
+pub const LIGHT_ACTIONS: [&str; 5] = [
+    "light",
     "light_colour",
     "light_brighter",
     "light_dimmer",
@@ -2112,8 +2126,8 @@ pub struct Permissions {
     /// The topics it reads: those its triggers and `[[while]]` conditions
     /// name, `humans/faces/tracked` for a look at a face, `voice/heard`
     /// for a tool's `[again]`, `voice/state` for a routine's quiet gate,
-    /// and `schedule/due` or `tasks/status` for a say from the voice's
-    /// reminder or task news ([`Skill::reads`]).
+    /// and `tasks/status` for a say from the voice's task news
+    /// ([`Skill::reads`]).
     #[serde(default, deserialize_with = "native_topics")]
     pub topics: Vec<String>,
     /// The actions part's functions it may call by name, beyond the
@@ -2723,6 +2737,9 @@ pub struct Skill {
     pub kind: SkillKind,
     /// Its version, if `skill.toml` says one.
     pub version: Option<String>,
+    /// An agent does it by its page (`page = true`): it has no step, trigger
+    /// or function of its own, so `skills/run` can't run it.
+    pub page: bool,
     /// What it may read and use, every read and step within them.
     pub permissions: Permissions,
     pub triggers: Vec<Trigger>,
@@ -2887,8 +2904,7 @@ impl Skill {
     }
     /// Every topic the skill reads, once each, and what reads it: what the
     /// program listens to for it ([`Skill::listens`]), and the topic of what
-    /// a `say = { from = … }` has the voice say, `schedule/due` for the
-    /// person's reminder and `tasks/status` for the news of their work
+    /// a `say = { from = … }` has the voice say, `tasks/status` for the news of their work
     /// ([`Source::topic`]). A skill may have the person's own words said at
     /// its moment only if it declares them. A routine also declares the
     /// voice state its quiet gate requires, even without a `[[while]]`.
@@ -2913,7 +2929,6 @@ impl Skill {
                 && !reads.iter().any(|(topic, _)| topic == source.topic())
             {
                 let by = match source {
-                    Source::Schedule => "a say from schedule",
                     Source::Tasks => "a say from tasks",
                     Source::Onboarding => "a say from onboarding",
                 };
@@ -3058,11 +3073,11 @@ impl Skill {
 
     /// Whether a step of it hands the model the camera's picture (a `look =
     /// true` step), whatever its choice: what the owner's yes to its camera
-    /// is asked of (#3504's piece C, [`Engine::picture_refused`]).
+    /// is asked of (#3504's piece C, [`Engine::picture_refused`]). A skill an
+    /// agent does by its page has no step, and looks when it may.
     pub fn looks(&self) -> bool {
-        self.steps
-            .iter()
-            .any(|(_, step)| *step == Step::Call(Call::Look))
+        let step = |(_, step): &(_, Step)| *step == Step::Call(Call::Look);
+        self.steps.iter().any(step) || (self.page && self.permissions.camera)
     }
 
     /// The arguments a search's next look is made with, after `looked` of
@@ -3500,8 +3515,8 @@ pub struct Rise {
 
 /// Whether reading `paths` of `topic` reads what stays on the lamp (#1671): a
 /// topic `pai_msgs::stays_on_the_lamp` knows, or a field of
-/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`mood/state`'s
-/// `felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
+/// `pai_msgs::FIELDS_STAY_ON_THE_LAMP`, one inside it (`expression/state`'s
+/// `mood.felt.kind`) or one that holds it (`world/state`'s `self.mood` or `self`,
 /// Reviewer 4's P3 on #11811).
 fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -> bool {
     if pai_msgs::stays_on_the_lamp(topic) {
@@ -3520,7 +3535,7 @@ fn reads_what_stays<'a>(topic: &str, mut paths: impl Iterator<Item = &'a str>) -
 
 impl Trigger {
     /// Whether it reads what stays on the lamp (#1671), as the feelings
-    /// skill's `glad`, `lively` and `low` read `mood/state`'s `felt`: in its
+    /// skill's `glad`, `lively` and `low` read `self.mood.felt`: in its
     /// own test, `rise`, `each` or `changes`, or in a `sooner` on another
     /// topic. Its `rearm` line tests its own field, so it is the test's.
     pub fn reads_what_stays_on_the_lamp(&self) -> bool {
@@ -3661,14 +3676,13 @@ pub enum Call {
     /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
     /// on in pai-skills' environment.
     Stand(u8),
-    /// A colour, to the actions part's `light_colour`, then stepped to its
-    /// level; held for its while in a run with no say. With `keep`, it is
+    /// A colour at its level, held for its while in a run with no say. With `keep`, it is
     /// the person's light, set as they asked and never given back (#1679).
     Light {
         colour: String,
         level: Option<u8>,
         lasting: Option<String>,
-        /// How it moves, asked of the ring with `PAI_LIGHT_REQUESTS=on`.
+        /// How it moves, as the ring draws it.
         pattern: Option<LightPattern>,
         keep: bool,
         /// Held until the trigger stops holding, then given back (#1681:
@@ -3708,8 +3722,8 @@ pub enum Call {
         steps: u8,
         until_ends: bool,
     },
-    /// The light goes out (#1677): asked of the ring only
-    /// (`PAI_LIGHT_REQUESTS=on`) as the light shown, off, faded into over
+    /// The light goes out (#1677): asked
+    /// as the light shown, off, faded into over
     /// `over_ms` when given; with `until_ends`, held until the trigger stops
     /// holding, then given back, and the person's light comes back by itself.
     Out {
@@ -3723,8 +3737,8 @@ pub enum Call {
     /// spent if not begun within a while.
     Words(Words),
     /// Words the voice keeps itself and says when asked (#939, (c)): the
-    /// reminder due, or the news of work handed over. The voice keeps the
-    /// words and their delivery (a reminder's acknowledgement, news told
+    /// news of work handed over. The voice keeps the
+    /// words and their delivery (news told
     /// once); the skill says when, and moves with them.
     /// With the task an item's run is for (a trigger with `each` and a
     /// numeric key), sent as `"task"` so the voice gives that task's news
@@ -3820,8 +3834,6 @@ impl Words {
 /// Where the words of a [`Call::SayFrom`] are kept, in the voice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
-    /// The reminder Schedule has due (`schedule/due`).
-    Schedule,
     /// The news of work handed to an agent (`tasks/status`).
     Tasks,
     /// A current invitation owned by the onboarding runner.
@@ -3831,29 +3843,24 @@ pub enum Source {
 impl Source {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Schedule => "schedule",
             Self::Tasks => "tasks",
             Self::Onboarding => "onboarding",
         }
     }
 
     /// The topic its words are of, which a skill having the voice say them
-    /// reads ([`Skill::reads`]): the person's reminder due, or the news of
-    /// their work.
+    /// reads ([`Skill::reads`]): the news of their work.
     pub fn topic(self) -> &'static str {
         match self {
-            Self::Schedule => pai_msgs::ScheduleDue::TOPIC,
             Self::Tasks => pai_msgs::TaskStatus::TOPIC,
             Self::Onboarding => pai_msgs::OnboardingPending::TOPIC,
         }
     }
 
-    /// The say service's priority: a reminder at its time, after a second
-    /// of quiet (8, as the voice's own reminders); news in a pause, after
+    /// The say service's priority: news in a pause, after
     /// 15 s of quiet (5, as the voice's own news).
     pub fn priority(self) -> u8 {
         match self {
-            Self::Schedule => 8,
             Self::Tasks | Self::Onboarding => 5,
         }
     }
@@ -4820,6 +4827,35 @@ pub fn load_with(dir: &Path, present: bool) -> Result<Skill, String> {
     })
 }
 
+/// All that `skill.toml` may say of a skill an agent does by its page.
+const PAGE_KEYS: [&str; 7] = [
+    "format",
+    "enabled",
+    "needs",
+    "kind",
+    "version",
+    "permissions",
+    "page",
+];
+
+/// That a skill with `page = true` has a page, and nothing in its `skill.toml`
+/// that only the lamp's own runs do.
+fn page_alone(page: &str, manifest: &str) -> Result<(), String> {
+    let table: toml::Table =
+        toml::from_str(manifest).map_err(|error| format!("skill.toml: {error}"))?;
+    if let Some(key) = table.keys().find(|key| !PAGE_KEYS.contains(&key.as_str())) {
+        return Err(format!(
+            "skill.toml: page = true, and {key}: an agent does the skill by its page, so it has only {PAGE_KEYS:?}"
+        ));
+    }
+    let words = page.splitn(3, "---").nth(2).unwrap_or_default();
+    let mut lines = words.lines().map(str::trim);
+    if !lines.any(|line| !line.is_empty() && !line.starts_with('#')) {
+        return Err("SKILL.md: page = true, and nothing below the front matter".into());
+    }
+    Ok(())
+}
+
 /// A skill's `skill.toml`, as [`load_with`] has it, loaded; `texts` are
 /// its `SKILL.md` and `skill.toml` as read.
 fn manifest(
@@ -5024,6 +5060,8 @@ fn manifest(
         if file.ask.is_some() || !file.conditions.is_empty() {
             return Err("limits alone take no [ask] or [[while]]".into());
         }
+    } else if file.page {
+        page_alone(description_text, manifest_text)?;
     } else if (triggers.is_empty() && file.tool.is_none() && !by_words) || file.steps.is_empty() {
         return Err("skill.toml needs a trigger or a tool, and at least one [[do]]".into());
     }
@@ -6473,14 +6511,6 @@ fn manifest(
         }
         news.words.checked()?;
     }
-    if let Some(reminder) = file.reminder {
-        if !says_from(Source::Schedule) {
-            return Err(
-                "[reminder] is the words of a say = { from = \"schedule\" }: only with one".into(),
-            );
-        }
-        reminder.words.checked()?;
-    }
     match (file.onboarding, file.permissions.grants("onboarding")) {
         (Some(definition), true) => {
             if manifest_text.len() as u64 > pai_voice::onboarding::skill::MOST_MANIFEST_BYTES {
@@ -6522,6 +6552,7 @@ fn manifest(
         needs: file.needs,
         kind,
         version: file.version,
+        page: file.page,
         permissions: file.permissions,
         triggers,
         conditions,
@@ -7040,6 +7071,7 @@ fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
         "dusty-air",
+        "light-show",
         "night-sleep",
         "rest-your-eyes",
         "sip-of-water",
@@ -10446,7 +10478,7 @@ impl Engine {
                 Value::Object(_) => "an object".into(),
             }
         }
-        // `(held by mood/state felt.kind was low)` would say what the lamp
+        // `(held by world/state self.mood.felt.kind was low)` would say what the lamp
         // felt to a `skills/events` client (#1671).
         if skill.reads_what_stays_on_the_lamp() {
             return "a condition".into();
@@ -10547,12 +10579,6 @@ impl Engine {
                 }
                 wanted
             })
-    }
-
-    /// The newest value of `topic` the engine holds, if any (Brain v3's
-    /// impulses read `schedule/due` from it).
-    pub fn newest(&self, topic: &str) -> Option<&Value> {
-        self.latest.get(topic).map(|(value, _, _)| value)
     }
 
     /// A run asked of the Policy, when its answer comes: its calls made
@@ -13747,7 +13773,12 @@ pub fn replayed_calls(dir: &Path, case: &str) -> Result<Vec<Call>, String> {
 /// [`run_tests`] with the character's energy level set (#6893): a `lively`
 /// trigger's cooldown and rearm follow it. A watch is replayed as ever.
 pub fn run_tests_at(dir: &Path, energy: u8) -> Result<(usize, usize), String> {
-    let watches = load_with(dir, false)?.watch.is_some();
+    let skill = load_with(dir, false)?;
+    if skill.page {
+        // An agent does it by its page: it makes no call here to replay.
+        return Ok((0, 0));
+    }
+    let watches = skill.watch.is_some();
     let mut cases: Vec<PathBuf> = fs::read_dir(dir.join("tests"))
         .map_err(|error| format!("tests/: {error}"))?
         .flatten()
@@ -13827,7 +13858,7 @@ mod tests {
 
     /// A path that holds a field that stays reads it too (Reviewer 4's P3
     /// on #11811): `self.mood` or `self` on `world/state` reads
-    /// `self.mood.felt`, as `felt.kind` inside `mood/state`'s `felt` does.
+    /// `self.mood.felt`, as `mood.felt.kind` inside `expression/state`'s does.
     /// A field beside it, or a name that only starts the same, does not.
     #[test]
     fn a_path_that_holds_what_stays_reads_it() {
@@ -13845,8 +13876,8 @@ mod tests {
         ] {
             assert!(reads("world/state", path), "{path}");
         }
-        for path in ["felt", "felt.kind"] {
-            assert!(reads("mood/state", path), "{path}");
+        for path in ["mood", "mood.felt", "mood.felt.kind"] {
+            assert!(reads("expression/state", path), "{path}");
         }
         for path in [
             "self.mood.energy",
@@ -13857,7 +13888,7 @@ mod tests {
         ] {
             assert!(!reads("world/state", path), "{path}");
         }
-        assert!(!reads("mood/state", "energy"));
+        assert!(!reads("expression/state", "mood.energy"));
         assert!(!reads("voice/state", "self.mood"));
     }
 
@@ -14522,38 +14553,34 @@ not a name!
     #[test]
     fn a_say_from_names_where_the_voice_keeps_the_words() {
         let dir = tempfile::tempdir().unwrap();
-        for (from, source, priority) in [
-            ("schedule", Source::Schedule, 8),
-            ("tasks", Source::Tasks, 5),
-        ] {
-            let skill = dir.path().join(from);
-            std::fs::create_dir_all(&skill).unwrap();
-            std::fs::write(
-                skill.join("SKILL.md"),
-                format!("---\nname: {from}\ndescription: A test.\n---\n"),
-            )
-            .unwrap();
-            std::fs::write(
-                skill.join("skill.toml"),
-                format!(
-                    // A say of either kind reads its words' topic.
-                    "[permissions]\ntopics = [\"schedule/due\", \"tasks/status\"]\nspeak = true\n\
-                     [trigger]\ntopic = \"schedule/due\"\nfield = \"pending\"\nabove = 0.5\n\
-                     [ask]\npolicy = \"moment\"\n[[do]]\nsay = {{ from = \"{from}\" }}\n"
-                ),
-            )
-            .unwrap();
-            let loaded = load(&skill).unwrap();
-            assert_eq!(
-                loaded.steps,
-                [(None, Step::Call(Call::SayFrom(source, None)))]
-            );
-            let (_, Step::Call(call)) = &loaded.steps[0] else {
-                panic!("{:?}", loaded.steps)
-            };
-            assert_eq!(call.named(), ("say", json!({ "from": from })));
-            assert_eq!((source.name(), source.priority()), (from, priority));
-        }
+        let (from, source, priority) = ("tasks", Source::Tasks, 5);
+        let skill = dir.path().join(from);
+        std::fs::create_dir_all(&skill).unwrap();
+        std::fs::write(
+            skill.join("SKILL.md"),
+            format!("---\nname: {from}\ndescription: A test.\n---\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            skill.join("skill.toml"),
+            format!(
+                // It reads its words' topic.
+                "[permissions]\ntopics = [\"schedule/due\", \"tasks/status\"]\nspeak = true\n\
+                 [trigger]\ntopic = \"schedule/due\"\nfield = \"pending\"\nabove = 0.5\n\
+                 [ask]\npolicy = \"moment\"\n[[do]]\nsay = {{ from = \"{from}\" }}\n"
+            ),
+        )
+        .unwrap();
+        let loaded = load(&skill).unwrap();
+        assert_eq!(
+            loaded.steps,
+            [(None, Step::Call(Call::SayFrom(source, None)))]
+        );
+        let (_, Step::Call(call)) = &loaded.steps[0] else {
+            panic!("{:?}", loaded.steps)
+        };
+        assert_eq!(call.named(), ("say", json!({ "from": from })));
+        assert_eq!((source.name(), source.priority()), (from, priority));
     }
 
     /// Build 10300's round on lamp-9adf (5 Nov) refused to switch: a skill
@@ -14708,7 +14735,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 52);
+        assert_eq!(all.len(), 51);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14725,7 +14752,6 @@ not a name!
                 "bedtime-morning",
                 "faq",
                 "head-pat",
-                "light-show",
                 "onboarding"
             ])
         );
@@ -14755,7 +14781,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 52);
+        assert_eq!(skills.len(), 51);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

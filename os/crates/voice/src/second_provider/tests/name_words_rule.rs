@@ -32,7 +32,7 @@ async fn a_turn_whose_second_read_is_held_up_carrying(
         ..Script::default()
     });
     let rule = Arc::new(Ruler::unread(Bars::DEFAULT));
-    let (engine, _, _) = scripted(script.clone());
+    let (engine, _) = scripted(script.clone());
     let mut engine = engine
         .carrying_the_name(carries)
         .ruling_by_name_words(rule.clone());
@@ -143,7 +143,7 @@ async fn a_second_read_held_up_sends_nothing_after_the_engines_stop_or_privacy_p
 async fn while_muted_no_sound_is_kept_for_a_second_read() {
     let script = Arc::new(Script::default());
     let rule = Arc::new(Ruler::unread(Bars::DEFAULT));
-    let (engine, _, _) = scripted(script.clone());
+    let (engine, _) = scripted(script.clone());
     let mut engine = engine.ruling_by_name_words(rule.clone());
     engine.privacy((true, 1, false, 1));
     rule.step(10_500_000, 0.62);

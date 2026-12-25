@@ -89,7 +89,7 @@ fn a_later_stream_is_told_the_old_one_dropped_and_takes_the_turn() {
 }
 
 #[test]
-fn a_due_reminder_ends_the_stream_that_plays_and_nothing_else() {
+fn what_a_person_asked_for_ends_the_stream_that_plays_and_nothing_else() {
     let mut owner = controller();
     let mut reply = None;
     let mut trace = SessionState::default();
@@ -99,8 +99,8 @@ fn a_due_reminder_ends_the_stream_that_plays_and_nothing_else() {
             &mut owner,
             &mut reply,
             &mut trace,
-            "a reminder is due",
-            crate::receipt_history::STREAM_REMINDER_DUE,
+            crate::say::FOR_PERSON,
+            crate::receipt_history::STREAM_FOR_PERSON,
             |_| Ok(()),
         )
         .unwrap()
@@ -125,8 +125,8 @@ fn a_due_reminder_ends_the_stream_that_plays_and_nothing_else() {
             &mut owner,
             &mut reply,
             &mut trace,
-            "a reminder is due",
-            crate::receipt_history::STREAM_REMINDER_DUE,
+            crate::say::FOR_PERSON,
+            crate::receipt_history::STREAM_FOR_PERSON,
             |state| {
                 published.push(state.owner());
                 Ok(())
@@ -141,9 +141,9 @@ fn a_due_reminder_ends_the_stream_that_plays_and_nothing_else() {
     // The stream is told why, the reply is gone, the turn is cancelled.
     match answered.recv_timeout(Duration::from_secs(1)).unwrap() {
         crate::say::Answer::Done(crate::say::Outcome::Dropped(why)) => {
-            assert_eq!(why, "a reminder is due");
+            assert_eq!(why, crate::say::FOR_PERSON);
         }
-        _ => panic!("the stream was not told dropped, a reminder is due"),
+        _ => panic!("the stream was not told dropped for what a person asked"),
     }
     assert!(reply.is_none());
     assert!(owner.cancel_turn(now(), turn).is_err());

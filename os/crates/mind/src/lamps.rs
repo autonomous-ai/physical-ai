@@ -277,14 +277,17 @@ pub fn note(world: Option<&Value>, now_us: u64) -> String {
     )
 }
 
-/// The talker's two functions for other lamps.
-pub fn tools() -> Vec<Value> {
+/// The talker's two functions for other lamps; to do together, the acts whose files are open to them.
+pub fn tools(acts: &pai_msgs::ActLibrary) -> Vec<Value> {
+    let open: Vec<&str> = (acts.acts.iter().filter(|act| act.open))
+        .map(|act| act.name.as_str())
+        .collect();
     let function = |name: &str, description: &str, properties: Value, required: Value| {
         json!({"type": "function", "function": {"name": name, "description": description,
             "parameters": {"type": "object", "properties": properties, "required": required}}})
     };
     let to = json!({"type": "string", "description": "one lamp's name, such as lamp-1a2b; left out, every lamp here"});
-    vec![
+    let mut tools = vec![
         function(
             TELL,
             "Send a short message to the other lamps on this network, when someone asks you to tell \
@@ -305,14 +308,21 @@ pub fn tools() -> Vec<Value> {
             ),
             json!({
                 "do": {"type": "string", "enum": [INVITE, ANSWERS[0], ANSWERS[1], ANSWERS[2]]},
-                "move": {"type": "string", "enum": crate::acts::offered()},
+                "move": {"type": "string", "enum": open},
                 "light": {"type": "string", "enum": together_lights(), "description": LOOKS},
                 "code": {"type": "string", "description": "of the invitation answered or called off"},
                 "to": to,
             }),
             json!(["do"]),
         ),
-    ]
+    ];
+    // With none open there is a light alone to ask for.
+    if open.is_empty()
+        && let Some(asked) = tools[1]["function"]["parameters"]["properties"].as_object_mut()
+    {
+        asked.remove("move");
+    }
+    tools
 }
 
 /// The lights to ask other lamps for: each colour a light has, and `dim` and `lift`. Not `settle`,
@@ -372,7 +382,8 @@ pub fn called(call: &Call) -> Result<StepAction, &'static str> {
         if op == INVITE {
             let light = given("light").filter(|light| together_lights().contains(light));
             let name = match given("move") {
-                Some(name) if crate::acts::MOVES.contains(&name) => name,
+                // `pai-lamps` has the library, and says why one can't be done together.
+                Some(name) if pai_msgs::RobotOutcome::act("act", Some(name)).is_some() => name,
                 None if light.is_some() => LampsAsk::LIGHT_ALONE,
                 _ => return Err("unknown_move"),
             };

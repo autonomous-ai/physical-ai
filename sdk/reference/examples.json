@@ -551,12 +551,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/Audio"
   },
-  "mood/state": {
-   "count": 0,
-   "lamp_kind": "unknown",
-   "seconds": 4.0,
-   "type": "json"
-  },
   "name/heard": {
    "count": 0,
    "lamp_kind": "event",

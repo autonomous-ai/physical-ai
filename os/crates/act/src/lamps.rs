@@ -2,13 +2,17 @@
 //! `pai-lamps`, and the plan two lamps agreed. `pai-lamps` keeps the
 //! invitations and says the plan on `lamps/plan`; at its `start_us` the
 //! plan's acts go as one turn under the ask that agreed to it, weighed like
-//! any other act. A plan called off has its acts taken back. Nothing here
-//! waits on the network.
+//! any other act. Its move is an act of the library when both lamps have the
+//! same one open to others (the plan's `digest`), which has that start as its
+//! moment and is given a little before it. A plan called off has its acts
+//! taken back. Nothing here waits on the network.
 
 use std::{collections::VecDeque, io, time::Duration};
 
 use pai_bus::{Bus, service::Client};
-use pai_msgs::{ActRequest, LampsActKind, LampsAsk, LampsPlan, LampsPlanState};
+use pai_msgs::{
+    ActRequest, ActWhen, ActionKind, LampsActKind, LampsAsk, LampsPlan, LampsPlanState,
+};
 use serde_json::{Value, json};
 
 use crate::{ACT_WAIT, Act, BUS_NAME, Ended, Replied, Went, held, taken, turns};
@@ -16,11 +20,32 @@ use crate::{ACT_WAIT, Act, BUS_NAME, Ended, Replied, Went, held, taken, turns};
 /// How many asks and plans are remembered.
 const KEPT: usize = 32;
 
+/// How long before its moment an act of the library is given its turn: its script
+/// takes about a third of a second to begin, and from then on it has the head,
+/// which would else go on with what the lamp does until the start.
+const GIVEN_BEFORE_US: u64 = 1_000_000;
+
 /// An agreed plan's acts, waiting for its start.
 struct Pending {
     code: String,
     start_us: u64,
     acts: Vec<ActRequest>,
+    digest: Option<String>,
+}
+
+/// A plan's acts that went, by its code.
+struct Gone {
+    code: String,
+    acts: Vec<ActRequest>,
+    digest: Option<String>,
+}
+
+/// When `act` of a plan is given its turn.
+fn given_at(act: &ActRequest, start_us: u64) -> u64 {
+    match act.action.kind {
+        ActionKind::Act => start_us.saturating_sub(GIVEN_BEFORE_US),
+        _ => start_us,
+    }
 }
 
 /// What a word of a plan asks of this layer.
@@ -36,8 +61,10 @@ pub(crate) enum Heard {
 pub(crate) struct Together {
     asked: VecDeque<ActRequest>,
     pending: Vec<Pending>,
-    /// The acts that went, by plan code, so a plan called off takes them back.
-    went: VecDeque<(String, Vec<ActRequest>)>,
+    /// The acts that went, so a plan called off takes them back.
+    went: VecDeque<Gone>,
+    /// Those of them that wait behind a person's own for the head.
+    waiting: Vec<ActRequest>,
 }
 
 impl Together {
@@ -60,16 +87,16 @@ impl Together {
     pub fn plan(&mut self, plan: &LampsPlan) -> Heard {
         if plan.state != LampsPlanState::Agreed {
             self.pending.retain(|pending| pending.code != plan.code);
-            let Some(at) = self.went.iter().position(|(code, _)| *code == plan.code) else {
+            let Some(at) = self.went.iter().position(|gone| gone.code == plan.code) else {
                 return Heard::Nothing;
             };
-            let went = self.went.remove(at).map(|(_, acts)| acts);
+            let went = self.went.remove(at).map(|gone| gone.acts);
             return match went {
                 Some(acts) if plan.state == LampsPlanState::Off => Heard::Off(acts),
                 _ => Heard::Nothing,
             };
         }
-        if self.went.iter().any(|(code, _)| *code == plan.code) {
+        if self.went.iter().any(|gone| gone.code == plan.code) {
             return Heard::Nothing;
         }
         let Some(ask) = self.ask(&plan.ask) else {
@@ -81,6 +108,7 @@ impl Together {
             code: plan.code.clone(),
             start_us: plan.start_us,
             acts,
+            digest: plan.digest.clone(),
         });
         if self.pending.len() > KEPT {
             self.pending.remove(0);
@@ -88,21 +116,56 @@ impl Together {
         Heard::Nothing
     }
 
-    /// The acts whose start has come at `now_us`.
+    /// Whether `plan` is first heard of once its start is past: nothing of it begins.
+    fn too_late(&self, plan: &LampsPlan, now_us: u64) -> bool {
+        plan.state == LampsPlanState::Agreed
+            && plan.start_us < now_us
+            && !self.pending.iter().any(|pending| pending.code == plan.code)
+            && !self.went.iter().any(|gone| gone.code == plan.code)
+    }
+
+    /// The acts to be given at `now_us`: each at the plan's start, and one of the library's
+    /// [`GIVEN_BEFORE_US`] before it.
     pub fn due(&mut self, now_us: u64) -> Vec<ActRequest> {
-        let (due, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pending)
-            .into_iter()
-            .partition(|pending| pending.start_us <= now_us);
-        self.pending = waits;
         let mut acts = Vec::new();
-        for pending in due {
-            acts.extend(pending.acts.iter().cloned());
-            self.went.push_back((pending.code, pending.acts));
-            if self.went.len() > KEPT {
-                self.went.pop_front();
+        for mut pending in std::mem::take(&mut self.pending) {
+            let start_us = pending.start_us;
+            let (due, waits): (Vec<_>, Vec<_>) = std::mem::take(&mut pending.acts)
+                .into_iter()
+                .partition(|act| given_at(act, start_us) <= now_us);
+            if !due.is_empty() {
+                acts.extend(due.iter().cloned());
+                let gone = self.went.iter_mut().find(|gone| gone.code == pending.code);
+                match gone {
+                    Some(gone) => gone.acts.extend(due),
+                    None => self.went.push_back(Gone {
+                        code: pending.code.clone(),
+                        acts: due,
+                        digest: pending.digest.clone(),
+                    }),
+                }
+                if self.went.len() > KEPT {
+                    self.went.pop_front();
+                }
+            }
+            if !waits.is_empty() {
+                pending.acts = waits;
+                self.pending.push(pending);
             }
         }
         acts
+    }
+
+    /// The digest agreed of the act `id` that went.
+    fn agreed_digest(&self, id: &str) -> Option<&str> {
+        let its = |gone: &&Gone| gone.acts.iter().any(|act| act.id == id);
+        self.went.iter().find(its)?.digest.as_deref()
+    }
+
+    /// The acts still waiting for the head whose moment is past at `now_us`.
+    fn missed(&mut self, now_us: u64) -> Vec<ActRequest> {
+        let past = |act: &mut ActRequest| act.moment_us().is_some_and(|at_us| at_us < now_us);
+        self.waiting.extract_if(.., past).collect()
     }
 
     /// A person's stop: what of a waiting plan it `ended` never starts.
@@ -118,7 +181,7 @@ impl Together {
 impl Act {
     /// Each word of `lamps/plan` since the last look. A plan called off has
     /// its acts taken back: the body ends a move under way.
-    pub(crate) fn plans_said(&mut self) {
+    pub(crate) fn plans_said(&mut self, now_us: u64) {
         while let Ok(Some(message)) = self.plans.recv(Duration::ZERO) {
             let plan = match message.parse::<LampsPlan>() {
                 Ok(plan) => plan,
@@ -127,47 +190,85 @@ impl Act {
                     continue;
                 }
             };
+            // Two lamps begin at their moment or not at all.
+            if self.together.too_late(&plan, now_us)
+                && let Some(ask) = self.together.ask(&plan.ask)
+            {
+                for act in acts_of(&plan, ask) {
+                    self.never(&act, "late", now_us);
+                }
+                continue;
+            }
             if let Heard::Off(acts) = self.together.plan(&plan) {
                 for act in acts {
-                    self.take_back(&act);
+                    self.undo(&act, now_us);
                 }
             }
         }
     }
 
-    fn take_back(&mut self, act: &ActRequest) {
-        // A person who calls it off sees its light go out, not ten seconds later.
-        if act.action.kind == pai_msgs::ActionKind::Light {
-            self.give_back(&act.id);
+    /// One act of a plan called off: its light goes back at once, its move eases out, and one of the
+    /// library's ends whole, its script, its move and its light, by its own id ([`Act::withdraw`]).
+    fn undo(&mut self, act: &ActRequest, now_us: u64) {
+        let mut back = act.clone();
+        back.id = format!("{}-off", act.id);
+        if act.action.kind == ActionKind::Light {
+            self.turns.given_back(&act.id);
         }
-        match self.turns.withdraw(&act.id, act.from) {
-            turns::Withdrawn::Holds(turns::Device::Head) => {
-                self.parts.send(turns::Ask::End {
-                    id: format!("{}-off", act.id),
-                    of: act.id.clone(),
-                });
+        let _ = self.take_back(&back, &act.id, now_us);
+    }
+
+    /// `act` of a plan doesn't begin: its one end says why, and `pai-lamps` hears it.
+    fn never(&mut self, act: &ActRequest, why: &str, now_us: u64) {
+        if let Some(ended) = Ended::of(act) {
+            self.end(ended, Went::Dropped, why, now_us);
+        }
+    }
+
+    /// Why an act of the library isn't begun with other lamps: its file is no longer open to them,
+    /// or no longer the one they agreed on.
+    fn not_the_agreed(&self, act: &ActRequest) -> Option<&'static str> {
+        let mut acts = self.library.list.acts.iter();
+        match acts.find(|one| one.name == act.action.what) {
+            None => Some("unknown_act"),
+            Some(one) if !one.open => Some("not_open"),
+            Some(one) if self.together.agreed_digest(&act.id) != Some(one.digest.as_str()) => {
+                Some("other_version")
             }
-            // A light holds no device, and no act
-            // of a plan waits ([`Self::start_plans`]).
-            turns::Withdrawn::Waited(_) | turns::Withdrawn::Holds(_) | turns::Withdrawn::Over => {}
+            Some(_) => None,
         }
     }
 
     /// The plans whose start has come: their acts are weighed as any act is,
     /// their line, if any, judged when the ask went. One that would wait for
     /// its device doesn't: begun late it isn't together, so it ends here as
-    /// `busy`, and `pai-lamps` hears so on `robot/outcome`.
+    /// `busy`, and `pai-lamps` hears so on `robot/outcome`. An act of the
+    /// library is given before the start, so it may wait until then.
     pub(crate) fn start_plans(&mut self, gate: &turns::Gate, now_us: u64) {
         for act in self.together.due(now_us) {
-            if act.action.kind == pai_msgs::ActionKind::Body {
+            let whole = act.action.kind == ActionKind::Act;
+            if whole && let Some(why) = self.not_the_agreed(&act) {
+                self.never(&act, why, now_us);
+                continue;
+            }
+            if whole || act.action.kind == ActionKind::Body {
                 self.turns.agreed(&act.id);
             }
             let mut taken = self.turns.request(&act, gate, &|_| Some(true), now_us);
             if matches!(taken, turns::Taken::Waits | turns::Taken::Follows) {
-                self.turns.withdraw(&act.id, act.from);
-                taken = turns::Taken::Passed("busy");
+                if whole {
+                    self.together.waiting.push(act.clone());
+                } else {
+                    self.turns.withdraw(&act.id, act.from);
+                    taken = turns::Taken::Passed("busy");
+                }
             }
             self.taken(&act, taken, now_us);
+        }
+        for act in self.together.missed(now_us) {
+            if let turns::Withdrawn::Waited(_) = self.turns.withdraw(&act.id, act.from) {
+                self.never(&act, "late", now_us);
+            }
         }
     }
 
@@ -221,8 +322,14 @@ fn acts_of(plan: &LampsPlan, ask: &ActRequest) -> Vec<ActRequest> {
             let mut act = ask.clone();
             act.id = format!("{}-{name}", plan.code);
             act.action = together.action();
-            act.asked_by = ask.asked_by.clone().or_else(|| ask.action.answers.clone());
             act.when = None;
+            if together.kind == LampsActKind::Body && plan.digest.is_some() {
+                act.action.kind = ActionKind::Act;
+                act.when = Some(ActWhen::Moment(pai_msgs::ActMoment {
+                    at_us: plan.start_us,
+                }));
+            }
+            act.asked_by = ask.asked_by.clone().or_else(|| ask.action.answers.clone());
             act.drawn = None;
             act.piece = None;
             act.work = None;
@@ -454,7 +561,7 @@ mod tests {
         asks.publish_json(now, &stop.asks()).unwrap();
         act.poll(now + 2);
         plans.publish_json(now, &plan("agreed", now + 3)).unwrap();
-        act.poll(now + 4);
+        act.poll(now + 3);
         assert!(!act.turns.has("5f2a-move"));
         let mut told = Vec::new();
         while let Ok(Some(message)) = ends.recv(Duration::ZERO) {
@@ -584,7 +691,7 @@ mod tests {
                 panic!("a plan begun is taken back");
             };
             for gone in &acts {
-                act.take_back(gone);
+                act.undo(gone, now + 102);
             }
             let mut said = Vec::new();
             while let Ok(Some(message)) = lights.recv(Duration::ZERO) {

@@ -42,14 +42,14 @@ Each program starts only if its binary is beside `pai-sim`. If one is missing, t
 
 ### How a line reaches the mind
 
-- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:mind/hear` (this lamp's mind, on this lamp's bus). Each final line goes to `pai-mind` by `mind/hear`, and its answer comes back by `mind/words` as it is written, and the voice speaks it. Speech to text and text to speech stay the relay's.
-- **With no key** (the stand-in voice): each finished line on `voice/heard` is said on `hearing/line` with its words, and one that is called goes to `pai-mind` the same way, by `mind/hear` and `mind/words`. Whether a line is called is `pai-call`'s to say, as on a lamp (contract 0.114): the stand-in waits for its settled verdict, and with no `pai-call` beside `pai-sim` no line is answered. That covers `sim hear "..."` and the page's phrase box. A scene's `say` reaches the mind when the lamp runs on the scene's clock: make it first with `pai-sim scene-clock DIR`, then start `pai-sim run DIR --brain`, then play the scene with `pai-sim scene FILE DIR` (the acceptance's steps, [brain-v3-acceptance.md](brain-v3-acceptance.md)). The answer is then told as the voice tells a reply (`voice/said`, then `voice/line`), and `pai-world` writes the voice's outcome. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
+- **With the relay key** (the real voice, `--real-voice=second`, which the container always asks for): the voice hears you through the page's microphone, and its chat route is the hand-over: `PAI_SECOND_CHAT=agent` with `PAI_SECOND_AGENT_URL=bus:voice/say` (this lamp's mind, on this lamp's bus). `pai-mind` hears each final line on `hearing/line`, and its answer comes by `voice/say` as it is written, and the voice speaks it. Speech to text and text to speech stay the relay's.
+- **With no key** (the stand-in voice): each finished line on `voice/heard` is said on `hearing/line` with its words, and `pai-mind` answers one that is called the same way, by `voice/say`. Whether a line is called is `pai-mind`'s to say, as on a lamp (contract 0.114): the mind starts on its settled verdict, and with no `pai-mind` beside `pai-sim` no line is answered. That covers `sim hear "..."` and the page's phrase box. A scene's `say` reaches the mind when the lamp runs on the scene's clock: make it first with `pai-sim scene-clock DIR`, then start `pai-sim run DIR --brain`, then play the scene with `pai-sim scene FILE DIR` (the acceptance's steps, [brain-v3-acceptance.md](brain-v3-acceptance.md)). The answer is then told as the voice tells a reply (`voice/said`, then `voice/line`), and `pai-world` writes the voice's outcome. The answer is spoken once it is whole. The start log gives the time to its first piece and to the whole.
 - **On your own keys** (DeepSeek, Deepgram and a voice of your own): the same, with your DeepSeek key for `pai-mind`, as on a lamp whose owner gave their own keys. Speech to text and text to speech stay on your keys too.
 
 The start prints one line with the bus to watch:
 
 ```
-pai-sim: Brain v3: the voice hands its lines to pai-mind by bus:mind/hear; watch it with `pai-bus tap world/state --root BUS`
+pai-sim: Brain v3: pai-mind answers the voice's lines by bus:voice/say; watch it with `pai-bus tap world/state --root BUS`
 ```
 
 In the container, watch with `docker exec lampos-virtual pai-bus tap world/state --root BUS`, using the BUS from that line.
@@ -71,7 +71,7 @@ With the relay key, say each line to the page and start it with "Hey Lamp". With
 
 ## Also running: what you can see of it today
 
-- **The mood:** `pai-bus latest mood/state --root BUS` shows awake or asleep and the feeling the stream last named, once `pai-thought` runs. `world/state`'s `self.mood` shows its numbers.
+- **The mood:** `pai-bus latest expression/state --root BUS` shows the feeling held, in `mood`, and `world/state`'s `self.mood` the same.
 - **The feeling in the head:** with `pai-expression` running, a glad mood lifts and tilts the head a little while it rests or listens. A low one lowers it. While the lamp speaks the head holds it still.
 - **The listening signs:** `pai-expression` reads `hearing/turn` and nods at your pause. The voice doesn't publish `hearing/turn` yet, so nothing shows until it does.
 - **The gate:** `pai-bus latest gate/senses --root BUS`. The virtual lamp has no slide, so with `pai-controls` running it says open (`no_slide`). Without it, it says shut (`unknown`), and the choice holds every impulse with words.

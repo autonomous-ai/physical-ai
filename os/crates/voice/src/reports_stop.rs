@@ -14,6 +14,9 @@
 //! only when the person asks about reports (the first builder on #1722,
 //! 18:44, on Third's read of #1880): a stop from a line whose answer was
 //! held is then found, and never announced unasked.
+
+// Nothing calls some of this yet: it waits for its home outside the voice.
+#![allow(dead_code)]
 use pai_gemini::Tool;
 use pai_msgs::{ReportsRequest, ReportsState};
 use serde_json::{Value, json};

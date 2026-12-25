@@ -2235,33 +2235,6 @@ fn a_prompt_whose_first_audio_played_stays_counted_across_a_restart() {
     assert_eq!(walk.pending().invitations[0].attempt, 3);
 }
 
-/// lamp-3e83 (#5563): a call's line with more than the name went to the
-/// chat as a turn, and the chat's first round had not begun in time, so the
-/// lamp said its thoughts were slow. That try is the provider's, not the
-/// person's: its prompt is given back, none of the five is spent, and the
-/// next prompt is not "I didn't catch that".
-#[test]
-fn a_try_whose_line_the_slow_provider_answered_is_not_a_miss() {
-    let store = Store::new(None);
-    let mut walk = store.cycle(S);
-    let prompt = play(&mut walk, 10 * S, 1_760_000_010_000, 1);
-    room(&mut walk, &prompt, 2_400, 21.0);
-    walk.near_provider_slow(prompt.ended_us + 2 * S);
-    let judged = judge(&mut walk, &prompt);
-    assert_eq!(judged["accepted"], false, "{judged}");
-    assert_eq!(judged["why"], "the provider was slow", "{judged}");
-    assert_eq!(walk.kept().near_call_prompts, 0);
-    assert_eq!(next_words(&mut walk, 20 * S), NEAR_FIRST);
-    // A down line for a line begun after the try's window changes nothing.
-    let store = Store::new(None);
-    let mut walk = store.cycle(S);
-    let prompt = play(&mut walk, 10 * S, 1_760_000_010_000, 1);
-    room(&mut walk, &prompt, 7_000, 2.0);
-    walk.near_provider_slow(prompt.ended_us + 8 * S);
-    assert_eq!(judge(&mut walk, &prompt)["why"], "the name wasn't heard");
-    assert_eq!(walk.kept().near_call_prompts, 1);
-}
-
 /// lamp-3e83 (#5563): the lamp heard "Hey Lamp" and still asked for it
 /// again, more than five tries in all. A call heard surely but refused
 /// (answered over the prompt's last word, the lamp speaking, no level) is

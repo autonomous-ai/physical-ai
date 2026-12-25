@@ -1,4 +1,4 @@
-//! pai-gate: reads `controls/state`, `mood/state` and `call/verdict` and says
+//! pai-gate: reads `controls/state` and `call/verdict` and says
 //! `gate/senses` and `gate/hold`, on change and once a second, and
 //! `act/request` once for each person's stop, those a model found in the words
 //! among them (it serves `gate/ask_stop`; `docs/brain-v3.md`,
@@ -9,7 +9,7 @@ use pai_bus::{Bus, Message, Subscriber, Writer, monotonic_us, service};
 use pai_gate::Gate;
 use pai_msgs::{
     ActRequest, CallVerdict, ControlsState, Diagnostic, GateAskStopReply, GateAskStopRequest,
-    GateHold, GateSenses, GateStop, Level, MoodState, TouchEvent, VoiceMute,
+    GateHold, GateSenses, GateStop, Level, TouchEvent, VoiceMute,
 };
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -156,7 +156,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
     signal_hook::flag::register(signal_hook::consts::SIGTERM, Arc::clone(&stop))?;
     signal_hook::flag::register(signal_hook::consts::SIGINT, Arc::clone(&stop))?;
     let mut controls = bus.subscribe_typed(ControlsState::TOPIC, NAME, ControlsState::TYPE)?;
-    let mut rest = bus.subscribe_typed(MoodState::TOPIC, NAME, MoodState::TYPE)?;
     // A stop said acts on every motor: taken from `pai-call` alone.
     let mut verdicts = bus.subscribe_from(
         CallVerdict::TOPIC,
@@ -242,17 +241,6 @@ fn run(root: PathBuf, state: Option<PathBuf>, clock: Option<Clock>) -> std::io::
                 Ok(state) if state.check().is_ok() => {
                     let now = clock_now();
                     say_stop(gate.controls(&state, now), now);
-                    true
-                }
-                _ => false,
-            }
-        });
-        any |= take(&mut rest, &mut counts, |message| {
-            match message.parse::<MoodState>() {
-                Ok(state)
-                    if state.check().is_ok() && message.header.source == MoodState::SOURCE =>
-                {
-                    gate.rest(&state, clock_now());
                     true
                 }
                 _ => false,

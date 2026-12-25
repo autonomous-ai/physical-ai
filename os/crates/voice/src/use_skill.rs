@@ -192,16 +192,6 @@ pub fn ran(skill: &str, told: &mut Value) {
     }
 }
 
-/// For tests: `told` as the model is told it, through `use_skill` when
-/// `wrapped` ([`ran`]), else as it is.
-#[cfg(test)]
-pub(crate) fn told_through(wrapped: bool, skill: &str, mut told: Value) -> Value {
-    if wrapped {
-        ran(skill, &mut told);
-    }
-    told
-}
-
 /// The instruction's lines for `skills`: one each, its name, when to use it,
 /// and its choice and yes-or-no, within [`SECTION_MOST_BYTES`], in
 /// `skills`' order. Past the bound the lines of `core`'s skills (the tools

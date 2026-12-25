@@ -6,9 +6,8 @@
 //! field it takes.
 use crate::brain_v3::check_id;
 use crate::{
-    Activity, Body, CallVerdict, ControlGesture, FacesAged, Felt, HearingTurn, Invalid, Light,
-    MindState, ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource,
-    VoiceMute,
+    Activity, Body, CallVerdict, ControlGesture, FacesAged, HearingTurn, Invalid, Light, MindState,
+    ScheduleNotice, StoodUp, StopBy, StopHeard, SuddenSound, TouchEvent, TouchSource, VoiceMute,
 };
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +26,7 @@ pub struct WorldSignals {
     pub turn: Option<HearingTurn>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<NameSaid>,
-    /// `pai-call`'s newest word on a line, an early one too.
+    /// `pai-mind`'s newest word on a line, an early one too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<CallVerdict>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,10 +49,6 @@ pub struct WorldSignals {
     /// The reminder that is due.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub due: Option<ScheduleNotice>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub asleep: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub felt: Option<Felt>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<VoiceMute>,
     /// The camera may be open now: only while the voice says so.

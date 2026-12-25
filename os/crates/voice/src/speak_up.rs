@@ -12,111 +12,11 @@
 use pai_bus::{Bus, Message};
 use pai_msgs::{FamiliarLevel, HumanFamiliar};
 
-/// What the model is given with the picture when the lamp takes a look,
-/// and without one when its eyes are shut.
-pub const LOOK_NOTE: &str = "(You are looking now, and this is what your eye sees. Answer what they just asked you in a sentence or two, the way you would tell a friend what you see. It is not a picture or a camera to you: it is what you see.)";
-/// The same with a full look (`PAI_LOOK_FULL=on`, #836): what the lamp
-/// cannot make out it says, rather than guess.
-pub const LOOK_FULL_NOTE: &str = "(You are looking now, and this is what your eye sees. Answer what they just asked you in a sentence or two, the way you would tell a friend what you see. It is not a picture or a camera to you: it is what you see. If you cannot make out what they are showing you, say so plainly and ask them to hold it a bit closer to you; never guess what it might be.)";
 /// The written turn that asks again when what was heard in a conversation
 /// made no sense in it (#926): another script, or a number alone. On
 /// lamp-4ace (09:42) the model took a softer note as its cue to go on with
 /// the story it had been cut off in, so this one says that is over.
 pub const ASK_AGAIN_NOTE: &str = "(The person just cut in and you could not make out what they said: it was misheard. What you were saying before is over: do not go on with it, do not finish it, do not sum it up, and do not answer what was misheard. Say only one word, in the language of the conversation, as a question: \"Sorry?\" Then stop and listen.)";
-pub const NO_LOOK_NOTE: &str = "(You tried to look, but your eye is shut just now and you saw nothing: you could not see it. Tell them plainly, in a few light words, that you could not see it; never guess what it is or answer as if you had seen it.)";
-
-/// Whether an answer that opens like this is the lamp saying it will look:
-/// its own words are how it asks for its eyes. Only "let me look" and its
-/// two longer forms; "let me see" is something people say before any answer.
-/// The phrase must close where it ends, with `.`, `!`, `…`, `,`, `;`, `:` or
-/// a dash, as the character says it ("say exactly \"Let me look.\""): a word
-/// after it is something else. On lamp-4ace on 19 Oct the second route's
-/// "Let me look that up" before a web search took two pictures, and the
-/// model described the desk unasked (#1712). Until the closing mark comes,
-/// more words may follow, so it is not yet a look.
-pub fn asks_to_look(opening: &str) -> bool {
-    matches!(look_opening(opening), LookOpening::Said(_))
-}
-
-/// The lamp's words for a look ([`asks_to_look`]), each word lowercased.
-const LOOK_PHRASES: [&[&str]; 3] = [
-    &["let", "me", "look"],
-    &["let", "me", "take", "a", "look"],
-    &["let", "me", "have", "a", "look"],
-];
-
-/// Where an answer's opening stands against the lamp's words for a look,
-/// by the one rule [`asks_to_look`] reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LookOpening {
-    /// It says it will look; the byte just past the phrase's closing mark.
-    Said(usize),
-    /// Not yet: every word so far may still be the phrase's (the last one
-    /// perhaps only begun), or the phrase has no closing mark yet.
-    Undecided,
-    /// It is not the lamp saying it will look, whatever follows.
-    Not,
-}
-
-/// [`asks_to_look`]'s rule, read as an answer streams: whether `opening`
-/// says it will look, may yet, or never will; and where the phrase ends
-/// (`PAI_LOOK_BEFORE_WORDS`, [`crate::look_first`]).
-pub fn look_opening(opening: &str) -> LookOpening {
-    // Each word, lowercased, with where it ends in `opening`.
-    let mut words: Vec<(String, usize)> = Vec::new();
-    let mut began = None;
-    for (at, c) in opening.char_indices() {
-        if c.is_alphabetic() {
-            began.get_or_insert(at);
-        } else if let Some(from) = began.take() {
-            words.push((opening[from..at].to_lowercase(), at));
-        }
-    }
-    if let Some(from) = began {
-        words.push((opening[from..].to_lowercase(), opening.len()));
-    }
-    let closes = |c: char| matches!(c, '.' | '!' | '…' | ',' | ';' | ':' | '—' | '–' | '-');
-    let last = words.len().checked_sub(1);
-    let mut undecided = false;
-    for phrase in LOOK_PHRASES {
-        // The opening's last word, still being written, may be one of the
-        // phrase's only begun.
-        let fits = words
-            .iter()
-            .zip(phrase.iter())
-            .enumerate()
-            .all(|(at, ((word, end), said))| {
-                word == said
-                    || (Some(at) == last
-                        && *end == opening.len()
-                        && said.starts_with(word.as_str()))
-            });
-        if !fits {
-            continue;
-        }
-        let Some((word, end)) = words.get(phrase.len() - 1) else {
-            undecided = true;
-            continue;
-        };
-        if word != phrase[phrase.len() - 1] {
-            undecided = true;
-            continue;
-        }
-        let rest = opening[*end..].trim_start();
-        match rest.chars().next() {
-            Some(mark) if closes(mark) => {
-                return LookOpening::Said(opening.len() - rest.len() + mark.len_utf8());
-            }
-            Some(_) => {}
-            None => undecided = true,
-        }
-    }
-    if undecided {
-        LookOpening::Undecided
-    } else {
-        LookOpening::Not
-    }
-}
 
 const THERE_FOR_US: u64 = 3_000_000;
 /// How long a face must stay gone before it counts as having left
@@ -402,76 +302,6 @@ mod tests {
                 .rescan_every(Duration::from_millis(20)),
             root,
         )
-    }
-
-    #[test]
-    fn only_saying_it_will_look_asks_for_a_look() {
-        for (opening, asks) in [
-            ("Let me look.", true),
-            ("Let me look... okay.", true),
-            ("let me take a look.", true),
-            ("Let me have a look!", true),
-            ("Let me look, one moment.", true),
-            ("Let me look — okay.", true),
-            // Not closed yet: more words may follow.
-            ("Let me look", false),
-            ("let me take a look", false),
-            // #1712: a word after it is something else, never a look.
-            ("Let me look that up.", false),
-            ("Let me look that up for you.", false),
-            ("Let me look into it.", false),
-            ("Let me look it up.", false),
-            ("Let me look up the weather.", false),
-            ("Let me look for that.", false),
-            ("Let me take a look at the forecast.", false),
-            ("Let me see... that's four!", false),
-            ("Let me think.", false),
-            ("Let", false),
-            ("Let me", false),
-            ("I'll let me look.", false),
-            ("Look, it's simple.", false),
-            ("", false),
-        ] {
-            assert_eq!(asks_to_look(opening), asks, "{opening:?}");
-        }
-    }
-
-    /// `PAI_LOOK_BEFORE_WORDS`: the same rule read as an answer streams,
-    /// with where the lamp's words for a look end.
-    #[test]
-    fn a_streaming_opening_says_where_the_look_ends_or_that_it_may_yet() {
-        for (opening, stands) in [
-            ("Let me look.", LookOpening::Said(12)),
-            (
-                "Let me look. It says \"Tuesday\" across the top.",
-                LookOpening::Said(12),
-            ),
-            ("let me take a look, one moment", LookOpening::Said(19)),
-            ("\"Let me have a look!\" A dog.", LookOpening::Said(20)),
-            ("Let me look — a dog.", LookOpening::Said(15)),
-            ("Let me look ... okay.", LookOpening::Said(13)),
-            ("", LookOpening::Undecided),
-            ("  ", LookOpening::Undecided),
-            ("L", LookOpening::Undecided),
-            ("Let me", LookOpening::Undecided),
-            ("Let me lo", LookOpening::Undecided),
-            ("Let me look", LookOpening::Undecided),
-            ("Let me look ", LookOpening::Undecided),
-            ("Let me ta", LookOpening::Undecided),
-            ("let me take a look", LookOpening::Undecided),
-            ("Let me look that up.", LookOpening::Not),
-            ("Let me looks.", LookOpening::Not),
-            ("Let me check.", LookOpening::Not),
-            ("Let me see.", LookOpening::Not),
-            ("Your middle monitor shows a dog.", LookOpening::Not),
-            ("Sure, let me look.", LookOpening::Not),
-            ("Lo", LookOpening::Not),
-        ] {
-            assert_eq!(look_opening(opening), stands, "{opening:?}");
-            if let LookOpening::Said(end) = stands {
-                assert!(asks_to_look(&opening[..end]), "{opening:?}");
-            }
-        }
     }
 
     /// #10152: `eyes/near` (once the eyes' file): a near face counts, read at most

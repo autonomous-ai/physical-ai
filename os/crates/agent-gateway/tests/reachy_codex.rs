@@ -14,6 +14,7 @@ fn reachy_codex_turn() {
     let mut session = codex::session(config);
     let run = session
         .send(&Turn {
+            work: None,
             task_id: "reachy-check".into(),
             message: "Reachy check 5617".into(),
             kind: TurnKind::Spoken,

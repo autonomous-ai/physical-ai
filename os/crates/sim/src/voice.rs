@@ -11,7 +11,7 @@
 use crate::scene::{Clock, Slide};
 use pai_bus::{Bus, Publisher};
 use pai_msgs::{
-    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, OwnLine, Room, RoomState, SaidLine,
+    Audio, ClockStamp, LineBy, LineSource, MicrophonePrivacy, Room, RoomState, SaidLine,
     SpeakerVolume, Voice, VoiceEvent, VoiceMute, VoiceProgress, VoiceState, VoiceTiming,
 };
 use serde_json::{Value, json};
@@ -58,6 +58,8 @@ struct State {
     saying: Option<Arc<AtomicBool>>,
     /// A person stopped the line being spoken ([`State::stop`]).
     stopped: bool,
+    /// They stopped it by beginning to speak, with a line of theirs that is open since.
+    spoken_over: bool,
     /// One line is spoken at a time by this voice, whichever door asked for it. Each voice its
     /// own, so two in one process (the tests) never wait for each other.
     turn: Arc<Mutex<()>>,
@@ -77,15 +79,20 @@ impl State {
             said_us: None,
             saying: None,
             stopped: false,
+            spoken_over: false,
             turn: Arc::default(),
         }
     }
 
-    /// A line begins; `cancelled` is what cuts it.
-    fn begin(&mut self, cancelled: &Arc<AtomicBool>) {
+    /// `asked`'s line begins; `cancelled` is what cuts it. For an exact one the state stays as it is, as the real voice's
+    /// does (`SpeechOrigin::unshown`): the body is not held by a computer's own words.
+    fn begin(&mut self, asked: &Value, cancelled: &Arc<AtomicBool>) {
         self.saying = Some(Arc::clone(cancelled));
         self.stopped = false;
-        self.say(Voice::Speaking);
+        self.spoken_over = false;
+        if asked["exact"] != true {
+            self.say(Voice::Speaking);
+        }
     }
 
     /// The line ended; whether a person stopped it.
@@ -96,12 +103,13 @@ impl State {
     }
 
     /// A person said stop: cuts the line being spoken, whoever asked for it. False with none.
-    fn stop(&mut self) -> bool {
+    fn stop(&mut self, spoken_over: bool) -> bool {
         let Some(saying) = &self.saying else {
             return false;
         };
         saying.store(true, Ordering::SeqCst);
         self.stopped = true;
+        self.spoken_over = spoken_over;
         true
     }
 
@@ -436,6 +444,33 @@ fn tell(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64) 
     let _ = lines.publish_json(at_us, &line);
 }
 
+/// Tells a skill's line whose words the model writes (a hello, say), once it is over, as the real voice does
+/// (`bus_out.rs`): a reply of the lamp's own, with no skill's name. Its words here are the ones sent, a `note` of what
+/// to say among them, as this voice has no model.
+fn tell_worded(lines: &Mutex<Publisher>, asked: &Value, ask: Option<&str>, at_us: u64, cut: bool) {
+    let of_a_skill = asked["skill"]
+        .as_str()
+        .is_some_and(|skill| skill != "control");
+    let text = asked["text"].as_str().or(asked["note"].as_str());
+    let text = text.unwrap_or_default().trim();
+    if asked["exact"] == true || !of_a_skill || text.is_empty() {
+        return;
+    }
+    let line = SaidLine {
+        text: text.to_owned(),
+        by: LineBy::Lamp,
+        source: LineSource::Reply,
+        app: None,
+        request: None,
+        cut,
+        scope: None,
+        ask: ask.map(str::to_owned),
+        own: None,
+        answers: None,
+    };
+    let _ = locked(lines).publish_json(at_us, &line);
+}
+
 /// How often the voice tells pai-control how its stream is doing (`stats`).
 const STATS_EVERY: Duration = Duration::from_secs(1);
 /// How long the stream waits for a block before it looks at the socket again.
@@ -676,7 +711,8 @@ fn say(
     };
     // A stop heard over the voice (`brain.rs`'s hand-over): what is being said ends, whoever asked for it.
     if asked["stop"] == true {
-        let outcome = if locked(state).stop() {
+        // `begins`: by beginning to speak, not by a word or a button.
+        let outcome = if locked(state).stop(asked["begins"] == true) {
             "stopped"
         } else {
             "nothing"
@@ -716,10 +752,6 @@ fn say(
             cancelled.store(true, Ordering::SeqCst);
         });
     }
-    // A reminder due while someone talks waits for them to pause.
-    if asked["from"] == "schedule" {
-        wait_for_a_pause(bus, &cancelled);
-    }
     // A second line waits its turn (and is let go if it is cancelled waiting).
     let turn = Arc::clone(&locked(state).turn);
     let _turn = loop {
@@ -744,16 +776,10 @@ fn say(
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked, None, bus.now().monotonic_us);
-    locked(state).begin(&cancelled);
+    locked(state).begin(&asked, &cancelled);
     utter(&asked, &cancelled, phonon);
-    // A reminder said to its end is completed before the voice rests, as the real voice completes it: still pending, its skill
-    // would ask for it again at once.
-    if asked["from"] == "schedule" && !cancelled.load(Ordering::SeqCst) {
-        let _ = locked(lines).publish_json(bus.now().monotonic_us, &reminder_line());
-        if let Err(error) = tell_reminder_said(bus.root()) {
-            eprintln!("pai-sim: the reminder said was not completed: {error}");
-        }
-    }
+    let cut = cancelled.load(Ordering::SeqCst);
+    tell_worded(lines, &asked, None, bus.now().monotonic_us, cut);
     if locked(state).end() {
         writeln!(
             stream,
@@ -770,116 +796,6 @@ fn say(
         writeln!(stream, "{}", json!({"outcome": "spoken"}))?;
     }
     Ok(())
-}
-
-/// A due reminder on `voice/line`, once it has played to its end, as the real voice tells it: a line of the lamp's own
-/// (`OwnLine::Reminder`). Its ask holds no words, and this stand-in doesn't ask the schedule for them.
-fn reminder_line() -> SaidLine {
-    SaidLine {
-        text: "You have a reminder.".to_owned(),
-        by: LineBy::Lamp,
-        source: LineSource::Reply,
-        app: None,
-        request: None,
-        cut: false,
-        scope: None,
-        ask: None,
-        own: Some(OwnLine::Reminder),
-        answers: None,
-    }
-}
-
-/// The longest a reminder waits for a pause, on the bus's clock: the real voice's own limit (`voice/src/reminders.rs`,
-/// `TALK_PAUSE_WAIT_US`).
-const PAUSE_WAIT_US: u64 = 3 * 60_000_000;
-
-/// Whether someone is talking, as `world/state` says now; no fresh view is nobody.
-fn someone_talks(bus: &Bus) -> bool {
-    bus.latest("world/state")
-        .ok()
-        .flatten()
-        .filter(|view| !view.expired)
-        .and_then(|view| view.parse::<Value>().ok())
-        .is_some_and(|view| view["someone_talking"] == true)
-}
-
-/// Waits until nobody talks, `cancelled`, or [`PAUSE_WAIT_US`] is over.
-fn wait_for_a_pause(bus: &Bus, cancelled: &AtomicBool) {
-    let began_us = bus.now().monotonic_us;
-    while someone_talks(bus)
-        && !cancelled.load(Ordering::SeqCst)
-        && bus.now().monotonic_us.saturating_sub(began_us) < PAUSE_WAIT_US
-    {
-        thread::sleep(Duration::from_millis(20));
-    }
-}
-
-/// The program that completes a said reminder, a pai-sim of its own: `pai-sim reminder-said BUS`. Its own process because
-/// `schedule/call` takes it only from pai-voice, by the parts' table's row for the process that asks.
-pub const REMINDER_SAID: &str = "reminder-said";
-
-/// Runs [`REMINDER_SAID`] for the lamp on the bus at `bus_root`, and waits for it.
-fn tell_reminder_said(bus_root: &Path) -> std::io::Result<()> {
-    let status = crate::keys::command(std::env::current_exe()?)
-        .arg(REMINDER_SAID)
-        .arg(bus_root)
-        .stdin(Stdio::null())
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::other(status.to_string()))
-    }
-}
-
-/// `pai-sim reminder-said BUS`: in the parts' table as pai-voice, completes the reminder just said.
-pub fn run_reminder_said(bus_root: &Path) -> std::io::Result<()> {
-    crate::units::started_outside(bus_root, std::process::id(), "pai-voice")?;
-    complete_said_reminder(bus_root)
-}
-
-/// Completes the oldest reminder due (`{"op":"ack"}` on `schedule/call`), the one the voice says when it is asked for the
-/// schedule's; none due is nothing to do. On the host's clock, as the schedule takes every ask.
-fn complete_said_reminder(bus_root: &Path) -> std::io::Result<()> {
-    let within = Duration::from_secs(3);
-    let mut schedule = pai_bus::service::Client::new_private(
-        &Bus::new(bus_root)?,
-        "schedule/call",
-        "pai_msgs/ScheduleCall",
-        "voice",
-    )?;
-    let id = format!("sim-said-{}", std::process::id());
-    let due = schedule.call(
-        &format!("{id}-list"),
-        &json!({"op": "list", "pending_only": true}),
-        within,
-    )?;
-    let said = due["items"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .min_by_key(|item| item["due_unix_ms"].as_u64());
-    let Some(said) = said else {
-        return Ok(());
-    };
-    let reply = schedule.call(
-        &id,
-        &json!({
-            "op": "ack",
-            "guard": {"store_id": due["store_id"], "revision": due["revision"], "request_id": id},
-            "id": said["id"],
-            "delivery": said["delivery"],
-        }),
-        within,
-    )?;
-    if reply["ok"] == true {
-        Ok(())
-    } else {
-        Err(std::io::Error::other(format!(
-            "the schedule refused it: {}",
-            reply["error"]
-        )))
-    }
 }
 
 /// Says `asked` now: its text, its clip, or the lamp's own hum, until done or `cancelled`.
@@ -1336,6 +1252,33 @@ mod tests {
     }
 
     #[test]
+    fn the_state_rests_through_an_exact_line_which_a_stop_still_ends() {
+        let dir = crate::test_root().join(format!("lsx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let publisher = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+            .unwrap();
+        let mut said = bus
+            .subscribe_typed(VoiceState::TOPIC, "test", VoiceState::TYPE)
+            .unwrap();
+        let mut state = State::new(publisher, &bus);
+        for (exact, begins) in [(true, None), (false, Some(Voice::Speaking))] {
+            let cancelled = Arc::new(AtomicBool::new(false));
+            state.begin(&json!({"text": "Hello.", "exact": exact}), &cancelled);
+            let told = said.recv(Duration::from_millis(200)).unwrap();
+            let told = told.map(|message| message.parse::<VoiceState>().unwrap().state);
+            assert_eq!(told, begins, "exact: {exact}");
+            assert!(state.stop(false) && cancelled.load(Ordering::SeqCst));
+            assert!(state.end());
+            let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
+            let rests = message.parse::<VoiceState>().unwrap();
+            assert_eq!(rests.state, Voice::Resting);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn an_exact_line_is_told_on_voice_line_as_the_real_voice_does() {
         let dir = crate::test_root().join(format!("lsv-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1396,6 +1339,27 @@ mod tests {
                 answers: None,
             }
         );
+        assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
+        // Told once it is over: a skill's line the model words, as a reply; never a computer's, or an exact one again.
+        for (skill, exact) in [
+            ("welcome-back", false),
+            ("control", false),
+            ("bridge", true),
+        ] {
+            let asked = json!({"skill": skill, "text": "Hello again.", "exact": exact});
+            tell_worded(&lines, &asked, None, bus.now().monotonic_us, true);
+        }
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!((line.by, line.source), (LineBy::Lamp, LineSource::Reply));
+        assert_eq!((line.text.as_str(), line.app), ("Hello again.", None));
+        assert!(line.cut);
+        // Told: a skill's note of what to say, as its hello asks (`{ note = "..." }`).
+        let note = json!({"skill": "welcome-back", "note": "Say hello."});
+        tell_worded(&lines, &note, None, bus.now().monotonic_us, false);
+        let message = heard.recv(Duration::from_secs(2)).unwrap().unwrap();
+        let line: SaidLine = message.parse().unwrap();
+        assert_eq!((line.text.as_str(), line.cut), ("Say hello.", false));
         assert!(heard.recv(Duration::from_millis(300)).unwrap().is_none());
         // Told: a skill's exact line, the kit's `pai say` among them (`bridge`), under the skill's name.
         tell(
@@ -1459,103 +1423,6 @@ mod tests {
         assert!(!state.due());
         clock.advance(Duration::from_millis(1)).unwrap();
         assert!(state.due(), "a second of the scene: said again");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A reminder waits while the world view says someone talks: until they pause, it is cancelled, or three minutes of the
-    /// bus's clock are over. With no view it doesn't wait.
-    #[test]
-    fn a_reminder_waits_for_a_pause_and_no_longer_than_three_minutes() {
-        let dir = crate::test_root().join(format!("lsw-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let now_us = Arc::new(std::sync::atomic::AtomicU64::new(1_000_000));
-        let clock = Arc::clone(&now_us);
-        let bus = Bus::new(dir.join("bus"))
-            .unwrap()
-            .clocks(|| 1_766_000_000_000, move || clock.load(Ordering::SeqCst));
-        let go = AtomicBool::new(false);
-        wait_for_a_pause(&bus, &go);
-        let mut world = bus
-            .publisher("world/state", pai_bus::Kind::Latest, "world")
-            .unwrap();
-        let mut talking = |talks: bool| {
-            world
-                .publish_json(
-                    now_us.load(Ordering::SeqCst),
-                    &json!({"someone_talking": talks}),
-                )
-                .unwrap();
-        };
-        talking(false);
-        wait_for_a_pause(&bus, &go);
-        talking(true);
-        let ends_after = |end: &mut dyn FnMut()| {
-            thread::scope(|scope| {
-                let waits = scope.spawn(|| wait_for_a_pause(&bus, &go));
-                thread::sleep(Duration::from_millis(100));
-                assert!(!waits.is_finished(), "it waits while they talk");
-                end();
-                waits.join().unwrap();
-            });
-        };
-        ends_after(&mut || talking(false));
-        talking(true);
-        ends_after(&mut || {
-            now_us.fetch_add(PAUSE_WAIT_US, Ordering::SeqCst);
-        });
-        ends_after(&mut || go.store(true, Ordering::SeqCst));
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// A reminder said is completed by its id and delivery under the store's guard, the oldest due of two.
-    #[test]
-    fn a_reminder_said_is_completed_in_the_schedule() {
-        use pai_bus::service::{Caller, Server, Writer};
-        let dir = crate::test_root().join(format!("lsr-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let root = dir.join("bus");
-        let mut schedule = Server::bind_private_for_test(
-            &Bus::new(&root).unwrap(),
-            "schedule/call",
-            "pai_msgs/ScheduleCall",
-            "schedule",
-            &[Writer::new("pai-voice.service", "root")],
-            Caller {
-                pid: 1,
-                uid: 0,
-                unit: Some("pai-voice.service".into()),
-            },
-        )
-        .unwrap();
-        let store = "0123456789abcdef0123456789abcdef";
-        let asked = thread::scope(|scope| {
-            let server = scope.spawn(move || {
-                let list = schedule.recv(Duration::from_secs(10)).unwrap().unwrap();
-                let asked_list = list.body.clone();
-                let items = json!([{"id": 4, "delivery": 1, "due_unix_ms": 2_000},
-                                   {"id": 7, "delivery": 3, "due_unix_ms": 1_000}]);
-                schedule
-                    .reply(
-                        list,
-                        Ok(json!({"ok": true, "store_id": store, "revision": 9, "items": items})),
-                    )
-                    .unwrap();
-                let ack = schedule.recv(Duration::from_secs(10)).unwrap().unwrap();
-                let asked_ack = ack.body.clone();
-                schedule.reply(ack, Ok(json!({"ok": true}))).unwrap();
-                (asked_list, asked_ack)
-            });
-            complete_said_reminder(&root).unwrap();
-            server.join().unwrap()
-        });
-        assert_eq!(asked.0, json!({"op": "list", "pending_only": true}));
-        assert_eq!(asked.1["op"], "ack");
-        assert_eq!(
-            (&asked.1["id"], &asked.1["delivery"]),
-            (&json!(7), &json!(3))
-        );
-        assert_eq!(asked.1["guard"]["store_id"], store);
-        assert_eq!(asked.1["guard"]["revision"], 9);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

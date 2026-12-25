@@ -639,6 +639,24 @@ impl ReachMap {
         !self.is_safe(self.to_map_counts(lamp), SHADOW_MARGIN)
     }
 
+    /// How far the head's pitch may go, lowest count first, with the arm where `lamp` has it (all in the lamp's counts): the
+    /// poses around that one that are not [`Self::outside`]. `None` when that one is outside itself.
+    pub fn pitch_room(&self, lamp: Pose) -> Option<(f64, f64)> {
+        if self.outside(lamp) {
+            return None;
+        }
+        let pose = self.to_map_counts(lamp);
+        let (mut low, mut high) = self.limits(pose, "pitch", SHADOW_MARGIN)?;
+        for joint in ["shoulder", "elbow"] {
+            for sign in [-1.0, 1.0] {
+                let beside = with(pose, joint, get(pose, joint) + sign * SHADOW_MARGIN);
+                let (least, most) = self.limits(beside, "pitch", 0.0)?;
+                (low, high) = (low.max(least), high.min(most));
+            }
+        }
+        Some((low + self.offset.pitch, high + self.offset.pitch))
+    }
+
     /// The pose to write when the map refuses (`goal` and `held` in the lamp's counts): `goal` when it is inside; otherwise the WHOLE pose
     /// where it was last written (`held`), so no joint is frozen while the others go on and nothing jumps on release. When the pose last
     /// written is outside itself (the lamp is outside already: it is never trapped) a goal passes only if it is no farther from the
@@ -1065,6 +1083,33 @@ mod tests {
         assert!(read_trusted(&link, me).is_err(), "a link is not followed");
         assert!(read_trusted(&dir.join("none.json"), me).is_err());
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// How far the head may go is to the last count that is not outside, whichever way.
+    #[test]
+    fn the_room_for_the_pitch_ends_where_outside_begins() {
+        let map = ReachMap::parse(include_str!("../fixtures/reach-map-4ace-v2.json")).unwrap();
+        let mut bounded = 0;
+        for (shoulder, elbow) in [(2_545.0, 2_477.0), (2_592.0, 2_526.0), (2_657.0, 2_602.0)] {
+            let at = |pitch: f64| Pose {
+                shoulder,
+                elbow,
+                pitch,
+            };
+            let (low, high) = map.pitch_room(at(1_772.0)).unwrap();
+            assert!(low <= 1_772.0 && high >= 1_772.0);
+            for (end, past) in [(low, -1.0), (high, 1.0)] {
+                assert!(!map.outside(at(end)), "{end} is outside");
+                bounded += u32::from(map.outside(at(end + past)));
+            }
+        }
+        assert_eq!(bounded, 6, "a room ends before the map does");
+        let folded_back = Pose {
+            shoulder: 2_545.0,
+            elbow: 2_477.0,
+            pitch: 4_000.0,
+        };
+        assert_eq!(map.pitch_room(folded_back), None);
     }
 
     #[test]

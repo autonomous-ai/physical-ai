@@ -18,7 +18,7 @@
 //!
 //! Pure arithmetic: whether the lamp may breathe now belongs to the body.
 
-use pai_msgs::FeltKind;
+use pai_msgs::Dials;
 
 /// From the top of a breath to the bottom, as a share of the arm's way from
 /// its stand to its fold: about 60 counts of the shoulder's 465.
@@ -44,20 +44,21 @@ pub const CALM: Look = Look {
     under: 0.08,
     seconds: 5.2,
 };
+/// How far under a feeling that is wholly sunk stands.
+const LOWEST: f32 = 0.2;
+/// A breath with no energy, and one with all of it, in seconds.
+const SLOWEST: f32 = 9.0;
+const QUICKEST: f32 = 3.4;
 
-/// How `felt` breathes.
-pub fn look(felt: Option<FeltKind>) -> Look {
-    let (under, seconds) = match felt {
-        None | Some(FeltKind::Curious | FeltKind::Confused) => return CALM,
-        Some(FeltKind::Excited) => (0.0, 3.4),
-        Some(FeltKind::Surprised) => (0.0, 3.8),
-        Some(FeltKind::Happy | FeltKind::Amused | FeltKind::Playful) => (0.0, 4.4),
-        Some(FeltKind::Scared) => (0.16, 3.8),
-        Some(FeltKind::Shy) => (0.16, 6.0),
-        Some(FeltKind::Sad) => (0.18, 7.5),
-        Some(FeltKind::Sleepy) => (0.2, 9.0),
+/// How a feeling made of `felt` breathes: as low as it is sunk, as fast as it has energy.
+pub fn look(felt: Option<Dials>) -> Look {
+    let Some(felt) = felt else {
+        return CALM;
     };
-    Look { under, seconds }
+    Look {
+        under: Dials::along(felt.height(), [LOWEST, CALM.under, 0.0]),
+        seconds: Dials::along(felt.energy, [SLOWEST, CALM.seconds, QUICKEST]),
+    }
 }
 
 /// What the body is asked of the breath this step.
@@ -140,11 +141,16 @@ impl Breath {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::FeltKind;
+
+    fn of(kind: FeltKind) -> Look {
+        look(Some(kind.dials()))
+    }
 
     const STEP: f32 = 0.02;
 
-    fn felt() -> impl Iterator<Item = Option<FeltKind>> {
-        std::iter::once(None).chain(FeltKind::NAMED.iter().map(|(kind, _)| Some(*kind)))
+    fn felt() -> impl Iterator<Item = Option<Dials>> {
+        std::iter::once(None).chain(FeltKind::NAMED.iter().map(|(kind, _)| Some(kind.dials())))
     }
 
     /// The shoulder's way from stand to fold on the main test lamp.
@@ -177,14 +183,14 @@ mod tests {
     fn a_feeling_changes_the_height_and_the_speed_only() {
         let calm = look(None);
         for glad in [FeltKind::Happy, FeltKind::Excited] {
-            assert!(look(Some(glad)).under < calm.under, "{glad:?} is taller");
-            assert!(look(Some(glad)).seconds < calm.seconds, "{glad:?}");
+            assert!(of(glad).under < calm.under, "{glad:?} is taller");
+            assert!(of(glad).seconds < calm.seconds, "{glad:?}");
         }
         for low in [FeltKind::Sad, FeltKind::Sleepy, FeltKind::Shy] {
-            assert!(look(Some(low)).under > calm.under, "{low:?} is lower");
-            assert!(look(Some(low)).seconds > calm.seconds, "{low:?}");
+            assert!(of(low).under > calm.under, "{low:?} is lower");
+            assert!(of(low).seconds > calm.seconds, "{low:?}");
         }
-        assert!(look(Some(FeltKind::Excited)).seconds < look(Some(FeltKind::Happy)).seconds);
+        assert!(of(FeltKind::Excited).seconds < of(FeltKind::Happy).seconds);
     }
 
     /// Good news in a talk shows: it stands taller, once, and does not sway.
@@ -201,15 +207,16 @@ mod tests {
         assert!((breath.under() - calm).abs() < 1e-4, "it swayed");
         let mut last = calm;
         for _ in 0..500 {
-            breath.step(Some(look(Some(FeltKind::Happy))), false, STEP);
+            breath.step(Some(of(FeltKind::Happy)), false, STEP);
             assert!(breath.under() <= last, "taller, and only taller");
             last = breath.under();
         }
-        assert!((calm - last - CALM.under).abs() < 1e-3, "{calm} to {last}");
+        let taller = CALM.under - of(FeltKind::Happy).under;
+        assert!((calm - last - taller).abs() < 1e-3, "{calm} to {last}");
         let mut none = Breath::default();
         none.step(Some(CALM), false, STEP);
         assert_eq!(none.under(), 0.0, "a talk does not begin it");
-        let sad = look(Some(FeltKind::Sad));
+        let sad = of(FeltKind::Sad);
         for _ in 0..500 {
             none.step(Some(sad), false, STEP);
         }
@@ -222,8 +229,8 @@ mod tests {
         let mut last = 0.0;
         for step in 0..4_000 {
             let asked = match step {
-                0..1_000 => Some(look(Some(FeltKind::Sleepy))),
-                1_000..2_000 => Some(look(Some(FeltKind::Excited))),
+                0..1_000 => Some(of(FeltKind::Sleepy)),
+                1_000..2_000 => Some(of(FeltKind::Excited)),
                 2_000..3_000 => None,
                 _ => Some(CALM),
             };

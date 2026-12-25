@@ -1,4 +1,4 @@
-//! How the lamp sleeps at night by the one sleep rule (`mood/state`'s `asleep`),
+//! How the lamp sleeps at night by the one sleep rule,
 //! and what stirs and wakes it, with `PAI_REST_THROUGH_SOUNDS=on` and without
 //! (#1672). No bus, lamp or wall-clock wait: one injected clock.
 use pai_expression::{Catalogue, Engine as Expression, Input, Output};

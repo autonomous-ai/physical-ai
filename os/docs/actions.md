@@ -36,6 +36,11 @@ one second to send its line. A second `pai-actions` on the same directory
 is refused while the first answers. It cannot catch a signal; killed, it
 leaves the call it was in unanswered, and the voice tells its model so.
 
+A light the talk or the lamp's own mind asks for (`light {to}`) goes to `pai-light`
+(`light/call`, [light.md](light.md#the-light-tool)), not here. The
+light's functions here are only for who still asks this program itself: the
+voice's own chat, and a skill's light steps.
+
 With `--bus-root`, the same executive also answers the private bus service
 `actions/call` (`pai_msgs/ActionsCall`). Voice and the mind (root), control,
 skills and cloud (pai) can send the JSON object they would write to
@@ -46,8 +51,8 @@ The reply body is the same object, including `ok: false` on refusal. Both
 paths take turns on one executive, with one mixer and the same output caps.
 Reuse the same `call_id` when retrying a bus call. Only the receipt on
 `actions/call/done` is public. `pai-cloud`'s and `pai-control`'s volume
-calls use it, and so do `pai-skills`' light and level steps, reminders and
-output caps where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
+calls use it, and so do `pai-skills`' reminders and output caps (a light the person
+keeps is asked of `pai-act`) where it runs as `pai-skills.service` as `pai` (#10709; elsewhere, the
 simulator, the virtual lamp or a Mac, it keeps the socket). The voice
 still uses the socket.
 
@@ -348,6 +353,11 @@ asks the same way, on `actions/call`, and uses two more, also in
 `volume_down`, `volume_mute`, `volume_unmute`: the same step, floor and
 ceiling, and an unmute back to where it was), answered with the level it
 left in the same numbers. Their speaker intents are the voice's too.
+
+**`set_setting` with `volume`** (contract [0.167](contract/0.167.md)), which `pai-act` asks for a
+person, is one of these same calls (`volume_step`, `volume_muted`, `volume_to`), answered with
+the volume now: `{"ok": true, "result": {"name": "volume", "value": 60}}`, with `already` when it
+was that before.
 
 **`speaker/volume`.** With `--bus-root` and a mixer, the executive says the
 volume on the bus (`pai_msgs::SpeakerVolume`, `{volume, muted}`, latest)

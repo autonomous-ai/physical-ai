@@ -59,11 +59,6 @@ macro_rules! list_asked {
         "Any question about their own reminders or timers at any point, in any wording or language, even one that sounds a word short, is answered only after calling this in that turn, not recall or lamp_help. set_day/set_clock say when each was set, as 'yesterday at 09:00'; if null, say you don't know when. Never list reminders unasked."
     };
 }
-macro_rules! list_asked_before {
-    () => {
-        "Call this, not recall, for any question about their reminders or timers: what is set, when one is due, or when they set it; never say you do not remember a reminder before calling this. set_day and set_clock say when each was set, as 'yesterday at 09:00'; if they are null, say you don't know when. Never list reminders unasked."
-    };
-}
 macro_rules! list_said {
     () => {
         "said_recently: ones already said; said_day/said_clock: when you said it; waiting_for_answer: said late, unanswered. Asked what was set earlier, use both lists: 'I reminded you at 10:49 about the report', never none set."
@@ -87,11 +82,6 @@ pub const LIST_ASKED: &str = list_asked!();
 /// What it adds for reminders already said (29e7, 2 Nov: four said late,
 /// then gone, and six minutes later "I don't see either still set").
 pub const LIST_SAID: &str = list_said!();
-/// `list_reminders`' description before a question in any wording or
-/// language, even one heard a word short, was named in it (#7987): kept for
-/// the old arm of `pai-voice probe-reminders`.
-pub const LIST_DESCRIBED_BEFORE: &str =
-    concat!(list_before!(), " ", list_asked_before!(), " ", list_said!());
 /// `list_reminders`' description.
 pub const LIST_DESCRIBED: &str = concat!(list_before!(), " ", list_asked!(), " ", list_said!());
 
@@ -245,9 +235,9 @@ pub struct Caller {
     /// when nobody is sure.
     #[serde(default)]
     pub setter: Option<String>,
-    /// The line sees and changes every item, as the app's own calls do, and
-    /// what it sets is everyone's: the voice's private room
-    /// (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov).
+    /// The line sees and changes every item, as the app's own calls do: the
+    /// private room (`PAI_PRIVATE_ROOM`, the owner's call on 6 Nov). What it
+    /// sets is `setter`'s; with none, as the voice sends it, everyone's.
     #[serde(default)]
     pub everyone: bool,
 }
@@ -375,7 +365,7 @@ impl Adapter {
     /// [`Self::call`] for a voice line: only `caller`'s reminders are
     /// listed, cancelled or snoozed, and one it sets is kept as its setter's.
     pub fn call_for(&self, name: &str, args: &Value, caller: &Caller) -> Value {
-        self.call_with(name, args, true, (!caller.everyone).then_some(caller))
+        self.call_with(name, args, true, Some(caller))
     }
 
     /// Every reminder and timer `person` (a memory person id) set,
@@ -480,7 +470,8 @@ impl Adapter {
         caller: Option<&Caller>,
         deadline: Instant,
     ) -> Result<Value, Failure> {
-        let asker = caller.map(|caller| caller.asker.clone());
+        // With `everyone` the line sees every item; what it sets is still its setter's.
+        let asker = (caller.filter(|caller| !caller.everyone)).map(|caller| caller.asker.clone());
         if let Call::List {
             after_id,
             pending_only,
@@ -621,12 +612,12 @@ impl Adapter {
                     Err(refusal) => return Err(refused(&refusal, false)),
                 }
             }
-            (Call::Set { .. }, Some(asker)) => match self.ask_raw(
+            (Call::Set { .. }, _) if caller.is_some() => match self.ask_raw(
                 &Request::ListSet {
                     after_id: 0,
                     limit: 8,
                     pending_only: false,
-                    asker: Some(asker.clone()),
+                    asker: asker.clone(),
                 },
                 deadline,
             )? {

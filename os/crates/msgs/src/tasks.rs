@@ -361,6 +361,99 @@ fn store_named(id: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
+/// How a piece of work stands ([`TaskWork`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkStatus {
+    Started,
+    Done,
+    Failed,
+    Stopped,
+}
+
+/// Whom started work waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WaitsFor {
+    Person,
+}
+
+/// The most characters of `goal` and of `note` in a [`TaskWork`]. One that is
+/// longer ends in `…`: the whole answer is in `tasks/read`.
+pub const TASK_WORK_MOST_CHARS: usize = 300;
+
+/// One piece of work a person or the lamp's own thinking started.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskWork {
+    /// Its number, which its acts on the robot carry as `task`.
+    pub id: u64,
+    pub status: WorkStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<WaitsFor>,
+    /// When the line that asked for it ended, on the bus's clock; with no
+    /// line, when it was started. A stop said since holds its acts.
+    pub line_us: u64,
+    /// The id of that line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cause: Option<String>,
+    /// Memory's id of who asked ([`crate::known::is_person_id`]). Absent
+    /// when nobody could tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    /// What it is for, in the words it was started with. Absent once the
+    /// person had everything forgotten, as `person` and `note` are.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
+    /// The work's own last word: what it asks while it waits for the person,
+    /// what came of it once it is done or failed. Absent while it has said
+    /// nothing, and for work a person stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+}
+
+/// The work started since the lamp's start, open or ended, as far as the
+/// tasks part keeps it (contract 0.184). Work is here before it is handed
+/// over, so an act of it is never of unknown work. It says who asked and
+/// what for, so it stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TasksProgress {
+    /// The tasks part's store: task numbers belong to it.
+    pub store_id: String,
+    pub tasks: Vec<TaskWork>,
+}
+
+impl TasksProgress {
+    pub const TYPE: &str = "pai_msgs/TasksProgress";
+    pub const VERSION: u32 = 1;
+    pub const TOPIC: &str = "tasks/progress";
+
+    /// A kept value, replaced when anything in it changes.
+    pub fn declaration() -> Declaration {
+        Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
+    }
+
+    pub fn check(&self) -> Result<(), Invalid> {
+        let people = self.tasks.iter().filter_map(|work| work.person.as_deref());
+        let mut words = self
+            .tasks
+            .iter()
+            .flat_map(|work| [&work.goal, &work.note])
+            .flatten();
+        if !store_named(&self.store_id)
+            || self.tasks.len() > TASK_STATUS_MOST_TASKS
+            || !self.tasks.windows(2).all(|pair| pair[0].id < pair[1].id)
+            || self.tasks.first().is_some_and(|work| work.id == 0)
+            || !people.into_iter().all(crate::known::is_person_id)
+            || words.any(|words| words.chars().count() > TASK_WORK_MOST_CHARS)
+        {
+            return Err(Invalid(
+                "tasks/progress: the store, a number, a person or the words".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// What a [`TaskStep`] is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -621,6 +714,7 @@ pub fn tasks_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (TaskStatus::TOPIC, TaskStatus::declaration()),
         (TaskStep::TOPIC, TaskStep::declaration()),
+        (TasksProgress::TOPIC, TasksProgress::declaration()),
         (TaskEngines::TOPIC, TaskEngines::declaration()),
         (BrainEvent::TOPIC, BrainEvent::declaration()),
     ]

@@ -1,5 +1,5 @@
 use pai_bus::Bus;
-use pai_msgs::{Diagnostic, Level, ScheduleDue};
+use pai_msgs::{Diagnostic, Level, ScheduleDue, ScheduleNext};
 use pai_schedule::{
     runtime::{Clock, Config, SystemClock, serve},
     time::ClockSample,
@@ -886,6 +886,54 @@ fn on_the_host_s_clock_schedule_due_is_never_fresh_for_a_scene_s_reader() {
                 message.expired,
                 "a host-stamped schedule/due was fresh on a scene's clock"
             );
+        }
+    }
+}
+
+/// `schedule/next` (contract 0.189) from the running program: a new one is in it at once, and its
+/// times are the scene's on a scene's clock, for the minds that count on it.
+#[test]
+fn what_is_still_to_come_is_published_on_the_clock_its_readers_count_on() {
+    for scene in [false, true] {
+        let s = match scene {
+            false => Running::new(),
+            true => Running::on_scene_clock(scene_clock_file),
+        };
+        let host = Bus::new(&s.config.bus_root).unwrap();
+        let bus = match scene {
+            false => host,
+            true => scene_bus(&s.config.bus_root, &s.root.path().join("scene-clock")),
+        };
+        let mut next = bus
+            .subscribe_typed(ScheduleNext::TOPIC, "schedule_test", ScheduleNext::TYPE)
+            .unwrap();
+        s.set(600);
+        let start = Instant::now();
+        let ahead = loop {
+            if let Some(message) = next.recv(Duration::from_millis(50)).unwrap() {
+                let ahead: ScheduleNext = message.parse().unwrap();
+                ahead.check().unwrap();
+                if !ahead.items.is_empty() {
+                    break ahead;
+                }
+            }
+            assert!(start.elapsed() < Duration::from_secs(4), "none came");
+        };
+        let item = &ahead.items[0];
+        assert_eq!(item.text, "Private reminder words");
+        assert_eq!(item.due_unix_ms - item.set_unix_ms, 600_000);
+        let read = item.due_local.parse::<jiff::civil::DateTime>().unwrap();
+        let read_ms = read.to_zoned(jiff::tz::TimeZone::UTC).unwrap().timestamp();
+        let apart = item.due_unix_ms - read_ms.as_millisecond();
+        assert!((0..60_000).contains(&apart), "{scene}: {item:?}");
+        if scene {
+            let wall = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64
+                + SCENE_WALL_AHEAD_MS as i64;
+            let left = item.due_unix_ms - wall;
+            assert!((590_000..=601_000).contains(&left), "{left}");
         }
     }
 }

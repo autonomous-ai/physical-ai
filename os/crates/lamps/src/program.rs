@@ -7,9 +7,9 @@ use pai_lamps::{
     net::{Settings, Socket},
 };
 use pai_msgs::{
-    ActRequest, Actor, GateHold, GateScope, GateSenses, GateStop, HearingTurn, LAMPS_NAME_MOST,
-    LAMPS_TEXT_MOST, LAMPS_WHY_MOST, LampsActKind, LampsAsk, LampsAskReply, LampsHeard,
-    LampsInvited, LampsPlan, LampsPlanState, LampsSent, RobotOutcome, TurnState, Went,
+    ActLibrary, ActRequest, Actor, GateHold, GateScope, GateSenses, GateStop, HearingTurn,
+    LAMPS_NAME_MOST, LAMPS_TEXT_MOST, LAMPS_WHY_MOST, LampsActKind, LampsAsk, LampsAskReply,
+    LampsHeard, LampsInvited, LampsPlan, LampsPlanState, LampsSent, RobotOutcome, TurnState, Went,
     is_lamp_name, lamps_line, lan::OnLink,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
@@ -95,6 +95,18 @@ struct Playing {
     left: Vec<String>,
 }
 
+impl Playing {
+    /// An act ended here (`ask`, done or not): the plan goes on (none), or is over, done or not. A
+    /// move of the library's is one act with one end, whatever its script asked for on the way.
+    fn ended(&mut self, ask: &str, did: bool) -> Option<bool> {
+        let at = self.left.iter().position(|id| id == ask)?;
+        if did {
+            self.left.remove(at);
+        }
+        (!did || self.left.is_empty()).then_some(did)
+    }
+}
+
 struct Publishers {
     heard: Publisher,
     invited: Publisher,
@@ -107,6 +119,8 @@ struct Program {
     link: Link,
     socket: Socket,
     invitations: Invitations,
+    /// `act/library` as it was last told: what this lamp has, and what of it is open to others.
+    acts: ActLibrary,
     out: Publishers,
     asks: BTreeMap<String, Ask>,
     playing: Option<Playing>,
@@ -302,7 +316,7 @@ impl Program {
                     to.as_deref().unwrap_or_default(),
                     in_ms,
                     now(),
-                    &Named,
+                    &Named { acts: &self.acts },
                 )?;
                 self.keep(&id, "invite");
                 Ok((Some(code), out))
@@ -359,9 +373,10 @@ impl Program {
     fn incoming(&mut self, message: Incoming) {
         if let Some(data) = &message.data {
             let late = message.sent_at.map(|sent| wall_s() - sent);
+            let have = Named { acts: &self.acts };
             let out = self
                 .invitations
-                .hear(&message.from, message.mine, late, data, now(), &Named);
+                .hear(&message.from, message.mine, late, data, now(), &have);
             self.carry(out);
             return;
         }
@@ -386,17 +401,10 @@ impl Program {
         let Some(playing) = self.playing.as_mut() else {
             return;
         };
-        let Some(at) = playing.left.iter().position(|id| *id == outcome.ask) else {
+        let Some(did) = playing.ended(&outcome.ask, outcome.outcome == Went::Did) else {
             return;
         };
         let code = playing.code.clone();
-        if outcome.outcome == Went::Did {
-            playing.left.remove(at);
-            if !playing.left.is_empty() {
-                return;
-            }
-        }
-        let did = outcome.outcome == Went::Did;
         self.playing = None;
         let why = outcome.why.clone().unwrap_or_else(|| "cut".into());
         let out = self
@@ -494,6 +502,12 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         GateHold::TYPE,
         GateSenses::WRITERS,
     )?;
+    let mut library = bus.subscribe_from(
+        ActLibrary::TOPIC,
+        "lamps",
+        ActLibrary::TYPE,
+        ActLibrary::WRITERS,
+    )?;
     let mut hold = None;
     let name = name();
     let socket = Socket::open(settings)?;
@@ -504,6 +518,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         link: Link::new(&name, &stem, socket.settings.targets(&on_link)),
         socket,
         invitations: Invitations::new(name.clone()),
+        acts: ActLibrary::default(),
         out,
         asks: BTreeMap::new(),
         playing: None,
@@ -514,7 +529,7 @@ pub fn run(root: PathBuf) -> io::Result<()> {
         "pai-lamps: {name} on port {}, serving lamps/ask",
         program.socket.settings.port
     );
-    // A plan is kept on the bus, for `pai-act` and `pai-call`: one left by the run before is said
+    // A plan is kept on the bus, for `pai-act` and `pai-mind`: one left by the run before is said
     // off before anything else.
     if let Ok(Some(message)) = bus.latest(LampsPlan::TOPIC)
         && let Ok(plan) = message.parse::<LampsPlan>()
@@ -588,6 +603,11 @@ pub fn run(root: PathBuf) -> io::Result<()> {
             hold = said.map(|said| (Instant::now(), said));
         }
         program.invitations.gate(holding(hold.as_ref()));
+        while let Some(said) = next::<ActLibrary>(&mut library)? {
+            if let Some(acts) = said.filter(|acts| acts.check().is_ok()) {
+                program.acts = acts;
+            }
+        }
         program.radio(&on_link)?;
         program.serve(&mut server)?;
         let out = program.invitations.tick(now());
@@ -598,6 +618,22 @@ pub fn run(root: PathBuf) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// Of an act and a light together, the act's one end counts, not its moves'; the plan is over with
+    /// the last that is done, and at once when one breaks off.
+    #[test]
+    fn an_acts_one_end_is_the_plans() {
+        let playing = || super::Playing {
+            code: "5f2a".into(),
+            left: vec!["5f2a-move".into(), "5f2a-light".into()],
+        };
+        let mut whole = playing();
+        assert_eq!(whole.ended("act-77-0", true), None);
+        assert_eq!(whole.ended("act-77-1", false), None);
+        assert_eq!(whole.ended("5f2a-light", true), None);
+        assert_eq!(whole.ended("5f2a-move", true), Some(true));
+        assert_eq!(playing().ended("5f2a-move", false), Some(false));
+    }
+
     #[test]
     fn the_clock_is_set_only_when_the_kernel_says_so() {
         assert!(super::now_with(Some(true)).synced);

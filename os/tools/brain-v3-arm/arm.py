@@ -39,23 +39,24 @@ BIN = "/opt/pai-brain-trial/bin"
 # lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
-        "pai-name"]
+        "pai-name", "pai-schedule"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
-# pai-call is the one writer of call/verdict (contract 0.17): without it every talk the stream asks that
-# answers a line is held as not for the lamp (the PM's 05:05, item 2).
+# pai-mind judges whether a line was for the lamp too, on call/verdict: without that every talk the stream
+# asks that answers a line is held as not for the lamp (the PM's 05:05, item 2).
 # pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
 # lamp's minds ask the parts, in pai-choice's place, so the step's acts are carried out once.
-# pai-stop says stop/heard to pai-call (contract 0.50): the stop model is in the program, and its two
+# pai-stop says stop/heard to pai-mind (contract 0.50): the stop model is in the program, and its two
 # front-end files are the ones the lamp has for pai-name.
 NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-call", "pai-act", "pai-stop", "pai-search",
+       "pai-thought", "pai-act", "pai-stop", "pai-search",
        # pai-lamps carries what lamps on one network say to each other (os/docs/lamps.md).
        "pai-lamps"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
-# pai-mood, whose sleep rule and feeling are pai-thought's (`mood/state`, 23 Dec 2026). The
+# pai-mood, whose feeling is pai-expression's (contract 0.175), and
+# pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
-STOP = ["pai-policy", "pai-mood"]
+STOP = ["pai-policy", "pai-mood", "pai-call"]
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -64,9 +65,12 @@ TOOLS = ["pai-bus"]
 # the product's `--endpoint smart-turn-fast`) from its own folder.
 # pai-body has pai-body-measure and pai-body-mood beside it (Bench M2 (b) on #12446).
 HELPERS = {"pai-voice": ["pai-same-voice", "pai-turn-end"], "pai-body": ["pai-body-measure", "pai-body-mood"]}
-# How the voice hands a line to the mind (its PAI_SECOND_AGENT_URL): the bus
-# ask mind/hear (#12011), the only way since the chat door went.
-HEAR = "bus:mind/hear"
+# What systemd starts for an added part, each by a socket: the unit of one act of the library
+# (contract 0.197), which runs the part's own program.
+SOCKETS = {"pai-act": ["pai-act-run"]}
+# How the voice has the mind's answers (its PAI_SECOND_AGENT_URL): as talks on
+# voice/say, the only way.
+HEAR = "bus:voice/say"
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -117,11 +121,19 @@ def unit_file(root, name):
     raise Refused("%s has no unit in os/deploy/product or its crate" % name)
 
 
-def unit_text(root, name):
+def socket_texts(root, name, part):
+    """A socket's own unit, and the one started for each connection, run from the trial folder."""
+    with open(os.path.join(root, "os", "deploy", "product", name + ".socket")) as f:
+        socket = "".join(line for line in f if not line.startswith("#")).strip("\n")
+    return [(name + ".socket", socket), (name + "@.service", unit_text(root, name + "@", part))]
+
+
+def unit_text(root, name, program=None):
     """The unit with its comments dropped and its start line pointed at the trial folder."""
+    program = program or name
     with open(unit_file(root, name)) as f:
         lines = [line.rstrip("\n") for line in f if not line.startswith("#")]
-    start = re.compile(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/%s( |$)" % re.escape(name))
+    start = re.compile(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/%s( |$)" % re.escape(program))
     hits = [i for i, line in enumerate(lines) if start.match(line)]
     if len(hits) != 1:
         raise Refused("%s's unit does not start it from /opt/pai/<part>/current/ exactly once" % name)
@@ -154,7 +166,10 @@ def make(artifact, root, swap, new, tools, stop=()):
     if os.path.isfile(os.path.join(artifact, "TREE")):
         with open(os.path.join(artifact, "TREE")) as f:
             tree = f.read().strip()
-    units = ["  cat > $U/%s.service <<'UNIT'\n%s\nUNIT" % (n, unit_text(root, n)) for n in new]
+    texts = [(n + ".service", unit_text(root, n)) for n in new]
+    sockets = [s for b in new for s in SOCKETS.get(b, [])]
+    texts += [t for b in new for s in SOCKETS.get(b, []) for t in socket_texts(root, s, b)]
+    units = ["  cat > $U/%s <<'UNIT'\n%s\nUNIT" % text for text in texts]
     count = len(names)
     fill = {
         "@SOURCE@": "the artifact of tree %s" % (tree or "unknown"),
@@ -163,6 +178,7 @@ def make(artifact, root, swap, new, tools, stop=()):
         "@NEW@": " ".join(new),
         "@STOP@": " ".join(stop),
         "@TOOLS@": " ".join(tools),
+        "@SOCKETS@": " ".join(sockets),
         "@HEAR@": HEAR,
         "@SUMS@": "\n".join(sums(artifact, names)),
         "@UNITS@": "\n".join(units),

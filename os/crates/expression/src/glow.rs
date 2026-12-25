@@ -11,15 +11,19 @@
 //! [`HOLDS_US`], the time the head takes to go back, so a glow no longer
 //! renewed is gone about when the head is, with nothing to take back.
 //!
-//! Each feeling has a colour, a brightness beside the person's own light and
-//! a breath ([`over`]; the PM's 22:30 and 22:57 on #12464, 23 Dec, agreed with the
-//! product owner). White and warm take the feeling's colour. Any other is one
-//! the person chose and stays, so there the brightness and the breath say it.
-//! It lasts as long as the feeling does, at any hour. Nothing shows over a
-//! light they put out, and a person who changes their light has it back until
-//! the lamp feels something anew. It asks at `idle`, under every app's light.
+//! The ring reads the same dials as the head and the breath ([`over`]; the
+//! living lamp, #12872): as bright as the feeling is tall, as quick as it has
+//! energy, and from cool white to warm amber with its warmth.
+//!
+//! **The person's light comes first.** Their work light is theirs: a feeling
+//! may lift or warm it for one ask's time ([`HOLDS_US`]), and never dims it, breathes in it
+//! or gives it another colour. A low light is the lamp's own: there the glow
+//! lasts as long as the feeling does. Nothing shows over a light they put
+//! out, and a person who changes their light has it back until the lamp feels
+//! something anew. It asks at `idle`, under every app's light.
 use pai_msgs::{
-    ActFrom, ActRequest, ActionKind, FeltKind, Light, LightPattern, PatternKind, StepAction,
+    ActFrom, ActRequest, ActionKind, Dials, Light, LightPattern, LightRequest, PatternKind,
+    StepAction,
 };
 
 /// What it is asked for. It names no feeling: the bus is read by others, and
@@ -29,51 +33,57 @@ pub const CAUSE: &str = ActRequest::FEELING;
 pub const HOLDS_US: u64 = crate::feeling::OUT_US;
 /// It is renewed this often.
 pub const RENEW_US: u64 = 500_000;
-/// The ring eases into it over the time the head takes to come in.
-pub const FADE_MS: u32 = (crate::feeling::IN_US / 1_000) as u32;
-/// The light of a feeling over the person's: `None` where there is none to
-/// see, their light off, or a dimmer one over the dimmest.
-pub fn over(kind: FeltKind, person: &Light) -> Option<(Light, Option<LightPattern>)> {
-    // Its colour, its levels above the person's, how many levels down its
-    // breath goes, and how long one takes. Slower is calmer; 4 s is the
-    // quickest a breath may be (`LightPattern::BREATHE_MS`).
-    let (colour, more, deep, period_ms) = match kind {
-        FeltKind::Excited => ("yellow", 2, 2, 4_000),
-        FeltKind::Playful => ("orange", 1, 2, 4_500),
-        FeltKind::Amused => ("yellow", 1, 1, 5_000),
-        FeltKind::Happy => ("warm", 1, 1, 6_000),
-        FeltKind::Curious => ("cyan", 0, 1, 5_000),
-        FeltKind::Confused => ("purple", 0, 1, 7_000),
-        // Bright and still, a held breath.
-        FeltKind::Surprised => ("white", 2, 0, 0),
-        FeltKind::Shy => ("pink", -1, 0, 0),
-        // Small, cold and quick.
-        FeltKind::Scared => ("white", -1, 1, 4_000),
-        FeltKind::Sad => ("blue", -1, 1, 10_000),
-        FeltKind::Sleepy => ("orange", -1, 1, 12_000),
-    };
+/// The brightest a person's light is and still the lamp's own to breathe in; above it they work by
+/// it.
+pub const LOW: u8 = 2;
+/// The levels a feeling adds to a low light, sunk, at rest and at its tallest.
+const LEVELS: [f32; 3] = [-2.0, 0.0, 2.0];
+/// One breath of the ring with no energy, at rest and with all of it, in ms. The quickest is the
+/// quickest a breath may be (`LightPattern::BREATHE_MS`).
+const BREATH_MS: [f32; 3] = [12_000.0, 5_200.0, 4_000.0];
+
+/// The light of a feeling made of `felt` over the person's: `None` where there is none to
+/// see, or their light is off.
+pub fn over(felt: Dials, person: &Light) -> Option<(Light, Option<LightPattern>)> {
     if !person.on {
         return None;
     }
+    let own = person.level <= LOW;
+    let more = Dials::along(felt.height(), LEVELS).round() as i8;
     let level = person
         .level
-        .saturating_add_signed(more)
+        .saturating_add_signed(if own { more } else { more.clamp(0, 1) })
         .clamp(1, Light::BRIGHTEST);
+    // White and warm are nobody's choice of a colour: any other stays.
+    let colour = match person.colour.as_str() {
+        "white" if felt.warmth > 0.0 => "warm",
+        "warm" if own && felt.warmth < 0.0 => "white",
+        chosen => chosen,
+    };
     let light = Light {
         on: true,
-        colour: if matches!(person.colour.as_str(), "white" | "warm") {
-            colour.to_owned()
-        } else {
-            person.colour.clone()
-        },
+        colour: colour.to_owned(),
         level,
     };
-    let pattern = (deep > 0 && level > 1).then(|| LightPattern {
+    // Down to their own level, or one under what it glows at where that is no higher.
+    let pattern = (own && level > 1).then(|| LightPattern {
         kind: PatternKind::Breathe,
-        period_ms,
-        low: level.saturating_sub(deep).max(1),
+        period_ms: Dials::along(felt.energy, BREATH_MS) as u32,
+        low: person.level.min(level - 1),
     });
     (light != *person || pattern.is_some()).then_some((light, pattern))
+}
+
+/// The ring eases into it over the time the head takes to come in, from the least a fade may be.
+/// Over a light they work by it takes that least: one ask is all, and a slower ease would be let go
+/// before anybody saw it.
+fn fade_ms(felt: Dials, person: &Light) -> u32 {
+    let least = *LightRequest::FADE_MS.start();
+    if person.level > LOW {
+        return least;
+    }
+    let in_ms = (crate::feeling::look(felt).in_us / 1_000) as u32;
+    in_ms.max(least)
 }
 
 /// A light asked of `pai-act` for `lasts_us`, in the lamp's own name.
@@ -112,6 +122,7 @@ pub(crate) fn ask(
         drawn: None,
         piece: None,
         said_us: None,
+        task: None,
         work: None,
     }
 }
@@ -151,21 +162,23 @@ struct Lit {
 /// The feeling the ring follows, and its glow while it lasts.
 #[derive(Clone, Debug, Default)]
 pub struct Glow {
-    felt: Option<FeltKind>,
+    felt: Option<Dials>,
     lit: Option<Lit>,
     /// The person changed their light while it glowed, or it had none to show:
     /// nothing more until another feeling.
     spent: bool,
+    /// It has lifted a light they work by, and has gone on feeling something since.
+    lifted: bool,
 }
 
 impl Glow {
     /// The request to publish at `now_us`, if one is due. `person` is the
-    /// person's own light, `None` while it isn't known.
+    /// person's own light, `None` before anyone set one.
     pub fn step(
         &mut self,
         now_us: u64,
         clock_id: &str,
-        felt: Option<FeltKind>,
+        felt: Option<Dials>,
         may: May,
         person: Option<&Light>,
     ) -> Option<ActRequest> {
@@ -173,14 +186,19 @@ impl Glow {
             self.felt = felt;
             self.lit = None;
             self.spent = false;
+            self.lifted &= felt.is_some();
         }
-        let kind = felt.filter(|_| !self.spent)?;
-        let person = person?;
+        let felt = felt.filter(|_| !self.spent)?;
+        // Before anyone set one, the light a new lamp's ring rests in.
+        let first = crate::notice::at_first();
+        let person = person.unwrap_or(&first);
         if self.lit.is_none() {
             if !(may.begin && may.go_on) {
                 return None;
             }
-            let Some((light, pattern)) = over(kind, person) else {
+            // In a lively talk one feeling follows another: their work light is lifted for the first.
+            let shown = over(felt, person).filter(|_| !(self.lifted && person.level > LOW));
+            let Some((light, pattern)) = shown else {
                 self.spent = true;
                 return None;
             };
@@ -206,13 +224,16 @@ impl Glow {
             return None;
         }
         lit.renew_us = now_us + RENEW_US;
+        // Over a light they work by, this one ask is all.
+        self.spent = person.level > LOW;
+        self.lifted |= self.spent;
         Some(ask(
             lit.id.clone(),
             CAUSE,
             now_us,
             &lit.light,
             lit.pattern,
-            Some(FADE_MS),
+            Some(fade_ms(felt, person)),
             HOLDS_US,
         ))
     }
@@ -221,6 +242,7 @@ impl Glow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pai_msgs::FeltKind;
 
     const S: u64 = 1_000_000;
     const YES: May = May {
@@ -246,7 +268,7 @@ mod tests {
         glow: &mut Glow,
         from: u64,
         to: u64,
-        felt: Option<FeltKind>,
+        felt: Option<Dials>,
         may: May,
         person: &Light,
     ) -> Vec<(u64, ActRequest)> {
@@ -264,64 +286,112 @@ mod tests {
         ask.at_us + ask.action.args["lasts_ms"].as_u64().unwrap() * 1_000
     }
 
-    /// Over every light a person may have: each is a request the ring takes,
-    /// a colour they chose stays, joy is never dimmer than theirs and sorrow
-    /// never brighter.
+    /// Over every light a person may have: each is a request the ring takes, a colour they chose
+    /// stays, and the ring is brighter where the head is up and dimmer where it hangs.
     #[test]
-    fn every_feeling_has_a_light_over_every_persons() {
+    fn every_feeling_has_a_light_that_goes_with_the_head() {
         for colour in Light::COLOURS {
-            for level in 1..=5 {
+            for level in 1..=Light::BRIGHTEST {
                 let person = light(colour, level);
                 for (kind, name) in FeltKind::NAMED {
-                    let shown = over(kind, &person);
-                    let asks = run(&mut Glow::default(), S, 2 * S, Some(kind), YES, &person);
+                    let felt = kind.dials();
+                    let shown = over(felt, &person);
+                    let asks = run(&mut Glow::default(), S, 2 * S, Some(felt), YES, &person);
                     assert_eq!(asks.is_empty(), shown.is_none(), "{name} {person:?}");
                     for (_, ask) in &asks {
                         ask.check().unwrap();
                     }
-                    let Some((made, _)) = shown else {
+                    let Some((made, pattern)) = shown else {
                         continue;
                     };
-                    assert!(made.on);
                     if !["white", "warm"].contains(&colour) {
                         assert_eq!(made.colour, colour, "{name}");
                     }
-                    let (joy, sorrow) = match kind {
-                        FeltKind::Happy
-                        | FeltKind::Amused
-                        | FeltKind::Excited
-                        | FeltKind::Playful => (true, false),
-                        FeltKind::Sad | FeltKind::Sleepy | FeltKind::Scared | FeltKind::Shy => {
-                            (false, true)
-                        }
-                        _ => (false, false),
-                    };
-                    assert!(!joy || made.level >= level, "{name}");
-                    assert!(!sorrow || made.level <= level, "{name}");
+                    let up = -crate::feeling::look(felt).pose.head_pitch;
+                    let brighter = f64::from(made.level) - f64::from(level);
+                    assert!(up * brighter >= 0.0, "{name}: {up} and {brighter}");
+                    if level > LOW {
+                        assert!(brighter >= 0.0 && pattern.is_none(), "{name} at work");
+                        assert_eq!(asks.len(), 1, "{name}: once, for a moment");
+                    }
                 }
             }
         }
-        // At the light most lamps have, no two look alike.
-        let shown = FeltKind::NAMED.map(|(kind, _)| over(kind, &light("white", 3)).unwrap());
-        for (index, one) in shown.iter().enumerate() {
-            assert!(!shown[index + 1..].contains(one), "{one:?}");
-        }
         let off = Light {
             on: false,
-            ..light("white", 3)
+            ..light("white", 2)
         };
-        for kind in FeltKind::NAMED.map(|(kind, _)| kind) {
-            assert_eq!(over(kind, &off), None);
+        for (kind, _) in FeltKind::NAMED {
+            assert_eq!(over(kind.dials(), &off), None);
         }
+    }
+
+    /// Whatever shows over their work light is in well before it is let go, a slow feeling too; and a
+    /// low light breathes no further down than they set it, or one level where it is dimmed.
+    #[test]
+    fn a_glow_is_seen_and_breathes_by_no_more_than_it_rose() {
+        for (kind, name) in FeltKind::NAMED {
+            let asks = |level| {
+                let person = light("white", level);
+                run(&mut Glow::default(), 0, S, Some(kind.dials()), YES, &person)
+            };
+            for (_, ask) in asks(LOW + 1) {
+                assert!(
+                    ask.action.args["fade_ms"].as_u64().unwrap() * 2_000 <= HOLDS_US,
+                    "{name}"
+                );
+            }
+            for (_, ask) in asks(LOW) {
+                let level = ask.action.args["level"].as_u64().unwrap() as u8;
+                let pattern = ask.action.args.get("pattern");
+                let deep = pattern.map_or(0, |made| level - made["low"].as_u64().unwrap() as u8);
+                assert!(deep <= level.abs_diff(LOW).max(1), "{name}: {deep}");
+            }
+        }
+    }
+
+    /// Over their work light a glad lamp warms it once, and leaves it alone for as long as it goes on
+    /// feeling so. A sad one leaves it alone altogether.
+    #[test]
+    fn a_work_light_is_warmed_for_a_moment_and_never_dimmed() {
+        let work = light("white", 4);
+        let mut glow = Glow::default();
+        let asks = run(
+            &mut glow,
+            0,
+            60 * S,
+            Some(FeltKind::Happy.dials()),
+            YES,
+            &work,
+        );
+        assert_eq!(asks.len(), 1);
+        let act = &asks[0].1.action;
+        assert_eq!((act.what.as_str(), &act.args["level"]), ("warm", &5.into()));
+        assert_eq!(until(&asks[0].1), asks[0].0 + HOLDS_US);
+        // Another feeling straight after lifts it no more; one after a calm does.
+        let amused = Some(FeltKind::Amused.dials());
+        assert!(run(&mut glow, 60 * S, 70 * S, amused, YES, &work).is_empty());
+        assert!(run(&mut glow, 70 * S, 71 * S, None, YES, &work).is_empty());
+        assert_eq!(run(&mut glow, 71 * S, 80 * S, amused, YES, &work).len(), 1);
+        let sad = Some(FeltKind::Sad.dials());
+        assert!(run(&mut glow, 80 * S, 90 * S, sad, YES, &work).is_empty());
+        assert_eq!(run(&mut Glow::default(), 0, S, sad, YES, &work), []);
     }
 
     /// Asked at once and renewed without a gap for as long as it is felt; not
     /// asked again once it isn't.
     #[test]
     fn a_feeling_glows_without_a_gap_for_as_long_as_it_is_felt() {
-        let person = light("white", 3);
+        let person = light("white", 2);
         let mut glow = Glow::default();
-        let asks = run(&mut glow, 0, 90 * S, Some(FeltKind::Happy), YES, &person);
+        let asks = run(
+            &mut glow,
+            0,
+            90 * S,
+            Some(FeltKind::Happy.dials()),
+            YES,
+            &person,
+        );
         assert_eq!(asks[0].0, 0);
         for pair in asks.windows(2) {
             assert!(pair[1].0 < until(&pair[0].1), "a gap: {pair:?}");
@@ -339,8 +409,8 @@ mod tests {
     /// within the head's own way back. It comes back with the head.
     #[test]
     fn the_ring_begins_with_the_head_and_ends_with_it() {
-        let person = light("white", 3);
-        let glad = Some(FeltKind::Happy);
+        let person = light("white", 2);
+        let glad = Some(FeltKind::Happy.dials());
         let mut glow = Glow::default();
         assert!(run(&mut glow, 0, 5 * S, glad, ON_ONLY, &person).is_empty());
         assert_eq!(run(&mut glow, 5 * S, 6 * S, glad, YES, &person)[0].0, 5 * S);
@@ -358,17 +428,17 @@ mod tests {
     /// feeling found it off is left as they set it.
     #[test]
     fn a_light_the_person_changes_is_left_alone() {
-        let glad = Some(FeltKind::Happy);
+        let glad = Some(FeltKind::Happy.dials());
         let mut glow = Glow::default();
-        assert!(!run(&mut glow, 0, 2 * S, glad, YES, &light("white", 3)).is_empty());
+        assert!(!run(&mut glow, 0, 2 * S, glad, YES, &light("white", 2)).is_empty());
         assert!(run(&mut glow, 2 * S, 9 * S, glad, YES, &light("blue", 5)).is_empty());
-        assert!(run(&mut glow, 9 * S, 12 * S, glad, YES, &light("white", 3)).is_empty());
+        assert!(run(&mut glow, 9 * S, 12 * S, glad, YES, &light("white", 2)).is_empty());
         let mut dark = Glow::default();
         let off = Light {
             on: false,
-            ..light("white", 3)
+            ..light("white", 2)
         };
         assert!(run(&mut dark, 0, S, glad, YES, &off).is_empty());
-        assert!(run(&mut dark, S, 9 * S, glad, YES, &light("white", 3)).is_empty());
+        assert!(run(&mut dark, S, 9 * S, glad, YES, &light("white", 2)).is_empty());
     }
 }

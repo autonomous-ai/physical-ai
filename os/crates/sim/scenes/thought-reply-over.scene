@@ -1,4 +1,4 @@
-# The same, but he starts answering over the lamp's own line (Hearing's ask, 12:28): the line is called by the window and
+# The same, but he starts answering over the lamp's own line (Hearing's ask, 12:28): the line is called on the model's yes and
 # answered. Run it with `pai-sim run DIR --brain --thought-script thought-talk.thought.json --mind-script
 # thought-reply-over.model.json`.
 0:05 arrive

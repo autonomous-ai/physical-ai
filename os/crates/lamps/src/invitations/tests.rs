@@ -3,8 +3,10 @@ use super::*;
 struct Has(&'static str);
 
 impl Catalog for Has {
-    fn version(&self, a: &LampsAct) -> Option<String> {
-        (a.what == "nod" || a.what == "warm").then(|| self.0.to_string())
+    fn version(&self, a: &LampsAct) -> Result<String, &'static str> {
+        (a.what == "nod" || a.what == "warm")
+            .then(|| self.0.to_string())
+            .ok_or("unknown_action")
     }
 }
 
@@ -211,7 +213,9 @@ fn an_invitation_made_over_one_heard_leaves_one_to_join() {
 
 #[test]
 fn a_moves_version_is_its_recordings_digest() {
-    let act = |value: Value| Named.version(&serde_json::from_value(value).unwrap());
+    let acts = ActLibrary::default();
+    let have = Named { acts: &acts };
+    let act = |value: Value| have.version(&serde_json::from_value(value).unwrap());
     let nod = act(json!({"kind": "body", "what": "nod"})).unwrap();
     assert_eq!(nod.len(), 8);
     assert_eq!(BodyMoveRequest::digest("nod"), Some(nod.as_str()));
@@ -220,9 +224,76 @@ fn a_moves_version_is_its_recordings_digest() {
         json!({"kind": "body", "what": "stand"}),
         json!({"kind": "light", "what": "warm"}),
     ] {
-        assert_eq!(act(one), Some("1".into()));
+        assert_eq!(act(one), Ok("1".into()));
     }
-    assert_eq!(act(json!({"kind": "body", "what": "jump"})), None);
+    assert_eq!(
+        act(json!({"kind": "body", "what": "jump"})),
+        Err("unknown_action")
+    );
+}
+
+/// An act is done with other lamps when its file opens it to them, here and there, and both have the
+/// same one: asked for or heard, one that isn't is refused with why, which the lamp that asked is told.
+#[test]
+fn an_act_goes_together_only_when_open_and_the_same_on_both() {
+    let library = |digest: &str, open: bool| -> ActLibrary {
+        serde_json::from_value(json!({"acts": [{"name": "nod", "line": "Nods.",
+            "digest": digest.repeat(32), "open": open}]}))
+        .unwrap()
+    };
+    let (same, other, closed) = (
+        library("0a", true),
+        library("0b", true),
+        library("0a", false),
+    );
+    let mut a = Invitations::new("lamp-a");
+    let refused = a.invite(
+        "i",
+        "aaaa",
+        nod(),
+        "",
+        LONG,
+        at(0.0),
+        &Named { acts: &closed },
+    );
+    assert_eq!(refused, Err("not_open"));
+    let have = Named { acts: &same };
+    let out = a
+        .invite("i", "aaaa", nod(), "", LONG, at(0.0), &have)
+        .unwrap();
+    let Some(Out::Send { data, .. }) = out.first() else {
+        panic!("{out:?}");
+    };
+    assert_eq!(data["version"], "0a".repeat(32));
+    for (acts, why) in [
+        (&same, None),
+        (&other, Some("other_version")),
+        (&closed, Some("not_open")),
+    ] {
+        let mut b = Invitations::new("lamp-b");
+        b.gate(GateHold {
+            scopes: Vec::new(),
+            why: None,
+        });
+        let out = b.hear("lamp-a", true, Some(0.0), data, at(0.0), &Named { acts });
+        let Some(Out::Invited(told)) = out.first() else {
+            panic!("{out:?}");
+        };
+        assert_eq!((told.can, told.why_not.as_deref()), (why.is_none(), why));
+        assert_eq!(told.check(), Ok(()));
+        if let Some(why) = why {
+            assert_eq!(b.join("j", "aaaa", at(1.0)), Err(why));
+            // Its no says the same, with no words of its own.
+            let no = b.decline("d", "aaaa", "").unwrap();
+            assert!(
+                matches!(&no[0], Out::Send { data, .. } if data["why"] == why),
+                "{no:?}"
+            );
+        } else {
+            b.join("j", "aaaa", at(1.0)).unwrap();
+            assert_eq!(b.mine.as_ref().unwrap().digest, Some("0a".repeat(32)));
+        }
+    }
 }
 
 #[test]

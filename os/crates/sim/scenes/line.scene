@@ -1,6 +1,5 @@
 # Brain v3 acceptance, scene 1 (`docs/brain-v3-acceptance.md`): a line said to
-# the lamp is answered by the mind. The line reaches `pai-mind` only once the
-# player's `--mind` mode (or the real voice at 1x) is in.
+# the lamp is answered by the mind, which hears it on `hearing/line` (`pai-sim run DIR --brain`).
 0:05 arrive
 0:08 sit
 0:15 say Hey Lamp, what time is it?

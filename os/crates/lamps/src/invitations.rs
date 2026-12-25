@@ -12,8 +12,8 @@
 use std::collections::BTreeMap;
 
 use pai_msgs::{
-    ActFor, BodyMoveRequest, Claim, GateHold, LampsAct, LampsActKind, LampsAsk, LampsInvited,
-    LampsNo, LampsPlan, LampsPlanState, Output, is_lamp_name,
+    ActFor, ActLibrary, BodyMoveRequest, Claim, GateHold, LampsAct, LampsActKind, LampsAsk,
+    LampsInvited, LampsNo, LampsPlan, LampsPlanState, Output, is_lamp_name,
 };
 use serde_json::{Value, json};
 
@@ -46,18 +46,39 @@ pub struct Now {
     pub synced: bool,
 }
 
-/// What this lamp has: an action's version, or `None` when it lacks it.
+/// What this lamp has: an action's version, or why it can't do it with others, as a code.
 pub trait Catalog {
-    fn version(&self, action: &LampsAct) -> Option<String>;
+    fn version(&self, action: &LampsAct) -> Result<String, &'static str>;
+    /// The digest of the library's act that `action` is here, when it is one.
+    fn digest(&self, _action: &LampsAct) -> Option<String> {
+        None
+    }
 }
 
-/// The moves every body plays by name, and any light. A move with frames of its
+/// The acts of this lamp's library by name, those whose file is open to other lamps; the moves every
+/// body plays by name that are no such act; and any light. An act's version is its digest. A move with frames of its
 /// own is that recording's digest ([`BodyMoveRequest::DIGESTS`]), so lamps whose
 /// builds play it differently don't do it together.
-pub struct Named;
+pub struct Named<'a> {
+    /// `act/library`, as `pai-act` last told it.
+    pub acts: &'a ActLibrary,
+}
 
-impl Catalog for Named {
-    fn version(&self, action: &LampsAct) -> Option<String> {
+impl Catalog for Named<'_> {
+    fn digest(&self, action: &LampsAct) -> Option<String> {
+        let mut acts = self.acts.acts.iter();
+        (action.kind == LampsActKind::Body)
+            .then(|| acts.find(|act| act.name == action.what))
+            .flatten()
+            .map(|act| act.digest.clone())
+    }
+
+    fn version(&self, action: &LampsAct) -> Result<String, &'static str> {
+        if let Some(digest) = self.digest(action) {
+            let mut acts = self.acts.acts.iter();
+            let open = acts.any(|act| act.name == action.what && act.open);
+            return open.then_some(digest).ok_or("not_open");
+        }
         let has = match action.kind {
             LampsActKind::Body => BodyMoveRequest::NAMED.contains(&action.what.as_str()),
             LampsActKind::Light => true,
@@ -67,6 +88,7 @@ impl Catalog for Named {
             LampsActKind::Light => None,
         };
         has.then(|| recording.unwrap_or("1").into())
+            .ok_or("unknown_action")
     }
 }
 
@@ -104,6 +126,8 @@ pub enum Out {
 struct Heard {
     from: String,
     actions: Vec<LampsAct>,
+    /// Of the library's act its move is here ([`Catalog::digest`]).
+    digest: Option<String>,
     start_us: u64,
     late: Option<f64>,
     why_not: Option<&'static str>,
@@ -124,6 +148,7 @@ struct Mine {
     no: Vec<(String, String)>,
     to: String,
     actions: Vec<LampsAct>,
+    digest: Option<String>,
     start_us: u64,
     /// The inviter takes no more yeses; the joiner has its index.
     settled: bool,
@@ -207,9 +232,8 @@ impl Invitations {
         if LampsAct::check_all(&actions).is_err() {
             return Err("bad_actions");
         }
-        let Some(version) = version(&actions, have) else {
-            return Err("unknown_action");
-        };
+        let version = version(&actions, have)?;
+        let digest = digest(&actions, have);
         if !now.synced {
             return Err("clock_not_set");
         }
@@ -245,6 +269,7 @@ impl Invitations {
             no: Vec::new(),
             to: to.into(),
             actions,
+            digest,
             start_us: now.mono_us + in_us,
             settled: false,
             late: None,
@@ -277,6 +302,7 @@ impl Invitations {
             no: Vec::new(),
             to: String::new(),
             actions: h.actions,
+            digest: h.digest,
             start_us: h.start_us,
             settled: false,
             late: h.late,
@@ -456,9 +482,9 @@ impl Invitations {
         } else if self.mine.is_some() {
             Some("already_planned")
         } else {
-            match actions.as_deref().and_then(|a| version(a, have)) {
-                None => Some("unknown_action"),
-                Some(v) if data["version"].as_str() != Some(v.as_str()) => Some("other_version"),
+            match version(actions.as_deref().unwrap_or_default(), have) {
+                Err(why) => Some(why),
+                Ok(v) if data["version"].as_str() != Some(v.as_str()) => Some("other_version"),
                 _ if !now.synced => Some("clock_not_set"),
                 _ if !late.is_some_and(|l| l.abs() <= CLOCKS_S) => Some("clocks_apart"),
                 _ if in_s * 1e6 <= CLOSE_BEFORE_US as f64 || in_s * 1e6 > FAR_US as f64 => {
@@ -486,6 +512,7 @@ impl Invitations {
             code.into(),
             Heard {
                 from: from.into(),
+                digest: digest(&actions, have),
                 actions,
                 start_us,
                 late,
@@ -721,6 +748,7 @@ impl Invitations {
             index: m.row.values().filter(|i| **i < mine).count() as u32,
             of: m.row.len() as u32,
             actions: m.actions.clone(),
+            digest: m.digest.clone(),
             start_us: m.start_us.max(1),
             state,
             why,
@@ -796,9 +824,13 @@ fn into_code(text: &str) -> String {
     }
 }
 
-fn version(actions: &[LampsAct], have: &dyn Catalog) -> Option<String> {
-    let each: Option<Vec<String>> = actions.iter().map(|a| have.version(a)).collect();
+fn version(actions: &[LampsAct], have: &dyn Catalog) -> Result<String, &'static str> {
+    let each: Result<Vec<String>, _> = actions.iter().map(|a| have.version(a)).collect();
     each.map(|v| v.join(","))
+}
+
+fn digest(actions: &[LampsAct], have: &dyn Catalog) -> Option<String> {
+    actions.iter().find_map(|a| have.digest(a))
 }
 
 fn clean(text: &str, most: usize) -> String {

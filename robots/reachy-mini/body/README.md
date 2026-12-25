@@ -15,7 +15,7 @@ uses local motion only, with media disabled.
 | `voice/state` | Lean in to listen, tilt to think, add small beats to speech. Rest after 2.5 s without a fresh state. |
 | `name/heard` | Raise the head and antennas for 450 ms. |
 | `humans/faces/tracked` | Keep one passing id, initially the largest confident face. Ease home after 1.2 s without a face. |
-| `mood/state` | Energy scales the expression. A fresh sleep indication settles the robot and interrupts playback. |
+| `world/state` | `self.mood.energy`, what the lamp's feeling makes of its energy, scales the expression. |
 | `/run/pai-body/mood.sock` | Read named skill and SDK requests such as `{"gesture":"nod"}`. Report began, over or dropped on `body/gesture`. |
 
 Four local `pai-bus tap` subscribers keep working during motion. No developer

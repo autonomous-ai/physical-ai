@@ -318,16 +318,6 @@ fn holds(words: &[String], phrase: &[&str]) -> bool {
             .any(|window| window.iter().zip(phrase).all(|(said, word)| said == word))
 }
 
-/// Whether the heard line holds `ask`, one of a skill's `asks` never
-/// refused ([`ask_refused`]), as words in a row ([`holds`]), wherever in
-/// the line: what `crate::requested_audio::asks_to_play_or_skill_ask`
-/// lets a called skill's recording play for (#5749).
-pub fn line_holds_ask(heard: &str, ask: &str) -> bool {
-    let phrase = lower_words(ask);
-    let phrase: Vec<&str> = phrase.iter().map(String::as_str).collect();
-    ask_refused(ask).is_none() && holds(&lower_words(heard), &phrase)
-}
-
 /// Why [`ask_refused`] refuses an ask, each as it says it (#8451: a made
 /// skill whose asks are the person's own words is told each plainly,
 /// `crate::made_skill`'s `their_ask_refused`): a no or a question.
@@ -583,19 +573,6 @@ pub fn said_whole(ask: &str, line: &str) -> Option<Vec<String>> {
         .cloned()
 }
 
-/// How many words `heard`'s own ([`own_words`]) and `name`'s differ by,
-/// either way: 0 when they are the same words. For the journal alone.
-pub fn words_off(heard: &str, name: &str) -> usize {
-    let heard = lower_words(heard);
-    let heard = own_words(&heard);
-    let name = lower_words(name);
-    heard
-        .iter()
-        .filter(|word| !name.iter().any(|n| n == *word))
-        .count()
-        + name.iter().filter(|n| !heard.contains(&n.as_str())).count()
-}
-
 /// Whether two ask phrases are matched as the same ([`loose_ask`]): "Take
 /// a photo" and "take a photo".
 pub fn same_ask(one: &str, other: &str) -> bool {
@@ -678,26 +655,6 @@ fn made_name(function: &str) -> Option<String> {
         && !loose.is_empty()
         && !plain_word(&loose))
     .then_some(said)
-}
-
-/// Whether `lamp_said`, the lamp's own words, name one of the made skills
-/// `made` (their functions, [`MADE`] and a name) by a name that alone
-/// would run it ([`made_name`]), as words in a row: the lamp was talking
-/// of its made skills ("Which one do you want me to delete, tech news or
-/// the weather?", "You have tech news and daily brief."), so a made
-/// skill's name said next answers it and is the model's to read
-/// (`second_provider`'s `lamp_awaits_answer_for`, Heron's and Twelve's
-/// HOLD on #7916). Spelling only, by the skills the lamp has: no word of
-/// the question is judged by what it means.
-pub fn names_made(lamp_said: &str, made: &[&str]) -> bool {
-    let said = lower_words(lamp_said);
-    made.iter()
-        .filter_map(|function| made_name(function))
-        .any(|name| {
-            let name = lower_words(&name);
-            let name: Vec<&str> = name.iter().map(String::as_str).collect();
-            holds(&said, &name)
-        })
 }
 
 /// Each of `functions`' asks [`wanted`] may match, loosely, by the function
@@ -789,49 +746,6 @@ fn shared_call(heard: &str, shared: &[Shared]) -> Option<(String, Value)> {
         SHARED.to_owned(),
         json!({ "words": words, "skills": skills }),
     ))
-}
-
-/// The note the turn is asked with when the heard words are a phrase two
-/// skills give ([`SHARED`]'s `args`): neither is run, and the model says
-/// so, naming each skill, so the person knows which to make again with
-/// other words (the first builder's answer 2 on #7249).
-pub fn shared_note(args: &Value) -> String {
-    let words = args["words"].as_str().unwrap_or_default();
-    let skills: Vec<&str> = args["skills"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .collect();
-    let named = match skills.as_slice() {
-        [] => String::new(),
-        [one] => (*one).to_owned(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    };
-    format!(
-        "(For you to know: they said “{words}”, the words that start more than one of your skills, \
-         {named}, so none of them is run. Say so in a few words, naming each of them, so they know \
-         which to make again with other words. Call nothing for it.)"
-    )
-}
-
-/// The function among `functions` (skills' functions as their tools file
-/// names them: `photo_booth`) that `heard` plainly asks for by its name,
-/// if one ([`self`]): the name said as words in a row, the same name again
-/// at most, requests only before it, and no word but those `AROUND` it or
-/// [`RUNS`].
-pub fn named<'a>(heard: &str, functions: &[&'a str]) -> Option<&'a str> {
-    asked(heard, functions, &BTreeMap::new())
-}
-
-/// [`named`], by a function's name or by one of its `asks` (each its
-/// phrases, by the function's name: [`crate::tools::skill_asks`]).
-pub fn asked<'a>(
-    heard: &str,
-    functions: &[&'a str],
-    asks: &BTreeMap<String, Vec<String>>,
-) -> Option<&'a str> {
-    named_among(heard, &wanted(functions.iter().copied(), asks, &[]))
 }
 
 /// [`named`] among functions already made [`wanted`].
@@ -933,14 +847,6 @@ pub fn function_of<'a>(name: &'a str, args: &'a Value) -> &'a str {
     }
 }
 
-/// Whether a model's call (`name`, `args`) runs the skill the heard words
-/// ran already (`ran`, a call as [`call`] makes it), however its name is
-/// written.
-pub fn same_skill_again(name: &str, args: &Value, ran: &(String, Value)) -> bool {
-    let asked = loose(function_of(&ran.0, &ran.1));
-    !asked.is_empty() && loose(function_of(name, args)) == asked
-}
-
 /// The call a heard line asks for by a skill's name ([`named`]), among the
 /// skills `settings` offers the voice now that take no choice and no
 /// yes-or-no, never a core skill's: what the second route makes its first
@@ -957,25 +863,6 @@ pub fn heard(settings: &crate::tools::Settings, heard: &str) -> Option<(String, 
 fn short(heard: &str) -> bool {
     let count = lower_words(heard).len();
     count > 0 && count <= MOST_WORDS
-}
-
-/// Whether the lamp's last words `lamp_said` name the skill `function`
-/// that `heard` started ([`function_of`]): its name, or the line's own
-/// words past those said around an ask, as words in a row. A line after
-/// such a question ("Which one, daily brief or tech news?") answers it and
-/// is the model's to read; after one that names it not ("Want me to remind
-/// you tomorrow?"), a made skill's words still run it in code
-/// (`second_provider`'s `lamp_awaits_answer`, the lead's live test, 19
-/// Nov). Spelling only: no word is judged by what it means.
-pub fn asked_about(lamp_said: &str, heard: &str, function: &str) -> bool {
-    let said = lower_words(lamp_said);
-    let name = function.strip_prefix(MADE).unwrap_or(function);
-    let name = lower_words(&spoken(name));
-    let heard = lower_words(heard);
-    let own = own_words(&heard);
-    [name.iter().map(String::as_str).collect::<Vec<&str>>(), own]
-        .iter()
-        .any(|words| holds(&said, words))
 }
 
 /// What [`heard`] matches a line against, read from the files.
@@ -1125,34 +1012,6 @@ impl Heard {
         kept.as_ref()?.1.call(self.settings.use_skill, heard)
     }
 
-    /// [`names_made`] over the skills made on the lamp that [`Self::heard`]
-    /// may run (`PAI_MADE_SKILL_ASKS`, the tools file's `made_asks`), read
-    /// from the files: asked only after the lamp's question, for a line
-    /// that named a made skill (`second_provider`'s
-    /// `lamp_awaits_answer_for`), so never on the way of any other line.
-    pub fn names_made(&self, lamp_said: &str) -> bool {
-        if !crate::made_skill::asks_on() {
-            return false;
-        }
-        let made: Vec<String> = crate::tools::made_skill_asks(&self.settings)
-            .into_keys()
-            .map(|made| format!("{MADE}{made}"))
-            .collect();
-        let made: Vec<&str> = made.iter().map(String::as_str).collect();
-        names_made(lamp_said, &made)
-    }
-
-    /// Whether the made skill `made` (its name, no [`MADE`]) is among the
-    /// made skills [`Self::heard`] reads (the tools file's `made_asks`),
-    /// for the made-skill miss line's count (`second_provider`, #8022):
-    /// listed is read, a one-word name too. Not [`Self::names_made`], which
-    /// counts only a name that alone would run it: on lamp-52e6 at 12:11 a
-    /// kept "applefile" read as 0, as if never loaded.
-    pub fn reads_made(&self, made: &str) -> bool {
-        crate::made_skill::asks_on()
-            && crate::tools::made_skill_asks(&self.settings).contains_key(made)
-    }
-
     /// What the functions are read from: each skills folder's tools file
     /// and call socket (whose presence says which folder is read,
     /// `tools::skills_folders`), and the executive's tools file, whose
@@ -1176,44 +1035,6 @@ impl Heard {
     }
 }
 
-/// The note the turn is asked with when the heard words named the skill
-/// `spoken` (its function's name as words): round 1 calls it, and the
-/// round after words its answer, whatever it is (the Reviewer-lead's P3 1
-/// on #6782: a run that failed is not said as running).
-pub fn ran_note(spoken: &str) -> String {
-    format!(
-        "(For you to know: they asked for {spoken} by its name, one of your skills, so it is called \
-         for them in this turn. Then say what its answer tells you, in a few words, as yourself; if \
-         it was not done or failed, say so plainly. Never say you don't have what it uses: the lamp \
-         has a camera, a light and a body. Do not call it again.)"
-    )
-}
-
-/// The note the turn is asked with when the heard words read as an ask
-/// for the skill `spoken` but the lamp's last words asked something
-/// (`second_provider`'s `lamp_awaits_answer`): nothing is called in code,
-/// and whether the line answers the lamp or asks for the skill is the
-/// model's to judge (the owner's ruling on #6842). Untold, a new ask after
-/// a question was only talked about (#5749's on5, lamp-52e6, 14 Nov:
-/// "Lamp, can you play some relaxing music?" got `calls=none`).
-pub fn awaited_note(spoken: &str) -> String {
-    format!(
-        "(For you to know: what they said also reads as an ask for {spoken}, one of your skills, \
-         but your last words asked them something, so nothing is called for them. If it answers \
-         what you asked, go on with that; if it is a new ask for {spoken}, call it now.)"
-    )
-}
-
-/// What a model's call of the skill the heard words ran already is told
-/// ([`same_skill_again`]): not run twice, and the first run's result.
-pub fn ran_already(told: &Value) -> Value {
-    json!({
-        "error": "Not run again: they asked for this skill by its name, and it was run for them already.",
-        "ran": told,
-        "next": "Say only what its result above tells you to say. Call nothing."
-    })
-}
-
 /// A function's name as it is said: `photo_booth` as "photo booth".
 pub fn spoken(function: &str) -> String {
     function.replace(['_', '-'], " ")
@@ -1222,90 +1043,6 @@ pub fn spoken(function: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const ON_THE_LAMP: [&str; 4] = ["photo_booth", "desk_check", "skill_2", "hello"];
-
-    /// Seventh's line on lamp-52e6 at 12587 and the plain ways to ask for a
-    /// skill by its name name it; a question, a no, a remark and a line
-    /// with no skill's name are the model's.
-    #[test]
-    fn a_plain_ask_by_a_skills_name_names_it() {
-        for (heard, function) in [
-            ("photo booth", "photo_booth"),
-            ("Photo booth.", "photo_booth"),
-            ("Lamp, photo booth please.", "photo_booth"),
-            ("Hey Lamp, run photo booth.", "photo_booth"),
-            ("Can you do the photo booth?", "photo_booth"),
-            ("Use your photo booth skill.", "photo_booth"),
-            ("Start the photobooth for me", "photo_booth"),
-            ("I want the photo booth, thanks.", "photo_booth"),
-            ("photo booth, photo booth!", "photo_booth"),
-            ("run skill two", "skill_2"),
-            ("Desk check, please.", "desk_check"),
-        ] {
-            assert_eq!(named(heard, &ON_THE_LAMP), Some(function), "{heard}");
-        }
-        for heard in [
-            "is there a camera in here?",
-            "Do you have a camera?",
-            "what does photo booth use?",
-            "is photo booth on?",
-            "don't run photo booth",
-            "turn off photo booth",
-            "remove the photo booth skill",
-            "I loved the photo booth yesterday.",
-            "photo booth and desk check",
-            "Photo booth, wait.",
-            "wait, photo booth",
-            "Wait. Photo booth.",
-            "photo",
-            "booth",
-            "hello",
-            "wait",
-            "Hello lamp.",
-            "please",
-            "",
-        ] {
-            assert_eq!(named(heard, &ON_THE_LAMP), None, "{heard}");
-        }
-    }
-
-    /// Through `use_skill` when the voice reaches skills by it, else the
-    /// function itself; a model's call of it after is the same skill,
-    /// however written.
-    #[test]
-    fn the_call_and_the_same_skill_again() {
-        let through = call(true, "photo_booth");
-        assert_eq!(
-            through,
-            (
-                crate::use_skill::NAME.to_owned(),
-                json!({"skill": "photo_booth"})
-            )
-        );
-        let own = call(false, "photo_booth");
-        assert_eq!(own, ("photo_booth".to_owned(), json!({})));
-        for ran in [&through, &own] {
-            assert!(same_skill_again(
-                crate::use_skill::NAME,
-                &json!({"skill": "photo_booth"}),
-                ran
-            ));
-            assert!(same_skill_again(
-                crate::use_skill::NAME,
-                &json!({"skill": "photo-booth"}),
-                ran
-            ));
-            assert!(same_skill_again("photo_booth", &json!({}), ran));
-            assert!(!same_skill_again(
-                crate::use_skill::NAME,
-                &json!({"skill": "dance"}),
-                ran
-            ));
-            assert!(!same_skill_again("take_a_look", &json!({}), ran));
-            assert!(!same_skill_again(crate::use_skill::NAME, &json!({}), ran));
-        }
-    }
 
     /// A folder of the test's own, with `tools` as its tools file.
     fn skills_folder(name: &str, tools: Value) -> std::path::PathBuf {
@@ -1501,91 +1238,6 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    /// A skill's own asks (#6772): Seventh's "take a photo" (#6413) and
-    /// Sixth's two lines (#5749) name the skill that asks them, whole and
-    /// with only what goes around a name; a camera question, a no, a
-    /// "wait", a part of an ask, and an ask two skills share, none.
-    #[test]
-    fn a_skills_own_asks_name_it() {
-        let asks: BTreeMap<String, Vec<String>> = [
-            (
-                "photo_booth".to_owned(),
-                vec!["take a photo".to_owned(), "Take a picture".to_owned()],
-            ),
-            (
-                "play_relaxing_music".to_owned(),
-                vec![
-                    "relaxing music".to_owned(),
-                    "play me something to relax".to_owned(),
-                ],
-            ),
-            ("desk_check".to_owned(), vec!["take a picture".to_owned()]),
-            ("absent".to_owned(), vec!["dance for me".to_owned()]),
-        ]
-        .into();
-        let functions = ["photo_booth", "play_relaxing_music", "desk_check"];
-        for (heard, function) in [
-            ("take a photo", "photo_booth"),
-            ("Take a photo.", "photo_booth"),
-            ("Lamp, can you take a photo please?", "photo_booth"),
-            ("photo booth", "photo_booth"),
-            (
-                "Hey Lamp, play me something to relax.",
-                "play_relaxing_music",
-            ),
-            (
-                "Lamp, can you play some relaxing music?",
-                "play_relaxing_music",
-            ),
-            ("relaxing music, please", "play_relaxing_music"),
-        ] {
-            assert_eq!(asked(heard, &functions, &asks), Some(function), "{heard}");
-        }
-        for heard in [
-            "is there a camera?",
-            "don't take a photo",
-            "Take a photo, wait.",
-            "take a photo of the cat",
-            "I hate relaxing music",
-            "take a",
-            "photo",
-            "take a picture",
-            "dance for me",
-            "take a photo and play some relaxing music",
-        ] {
-            assert_eq!(asked(heard, &functions, &asks), None, "{heard}");
-        }
-    }
-
-    /// #8451, the first builder's condition on (b): a made skill's ask is
-    /// matched as the whole phrase, never by its own words alone, so
-    /// "pebble hello", with one word of its own, is never started by
-    /// "pebble" alone, nor by its words the other way round.
-    #[test]
-    fn a_made_skills_ask_is_matched_whole_never_by_its_own_words_alone() {
-        let function = "made:pebble-hello";
-        let asks: BTreeMap<String, Vec<String>> =
-            [(function.to_owned(), vec!["pebble hello".to_owned()])].into();
-        for heard in [
-            "pebble hello",
-            "Pebble hello.",
-            "Lamp, pebble hello please.",
-        ] {
-            assert_eq!(asked(heard, &[function], &asks), Some(function), "{heard}");
-        }
-        for heard in [
-            "pebble",
-            "Pebble.",
-            "Lamp, pebble please.",
-            "hello pebble",
-            "pebble garden",
-            "pebble pebble",
-            "hello",
-        ] {
-            assert_eq!(asked(heard, &[function], &asks), None, "{heard}");
-        }
-    }
-
     /// #8451, the first builder's required change on #8469: the person's
     /// whole phrase holding an ask is the words after their "say" to the
     /// end of its clause; none without such a word before it.
@@ -1735,80 +1387,6 @@ mod tests {
         std::fs::remove_dir_all(dir).ok();
     }
 
-    /// The probe lines of Thirteen's P1 and P2s and the Reviewer-lead's P2
-    /// on #6842 that are refused by shape, each given as a stand-in camera
-    /// skill's ask and then heard: refused as an ask, and the line heard
-    /// runs nothing. A yes is not among them: no word list judges it (the
-    /// owner's ruling); while the lamp waits for an answer no line is read
-    /// for a skill (`second_provider::tests::skill_named_words`). Only a
-    /// made skill's ask that is a short answer alone is refused
-    /// ([`made_ask_refused`], #8451).
-    #[test]
-    fn an_ask_that_is_ordinary_speech_is_refused_and_runs_nothing() {
-        for (ask, heard) in [
-            ("no thanks", "No thanks."),
-            ("remember that", "Remember that."),
-            ("hey lamp", "Hey lamp."),
-            ("not now", "not now"),
-            ("what time is it", "Lamp, what time is it?"),
-            ("turn off the light", "turn off the light please"),
-            ("good night", "good night lamp"),
-            ("light show", "light show"),
-            ("remind me in ten minutes", "Remind me in ten minutes."),
-            ("what reminders do I have", "What reminders do I have?"),
-            ("stop it", "Stop it."),
-            ("stop the music", "Stop the music."),
-            ("turn on the light", "Turn on the light."),
-            ("play some music", "Play some music."),
-            ("remember that I'm away", "Remember that I'm away."),
-        ] {
-            assert!(ask_refused(ask).is_some(), "{ask}");
-            let asks: BTreeMap<String, Vec<String>> =
-                [("camera_snap".to_owned(), vec![ask.to_owned()])].into();
-            assert_eq!(
-                asked(heard, &["camera_snap"], &asks),
-                None,
-                "{ask}: {heard}"
-            );
-        }
-        for ask in [
-            "take a photo",
-            "Take a picture",
-            "snap a pic",
-            "relaxing music",
-            "play me something to relax",
-            "great job pebble",
-            "yes indeed",
-            "pebble hello",
-        ] {
-            assert_eq!(ask_refused(ask), None, "{ask}");
-        }
-        // #8451: a made skill's ask whose only word of its own is a short
-        // answer is the lamp's to answer; a no and a greeting keep their own
-        // rules; any other skill's "yes please" passes (the owner's ruling).
-        for ask in [
-            "yes please",
-            "fine thanks",
-            "cool thanks",
-            "maybe please",
-            "Sure.",
-            // Twelve's P2 on #8469: every word of its own an answer.
-            "yeah sure",
-            "yes yes",
-            "fine fine",
-        ] {
-            assert_eq!(made_ask_refused(ask), Some(REFUSED_ANSWER), "{ask}");
-        }
-        assert_eq!(ask_refused("yes please"), None);
-        assert_eq!(made_ask_refused("no thanks"), Some(REFUSED_NO_OR_QUESTION));
-        assert_eq!(made_ask_refused("good morning"), Some(REFUSED_LAMPS_OWN));
-        // "okay" is said around an ask too: refused as only such words.
-        assert_eq!(made_ask_refused("okay please"), Some(REFUSED_ONLY_AROUND));
-        for ask in ["great job pebble", "yes indeed", "pebble hello"] {
-            assert_eq!(made_ask_refused(ask), None, "{ask}");
-        }
-    }
-
     /// Thirteen's and the Reviewer-lead's P2 on #6842: an ask that holds an
     /// installed skill's name, a core skill's or one with a choice ("dance
     /// for me", "white noise please"), is dropped, read from the tools file as on
@@ -1851,84 +1429,6 @@ mod tests {
                 "kept"
             );
         }
-        std::fs::remove_dir_all(dir).ok();
-    }
-
-    /// The Reviewer-lead's P3 1 on #6842: an ask equal to another skill's
-    /// name drops only the ask; that skill's name still runs it.
-    #[test]
-    fn an_ask_that_is_another_skills_name_leaves_that_name_running() {
-        let asks: BTreeMap<String, Vec<String>> =
-            [("photo_booth".to_owned(), vec!["desk check".to_owned()])].into();
-        let functions = ["photo_booth", "desk_check"];
-        assert_eq!(asked("desk check", &functions, &asks), Some("desk_check"));
-        assert_eq!(asked("photo booth", &functions, &asks), Some("photo_booth"));
-    }
-
-    /// The owner, 16 Nov ("no 'couldn't' here"), with
-    /// `PAI_MADE_SKILL_ASKS` on: a skill made on the lamp whose own words
-    /// pai-skills lists (`made_asks`) is run now by them, through
-    /// `make_skill`'s `run` (`crate::made_run`, its owner's bounds held
-    /// there), never by its name, and never with the switch off; a
-    /// question, a no or a phrase another made skill gives too, none.
-    #[test]
-    fn a_made_skills_own_words_run_it_now_only_with_its_switch() {
-        let mut tools = on_a_lamp();
-        tools[crate::tools::MADE_ASKS] = json!({
-            "test-note": ["send my test note"],
-            "desk-glow": ["cozy reading time", "shared words here"],
-            "other-glow": ["shared words here"],
-        });
-        let dir = skills_folder("made", tools);
-        for use_skill in [true, false] {
-            let settings = crate::tools::Settings {
-                skills: Some(dir.clone()),
-                use_skill,
-                ..Default::default()
-            };
-            crate::made_skill::set_asks_here(Some(false));
-            assert_eq!(heard(&settings, "send my test note"), None);
-            assert_eq!(
-                heard(&settings, "photo booth"),
-                Some(call(use_skill, "photo_booth")),
-                "the rest as before"
-            );
-            crate::made_skill::set_asks_here(Some(true));
-            let run = (
-                crate::made_skill::MAKE.to_owned(),
-                json!({ crate::made_run::RUN: "test-note" }),
-            );
-            for line in [
-                "send my test note",
-                "Send my test note.",
-                "Lamp, send my test note please.",
-            ] {
-                assert_eq!(heard(&settings, line), Some(run.clone()), "{line}");
-            }
-            assert_eq!(
-                Heard::new(settings.clone()).heard("send my test note"),
-                Some(run.clone())
-            );
-            assert_eq!(function_of(&run.0, &run.1), "test-note");
-            assert_eq!(spoken(function_of(&run.0, &run.1)), "test note");
-            assert!(same_skill_again(&run.0, &run.1, &run));
-            // Its name runs it too (the owner, 19 Nov: "a skill must be
-            // called by its exact name").
-            assert_eq!(heard(&settings, "test note"), Some(run.clone()));
-            for line in ["don't send my test note", "did you send my test note?"] {
-                assert_eq!(heard(&settings, line), None, "{line}");
-            }
-            assert_eq!(
-                heard(&settings, "shared words here").map(|(name, _)| name),
-                Some(SHARED.to_owned()),
-                "two made skills' phrase runs neither"
-            );
-            assert_eq!(
-                heard(&settings, "cozy reading time").map(|(_, args)| args),
-                Some(json!({ crate::made_run::RUN: "desk-glow" }))
-            );
-        }
-        crate::made_skill::set_asks_here(None);
         std::fs::remove_dir_all(dir).ok();
     }
 
@@ -1997,132 +1497,10 @@ mod tests {
         ] {
             assert_eq!(heard(&settings, line), None, "{line}");
         }
-        // The lamp's words are read for the made skills' names
-        // ([`Heard::names_made`]), only those its tools file lists.
-        let named = Heard::new(settings.clone());
-        assert!(named.names_made("Which one should I delete, tech news or the weather?"));
-        assert!(named.names_made("You have daily brief."));
-        assert!(!named.names_made("What sort of name do you like?"));
         crate::made_skill::set_asks_here(Some(false));
         for line in ["daily brief", "tech news"] {
             assert_eq!(heard(&settings, line), None, "{line}");
         }
-        assert!(!named.names_made("You have daily brief."));
-        crate::made_skill::set_asks_here(None);
-        std::fs::remove_dir_all(dir).ok();
-    }
-
-    /// Heron's and Twelve's HOLD on #7916: the lamp's words name a made
-    /// skill by a name that alone would run it, as words in a row, any
-    /// case or punctuation; a part of a name, a one-word name or a word
-    /// said around an ask ("hello"), none, and nothing for a function not
-    /// made on the lamp.
-    #[test]
-    fn the_lamps_words_name_a_made_skill_by_its_name() {
-        let made = [
-            "made:daily-brief",
-            "made:tech-news",
-            "made:timer",
-            "made:hello",
-            "photo_booth",
-        ];
-        for said in [
-            "Which one do you want me to delete, tech news or the weather?",
-            "You have Daily Brief.",
-            "Turn off daily-brief?",
-        ] {
-            assert!(names_made(said, &made), "{said}");
-        }
-        for said in [
-            "What sort of name do you like?",
-            "Want a timer?",
-            "Hello! What's up?",
-            "Is the news daily?",
-            "Shall I open photo booth?",
-        ] {
-            assert!(!names_made(said, &made), "{said}");
-        }
-    }
-
-    /// The first builder's answer 2 on #7249, with `PAI_MADE_SKILL_ASKS`
-    /// on: a phrase two skills give, one of them made on the lamp, runs
-    /// neither, and its call ([`SHARED`]) tells the model the words and
-    /// each skill by name, to say so; never with the switch off, never for
-    /// a phrase one skill gives or two Store skills share (as before), and
-    /// a question or a no is none.
-    #[test]
-    fn a_phrase_two_skills_give_starts_neither_and_names_both() {
-        let mut tools = on_a_lamp();
-        tools["asks"] = json!({
-            "photo_booth": ["strike a pose now", "store words twice"],
-            "desk_check": ["strike a pose now", "store words twice"],
-        });
-        tools[crate::tools::MADE_ASKS] = json!({
-            "desk-glow": ["cozy reading time", "shared words here"],
-            "other_glow": ["shared words here"],
-            "test-note": ["strike a pose now"],
-        });
-        let dir = skills_folder("shared", tools);
-        let settings = crate::tools::Settings {
-            skills: Some(dir.clone()),
-            use_skill: true,
-            ..Default::default()
-        };
-        crate::made_skill::set_asks_here(Some(false));
-        for line in [
-            "shared words here",
-            "strike a pose now",
-            "store words twice",
-        ] {
-            assert_eq!(heard(&settings, line), None, "{line}");
-            assert_eq!(Heard::new(settings.clone()).heard(line), None, "{line}");
-        }
-        crate::made_skill::set_asks_here(Some(true));
-        let made_pair = (
-            SHARED.to_owned(),
-            json!({ "words": "shared words here", "skills": ["desk glow", "other glow"] }),
-        );
-        let three = (
-            SHARED.to_owned(),
-            json!({
-                "words": "strike a pose now",
-                "skills": ["photo booth", "desk check", "test note"],
-            }),
-        );
-        for (line, told) in [
-            ("shared words here", &made_pair),
-            ("Lamp, shared words here please.", &made_pair),
-            ("strike a pose now", &three),
-        ] {
-            assert_eq!(heard(&settings, line).as_ref(), Some(told), "{line}");
-            assert_eq!(
-                Heard::new(settings.clone()).heard(line).as_ref(),
-                Some(told),
-                "{line}"
-            );
-        }
-        for line in [
-            "store words twice",
-            "don't say shared words here",
-            "did you say shared words here?",
-        ] {
-            assert_eq!(heard(&settings, line), None, "{line}");
-        }
-        assert_eq!(
-            heard(&settings, "cozy reading time").map(|(_, args)| args),
-            Some(json!({ crate::made_run::RUN: "desk-glow" })),
-            "a phrase one skill gives runs it"
-        );
-        let note = shared_note(&made_pair.1);
-        assert!(
-            note.contains("“shared words here”") && note.contains("desk glow and other glow"),
-            "{note}"
-        );
-        assert!(
-            shared_note(&three.1).contains("photo booth, desk check and test note"),
-            "{}",
-            shared_note(&three.1)
-        );
         crate::made_skill::set_asks_here(None);
         std::fs::remove_dir_all(dir).ok();
     }
@@ -2135,7 +1513,7 @@ mod tests {
     /// written, the very next line is matched against it, and it counts as
     /// read, whatever its name's length.
     #[test]
-    fn a_skill_kept_is_read_on_the_next_line_and_counted_read() {
+    fn a_skill_kept_is_read_on_the_next_line() {
         let dir = skills_folder("kept-made", on_a_lamp());
         let kept = Heard::new(crate::tools::Settings {
             skills: Some(dir.clone()),
@@ -2144,7 +1522,6 @@ mod tests {
         });
         crate::made_skill::set_asks_here(Some(true));
         assert_eq!(kept.heard("apple file"), None);
-        assert!(!kept.reads_made("applefile"));
         let mut tools = on_a_lamp();
         tools[crate::tools::MADE_ASKS] = json!({ "applefile": ["apple file"] });
         std::fs::write(dir.join(crate::tools::CATALOG_FILE), tools.to_string()).unwrap();
@@ -2153,7 +1530,6 @@ mod tests {
             json!({ crate::made_run::RUN: "applefile" }),
         );
         assert_eq!(kept.heard("apple file"), Some(run));
-        assert!(kept.reads_made("applefile"), "kept, so read");
         crate::made_skill::set_asks_here(None);
         std::fs::remove_dir_all(dir).ok();
     }

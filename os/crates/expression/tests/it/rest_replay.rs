@@ -158,10 +158,6 @@ fn held_face_is_next_tick_and_resume_accepts_only_new_generation_sound() {
         let output = tick(&ticks, at);
         assert_eq!(output["light"]["face"], "listening", "at {at}");
         assert!(!has(output, "follow played sound"));
-        assert!(
-            !output["body"]["gaze"].is_null(),
-            "fresh face is usable during hold"
-        );
     }
     let resumed = tick(&ticks, 160_000);
     assert_eq!(resumed["light"]["face"], "speaking");
@@ -337,7 +333,6 @@ fn quiet_rest_is_finite_small_pitch_only_and_waits_ninety_seconds_after_completi
         }
         active = next;
         assert_eq!(output["light"]["face"], "resting");
-        assert!(output["body"]["gaze"].is_null());
         for axis in ["base_yaw", "shoulder", "elbow", "head_roll"] {
             assert_eq!(output["body"]["offsets"][axis], 0.0, "at {at}: {axis}");
         }

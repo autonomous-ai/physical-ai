@@ -13,10 +13,12 @@ pub mod reset;
 pub mod scan;
 pub mod serve;
 pub mod shutdown;
+pub mod voice_topic;
 pub mod wake;
 pub mod wifi;
 pub mod wifi_change;
 pub mod wifi_counts;
+pub mod zone_topic;
 
 /// The bus name `pai-setup` subscribes under for touch.
 pub const SUBSCRIBER: &str = "setup";

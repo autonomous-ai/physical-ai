@@ -5,7 +5,8 @@
 //! (`what: run`): its `ask` the goal's call id, its `cause` the confirm's.
 //! A confirm the stand-in refuses is `dropped` with its code; a confirmed one
 //! is told as a task (`tasks/step`, `tasks/status`) and, once that has ended,
-//! finished `succeeded` and told `did`. The mind never cancels a run (it is
+//! finished `succeeded` and told `did`, or `cancelled` and `cut` when it was
+//! stopped. The mind never cancels a run (it is
 //! no caller of `tasks/cancel`), so a cancel is not served.
 use super::{RUN, Store, reply, tell};
 use pai_bus::action::{Goal, Outcome, Server};
@@ -24,13 +25,16 @@ struct Ask {
     began_us: u64,
 }
 
+/// A goal whose task was told, and whether it did what it was asked.
+type Did = (String, bool);
+
 /// The goal server, the outcomes' publisher and the goals whose task is
 /// being told.
 pub(super) struct Door {
     server: Server,
     outcomes: Publisher,
     clock: Bus,
-    told: (Sender<String>, Receiver<String>),
+    told: (Sender<Did>, Receiver<Did>),
     asks: Vec<(String, Ask)>,
 }
 
@@ -65,14 +69,18 @@ impl Door {
         status: &Arc<Mutex<Publisher>>,
     ) -> bool {
         let mut busy = false;
-        while let Ok(key) = self.told.1.try_recv() {
+        while let Ok((key, stopped)) = self.told.1.try_recv() {
             busy = true;
-            let _ = self
-                .server
-                .finish(&key, Outcome::Succeeded, &json!({"state": "answered"}));
+            let (outcome, state, went, why) = if stopped {
+                let why = "cancelled";
+                (Outcome::Cancelled, why, Went::Cut, Some(why))
+            } else {
+                (Outcome::Succeeded, "answered", Went::Did, None)
+            };
+            let _ = self.server.finish(&key, outcome, &json!({"state": state}));
             if let Some(at) = self.asks.iter().position(|(k, _)| *k == key) {
                 let (_, ask) = self.asks.swap_remove(at);
-                self.tell(&ask, Went::Did, None);
+                self.tell(&ask, went, why);
             }
         }
         if let Ok(Some(goal)) = self.server.recv_goal(std::time::Duration::ZERO) {
@@ -109,10 +117,10 @@ impl Door {
             .filter(|cause| pai_msgs::is_id(cause))
             .map(str::to_owned);
         let mut started = None;
-        let answer = reply(&confirm, true, store, |task, text| {
-            started = Some((task, text));
+        let answer = reply(&confirm, true, store, |task, work| {
+            started = Some((task, work));
         });
-        let Some((task, text)) = started else {
+        let Some((task, work)) = started else {
             let code = answer["error"].as_str().unwrap_or("refused").to_owned();
             self.refuse(goal, &ask, &code);
             return;
@@ -123,8 +131,8 @@ impl Door {
                 let told = self.told.0.clone();
                 let ended = key.clone();
                 self.asks.push((key, ask));
-                tell(task, text, steps.clone(), status.clone(), move || {
-                    let _ = told.send(ended);
+                tell(task, work, steps.clone(), status.clone(), move |stopped| {
+                    let _ = told.send((ended, stopped));
                 });
             }
             // Confirmed, and the goal not taken: as pai-tasks, the work may

@@ -9,7 +9,8 @@
 //! - `light`: `light/request`.
 //! - `talk`: `mind/moment`'s `talk`: the talker words it.
 //! - `skill`: `skills/run`.
-//! - `timer`, `call`: `actions/call`.
+//! - `timer`, `call`: `actions/call`, or `light/call` for a light by name; a setting that isn't the
+//!   volume, its own program ([`settings`]).
 //! - `note`: `memory/note`.
 //! - `task`: `tasks/prepare`, which only offers the work, and `tasks/run` on a
 //!   person's yes ([`tasks`]).
@@ -23,12 +24,16 @@
 //! A person's own paths (the app's light, a paired computer's moves) keep
 //! their own ways to the parts, above the rank.
 
-pub mod fold;
+pub mod acts;
+pub mod carried;
+mod fold;
 mod lamps;
 pub mod opening;
 pub mod phrases;
 mod pieces;
+mod playing;
 mod record;
+mod settings;
 mod talks;
 pub mod tasks;
 pub mod turns;
@@ -63,11 +68,14 @@ pub const SKILLS_RUN_SERVICE: &str = "skills/run";
 pub const SKILLS_RUN_TYPE: &str = "pai_msgs/SkillsRun";
 pub const ACTIONS_CALL_SERVICE: &str = "actions/call";
 pub const ACTIONS_CALL_TYPE: &str = "pai_msgs/ActionsCall";
+/// `pai-light`'s private service: a light asked for by name (`docs/light.md`).
+pub const LIGHT_CALL_SERVICE: &str = "light/call";
+pub const LIGHT_CALL_TYPE: &str = "pai_msgs/LightCall";
 /// A line called for the talker is what the stream's next steps are about
 /// for this long: a step takes a few seconds, and one may wait behind another.
 const TALKERS_LINE_US: u64 = 15_000_000;
-/// A timer waits this long before it is judged: `pai-call` takes a line on the stream's word (`for_me`)
-/// only from the same step that asks the timer, so its verdict comes just after the ask.
+/// A timer waits this long before it is judged: the stream may ask it of a line whose verdict comes
+/// just after the ask. One that names its line waits for that line's own verdict.
 const TIMER_WAITS_US: u64 = 1_000_000;
 /// A kept topic not renewed in this long is taken as gone.
 const STALE_US: u64 = 3_000_000;
@@ -100,8 +108,8 @@ struct Answer {
     talk: Option<Ended>,
     /// The talk whose first piece it answers for: told here when the voice never took it.
     say: Option<Ended>,
-    /// The work for the agent it answers for, told here as far as `pai-tasks` doesn't
-    /// ([`Replied::ends`]).
+    /// The work for the agent, or the setting, it answers for: told here as far as its program
+    /// doesn't ([`Replied::ends`]).
     work: Option<Ended>,
 }
 
@@ -124,8 +132,10 @@ struct Replied {
     result: Option<Value>,
     /// Of a talk, once the talker answered.
     worded: Option<Worded>,
-    /// Of work for the agent: how the ask ended, when `pai-tasks` tells no end of it.
+    /// Of work for the agent, or a setting: how the ask ended, when its program tells no end of it.
     ends: Option<Went>,
+    /// Of work for the agent that started: its number.
+    task: Option<u64>,
 }
 
 impl Replied {
@@ -171,8 +181,8 @@ struct Ended {
 }
 
 impl Ended {
-    /// The end of a request passed over. None for a note, which no actor plays (it is passed over
-    /// only when it has no words), for an intention, which is asked of nobody, and for the light of
+    /// The end of a request passed over. None for a note and a feeling, which no actor plays (they are
+    /// passed over only when they say nothing), for an intention, which is asked of nobody, and for the light of
     /// a feeling, which is no act of its own.
     fn of(request: &ActRequest) -> Option<Self> {
         use pai_msgs::{ActionKind, Actor, RobotOutcome};
@@ -188,19 +198,28 @@ impl Ended {
                 let word = turns::body_word(what);
                 (Actor::Body, named(RobotOutcome::MOVE, word.as_deref()))
             }
+            ActionKind::Act => (Actor::Body, named("act", Some(what.trim()))),
             ActionKind::Light => (Actor::Light, "light".to_owned()),
             ActionKind::Talk => (Actor::Voice, "talk".to_owned()),
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),
             ActionKind::Timer => (Actor::Actions, "set_timer".to_owned()),
             ActionKind::Call => {
-                let name = RobotOutcome::act(what, None);
-                (Actor::Actions, name.unwrap_or_else(|| "call".to_owned()))
+                let light = of_the_light(what);
+                let on = if light { "to" } else { "name" };
+                let on = request.action.args.get(on).and_then(Value::as_str);
+                let name =
+                    RobotOutcome::act(what, on.filter(|_| light || what == pai_msgs::SET_SETTING));
+                let who = if light { Actor::Light } else { Actor::Actions };
+                (who, name.unwrap_or_else(|| "call".to_owned()))
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
             ActionKind::Lamps => (Actor::Lamps, "lamps".to_owned()),
-            ActionKind::Note | ActionKind::Withdraw | ActionKind::Stop | ActionKind::Intention => {
-                return None;
-            }
+            ActionKind::Feel
+            | ActionKind::Note
+            | ActionKind::Withdraw
+            | ActionKind::Stop
+            | ActionKind::Intention
+            | ActionKind::Search => return None,
         };
         Some(Self {
             ask: request.id.clone(),
@@ -311,10 +330,6 @@ pub struct Act {
     /// The newest light asked at each claim, and when that claim ends: what a
     /// stop gives back.
     lit: Vec<Lit>,
-    /// The ask behind the light last sent under [`SOURCE`], with its claim, while it isn't given
-    /// back. The ring keeps one light for each asker, the newest, so this alone is what it can show
-    /// of this layer's. The mood's has a name of its own.
-    last_light: Option<(String, Lit)>,
     /// The talks being worded or said, whose end is told here.
     talks: talks::Talks,
     /// The talks said as they are written, open now.
@@ -333,6 +348,12 @@ pub struct Act {
     record: record::Record,
     lines_said: Subscriber,
     light_shown: Subscriber,
+    /// The acts there are, when they were last looked at, and why they can't be.
+    library: acts::Library,
+    looked_us: Option<u64>,
+    no_library: Option<String>,
+    acts_told: pai_bus::Publisher,
+    playing: Option<playing::Playing>,
 }
 
 impl Act {
@@ -471,7 +492,6 @@ impl Act {
             plays_at: None,
             stopped: None,
             lit: Vec::new(),
-            last_light: None,
             talks: talks::Talks::default(),
             pieces: pieces::Pieces::default(),
             together: lamps::Together::default(),
@@ -503,6 +523,15 @@ impl Act {
                 pai_msgs::LightShow::TYPE,
                 record::LIGHT_SHOW_WRITERS,
             )?,
+            library: acts::Library::default(),
+            looked_us: None,
+            no_library: None,
+            acts_told: bus.publisher_declared(
+                pai_msgs::ActLibrary::TOPIC,
+                &pai_msgs::ActLibrary::declaration(),
+                BUS_NAME,
+            )?,
+            playing: None,
         })
     }
 
@@ -521,7 +550,8 @@ impl Act {
         let now = self.now.stamp_monotonic_clock();
         let ended = self.ended.stamp_monotonic_clock();
         let decisions = self.decisions.stamp_monotonic_clock();
-        told && now && ended && decisions
+        let acts = self.acts_told.stamp_monotonic_clock();
+        told && now && ended && decisions && acts
     }
 
     /// Between two turns of the loop: at most `at_most`, and no longer than until the talker asks
@@ -547,11 +577,20 @@ impl Act {
     /// next move when its turn comes.
     pub fn poll(&mut self, now_us: u64) {
         self.read(now_us);
+        self.look_at_library(now_us);
         let gate = self.gate(now_us);
+        self.play(&gate, now_us);
         while let Ok(Some(message)) = self.requests.recv(Duration::ZERO) {
             let request = match message.parse::<ActRequest>() {
                 // A talk's words come on `act/ask`, which is private, never on this topic.
-                Ok(request) if request.check().is_ok() && request.piece.is_none() => request,
+                // An agent's act comes there too, by its door.
+                Ok(request)
+                    if request.check().is_ok()
+                        && request.piece.is_none()
+                        && request.from != pai_msgs::ActFrom::Agent =>
+                {
+                    request
+                }
                 Ok(_) => {
                     (self.note)("act/request: a request out of its bounds, passed over".into());
                     continue;
@@ -569,7 +608,7 @@ impl Act {
                 let _ = self.withdraw(&request, now_us);
                 continue;
             }
-            if request.when.is_some() {
+            if request.phrase().is_some() {
                 let taken = self
                     .phrases
                     .wait(&request, now_us)
@@ -600,7 +639,8 @@ impl Act {
                 }
             }
         }
-        for (request, passed) in self.timers.due(self.called, now_us) {
+        let known = |line: &str| self.lines.iter().any(|(id, _)| id == line);
+        for (request, passed) in self.timers.due(self.called, known, now_us) {
             let taken = match passed {
                 Some(why) => turns::Taken::Passed(why),
                 // The one before it still waits for its line's verdict.
@@ -653,7 +693,7 @@ impl Act {
         for (request, why) in self.turns.passed_over() {
             self.taken(&request, turns::Taken::Passed(why), now_us);
         }
-        self.plans_said();
+        self.plans_said(now_us);
         self.start_plans(&gate, now_us);
         self.fold_alone(&gate, now_us);
         self.say_now(now_us);
@@ -725,6 +765,9 @@ impl Act {
                 .find(|(id, _)| id == line)
                 .map(|(_, open)| *open)
         };
+        if self.plays_above(request) {
+            return turns::Taken::Passed("busy");
+        }
         self.turns.request(request, gate, &verdict, now_us)
     }
 
@@ -740,10 +783,17 @@ impl Act {
                 return;
             }
         };
+        let unit = call.caller.unit.as_deref();
+        if !ActAskReply::may_ask(unit, request.from)
+            || !ActAskReply::may_name(unit, request.source())
+        {
+            self.reply(call, refused("not_allowed"));
+            return;
+        }
         // A marked act has its own way in, a talk comes here with its words,
-        // and only the stream keeps notes this way.
-        if request.when.is_some()
-            || request.action.kind == ActionKind::Note
+        // and only the stream keeps notes and names a feeling this way.
+        if request.phrase().is_some()
+            || matches!(request.action.kind, ActionKind::Note | ActionKind::Feel)
             || (request.action.kind == ActionKind::Talk && request.piece.is_none())
         {
             self.reply(call, refused("not_carried"));
@@ -770,9 +820,8 @@ impl Act {
         }
         let taken = self.weigh(&request, gate, now_us);
         // The part's own answer is the asker's, but the light has none: the
-        // ring is told on a topic.
-        let by_its_part =
-            matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. }));
+        // ring is told on a topic. An act is played here.
+        let by_its_part = matches!(&taken, turns::Taken::Given(ask) if !matches!(ask, turns::Ask::Light { .. } | turns::Ask::Act(_)));
         let reply = match &taken {
             turns::Taken::Given(_) | turns::Taken::Renewed(_) => given(),
             turns::Taken::Follows | turns::Taken::Waits => ActAskReply {
@@ -826,13 +875,78 @@ impl Act {
     /// words or a run under way, which their parts can't end by its id yet.
     fn withdraw(&mut self, request: &ActRequest, now_us: u64) -> Result<bool, &'static str> {
         let id = request.action.what.as_str();
+        let done = match request.task {
+            Some(task) if id == task.to_string() => Ok(self.end_work(request, task, now_us)),
+            Some(task) if !self.turns.is_of(id, task) => Err("over"),
+            _ => self.take_back(request, id, now_us),
+        };
+        let turn = if done.is_ok() { "given" } else { "passed" };
+        self.tell(request, turn, done.err(), now_us);
+        done
+    }
+
+    /// The work `task` ended, or a person stopped it: everything it has under way or waiting is
+    /// taken back, its light too, and it gets no turn any more. Whether the body still has to
+    /// answer.
+    pub(crate) fn end_work(&mut self, request: &ActRequest, task: u64, now_us: u64) -> bool {
+        let (over, stay): (Vec<_>, Vec<_>) = std::mem::take(&mut self.lit)
+            .into_iter()
+            .partition(|kept| self.turns.is_of(&kept.ask, task));
+        self.lit = stay;
+        let shows_us = pai_ipc::monotonic_us();
+        let over = over.into_iter().filter(|kept| kept.until_us > shows_us);
+        let over = over.collect();
+        self.give_back(&request.id, over);
+        self.turns.work_over(task);
+        // Its act too, which may have let the head go.
+        if let Some(playing) = (self.playing).take_if(|playing| playing.request.task == Some(task))
+        {
+            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+        }
+        let mut waits = false;
+        for id in self.turns.acts_of(task) {
+            waits |= self.take_back(request, &id, now_us) == Ok(true);
+        }
+        // Nobody waits for this one: most work has no light with a time.
+        self.parts.send(turns::Ask::Unlight {
+            id: format!("work-over.{task}"),
+            source: ActRequest::agents(task),
+            of: None,
+        });
+        waits
+    }
+
+    /// The act `id` of `request`'s asker is taken back ([`Self::withdraw`]).
+    fn take_back(
+        &mut self,
+        request: &ActRequest,
+        id: &str,
+        now_us: u64,
+    ) -> Result<bool, &'static str> {
+        let plays = |playing: &playing::Playing| {
+            let whose = (playing.request.from, playing.request.source());
+            playing.request.id == id && whose == (request.from, request.source())
+        };
+        if let Some(playing) = self.playing.take_if(|playing| plays(playing)) {
+            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+            return Ok(false);
+        }
+        let its = |kept: &Lit| {
+            let whose = (kept.from, kept.source.as_deref());
+            kept.ask == id && whose == (request.from, request.source())
+        };
+        if let Some(at) = self.lit.iter().position(its) {
+            let light = self.lit.remove(at);
+            self.give_back(&request.id, vec![light]);
+            return Ok(false);
+        }
         let marked = self.phrases.withdraw(id, request.from);
         let timer = self.timers.withdraw(id, request.from);
         let waited = match marked.or(timer) {
             Some(waited) => turns::Withdrawn::Waited(Box::new(waited)),
             None => self.turns.withdraw(id, request.from),
         };
-        let done = match waited {
+        match waited {
             turns::Withdrawn::Waited(waited) => {
                 self.tell(&waited, "passed", Some("withdrawn"), now_us);
                 Ok(false)
@@ -852,11 +966,17 @@ impl Act {
                 Ok(true)
             }
             turns::Withdrawn::Holds(_) => Err("not_carried"),
-            turns::Withdrawn::Over => Err("over"),
-        };
-        let turn = if done.is_ok() { "given" } else { "passed" };
-        self.tell(request, turn, done.err(), now_us);
-        done
+            // An agent's light with a time is held by `pai-light`, which says whether it is over.
+            turns::Withdrawn::Over => {
+                let task = request.task.ok_or("over")?;
+                self.parts.send(turns::Ask::Unlight {
+                    id: request.id.clone(),
+                    source: ActRequest::agents(task),
+                    of: Some(id.to_owned()),
+                });
+                Ok(true)
+            }
+        }
     }
 
     /// `act/ask`'s answer to its asker.
@@ -911,43 +1031,43 @@ impl Act {
             turns::Ask::Light {
                 id,
                 from,
+                source,
+                pixels,
+                drawn,
                 cause,
                 light,
                 pattern,
                 fade_ms,
                 lasts_us,
                 back,
+                owed,
                 priority,
             } => {
                 let mood = from == pai_msgs::ActFrom::Expression;
-                // What a stop gives back: the mood's own light it leaves.
+                // What a stop or its asker takes back: the mood's own light has an end of its own.
                 if !mood {
-                    self.last_light = (!back).then(|| {
-                        let lit = Lit {
-                            priority,
-                            light: light.clone(),
-                            asked_us: None,
-                            until_us: pai_ipc::monotonic_us().saturating_add(lasts_us),
-                        };
-                        (id.clone(), lit)
-                    });
-                    lit(
-                        &mut self.lit,
+                    let asked = Lit {
+                        ask: id.clone(),
+                        from,
+                        source: source.clone(),
                         priority,
-                        &light,
-                        back,
-                        self.turns.asked_us(&id),
-                        pai_ipc::monotonic_us().saturating_add(lasts_us),
-                    );
+                        light: light.clone(),
+                        asked_us: self.turns.asked_us(&id),
+                        owed,
+                        until_us: pai_ipc::monotonic_us().saturating_add(lasts_us),
+                    };
+                    lit(&mut self.lit, asked, back);
                 }
                 let shown = Shown {
                     light,
                     pattern,
+                    pixels,
+                    drawn,
                     fade_ms,
                     lasts_us,
                     back,
                 };
-                let sent = light_request(&id, cause.as_deref(), shown, priority)
+                let sent = light_request(&id, cause.as_deref(), source.as_deref(), shown, priority)
                     .map(|request| if mood { of_the_mood(request) } else { request })
                     .and_then(|request| {
                         self.lights.publish_json(pai_ipc::monotonic_us(), &request)
@@ -972,42 +1092,20 @@ impl Act {
                     self.end(ended, Went::Did, "", now_us);
                 }
             }
-            ask => {
+            turns::Ask::Act(request) => self.begin(*request, now_us),
+            mut ask => {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
                 }
                 if let turns::Ask::Lamps(request) = &ask {
                     self.together.sent((**request).clone());
                 }
+                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
+                    let line = by.line.as_deref();
+                    by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
+                }
                 self.parts.send(ask);
             }
-        }
-    }
-
-    /// Gives back the light `ask` asked, if the ring can still show it: nothing when this layer
-    /// has asked another since, or gave it back, or its claim ended.
-    fn give_back(&mut self, ask: &str) {
-        let now_us = pai_ipc::monotonic_us();
-        let holds = |(of, lit): &(String, Lit)| of == ask && lit.until_us > now_us;
-        if !self.last_light.as_ref().is_some_and(holds) {
-            return;
-        }
-        let Some((_, gone)) = self.last_light.take() else {
-            return;
-        };
-        self.lit.retain(|kept| kept.priority != gone.priority);
-        self.turns.given_back(ask);
-        let shown = Shown {
-            light: gone.light,
-            pattern: None,
-            fade_ms: None,
-            lasts_us: 0,
-            back: true,
-        };
-        if let Err(error) = light_request(ask, None, shown, gone.priority)
-            .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
-        {
-            (self.note)(format!("act/request {ask}: light not given back: {error}"));
         }
     }
 
@@ -1219,6 +1317,7 @@ impl Act {
                         .outcome(&outcome.ask, &outcome.outcome, &gate, now_us),
                 );
                 self.record.did(&outcome, now_us);
+                self.step_over(&outcome.ask, &outcome.outcome, outcome.why.as_deref());
                 self.pieces.over(&outcome.ask);
                 self.talks.ended(&outcome);
             }
@@ -1250,7 +1349,12 @@ impl Act {
                 self.timers.running.retain(|timer| timer.id != id);
                 (self.note)(format!("act/request {id}: refused ({})", replied.why));
                 self.turns.outcome(&id, &Went::Dropped, &gate, now_us);
+                self.step_over(&id, &Went::Dropped, Some(&replied.why));
                 self.unasked(&id, &replied.why, now_us);
+            }
+            if let Some(task) = replied.task {
+                self.turns.work_started(&id, task);
+                self.end_stopped_works(now_us);
             }
             if let Some(talk) = talk {
                 // No answer is not a no: the talk may still be said, so its end isn't known.
@@ -1310,18 +1414,62 @@ impl Act {
         // back: the claim asked again, already lapsed. A person's own light,
         // the app's, a computer's and the mood's are other askers' claims, and
         // a stop leaves them (Peter-actor's 18:56 on #12464).
-        for (priority, light) in still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us()) {
+        let over = still_lit(&mut self.lit, stop.said(), pai_ipc::monotonic_us());
+        for light in &over {
+            self.turns.stop_work_of(&light.ask);
+        }
+        self.give_back(&stop.id, over);
+        if let Some(playing) = self.playing.take() {
+            if self.turns.has_head(&playing.request.id) {
+                self.playing = Some(playing);
+            } else {
+                self.turns.stop_work_of(&playing.request.id);
+                self.act_over(playing, Went::Cut, "stopped", now_us);
+            }
+        }
+        self.end_stopped_works(now_us);
+    }
+
+    /// The works a person's stop ended are ended in their agents too: refused act by act, an agent
+    /// went on for 8 to 13 s and told its work as done.
+    fn end_stopped_works(&mut self, now_us: u64) {
+        for task in self.turns.stopped_works() {
+            self.parts.send(turns::Ask::Task {
+                id: format!("stop-{task}-{now_us}"),
+                line: self.stopped.clone(),
+                work: String::new(),
+                start: None,
+                skill: None,
+                on: None,
+                stop: Some(turns::Which::Task(task)),
+                person: None,
+                priority: Priority::Person,
+            });
+        }
+    }
+
+    /// `lights` are given back for the ask `id`, each at its claim.
+    fn give_back(&mut self, id: &str, lights: Vec<Lit>) {
+        for Lit {
+            source,
+            priority,
+            light,
+            ..
+        } in lights
+        {
             let shown = Shown {
                 light,
                 pattern: None,
+                pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 0,
                 back: true,
             };
-            if let Err(error) = light_request(&stop.id, None, shown, priority)
+            if let Err(error) = light_request(id, None, source.as_deref(), shown, priority)
                 .and_then(|request| self.lights.publish_json(pai_ipc::monotonic_us(), &request))
             {
-                (self.note)(format!("stop {}: light not given back: {error}", stop.id));
+                (self.note)(format!("{id}: light not given back: {error}"));
             }
         }
     }
@@ -1339,8 +1487,8 @@ pub fn decision(
     opening: pai_msgs::Opening,
 ) -> Option<pai_msgs::ImpulseDecision> {
     use pai_msgs::{DecisionTo, ImpulseVerdict};
-    // Taking an act back is no choice to act.
-    if request.action.kind == ActionKind::Withdraw {
+    // Taking an act back is no choice to act, and nor is what the lamp feels.
+    if matches!(request.action.kind, ActionKind::Withdraw | ActionKind::Feel) {
         return None;
     }
     let (verdict, why) = match turn {
@@ -1465,47 +1613,43 @@ fn claim_for(priority: Priority, holds_us: u64) -> pai_msgs::Claim {
 /// A light `pai-act` asked, at its claim, until the claim ends.
 #[derive(Clone, Debug, PartialEq)]
 struct Lit {
+    /// The ask that lit it.
+    ask: String,
+    from: pai_msgs::ActFrom,
+    /// Whose it is at the ring; none, `pai-act`'s own ([`SOURCE`]).
+    source: Option<String>,
     priority: Priority,
     light: serde_json::Map<String, Value>,
     /// When a person asked for it, when that is known.
     asked_us: Option<u64>,
+    /// It is owed ([`ActRequest::owed`]).
+    owed: bool,
     until_us: u64,
 }
 
-/// A light sent at `priority` until `until_us`: the newest at each claim is
-/// kept, as the ring keeps it; one given back leaves nothing to give back.
-fn lit(
-    lit: &mut Vec<Lit>,
-    priority: Priority,
-    light: &serde_json::Map<String, Value>,
-    back: bool,
-    asked_us: Option<u64>,
-    until_us: u64,
-) {
-    lit.retain(|kept| kept.priority != priority);
+/// A light sent: the newest of each asker's is kept, as the ring keeps it; one given `back`
+/// leaves nothing to give back.
+fn lit(lit: &mut Vec<Lit>, asked: Lit, back: bool) {
+    lit.retain(|kept| kept.source != asked.source);
     if !back {
-        lit.push(Lit {
-            priority,
-            light: light.clone(),
-            asked_us,
-            until_us,
-        });
+        lit.push(asked);
     }
 }
 
 /// The lights whose claim still holds at `now_us`, each to be given back and none of them kept. One
-/// a person is known to have asked for no earlier than the stop at `said_us` stays.
-fn still_lit(
-    lit: &mut Vec<Lit>,
-    said_us: u64,
-    now_us: u64,
-) -> Vec<(Priority, serde_json::Map<String, Value>)> {
-    let since = |kept: &Lit| kept.asked_us.is_some_and(|asked| asked >= said_us);
+/// a person is known to have asked for no earlier than the stop at `said_us` stays, and so do the
+/// app's, a computer's and one that is owed, which are theirs to take back.
+fn still_lit(lit: &mut Vec<Lit>, said_us: u64, now_us: u64) -> Vec<Lit> {
+    use pai_msgs::ActFrom::{App, Computer};
+    let since = |kept: &Lit| {
+        kept.owed
+            || matches!(kept.from, App | Computer)
+            || kept.asked_us.is_some_and(|asked| asked >= said_us)
+    };
     let (stay, over): (Vec<_>, Vec<_>) = std::mem::take(lit).into_iter().partition(since);
     *lit = stay;
     over.into_iter()
         .filter(|kept| kept.until_us > now_us)
-        .map(|kept| (kept.priority, kept.light))
         .collect()
 }
 
@@ -1514,6 +1658,8 @@ fn still_lit(
 struct Shown {
     light: serde_json::Map<String, Value>,
     pattern: Option<Value>,
+    pixels: Option<Value>,
+    drawn: Option<pai_msgs::DrawnLight>,
     fade_ms: Option<u64>,
     lasts_us: u64,
     back: bool,
@@ -1521,15 +1667,20 @@ struct Shown {
 
 /// A light as `light/request`, checked as the ring checks it. One given
 /// `back` is asked again with its time already passed and no id of its own:
-/// it ends the light it gives back, and is never told as dropped.
+/// it ends the light it gives back, and is never told as dropped. It goes under its asker's own
+/// `source`, so that two askers' lights are two at the ring; none, `pai-act`'s.
 fn light_request(
     id: &str,
     cause: Option<&str>,
+    source: Option<&str>,
     shown: Shown,
     priority: Priority,
 ) -> io::Result<pai_msgs::LightRequest> {
     let bad = |error: String| io::Error::new(io::ErrorKind::InvalidData, error);
     let mut claim = claim(priority);
+    if let Some(source) = source {
+        claim.source = source.to_owned();
+    }
     claim.until_us = pai_ipc::monotonic_us().saturating_add(shown.lasts_us);
     let mut asked = if shown.back {
         claim.until_us = pai_ipc::monotonic_us();
@@ -1539,6 +1690,12 @@ fn light_request(
     };
     if let Some(pattern) = shown.pattern {
         asked["pattern"] = pattern;
+    }
+    if let Some(pixels) = shown.pixels {
+        asked["pixels"] = pixels;
+    }
+    if let Some(drawn) = shown.drawn {
+        asked["drawn"] = json!(drawn);
     }
     if let Some(fade_ms) = shown.fade_ms {
         asked["fade_ms"] = Value::from(fade_ms);
@@ -1615,7 +1772,10 @@ struct Parts {
     skills: Sender<turns::Ask>,
     mind: Sender<turns::Ask>,
     actions: Sender<turns::Ask>,
+    light: Sender<turns::Ask>,
+    settings: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
+    expression: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
     voice: Sender<turns::Ask>,
     lamps: Sender<turns::Ask>,
@@ -1629,28 +1789,40 @@ impl Parts {
             skills: part("act-skills"),
             mind: part("act-mind"),
             actions: part("act-actions"),
+            light: part("act-light"),
+            settings: part("act-settings"),
             memory: part("act-memory"),
+            expression: part("act-feel"),
             tasks: part("act-tasks"),
             voice: part("act-voice"),
             lamps: part("act-lamps"),
         }
     }
 
-    /// `ask` to its part's thread. The light never comes here ([`Act::send`]).
+    /// `ask` to its part's thread. A light with a claim never comes here
+    /// ([`Act::send`]); one asked for by name does.
     fn send(&self, ask: turns::Ask) {
         let part = match &ask {
             turns::Ask::Skill { .. } => &self.skills,
             turns::Ask::Talk { .. } => &self.mind,
+            turns::Ask::Call { name, .. } if of_the_light(name) => &self.light,
+            turns::Ask::Unlight { .. } => &self.light,
+            turns::Ask::Call { name, args, .. } if settings::is_asked_here(name, &json!(args)) => {
+                &self.settings
+            }
             turns::Ask::Timer { .. } | turns::Ask::Call { .. } => &self.actions,
             turns::Ask::Note(_) => &self.memory,
+            turns::Ask::Feel { .. } => &self.expression,
             turns::Ask::Task { .. } => &self.tasks,
             turns::Ask::Lamps(_) => &self.lamps,
             turns::Ask::Say { .. } | turns::Ask::More { .. } | turns::Ask::Hush { .. } => {
                 &self.voice
             }
-            turns::Ask::Move { .. } | turns::Ask::End { .. } | turns::Ask::Light { .. } => {
-                &self.body
-            }
+            // An act is played here and never comes this way ([`Act::send`]).
+            turns::Ask::Move { .. }
+            | turns::Ask::End { .. }
+            | turns::Ask::Light { .. }
+            | turns::Ask::Act(_) => &self.body,
         };
         let _ = part.send(ask);
     }
@@ -1665,7 +1837,10 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut skills = None::<Client>;
         let mut mind = None::<Client>;
         let mut actions = None::<Client>;
+        let mut light = None::<Client>;
+        let mut kept = None::<Client>;
         let mut memory = None::<Client>;
+        let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
         let mut voice = None::<voice::Voice>;
         let mut lamps = None::<Client>;
@@ -1690,11 +1865,30 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 _ => None,
             };
             let work = match &ask {
-                turns::Ask::Task { line, start, .. } => Some(Ended {
+                turns::Ask::Task {
+                    line,
+                    start,
+                    skill,
+                    stop,
+                    ..
+                } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: if start.is_some() { "run" } else { "prepare" }.to_owned(),
+                    what: match (start.as_ref().or(skill.as_ref()), stop) {
+                        (_, Some(_)) => "stop",
+                        (Some(_), None) => "run",
+                        (None, None) => "prepare",
+                    }
+                    .to_owned(),
+                }),
+                turns::Ask::Call {
+                    name, args, cause, ..
+                } if settings::is_asked_here(name, &json!(args)) => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Actions,
+                    what: named_setting(args),
                 }),
                 _ => None,
             };
@@ -1703,7 +1897,10 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                 skills: &mut skills,
                 mind: &mut mind,
                 actions: &mut actions,
+                light: &mut light,
+                kept: &mut kept,
                 memory: &mut memory,
+                expression: &mut expression,
                 tasks: &mut tasks,
                 voice: &mut voice,
                 lamps: &mut lamps,
@@ -1731,7 +1928,11 @@ struct Clients<'a> {
     skills: &'a mut Option<Client>,
     mind: &'a mut Option<Client>,
     actions: &'a mut Option<Client>,
+    light: &'a mut Option<Client>,
+    /// `pai-voice`, for the settings it keeps.
+    kept: &'a mut Option<Client>,
     memory: &'a mut Option<Client>,
+    expression: &'a mut Option<Client>,
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
     /// `pai-voice`, with the talk it says.
@@ -1788,11 +1989,12 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             asked_at_us,
             said_us,
             instead,
+            from,
         } => {
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
                 "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
-                "asked_at_us": asked_at_us});
+                "asked_at_us": asked_at_us, "from": from});
             if let Some(said_us) = said_us {
                 asked["said_us"] = Value::from(said_us);
             }
@@ -1820,6 +2022,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             })
             .and_then(|client| client.call(&id, &json!({"id": id, "end": of}), ACT_WAIT));
             taken(reply, clients.body)
+        }
+        Ask::Unlight { id, source, of } => {
+            let mut claim = claim(Priority::Idle);
+            claim.source = source;
+            let asked = json!({"op": "withdraw", "id": id, "of": of, "claim": claim});
+            let reply = held(clients.light, || light_client(bus))
+                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, clients.light)
         }
         Ask::Skill {
             id,
@@ -1876,25 +2086,53 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             label,
             seconds,
+            by,
             priority,
         } => {
-            let asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            let mut asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            asked["caller"] = caller(&by, private_room());
             let reply = held(clients.actions, || actions_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
             taken(reply, clients.actions)
         }
         Ask::Call {
+            source,
             id,
             cause,
             name,
             args,
+            by,
             priority,
+            said_us,
         } => {
-            let asked = json!({"op": "call", "name": name, "args": args, "id": id,
-                "cause": cause, "claim": claim(priority)});
-            let reply = held(clients.actions, || actions_client(bus))
-                .and_then(|client| client.call(&id, &asked, ACT_WAIT));
-            taken(reply, clients.actions)
+            let given = json!(args);
+            if settings::is_asked_here(&name, &given) {
+                return settings::set(
+                    bus,
+                    clients.kept,
+                    clients.tasks,
+                    &id,
+                    cause.as_deref(),
+                    &given,
+                );
+            }
+            let mut claim = claim(priority);
+            if let Some(source) = source {
+                claim.source = source;
+            }
+            let mut asked = json!({"op": "call", "name": name, "args": args, "id": id,
+                "cause": cause, "claim": claim});
+            let (client, make): (_, fn(&Bus) -> io::Result<Client>) = if of_the_light(&name) {
+                asked["said_us"] = json!(said_us);
+                (clients.light, light_client)
+            } else {
+                // `pai-actions` reads it with a reminder call alone, and passes over it with any other.
+                asked["caller"] = caller(&by, private_room());
+                (clients.actions, actions_client)
+            };
+            let reply =
+                held(client, || make(bus)).and_then(|client| client.call(&id, &asked, ACT_WAIT));
+            taken(reply, client)
         }
         Ask::Lamps(request) => lamps::ask(bus, clients.lamps, &request),
         Ask::Note(note) => {
@@ -1903,46 +2141,89 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
                 .and_then(|client| client.call(&note.id, &asked, ACT_WAIT));
             taken(reply, clients.memory)
         }
+        Ask::Feel { id, feel } => {
+            let reply = held(clients.expression, || expression_client(bus))
+                .and_then(|client| client.call(&id, &json!(feel), ACT_WAIT));
+            taken(reply, clients.expression)
+        }
         Ask::Task {
             id,
             line,
             work,
             start,
+            skill,
+            stop,
+            person,
+            on,
             priority,
         } => {
             let asked = tasks::TaskAsk {
                 id,
                 cause: line,
+                person,
+                on,
                 claim: claim(priority),
             };
             let tasks = clients
                 .tasks
                 .get_or_insert_with(|| tasks::Work::new(bus.clone()));
-            match start {
-                None => match tasks.offer(&asked, &work) {
-                    // Nothing started: the asker still has to ask the person.
-                    Ok(target) => Replied {
-                        result: Some(json!({"prepared": true, "target": target})),
-                        ends: Some(Went::Did),
-                        ..Replied::taken()
-                    },
-                    Err(why) => Replied {
-                        ends: Some(Went::Dropped),
-                        ..Replied::refused(&why)
-                    },
+            if let Some(which) = stop {
+                return stopped(tasks.stop(&asked, which));
+            }
+            let started = match (skill, start) {
+                (Some(skill), _) => tasks.skill(&asked, &skill, &work),
+                (None, Some(of)) => tasks.start(&asked, &of),
+                (None, None) => {
+                    return match tasks.offer(&asked, &work) {
+                        // Nothing started: the asker still has to ask the person.
+                        Ok(target) => Replied {
+                            result: Some(json!({"prepared": true, "target": target})),
+                            ends: Some(Went::Did),
+                            ..Replied::taken()
+                        },
+                        Err(why) => Replied {
+                            ends: Some(Went::Dropped),
+                            ..Replied::refused(&why)
+                        },
+                    };
+                }
+            };
+            match started {
+                Ok(task) => Replied {
+                    task: Some(task),
+                    ..Replied::taken()
                 },
-                Some(of) => match tasks.start(&asked, &of) {
-                    Ok(()) => Replied::taken(),
-                    Err(not) => Replied {
-                        ends: (!not.sent).then_some(Went::Dropped),
-                        result: Some(json!({"waits": not.waits})),
-                        ..Replied::refused(&not.why)
-                    },
+                Err(not) => Replied {
+                    ends: (!not.sent).then_some(Went::Dropped),
+                    result: Some(json!({"waits": not.waits})),
+                    ..Replied::refused(&not.why)
                 },
             }
         }
-        // The light is sent at once.
-        Ask::Light { .. } => Replied::refused("not_here"),
+        // The light is sent at once, and an act is played here.
+        Ask::Light { .. } | Ask::Act(_) => Replied::refused("not_here"),
+    }
+}
+
+/// How a stop of work went, as `pai-tasks` said it: the asker is told in its own words, and the
+/// ask ends here, since `pai-tasks` tells only the work's end.
+fn stopped(said: Result<Value, tasks::NotStopped>) -> Replied {
+    match said {
+        Ok(result) => Replied {
+            result: Some(result),
+            ends: Some(Went::Did),
+            ..Replied::taken()
+        },
+        Err(not) => Replied {
+            // Sent, and not known to have stopped anything yet.
+            ends: Some(if not.sent {
+                Went::Failed
+            } else {
+                Went::Dropped
+            }),
+            result: not.going.map(|going| json!({"going": going})),
+            ..Replied::refused(&not.why)
+        },
     }
 }
 
@@ -2011,6 +2292,37 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
     )
 }
 
+/// What a setting's end is told as: `set_setting.usage_reports`.
+fn named_setting(args: &serde_json::Map<String, Value>) -> String {
+    let name = args.get("name").and_then(Value::as_str);
+    pai_msgs::RobotOutcome::act(pai_msgs::SET_SETTING, name)
+        .unwrap_or_else(|| pai_msgs::SET_SETTING.to_owned())
+}
+
+const EXPRESSION: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-expression.service", "pai")];
+
+/// `expression/feel` is private: on a lamp only pai-expression's answer is taken.
+fn expression_client(bus: &Bus) -> io::Result<Client> {
+    pai_ipc::private_call::client(
+        bus,
+        pai_msgs::FeelAsk::SERVICE,
+        pai_msgs::FeelAsk::STEM,
+        BUS_NAME,
+        EXPRESSION,
+    )
+}
+
+/// Whether the setting `name` is the light's, asked of `pai-light` by name.
+fn of_the_light(name: &str) -> bool {
+    pai_msgs::ActionServer::of_setting(name) == Some(pai_msgs::ActionServer::Light)
+}
+
+/// `light/call` is private: on a lamp only pai-light's answer is taken.
+fn light_client(bus: &Bus) -> io::Result<Client> {
+    const LIGHT: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-light.service", "pai")];
+    pai_ipc::private_call::client(bus, LIGHT_CALL_SERVICE, LIGHT_CALL_TYPE, BUS_NAME, LIGHT)
+}
+
 /// `actions/call` is private: on a lamp only pai-actions' answer is taken.
 fn actions_client(bus: &Bus) -> io::Result<Client> {
     const ACTIONS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-actions.service", "pai")];
@@ -2033,6 +2345,31 @@ fn timer_call(
 ) -> Value {
     json!({"op": "call", "name": "set_timer", "args": {"text": label, "seconds": seconds},
         "id": id, "cause": cause, "claim": claim(priority)})
+}
+
+/// Who said `line`, by memory's id, as `world/state`'s `happened` has it (contract 0.159). None
+/// when nobody can tell: never a guess from who is in view.
+fn said_by(line: &str, world: &Value) -> Option<String> {
+    let entries = world["happened"]["entries"].as_array()?;
+    let heard =
+        (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
+    let person = heard["heard"]["person"].as_str()?;
+    pai_msgs::known::is_person_id(person).then(|| person.to_owned())
+}
+
+/// The switch the voice and `pai-skills` read too (`docs/switches.md`).
+const PRIVATE_ROOM: &str = "PAI_PRIVATE_ROOM";
+
+/// Whether the lamp is a private room, where each line hears and changes every reminder.
+fn private_room() -> bool {
+    pai_env::var(PRIVATE_ROOM).as_deref() == Ok("on")
+}
+
+/// Who a reminder call is for, as `pai-actions` takes it (its `schedule::Caller`): a reminder is
+/// kept as the one's who asked for it, and in a private room every line still sees it.
+fn caller(by: &turns::AskedBy, private_room: bool) -> Value {
+    json!({"asker": {"person": by.person, "owner": false}, "setter": by.person,
+        "everyone": private_room})
 }
 
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
@@ -2070,16 +2407,23 @@ impl Timers {
 
     /// The timers judged now, each with why it isn't set, if it isn't. The stream thinks on after it
     /// set one, and may ask it again: one with the label of a timer still running is that one.
+    /// One that answers a line `judged` knows no verdict on yet waits for it, as a talk does.
     fn due(
         &mut self,
         called: Option<(pai_msgs::CalledWhy, u64)>,
+        judged: impl Fn(&str) -> bool,
         now_us: u64,
     ) -> Vec<(ActRequest, Option<&'static str>)> {
         self.running.retain(|timer| timer.until_us > now_us);
         let mut due = Vec::new();
-        while let Some((_, since)) = self.waiting.front()
-            && now_us.saturating_sub(*since) >= TIMER_WAITS_US
-            && let Some((request, _)) = self.waiting.pop_front()
+        let ready = |(request, since): &(ActRequest, u64)| {
+            let waited_us = now_us.saturating_sub(*since);
+            let answers = request.action.answers.as_deref();
+            waited_us >= TIMER_WAITS_US
+                && (answers.is_none_or(&judged) || waited_us >= turns::VERDICT_WITHIN_US)
+        };
+        while let Some(at) = self.waiting.iter().position(ready)
+            && let Some((request, _)) = self.waiting.remove(at)
         {
             let label = label_of(&request);
             let again = self.running.iter().any(|timer| timer.label == label)
@@ -2238,6 +2582,155 @@ mod tests {
                 ("refused", Some(why))
             );
         }
+    }
+
+    /// The agent's door asks for an agent alone. What a work lit goes back as the work ends, and it
+    /// gets no turn after that.
+    #[test]
+    fn an_agents_door_asks_for_its_work_and_ends_it() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-agent-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-control.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-control.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.turns.line_ended("line-1", now);
+        let start: ActRequest = serde_json::from_value(json!({"id": "d1-a1", "at_us": now,
+            "cause": "line-1", "asked_by": "line-1", "from": "talk",
+            "action": {"kind": "task", "what": "start", "args": {"start": "d0-a1"}}}))
+        .unwrap();
+        // An unheard gate holds everything, a person's too: here it is heard, and open.
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        let gate = act.gate(now);
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.turns.work_started("d1-a1", 7);
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "door").unwrap();
+            let ask = |id: &str, from: &str, kind: &str, what: &str| {
+                json!({"id": id, "at_us": pai_ipc::monotonic_us(), "from": from,
+                    "task": (from == "agent").then_some(7),
+                    "action": {"kind": kind, "what": what}})
+            };
+            let bodies = [
+                ask("c1", "talk", "body", "nod"),
+                ask("c2", "agent", "light", "blue"),
+                ask("c3", "agent", "withdraw", "c9"),
+                ask("c4", "agent", "withdraw", "7"),
+                ask("c5", "agent", "light", "blue"),
+            ];
+            bodies.map(|body| {
+                // Each in a turn of the loop of its own, so that the light is seen between two.
+                thread::sleep(Duration::from_millis(20));
+                let id = body["id"].as_str().unwrap().to_owned();
+                let reply = client.call(&id, &body, Duration::from_secs(5)).unwrap();
+                let reply = serde_json::from_value::<ActAskReply>(reply).unwrap();
+                (reply.turn, reply.why)
+            })
+        });
+        let mut shone = false;
+        while !asker.is_finished() {
+            let now = pai_ipc::monotonic_us();
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            act.poll(now);
+            shone |= !act.lit.is_empty();
+            thread::sleep(Duration::from_millis(2));
+        }
+        let replies = asker.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+        let refused = |why: &str| ("refused".to_owned(), Some(why.to_owned()));
+        let given = ("given".to_owned(), None);
+        assert_eq!(
+            replies,
+            [
+                refused("not_allowed"),
+                given.clone(),
+                refused("over"),
+                given,
+                refused("stopped"),
+            ]
+        );
+        assert!(shone && act.lit.is_empty(), "{:?}", act.lit);
+    }
+
+    /// An agent's light with a time is its work's own at `pai-light`, and is taken back there: by its
+    /// id, and with the work.
+    #[test]
+    fn an_agents_light_for_a_while_is_taken_back_where_it_is_held() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-unlight-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut light = Server::bind_private_for_test(
+            &bus,
+            LIGHT_CALL_SERVICE,
+            LIGHT_CALL_TYPE,
+            "part",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| ())).unwrap();
+        let now = pai_ipc::monotonic_us();
+        act.turns.line_ended("line-1", now);
+        (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+        let gate = act.gate(now);
+        let start: ActRequest = serde_json::from_value(json!({"id": "d1-a1", "at_us": now,
+            "cause": "line-1", "asked_by": "line-1", "from": "talk",
+            "action": {"kind": "task", "what": "start", "args": {"start": "d0-a1"}}}))
+        .unwrap();
+        let taken = act.turns.request(&start, &gate, &|_| Some(true), now);
+        assert!(matches!(taken, turns::Taken::Given(_)), "{taken:?}");
+        act.turns.work_started("d1-a1", 7);
+        let agents = |id: &str, kind: &str, what: &str, args: Value| -> ActRequest {
+            serde_json::from_value(json!({"id": id, "at_us": now, "from": "agent", "task": 7,
+                "action": {"kind": kind, "what": what, "args": args}}))
+            .unwrap()
+        };
+        let mut heard = || {
+            let call = light.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let body = call.body.clone();
+            light.reply(call, Ok(json!({"ok": true}))).unwrap();
+            assert_eq!(body["claim"]["source"], "agent:7");
+            body
+        };
+        let blue = agents("c1", "call", "light", json!({"to": "blue", "seconds": 60}));
+        let taken = act.weigh(&blue, &gate, now);
+        act.taken(&blue, taken, now);
+        let body = heard();
+        assert_eq!((&body["op"], &body["id"]), (&json!("call"), &json!("c1")));
+        assert_eq!(body["said_us"], Value::Null, "a stop ends it");
+        let back = agents("c2", "withdraw", "c1", json!({}));
+        assert_eq!(act.withdraw(&back, now), Ok(true));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &json!("c1"))
+        );
+        let over = agents("c3", "withdraw", "7", json!({}));
+        assert_eq!(act.withdraw(&over, now), Ok(false));
+        let body = heard();
+        assert_eq!(
+            (&body["op"], &body["of"]),
+            (&json!("withdraw"), &Value::Null)
+        );
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// The wait between two turns ends as the talker asks, and as the part it waits for answers.
@@ -2540,22 +3033,33 @@ mod tests {
         timers.waiting.push_back((timer.clone(), 20 * S));
         assert!(
             timers
-                .due(Some((CalledWhy::Name, 12 * S)), 20 * S)
+                .due(Some((CalledWhy::Name, 12 * S)), |_| false, 20 * S)
                 .is_empty()
         );
         let for_me = Some((CalledWhy::ForMe, 20 * S + 1));
         let talkers = [(timer.clone(), Some("not_ours"))];
-        assert_eq!(timers.due(for_me, 21 * S), talkers);
+        assert_eq!(timers.due(for_me, |_| false, 21 * S), talkers);
+        // One that names its line waits for the verdict on it, however long the model thinks, and
+        // holds up no other.
+        let mut answers = timer.clone();
+        answers.action.answers = Some("l-1".to_owned());
+        timers.waiting.push_back((answers.clone(), 20 * S));
+        timers.waiting.push_back((asked("s3-0", "rice"), 20 * S));
+        let due = timers.due(None, |_| false, 22 * S);
+        assert_eq!(due, [(asked("s3-0", "rice"), None)]);
+        let late = Some((CalledWhy::ForMe, 23 * S));
+        let talkers = [(answers, Some("not_ours"))];
+        assert_eq!(timers.due(late, |line| line == "l-1", 23 * S), talkers);
         // One of its own idea, with nobody's line behind it, is set.
         timers.waiting.push_back((timer.clone(), 20 * S));
-        assert_eq!(timers.due(None, 21 * S), [(timer.clone(), None)]);
+        assert_eq!(timers.due(None, |_| false, 21 * S), [(timer.clone(), None)]);
         timers.set(&timer);
         // Asked again by its next steps while it runs, it is the same timer; another label is not.
         for (id, what) in [("s2-0", "Tea"), ("s2-1", "eggs"), ("s2-2", "eggs")] {
             timers.waiting.push_back((asked(id, what), 25 * S));
         }
         let why: Vec<_> = timers
-            .due(None, 26 * S)
+            .due(None, |_| false, 26 * S)
             .into_iter()
             .map(|due| due.1)
             .collect();
@@ -2563,7 +3067,7 @@ mod tests {
         // Once it rang, tea may be timed again.
         timers.waiting.push_back((asked("s9-0", "tea"), 620 * S));
         let why: Vec<_> = timers
-            .due(None, 621 * S)
+            .due(None, |_| false, 621 * S)
             .into_iter()
             .map(|due| due.1)
             .collect();
@@ -2576,6 +3080,36 @@ mod tests {
                 &json!("set_timer"),
                 &json!({"text": "tea", "seconds": 600})
             )
+        );
+    }
+
+    /// A reminder call says who asked for it: the known person whose line it came from, as the world
+    /// told it, and nobody when the line is nobody's known, isn't there, or was never said.
+    #[test]
+    fn a_reminder_call_says_who_said_its_line() {
+        let ana = "p-0123456789abcdef";
+        let world = json!({"people": [{"track": "f1", "person": "p-00000000000000aa"}],
+            "happened": {"n": 4, "entries": [
+                {"n": 1, "kind": "heard", "ref": "l1", "heard": {"words": "one", "person": ana}},
+                {"n": 2, "kind": "judged", "ref": "l1", "judged": "yes"},
+                {"n": 3, "kind": "heard", "ref": "l2", "heard": {"words": "two"}},
+                {"n": 4, "kind": "heard", "ref": "l3", "heard": {"person": "Ana"}}]}});
+        assert_eq!(said_by("l1", &world).as_deref(), Some(ana));
+        for line in ["l2", "l3", "l4"] {
+            assert_eq!(said_by(line, &world), None, "{line}");
+        }
+        assert_eq!(said_by("l1", &json!({})), None);
+        let by = turns::AskedBy {
+            line: Some("l1".into()),
+            person: Some(ana.into()),
+        };
+        assert_eq!(
+            caller(&by, true),
+            json!({"asker": {"person": ana, "owner": false}, "setter": ana, "everyone": true})
+        );
+        assert_eq!(
+            caller(&turns::AskedBy::default(), false),
+            json!({"asker": {"person": null, "owner": false}, "setter": null, "everyone": false})
         );
     }
 
@@ -2886,6 +3420,192 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// Expression is named as its unit runs, or a lamp would take no answer of its.
+    #[test]
+    fn the_user_named_for_pai_expression_is_its_units() {
+        let unit = include_str!("../../../deploy/product/pai-expression.service");
+        let user = unit.lines().find_map(|line| line.strip_prefix("User="));
+        assert_eq!(Some(EXPRESSION[0].user), user);
+    }
+
+    /// A feeling is asked of `pai-expression` with the step it is felt by, on a lamp a person has just
+    /// stopped too: it moves nothing itself.
+    #[test]
+    fn a_feeling_is_asked_of_expression_whatever_holds_the_lamp() {
+        use pai_msgs::FeelAsk;
+        let root = std::path::PathBuf::from(format!("/tmp/pact-fl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut expression = Server::bind_private_for_test(
+            &bus,
+            FeelAsk::SERVICE,
+            FeelAsk::STEM,
+            "expression",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        act.stop(
+            &serde_json::from_value(json!({"id": "l-1", "by": "said", "said_us": 6, "at_us": 6}))
+                .unwrap(),
+            6,
+        );
+        let request: ActRequest = serde_json::from_value(json!({
+            "id": "9-feel", "at_us": 5, "cause": "9", "from": "thought",
+            "action": {"kind": "feel", "what": "happy", "args": {"strength": "big"}}
+        }))
+        .unwrap();
+        request.check().unwrap();
+        let gate = act.gate(7);
+        let taken = act.weigh(&request, &gate, 7);
+        act.taken(&request, taken, 7);
+        let call = expression
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the feeling is asked of expression");
+        assert_eq!(
+            call.body,
+            json!({"id": "9", "kind": "happy", "strength": "big"})
+        );
+        expression
+            .reply(call, Ok(json!({"ok": true, "step": "9"})))
+            .unwrap();
+        // The same step's again is no second ask.
+        let taken = act.weigh(&request, &gate, 8);
+        assert!(matches!(taken, turns::Taken::Passed("seen")), "{taken:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
+    /// back to the asker. `pai-actions` is asked nothing of it.
+    #[test]
+    fn a_light_by_name_is_asked_of_the_light() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-lc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let part = |service: &str, stem: &str| {
+            Server::bind_private_for_test(
+                &bus,
+                service,
+                stem,
+                "part",
+                &[pai_bus::Writer::new("pai-act.service", "root")],
+                pai_bus::caller::Caller {
+                    pid: 1,
+                    uid: 0,
+                    unit: Some("pai-act.service".into()),
+                },
+            )
+            .unwrap()
+        };
+        let mut light = part(LIGHT_CALL_SERVICE, LIGHT_CALL_TYPE);
+        let mut actions = part(ACTIONS_CALL_SERVICE, ACTIONS_CALL_TYPE);
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let request: ActRequest = serde_json::from_value(json!({
+            "id": "c-1", "at_us": 5, "cause": "l-1", "asked_by": "l-1", "from": "talk",
+            "action": {"kind": "call", "what": "light", "args": {"to": "blue"}}
+        }))
+        .unwrap();
+        act.turns.line_ended("l-1", 4);
+        // An unheard gate holds everything, a person's too: here it is heard, and open.
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let taken = act.weigh(&request, &gate, 7);
+        act.taken(&request, taken, 7);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(
+            (
+                &call.body["name"],
+                &call.body["args"],
+                &call.body["id"],
+                &call.body["cause"]
+            ),
+            (
+                &json!("light"),
+                &json!({"to": "blue"}),
+                &json!("c-1"),
+                &json!("l-1")
+            )
+        );
+        // When they asked: a stop leaves the light that is theirs.
+        assert_eq!(call.body["said_us"], 4);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // One in a line whose end nobody knows, as a written one's, is theirs too.
+        let written = ActRequest {
+            id: "c-2".into(),
+            at_us: 6,
+            asked_by: Some("l-2".into()),
+            ..request
+        };
+        let taken = act.weigh(&written, &gate, 8);
+        act.taken(&written, taken, 8);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], 6);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        // A skill's, in a run a person asked for, is the skill's: a stop ends it.
+        let mut skills = ActRequest {
+            id: "c-3".into(),
+            at_us: 8,
+            from: pai_msgs::ActFrom::Skill,
+            ..written
+        };
+        skills.action.args =
+            serde_json::from_value(json!({"to": "blue", "seconds": 60, "source": "skill:tea"}))
+                .unwrap();
+        skills.check().unwrap();
+        let taken = act.weigh(&skills, &gate, 9);
+        act.taken(&skills, taken, 9);
+        let call = light
+            .recv(Duration::from_secs(5))
+            .unwrap()
+            .expect("the light is asked");
+        assert_eq!(call.body["said_us"], Value::Null);
+        light.reply(call, Ok(json!({"ok": true}))).unwrap();
+        assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// One passed over ends as the light's own act, as `pai-light` would tell it.
+    #[test]
+    fn a_light_by_name_passed_over_ends_as_the_lights() {
+        let ended = |what: &str, args: Value| {
+            let request: ActRequest = serde_json::from_value(json!({
+                "id": "c-1", "at_us": 5, "cause": "l-1", "from": "talk",
+                "action": {"kind": "call", "what": what, "args": args}
+            }))
+            .unwrap();
+            let ended = Ended::of(&request).unwrap();
+            (ended.who, ended.what)
+        };
+        assert_eq!(
+            ended("light", json!({"to": "off"})),
+            (pai_msgs::Actor::Light, "light.off".to_owned())
+        );
+        assert_eq!(
+            ended("volume_up", json!({})),
+            (pai_msgs::Actor::Actions, "volume_up".to_owned())
+        );
+    }
+
     /// Seam 3 (contract 0.115): an ask passed over ends with one `robot/outcome` under its id, so
     /// the mind that asked is told; the same id again, already asked, gets no second end.
     #[test]
@@ -3114,26 +3834,58 @@ mod tests {
         let warm = warm();
         let mut blue = warm.clone();
         blue.insert("colour".into(), json!("blue"));
-        lit(&mut kept, Priority::Skill, &warm, false, None, 100);
-        lit(&mut kept, Priority::Skill, &blue, false, Some(9), 200);
-        lit(&mut kept, Priority::Idle, &warm, false, None, 50);
-        lit(&mut kept, Priority::Conversation, &warm, false, None, 300);
-        lit(&mut kept, Priority::Conversation, &warm, true, None, 300);
+        let of = |source: Option<&str>, priority, light: &serde_json::Map<String, Value>| Lit {
+            ask: "a1".into(),
+            from: pai_msgs::ActFrom::Thought,
+            source: source.map(str::to_owned),
+            priority,
+            light: light.clone(),
+            asked_us: None,
+            owed: false,
+            until_us: 300,
+        };
+        let newest = Lit {
+            asked_us: Some(9),
+            ..of(None, Priority::Skill, &blue)
+        };
+        // A skill's light at the same claim is another asker's: neither takes the other's place.
+        let skills = of(Some("skill:tea"), Priority::Skill, &warm);
+        let lapsed = Lit {
+            until_us: 50,
+            ..of(Some("skill:song"), Priority::Skill, &warm)
+        };
+        // The ring keeps one for each asker, whatever its priority: the older has gone there.
+        lit(&mut kept, of(None, Priority::Conversation, &warm), false);
+        lit(&mut kept, skills.clone(), false);
+        lit(&mut kept, newest.clone(), false);
+        lit(&mut kept, lapsed, false);
+        lit(
+            &mut kept,
+            of(Some("skill:nap"), Priority::Skill, &warm),
+            false,
+        );
+        lit(
+            &mut kept,
+            of(Some("skill:nap"), Priority::Skill, &warm),
+            true,
+        );
         // Asked at 9: a stop said before that leaves it.
-        assert!(still_lit(&mut kept, 9, 60).is_empty());
+        assert_eq!(still_lit(&mut kept, 9, 60), vec![skills]);
         let back = still_lit(&mut kept, 10, 60);
-        assert_eq!(back, vec![(Priority::Skill, blue)]);
+        assert_eq!(back, vec![newest]);
         assert!(kept.is_empty());
         assert!(still_lit(&mut kept, 10, 60).is_empty());
         // Given back as `settle` is: the claim asked again, already lapsed.
         let shown = Shown {
             light: warm,
             pattern: None,
+            pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us: 0,
             back: true,
         };
-        let request = light_request("stop-1", None, shown, Priority::Skill).unwrap();
+        let request = light_request("stop-1", None, None, shown, Priority::Skill).unwrap();
         assert!(request.claim.until_us <= pai_ipc::monotonic_us());
         assert_eq!(request.claim.priority, Priority::Skill);
     }
@@ -3245,7 +3997,231 @@ mod tests {
         let now = pai_ipc::monotonic_us();
         let back = still_lit(&mut act.lit, now, now);
         assert_eq!(back.len(), 1);
-        assert_eq!(back[0].1["colour"], "blue");
+        assert_eq!(back[0].light["colour"], "blue");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The longest light over time, every pixel of every frame drawn, goes through `act/ask` and to
+    /// the ring's own topic whole.
+    #[test]
+    fn the_longest_drawn_light_goes_through_the_door() {
+        let root = std::path::PathBuf::from(format!("/tmp/act-frames-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let door = Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            BUS_NAME,
+            &[pai_bus::Writer::new("pai-control.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-control.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open_with(&bus, &bus, door, Box::new(|_| ())).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let drawn = pai_msgs::DrawnLight {
+            step_ms: 100,
+            frames: vec![
+                vec![[255; 3]; pai_msgs::LightRequest::PIXELS];
+                pai_msgs::DrawnLight::MOST_FRAMES
+            ],
+        };
+        let body = json!({"id": "c1", "at_us": pai_ipc::monotonic_us(), "from": "computer",
+            "drawn": drawn, "action": {"kind": "light", "what": "red",
+                "args": {"level": 3, "source": "control:c_1", "lasts_ms": 10_000}}});
+        let asker = thread::spawn(move || {
+            let mut client =
+                Client::new_private(&bus, ActAskReply::SERVICE, ActAskReply::STEM, "door").unwrap();
+            client.call("c1", &body, Duration::from_secs(5)).unwrap()
+        });
+        while !asker.is_finished() {
+            let now = pai_ipc::monotonic_us();
+            (act.senses_at, act.hold_at) = (Some((now, true)), Some((now, Vec::new())));
+            act.poll(now);
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(asker.join().unwrap()["turn"], "given");
+        let light = ring.recv(Duration::from_secs(1)).unwrap().unwrap();
+        let light: pai_msgs::LightRequest = light.parse().unwrap();
+        assert_eq!(light.drawn, Some(drawn));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A light that is owed, as a watch's sign is, stays through a person's stop, is renewed after it,
+    /// and is taken new while the gate holds everything or the lamp sleeps. Only its asker ends it. Any
+    /// other light of the same skill's ends at the stop and is held after it.
+    #[test]
+    fn a_light_that_is_owed_stays_through_a_stop_and_a_hold() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-owed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (pai_msgs::LightRequest::TOPIC, pai_msgs::LightRequest::TYPE);
+        let mut ring = bus.subscribe_typed(topic, "ring", kind).unwrap();
+        let gate = |scope: Option<&str>| turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: scope.map(str::to_owned).into_iter().collect(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let asked = |id: &str, source: &str, owed: bool, at_us: u64| -> ActRequest {
+            let mut args = json!({"level": 1, "source": source, "lasts_ms": 15_000});
+            if owed {
+                args[ActRequest::OWED] = json!(true);
+            }
+            let request: ActRequest = serde_json::from_value(json!({"id": id, "at_us": at_us,
+                "from": "skill", "action": {"kind": "light", "what": "blue", "args": args}}))
+            .unwrap();
+            request.check().unwrap();
+            request
+        };
+        let mut ask = |act: &mut Act, request: &ActRequest, scope: Option<&str>| {
+            let taken = act.turns.request(request, &gate(scope), &|_| None, 1);
+            let why = match &taken {
+                turns::Taken::Passed(why) => Some(*why),
+                _ => None,
+            };
+            act.taken(request, taken, 1);
+            let sent = ring.recv(Duration::ZERO).unwrap().is_some();
+            assert_eq!(sent, why.is_none(), "{}", request.id);
+            why
+        };
+        assert_eq!(
+            ask(&mut act, &asked("g1", "skill:guard", true, 5), None),
+            None
+        );
+        assert_eq!(
+            ask(&mut act, &asked("t1", "skill:tea", false, 5), None),
+            None
+        );
+        // A person's stop.
+        let now = pai_ipc::monotonic_us();
+        act.turns.stop(now, now);
+        let over = still_lit(&mut act.lit, now, now);
+        let over: Vec<_> = over.iter().map(|lit| lit.ask.as_str()).collect();
+        assert_eq!(over, ["t1"]);
+        // After it the gate holds all; asleep, all that is the lamp's own.
+        for (n, scope) in ["all", "own"].into_iter().enumerate() {
+            let renewed = asked("g1", "skill:guard", true, now + 9);
+            assert_eq!(ask(&mut act, &renewed, Some(scope)), None);
+            // Asked before the stop, and come after it.
+            let new = asked(&format!("g{}", n + 2), "skill:watch", true, 5);
+            assert_eq!(ask(&mut act, &new, Some(scope)), None);
+            let light = asked(&format!("t{}", n + 2), "skill:tea", false, now + 9);
+            assert_eq!(ask(&mut act, &light, Some(scope)), Some("held"));
+        }
+        let back: ActRequest =
+            serde_json::from_value(json!({"id": "w", "at_us": now, "from": "skill",
+            "action": {"kind": "withdraw", "what": "g1", "args": {"source": "skill:guard"}}}))
+            .unwrap();
+        assert_eq!(act.withdraw(&back, 2), Ok(false));
+        assert!(act.lit.iter().all(|lit| lit.ask != "g1"));
+        // Nobody but a skill, for a light in its own name, says it is one.
+        for (from, kind, owed) in [
+            ("thought", "light", json!(true)),
+            ("skill", "body", json!(true)),
+            ("skill", "light", json!(false)),
+        ] {
+            let said: ActRequest = serde_json::from_value(json!({"id": "x", "at_us": 1, "from": from,
+                "action": {"kind": kind, "what": "nod", "args": {"source": "skill:tea", "owed": owed}}}))
+            .unwrap();
+            assert!(said.check().is_err(), "{from} {kind} {owed}");
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Every light goes to the ring under its asker's own name, a computer's with the pixels it
+    /// draws. A stop gives back the lamp's own and a skill's, and leaves the app's and a computer's.
+    #[test]
+    fn each_askers_light_keeps_its_own_name_at_the_ring() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-whose-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let mut ring = bus
+            .subscribe_typed(
+                pai_msgs::LightRequest::TOPIC,
+                "ring",
+                pai_msgs::LightRequest::TYPE,
+            )
+            .unwrap();
+        let open = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        let pixels = json!(vec![[9, 8, 7]; pai_msgs::LightRequest::PIXELS]);
+        for (id, from, args) in [
+            ("a1", "thought", json!({"level": 2})),
+            ("a2", "skill", json!({"level": 2, "source": "skill:tea"})),
+            (
+                "a3",
+                "computer",
+                json!({"level": 2, "source": "control:c_1", "pixels": pixels}),
+            ),
+            ("a4", "app", json!({"level": 2})),
+        ] {
+            let request: ActRequest = serde_json::from_value(json!({"id": id, "at_us": 1,
+                "cause": "c", "from": from, "action": {"kind": "light", "what": "blue", "args": args}}))
+            .unwrap();
+            request.check().unwrap();
+            let taken = act.turns.request(&request, &open, &|_| None, 1);
+            act.taken(&request, taken, 1);
+        }
+        let mut heard = || {
+            let mut heard = Vec::new();
+            while let Some(message) = ring.recv(Duration::ZERO).unwrap() {
+                let light: pai_msgs::LightRequest = message.parse().unwrap();
+                heard.push((light.claim.source, light.pixels.is_some(), light.id));
+            }
+            heard
+        };
+        let named = |source: &str, pixels, id: Option<&str>| {
+            (source.to_owned(), pixels, id.map(str::to_owned))
+        };
+        assert_eq!(
+            heard(),
+            [
+                named(SOURCE, false, Some("a1")),
+                named("skill:tea", false, Some("a2")),
+                named("control:c_1", true, Some("a3")),
+                named(ActRequest::APP, false, Some("a4")),
+            ]
+        );
+        let now = pai_ipc::monotonic_us();
+        let over = still_lit(&mut act.lit, now, now);
+        act.give_back("stop-1", over);
+        assert_eq!(
+            heard(),
+            [named(SOURCE, false, None), named("skill:tea", false, None)]
+        );
+        // The computer takes its own back; the app's isn't its to take.
+        for (of, gone) in [("a4", false), ("a3", true)] {
+            let back: ActRequest = serde_json::from_value(json!({"id": "w", "at_us": 2,
+                "from": "computer", "action": {"kind": "withdraw", "what": of,
+                    "args": {"source": "control:c_1"}}}))
+            .unwrap();
+            back.check().unwrap();
+            assert_eq!(act.withdraw(&back, 2).is_ok(), gone);
+        }
+        assert_eq!(heard(), [named("control:c_1", false, None)]);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -3264,11 +4240,13 @@ mod tests {
             let shown = Shown {
                 light: warm(),
                 pattern: None,
+                pixels: None,
+                drawn: None,
                 fade_ms: None,
                 lasts_us: 1_000_000,
                 back: false,
             };
-            of_the_mood(light_request(id, Some(cause), shown, Priority::Idle).unwrap())
+            of_the_mood(light_request(id, Some(cause), None, shown, Priority::Idle).unwrap())
         };
         let glow = sent("feeling-1", ActRequest::FEELING);
         glow.check().unwrap();
@@ -3296,6 +4274,8 @@ mod tests {
         let shown = |back: bool, lasts_us: u64| Shown {
             light: warm(),
             pattern: None,
+            pixels: None,
+            drawn: None,
             fade_ms: None,
             lasts_us,
             back,
@@ -3303,6 +4283,7 @@ mod tests {
         let asked = light_request(
             "s1-0",
             Some("s1"),
+            None,
             shown(false, turns::HOLDS_US),
             Priority::Skill,
         )
@@ -3315,6 +4296,7 @@ mod tests {
         let back = light_request(
             "s2-0",
             Some("s2"),
+            None,
             shown(true, turns::HOLDS_US),
             Priority::Idle,
         )
@@ -3326,7 +4308,7 @@ mod tests {
         let mut notice = shown(false, 1_500_000);
         notice.pattern = Some(json!({"kind": "breathe", "period_ms": 4000, "low": 1}));
         notice.fade_ms = Some(1_000);
-        let asked = light_request("n1", Some("arrive"), notice, Priority::Idle).unwrap();
+        let asked = light_request("n1", Some("arrive"), None, notice, Priority::Idle).unwrap();
         assert!(asked.claim.until_us <= pai_ipc::monotonic_us() + 1_500_000);
         assert!(asked.pattern.is_some());
         assert_eq!(asked.fade_ms, Some(1_000));

@@ -145,8 +145,7 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   endpoint that isn't https) is passed over for the relay, said by its
   error's kind.
 
-**The answers are the mind's.** With the voice's `PAI_SECOND_CHAT=agent` (the
-product), the voice leaves the person's model key unused, and `pai-mind` asks
+**The answers are the mind's.** The voice leaves the person's model key unused, and `pai-mind` asks
 the person's model itself, from its unit's copies of the same folder's model files (`--own-keys`,
 one `LoadCredential=` each, made as it starts; [mind.md](mind.md), "The model"). The lamp's own model answers when the
 person's gives no first word. Deepgram's and the voices' keys stay the voice's.

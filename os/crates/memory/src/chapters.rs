@@ -481,6 +481,40 @@ impl Days {
         self.mark_used(person, &used)?;
         Ok(found)
     }
+
+    /// The newest chapter of `person`'s, for their own topic (`crate::told`). Not a recall, so it
+    /// isn't marked as used: said each time something changes, it would never fade.
+    pub fn newest_chapter(&self, person: &Person) -> Result<Option<pai_msgs::Chapter>> {
+        known(person)?;
+        Ok(self
+            .db
+            .query_row(
+                "SELECT json_extract(n.detail,'$.from'),json_extract(n.detail,'$.to'),e.text FROM entries e JOIN nightly_items n ON n.rid=e.rid WHERE e.person=?1 AND e.active=1 AND n.kind='chapter' ORDER BY e.day DESC,e.id DESC LIMIT 1",
+                [person.as_str()],
+                |r| {
+                    Ok(pai_msgs::Chapter {
+                        from: r.get(0)?,
+                        to: r.get(1)?,
+                        text: r.get(2)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// What the night wrote of `id` (`crate::told`): the summary and the newest chapter.
+    pub fn written_of(&mut self, id: &str) -> Result<crate::told::Written> {
+        let person = Person::new(id).ok_or_else(|| bad("not a person"))?;
+        let summary = self.summary(&person)?;
+        Ok(crate::told::Written {
+            summary: summary
+                .as_ref()
+                .and_then(|summary| summary["text"].as_str())
+                .unwrap_or_default()
+                .to_owned(),
+            week: self.newest_chapter(&person)?,
+        })
+    }
 }
 
 /// Expiry: weekly jobs past a day go (their chapters stay).

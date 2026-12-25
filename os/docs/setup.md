@@ -134,11 +134,12 @@ it; `tools/vision-session.sh`, #9325), tasks
 `/var/lib/pai-tasks/store` and their targets (`targets.json` beside it), the
 skills' state `/var/lib/pai-skills-state` (daily routine claims included),
 the pushed skills and the owner's yes to them `/var/lib/pai/skills-dev`, the
+acts added on the lamp `/var/lib/pai-acts`, the
 lasting light and volume limits `/var/lib/pai-output-caps`, schedule `/var/lib/pai-schedule/store`, voice sessions
-`/var/lib/pai/voice/sessions`, reminder delivery
-`/var/lib/pai/voice/schedule-delivery`, with each reminder's offline clip,
-its words as sound, inside it at `schedule-delivery/ring-clips`
-(`PAI_OFFLINE_RINGS`, #8708; no plan path of its own, #7771), the
+`/var/lib/pai/voice/sessions`, each reminder's clip,
+its words as sound, in
+`/var/lib/pai/voice/schedule-delivery/ring-clips` (#8708; the plan wipes
+`schedule-delivery`, #7771), the
 conversation thread
 `/run/pai-voice/thread.json`, the voice's first-output log
 `/var/lib/pai/voice/first-output`, what the voice has told of tasks
@@ -1006,7 +1007,8 @@ or a setting included, gets the same refusal with nothing changed. The
 third is `pai-voice.service`, by its cgroup (`keys::VOICE_CGROUP`), for the
 language or the voice asked out loud at the lamp alone ("Lamp, speak Spanish
 from now on", "use Brian's voice": the voice's `change_language` and
-`change_voice`, `crates/voice/src/language_asked.rs`): its line is read, and
+`change_voice`, and `voice/set` for `pai-act` (contract 0.167), all in
+`crates/voice/src/language_asked.rs`): its line is read, and
 only exactly one key, `{"language": string}` or `{"voice": string}`, is taken
 (`change::voice_asker_may`), the value then checked again by `parse` as the
 app's is (the 8 codes; a name in `ELEVENLABS_VOICES`); any other line from
@@ -1042,6 +1044,18 @@ restart waits. `pai-setup-language.service`, a one-shot in `pai.target`,
 publishes it again at each start of the lamp, because `/run/pai-bus` starts
 empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
 --enable`; without `--enable` it only prints the value).
+
+The time zone a person gave goes the same way, as `setup/zone`
+(`pai_msgs::SetupZone`, contract 0.190): at the same times, and after each new
+zone. It is `null` for the zone install wrote from the image's, which `zone.env`
+tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
+
+The voice the lamp speaks in goes with them, as `setup/voice`
+(`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
+or the person's own with its service in `own`. The change helper publishes it
+after each new language and each new voice, and the keys helper after each change of
+a person's own keys. `pai-mind` reads it for `status`, and the voice before it
+takes another, which would never be heard over a person's own.
 
 The value has no lifespan and nothing renews it, since setup has no resident
 program. It stays until the next publish. `pai-skills` reads it for the

@@ -76,6 +76,7 @@ mod tests {
                 what: "nod".into(),
                 args: Default::default(),
             }],
+            digest: None,
             start_us: 90,
             state,
             why: (state == LampsPlanState::Off).then(|| "person".into()),

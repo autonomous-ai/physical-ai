@@ -2692,7 +2692,7 @@ const NEW_SKILL: &str = "name = \"dance\"\n[permissions]\ntopics = [\"voice/hear
 fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     let mut lamp = Lamp::new().with_skills(
         SKILLS_BEFORE_CHECKS,
-        &[("dance", OLD_SKILL), ("reminders", OLD_SKILL)],
+        &[("dance", OLD_SKILL), ("head-pat", OLD_SKILL)],
     );
     let old = sha(SKILLS_BEFORE_CHECKS);
     let checks = skills_with_checks("2", "");
@@ -2707,7 +2707,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     assert!(
         matches!(&outcome, Outcome::Refused(why)
             if why.contains("dance (voice/heard is not in [permissions] topics)")
-                && why.contains("reminders")
+                && why.contains("head-pat")
                 && why.contains("/var/lib/pai/skills")),
         "{outcome:?}"
     );
@@ -2727,7 +2727,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     // The build's skills placed (as `lamp-update install` does): the next
     // round switches, and under the new lamp-skills both load.
     lamp.write_skill("dance", NEW_SKILL);
-    lamp.write_skill("reminders", NEW_SKILL);
+    lamp.write_skill("head-pat", NEW_SKILL);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.skills_link(), sha(&checks));
     assert_eq!(lamp.calls(), ["reload", "restart lamp-skills.service"]);
@@ -2742,7 +2742,7 @@ fn a_round_does_not_switch_lamp_skills_onto_checks_its_old_folders_fail() {
     let listed = String::from_utf8(listed.stdout).unwrap();
     assert!(!listed.contains("not loaded"), "{listed}");
     assert!(
-        listed.contains("dance") && listed.contains("reminders"),
+        listed.contains("dance") && listed.contains("head-pat"),
         "{listed}"
     );
 }
@@ -2909,14 +2909,14 @@ fn bundle(files: &[(&str, &str)]) -> String {
     .unwrap()
 }
 
-/// The build's dance and reminders, with #1698's `[permissions]`, and a new
+/// The build's dance and head-pat, with #1698's `[permissions]`, and a new
 /// product skill with a file in a folder of its own.
 fn product_skills_of_build() -> String {
     bundle(&[
         ("dance/skill.toml", NEW_SKILL),
         ("dance/SKILL.md", "Dance, the build's."),
-        ("reminders/skill.toml", NEW_SKILL),
-        ("reminders/SKILL.md", "Reminders, the build's."),
+        ("head-pat/skill.toml", NEW_SKILL),
+        ("head-pat/SKILL.md", "Head pat, the build's."),
         ("welcome-back/skill.toml", NEW_SKILL),
         ("welcome-back/lights/warm_glow.toml", "glow"),
     ])
@@ -2950,21 +2950,21 @@ fn lamp_before_permissions() -> Lamp {
         SKILLS_BEFORE_CHECKS,
         &[
             ("dance", OLD_SKILL),
-            ("reminders", OLD_SKILL),
+            ("head-pat", OLD_SKILL),
             ("mine", NEW_SKILL),
         ],
     );
     lamp.put_skill_file("dance/SKILL.md", "Dance, install's.");
     lamp.put_skill_file(
-        "reminders/SKILL.md",
-        "Reminders, as this lamp's person wrote them.",
+        "head-pat/SKILL.md",
+        "Head pat, as this lamp's person wrote them.",
     );
     lamp.put_skill_file("mine/SKILL.md", "Mine.");
     lamp.record_as_installs(&[
         ("dance/skill.toml", OLD_SKILL),
         ("dance/SKILL.md", "Dance, install's."),
-        ("reminders/skill.toml", OLD_SKILL),
-        ("reminders/SKILL.md", "Reminders, install's."),
+        ("head-pat/skill.toml", OLD_SKILL),
+        ("head-pat/SKILL.md", "Head pat, install's."),
     ]);
     lamp
 }
@@ -2985,7 +2985,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     fs::remove_file(lamp.root.join(format!("{PRODUCT_SKILLS}/dance/SKILL.md"))).unwrap();
     let state_dir = lamp.root.join("var/lib/pai-skills-state");
     fs::create_dir_all(&state_dir).unwrap();
-    let off = "reminders\n";
+    let off = "head-pat\n";
     let daily = "{\"consumed\":[]}\n";
     fs::write(state_dir.join("off"), off).unwrap();
     fs::write(state_dir.join("daily.json"), daily).unwrap();
@@ -3003,7 +3003,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
         lamp.skill_file("dance/SKILL.md").unwrap(),
         "Dance, the build's."
     );
-    assert_eq!(lamp.skill_file("reminders/skill.toml").unwrap(), NEW_SKILL);
+    assert_eq!(lamp.skill_file("head-pat/skill.toml").unwrap(), NEW_SKILL);
     assert_eq!(
         lamp.skill_file("welcome-back/lights/warm_glow.toml")
             .unwrap(),
@@ -3011,12 +3011,12 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     );
     // A core skill's file changed by hand is the build's again.
     assert_eq!(
-        lamp.skill_file("reminders/SKILL.md").unwrap(),
-        "Reminders, the build's."
+        lamp.skill_file("head-pat/SKILL.md").unwrap(),
+        "Head pat, the build's."
     );
     for said in [
         "put back /var/lib/pai/skills/dance/SKILL.md: removed on this lamp",
-        "put back /var/lib/pai/skills/reminders/SKILL.md: changed on this lamp",
+        "put back /var/lib/pai/skills/head-pat/SKILL.md: changed on this lamp",
     ] {
         assert!(
             lamp.said.iter().any(|line| line.contains(said)),
@@ -3024,7 +3024,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
             lamp.said
         );
     }
-    // The person's: Reminders still off, its state, and their own skill.
+    // The person's: Head pat still off, its state, and their own skill.
     assert_eq!(fs::read_to_string(state_dir.join("off")).unwrap(), off);
     assert_eq!(
         fs::read_to_string(state_dir.join("daily.json")).unwrap(),
@@ -3039,7 +3039,7 @@ fn a_round_puts_a_core_skills_files_back_and_keeps_the_persons_own() {
     );
     let listed = lamp.listed();
     assert!(!listed.contains("not loaded"), "{listed}");
-    for name in ["dance", "reminders", "welcome-back", "mine"] {
+    for name in ["dance", "head-pat", "welcome-back", "mine"] {
         assert!(listed.contains(name), "{name}: {listed}");
     }
     // Recorded as the build's: the next build's are written over them.
@@ -3068,8 +3068,8 @@ fn a_core_skill_turned_on_stays_on_through_a_round() {
     let product = bundle(&[
         ("dance/skill.toml", off.as_str()),
         ("dance/SKILL.md", "Dance, the build's."),
-        ("reminders/skill.toml", NEW_SKILL),
-        ("reminders/SKILL.md", "Reminders, the build's."),
+        ("head-pat/skill.toml", NEW_SKILL),
+        ("head-pat/SKILL.md", "Head pat, the build's."),
     ]);
     build_with_product_skills(&mut lamp, 2, "voice 1", &checks, &product);
 
@@ -3170,8 +3170,8 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
     let files = [
         ("dance/skill.toml", dance_off.clone()),
         ("dance/SKILL.md", repo("dance/SKILL.md")),
-        ("reminders/skill.toml", repo("reminders/skill.toml")),
-        ("reminders/SKILL.md", repo("reminders/SKILL.md")),
+        ("head-pat/skill.toml", repo("head-pat/skill.toml")),
+        ("head-pat/SKILL.md", repo("head-pat/SKILL.md")),
     ];
     let files: Vec<(&str, &str)> = files
         .iter()
@@ -3188,7 +3188,7 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
     let names = |text: &str| -> Vec<String> { text.lines().map(str::to_owned).collect() };
 
     assert_eq!(app_turns(&lamp, "on", "dance"), "turned dance on");
-    assert_eq!(app_turns(&lamp, "off", "reminders"), "turned reminders off");
+    assert_eq!(app_turns(&lamp, "off", "head-pat"), "turned head-pat off");
     let checks = skills_with_checks("2", "");
     build_with_product_skills(&mut lamp, 2, "voice 1", &checks, &product);
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
@@ -3196,33 +3196,33 @@ fn the_apps_off_and_on_hold_through_a_round_and_a_restart() {
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
     assert_eq!(
         fs::read_to_string(state_dir.join("off")).unwrap(),
-        "reminders\n"
+        "head-pat\n"
     );
     let (running, off) = restarted(&lamp);
     assert_eq!(
         (running, off),
-        (names("dance\nreminders"), names("reminders"))
+        (names("dance\nhead-pat"), names("head-pat"))
     );
 
     // On again and off again, the other way round.
-    assert_eq!(app_turns(&lamp, "on", "reminders"), "turned reminders on");
+    assert_eq!(app_turns(&lamp, "on", "head-pat"), "turned head-pat on");
     assert_eq!(app_turns(&lamp, "off", "dance"), "turned dance off");
     assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
     let checks = skills_with_checks("3", "");
     build_with_product_skills(&mut lamp, 3, "voice 1", &checks, &product);
     assert_eq!(lamp.round(), Outcome::Switched(3), "{:?}", lamp.said);
     assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_off);
-    // Reminders' turn-on is the person's too, kept though its file is on.
+    // Head pat's turn-on is the person's too, kept though its file is on.
     assert_eq!(
         fs::read_to_string(state_dir.join("on")).unwrap(),
-        "reminders\n"
+        "head-pat\n"
     );
     assert_eq!(
         fs::read_to_string(state_dir.join("off")).unwrap(),
         "dance\n"
     );
     let (running, off) = restarted(&lamp);
-    assert_eq!((running, off), (names("reminders"), names("dance")));
+    assert_eq!((running, off), (names("head-pat"), names("dance")));
 }
 
 /// #5744's readers: the app's off then on of a core skill the build shipped
@@ -3240,14 +3240,14 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
         .unwrap()
     };
     let off = |text: &str| format!("{}{text}", pai_update::install::OFF_LINE);
-    let (dance_on, reminders_on) = (repo("dance/skill.toml"), repo("reminders/skill.toml"));
-    let (dance_off, reminders_off) = (off(&dance_on), off(&reminders_on));
-    let (dance_md, reminders_md) = (repo("dance/SKILL.md"), repo("reminders/SKILL.md"));
+    let (dance_on, pat_on) = (repo("dance/skill.toml"), repo("head-pat/skill.toml"));
+    let (dance_off, pat_off) = (off(&dance_on), off(&pat_on));
+    let (dance_md, pat_md) = (repo("dance/SKILL.md"), repo("head-pat/SKILL.md"));
     let shipped_on = [
         ("dance/skill.toml", dance_on.as_str()),
         ("dance/SKILL.md", dance_md.as_str()),
-        ("reminders/skill.toml", reminders_on.as_str()),
-        ("reminders/SKILL.md", reminders_md.as_str()),
+        ("head-pat/skill.toml", pat_on.as_str()),
+        ("head-pat/SKILL.md", pat_md.as_str()),
     ];
     let mut lamp = Lamp::new().with_skills(&skills_with_checks("1", ""), &[]);
     for (path, text) in &shipped_on {
@@ -3266,8 +3266,8 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
     let product = bundle(&[
         ("dance/skill.toml", dance_off.as_str()),
         ("dance/SKILL.md", dance_md.as_str()),
-        ("reminders/skill.toml", reminders_off.as_str()),
-        ("reminders/SKILL.md", reminders_md.as_str()),
+        ("head-pat/skill.toml", pat_off.as_str()),
+        ("head-pat/SKILL.md", pat_md.as_str()),
     ]);
     build_with_product_skills(
         &mut lamp,
@@ -3278,10 +3278,7 @@ fn the_apps_off_then_on_outlives_the_next_build_shipping_it_off() {
     );
     assert_eq!(lamp.round(), Outcome::Switched(2), "{:?}", lamp.said);
     assert_eq!(lamp.skill_file("dance/skill.toml").unwrap(), dance_on);
-    assert_eq!(
-        lamp.skill_file("reminders/skill.toml").unwrap(),
-        reminders_off
-    );
+    assert_eq!(lamp.skill_file("head-pat/skill.toml").unwrap(), pat_off);
     assert_eq!(fs::read_to_string(state_dir.join("on")).unwrap(), "dance\n");
     assert_eq!(restarted(&lamp), (names("dance"), vec![]));
 
@@ -3328,7 +3325,7 @@ fn the_guard_still_refuses_a_persons_skill_the_new_lamp_skills_will_not_load() {
         matches!(&outcome, Outcome::Refused(why)
             if why.contains("mine (voice/heard is not in [permissions] topics)")
                 && !why.contains("dance")
-                && !why.contains("reminders")),
+                && !why.contains("head-pat")),
         "{outcome:?}"
     );
     assert!(lamp.calls().is_empty(), "{:?}", lamp.calls());
@@ -3368,18 +3365,18 @@ fn a_build_put_back_puts_the_product_skills_back() {
         lamp.skill_file("dance/SKILL.md").unwrap(),
         "Dance, install's."
     );
-    assert_eq!(lamp.skill_file("reminders/skill.toml").unwrap(), OLD_SKILL);
+    assert_eq!(lamp.skill_file("head-pat/skill.toml").unwrap(), OLD_SKILL);
     // A file written over is put back as the lamp had it: it was written
     // (a lamp that kept it would say "kept"), then restored.
     assert!(
         lamp.said.iter().any(|line| line
-            .contains("put back /var/lib/pai/skills/reminders/SKILL.md: changed on this lamp")),
+            .contains("put back /var/lib/pai/skills/head-pat/SKILL.md: changed on this lamp")),
         "{:?}",
         lamp.said
     );
     assert_eq!(
-        lamp.skill_file("reminders/SKILL.md").unwrap(),
-        "Reminders, as this lamp's person wrote them."
+        lamp.skill_file("head-pat/SKILL.md").unwrap(),
+        "Head pat, as this lamp's person wrote them."
     );
     assert!(!lamp.exists(&format!("/{PRODUCT_SKILLS}/welcome-back")));
     assert_eq!(lamp.skills_link(), sha(SKILLS_BEFORE_CHECKS));

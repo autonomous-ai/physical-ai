@@ -447,12 +447,14 @@ impl LampsInvited {
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "lamps/invited";
     pub const WRITERS: &[Writer] = LampsHeard::WRITERS;
-    pub const WHY_NOTS: [&str; 8] = [
+    pub const WHY_NOTS: [&str; 9] = [
         // Not one move and one light at most: `actions` is then empty.
         "bad_actions",
         // This lamp has no act of that name.
         "unknown_action",
-        // What each sent as its version differs. A move's is only its name today.
+        // Its act's file doesn't say that another lamp may ask for it.
+        "not_open",
+        // What each sent as its version differs: the digest of its act, or of its recording.
         "other_version",
         // This lamp's clock isn't set by the network; the two are apart.
         "clock_not_set",
@@ -516,6 +518,11 @@ pub struct LampsPlan {
     pub index: u32,
     pub of: u32,
     pub actions: Vec<LampsAct>,
+    /// The digest both lamps have of its move, when that is an act of the library (`act/library`):
+    /// `pai-act` begins that act, and only while it is open and still the same. None for a move of
+    /// the body's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
     /// On this lamp's monotonic clock.
     pub start_us: u64,
     pub state: LampsPlanState,
@@ -541,6 +548,10 @@ impl LampsPlan {
         check_lamp("by", &self.by)?;
         check_lamps("with", &self.with)?;
         LampsAct::check_all(&self.actions)?;
+        let hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+        if (self.digest.iter()).any(|same| same.len() != 64 || !same.bytes().all(hex)) {
+            return invalid("digest is no act's".into());
+        }
         if self.index >= self.of {
             return invalid("index is below of".into());
         }

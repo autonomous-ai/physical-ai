@@ -1,5 +1,5 @@
 //! Reminder rows (`PAI_SERVICE_RECORDS_REMINDERS`, the linked-service
-//! memory plan, slice 6): a reminder a person set by voice, its ring and its
+//! memory plan, slice 6): a reminder a person set by voice and its
 //! cancel are kept in that person's Days memory as linked records, through
 //! the linked outbox ([`super::linked`]).
 //!
@@ -8,32 +8,29 @@
 //!   ([`crate::tools::schedule_whose::caller`]), a known person (`p-` ids)
 //!   only. A reminder set as the room's (nobody sure, an unknown face, the
 //!   room's line, the private room's "everyone") gives nothing
-//!   ([`Kept::NoCreator`]). A ring or a cancel is written for the creator,
+//!   ([`Kept::NoCreator`]). A cancel is written for the creator,
 //!   never for whoever cancelled it, and only for a reminder the voice saw
 //!   set itself: any other id gives nothing ([`Kept::NotOurs`]).
-//! - **What.** Key `r-<id>-set`, `r-<id>-fired` or `r-<id>-dismissed`;
-//!   service `schedule`, action `reminder_set`, `reminder_fired` or
+//! - **What.** Key `r-<id>-set` or `r-<id>-dismissed`;
+//!   service `schedule`, action `reminder_set` or
 //!   `reminder_dismissed`, status `done`; `source_kind` `reminder`,
 //!   `source_ref` `{service:"pai-schedule", id:"<id>"}`. The summary is the
 //!   reminder's own text as it was set, the field the Schedule already
 //!   holds, one line of at most 160 bytes.
 //! - **When.** Set: a `set_reminder` or `repeat_reminder` the Schedule
-//!   committed. Fired: the second route begins to say it
-//!   ([`said`], from the ids the coordinator gives its due request). A
-//!   repeating one keeps its first ring's row (the memory keeps a `done`
-//!   row as it is). Dismissed: a `cancel_reminder` the Schedule committed.
+//!   committed. Dismissed: a `cancel_reminder` the Schedule committed.
 //!   Timers are not kept.
 //! - **Deed time.** Every row of a reminder carries the time it was set, so
-//!   a forget after the set wins over a later ring in the memory too.
+//!   a forget after the set wins over a later cancel in the memory too.
 //! - **Bounded.** At most [`FOLLOWED_MOST`] reminders are followed, oldest
 //!   let go first; the map is in memory only, so a reminder set before the
-//!   voice restarted gives no ring or cancel row.
+//!   voice restarted gives no cancel row.
 //! - **Forgets.** A forget of the person's everything, or about a thing
 //!   whose text it matches, lets the reminder go here too, before it is
 //!   sent ([`forgot`], [`forgot_about`], called by the linked outbox's own).
 //! - **Off.** Unless `PAI_SERVICE_RECORDS_REMINDERS=on` beside
 //!   `PAI_SERVICE_RECORDS=on`, on the second route: nothing is kept or
-//!   followed, and the coordinator gives no ids.
+//!   followed.
 use super::{
     Status,
     linked::{self, Kind, Linked},
@@ -59,7 +56,6 @@ const CANCELS: &str = "cancel_reminder";
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
     Set,
-    Fired,
     Dismissed,
 }
 
@@ -67,7 +63,6 @@ impl Deed {
     fn word(self) -> &'static str {
         match self {
             Self::Set => "set",
-            Self::Fired => "fired",
             Self::Dismissed => "dismissed",
         }
     }
@@ -149,12 +144,6 @@ pub fn on_for_test(on: bool) {
     kept::ON.with(|cell| cell.set(on));
 }
 
-/// Whether [`ENVIRONMENT`] is `on`, records or not: the coordinator gives
-/// a due request its ids only then, so its packet is as before when off.
-pub fn asked() -> bool {
-    kept::on()
-}
-
 /// Whether reminder rows are kept: [`ENVIRONMENT`] and the records both on.
 pub fn on() -> bool {
     kept::on() && super::on()
@@ -165,14 +154,14 @@ pub fn key(id: u64, deed: Deed) -> String {
     format!("r-{id}-{}", deed.word())
 }
 
-/// What [`after_call`] or [`said`] did.
+/// What [`after_call`] did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kept {
     /// A row waits to be written.
     Written(Deed),
     /// A reminder set with no known person as its creator: nothing kept.
     NoCreator,
-    /// A ring or cancel of a reminder not followed: nothing kept.
+    /// A cancel of a reminder not followed: nothing kept.
     NotOurs,
     /// Not a reminder the Schedule committed, or not a reminder call.
     Nothing,
@@ -270,38 +259,6 @@ pub fn after_call(
     Kept::Nothing
 }
 
-/// The second route began to say the due reminders `ids` at `now_ms`:
-/// each one followed is its creator's fired row; any other gives nothing.
-pub fn said(ids: &[u64], now_ms: u64) -> Vec<Kept> {
-    if !on() {
-        return vec![Kept::Off; ids.len()];
-    }
-    ids.iter()
-        .map(|id| {
-            let followed = kept::followed(|all| all.iter().find(|one| one.id == *id).cloned());
-            match followed {
-                Some(followed) => put(&followed, Deed::Fired, now_ms),
-                None => Kept::NotOurs,
-            }
-        })
-        .collect()
-}
-
-/// The one known person who set every reminder `ids` (#9364): the reminder
-/// line the lamp says of them is theirs, its text told in full to their turn
-/// alone. None when one is not followed or two creators share the line.
-pub fn creator(ids: &[u64]) -> Option<String> {
-    kept::followed(|all| {
-        let mut creators = ids
-            .iter()
-            .map(|id| all.iter().find(|one| one.id == *id).map(|one| &one.person));
-        let first = creators.next()??;
-        creators
-            .all(|person| person == Some(first))
-            .then(|| first.clone())
-    })
-}
-
 /// A forget of `person`'s everything, or everyone's (`None`): their
 /// reminders are let go.
 pub fn forgot(person: Option<&str>) {
@@ -349,6 +306,17 @@ mod tests {
         )
     }
 
+    /// Its cancel, by whoever: written only for one that is followed.
+    fn cancel(id: u64) -> Kept {
+        after_call(
+            "cancel_reminder",
+            &json!({"id":id}),
+            Some(&setter(Some(OTHER))),
+            &json!({"status":"committed","id":id,"cancelled":true}),
+            3_000,
+        )
+    }
+
     fn keys() -> Vec<String> {
         linked::waiting()
             .into_iter()
@@ -380,31 +348,20 @@ mod tests {
             assert!(keys.iter().any(|k| k == key), "{key}: {keys:?}");
         }
         assert!(!keys.iter().any(|k| k == "r-43-dismissed"), "{keys:?}");
-        assert_eq!(said(&[43, 44], 3_000), [Kept::Written(Deed::Fired); 2]);
+        assert_eq!(cancel(43), Kept::Written(Deed::Dismissed));
+        assert_eq!(cancel(44), Kept::Written(Deed::Dismissed));
     }
 
     /// Creator is mapped: a reminder a known person set is their row, the
-    /// set's; its ring and its cancel, by whoever, are the creator's.
+    /// set's; its cancel, by whoever, is the creator's.
     #[test]
     fn the_creator_is_mapped() {
         on();
         assert_eq!(set(Some(OWNER), 7, "Call mum"), Kept::Written(Deed::Set));
-        assert_eq!(said(&[7], 2_000), [Kept::Written(Deed::Fired)]);
-        let cancel = after_call(
-            "cancel_reminder",
-            &json!({"id":7}),
-            Some(&setter(Some(OTHER))),
-            &json!({"status":"committed","id":7,"cancelled":true}),
-            3_000,
-        );
-        assert_eq!(cancel, Kept::Written(Deed::Dismissed));
+        assert_eq!(cancel(7), Kept::Written(Deed::Dismissed));
         let waiting = linked::waiting();
-        assert_eq!(keys(), ["r-7-set", "r-7-fired", "r-7-dismissed"]);
-        for (change, action) in
-            waiting
-                .iter()
-                .zip(["reminder_set", "reminder_fired", "reminder_dismissed"])
-        {
+        assert_eq!(keys(), ["r-7-set", "r-7-dismissed"]);
+        for (change, action) in waiting.iter().zip(["reminder_set", "reminder_dismissed"]) {
             assert_eq!(change.person, OWNER);
             assert_eq!(change.kind, Kind::Reminder);
             assert_eq!(change.service, "schedule");
@@ -419,29 +376,13 @@ mod tests {
         }
         let line = waiting[0].line();
         assert_eq!(line["source_kind"], "reminder");
-        // Dismissed, it is no longer followed: a later ring gives nothing.
-        assert_eq!(said(&[7], 4_000), [Kept::NotOurs]);
-    }
-
-    /// #9364: a reminder line's creator is the one known person who set
-    /// every reminder said in it; none for one not followed, two creators,
-    /// or nothing said.
-    #[test]
-    fn a_said_lines_creator_is_the_one_person_who_set_it() {
-        on();
-        set(Some(OWNER), 21, "Call mum");
-        set(Some(OWNER), 22, "Water the plants");
-        set(Some(OTHER), 23, "Feed the cat");
-        assert_eq!(creator(&[21]).as_deref(), Some(OWNER));
-        assert_eq!(creator(&[21, 22]).as_deref(), Some(OWNER));
-        assert_eq!(creator(&[21, 23]), None, "two creators");
-        assert_eq!(creator(&[21, 99]), None, "one not followed");
-        assert_eq!(creator(&[]), None);
+        // Dismissed, it is no longer followed: another cancel gives nothing.
+        assert_eq!(cancel(7), Kept::NotOurs);
     }
 
     /// An unknown creator gives nothing: the room's line, nobody sure, an
     /// unknown face, the private room's "everyone", or no caller at all;
-    /// and its ring and cancel give nothing either.
+    /// and its cancel gives nothing either.
     #[test]
     fn an_unknown_creator_gives_nothing() {
         on();
@@ -474,7 +415,6 @@ mod tests {
             1_000,
         );
         assert_eq!(none, Kept::NoCreator);
-        assert_eq!(said(&[9], 2_000), [Kept::NotOurs]);
         let cancel = after_call(
             "cancel_reminder",
             &json!({"id":9}),
@@ -495,9 +435,9 @@ mod tests {
         on_for_test(true);
         records_on(false);
         assert_eq!(set(Some(OWNER), 7, "Call mum"), Kept::Off);
-        assert_eq!(said(&[7], 2_000), [Kept::Off]);
+        assert_eq!(cancel(7), Kept::Off);
         records_on(true);
-        assert_eq!(said(&[7], 2_000), [Kept::NotOurs]);
+        assert_eq!(cancel(7), Kept::NotOurs);
         assert!(linked::waiting().is_empty());
     }
 
@@ -562,12 +502,12 @@ mod tests {
         for id in 1..=FOLLOWED_MOST as u64 + 1 {
             set(Some(OWNER), id, "Tea");
         }
-        assert_eq!(said(&[1], 2_000), [Kept::NotOurs]);
-        assert_eq!(said(&[2], 2_000), [Kept::Written(Deed::Fired)]);
+        assert_eq!(cancel(1), Kept::NotOurs);
+        assert_eq!(cancel(2), Kept::Written(Deed::Dismissed));
     }
 
     /// A forget of everything, or about a thing the text matches, lets the
-    /// reminder go: no ring row after it; another person's stays.
+    /// reminder go: no cancel row after it; another person's stays.
     #[test]
     fn a_forget_lets_them_go() {
         on();
@@ -576,11 +516,12 @@ mod tests {
         set(Some(OTHER), 3, "Call mum");
         crate::service_records::unsent_about(OWNER, &[vec!["mum".into()]]);
         assert_eq!(keys(), ["r-2-set", "r-3-set"]);
-        assert_eq!(said(&[1], 2_000), [Kept::NotOurs]);
+        assert_eq!(cancel(1), Kept::NotOurs);
         crate::service_records::unsent(OWNER);
-        assert_eq!(said(&[2], 2_000), [Kept::NotOurs]);
-        assert_eq!(said(&[3], 2_000), [Kept::Written(Deed::Fired)]);
+        assert_eq!(cancel(2), Kept::NotOurs);
+        set(Some(OTHER), 4, "Water the plants");
+        assert_eq!(cancel(3), Kept::Written(Deed::Dismissed));
         crate::service_records::forgot(None);
-        assert_eq!(said(&[3], 2_000), [Kept::NotOurs]);
+        assert_eq!(cancel(4), Kept::NotOurs);
     }
 }
