@@ -58,7 +58,7 @@ Nothing says what to ask, in which order, or when to stop. These words are what 
 | `walk_id` | when the walk began | `began_ms` |
 | `asking` | only with `PAI_ONBOARDING_WALK_V2`, which the product doesn't set: the app isn't sent it today | gone |
 
-`onboarding/pending` keeps its shape and comes from `pai-setup meeting`. The app doesn't have to change.
+`lamp-update` reads the file and `pai-cloud` reads `setup/meeting`, which stays on the bus after `pai-setup meeting` has ended. So a phone that was away still gets `onboarding.done`, and `onboarding/pending` goes with the walk. What the app is sent keeps its shape: the app doesn't have to change. A lamp set up before this has no `setup/meeting`: the date it told the app is the one `pai-cloud` keeps in its own file.
 
 ## Lamps that are set up already
 
@@ -89,4 +89,4 @@ From sitting down in front of a new lamp to its first word: today 3 s of quiet a
 
 ## Order
 
-The count. Then `pai-setup meeting` with its topic and file, then `pai-world`, `pai-cloud`, `lamp-update` and the skills, then the prompt of both minds. The walk goes in the same head as the scenes that pass: two programs never both say `onboarding/pending`.
+The count. Then `pai-setup meeting` with its topic and file, then `pai-world`, `pai-cloud`, `lamp-update` and the skills, then the prompt of both minds. The walk goes in the same head as the scenes that pass: two programs never lead one talk.

@@ -34,6 +34,8 @@ impl SetupMeeting {
     pub const TYPE: &str = "pai_msgs/SetupMeeting";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "setup/meeting";
+    /// Where `pai-setup` keeps it. A lamp set up before there was a file has none.
+    pub const FILE: &str = "/var/lib/pai-setup/meeting.json";
 
     /// The newest replaces the last; kept with no period and no lifespan.
     pub fn declaration() -> Declaration {
@@ -45,6 +47,41 @@ impl SetupMeeting {
             return crate::invalid("a first talk that ended had begun".into());
         }
         Ok(())
+    }
+
+    /// Whether the first talk is on now.
+    pub fn talking(&self) -> bool {
+        self.began_ms.is_some() && self.ended_ms.is_none()
+    }
+
+    /// The four as the app's setup steps, in the order they ended, none before the talk began: `done` once
+    /// true, and `skipped` for one still open when the talk was over. Empty before the talk.
+    pub fn steps_ended(&self) -> Vec<crate::OnboardingStepEnded> {
+        let Some(began) = self.began_ms else {
+            return Vec::new();
+        };
+        let mut steps: Vec<_> = [
+            ("where_you_sit", self.seen_ms),
+            ("who_you_are", self.face_ms),
+            ("touch", self.petted_ms),
+            ("how_you_sound", self.called_ms),
+        ]
+        .into_iter()
+        .filter_map(|(step, met)| {
+            let (outcome, at) = match met {
+                Some(at) => ("done", at.max(began)),
+                None => ("skipped", self.ended_ms?),
+            };
+            Some(crate::OnboardingStepEnded {
+                step: step.into(),
+                outcome: outcome.into(),
+                at,
+                tries: None,
+            })
+        })
+        .collect();
+        steps.sort_by_key(|step| step.at);
+        steps
     }
 
     /// Whether one of the four is still open, or the first update is owed: what `world/state` tells.
@@ -80,6 +117,43 @@ mod tests {
         met.updating = true;
         assert!(met.open());
         assert!(crate::declaration_of(SetupMeeting::TOPIC).is_some());
+    }
+
+    #[test]
+    fn the_app_is_told_each_step_done_and_at_the_talks_end_the_open_ones_skipped() {
+        let mut met = SetupMeeting {
+            seen_ms: Some(5),
+            ..SetupMeeting::default()
+        };
+        assert!(met.steps_ended().is_empty(), "nobody has talked with it");
+        assert!(!met.talking());
+        met.began_ms = Some(10);
+        met.petted_ms = Some(12);
+        let told = |met: &SetupMeeting| -> Vec<(String, String, u64)> {
+            met.steps_ended()
+                .into_iter()
+                .map(|step| (step.step, step.outcome, step.at))
+                .collect()
+        };
+        let step = |step: &str, outcome: &str, at| (step.to_owned(), outcome.to_owned(), at);
+        assert!(met.talking());
+        assert_eq!(
+            told(&met),
+            [step("where_you_sit", "done", 10), step("touch", "done", 12)]
+        );
+        met.ended_ms = Some(20);
+        // Remembered later: told again, done, with its own time.
+        met.face_ms = Some(30);
+        assert!(!met.talking());
+        assert_eq!(
+            told(&met),
+            [
+                step("where_you_sit", "done", 10),
+                step("touch", "done", 12),
+                step("how_you_sound", "skipped", 20),
+                step("who_you_are", "done", 30),
+            ]
+        );
     }
 
     #[test]

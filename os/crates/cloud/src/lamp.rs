@@ -680,6 +680,11 @@ impl Real {
         self.bus.as_ref()?.latest(topic).ok().flatten()
     }
 
+    /// What a new lamp has met (contract 0.212), kept on the bus: none on one set up before it.
+    fn met(&self) -> Option<pai_msgs::SetupMeeting> {
+        self.latest(pai_msgs::SetupMeeting::TOPIC)?.parse().ok()
+    }
+
     /// Asks `pai-act` for one act of the person's, as `id`: its part's own answer.
     fn act(
         &self,
@@ -1016,6 +1021,9 @@ impl Lamp for Real {
     }
 
     fn onboarding(&self) -> Option<u64> {
+        if let Some(met) = self.met() {
+            return met.ended_ms;
+        }
         self.latest(pai_msgs::OnboardingPending::TOPIC)?
             .parse::<pai_msgs::OnboardingPending>()
             .ok()?
@@ -1027,6 +1035,9 @@ impl Lamp for Real {
     }
 
     fn onboarding_steps(&self) -> Option<(u64, Vec<pai_msgs::OnboardingStepEnded>)> {
+        if let Some(met) = self.met() {
+            return Some((met.began_ms?, met.steps_ended()));
+        }
         let pending = self
             .latest(pai_msgs::OnboardingPending::TOPIC)?
             .parse::<pai_msgs::OnboardingPending>()
@@ -1163,6 +1174,9 @@ impl Lamp for Real {
     }
 
     fn walk_under_way(&self) -> bool {
+        if let Some(met) = self.met() {
+            return met.talking();
+        }
         self.latest(pai_msgs::OnboardingPending::TOPIC)
             .and_then(|message| message.parse::<pai_msgs::OnboardingPending>().ok())
             .is_some_and(|pending| pending.walk)
@@ -1413,6 +1427,59 @@ mod tests {
             },
             root,
         )
+    }
+
+    /// Contract 0.212: a new lamp's first talk is told to the app from what the lamp has met, over an
+    /// older voice's walk.
+    #[test]
+    fn a_first_talk_is_told_from_what_the_lamp_has_met() {
+        let (places, root) = places("met");
+        let bus_root = root.join("bus");
+        std::fs::create_dir_all(&bus_root).unwrap();
+        let bus = Bus::new(&bus_root).unwrap();
+        let lamp = bare(places, Some(Bus::new(&bus_root).unwrap()), "812");
+        let old = pai_msgs::OnboardingPending {
+            walk: true,
+            walk_id: Some(1),
+            ..Default::default()
+        };
+        let mut walk = bus
+            .publisher_declared(
+                pai_msgs::OnboardingPending::TOPIC,
+                &pai_msgs::OnboardingPending::declaration(),
+                "voice",
+            )
+            .unwrap();
+        walk.publish_json(pai_ipc::monotonic_us(), &old).unwrap();
+        assert!(lamp.walk_under_way(), "a lamp that says no record");
+        let mut out = bus
+            .publisher_declared(
+                pai_msgs::SetupMeeting::TOPIC,
+                &pai_msgs::SetupMeeting::declaration(),
+                "setup",
+            )
+            .unwrap();
+        let mut met = pai_msgs::SetupMeeting {
+            seen_ms: Some(5),
+            ..Default::default()
+        };
+        out.publish_json(1, &met).unwrap();
+        assert!(!lamp.walk_under_way(), "nobody has talked with it");
+        assert_eq!(lamp.onboarding_steps(), None);
+        met.began_ms = Some(10);
+        out.publish_json(2, &met).unwrap();
+        assert!(lamp.walk_under_way());
+        assert_eq!(lamp.onboarding(), None);
+        let (walk_id, steps) = lamp.onboarding_steps().unwrap();
+        assert_eq!((walk_id, steps.len()), (10, 1));
+        met.ended_ms = Some(20);
+        out.publish_json(3, &met).unwrap();
+        // Its publisher ends once all is met: what it said stays.
+        drop(out);
+        assert!(!lamp.walk_under_way());
+        assert_eq!(lamp.onboarding(), Some(20));
+        assert_eq!(lamp.onboarding_steps().unwrap().1.len(), 4);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     /// #3020: `recovery` while `pai-setup recover` runs with its switch on,

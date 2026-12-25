@@ -464,6 +464,39 @@ fn renamed_voice_uses_its_own_override_and_default_without_a_legacy_alias() {
     assert!(walk::begun(&lamp.config));
 }
 
+/// Contract 0.212: a lamp with its own record of its first talk goes by that
+/// alone, whatever the voice's old file says.
+#[test]
+fn a_lamps_own_record_of_its_first_talk_decides_alone() {
+    let record = pai_msgs::SetupMeeting::FILE;
+    let mut lamp = renamed_walk();
+    put(&lamp, RENAMED_PROGRESS, &walked());
+    // Nobody has talked with it: held, but not for the first update.
+    put(&lamp, record, r#"{"seen_ms":5,"updating":false}"#);
+    assert!(walk::under_way(&lamp.config) && walk::holds(&lamp.config));
+    assert!(!walk::begun(&lamp.config));
+    owe_first(&mut lamp);
+    assert!(!walk::holds(&lamp.config));
+    // The talk is on: even the first update waits for its end.
+    put(&lamp, record, r#"{"began_ms":10,"updating":true}"#);
+    assert!(walk::begun(&lamp.config) && walk::holds(&lamp.config));
+    assert_eq!(walk::ended_at_unix_ms(&lamp.config), None);
+    assert_eq!(lamp.round(), held(1), "{:?}", lamp.said);
+    // It is over, with things still to meet.
+    put(&lamp, RENAMED_PROGRESS, TWO_STEPS_IN);
+    put(
+        &lamp,
+        record,
+        r#"{"began_ms":10,"ended_ms":20,"updating":false}"#,
+    );
+    assert!(!walk::under_way(&lamp.config));
+    assert_eq!(walk::ended_at_unix_ms(&lamp.config), Some(20));
+    // One that can't be read never stops updates.
+    put(&lamp, record, "{");
+    assert!(!walk::under_way(&lamp.config) && !walk::begun(&lamp.config));
+    assert_eq!(walk::ended_at_unix_ms(&lamp.config), None);
+}
+
 /// A robot that is not a lamp isn't onboarded through the app's walk (the
 /// product owner, Queue #11258): its walk never holds its agents' installs,
 /// which it needs to take a task. Its updates keep the walk's own bound.

@@ -870,7 +870,8 @@ the app's Update now takes a build that waits for a quiet moment at once.
   folder only its owner may write, at most 5 s old
   (`UpdateCheck::NOW_WITHIN`), each mark once (`update_now::Marks`). Any
   other `now` is a plain check, said in its journal with why.
-- **When.** Never during the setup walk (`onboarding/pending`'s `walk`):
+- **When.** Never during the setup walk (`onboarding/pending`'s `walk`, or
+  on a lamp that says `setup/meeting`, its first talk while it is on):
   the first update already runs before it (#6284), and the walk would be cut
   mid-step. Between rounds it starts one, not held to the check's minute; a
   round waiting for its quiet moment is taken over at its next look (once a
@@ -3146,7 +3147,9 @@ state folder (`STATE_DIRECTORY`); on in the product unit, the lead's call on
   kept through `redo_setup`, so a redo never sends it again, and wiped by a
   factory reset, so a new owner gets it. A lamp set up before it was dated
   has none and never sends it. pai-cloud reads the heartbeat's latest value
-  at most once a second on its tick (`crate::onboarding_done`).
+  at most once a second on its tick (`crate::onboarding_done`). On a lamp
+  that says `setup/meeting` (contract 0.212) `at` is its `ended_ms`: when
+  its first talk was over.
 - **Offline.** Sent only while connected and kept until the broker's ack,
   as a change's result is: lost with the connection, it is sent again on
   the next. Once acked, `at` is written to `$STATE_DIRECTORY/onboarding-done`,
@@ -3193,6 +3196,10 @@ As each step of the setup walk ends, the app is told, once. Sent with a state fo
   again. A new `walk_id`, a redo of the whole walk, starts it over. A redo of
   one step keeps the `walk_id`; the step's new end is a new `at`, sent
   again, and the app replaces that step's mark with it (Mobile on #5979).
+  On a lamp that says `setup/meeting` (contract 0.212) `walk_id` is its
+  `began_ms`, and the steps are its four facts: seen, face, petted and
+  called, each `done` when it came true, and `skipped` for one still open
+  when the talk was over. One that comes true later is sent again, `done`.
 - **Best effort** (the lead's rule on #5979). Tried once: one the client
   doesn't take is not tried again, and nothing waits for the broker's ack.
   An end first looked at more than 2 minutes after it (ended while offline)
