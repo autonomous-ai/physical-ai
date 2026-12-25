@@ -607,10 +607,7 @@ impl Server {
         if op == Operation::Forget {
             self.tell_what_is_known(store, clock(), log);
         }
-        self.tell(forgot, log);
-        if one {
-            self.tell_one(log);
-        }
+        self.tell(forgot, one, log);
         changes
     }
 }

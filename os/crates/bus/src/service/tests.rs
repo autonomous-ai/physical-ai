@@ -1002,3 +1002,35 @@ fn on_the_virtual_lamp_a_caller_opened_before_its_servers_row_is_answered_after_
     server.reply(request, Ok(json!(7))).unwrap();
     assert_eq!(answered.join().unwrap().unwrap(), json!(7));
 }
+
+#[test]
+fn a_caller_whose_queue_is_full_of_others_answers_gets_its_own() {
+    let root = Root::new();
+    let mut server = root.server(false);
+    let mut idle = root.client(false);
+    let mut busy = root.client(false);
+    // More answers to `busy` than any queue holds: `idle`, which hears the topic too, reads none of them.
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                if let Some(request) = server.recv(Duration::from_millis(20)).unwrap() {
+                    let _ = server.reply(request, Ok(json!("x".repeat(20_000))));
+                }
+            }
+        });
+        for n in 0..300 {
+            busy.call(&format!("busy-{n}"), &json!(n), WAIT).unwrap();
+        }
+        // Before its question goes out there is room for the answer, however soon that comes.
+        idle.replies.read_away(Instant::now() + WAIT).unwrap();
+        assert!(
+            idle.replies
+                .reply(Instant::now() + Duration::from_millis(1))
+                .unwrap()
+                .is_none()
+        );
+        idle.call("own", &json!("own"), WAIT).unwrap();
+        stop.store(true, Ordering::Relaxed);
+    });
+}
