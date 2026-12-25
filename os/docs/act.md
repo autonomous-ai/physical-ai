@@ -207,8 +207,10 @@ before that.
   ends it.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
-  plays, else null for none. The body checks that against what really plays and
-  weighs no rank. Attention's turn to a caller says nothing of it and cuts by
+  plays, else null for none. When the body refuses the last one sent for another
+  ask's move, that move, its outcome's `by_ask`, still has the head: a look may
+  wait there for the lamp to stand up, which `body/now` doesn't say. The body
+  checks that against what really plays and weighs no rank. Attention's turn to a caller says nothing of it and cuts by
   its claim. Nor does a move asked while one plays that a sender asked of the
   body itself, as the skills still do: their claims rank the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
