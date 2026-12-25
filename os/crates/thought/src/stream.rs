@@ -2330,6 +2330,14 @@ pub fn act_requests(step: &ThoughtStep, at_us: u64) -> Vec<pai_msgs::ActRequest>
             let asked_by = action.answers.clone();
             if action.kind != ActionKind::Talk {
                 action.answers = None;
+            } else {
+                // What the lamp says from here on, this step didn't know. Left out where the talk
+                // already carries all an action may.
+                let chosen = pai_msgs::MindTalk::CHOSEN_US;
+                action.args.insert(chosen.to_owned(), json!(step.at_us));
+                if action.check().is_err() {
+                    action.args.remove(chosen);
+                }
             }
             // A light with its time is the `light` tool's call, by its name (contract 0.195).
             if action.kind == ActionKind::Light && action.args.contains_key(record::SECONDS) {
