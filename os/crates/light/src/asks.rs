@@ -3,11 +3,13 @@
 //! `light/outranked` and each ask's `robot/outcome` out.
 use crate::{
     SOURCE, SceneClock,
+    calls::Lit,
     requests::{End, Requests, sent_by_its_own},
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
-    Actor, Light, LightOutranked, LightReached, LightRequest, LightShow, RobotOutcome, is_code,
+    Actor, Claim, Light, LightOutranked, LightReached, LightRequest, LightShow, Priority,
+    RobotOutcome, is_code,
 };
 use std::{
     io,
@@ -36,6 +38,16 @@ pub struct Counts {
     pub not_theirs: u64,
 }
 
+/// A light asked for by the `light` tool to end by itself: held by this program, which renews its
+/// claim, since the call that asked for it is answered as it begins.
+struct ForAWhile {
+    request: LightRequest,
+    for_us: u64,
+    /// When the ring was first seen to show it: its time counts from then, so the talk's own face,
+    /// drawn over it, uses none of it up.
+    shown_us: Option<u64>,
+}
+
 /// The light as asked for: the person's own, and the requests over it.
 pub struct Asks {
     commands: Subscriber,
@@ -46,6 +58,8 @@ pub struct Asks {
     outranked: Publisher,
     outcomes: Outcomes,
     requests: Requests,
+    for_a_while: Option<ForAWhile>,
+    clock_id: String,
     /// The person's own light and its wall-clock stamp, once asked for.
     person: Option<(Light, u64)>,
     /// What was last said on `light/show`, and when.
@@ -96,10 +110,64 @@ impl Asks {
             outranked,
             outcomes,
             requests: Requests::new(clock_id),
+            for_a_while: None,
+            clock_id: clock_id.to_owned(),
             person,
             said: None,
             counts: Counts::default(),
         })
+    }
+
+    /// Hold `light` for `seconds` from when the ring first shows it, for the ask `id`; a newer one
+    /// takes its place. It ends as every ask does: at its time, or as the person asks for their own
+    /// light. One the ring never shows lapses with its first claim.
+    pub fn light_for(&mut self, lit: Lit, now_us: u64) {
+        let request = LightRequest {
+            claim: Claim {
+                source: SOURCE.to_owned(),
+                priority: Priority::Conversation,
+                clock_id: self.clock_id.clone(),
+                until_us: now_us + Claim::MOST_US,
+            },
+            light: lit.light,
+            pattern: lit.pattern,
+            fade_ms: None,
+            pixels: None,
+            id: Some(lit.id),
+            cause: lit.cause,
+        };
+        self.requests.take(request.clone(), now_us, false);
+        self.for_a_while = Some(ForAWhile {
+            request,
+            for_us: lit.seconds * 1_000_000,
+            shown_us: None,
+        });
+    }
+
+    /// Renew the claim of the light held for a while, until its time is up.
+    fn renew(&mut self, now_us: u64) {
+        let Some(held) = &mut self.for_a_while else {
+            return;
+        };
+        let id = held.request.id.as_deref().unwrap_or_default();
+        let Some(shown) = self.requests.goes_on(id) else {
+            self.for_a_while = None;
+            return;
+        };
+        let first_shown = shown && held.shown_us.is_none();
+        if first_shown {
+            held.shown_us = Some(now_us);
+        }
+        let Some(shown_us) = held.shown_us else {
+            return;
+        };
+        let ends_us = shown_us + held.for_us;
+        let claim = &mut held.request.claim;
+        let half_over = claim.until_us.saturating_sub(now_us) < Claim::MOST_US / 2;
+        if first_shown || (half_over && claim.until_us < ends_us) {
+            claim.until_us = ends_us.min(now_us + Claim::MOST_US);
+            self.requests.take(held.request.clone(), now_us, false);
+        }
     }
 
     /// The sockets to wait on for the next ask.
@@ -156,6 +224,7 @@ impl Asks {
             let unit = caller.and_then(|caller| caller.unit);
             self.asked_one(&message, unit.as_deref(), now_us, person_in_look);
         }
+        self.renew(now_us);
         let (outcomes, unsaid) = (&mut self.outcomes, &mut self.counts.unsaid);
         self.requests.ends(now_us, |end| {
             *unsaid += u64::from(!tell(outcomes, end, now_us))
@@ -311,7 +380,99 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pai_msgs::{Claim, Priority};
+
+    const S: u64 = 1_000_000;
+
+    /// A light for a while on a bus of its own, looked at each second, first shown at `shown_s` and
+    /// with the person's own light asked for at `person_s`: when it was last shown, and its ends.
+    fn a_while(
+        name: &str,
+        seconds: u64,
+        shown_s: u64,
+        person_s: Option<u64>,
+    ) -> (u64, Vec<RobotOutcome>) {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let mut told = bus
+            .subscribe_typed(RobotOutcome::TOPIC, "test", RobotOutcome::TYPE)
+            .unwrap();
+        let mut ring = bus
+            .publisher_declared(LightReached::TOPIC, &LightReached::declaration(), "voice")
+            .unwrap();
+        let mut app = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "cloud")
+            .unwrap();
+        let light = Light::new(true, "blue", 3).unwrap();
+        let lit = Lit {
+            id: "a-1".into(),
+            cause: Some("l-1".into()),
+            light: light.clone(),
+            pattern: None,
+            seconds,
+        };
+        asks.light_for(lit, S);
+        let mut last = 0;
+        for at in 1..=120 {
+            if at == shown_s {
+                let reached = LightReached {
+                    source: SOURCE.into(),
+                    light: light.clone(),
+                };
+                ring.publish_json(at * S, &reached).unwrap();
+            }
+            if person_s == Some(at) {
+                let own = Light::new(true, "pink", 2).unwrap();
+                app.publish_json(at * S, &own).unwrap();
+            }
+            asks.look(at * S);
+            if asks.requests.shown(at * S).is_some() {
+                last = at;
+            }
+        }
+        let mut ends = Vec::new();
+        while let Some(message) = told.recv(Duration::from_millis(20)).unwrap() {
+            ends.push(message.parse().unwrap());
+        }
+        let _ = std::fs::remove_dir_all(&root);
+        (last, ends)
+    }
+
+    /// Its time counts from when the ring first shows it, longer than one claim lasts, and it ends
+    /// once.
+    #[test]
+    fn a_light_for_a_while_lasts_its_time_from_when_it_is_seen() {
+        let (last, ends) = a_while("while", 70, 20, None);
+        assert_eq!(last, 89, "70 s from 20");
+        let [end] = &ends[..] else { panic!("{ends:?}") };
+        assert_eq!((end.ask.as_str(), end.outcome), ("a-1", Went::Did));
+        assert_eq!(end.what, "light.blue");
+    }
+
+    /// The person's own light ends it, and it doesn't come back.
+    #[test]
+    fn the_persons_own_light_ends_a_light_for_a_while() {
+        let (last, ends) = a_while("own", 70, 2, Some(10));
+        assert_eq!(last, 9);
+        let [end] = &ends[..] else { panic!("{ends:?}") };
+        assert_eq!(
+            (end.outcome, end.by.as_deref()),
+            (Went::Cut, Some("person"))
+        );
+    }
+
+    /// One the ring never shows is not held on to: it ends with its first claim, as not shown.
+    #[test]
+    fn a_light_for_a_while_never_shown_is_dropped() {
+        let (_, ends) = a_while("unseen", 70, 0, None);
+        let [end] = &ends[..] else { panic!("{ends:?}") };
+        assert_eq!(
+            (end.outcome, end.why.as_deref()),
+            (Went::Dropped, Some("not_shown"))
+        );
+    }
 
     /// A request for a light there is not, or on another clock, is not
     /// counted as one taken.

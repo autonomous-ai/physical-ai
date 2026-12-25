@@ -46,6 +46,9 @@ fn run(root: PathBuf, scene: Option<SceneClock>) -> std::io::Result<()> {
     while !stop.load(Ordering::Relaxed) {
         let now_us = monotonic_us();
         calls.look(now_us);
+        if let Some(lit) = calls.for_a_while() {
+            asks.light_for(lit, now_us);
+        }
         // After it: a light just asked for by name is settled in this look.
         asks.look(now_us);
         if said_at.is_none_or(|at| now_us.saturating_sub(at) >= DIAGNOSTIC_US) {

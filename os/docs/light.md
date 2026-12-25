@@ -155,6 +155,14 @@ claim}`, and answers its asker with what comes back
   it). On and off keep the colour and the level, a colour or a level switches
   the light on, a step is one level or one shade and stops at the ends. Anything
   else is refused. It stays as the person's own light.
+- **For a while:** with `seconds` (1 to a day) it is a light that ends by itself,
+  and the person's own is there again after it. `pattern` (`breathe`, `candle`,
+  `pulse`) goes with it. It is answered as it begins. Its time counts from when
+  the ring first shows it, since the talk's own face is drawn over it, and one
+  not shown within a claim's 30 s is dropped. `pai-light` renews its claim, a
+  newer one takes its place, and the person's own light ends it.
+- **Without `seconds` it is refused to the thinking** (`not_theirs`, by
+  `pai-act`): the light that stays is a person's.
 - **The answer has the light now** (`result.light`: `{on, colour, level}`),
   beside what was done, in words.
 - **"Done" is said only once the ring shows it.** The new light goes on

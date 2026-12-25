@@ -306,6 +306,10 @@ fn what_the_light_cannot_do_is_refused() {
         json!({"colour": "blue"}),
         json!({"to": "0"}),
         json!({"to": 6}),
+        json!({"to": "blue", "seconds": 0}),
+        json!({"to": "blue", "seconds": "ten"}),
+        json!({"to": "blue", "pattern": "breathe"}),
+        json!({"to": "blue", "seconds": 5, "pattern": "blink"}),
         json!({"to": null}),
         json!({}),
         Value::Null,
@@ -331,6 +335,37 @@ fn the_one_tool_offers_what_the_light_takes() {
     let offered = offered();
     assert_eq!(offered.len(), 21);
     for to in offered {
-        assert_eq!(asked(&json!({ "to": to })), Some(to));
+        let stays = Asked {
+            to: to.clone(),
+            seconds: None,
+            pattern: None,
+        };
+        assert_eq!(asked(&json!({ "to": to })), Some(stays));
     }
+}
+
+/// For a while: asked for though it is so already, said with its time, and moving only where that
+/// can be seen.
+#[test]
+fn a_light_for_a_while_says_how_long_and_moves_only_where_it_is_seen() {
+    let warm = light(true, "warm", 2);
+    let again = job(
+        &json!({"to": "warm", "seconds": 5}),
+        Some(warm.clone()),
+        false,
+    );
+    assert!(matches!(again, Job::Ask { light, .. } if light == warm));
+    for (seconds, time) in [
+        (1, "1 second"),
+        (10, "10 seconds"),
+        (60, "1 minute"),
+        (600, "10 minutes"),
+        (3600, "1 hour"),
+    ] {
+        let said = for_a_while_line(&warm, seconds);
+        assert!(said.contains(&format!(" for {time} from ")), "{said}");
+    }
+    assert!(pattern(PatternKind::Breathe, &warm).is_some());
+    assert!(pattern(PatternKind::Candle, &warm).is_none(), "too low");
+    assert!(pattern(PatternKind::Breathe, &light(false, "warm", 2)).is_none());
 }

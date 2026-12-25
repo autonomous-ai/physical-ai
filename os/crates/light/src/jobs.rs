@@ -13,7 +13,7 @@
 //! self-test's colour) nothing is "already" so: the person's light is asked for
 //! even when it is theirs, since a person's ask is what ends the glow (#993).
 use pai_ipc::settled::{Function, Outcome};
-use pai_msgs::Light;
+use pai_msgs::{Light, LightPattern, PatternKind};
 use serde_json::{Value, json};
 
 /// What one ask comes to.
@@ -28,6 +28,8 @@ pub enum Job {
 const UNREAD: &str = "I could not tell what my light is showing.";
 const OFF: &str = "My light is off. The faint glow that is left shows I am still listening.";
 const NO_SUCH: &str = "That is not something my light can do.";
+/// What a pattern the light is too low for, or off for, is answered.
+pub const NO_PATTERN: &str = "My light would have to be on, and brighter, to move like that.";
 /// The tool's name.
 pub const LIGHT: &str = "light";
 /// What `to` takes beside the ten colours and the levels.
@@ -68,10 +70,48 @@ fn ask(light: Light, said: impl Into<String>) -> Job {
     Job::Ask { light, said }
 }
 
-/// What `args` say the light is to be: the one word `to`, a level as a number or a word. None for
-/// anything else, or anything more.
-pub fn asked(args: &Value) -> Option<String> {
-    let args = args.as_object().filter(|args| args.len() == 1)?;
+/// What `light` was asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    pub to: String,
+    /// For how long, and then as it was. None: it stays, as the person's own light.
+    pub seconds: Option<u64>,
+    /// How it moves, for a light that ends by itself.
+    pub pattern: Option<PatternKind>,
+}
+
+/// The longest a light may be asked for to end by itself: a day. Longer is a light that stays.
+pub const MOST_SECONDS: u64 = 24 * 60 * 60;
+const PATTERNS: [&str; 3] = ["breathe", "candle", "pulse"];
+
+/// What `args` ask for: `to`, the one word it is to be, `seconds` for a light that ends by itself,
+/// and with it a `pattern`. None for anything else, or anything more.
+pub fn asked(args: &Value) -> Option<Asked> {
+    let args = args.as_object()?;
+    let known = |name: &String| ["to", "seconds", "pattern"].contains(&name.as_str());
+    if !args.keys().all(known) {
+        return None;
+    }
+    let seconds = match args.get("seconds") {
+        None => None,
+        Some(seconds) => Some((seconds.as_u64()).filter(|s| (1..=MOST_SECONDS).contains(s))?),
+    };
+    let pattern = match args.get("pattern") {
+        None => None,
+        Some(pattern) => Some(serde_json::from_value(pattern.clone()).ok()?),
+    };
+    if pattern.is_some() && seconds.is_none() {
+        return None;
+    }
+    Some(Asked {
+        to: to(args)?,
+        seconds,
+        pattern,
+    })
+}
+
+/// The one word `to`, a level as a number or a word.
+fn to(args: &serde_json::Map<String, Value>) -> Option<String> {
     let to = match args.get("to")? {
         Value::String(to) => to.clone(),
         Value::Number(level) => level.to_string(),
@@ -84,13 +124,53 @@ fn level_of(to: &str) -> Option<u8> {
     (1..=Light::BRIGHTEST).find(|level| level.to_string() == to)
 }
 
+/// How `light` moves as `kind`, at the kind's own time, a breath down to the lowest level. None
+/// where the light is off or too low for it to be seen.
+pub fn pattern(kind: PatternKind, light: &Light) -> Option<LightPattern> {
+    let pattern = LightPattern {
+        kind,
+        period_ms: LightPattern::default_ms(kind),
+        low: 1,
+    };
+    (light.on && pattern.check(light.level).is_ok()).then_some(pattern)
+}
+
+/// What a light that ends by itself is answered with. The time counts from when it is first seen:
+/// while the lamp talks, the talk's own face is drawn.
+pub fn for_a_while_line(light: &Light, seconds: u64) -> String {
+    let time = match seconds {
+        1 => "1 second".to_owned(),
+        s if s % 3600 == 0 => format!("{} hours", s / 3600),
+        s if s % 60 == 0 => format!("{} minutes", s / 60),
+        s => format!("{s} seconds"),
+    };
+    let time = match seconds {
+        60 => "1 minute".to_owned(),
+        3600 => "1 hour".to_owned(),
+        _ => time,
+    };
+    let is = if light.on {
+        format!(
+            "{}, at level {} of {}",
+            spoken(&light.colour),
+            light.level,
+            Light::BRIGHTEST
+        )
+    } else {
+        "off".to_owned()
+    };
+    format!("My light will be {is}, for {time} from when I stop talking, and then as it was.")
+}
+
 /// The job `args` ask for, from `shown`, the light the ring says it shows,
 /// and whether something is drawn over it (`covered`). What the light can't do
 /// is refused before anything is read.
 pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
-    let Some(to) = asked(args) else {
+    let Some(Asked { to, seconds, .. }) = asked(args) else {
         return failed(NO_SUCH);
     };
+    // For a while, it is asked for even when it is so already: it may be changed meanwhile.
+    let covered = covered || seconds.is_some();
     let Some(now) = shown else {
         return failed(UNREAD);
     };
@@ -243,10 +323,14 @@ pub fn catalog() -> Vec<Function> {
         .collect();
     vec![Function {
         name: LIGHT,
-        description: "Change your own light, when somebody asks for it. It stays as you set it. A colour by its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" is warm, \"make it white\" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 is a level they name, 5 the brightest. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for \"a little warm\" or \"a bit cooler\". on and off keep its colour. \"Turn yourself up\" or \"down\" is your voice, not your light.",
+        description: "Change your own light, when somebody asks for it. Without seconds it stays as you set it; seconds only when they say for how long, and then it goes back to what it was. pattern, with seconds, is how it moves. A colour by its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" is warm, \"make it white\" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 is a level they name, 5 the brightest. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for \"a little warm\" or \"a bit cooler\". on and off keep its colour. \"Turn yourself up\" or \"down\" is your voice, not your light.",
         parameters: Some(json!({
             "type": "object",
-            "properties": {"to": {"type": "string", "enum": to}},
+            "properties": {
+                "to": {"type": "string", "enum": to},
+                "seconds": {"type": "integer", "minimum": 1, "maximum": MOST_SECONDS},
+                "pattern": {"type": "string", "enum": PATTERNS}
+            },
             "required": ["to"]
         })),
     }]

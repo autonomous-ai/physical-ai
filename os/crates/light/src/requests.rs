@@ -258,6 +258,15 @@ impl Requests {
         true
     }
 
+    /// The ask `id`, while it goes on: whether the ring has shown it yet. None once it has ended,
+    /// or was never taken.
+    pub fn goes_on(&self, id: &str) -> Option<bool> {
+        self.held
+            .iter()
+            .find(|held| held.request.id.as_deref() == Some(id) && !held.ended)
+            .map(|held| held.reached)
+    }
+
     /// The ring said it showed `light` for `source` (`light/reached`).
     pub fn reached(&mut self, source: &str, light: &Light) {
         for held in &mut self.held {
