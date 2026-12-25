@@ -5173,6 +5173,54 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
     }
 }
 
+/// The lamp asks by itself: a talk that is the sign-in's question has the account read as it is
+/// worded, and its decision tells that no record may have its words. With nothing to ask, or with no
+/// answer from `pai-tasks`, it isn't said.
+#[tokio::test]
+async fn the_lamp_asks_by_itself_whether_to_sign_in() {
+    use pai_msgs::memory_record::Withheld;
+    let model = Scripted::new(vec![Turn::says(&["Sign in as someone@example.com?"])]);
+    let handed = Handed::answering(Ok(()));
+    let with = |tasks: Option<Arc<Handed>>| {
+        let (senses, kept) = (Arc::new(Aware(None)), Arc::new(Kept::default()));
+        match tasks {
+            Some(tasks) => Mind::with_tasks(
+                model.clone(),
+                senses,
+                kept,
+                Arc::new(Stage::default()),
+                tasks,
+            ),
+            None => Mind::new(model.clone(), senses, kept, Arc::new(Stage::default())),
+        }
+    };
+    let asked: pai_msgs::MindTalk =
+        serde_json::from_value(json!({"id": "s-7-1", "what": pai_msgs::MindTalk::SIGN_IN}))
+            .unwrap();
+    let mind = with(Some(handed.clone()));
+    let (record, rows) = pai_ipc::day_record::DayRecord::for_test();
+    mind.recording(record);
+    let by = || std::time::Instant::now() + Duration::from_secs(3);
+    let decision = mind.talk_by(mind.talk_of(&asked), by(), |_| {}).await;
+    assert!(decision.said, "{decision:?}");
+    assert_eq!(decision.acts, [task("sign_in", "accepted")]);
+    assert_eq!(decision.withheld, Some(Withheld::SignIn));
+    assert!(bus_door::contract(&decision).unwrap().check().is_ok());
+    assert_eq!(handed.asks()[0].2, "\"state\"");
+    let words = &model.asked()[0].words;
+    assert!(
+        words.contains("may sign in as someone@example.com"),
+        "{words}"
+    );
+    assert!(!words.contains("What to say: sign_in"), "{words}");
+    let kept = json!(rows.try_iter().collect::<Vec<_>>()).to_string();
+    assert!(!kept.contains("someone@example.com"), "{kept}");
+    let alone = with(None);
+    let unsaid = alone.talk_by(alone.talk_of(&asked), by(), |_| {}).await;
+    assert_eq!(unsaid.quiet.as_deref(), Some(moment::quiet::NOT_OFFERED));
+    assert!(!unsaid.said && model.asked().len() == 1);
+}
+
 /// The work going is told with the next line only once the lamp really asked which, and never after
 /// a forget. Its words are for who asked for it: another's line, or one nobody can place, hears
 /// that it is somebody's.

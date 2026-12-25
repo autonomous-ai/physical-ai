@@ -67,6 +67,36 @@ pub fn told(sign_in: &TaskSignIn, now_us: u64) -> Option<String> {
     })
 }
 
+/// What the lamp's own question asks ([`pai_msgs::MindTalk::SIGN_IN`]).
+pub(crate) fn question(account: &str) -> String {
+    format!(
+        "ask them whether their computer may sign in as {account}: they approved it there, and it \
+         waits for their yes"
+    )
+}
+
+/// What the thinking is told once when `sign_in` changed: how it ended, or that it waits for the
+/// person's yes, and how to ask them. A code is given to whoever asks for it, and one made in the
+/// app is answered there.
+pub fn news(sign_in: &TaskSignIn) -> Option<String> {
+    if sign_in.in_app {
+        return None;
+    }
+    match sign_in.stands {
+        SignInStands::Asking => Some(format!(
+            "they approved connecting their computer to you, and it waits for their yes to the \
+             account. The action \"talk: {}\" asks them, with the account filled in as you say it",
+            pai_msgs::MindTalk::SIGN_IN
+        )),
+        SignInStands::Done => Some("their computer is connected to you now".to_owned()),
+        SignInStands::Failed => Some(format!(
+            "connecting their computer to you ended without it: {}",
+            why(sign_in.why.as_deref().unwrap_or_default())
+        )),
+        _ => None,
+    }
+}
+
 /// Why a sign-in ended or wasn't taken, in words.
 fn why(code: &str) -> &'static str {
     match code.to_ascii_lowercase().as_str() {
@@ -145,6 +175,12 @@ mod tests {
         let asking = words(&at(SignInStands::Asking)).unwrap();
         assert!(asking.contains("1 min ago they approved it"), "{asking}");
         assert!(asking.contains(SIGN_IN), "{asking}");
+        assert!(
+            news(&at(SignInStands::Asking))
+                .unwrap()
+                .contains("talk: sign_in")
+        );
+        assert_eq!(news(&at(SignInStands::Code)), None);
         let failed = words(&at(SignInStands::Failed)).unwrap();
         assert!(failed.contains("ran out of time"), "{failed}");
         let in_app = TaskSignIn {

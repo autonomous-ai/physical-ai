@@ -187,6 +187,11 @@ impl Talk {
     fn only_offers(&self) -> bool {
         self.answers.is_none() && self.what.trim() == pai_msgs::MindTalk::OFFER_TASK
     }
+
+    /// Whether it is the question of a computer's sign-in ([`crate::sign_in`]).
+    fn asks_sign_in(&self) -> bool {
+        self.what.trim() == pai_msgs::MindTalk::SIGN_IN
+    }
 }
 
 /// The package the stream hands over with a `talk` (contract 0.97): how it feels, and the moves and
@@ -588,6 +593,7 @@ impl Mind {
             None => ("moment", talk.id.clone()),
         };
         let offered = std::sync::OnceLock::new();
+        let secret = std::sync::OnceLock::new();
         let decide = |said: bool, quiet: Option<&str>| Decision {
             id: id.clone(),
             cause: cause.to_owned(),
@@ -597,7 +603,7 @@ impl Mind {
             said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
-            withheld: None,
+            withheld: secret.get().copied(),
         };
         let mut answer = Some(answer);
         let mut reply = |taken: Taken| {
@@ -683,8 +689,27 @@ impl Mind {
                 prepared
             }
         };
+        // Asked for only now that it is about to be said: the time for their yes counts from here.
+        let account = if talk.asks_sign_in() {
+            let until = by.checked_sub(TO_WORD_IT);
+            let (act, account) = self.account_of(&id, &cause_id, until).await;
+            let _ = offered.set(act);
+            if account.is_none() {
+                let why = Some(quiet::NOT_OFFERED);
+                return self.quiet(&mut reply, nothing, decide(false, why)).await;
+            }
+            account
+        } else {
+            None
+        };
         let cause = json!({"cause": cause, "cause_id": cause_id});
         let mut telling = self.telling(&id, cause, false);
+        if account.is_some() {
+            let why = pai_msgs::memory_record::Withheld::SignIn;
+            let _ = secret.set(why);
+            self.withhold(why);
+            telling.withhold(why);
+        }
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
         let mut system = prompt(
@@ -720,6 +745,14 @@ impl Mind {
             system,
             ask: match &owed {
                 Some(Owed::Ask(ask)) => ask.clone(),
+                _ if let Some(account) = &account => {
+                    let what = crate::sign_in::question(account);
+                    let talk = Talk {
+                        what,
+                        ..talk.clone()
+                    };
+                    talk_ask(&talk, false, !saying.is_empty())
+                }
                 _ => talk_ask(&talk, offer.is_some(), !saying.is_empty()),
             },
             plain: match owed {

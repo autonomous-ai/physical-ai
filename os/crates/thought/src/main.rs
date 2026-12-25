@@ -9,8 +9,8 @@ use pai_mind::{door, route};
 use pai_msgs::memory_moment;
 use pai_msgs::{
     ActRequest, Actor, CallVerdict, HearingLine, MemoryPages, MindDecision, Online, RobotOutcome,
-    SaidLine, SkillsChanged, ThoughtListening, ThoughtStep, Went, WorldEvent, WorldEventKind,
-    WorldState,
+    SaidLine, SkillsChanged, TaskSignIn, ThoughtListening, ThoughtStep, Went, WorldEvent,
+    WorldEventKind, WorldState,
 };
 use pai_thought::describe::{Describer, Ended};
 use pai_thought::moment::{self, Moments};
@@ -316,6 +316,12 @@ fn secret_told(decision: MindDecision, secrets: &mut std::collections::VecDeque<
             secrets.pop_front();
         }
     }
+}
+
+/// What is new in `now` beside `was`, the sign-in told before: each step of each one once.
+fn sign_in_told(was: &TaskSignIn, now: &TaskSignIn) -> Option<String> {
+    let same = (was.id, was.stands) == (now.id, now.stands);
+    (!same).then(|| pai_mind::sign_in::news(now)).flatten()
 }
 
 /// Whether `line` is of such a decision: it answers its line, or is one of its asks.
@@ -660,6 +666,9 @@ fn run(args: Args) -> Result<(), String> {
     // Which of those words no record may have, told before they are heard (contract 0.235).
     let mut decisions = subscribe(MindDecision::TOPIC, MindDecision::TYPE)?;
     let mut secrets = std::collections::VecDeque::<String>::new();
+    // How far signing a person's computer in is: each change told once, as the end of their work is.
+    let mut sign_ins = subscribe(TaskSignIn::TOPIC, TaskSignIn::TYPE)?;
+    let mut sign_in = TaskSignIn::default();
     // What the body and the light did, for each moment's last minute (the PM's 12:25 on #12464).
     let mut outcomes = subscribe(RobotOutcome::TOPIC, RobotOutcome::TYPE)?;
     let mut out = bus
@@ -821,6 +830,14 @@ fn run(args: Args) -> Result<(), String> {
             for found in lookups.taken(now) {
                 eprintln!("pai-thought: {}: it {}", found.ask.id, found.journal());
                 fresh.found.push(found);
+            }
+            for message in take(&mut sign_ins) {
+                if let Ok(now) = message.parse::<TaskSignIn>()
+                    && now.check().is_ok()
+                {
+                    fresh.own.extend(sign_in_told(&sign_in, &now));
+                    sign_in = now;
+                }
             }
             for message in take(&mut decisions) {
                 if let Ok(decision) = message.parse::<MindDecision>() {
@@ -1183,6 +1200,21 @@ fn run(args: Args) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sign-in that waits for the person's yes is told once, with how to ask them, and so is its
+    /// end; the topic says the same again each time it is read.
+    #[test]
+    fn a_sign_ins_change_is_told_once() {
+        let at = |stands: &str| -> TaskSignIn {
+            serde_json::from_value(serde_json::json!({"stands": stands, "id": 7, "since_us": 9}))
+                .unwrap()
+        };
+        let told = |was: &str, now: &str| sign_in_told(&at(was), &at(now));
+        assert!(told("code", "asking").unwrap().contains("talk: sign_in"));
+        assert_eq!(told("asking", "asking"), None);
+        assert_eq!(told("starting", "code"), None);
+        assert!(told("answered", "done").unwrap().contains("connected"));
+    }
 
     /// The lamp's line is known for one no record may have by the line it answers, or by its own ask,
     /// as the decision told them; any other answer's isn't.

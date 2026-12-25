@@ -2186,6 +2186,51 @@ impl Mind {
         }
     }
 
+    /// The account a computer's sign-in waits for a yes to, for the lamp's own question: its act for
+    /// the decision, and the account. None when nothing waits, or it isn't known by `until`.
+    async fn account_of(
+        &self,
+        id: &str,
+        cause: &str,
+        until: Option<std::time::Instant>,
+    ) -> (Act, Option<String>) {
+        let act = |why: &str| Act::new("tasks", "sign_in", Some(why.to_owned()));
+        let Some(tasks) = self.tasks.clone() else {
+            return (act("unavailable"), None);
+        };
+        let ask = self.own_ask(id, cause);
+        let left = until.map_or(Duration::ZERO, |until| {
+            until.saturating_duration_since(std::time::Instant::now())
+        });
+        let state = blocking(move || tasks.sign_in(&ask, Value::from("state")));
+        match tokio::time::timeout(left, state).await {
+            Ok(Ok(said)) if said["sign_in"] == "asking" => {
+                let account = said["email"].as_str().map(str::to_owned);
+                (act("accepted"), account)
+            }
+            Ok(Ok(_)) => (act("not_asking"), None),
+            Ok(Err(code)) => (act(&tasks::short_code(&code)), None),
+            Err(_) => (act("late"), None),
+        }
+    }
+
+    /// An ask to `pai-tasks` for the lamp's own idea: nobody asked for it.
+    fn own_ask(&self, id: &str, cause: &str) -> TaskAsk {
+        let (now, clock_id) = self.actors.clock();
+        TaskAsk {
+            id: format!("{id}-a1"),
+            cause: Some(cause.to_owned()),
+            person: None,
+            on: None,
+            claim: pai_msgs::Claim {
+                source: "pai-mind".to_owned(),
+                priority: pai_msgs::Priority::Conversation,
+                clock_id,
+                until_us: now.saturating_add(acts::CLAIM_US),
+            },
+        }
+    }
+
     /// The work a `talk` of the stream's offers (contract 0.109), prepared by pai-tasks under the
     /// lamp's own claim: its act for the decision, and the offer to keep once it is asked whole.
     /// None without work. Not prepared while other work waits for its yes: what a person asked
@@ -2212,20 +2257,7 @@ impl Mind {
             return Some((act("offer_waits"), None));
         }
         let generation = self.revoked.load(Ordering::SeqCst);
-        let (now, clock_id) = self.actors.clock();
-        let ask = TaskAsk {
-            id: format!("{id}-a1"),
-            cause: Some(cause.to_owned()),
-            // The lamp's own idea: nobody asked for it.
-            person: None,
-            on: None,
-            claim: pai_msgs::Claim {
-                source: "pai-mind".to_owned(),
-                priority: pai_msgs::Priority::Conversation,
-                clock_id,
-                until_us: now.saturating_add(acts::CLAIM_US),
-            },
-        };
+        let ask = self.own_ask(id, cause);
         let left = until.map_or(Duration::ZERO, |until| {
             until.saturating_duration_since(std::time::Instant::now())
         });
