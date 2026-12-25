@@ -1,39 +1,36 @@
 import random
 
-from pai_act.flow import Flow, breathe, glow, run
+from pai_act.flow import COIL, Flow, fill, glow, run
 
 
 async def bored(robot, size=1.0, speed=1.0):
-    """Slouches in pale light, looks slowly from side to side and sinks with a long, bored sigh."""
+    """Rolls its head in a lazy circle, slumps with a bored sigh as the light drains away and slowly looks up."""
     side = random.choice((-1, 1))
-    pale = (0.8, 0.88, 0.95)
-    slouch = {"shoulder": -11, "elbow": -25, "nod": 5, "tilt": 19 * side, "turn": 20 * side}
+    pale = (0.74, 0.88, 1)
+    low = COIL | {"nod": -17, "tilt": -8 * side, "turn": 0}
     idle = Flow(
         body=[
-            (2.5, slouch),
-            (4, slouch),
-            (8.5, {"turn": -21 * side, "tilt": 12 * side, "nod": 10}),
-            (9, {"turn": -21 * side}),
-            (11.5, {"shoulder": -21, "elbow": -30, "nod": -9, "tilt": 19 * side}),
-            (13.5, {"turn": -14 * side}),
-            (16, {}),
+            (1.8, {"shoulder": -6, "elbow": -9, "turn": 20 * side, "tilt": 18 * side, "nod": -3}),
+            (3.8, {"shoulder": -9, "elbow": 3, "turn": 0, "tilt": 0, "nod": 17}),
+            (5.8, {"shoulder": -6, "elbow": -9, "turn": -20 * side, "tilt": -18 * side, "nod": 0}),
+            (7.7, {"shoulder": 5, "elbow": -18, "turn": 0, "tilt": 0, "nod": -14}),
+            (9, {"shoulder": -1, "elbow": -12, "turn": 12 * side, "tilt": 15 * side, "nod": 1}),
+            (11.4, low),
+            (12.4, low),
+            (14.5, {"elbow": -15, "nod": 17, "tilt": 0}),
+            (16.5, {}),
         ],
         light=[
-            (0, glow(pale, 0.65)),
-            (0.5, breathe(pale, 0.32, 0.55, 6), 2),
-            (4, run(pale, 11, width=14, back=0.21, way=-side), 1.2),
-            (9, glow(pale, 0.18), 2.6),
-            (13, glow("warm", 0.46), 3),
+            (0, run(pale, 7.8, width=17, back=0.25, way=side)),
+            (7.7, glow("warm", 0.68), 1.2),
+            (9, fill("warm", 2.3, level=0.68, back=0.06, down=True), 0.2),
+            (12.4, fill("warm", 3.8, level=0.48, back=0.06), 0.4),
         ],
-        beat=random.uniform(0.44, 0.48) / speed,
-        size=min(size, 1.1),
+        beat=random.uniform(0.44, 0.465) / speed,
+        size=min(size, 1.05),
     )
-    going = idle.play(robot, "white")
+    going = idle.play(robot)
     await idle.at(9)
-    if going.done():
-        return
-    if side > 0:
-        robot.say("[bored, long sigh] Haaaaah.")
-    else:
-        robot.say("[bored, drawn out] Uhhhhhh.")
+    if not going.done():
+        robot.say("[bored, long sigh] Uhhhhhh...")
     await going

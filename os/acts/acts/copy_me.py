@@ -1,46 +1,49 @@
 import random
 
-from pai_act.flow import Flow, breathe, fill, glow, over, run
+from pai_act.flow import COIL, TALL, Flow, breathe, burst, glow, over, run
 
 
 async def copy_me(robot, size=1.0, speed=1.0):
-    """Offers a high pose and a low one, facing you in green after each to wait for you to copy it."""
+    """Stretches tall and tucks low, gives you a turn after each, then celebrates with a bright wiggle."""
     side = random.choice((-1, 1))
-    high = {"shoulder": 12, "elbow": 26, "nod": 10, "turn": 15 * side, "tilt": -25 * side}
-    low = {"shoulder": -18, "elbow": -24, "nod": -10, "turn": -15 * side, "tilt": 25 * side}
-    watch = {"shoulder": 11, "elbow": 5, "nod": 16, "turn": 0, "tilt": 0}
-    your_turn = breathe("green", 0.45, 0.94, beats=4)
+    high = TALL | {"nod": 14, "turn": 15 * side, "tilt": -23 * side}
+    low = COIL | {"nod": -14, "turn": -15 * side, "tilt": 23 * side}
+    watch = {"shoulder": 7, "elbow": 4, "nod": 13, "turn": 0, "tilt": 0}
+    cheer = {"shoulder": 15, "elbow": 23, "nod": 11, "sway": 11 * side, "throw": 0.2, "dip": 5}
+    show = run("cyan", 1.8, back=0.62, way=side)
+    your_turn = breathe("warm", 0.5, 1, beats=2.5)
     game = Flow(
         body=[
             (2, high),
-            (3.5, high),
-            (5.5, watch),
-            (10, watch),
-            (12.5, low),
-            (14, low),
-            (16.5, watch),
-            (21, watch),
-            (23, {}),
+            (3, high),
+            (5, watch),
+            (6.8, watch),
+            (9.3, low),
+            (10.3, low),
+            (12.8, watch),
+            (14.6, watch),
+            (16.2, cheer),
+            (18, cheer),
+            (20, {}),
         ],
         light=[
-            (0, over(run("pink", way=side), glow("pink", 0.65))),
-            (4, fill("green", 1.6, back=0.25), 0.6),
-            (5.5, your_turn),
-            (10, over(run("cyan", way=-side), glow("cyan", 0.65)), 0.6),
-            (15, fill("green", 1.6, back=0.25), 0.6),
-            (16.5, your_turn),
-            (21, glow("warm", 0.45), 2),
+            (0, show),
+            (4, your_turn, 0.7),
+            (6.8, show, 0.6),
+            (11.8, your_turn, 0.7),
+            (14.7, over(burst("white", 2), run("yellow", 1.4, back=0.6, way=side)), 0.25),
+            (18.2, glow("warm", 0.45), 1.8),
         ],
-        beat=min(0.81, random.uniform(0.49, 0.54) / speed),
+        beat=min(0.92, max(0.4, random.uniform(0.47, 0.5) / speed)),
         size=min(size, 1.05),
     )
-    going = game.play(robot, "green")
-    for beat in (5.5, 16.5):
+    going = game.play(robot, "cyan")
+    for beat in (5, 12.8):
         await game.at(beat)
         if going.done():
             return
-        if side > 0:
-            robot.say("[playful, questioning] Hmm?")
-        else:
-            robot.say("[encouraging, rising pitch] Mm-hmm?")
+        robot.say("[playful, questioning] Hmm?")
+    await game.at(14.8)
+    if not going.done():
+        robot.say("[delighted] Yay!")
     await going

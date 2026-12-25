@@ -32,15 +32,8 @@ async def rocket(robot, size=1.0, speed=1.0):
         size=min(size, 1.05),
     )
     going = flight.play(robot, "orange")
-    await flight.at(1.8)
-    if going.done():
-        return
-    robot.say("[low, rumbling] Brrrrr...")
+    robot.say("[steady countdown] Three... two... one...", beside=going)
     await flight.at(6)
-    if going.done():
-        return
-    if side > 0:
-        robot.say("[excited, rising pitch] Fwoooosh!")
-    else:
-        robot.say("[excited] Vroooom!")
+    if not going.done():
+        robot.say("[long, rising whoosh] Fwoooooooooosh!")
     await going
