@@ -12,7 +12,7 @@ def ripple(beat, pixel):
 
 
 async def dance_body_wave(robot, size=1.0, speed=1.0):
-    """Sends a ripple from foot to chin and rolls it back down, a blue wave of light following it."""
+    """Sends a ripple from foot to chin and rolls it back down, a dance with a blue wave of light following it."""
     low = {"turn": -21, "shoulder": -21, "elbow": -29, "nod": -12, "tilt": 4}
     await Flow(
         body=[

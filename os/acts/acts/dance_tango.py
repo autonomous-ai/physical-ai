@@ -8,7 +8,7 @@ from pai_act.flow import Flow, burst, glow, over
 
 
 def partners(side, close=False):
-    """Two fans, one scarlet and one gold. On each step one leads and the other follows."""
+    # Two fans, one scarlet and one gold. On each step one leads and the other follows.
     def paint(beat, pixel):
         step = math.cos(math.pi * beat)
         reach = 0.65 if close else 1.65
@@ -22,7 +22,7 @@ def partners(side, close=False):
 
 
 async def dance_tango(robot, size=1.0, speed=1.0):
-    """Dances a tango in scarlet and gold, striding cheek to cheek, dipping deep and sweeping up into a turn."""
+    """A tango, a dance in scarlet and gold: striding cheek to cheek, dipping deep and sweeping up into a turn."""
     side = random.choice((-1, 1))
     together = partners(side, close=True)
     apart = partners(side)
