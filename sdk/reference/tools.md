@@ -43,6 +43,14 @@ Make one or more of your own moves, in order. stand, lower and sit set your heig
 
 Done by `pai-body`, `pai-eyes`.
 
+For talk:
+
+Turn your head to one of these places, when someone asks you to look there. "Look at me" is person. It only turns your head and brings no picture: to know what is there, see.
+
+- `at`: `left`, `right`, `up`, `down`, `desk`, `person`, `wall`.
+
+For thinking and agent:
+
 Turn your head there and see.
 
 - `at`: `left`, `right`, `up`, `down`, `desk`, `person`, `wall`.
@@ -87,7 +95,13 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
-For talk and thinking:
+For talk:
+
+Take a picture of what is in front of you now and look at it yourself, with no move: what somebody holds up or shows you, a label or a page to read, what lies on the desk.
+
+It takes nothing.
+
+For thinking:
 
 What is in front of you now, with no move.
 

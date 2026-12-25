@@ -865,7 +865,34 @@ pub enum SpeakingState {
     Unknown,
 }
 
+/// A face the detector is at least this sure of counts as someone, however
+/// small: the voice's own bar for a face at the desk
+/// (`known_faces::AT_DESK_CONFIDENCE`). On the empty desk's six evenings
+/// (5 Dec) the faces found with nobody there scored 0.60 to 0.85, 20 of 23
+/// under 0.70 (`lamp-vision-evals` `data/presence-20261215`; #10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part C).
+pub const SOMEONE_SURE: f32 = 0.70;
+
+/// A face at least this tall, as a share of the picture, counts as someone
+/// however unsure: someone near the lamp (`pai_eyes::who::NEAR_ENOUGH`). On the lamp's
+/// desk sessions the tallest face of someone there scored under 0.70 in 56
+/// of 12,685 looks, and was this tall or more in 55 of them (#10725's asset
+/// `lampos-rows-10725`, `offline/presence-sources.txt`, part B).
+pub const SOMEONE_TALL: f32 = 0.10;
+
+/// Whether a face shows someone at the lamp: sure ([`SOMEONE_SURE`]) or near ([`SOMEONE_TALL`]).
+/// The eyes' `room/presence` and `pai-world`'s `people[]` both go by it, so a face that is nobody
+/// to the one isn't somebody who came to the other.
+pub fn shows_someone(confidence: f32, tall: f32) -> bool {
+    confidence >= SOMEONE_SURE || tall >= SOMEONE_TALL
+}
+
 impl Face {
+    /// [`shows_someone`], by its box in the picture.
+    pub fn shows_someone(&self) -> bool {
+        shows_someone(self.confidence, self.ymax - self.ymin)
+    }
+
     /// The box lies in the picture and has a size, and the confidence is
     /// one.
     pub fn check(&self) -> Result<(), Invalid> {

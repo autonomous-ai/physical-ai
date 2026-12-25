@@ -6769,6 +6769,15 @@ ghi thì không được mở lại (giữ 32 id như vậy gần nhất). Khoá
 chỉ được giữ để đọc hoặc đổi chúng, không bao giờ qua một lần gọi Harness
 hay một file.
 
+**Lần quên do memory báo** (`memory/forgot`, `memory/forgot_one`, hợp đồng
+0.242; `forgets.rs`, chỉ nhận từ `pai-memory`). Dù được yêu cầu bằng giọng nói
+hay trong app, công việc cũng bỏ lời của nó, trong các bản ghi và trên
+`tasks/progress`. Quên mọi người: bỏ tất cả. Quên một người: bỏ mọi việc người
+đó đã nhờ. Quên một điều thì memory không bao giờ nói là điều gì: mọi việc đã
+xong mất lời, còn việc đang làm giữ lời đến khi kết quả của nó được báo
+(`under_way` trong dấu nói dưới đây). Cuộc trò chuyện riêng của các agent chỉ
+mất khi có lệnh "quên hết" bằng giọng nói.
+
 **Quên hết.** Lệnh "quên hết" của owner (`forget_sessions`, #6274, trên
 route của giọng nói) cũng xoá mọi bản ghi (`works::forget_all`), cùng lời
 của người dùng và câu trả lời của agent trong đó. Lệnh này phủ mọi tác vụ
@@ -7076,7 +7085,7 @@ person` khi nó đang hỏi điều gì), `line_us`, `cause`, `person`, `goal` v
   kết quả khi đã xong hoặc hỏng. Việc bị người dừng thì không có. Mỗi cái dài
   nhất 300 ký tự, bị cắt thì kết thúc bằng `…`; câu trả lời đầy đủ ở
   `tasks/read`.
-- **Lệnh quên** (`forget_sessions`) xoá `person`, `goal` và `note` của các
+- **Lệnh quên** (`forget_sessions`, hoặc lời của chính memory, hợp đồng 0.242) xoá `person`, `goal` và `note` của các
   việc nó giữ. Việc đang ra sao vẫn được báo, vì các hành động của nó cần.
 - **Trước khi giao.** Việc được báo ngay trong lượt bắt đầu nó, trước khi
   lệnh giao rời luồng của store, nên bên nhận một hành động của nó đã biết

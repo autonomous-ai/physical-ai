@@ -354,8 +354,13 @@ impl<M: Mixer> Speaker<M> {
                 (_, Some(why @ ("bad_request" | "not_allowed"))) => (Went::Dropped, Some(why)),
                 (_, why) => (Went::Failed, Some(why.unwrap_or("uncertain"))),
             };
-            pai_ipc::robot_outcome::begin_at(name, ask.as_deref(), cause.as_deref(), began_us)
-                .end(went, why, None);
+            pai_ipc::robot_outcome::begin_at(
+                &crate::told_as(name, &request.body["args"]),
+                ask.as_deref(),
+                cause.as_deref(),
+                began_us,
+            )
+            .end(went, why, None);
             eprintln!(
                 "pai-voice: {name}: {} in {} ms",
                 why.unwrap_or("done"),

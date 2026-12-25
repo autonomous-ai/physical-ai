@@ -950,8 +950,9 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
         None => Bus::from_environment()?,
     };
     let mut ears = change::BusEars::new(&bus, &mut |line| eprintln!("pai-setup: change: {line}"));
-    // A new language (#4473): the voice reads it at start, so it restarts
-    // once it rests between turns, as the app's restart waits.
+    // New character words (#5394): the voice begins its conversations with
+    // them, so it restarts once it rests between turns, as the app's restart
+    // waits. A language or a voice it takes while it runs.
     if done.restart_voice {
         let said = change::when_rested(&mut ears, pai_setup::keys::VOICE_UNIT, || {
             change::restart_voice_asked(&mut change::Systemctl)

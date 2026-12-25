@@ -39,6 +39,13 @@ impl Telling {
         }
     }
 
+    /// It is told from what knows of no forget after `forgot_us` ([`About::knows`]).
+    pub fn knows(&mut self, forgot_us: u64) {
+        if let Some(about) = &mut self.about {
+            about.knows(forgot_us);
+        }
+    }
+
     /// Why its words are kept out, when they are.
     pub fn withheld(&self) -> Option<Withheld> {
         self.withheld
@@ -93,6 +100,7 @@ impl Telling {
             .skip(self.messages)
             .map(|message| {
                 let mut message = message.clone();
+                crate::see::unpictured(&mut message);
                 // Who the lamp is, the same in each: once.
                 if let Some(rest) = message["content"]
                     .as_str()

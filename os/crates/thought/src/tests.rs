@@ -2030,6 +2030,7 @@ fn a_step_told_of_self_harm_keeps_no_note_and_still_answers() {
         felt: None,
         attends: None,
         withheld,
+        forgot_us: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers.clone(),
@@ -2100,6 +2101,7 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         felt: None,
         attends: None,
         withheld: None,
+        forgot_us: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers,
@@ -2122,6 +2124,10 @@ fn a_steps_acts_go_to_pai_act_in_order() {
         act.check().unwrap();
     }
     assert_eq!(acts[1].action.what, "greet him, one word");
+    // The talk says when its step began: what the lamp said since, the step didn't know.
+    let chosen = |act: &pai_msgs::ActRequest| act.action.args.get("chosen_us").cloned();
+    let when: Vec<_> = acts.iter().map(chosen).collect();
+    assert_eq!(when, [None, Some(json!(step.at_us)), None]);
     // The wire shape `pai-act` reads.
     let wire = serde_json::to_value(&acts[0]).unwrap();
     assert_eq!(wire["from"], "thought");
@@ -2164,6 +2170,7 @@ fn what_a_step_feels_is_the_first_act_it_asks() {
         felt: None,
         attends: None,
         withheld: None,
+        forgot_us: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: pai_msgs::StepAnswers {
@@ -4204,6 +4211,7 @@ fn a_light_with_its_time_is_the_tools_call() {
         felt: None,
         attends: None,
         withheld: None,
+        forgot_us: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: packed.answers,
@@ -4881,6 +4889,51 @@ async fn each_step_is_kept_with_what_it_was_given_and_answered() {
     assert!(!last.words.is_empty());
 }
 
+/// A step's rows, and each act it asks, say the oldest forget that this program and the world it was
+/// told from knew of (contract 0.238).
+#[tokio::test]
+async fn a_step_knows_no_more_of_a_forget_than_the_world_it_was_told_from() {
+    for (own, world, knows) in [
+        (
+            9,
+            json!({"people_in_view": 1, "happened": {"forgot_us": 4}}),
+            4,
+        ),
+        (
+            4,
+            json!({"people_in_view": 1, "happened": {"forgot_us": 9}}),
+            4,
+        ),
+        (9, json!({"people_in_view": 1}), 0),
+    ] {
+        let (hand, kept) = pai_ipc::day_record::DayRecord::for_test();
+        let model = Scripted::new((0..3).map(|_| Turn::says(&[RECORD])).collect());
+        let mut stream = Stream::new(model, "opening".into())
+            .marked("r1")
+            .recorded(hand, "qwen");
+        let view = View {
+            world,
+            knows_us: own,
+            ..awake()
+        };
+        let mut out = Vec::new();
+        for at_us in [1_000_000, 4_000_000] {
+            out.extend(stream.poll(at_us, &view, Fresh::default()));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let step = out.iter().find_map(|out| match out {
+            Out::Step(step, _) => Some(step),
+            _ => None,
+        });
+        let step = step.expect("a whole step");
+        let acts = crate::stream::act_requests(step, 9);
+        assert!(!acts.is_empty());
+        assert!(acts.iter().all(|act| act.forgot_us == Some(knows)));
+        let rows: Vec<_> = kept.try_iter().collect();
+        assert!(!rows.is_empty() && rows.iter().all(|row| row.forgot_us == Some(knows)));
+    }
+}
+
 /// After a line of self-harm the record has none of the stream's words, over a wake too, until nothing
 /// from before it is told: a forget lets it all go (contract 0.124).
 #[tokio::test]
@@ -5000,6 +5053,7 @@ fn what_a_step_asks_to_know_is_no_act() {
         felt: None,
         attends: None,
         withheld,
+        forgot_us: None,
         cause: Cause::Clock,
         cause_id: None,
         answers: record.answers.clone(),

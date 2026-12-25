@@ -11129,6 +11129,15 @@ goes. A record not changed for 12 hours goes. A store task whose record went
 is not opened again (the last 32 such ids are kept). The records' lock is
 held only to read or change them, never across a Harness call or a file.
 
+**A forget told by memory** (`memory/forgot`, `memory/forgot_one`, contract
+0.242; `forgets.rs`, taken from `pai-memory` alone). However it was asked, by
+voice or in the app, the work lets go of its words too, on the records and on
+`tasks/progress`. Of everybody: all of them. Of a person: all they asked for.
+Of one thing memory never says which: every finished work loses its words, and
+work under way keeps them until what came of it is told (`under_way` in the
+mark below). Agents' own conversations go with the voice's "forget everything"
+alone.
+
 **Forget everything.** The owner's "forget everything" (`forget_sessions`,
 #6274, on the voice's route) clears every record too (`works::forget_all`),
 with the person's words and the agents' answers in them. It covers every
@@ -11549,7 +11558,7 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   what came of it once it is done or failed. Work a person stopped has none.
   Each is at most 300 characters and ends in `…` when cut; the whole answer
   is in `tasks/read`.
-- **A forget** (`forget_sessions`) clears `person`, `goal` and `note` of the
+- **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the
   work it held. How the work stands is still told, as its acts need that.
 - **Before the hand-over.** Work is told in the pass that starts it, before
   its launch leaves the store's thread, so whoever takes an act of it knows

@@ -104,6 +104,10 @@ mod tests {
         }
         let mut heard = || -> ActProgress { new.recv(wait).unwrap().unwrap().parse().unwrap() };
         let (first, second) = (heard(), heard());
+        // A reader of the new topic has the same end.
+        for (act, end) in [&first, &second].into_iter().zip(&told) {
+            assert_eq!(act.end().as_ref(), Some(end));
+        }
         assert_eq!(
             (first.id.as_str(), first.status, first.began, first.task),
             ("a-1", ActStatus::Done, true, Some(7))

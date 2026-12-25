@@ -48,7 +48,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
-           "split-conversation", "new-lamp")
+           "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -646,6 +646,24 @@ def in_32_bits(value):
     return struct.unpack("f", struct.pack("f", value))[0] if isinstance(value, float) and abs(value) < 3e38 else value
 
 
+def shows_someone(face):
+    """The eyes' own bar for somebody (`pai_msgs::shows_someone`)."""
+    return (face.get("confidence") or 0) >= 0.70 or (face.get("ymax") or 0) - (face.get("ymin") or 0) >= 0.10
+
+
+def as_said(name, held, said):
+    """Whether the world holds `said` as it was said. Of a look it leaves out faces that show nobody, and nothing else (contract 0.247)."""
+    if name != "faces" or held == said:
+        return held == said
+    left, rest = list(held.get("faces") or []), []
+    for face in said.get("faces") or []:
+        if left and left[0] == face:
+            left.pop(0)
+        else:
+            rest.append(face)
+    return not left and not any(map(shows_someone, rest)) and {**held, "faces": 0} == {**said, "faces": 0}
+
+
 def signals_as_said(messages, report, speed=1):
     """Everything the senses say goes through `pai-world`: each message is in `world/state`'s `signals` as it was said. How long it took is a count.
     The times are the scene's, and the lamp works at its own pace: at 10 times speed it has 10 times as much of the scene's."""
@@ -668,7 +686,7 @@ def signals_as_said(messages, report, speed=1):
                 if view.at_us > m.at_us + within_us:
                     break
                 held = view.payload["signals"].get(name)
-                if held is not None and what(held) == what(m.payload):
+                if held is not None and as_said(name, what(held), what(m.payload)):
                     told = view
                     break
             if told is not None:
@@ -753,6 +771,9 @@ def common(messages, report, speed=1.0):
     for m in timed:
         # `pai-actions` and `pai-schedule` (a timer's) end an ask on the host's clock: they take no scene clock (World, 24 Dec). A lamp has one clock.
         if m.topic == "robot/outcome" and m.source in ("actions", "schedule"):
+            continue
+        # So does the volume, a setting's end of the voice's own.
+        if m.topic == "robot/outcome" and m.payload.get("what") == "set_setting.volume":
             continue
         clocks.setdefault(m.clock or "wall", set()).add(m.topic)
     report.check(len(clocks) <= 1, "one-clock",
@@ -2128,6 +2149,86 @@ def scene_new_lamp(messages, report, args, requests):
         open_as = "what you don't know yet and would love to" if want else "you have not yet"
         report.check(("you are new here" in newest) == want and open_as in newest, name + "-words",
                      "told that it is new here, and what it would love to know" if want else "told only what is open, no longer that it is new")
+
+
+def scene_new_lamp_restarted(messages, report, args, requests):
+    """The power went in a new lamp's first talk: that talk is over once it starts again, what it had met is kept, and the
+    mind is told with the next line only what is still open, no longer that it is new. The line is answered as on any lamp."""
+    answered_line(messages, report, "are you still there", requests)
+    met = on(messages, "setup/meeting")
+    lines = heard_lines(messages)
+    if not (need(report, met, "said-new", "`setup/meeting`") and need(report, lines, "a-line", "a heard line")):
+        return
+    line = lines[0]
+    ended = next((m for m in met if m.payload.get("ended_ms")), None)
+    report.check(ended is not None and ended.at_us <= line.at_us, "talk-over", f"the first talk's end at n={ended.n}, before the "
+                 "next line" if ended and ended.at_us <= line.at_us else "the first talk wasn't over before the next line")
+    lost = [name for m in met for name in ("began_ms", "seen_ms", "called_ms") if not m.payload.get(name)]
+    report.check(not lost, "facts-kept", "what it had met before is still so each time it was said" if not lost
+                 else f"said without {', '.join(sorted(set(lost)))}")
+    told = next((r for r in requests or [] if any("are you still there" in t for t in texts(r, newest=True))), None)
+    if report.check(told is not None, "told", "the mind was asked with the line" if told else "the mind was never asked with the line"):
+        newest = " ".join(texts(told))
+        report.check("you are new here" not in newest and "you have not yet" in newest and "been called by your name" not in newest,
+                     "told-what-is-left-words", "told only what is open, no longer that it is new")
+
+
+# Each line of `settings`: its words, the setting, whether it is changed, and what the model is told of it.
+SETTINGS_ASKED = (("stop watching my desk", "watching_desk", True, '"state":"done"'), ("stop sending reports", "usage_reports", True, '"state":"done"'),
+                  ("send the reports again", "usage_reports", False, "only the person can do that"), ("speak up a bit", "volume", True, '"state":"done"'),
+                  ("speak spanish", "language", False, '"why":"not_kept"'), ("watch my desk again", "watching_desk", True, '"state":"done"'))
+# How long a setting may take from the line to its keeper's word: the lamp may only say it once it is so.
+SETTING_KEPT_US = 5_000_000
+
+
+def setting_now(messages, name, before_us):
+    """What the keeper of the setting `name` said last before `before_us`, by receipt: its state is on the host's clock."""
+    topic, of = {"watching_desk": ("consent/state", lambda p: (p.get("seen_activity") or {}).get("allowed")),
+                 "usage_reports": ("reports/state", lambda p: p.get("share")),
+                 "volume": ("speaker/volume", lambda p: p.get("volume"))}[name]
+    said = [m for m in on(messages, topic) if m.recv_us <= before_us]
+    return of(said[-1].payload) if said else None
+
+
+def asked_last(request, role, words):
+    """Whether the newest message of `request` is `role`'s, and the person's newest line in it holds `words`."""
+    said = request.get("body", request).get("messages") or []
+    persons = [m for m in said if m.get("role") == "user"]
+    return bool(said) and said[-1].get("role") == role and bool(persons) and words in json.dumps(persons[-1], ensure_ascii=False).lower()
+
+
+def scene_settings(messages, report, args, requests):
+    """Six settings asked for by voice: each reaches the program that keeps it, is so there, and the talk is told what came of it before
+    it says so. The two that can't be changed stay as they were, and the talk is told that too."""
+    lines = heard_lines(messages)
+    ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith("set_setting.")]
+    for n, (words, name, changes, told) in enumerate(SETTINGS_ASKED, 1):
+        line = next((m for m in lines if words in m.payload["text"].lower()), None)
+        if not report.check(line is not None, f"line-{n}", f"heard: {words}" if line else f"never heard: {words}"):
+            continue
+        later = [m.recv_us for m in lines if m.recv_us > line.recv_us]
+        until = min(later, default=float("inf"))
+        by = line.recv_us + SETTING_KEPT_US * args.speed
+        if name != "language":
+            was, now = setting_now(messages, name, line.recv_us), setting_now(messages, name, by)
+            right = was is not None and now is not None and (now != was) == changes
+            report.check(right, f"kept-{n}", f"{name} went from {was} to {now}" if now != was else f"{name} stayed {was}")
+        mine = [m for m in ends if m.payload["what"] == "set_setting." + name and line.recv_us < m.recv_us < until]
+        went = [m.payload.get("outcome") for m in mine]
+        # One only the person can do is asked of nobody, so nothing of it ends.
+        want = ["did"] if changes else [] if name == "usage_reports" else ["failed"]
+        report.check(went == want, f"ended-{n}", f"{name} ended {', '.join(map(str, went)) or 'nowhere'} (want {', '.join(want) or 'nowhere, as only the person can'})")
+        if requests is None:
+            continue
+        back = [r for r in requests if asked_last(r, "tool", words)]
+        results = [t for r in back for t in texts(r, newest=True)]
+        report.check(len(back) == 1 and told in " ".join(results), f"told-{n}", f"the talk was told: {'; '.join(results) or 'nothing'}")
+        spoken = [m for m in voice_did(messages) if line.recv_us < m.recv_us < until]
+        report.check(bool(spoken), f"spoken-{n}", f"{len(spoken)} thing(s) said after it")
+    if requests is not None:
+        third = next((" ".join(texts(r)) for r in requests if asked_last(r, "user", "send the reports again")), "")
+        report.check("watching_desk is off, usage_reports is off" in third, "told-now", "the next line's talk was told that both are off"
+                     if "watching_desk is off, usage_reports is off" in third else "the next line's talk wasn't told that both are off")
 
 
 def scene_first_stop(messages, report, args, requests):
@@ -5174,6 +5275,13 @@ def scene_seam_forget(messages, report, args, requests):
         bad = sum(word in text.lower() for text in lines)
         report.check(not bad, "record-lets-go", f"{bad} of {len(lines)} lines of the record still have it" if bad
                      else "the day's record has nothing of it")
+    # A record that keeps no words at all lets go of everything too (contract 0.238).
+    rows = [json.loads(text) for text in lines if text.strip()]
+    asks = [row for row in rows if row.get("what") == "asked" and row.get("at_us", 0) > since]
+    for name, own in (("talker", True), ("stream", False)):
+        its = [row for row in asks if row["id"].startswith("d-") == own]
+        kept = sum("words" in row for row in its)
+        report.check(kept > 0, f"record-has-{name}", f"{kept} of {len(its)} asks of the {name} after the forget are in the record with their words")
 
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height

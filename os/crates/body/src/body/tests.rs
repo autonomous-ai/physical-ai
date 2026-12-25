@@ -5891,6 +5891,7 @@ fn the_head_goes_to_the_thing_attended_to_and_stays_until_it_is_let_go() {
                     y: 0.0,
                     age: now - taken,
                     look,
+                    named: None,
                 }
             });
             Asked {
@@ -5923,6 +5924,99 @@ fn the_head_goes_to_the_thing_attended_to_and_stays_until_it_is_let_go() {
     assert!(near(mug, 120), "at the mug: {mug:?}");
     assert!(near(cup, -80), "at the cup: {cup:?}");
     assert!(near(home, 0), "home again: {home:?}");
+}
+
+/// Somebody speaks to a lamp that rests, as the stream has attended to a thing beside it for ten
+/// seconds, placed anew at every step: the lamp rises and the head stays with them. One the stream
+/// turns to once the lamp is up is looked at. So is one that lamp rises for by the stream's own act,
+/// though the step that asked both began before it was up; a stand asked in talk is a person's.
+#[test]
+fn a_look_at_a_thing_dropped_at_rest_is_not_made_up_for_when_somebody_speaks() {
+    let base = |named_at: u64, stood_by: Option<pai_msgs::ActFrom>| {
+        let (mut lamp, mut clock) = folded(Duration::from_secs(29));
+        lamp.arm_moves = true;
+        lamp.overload_clears = 1;
+        let (told_at, asked_at, seen_at) =
+            (clock.time.clone(), clock.time.clone(), clock.time.clone());
+        let mut last = Duration::ZERO;
+        let mut went: Vec<i32> = Vec::new();
+        let mut stand = stood_by;
+        let report = run_told(
+            &mut lamp,
+            &mut clock,
+            gesture_limits(),
+            Some(HOME),
+            Some(standing(100, 60)),
+            Some(Looking::new([342, 200], [250, 120]).unwrap()),
+            move || {
+                let spoken_to = stood_by.is_none() && told_at.get().as_secs() >= 15;
+                Some((
+                    if spoken_to {
+                        Mood::Listening
+                    } else {
+                        Mood::Resting
+                    },
+                    60,
+                ))
+            },
+            move || {
+                let now = asked_at.get();
+                if now.as_secs() >= 15
+                    && let Some(from) = stand.take()
+                {
+                    let mut source = Source::new("pai-act").unwrap();
+                    source.claim = Some(crate::moves::MoveTag {
+                        ticket: 1,
+                        until_us: u64::MAX,
+                        asked_at_us: None,
+                        instead: crate::moves::Instead::Unsaid,
+                        from: Some(from),
+                    });
+                    let asked = Asked {
+                        gesture: Some(&crate::clips::STAND),
+                        ..Asked::default()
+                    };
+                    return (asked, Priority::Conversation, Some(source));
+                }
+                if now.saturating_sub(last) < Duration::from_millis(250) {
+                    return (Asked::default(), Priority::Conversation, None);
+                }
+                last = now;
+                let named_at = Duration::from_secs(named_at);
+                let thing = (now >= named_at).then(|| crate::targets::Thing {
+                    x: 0.4,
+                    y: 0.0,
+                    age: Duration::from_millis(200),
+                    look: u32::try_from(now.as_secs() / 5).unwrap(),
+                    named: Some(now - named_at),
+                });
+                let asked = Asked {
+                    seen: Some(Seen { face: None }),
+                    seen_age: Some(Duration::from_millis(180)),
+                    thing,
+                    ..Asked::default()
+                };
+                (asked, Priority::Conversation, None)
+            },
+            |glimpse| {
+                if seen_at.get().as_secs() >= 16 {
+                    went.push((i32::from(glimpse.positions[2]) - i32::from(HOME[2])).abs());
+                }
+            },
+        );
+        assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+        went.into_iter().max().unwrap()
+    };
+    use pai_msgs::ActFrom;
+    let (dropped, looked) = (base(5, None), base(21, None));
+    let (its_own, theirs) = (
+        base(14, Some(ActFrom::Thought)),
+        base(14, Some(ActFrom::Talk)),
+    );
+    assert!(dropped <= 15, "turned {dropped} to what it had let be");
+    assert!(looked >= 100, "turned {looked} to what it was just shown");
+    assert!(its_own >= 100, "turned {its_own} to what it got up for");
+    assert!(theirs <= 15, "turned {theirs} as a person had it stand");
 }
 
 /// While an app holds the body the lamp stands at the height asked for and

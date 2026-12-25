@@ -5542,7 +5542,7 @@ fn describe(
 fn record_skills(state: &mut State, steps: &[product_skills::Step]) {
     for step in steps {
         if step.act == product_skills::Act::Remove {
-            state.settings.remove(&step.path);
+            product_skills::forget(&mut state.settings, &step.path);
             continue;
         }
         state
