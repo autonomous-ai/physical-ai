@@ -2369,7 +2369,16 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                 }
             }
             for (ask, asker, to) in asks {
+                let ask = match ask.map(|ask| ask.of_theirs(&who.people)).transpose() {
+                    Ok(ask) => ask,
+                    Err(answer) => {
+                        answer_to(&mut who.service, to, answer);
+                        continue;
+                    }
+                };
                 let reply = match ask {
+                    // Put as the ask it is, above.
+                    Some(Ask::Theirs(_)) => serde_json::json!({"error": "not_understood"}),
                     // The bus's match only while the camera is permitted, as
                     // its answer always was.
                     Some(Ask::Who) => pai_eyes::services::identity_permitted(

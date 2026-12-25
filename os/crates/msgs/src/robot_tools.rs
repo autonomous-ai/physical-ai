@@ -158,11 +158,21 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "remember_face",
-        line: "Learn the face of the person you are talking with, so that you know them again. Only when they ask.",
+        line: "Learn the face of the person you are talking with, so that you know them again. Only when they ask. You \
+               need their name: ask for it if you don't have it. It takes a few seconds, and they should face you.",
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ASKED,
-        inputs: nothing,
+        inputs: |_| {
+            object(
+                json!({
+                    "name": {"type": "string", "description": "Their own name, as they said it."},
+                    "sure": {"type": "boolean", "description": "Only after you were told to ask them about the name, \
+                             and they said this one is right."},
+                }),
+                &["name"],
+            )
+        },
     },
     RobotTool {
         name: "forget_face",
@@ -441,6 +451,7 @@ fn fits(given: &Value, schema: &Value, at: &str) -> Result<(), String> {
         "array" => given.is_array(),
         "string" => given.is_string(),
         "integer" => given.is_i64() || given.is_u64(),
+        "boolean" => given.is_boolean(),
         _ => false,
     };
     let kinds: Vec<&str> = match &schema["type"] {

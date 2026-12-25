@@ -22,6 +22,8 @@ pub enum SettingOwner {
     Voice,
     /// `pai-tasks`, on `tasks/remote_default` and `tasks/remote_default_clear`.
     Tasks,
+    /// `pai-eyes`, on `eyes/who`, for the person who said the line ([`crate::TheirFace`]).
+    Eyes,
 }
 
 /// One setting.
@@ -52,6 +54,9 @@ pub const VOICE: &str = "voice";
 /// Where work goes that a person asks for with no agent or computer named.
 pub const WORK_GOES_TO: &str = "work_goes_to";
 
+/// Whether others may be told that the person who says it came by.
+pub const TELL_OTHERS: &str = "tell_others_i_was_here";
+
 /// The languages the lamp speaks: setup's codes, as `setup/language` says them, and their names.
 pub const LANGUAGES: [(&str, &str); 8] = [
     ("en", "English"),
@@ -78,7 +83,7 @@ const fn firsts<const N: usize>(of: &[(&'static str, &'static str)]) -> [&'stati
 const CODES: [&str; LANGUAGES.len()] = firsts(&LANGUAGES);
 const VOICES: [&str; ELEVENLABS_VOICES.len()] = firsts(ELEVENLABS_VOICES);
 
-pub const SETTINGS: [Setting; 6] = [
+pub const SETTINGS: [Setting; 7] = [
     Setting {
         name: VOLUME,
         owner: SettingOwner::Actions,
@@ -127,6 +132,14 @@ pub const SETTINGS: [Setting; 6] = [
         level: false,
         about: "who does the work they hand over from now on, when they name nobody: \"robot\" for \
                 yourself, or a computer of theirs. Read your status first for which there are",
+    },
+    Setting {
+        name: TELL_OTHERS,
+        owner: SettingOwner::Eyes,
+        words: &["yes", "no"],
+        level: false,
+        about: "whether you may tell others that the person asking came by: \"no\" for \"don't tell \
+                anyone I was here\". It is theirs alone, never for somebody else",
     },
 ];
 
@@ -338,6 +351,12 @@ mod tests {
             ("voice", json!("brian"), SettingOwner::Voice, "Brian"),
             ("work_goes_to", json!("robot"), SettingOwner::Tasks, "robot"),
             (
+                "tell_others_i_was_here",
+                json!("no"),
+                SettingOwner::Eyes,
+                "no",
+            ),
+            (
                 "work_goes_to",
                 json!("office"),
                 SettingOwner::Tasks,
@@ -367,6 +386,7 @@ mod tests {
             ("work_goes_to", json!("Ana's Mac")),
             ("work_goes_to", json!("claude on robot")),
             ("work_goes_to", json!("computer ")),
+            ("tell_others_i_was_here", json!("off")),
             ("sleep", json!("on")),
         ] {
             assert_eq!(asked(name, value.clone()), None, "{name} {value}");

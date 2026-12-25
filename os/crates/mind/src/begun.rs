@@ -373,10 +373,8 @@ impl Mind {
         // changed, or to stop.
         if line.is_note() {
             tools.retain(|tool| {
-                let name = &tool["function"]["name"];
-                ![acts::FORGET, acts::STOP, acts::SET_SETTING]
-                    .iter()
-                    .any(|asked| name == asked)
+                let name = tool["function"]["name"].as_str().unwrap_or_default();
+                name != acts::STOP && !acts::is_a_persons(name)
             });
         }
         // What the lamp can't know itself (the weather, the news) is looked up in this answer,

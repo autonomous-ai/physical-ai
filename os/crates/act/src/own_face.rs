@@ -1,0 +1,333 @@
+//! What a person asks about their own face (contract 0.200), asked of `pai-eyes` on `eyes/who`, and what came of it as
+//! the eyes say it: `remember_face`, `forget_face`, and the setting `tell_others_i_was_here`.
+//!
+//! A forget and that setting are for whoever said the line, by memory's id as `world/state` has it. When nobody can tell
+//! who said it, nothing is asked. A remembering is of the one face at the lamp, under the name they said.
+use crate::Replied;
+use pai_bus::Bus;
+use pai_bus::service::Client;
+use pai_msgs::known::{WHO_SERVICE, WHO_TYPE};
+use pai_msgs::{FORGET_FACE, REMEMBER_FACE, TheirFace, TheirWish, Went};
+use serde_json::{Value, json};
+use std::io;
+use std::time::Duration;
+
+/// The eyes answer these from what they keep.
+const ANSWERS_WITHIN: Duration = Duration::from_millis(1_500);
+/// The eyes look for up to 4 s before they give a remembering up (`who::TAKING_FOR_US`).
+const LOOKS_WITHIN: Duration = Duration::from_millis(4_500);
+
+const EYES: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-eyes.service", "pai")];
+
+/// Nobody can tell who said the line.
+const WHO_ASKED: &str = "cant_tell_who_asked";
+
+/// One call, `remember_face` or `forget_face`, for the line said by `person`.
+pub(crate) fn call(
+    bus: &Bus,
+    eyes: &mut Option<Client>,
+    id: &str,
+    name: &str,
+    args: &Value,
+    person: Option<&str>,
+) -> Replied {
+    if !pai_msgs::asks_their_face(name, args) {
+        return failed("args_not_facts", None);
+    }
+    match name {
+        REMEMBER_FACE => {
+            let sure = args["sure"] == true;
+            let ask =
+                json!({"remember": args["name"], "one_face": true, "replace": sure, "apart": sure});
+            match asked(bus, eyes, id, &ask, LOOKS_WITHIN) {
+                Ok(answer) => remembered(&answer),
+                Err(error) => gone(&error),
+            }
+        }
+        FORGET_FACE => theirs(bus, eyes, id, person, TheirWish::Forget, forgotten),
+        _ => failed("unknown_function", None),
+    }
+}
+
+/// `tell_others_i_was_here`, for the line said by `person`.
+pub(crate) fn tell_others(
+    bus: &Bus,
+    eyes: &mut Option<Client>,
+    id: &str,
+    value: &str,
+    person: Option<&str>,
+) -> Replied {
+    let wish = match value {
+        "yes" => TheirWish::Tell,
+        _ => TheirWish::DontTell,
+    };
+    theirs(
+        bus,
+        eyes,
+        id,
+        person,
+        wish,
+        |answer| match answer["visits"].as_str() {
+            Some(kept) if kept == value => {
+                did(json!({"name": pai_msgs::TELL_OTHERS, "value": kept}))
+            }
+            _ => not_done(answer),
+        },
+    )
+}
+
+/// An ask for the person who said the line, by memory's id.
+fn theirs(
+    bus: &Bus,
+    eyes: &mut Option<Client>,
+    id: &str,
+    person: Option<&str>,
+    wish: TheirWish,
+    told: impl FnOnce(&Value) -> Replied,
+) -> Replied {
+    let Some(person) = person else {
+        return failed(
+            WHO_ASKED,
+            Some("You can't tell who asked. They should look at you and ask again."),
+        );
+    };
+    let ask = json!(TheirFace {
+        theirs: person.to_owned(),
+        wish,
+    });
+    match asked(bus, eyes, id, &ask, ANSWERS_WITHIN) {
+        Ok(answer) => told(&answer),
+        Err(error) => gone(&error),
+    }
+}
+
+fn asked(
+    bus: &Bus,
+    eyes: &mut Option<Client>,
+    id: &str,
+    ask: &Value,
+    within: Duration,
+) -> io::Result<Value> {
+    let answer = crate::held(eyes, || {
+        pai_ipc::private_call::client(bus, WHO_SERVICE, WHO_TYPE, crate::BUS_NAME, EYES)
+    })
+    .and_then(|client| client.call(id, ask, within));
+    if answer.is_err() {
+        *eyes = None;
+    }
+    answer
+}
+
+/// What a remembering came to.
+fn remembered(answer: &Value) -> Replied {
+    let Some(name) = answer["remembered"].as_str() else {
+        return not_done(answer);
+    };
+    let mut result = json!({"name": name});
+    if answer["already"] == true {
+        result["already"] = json!(true);
+    }
+    if answer["visits"] == true {
+        result["note"] = json!("You also notice how often they come by: say so in a few words.");
+    }
+    did(result)
+}
+
+/// What a forget came to: the face alone, which is all the eyes keep.
+fn forgotten(answer: &Value) -> Replied {
+    if answer["forgot"] != true {
+        return match answer["forgot"].is_boolean() {
+            true => failed("not_known", Some("You keep no face of theirs.")),
+            false => not_done(answer),
+        };
+    }
+    let mut result = json!({"forgotten": "their face", "kept": "what you remember of them"});
+    if answer["unsearched"].as_u64().is_some_and(|files| files > 0) {
+        result["note"] = json!(
+            "A few old face records can't be read. They are kept apart, and theirs goes from them too once they can be."
+        );
+    }
+    did(result)
+}
+
+/// Why the eyes didn't, in words for the model: some end in a question to the person.
+fn not_done(answer: &Value) -> Replied {
+    let why = answer["error"].as_str().unwrap_or("no_answer");
+    let known = answer["known_as"].as_str();
+    let asks = known.map(|known| {
+        format!(
+            "You know this face as {known}. Ask whether they want to be called by the new name from now on. Only if they \
+             say yes, call this again with sure."
+        )
+    });
+    let words = match why {
+        "known_as" => asks.as_deref(),
+        "near_to" => Some(
+            "You may have misheard their name. Ask them to spell it, then call this again with the name they spelled and \
+             sure.",
+        ),
+        "not_like_them" => {
+            Some("You know somebody else by that name. Ask for another name to tell them apart.")
+        }
+        "no_face" => Some("You saw no face. They should look at you and ask again."),
+        "too_far" => Some("Their face was too far away. They should come closer and ask again."),
+        "two_faces" => Some("There was more than one face. Only they should be in front of you."),
+        "not_here" => Some("You can't see them now. They should look at you and ask again."),
+        "not_known" => Some("You don't know their face, so you name them to nobody."),
+        "eyes_shut" => Some("Your eyes are shut just now."),
+        "full" => Some("You know as many faces as you can keep. One has to be forgotten first."),
+        "not_a_name" => Some("That is no name you can keep: letters alone."),
+        _ => None,
+    };
+    failed(why, words)
+}
+
+fn did(result: Value) -> Replied {
+    Replied {
+        result: Some(result),
+        ends: Some(Went::Did),
+        ..Replied::taken()
+    }
+}
+
+fn failed(why: &str, words: Option<&str>) -> Replied {
+    Replied {
+        result: words.map(|words| json!({"error": words})),
+        ends: Some(Went::Failed),
+        ..Replied::refused(why)
+    }
+}
+
+fn gone(error: &io::Error) -> Replied {
+    Replied {
+        ends: Some(Went::Failed),
+        ..Replied::failed(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pai_bus::service::Server;
+    use std::path::PathBuf;
+    use std::thread;
+
+    fn a_bus(name: &str) -> (Bus, PathBuf) {
+        let root = PathBuf::from(format!("/tmp/pface-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        (Bus::new(&root).unwrap(), root)
+    }
+
+    /// `pai-eyes`, played: each ask it is to hear, and its answer.
+    fn eyes(bus: &Bus, said: Vec<(Value, Value)>) -> thread::JoinHandle<()> {
+        let mut eyes = Server::bind_private_for_test(
+            bus,
+            WHO_SERVICE,
+            WHO_TYPE,
+            "eyes",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        thread::spawn(move || {
+            for (ask, answer) in said {
+                let call = eyes.recv(Duration::from_secs(5)).unwrap().expect("asked");
+                assert_eq!(call.body, ask);
+                eyes.reply(call, Ok(answer)).unwrap();
+            }
+        })
+    }
+
+    #[test]
+    fn a_forget_is_for_whoever_said_it_and_for_nobody_when_no_one_can_tell() {
+        let (bus, root) = a_bus("forget");
+        let id = pai_msgs::known::person_id("Generated Person");
+        let ask = json!({"theirs": id, "do": "forget"});
+        let played = eyes(
+            &bus,
+            vec![
+                (ask.clone(), json!({"forgot": true, "name_id_free": true})),
+                (ask, json!({"error": "not_known"})),
+            ],
+        );
+        let mut client = None;
+        let mut forget =
+            |ask: &str, who| call(&bus, &mut client, ask, FORGET_FACE, &json!({}), who);
+        // Nobody can tell who asked: the eyes hear nothing of it.
+        let nobody = forget("s-0", None);
+        assert_eq!((nobody.accepted, nobody.why.as_str()), (false, WHO_ASKED));
+        assert_eq!(nobody.ends, Some(Went::Failed));
+        let went = forget("s-1", Some(&id));
+        assert_eq!((went.accepted, went.ends), (true, Some(Went::Did)));
+        assert_eq!(went.result.unwrap()["forgotten"], "their face");
+        let not = forget("s-2", Some(&id));
+        assert_eq!((not.accepted, not.why.as_str()), (false, "not_known"));
+        played.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_name_the_eyes_know_otherwise_is_asked_about_before_it_changes() {
+        let (bus, root) = a_bus("remember");
+        let ask = |sure: bool| json!({"remember": "Anna", "one_face": true, "replace": sure, "apart": sure});
+        let played = eyes(
+            &bus,
+            vec![
+                (ask(false), json!({"error": "known_as", "known_as": "Ana"})),
+                (
+                    ask(true),
+                    json!({"remembered": "Anna", "replaced": ["Ana"], "visits": true}),
+                ),
+            ],
+        );
+        let mut client = None;
+        let mut remember =
+            |id: &str, args: Value| call(&bus, &mut client, id, REMEMBER_FACE, &args, None);
+        let first = remember("s-1", json!({"name": "Anna"}));
+        assert_eq!((first.accepted, first.why.as_str()), (false, "known_as"));
+        let words = first.result.unwrap()["error"].as_str().unwrap().to_owned();
+        assert!(words.contains("as Ana. Ask whether"), "{words}");
+        let then = remember("s-2", json!({"name": "Anna", "sure": true}));
+        assert_eq!((then.accepted, then.ends), (true, Some(Went::Did)));
+        let result = then.result.unwrap();
+        assert_eq!(result["name"], "Anna");
+        assert!(result["note"].is_string());
+        played.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn being_named_to_others_is_what_the_eyes_kept() {
+        let (bus, root) = a_bus("tell");
+        let id = pai_msgs::known::person_id("Generated Person");
+        let played = eyes(
+            &bus,
+            vec![
+                (
+                    json!({"theirs": id, "do": "dont_tell"}),
+                    json!({"visits": "no"}),
+                ),
+                (
+                    json!({"theirs": id, "do": "tell"}),
+                    json!({"error": "not_here"}),
+                ),
+            ],
+        );
+        let mut client = None;
+        let mut tell =
+            |ask: &str, value: &str| tell_others(&bus, &mut client, ask, value, Some(&id));
+        assert_eq!(
+            tell("s-1", "no").result,
+            Some(json!({"name": "tell_others_i_was_here", "value": "no"}))
+        );
+        let not = tell("s-2", "yes");
+        assert_eq!((not.accepted, not.why.as_str()), (false, "not_here"));
+        played.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

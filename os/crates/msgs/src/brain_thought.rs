@@ -776,6 +776,15 @@ impl ActRequest {
                 return invalid("no such setting, or not a value it takes".into());
             }
         }
+        if self.action.kind == ActionKind::Call && crate::is_their_face(&self.action.what) {
+            if self.from != ActFrom::Talk || self.asked_by.is_none() {
+                return invalid("a face is learned or forgotten for a person's line alone".into());
+            }
+            let args = serde_json::json!(self.action.args);
+            if !crate::asks_their_face(&self.action.what, &args) {
+                return invalid("not what is asked of a face".into());
+            }
+        }
         if self.action.kind == ActionKind::Task {
             match self.action.args.get(Self::START) {
                 Some(serde_json::Value::String(of)) => check_id("args.start", of)?,

@@ -1992,6 +1992,50 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
     );
 }
 
+/// What a person asks about their own face goes the same way (contract 0.200): no name stands in the
+/// decision, and a program's note asks neither.
+#[tokio::test]
+async fn a_person_has_their_own_face_learned_and_forgotten() {
+    let lamp = || {
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACTIONS_CALL, Ok(json!({"ok": true})))
+        .ending(ACTIONS_CALL, Duration::from_millis(5), Went::Did, None)
+    };
+    let turns = |name: &str, args: &Value| {
+        vec![
+            Turn::says(&[]).calling(name, args.clone()),
+            Turn::says(&["Okay."]),
+        ]
+    };
+    for (name, args) in [
+        (acts::REMEMBER_FACE, json!({"name": "Anna Lee"})),
+        (acts::FORGET_FACE, json!({})),
+    ] {
+        let (mind, _, _, stage) = acting(turns(name, &args), lamp());
+        let (decision, _) = hear(&mind, line("l-1", "my face, please")).await;
+        let asked = stage.asked();
+        assert_eq!(asked.len(), 1, "{name}");
+        assert_eq!(asked[0].2["action"]["what"], name);
+        assert_eq!(decision.acts, [Act::new("actions", name, None)]);
+        let (mind, model, _, stage) = acting(turns(name, &args), lamp());
+        hear(&mind, note("l-2", "Say: hello.")).await;
+        assert!(stage.asked().is_empty(), "{name}");
+        assert!(!model.asked()[0].tools.contains(&name.to_owned()));
+    }
+    // A name for whom to forget is never sent on: it is whoever asks.
+    let (mind, model, _, stage) =
+        acting(turns(acts::FORGET_FACE, &json!({"name": "Anna"})), lamp());
+    hear(&mind, line("l-3", "forget Anna's face")).await;
+    assert!(stage.asked().is_empty());
+    assert_eq!(
+        told_of(&model)[0],
+        json!({"ok": false, "why": "args_not_facts"})
+    );
+}
+
 /// The other settings go the same way, a value that isn't one is never asked for, and a program's
 /// note can't change any (contract 0.167).
 #[tokio::test]
@@ -5737,8 +5781,13 @@ fn every_setting_fits_an_act() {
         let args = setting["parameters"]["properties"].clone();
         let args = if args.is_null() { json!({}) } else { args };
         let name = setting["name"].as_str().unwrap();
-        // This one is taken with a value it has alone: each of them.
-        let all = if name == pai_msgs::SET_SETTING {
+        // These are taken with a value they have alone: each of them.
+        let all = if name == acts::REMEMBER_FACE {
+            vec![
+                json!({"name": "Anna Lee"}),
+                json!({"name": "Anna", "sure": true}),
+            ]
+        } else if name == pai_msgs::SET_SETTING {
             (pai_msgs::SETTINGS.iter())
                 .flat_map(|one| {
                     (one.words.iter()).map(|word| json!({"name": one.name, "value": word}))

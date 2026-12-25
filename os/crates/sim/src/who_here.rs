@@ -261,6 +261,10 @@ impl Recognition {
         let ask = serde_json::to_vec(&call.body)
             .ok()
             .and_then(|line| ask_of(&line));
+        let ask = match ask.map(|ask| ask.of_theirs(&self.people)).transpose() {
+            Ok(ask) => ask,
+            Err(answer) => return reply(&mut self.asks, call, answer),
+        };
         let answer = match ask {
             Some(Ask::Who) => match &self.here {
                 Some((name, likeness, _)) => serde_json::json!({"who": name, "likeness": likeness}),

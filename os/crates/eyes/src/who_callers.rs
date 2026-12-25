@@ -22,6 +22,10 @@
 //!   its id and its age alone, never the face, a hold or the one held
 //!   unsure; #10152). Guard mode names nobody, so it asks no yes to being
 //!   named.
+//! - **pai-act**, `pai-act.service` run as `pai`: what a person asks about
+//!   their own face (contract 0.200): remember it (one face), and by memory's
+//!   id of who said the line, forget it or a yes or no to being named. It
+//!   sends no name to forget, so none a model wrote reaches a face.
 //! - **The developer kit's bridge**, `pai-bridge.service` run as `pai`,
 //!   and only while the app's Connect SDK is on ([`pai_msgs::kit::on`],
 //!   read at each of its requests, as the skills' manage helper reads it):
@@ -75,6 +79,8 @@ pub const MEMORY_UNIT: &str = "pai-memory.service";
 /// pai-world's unit, run as `pai`: whose face is in view, by memory's id
 /// (contract 0.159).
 pub const WORLD_UNIT: &str = "pai-world.service";
+/// The action layer's unit, run as `pai`.
+pub const ACT_UNIT: &str = "pai-act.service";
 /// pai-memory's own user.
 pub const MEMORY_USER: &str = "pai-memory";
 
@@ -107,6 +113,7 @@ pub const ASKERS: &[pai_bus::Writer] = &[
     pai_bus::Writer::new(CLOUD_UNIT, "pai"),
     pai_bus::Writer::new(SKILLS_UNIT, "pai"),
     pai_bus::Writer::new(KIT_UNIT, "pai"),
+    pai_bus::Writer::new(ACT_UNIT, "pai"),
     pai_bus::Writer::new(MEMORY_UNIT, MEMORY_USER),
     pai_bus::Writer::by_hand(),
 ];
@@ -146,6 +153,8 @@ pub enum Asker {
     /// [`WORLD_UNIT`] as `pai`: the waits for who is known, given no name,
     /// and nothing else.
     World,
+    /// [`ACT_UNIT`] as `pai`: a person's asks about their own face.
+    Act,
     /// Root in a login session: a person's own root shell.
     ByHand,
 }
@@ -175,6 +184,8 @@ pub fn asker_of(
         Some(Asker::Memory)
     } else if caller::is_unit_as(caller, pai, WORLD_UNIT) {
         Some(Asker::World)
+    } else if caller::is_unit_as(caller, pai, ACT_UNIT) {
+        Some(Asker::Act)
     } else {
         caller
             .filter(|caller| in_session && caller.uid == 0 && caller.unit.is_none())
@@ -191,10 +202,14 @@ pub use pai_ipc::caller::{in_login_session, login_session};
 /// on a product lamp, and root by hand any. Every request is named here, so
 /// a new one is nobody's until it is placed.
 pub fn may(asker: Asker, ask: &Ask) -> bool {
-    use Asker::{Cloud, Kit, Memory, Skills, Voice, World};
+    use Asker::{Act, Cloud, Kit, Memory, Skills, Voice, World};
     let askers: &[Asker] = match ask {
-        // The voice's remember_my_face; the kit's documented remember.
-        Ask::Remember(_) | Ask::RememberOne { .. } => &[Voice, Kit],
+        // The kit's documented remember; the voice's.
+        Ask::Remember(_) => &[Voice, Kit],
+        // `remember_face`, asked of pai-act.
+        Ask::RememberOne { .. } => &[Voice, Kit, Act],
+        // Theirs by the line they said, which pai-act alone vouches for.
+        Ask::Theirs(_) => &[Act],
         // The old file ask from pai-cloud: answered photos_off (#10152); a
         // photo comes on eyes/photo (PHOTO_ASKERS).
         Ask::RememberPhoto { .. } => &[Cloud],
@@ -255,6 +270,7 @@ pub fn kind(ask: Option<&Ask>) -> &'static str {
         Some(Ask::VisitsYes(_)) => "visits yes",
         Some(Ask::VisitsNo(_)) => "visits no",
         Some(Ask::Forget(_)) => "forget",
+        Some(Ask::Theirs(_)) => "a person's own face",
         Some(Ask::List) => "list",
         Some(Ask::ListWaiting) => "list with the waiting",
         Some(Ask::Who) => "who",
@@ -319,7 +335,7 @@ impl Refusals {
         };
         said.map(|said| {
             format!(
-                "pai-eyes: eyes/who: refused {} from {said}: only the voice, pai-cloud, pai-skills, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
+                "pai-eyes: eyes/who: refused {} from {said}: only the voice, pai-cloud, pai-skills, pai-act, the developer kit's bridge while Connect SDK is on and root by hand ask there, each its own requests; said once for this caller, {} refused in all",
                 kind(ask),
                 self.all
             )
@@ -383,12 +399,18 @@ mod tests {
     /// Every legacy request on the wire, as its caller sends it, with the
     /// askers that may send it.
     fn requests() -> Vec<(&'static str, &'static [Asker])> {
-        use Asker::{Cloud, Kit, Memory, Skills, Voice, World};
+        use Asker::{Act, Cloud, Kit, Memory, Skills, Voice, World};
         vec![
             (r#"{"remember":"Generated Person"}"#, &[Voice, Kit]),
             (
                 r#"{"remember":"Generated Person","one_face":true,"replace":false}"#,
-                &[Voice, Kit],
+                &[Voice, Kit, Act],
+            ),
+            (r#"{"theirs":"p-be9688998f085098","do":"forget"}"#, &[Act]),
+            (r#"{"theirs":"p-be9688998f085098","do":"tell"}"#, &[Act]),
+            (
+                r#"{"theirs":"p-be9688998f085098","do":"dont_tell"}"#,
+                &[Act],
             ),
             (
                 r#"{"remember":"Generated Person","photo":"app-7.jpg"}"#,
@@ -421,6 +443,7 @@ mod tests {
             (Asker::Kit, caller(LAMPOS, Some(KIT_UNIT)), false),
             (Asker::Memory, caller(MEMORY, Some(MEMORY_UNIT)), false),
             (Asker::World, caller(LAMPOS, Some(WORLD_UNIT)), false),
+            (Asker::Act, caller(LAMPOS, Some(ACT_UNIT)), false),
             (Asker::ByHand, caller(0, None), true),
         ]
     }
@@ -447,6 +470,7 @@ mod tests {
             Some(caller(LAMPOS, Some(MEMORY_UNIT))),
             Some(caller(0, Some(MEMORY_UNIT))),
             Some(caller(0, Some(WORLD_UNIT))),
+            Some(caller(0, Some(ACT_UNIT))),
         ]
     }
 

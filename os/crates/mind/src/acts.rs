@@ -60,6 +60,8 @@ pub(crate) fn start_within_us(call_id: &str, answers: bool) -> u64 {
 
 /// How long an actor has to take or refuse an ask.
 pub const ASK_LIMIT: Duration = Duration::from_millis(1_500);
+/// How long a face to learn has: the eyes look for up to 4 s, and `pai-act` waits 4.5 s for them.
+pub const FACE_LIMIT: Duration = Duration::from_millis(5_000);
 /// How long a claim holds: the act starts within it, or not at all.
 pub const CLAIM_US: u64 = 10_000_000;
 /// Forgets one thing the lamp was told: `memory/forget`'s `forget_about` to `pai-memory`
@@ -155,6 +157,13 @@ pub const GATE_ASK_STOP: Service = Service {
 };
 /// One of the lamp's settings changed (contract 0.167).
 pub use pai_msgs::SET_SETTING;
+/// What a person asks about their own face (contract 0.200).
+pub use pai_msgs::{FORGET_FACE, REMEMBER_FACE};
+
+/// Whether a function is only ever for what a person said, never for a program's note.
+pub fn is_a_persons(name: &str) -> bool {
+    [FORGET, SET_SETTING, REMEMBER_FACE, FORGET_FACE].contains(&name)
+}
 /// The words of a reminder that is due, and that it was said (`crate::owed`).
 pub const SCHEDULE_CALL: Service = Service {
     name: "schedule/call",
@@ -615,7 +624,13 @@ pub fn act(
                 Some(pai_msgs::ActionServer::Light) => "light",
                 _ => "actions",
             };
-            let set = if name == SET_SETTING {
+            let set = if pai_msgs::is_their_face(name) {
+                if !pai_msgs::asks_their_face(name, &call.args) {
+                    return refused("args_not_facts");
+                }
+                // No name goes into the decision's record.
+                None
+            } else if name == SET_SETTING {
                 let Some((setting, value)) = pai_msgs::Setting::asked(&call.args) else {
                     return refused("unknown_setting");
                 };
@@ -639,6 +654,8 @@ pub struct BusActors {
     /// The journal's own `memory/remember` client: a slow save never holds up the next line's
     /// asks, which share `clients` (hear-m2 on #12756).
     journal: Mutex<Option<Client>>,
+    /// `act/ask` for a face to learn, which takes seconds: a "stop" meanwhile never waits for it.
+    face: Mutex<Option<Client>>,
     /// The talk's own `act/ask` client: a skill that takes long to answer never holds up the words.
     talk: Mutex<Option<Client>>,
     /// `act/request`, kept from the first marked move on.
@@ -771,6 +788,7 @@ impl BusActors {
             voice: Mutex::new(None),
             clients: Mutex::new(HashMap::new()),
             journal: Mutex::new(None),
+            face: Mutex::new(None),
             talk: Mutex::new(None),
             requests: Mutex::new(None),
             outcomes,
@@ -859,7 +877,18 @@ impl Actors for BusActors {
         if request.check().is_err() {
             return Err("args_not_facts".to_owned());
         }
-        let reply = self.ask(ACT_ASK, &request.id, &json!(request))?;
+        let reply = match request.action.what == REMEMBER_FACE {
+            true => {
+                let mut face = self.face.lock().map_err(|_| "busy".to_owned())?;
+                if face.is_none() {
+                    *face = Some(self.client(ACT_ASK).map_err(|error| code(&error))?);
+                }
+                (face.as_mut().ok_or("busy")?)
+                    .call(&request.id, &json!(request), FACE_LIMIT)
+                    .map_err(|error| code(&error))?
+            }
+            false => self.ask(ACT_ASK, &request.id, &json!(request))?,
+        };
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
@@ -1001,7 +1030,7 @@ fn skills_file(folder: &Path) -> Option<Value> {
 }
 
 /// Every setting the model may ask for, in the `tools.json` shape: the one tool for the lamp's own
-/// settings (`pai_msgs::SETTINGS`), the light's (`pai-light`), then the timers' and reminders'.
+/// settings (`pai_msgs::SETTINGS`), a person's own face, the light's (`pai-light`), then the timers' and reminders'.
 pub fn settings() -> Vec<Value> {
     // The settings' and the light's, then the timers' and reminders', as a lamp's pai-actions
     // offers them (its unit sets `PAI_SCHEDULE_TOOLS=on`): the same functions today's voice reads
@@ -1019,6 +1048,15 @@ pub fn settings() -> Vec<Value> {
         "description": pai_msgs::Setting::description(),
         "parameters": pai_msgs::Setting::parameters(),
     })];
+    settings.extend(
+        [REMEMBER_FACE, FORGET_FACE]
+            .into_iter()
+            .filter_map(pai_msgs::RobotTool::named)
+            .filter_map(|tool| {
+                Some(json!({"name": tool.name, "description": tool.line,
+                            "parameters": tool.inputs(pai_msgs::ToolCaller::Talk)?}))
+            }),
+    );
     settings.extend(offered);
     settings
 }
