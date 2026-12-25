@@ -35,7 +35,7 @@ impl Marked {
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
     }
 
-    fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         match self {
             Self::Act(name) => name,
             Self::Light(name) => name,

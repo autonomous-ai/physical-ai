@@ -377,6 +377,9 @@ impl acts::Actors for Stage {
     fn outcome(&self, ask: &str, until: std::time::Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
     }
+    fn undone(&self, ask: &str) -> bool {
+        self.outcomes.undone(ask)
+    }
     fn apps(&self) -> Option<&dyn app_tools::Apps> {
         self.apps.as_ref().map(|apps| apps as &dyn app_tools::Apps)
     }
@@ -2483,8 +2486,7 @@ impl Senses for Aware {
             theirs: false,
             face: None,
             text: "What kind?".to_owned(),
-            cut: false,
-            as_is: false,
+            ..Own::default()
         }]
     }
 }
@@ -2599,8 +2601,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 theirs: false,
                 face: None,
                 text: "Once a fox found a lamp.".to_owned(),
-                cut: false,
-                as_is: false,
+                ..Own::default()
             })
             .into_iter()
             .collect()
@@ -8566,8 +8567,8 @@ impl Senses for Room {
             theirs: false,
             face: None,
             text: "Three o'clock.".to_owned(),
-            cut: false,
-            as_is: false,
+            of: Some("h-1.2-3".to_owned()),
+            ..Own::default()
         };
         self.quiet_now.then_some(said).into_iter().collect()
     }
@@ -8664,6 +8665,36 @@ async fn an_answer_just_given_is_told_before_the_voice_tells_its_line() {
     assert_eq!(own.len(), 1, "{own:?}");
 }
 
+/// The talk is given its own last line with the marks it wrote in it, told by the voice or only
+/// just over; not one the body refused, which the lamp didn't do.
+#[tokio::test]
+async fn its_own_last_line_is_told_with_its_marks_but_for_those_not_done() {
+    for quiet_now in [true, false] {
+        let room = Room {
+            quiet_now,
+            ..Room::default()
+        };
+        let turns = vec![Turn::says(&["[laugh] Three [nod] o'clock."])];
+        let (mind, _, _, stage, _) = in_a_room(room, Some(Went::Did), turns);
+        mind.hear_aloud(said_ago("h-1.2-3", "what time is it?", 3))
+            .await;
+        let told = |own: Vec<Own>| crate::own_lines_note(&own, None, None);
+        let note = told(mind.last_lines(&["h-1.2-3".to_owned()]).await);
+        assert!(note.contains("\"[laugh] Three [nod] o'clock.\""), "{note}");
+        let nod = (stage.requests.lock().unwrap().iter())
+            .find(|act| act.action.what == "nod")
+            .unwrap()
+            .id
+            .clone();
+        stage.outcomes.keep(RobotOutcome {
+            ask: nod,
+            ..words_ended("h-1.2-3", "act.nod", Went::Dropped, None)
+        });
+        let note = told(mind.last_lines(&["h-1.2-3".to_owned()]).await);
+        assert!(note.contains("\"[laugh] Three o'clock.\""), "{note}");
+    }
+}
+
 /// Nobody looked at the last lines while the voice had its line: the answer goes with them all the
 /// same, and isn't told as just said eleven minutes later.
 #[tokio::test]
@@ -8672,6 +8703,7 @@ async fn an_answer_just_given_goes_with_the_other_last_lines() {
     for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
         let over_us = crate::clock::now_us().saturating_sub(minutes * 60_000_000);
         *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
+            line: "h-1.2-3".to_owned(),
             began_us: over_us.saturating_sub(2_000_000).max(1),
             over_us,
             text: "On the shelf.".to_owned(),

@@ -1081,12 +1081,16 @@ impl Mind {
         worded: bool,
         acts: &mut Vec<crate::Act>,
     ) {
-        for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
+        for (nth, (mark, at)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
             let Some(act) = mark.act() else { continue };
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
-            let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
+            let when = worded.then(|| pai_msgs::ActPhrase {
+                of: of.clone(),
+                mark: mark_id,
+            });
             if let Some(request) = mark.request(call_id, id, when) {
+                self.written.keep(&of, &request.id, mark.name(), *at);
                 self.actors.request(&request);
                 acts.push(act);
             }

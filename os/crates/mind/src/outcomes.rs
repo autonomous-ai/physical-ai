@@ -38,12 +38,24 @@ const SUBSCRIBER: &str = "mind";
 #[derive(Default)]
 pub struct Kept {
     outcomes: Mutex<VecDeque<RobotOutcome>>,
+    /// The asks of the marks not done ([`crate::written`]): told of longer than the others, which
+    /// other parts' ends push out.
+    undone: Mutex<VecDeque<String>>,
     arrived: Condvar,
 }
 
 impl Kept {
     /// One outcome kept, the oldest let go past [`KEPT`]; anyone waiting is woken.
     pub fn keep(&self, outcome: RobotOutcome) {
+        if matches!(outcome.outcome, Went::Dropped | Went::Failed)
+            && crate::written::is_mark(&outcome.ask)
+            && let Ok(mut undone) = self.undone.lock()
+        {
+            undone.push_back(outcome.ask.clone());
+            while undone.len() > KEPT {
+                undone.pop_front();
+            }
+        }
         if let Ok(mut outcomes) = self.outcomes.lock() {
             outcomes.push_back(outcome);
             while outcomes.len() > KEPT {
@@ -66,6 +78,13 @@ impl Kept {
             }
             outcomes = self.arrived.wait_timeout(outcomes, left).ok()?.0;
         }
+    }
+
+    /// Whether the mark's act asked under `ask` was dropped or failed.
+    pub fn undone(&self, ask: &str) -> bool {
+        self.undone
+            .lock()
+            .is_ok_and(|undone| undone.iter().any(|kept| kept == ask))
     }
 
     /// Which of `decisions` had its words cut by the person, the newest kept: the voice's

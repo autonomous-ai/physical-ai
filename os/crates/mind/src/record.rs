@@ -252,8 +252,7 @@ mod tests {
             theirs: false,
             face: None,
             text: "I'm here.".to_owned(),
-            cut: false,
-            as_is: false,
+            ..Own::default()
         };
         assert_eq!(
             carried_to(at, &[line(9)], at + 11 * minute),

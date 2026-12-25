@@ -651,6 +651,7 @@ impl Mind {
             .filter(|(_, words)| !words.is_empty() && (whole || said == Said::Cut(None)));
         if let Ok(mut just_said) = self.just_said.lock() {
             *just_said = words.map(|(began_us, text)| crate::JustSaid {
+                line: line.to_owned(),
                 began_us,
                 over_us: crate::clock::now_us(),
                 text,

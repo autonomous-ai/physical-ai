@@ -242,8 +242,8 @@ impl Held {
                 theirs: false,
                 face: None,
                 text: format!("you called {}. Not done yet: {answer}", call.act),
-                cut: false,
                 as_is: true,
+                ..crate::Own::default()
             })
         })
         .filter(|call| call.ago < crate::OWN_KEEPS)

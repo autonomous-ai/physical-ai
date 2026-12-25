@@ -279,6 +279,10 @@ pub trait Actors: Send + Sync + 'static {
     fn outcome(&self, _ask: &str, _until: Instant) -> Option<RobotOutcome> {
         None
     }
+    /// Whether the mark's act asked under `ask` was dropped or failed: not by default.
+    fn undone(&self, _ask: &str) -> bool {
+        false
+    }
     /// Which of `decisions` had its words cut by the person, as the voice ended them
     /// (`crate::repair`): none by default.
     fn cut(&self, _decisions: &[String]) -> Option<String> {
@@ -1070,6 +1074,10 @@ impl Actors for BusActors {
 
     fn outcome(&self, ask: &str, until: Instant) -> Option<RobotOutcome> {
         self.outcomes.wait(ask, until)
+    }
+
+    fn undone(&self, ask: &str) -> bool {
+        self.outcomes.undone(ask)
     }
 
     fn cut(&self, decisions: &[String]) -> Option<String> {

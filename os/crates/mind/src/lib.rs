@@ -42,6 +42,7 @@ pub mod tasks;
 pub mod time;
 pub mod timers;
 pub mod work;
+mod written;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -417,7 +418,7 @@ pub mod quiet {
 }
 
 /// One line said lately, by the lamp or to it, as the talker is told it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Own {
     pub ago: Duration,
     /// The person's, said to the lamp; else the lamp's own.
@@ -430,6 +431,10 @@ pub struct Own {
     /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
     /// nobody told.
     pub as_is: bool,
+    /// What names one of the lamp's own: the heard line it answers, or the voice's ask.
+    pub of: Option<String>,
+    /// The marks it was written with, each with how many characters come before it ([`written`]).
+    pub marks: Vec<(usize, String)>,
 }
 
 impl Own {
@@ -441,6 +446,8 @@ impl Own {
 
 /// An answer the mind gave the voice, over by all it knows.
 struct JustSaid {
+    /// The line it answers.
+    line: String,
     /// When its words began to be written, on [`clock::now_us`]'s clock.
     began_us: u64,
     over_us: u64,
@@ -535,6 +542,8 @@ pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -
             continue;
         }
         let words: String = line.text.chars().take(OWN_CHARS).collect();
+        let whole = words.len() == line.text.len();
+        let words = written::with_marks(&words, &line.marks, whole);
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}",
             match one_person(line.face.as_deref(), now, world) {
@@ -819,6 +828,8 @@ pub struct Mind {
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
     /// lamp's only once it is over ([`Self::saying_note`]).
     saying: std::sync::Mutex<Option<(u64, String)>>,
+    /// The marks of the lamp's own last lines ([`written`]).
+    written: written::Written,
     /// The last answer said by the mind's own asks, until the voice has told its line.
     just_said: std::sync::Mutex<Option<JustSaid>>,
     line_ended: tokio::sync::Notify,
@@ -1163,6 +1174,7 @@ impl Mind {
             lines: std::sync::Mutex::default(),
             line_ends: std::sync::Mutex::default(),
             saying: std::sync::Mutex::default(),
+            written: written::Written::default(),
             just_said: std::sync::Mutex::default(),
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
@@ -1786,6 +1798,8 @@ impl Mind {
             });
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
+                let written = &self.written;
+                written.keep(&answer.cause_id, &request.id, mark.name(), at as usize);
                 self.actors.request(&request);
                 answer.acts.push(act);
             }
@@ -2535,10 +2549,13 @@ impl Mind {
                     let words = words.replace('"', "'").replace(['\n', '\r'], " ");
                     format!("you were saying: \"{words}\" (nobody told you yet how much was heard)")
                 },
-                cut: false,
                 as_is: !just.whole,
+                of: just.whole.then(|| just.line.clone()),
+                ..Own::default()
             }));
         }
+        let actors = &self.actors;
+        self.written.put_back(&mut said, |ask| actors.undone(ask));
         self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
             lines.retain(|kept| kept.at_us > forgot_us);
@@ -2551,8 +2568,7 @@ impl Mind {
                         theirs: true,
                         face: kept.face.clone(),
                         text: kept.words.trim().to_owned(),
-                        cut: false,
-                        as_is: false,
+                        ..Own::default()
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );
