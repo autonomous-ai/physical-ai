@@ -2535,15 +2535,15 @@ impl Mind {
         };
         let senses = self.senses.clone();
         let read = tokio::task::spawn_blocking(move || senses.status(of));
-        let told = read
+        let answer = read
             .await
             .unwrap_or_else(|_| status::none(status::why::FAILED));
         eprintln!(
             "pai-mind: line {}: status of {of}: {}",
             line.line,
-            told["why"].as_str().unwrap_or("told")
+            answer["why"].as_str().unwrap_or("told")
         );
-        told
+        status::told(answer)
     }
 
     async fn recall(&self, line: &str, words: &str) -> Vec<String> {
