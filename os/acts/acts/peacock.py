@@ -1,36 +1,60 @@
+import math
 import random
+
+from pai_act.flow import Flow, breathe, burst, over
 
 
 async def peacock(robot, size=1.0, speed=1.0):
     """Struts tall, showing off a fan of blue, green and gold that opens around its face and folds away."""
-    side = random.choice((-1, 1)) * size
-    parade = robot.move(
-        {"elbow": -10 * size, "nod": -9 * size, "turn": -8 * side, "seconds": 0.5},
-        {"shoulder": 15 * size, "elbow": 20 * size, "nod": 8 * size, "turn": 0, "seconds": 1.2},
-        {"turn": 14 * side, "tilt": -10 * side, "nod": 3 * size, "seconds": 0.8, "hold": 0.2},
-        {"elbow": 9 * size, "nod": -6 * size, "hold": 0},
-        {"elbow": 20 * size, "turn": -14 * side, "tilt": 10 * side, "nod": 8 * size, "seconds": 1.0, "hold": 0.5},
-        {"turn": 0, "tilt": 0, "nod": -8 * size, "shoulder": 4 * size, "elbow": 2 * size, "seconds": 0.9},
-        hold=0.1,
-        pace=speed,
+    side = random.choice((-1, 1))
+    folded = {"turn": -10 * side, "shoulder": -13, "elbow": -17, "tilt": 9 * side, "nod": -10}
+    parade = Flow(
+        body=[
+            (1.8, folded),
+            (2.5, folded),
+            (5, {"turn": 12 * side, "shoulder": 19, "elbow": 29, "tilt": 8 * side, "nod": 13}),
+            (6, {"turn": 13 * side, "sway": 4, "dip": 5, "side": 1.4}),
+            (7.5, {"turn": 0, "shoulder": 12, "elbow": 18, "tilt": 0, "nod": -5}),
+            (9, {"turn": -13 * side, "shoulder": 18, "elbow": 28, "tilt": -9 * side, "nod": 11}),
+            (10, {"turn": -14 * side, "sway": 0, "dip": 0}),
+            (12.5, {"turn": 3 * side, "shoulder": -6, "elbow": -9, "tilt": -3 * side, "nod": -8}),
+            (14, {}),
+        ],
+        light=[
+            (0, breathe("blue", 0.06, 0.38)),
+            (2.3, over(feathers(side), burst("cyan", 2, low=0, start=16)), 0.4),
+            (12, breathe("warm", 0.15, 0.34), 2),
+        ],
+        beat=random.uniform(0.46, 0.50) / speed,
+        size=size * random.uniform(0.94, 1.05),
     )
-    # Blue eyes edged in gold. The fan opens from the middle, then folds back in.
+    move = parade.play(robot, "cyan")
+    await parade.at(4.2)
+    if hasattr(robot, "say"):
+        if random.choice((False, True)):
+            robot.say("[playful, high bird call] Kee-yow!")
+        else:
+            robot.say("[proud, trilling] Prrr-ow!")
+    await move
+
+
+def feathers(side):
+    # Each blue eye has a gold rim. A glint travels across the open fan.
     plume = [
-        (0, 180, 86),
-        (0, 210, 230),
-        (0, 48, 255),
-        (220, 102, 0),
-        (0, 0, 160),
-        (0, 50, 255),
-        (0, 245, 254),
-        (0, 95, 60),
+        (0, 0.8, 0.3),
+        (0, 1, 0.9),
+        (1, 0.56, 0),
+        (0, 0.18, 1),
+        (0, 0, 0.65),
+        (1, 0.56, 0),
+        (0, 1, 0.9),
+        (0, 0.8, 0.3),
     ]
-    folded = (0, 6, 18)
-    fan = [
-        [plume[i % len(plume)] if abs(i - 15.5) < width else folded for i in range(32)]
-        for width in range(0, 17, 2)
-    ]
-    robot.light(
-        "cyan", frames=[fan[0]] * 2 + fan + [fan[-1]] * 16 + fan[::-1], step_ms=round(180 / speed), beside=parade
-    )
-    await parade
+
+    def paint(beat, pixel):
+        width = 16 * min(1, beat / 2.7, max(0, (10.5 - beat) / 3))
+        spread = min(1, max(0, width - abs(pixel - 15.5) + 0.5))
+        sheen = 0.75 + 0.25 * math.cos(math.tau * (beat / 3 - side * pixel / 24))
+        return tuple(channel * spread * sheen for channel in plume[pixel % 8])
+
+    return paint
