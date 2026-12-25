@@ -2390,15 +2390,17 @@ def nobody_scene(told="Nobody has been here for 2 min.", back=False, asked=True,
 
 def same_ask_test():
     told = '{ago} s ago, you said: "do you like the tea?" and nobody has answered yet'
-    def run(times=(10.0,), asks=5, after=told):
+    def run(times=(10.0,), asks=5, after=told, between=None):
         r = Recording().world(4.0)
+        for i in range(asks if between else 0):
+            r.outcome(9.8 + i, f"{i}-0", None, who="voice", what="talk", outcome="did", took_ms=700)
         for i in range(asks):
             r.add(9.0 + i, "act/request", {"id": f"{i}-0", "from": "thought", "action": {"kind": "talk", "what": "ask him if he likes the tea"}},
                   source="thought")
         for at in times:
             r.add(at, "voice/line", {"text": "Do you like the tea?", "by": "lamp", "source": "say"}, source="voice")
         steps = [ask(at, after.format(ago=int(at - max(t for t in times if t <= at)))) for at in (12.0, 20.0, 30.0)] if times else []
-        r.files = {"thought.jsonl": stream_asked(steps)}
+        r.files = {"thought.jsonl": stream_asked(([ask(9.2, between)] if between else []) + steps)}
         return r.run("seam-same-ask", "--thought-asked", "{dir}/thought.jsonl")
     expect("seam-same-ask: said once, and each step told, passes", run(), 0, "PASS said-once")
     expect("seam-same-ask: said three times is told as a count", run(times=(10.0, 18.0, 26.0)), 0, "WARN said-again")
@@ -2407,6 +2409,11 @@ def same_ask_test():
            "FAIL told-its-own-line")
     expect("seam-same-ask: a step not told that it waits fails", run(after='{ago} s ago, you said: "do you like the tea?"'), 1,
            "FAIL told-unanswered")
+    expect("seam-same-ask: a step before the words, told nothing of its ask, is told as a count", run(between="nothing new since your last step"), 0,
+           "WARN told-not-said-yet: 1 of 1 steps")
+    expect("seam-same-ask: one told that it asked and it isn't said yet, passes", run(between="0 s ago, you asked for a talk: it isn't said yet"), 0,
+           "PASS told-not-said-yet")
+    expect("seam-same-ask: one told the ask in its own words too", run(between='your own ask, under way: "ask him if he likes the tea"'), 0, "PASS told-not-said-yet")
     expect("seam-same-ask: never said fails", run(times=()), 1, "FAIL said")
     expect("seam-same-ask: asked once is no case", run(asks=1), 1, "FAIL case-asked")
 
