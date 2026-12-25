@@ -41,13 +41,14 @@ fn read_request(listener: &TcpListener) -> (std::net::TcpStream, String) {
 
 #[test]
 fn only_short_public_fields_are_returned() {
-    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"debug":"private"});
+    let item = json!({"title":"越".repeat(600),"url":"https://example.org","content":"x".repeat(900),"publishedDate":"2026-11-20","debug":"private"});
     let body =
         json!({"query":"private","results":[{},{"url":"file:///tmp/a"},item,item,item,item]});
     let reply = results(&body).unwrap();
     assert_eq!(reply["results"].as_array().unwrap().len(), 3);
     assert_eq!(reply["results"][0]["title"], "越".repeat(500));
     assert_eq!(reply["results"][0]["text"], "x".repeat(500));
+    assert_eq!(reply["results"][0]["date"], "2026-11-20");
     assert!(!reply.to_string().contains("private"));
     assert_eq!(results(&json!({"results":[]})), Some(json!({"results":[]})));
     assert!(results(&Value::Null).is_none());
@@ -73,7 +74,7 @@ async fn blank_or_expired_questions_never_reach_cloud() {
 }
 
 #[tokio::test]
-async fn a_slow_body_is_cut_off_inside_the_service_budget() {
+async fn a_slow_body_is_cut_off_once_its_asker_no_longer_waits() {
     let (proxy, listener) = fake();
     let worker = thread::spawn(move || {
         let (mut stream, _) = read_request(&listener);
@@ -85,12 +86,18 @@ async fn a_slow_body_is_cut_off_inside_the_service_budget() {
     });
     let start = Instant::now();
     assert_eq!(
-        answer(&proxy, &json!({"query":"test"}), false, start + BUDGET).await["why"],
+        answer(
+            &proxy,
+            &json!({"query":"test"}),
+            false,
+            start + Duration::from_millis(400)
+        )
+        .await["why"],
         "late"
     );
     let elapsed = start.elapsed();
     eprintln!("partial response cut off after {elapsed:?}");
-    assert!(elapsed < Duration::from_millis(1500));
+    assert!(elapsed < Duration::from_millis(1400));
     worker.join().unwrap();
 }
 
@@ -161,7 +168,7 @@ async fn private_lookup(unit: &str, source: &'static str) {
             )
             .unwrap()
     });
-    serve_one(&mut server, &proxy, thinking).await.unwrap();
+    serve_until(&mut server, proxy, thinking, 1).await;
     assert_eq!(
         client.join().unwrap(),
         json!({"results":[{"title":"Today","url":"https://example.org","text":"Clear"}]})
@@ -193,7 +200,7 @@ async fn denied_lookup(unit: &str, uid: u32) {
         let mut client = Client::new_private(&bus, SERVICE, TYPE, "mind").unwrap();
         client.call("other-1", &json!({"query":"no"}), Duration::from_secs(1))
     });
-    serve_one(&mut server, &proxy, thinking).await.unwrap();
+    serve_until(&mut server, proxy, thinking, 0).await;
     assert!(
         other
             .join()
@@ -209,45 +216,45 @@ async fn denied_lookup(unit: &str, uid: u32) {
     );
 }
 
-#[tokio::test]
-async fn an_overlap_is_answered_while_the_first_lookup_is_in_flight() {
-    let (proxy, listener) = fake();
-    let dir = tempfile::tempdir_in("/tmp").unwrap();
-    let bus = Bus::new(dir.path()).unwrap();
-    let caller = Caller {
-        pid: 1,
-        uid: 0,
-        unit: Some("pai-mind.service".into()),
+/// Serves until `most` questions are answered; none: one round.
+async fn serve_until<P: Provider + 'static>(
+    server: &mut Server,
+    provider: P,
+    thinking: impl Fn(&Request) -> bool,
+    most: usize,
+) {
+    let (provider, mut looking) = (Rc::new(provider), Looking::new());
+    let serve = async {
+        let mut answered = 0;
+        loop {
+            let round = serve_round(server, &provider, &thinking, &mut looking).await;
+            answered += usize::from(round.unwrap());
+            if answered >= most {
+                return;
+            }
+        }
     };
-    let mut server =
-        Server::bind_private_for_test(&bus, SERVICE, TYPE, "search", &rooted(), caller).unwrap();
-    let other_bus = bus.clone();
-    let second = thread::spawn(move || {
+    let local = LocalSet::new();
+    let served = tokio::time::timeout(Duration::from_secs(20), local.run_until(serve));
+    served.await.expect("all answered");
+}
+
+/// pai-cloud has no place left: told as that, not as a failure of the search.
+#[tokio::test]
+async fn no_place_left_in_the_cloud_is_told_as_busy() {
+    let (proxy, listener) = fake();
+    let cloud = thread::spawn(move || {
         let (mut stream, _) = read_request(&listener);
-        let mut client = Client::new_private(&other_bus, SERVICE, TYPE, "mind").unwrap();
-        let reply = client.call(
-            "second",
-            &json!({"query":"second"}),
-            Duration::from_millis(600),
-        );
         stream
             .write_all(
-                b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
             )
             .unwrap();
-        reply
     });
-    let first = thread::spawn(move || {
-        let mut client = Client::new_private(&bus, SERVICE, TYPE, "mind").unwrap();
-        client.call(
-            "first",
-            &json!({"query":"first"}),
-            Duration::from_millis(1800),
-        )
-    });
-    serve_one(&mut server, &proxy, thinking).await.unwrap();
-    assert_eq!(second.join().unwrap().unwrap(), json!({"why":"busy"}));
-    assert_eq!(first.join().unwrap().unwrap(), json!({"why":"failed"}));
+    let by = Instant::now() + Duration::from_secs(2);
+    let said = answer(&proxy, &json!({"query": "x"}), false, by).await;
+    assert_eq!(said, json!({"why": "busy"}));
+    cloud.join().unwrap();
 }
 
 #[tokio::test]
@@ -278,7 +285,7 @@ async fn long_queries_are_cut_and_bad_replies_do_not_escape() {
             &proxy,
             &json!({"query":"ế".repeat(300)}),
             false,
-            Instant::now() + BUDGET,
+            Instant::now() + Duration::from_secs(2),
         )
         .await;
         assert_eq!(value, json!({"why":"failed"}));
@@ -290,14 +297,14 @@ async fn long_queries_are_cut_and_bad_replies_do_not_escape() {
 async fn swapping_the_provider_keeps_service_limits_and_deadline() {
     struct Alternate;
     impl Provider for Alternate {
-        async fn search(&self, query: &str, _: bool) -> Option<Value> {
+        async fn search(&self, query: &str, _: bool) -> Result<Value, &'static str> {
             if query == "stall" {
                 return std::future::pending().await;
             }
             assert_eq!(query, "ế".repeat(256));
             let hit =
                 json!({"url":"https://example.org","content":"x".repeat(501),"extra":"private"});
-            Some(json!({"results":[{"url":"file:///private"},hit,hit,hit,hit]}))
+            Ok(json!({"results":[{"url":"file:///private"},hit,hit,hit,hit]}))
         }
     }
 
@@ -305,7 +312,7 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
         &Alternate,
         &json!({"query":"ế".repeat(300)}),
         false,
-        Instant::now() + BUDGET,
+        Instant::now() + Duration::from_secs(2),
     )
     .await;
     let expected =
@@ -323,18 +330,17 @@ async fn swapping_the_provider_keeps_service_limits_and_deadline() {
     );
 }
 
-/// The talk's question takes the place of the thinking's own, which is told `busy` at once. The
-/// thinking's never takes the place of another.
+/// A slow one holds up nobody: another asked meanwhile is answered first, and the slow one still
+/// is, long after the 1.4 s it had before.
 #[tokio::test]
-async fn the_talks_question_comes_before_the_thinkings_own() {
+async fn a_slow_question_is_answered_when_its_answer_comes_and_holds_up_no_other() {
     struct Slow;
     impl Provider for Slow {
-        async fn search(&self, query: &str, _: bool) -> Option<Value> {
-            if query == "own" {
-                return std::future::pending().await;
-            }
-            tokio::time::sleep(Duration::from_millis(800)).await;
-            Some(json!({"results": [{"url": "https://example.org", "content": query}]}))
+        async fn search(&self, query: &str, own: bool) -> Result<Value, &'static str> {
+            let took = if query == "slow" { 2_000 } else { 10 };
+            tokio::time::sleep(Duration::from_millis(took)).await;
+            let text = format!("{query}, {}", if own { "its own" } else { "asked" });
+            Ok(json!({"results": [{"url": "https://example.org", "content": text}]}))
         }
     }
     let dir = tempfile::tempdir_in("/tmp").unwrap();
@@ -351,16 +357,42 @@ async fn the_talks_question_comes_before_the_thinkings_own() {
         thread::spawn(move || {
             let mut client = Client::new_private(&bus, SERVICE, TYPE, "mind").unwrap();
             thread::sleep(Duration::from_millis(wait));
-            client
-                .call(query, &json!({"query": query}), Duration::from_millis(1800))
-                .unwrap()
+            let said = client.call(query, &json!({"query": query}), Duration::from_secs(8));
+            (said.unwrap(), Instant::now())
         })
     };
-    let (own, talks, later) = (ask(0, "own"), ask(150, "talks"), ask(400, "own again"));
+    let (slow, quick, own) = (ask(0, "slow"), ask(300, "quick"), ask(300, "own"));
     // One test bus has one caller: the question says whose it is.
-    let thinking = |request: &Request| request.body["query"] != "talks";
-    serve_one(&mut server, &Slow, thinking).await.unwrap();
-    assert_eq!(own.join().unwrap(), json!({"why":"busy"}));
-    assert_eq!(later.join().unwrap(), json!({"why":"busy"}));
-    assert_eq!(talks.join().unwrap()["results"][0]["text"], "talks");
+    let thinking = |request: &Request| request.body["query"] == "own";
+    serve_until(&mut server, Slow, thinking, 3).await;
+    let ((slow, slow_at), (quick, quick_at), (own, own_at)) = (
+        slow.join().unwrap(),
+        quick.join().unwrap(),
+        own.join().unwrap(),
+    );
+    assert_eq!(slow["results"][0]["text"], "slow, asked");
+    assert_eq!(quick["results"][0]["text"], "quick, asked");
+    assert_eq!(own["results"][0]["text"], "own, its own");
+    assert!(quick_at < slow_at && own_at < slow_at);
+}
+
+/// The journal has who asked, what came and how long it took, and none of the words.
+#[test]
+fn the_journal_has_one_line_for_a_question_and_none_of_its_words() {
+    let page = json!({"title": "Hue", "url": "https://w.invalid/hue", "text": "Rain."});
+    for (said, came) in [
+        (json!({"results": [page, page]}), "2 pages"),
+        (json!({"results": [page]}), "1 page"),
+        (json!({"results": []}), "nothing found"),
+        (json!({"why": "busy"}), "none (busy)"),
+    ] {
+        assert_eq!(
+            journalled(
+                Some("pai-mind.service"),
+                &said,
+                Duration::from_millis(1_234)
+            ),
+            format!("pai-search: asked by pai-mind.service: {came}, after 1234 ms")
+        );
+    }
 }

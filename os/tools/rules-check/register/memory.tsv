@@ -3,4 +3,7 @@ memory/day_record.rs HOUR_MS	plumbing	an hour in milliseconds; not a limit
 memory/day_record.rs LOOKS	plumbing	how often old files are looked for while no row comes
 memory/day_record.rs MOST_BYTES	plumbing	the record's room on the disk; the oldest hour goes first
 memory/day_record.rs QUEUE	plumbing	the most rows waiting for the disk
+memory/days_protocol.rs ROOM_ANSWER	plumbing	what one message of the bus takes, less its header
+memory/days_protocol.rs ROOM_BYTES	plumbing	so that the found lines fit one message of the bus
+memory/days_protocol.rs ROOM_LINES	plumbing	so that the found lines fit one message of the bus
 memory/server.rs DAY_LOOKED_AT	plumbing	how long the loop waits for an ask before it looks whether the day has turned

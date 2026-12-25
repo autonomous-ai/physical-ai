@@ -3459,6 +3459,29 @@ def idle_feeling_test():
     expect("idle-feeling: no feeling is no case", run(lambda s: 0, felt=None), 1, "FAIL felt")
 
 
+def memory_test():
+    sunday, monday = "- kept (number 1): Their sister's birthday is on Sunday.", "- kept (number 4): Their sister's birthday is on Monday."
+    page = "Today so far, as you wrote it down:\n- 10:00 he came back from the dentist at ten"
+    def ask_of(at_s, line, *told, back=None):
+        said = [{"role": "system", "content": "\n".join(told)}, {"role": "user", "content": line}]
+        if back is not None:
+            said += [{"role": "assistant", "content": None}, {"role": "tool", "content": json.dumps({"ok": True, "found": [back[2:]]})}]
+        return {"scene_us": int(at_s * S), "body": {"messages": said}}
+    def run(second=(monday,), after=(page,), back=monday):
+        r = Recording()
+        r.files = {"asked.jsonl": stream_asked([
+            ask_of(28, "Hey Lamp, when does my sister celebrate?", sunday), ask_of(29, "Hey Lamp, when does my sister celebrate?", sunday, back=sunday),
+            ask_of(60, "Hey Lamp, tell me again about my sister", *second), ask_of(61, "Hey Lamp, tell me again about my sister", *second, back=back),
+            ask_of(92, "Hey Lamp, what did I tell you before?", *after)])}
+        return r.world(108.0).run("memory-put-right", "--asked", "{dir}/asked.jsonl")
+    expect("memory-put-right: recalled, put right and forgotten passes", run(), 0, "PASS forgotten")
+    expect("memory-put-right: the wrong day kept beside the right one fails", run(second=(sunday, monday)), 1, "FAIL put-right-alone")
+    expect("memory-put-right: never put right fails", run(second=(sunday,), back=sunday), 1, "FAIL put-right-found")
+    expect("memory-put-right: thought back in vain fails", run(back="- nothing"), 1, "FAIL put-right-thought-back")
+    expect("memory-put-right: told after the forget fails", run(after=(page, monday)), 1, "FAIL forgotten")
+    expect("memory-put-right: the page gone with the forget fails", run(after=()), 1, "FAIL page-after-the-forget")
+
+
 def forget_test():
     line, after = "Hey Lamp, forget about the picnic", "Hey Lamp, what did I tell you just now?"
     def ask_of(at_s, *said):
@@ -3732,6 +3755,7 @@ def main():
     stand_test()
     record_test()
     forget_test()
+    memory_test()
     seam_wish_left_test()
     model_gone_test()
     setting_not_kept_test()

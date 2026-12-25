@@ -8,6 +8,11 @@
 //!   at most [`MOST_EXCHANGES`] and about [`MOST_TEXT_BYTES`] of text, so a
 //!   voice that restarted sends what the server never took. Memory stays the
 //!   one copy of the words: the voice keeps only a mark per scope.
+//!
+//! And what `pai-learn` reads the talk by (contract 0.239): **`said_by`** and
+//! **`said_after`**, by who said a line and not by the scope it stands in.
+//! What a known person says stands with the room's lines, with who said it,
+//! so it is on both lists. Lines go by their number in the whole store.
 use crate::days::{Days, Result};
 use crate::store::Person;
 use rusqlite::params;
@@ -49,29 +54,78 @@ impl Days {
             "SELECT id,at_unix_ms,heard,said FROM entries WHERE person=?1 AND kind='exchange' AND id>?2 ORDER BY id LIMIT ?3",
         )?;
         let rows = statement
-            .query_map(params![person.as_str(), after, limit + 1], |r| {
-                Ok((
-                    r.get::<_, u64>(0)?,
-                    r.get::<_, u64>(1)?,
-                    r.get::<_, String>(2)?,
-                    r.get::<_, String>(3)?,
-                ))
-            })?
+            .query_map(params![person.as_str(), after, limit + 1], line)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut given = Vec::new();
-        let mut bytes = 0usize;
-        let mut more = rows.len() as u64 > limit;
-        for (id, at_unix_ms, heard, said) in rows.into_iter().take(limit as usize) {
-            let size = heard.len() + said.len();
-            if !given.is_empty() && bytes + size > MOST_TEXT_BYTES {
-                more = true;
-                break;
-            }
-            bytes += size;
-            given.push(json!({"id":id,"at_unix_ms":at_unix_ms,"heard":heard,"said":said}));
-        }
-        Ok((given, more))
+        Ok(paged(rows, limit))
     }
+
+    /// Everybody who said something, and the room, each with the number their
+    /// newest `back` lines come after.
+    pub fn said_by(&self, back: u64) -> Result<Vec<(String, u64)>> {
+        let mut everybody = self.db.prepare(
+            "SELECT DISTINCT person FROM entries WHERE kind='exchange' UNION SELECT DISTINCT speaker FROM speakers WHERE speaker!=?1",
+        )?;
+        let guest = [pai_msgs::known::GUEST_SPEAKER];
+        let everybody = everybody
+            .query_map(guest, |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut start = self.db.prepare(&format!(
+            "SELECT coalesce((SELECT rid FROM ({SAID_BY}) ORDER BY rid DESC LIMIT 1 OFFSET ?3),0)"
+        ))?;
+        (everybody.into_iter())
+            .map(|who| {
+                let after = start.query_row(params![who, 0, back], |r| r.get(0))?;
+                Ok((who, after))
+            })
+            .collect()
+    }
+
+    /// What `person` said after the line numbered `after`, oldest first: with
+    /// the room's lines of theirs; the room's are all that stand with it.
+    /// Paged as [`Self::exchanges_after`].
+    pub fn said_after(
+        &self,
+        person: &Person,
+        after: u64,
+        limit: u64,
+    ) -> Result<(Vec<Value>, bool)> {
+        let limit = limit.clamp(1, MOST_EXCHANGES);
+        let mut statement = self.db.prepare(&format!(
+            "SELECT rid,at_unix_ms,heard,said FROM ({SAID_BY}) ORDER BY rid LIMIT ?3"
+        ))?;
+        let rows = statement
+            .query_map(params![person.as_str(), after, limit + 1], line)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(paged(rows, limit))
+    }
+}
+
+/// The exchanges of who is `?1` after the number `?2`.
+const SAID_BY: &str = "SELECT rid,at_unix_ms,heard,said FROM entries WHERE kind='exchange' AND person=?1 AND rid>?2 UNION ALL SELECT e.rid,e.at_unix_ms,e.heard,e.said FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND s.rid>?2 AND e.kind='exchange' AND e.person!=?1";
+
+/// An exchange's id or number, its time, what was heard and what was said.
+type Line = (u64, u64, String, String);
+
+fn line(row: &rusqlite::Row<'_>) -> rusqlite::Result<Line> {
+    Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+}
+
+/// At most `limit` of `rows` and about [`MOST_TEXT_BYTES`] of text, and
+/// whether more follow.
+fn paged(rows: Vec<Line>, limit: u64) -> (Vec<Value>, bool) {
+    let mut given = Vec::new();
+    let mut bytes = 0usize;
+    let mut more = rows.len() as u64 > limit;
+    for (id, at_unix_ms, heard, said) in rows.into_iter().take(limit as usize) {
+        let size = heard.len() + said.len();
+        if !given.is_empty() && bytes + size > MOST_TEXT_BYTES {
+            more = true;
+            break;
+        }
+        bytes += size;
+        given.push(json!({"id":id,"at_unix_ms":at_unix_ms,"heard":heard,"said":said}));
+    }
+    (given, more)
 }
 
 #[cfg(test)]
@@ -185,6 +239,76 @@ mod tests {
         assert_eq!(rest["exchanges"].as_array().unwrap().len(), 1, "{rest}");
         let room = ask(&mut store, json!({"op":"exchanges_after","after":0}));
         assert_eq!(room["exchanges"][0]["heard"], "room", "{room}");
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Contract 0.239: a line of a known person's stands with the room's, as the mind writes it, and
+    /// comes back when that person's talk is asked for, in the order it was said, beside the lines
+    /// kept under them. Nobody else's does, and a guest is nobody.
+    #[test]
+    fn a_persons_talk_is_found_by_who_said_it_wherever_it_stands() {
+        const ANA: &str = "p-00000000000000aa";
+        const BEN: &str = "p-00000000000000bb";
+        let dir = dir("said");
+        let mut store = open(&dir);
+        for (n, (heard, extra)) in [
+            ("before", json!({"person": ANA})),
+            ("nobody", json!({})),
+            ("ana one", json!({"speaker": ANA})),
+            (
+                "a guest",
+                json!({"speaker": pai_msgs::known::GUEST_SPEAKER}),
+            ),
+            ("ben", json!({"speaker": BEN})),
+            ("ana two", json!({"speaker": ANA})),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut line =
+                json!({"op":"append","at_unix_ms":NOON + n as u64,"heard":heard,"said":"ok"});
+            let all = line.as_object_mut().unwrap();
+            all.extend(extra.as_object().unwrap().clone());
+            assert_eq!(ask(&mut store, line)["ok"], true, "{heard}");
+        }
+        let mut after = |ask_: Value| -> (Vec<String>, u64, bool) {
+            let page = ask(&mut store, ask_);
+            let lines = page["exchanges"].as_array().unwrap();
+            let heard = |line: &Value| line["heard"].as_str().unwrap().to_owned();
+            let newest = lines.last().map_or(0, |line| line["id"].as_u64().unwrap());
+            (
+                lines.iter().map(heard).collect(),
+                newest,
+                page["more"] == true,
+            )
+        };
+        let (first, newest, more) =
+            after(json!({"op":"said_after","person":ANA,"after":0,"limit":2}));
+        assert_eq!(
+            (first, more),
+            (vec!["before".into(), "ana one".to_owned()], true)
+        );
+        let (rest, _, more) = after(json!({"op":"said_after","person":ANA,"after":newest}));
+        assert_eq!((rest, more), (vec!["ana two".to_owned()], false));
+        assert_eq!(
+            after(json!({"op":"said_after","person":BEN,"after":0})).0,
+            ["ben"]
+        );
+        let (room, _, _) = after(json!({"op":"said_after","after":0}));
+        assert_eq!(room, ["nobody", "ana one", "a guest", "ben", "ana two"]);
+        let said = ask(&mut store, json!({"op":"said_by","back":1}))["said"].clone();
+        let everybody: Vec<&String> = said.as_object().unwrap().keys().collect();
+        assert_eq!(everybody, ["everyone", ANA, BEN], "{said}");
+        let newest = json!({"op":"said_after","person":ANA,"after":said[ANA]});
+        assert_eq!(
+            ask(&mut store, newest)["exchanges"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(said[BEN], 0, "all of a person who said less");
         drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

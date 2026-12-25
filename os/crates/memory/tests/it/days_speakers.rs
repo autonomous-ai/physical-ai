@@ -556,7 +556,10 @@ fn a_speakers_row_goes_with_its_entry() {
             json!({"op":"append","at_unix_ms":at,"heard":heard,"speaker":MAI}),
         )
     };
-    let old = said(&mut store, "Old words", NOW);
+    let old = id(
+        &mut store,
+        json!({"op":"append","at_unix_ms":NOW,"heard":"Old words","speaker":pai_msgs::known::GUEST_SPEAKER}),
+    );
     let forgotten = said(&mut store, "Forget me", NOW + 2 * DAY);
     let adopted = said(&mut store, "Adopt me", NOW + 2 * DAY);
     let last = said(&mut store, "The last", NOW + 2 * DAY);

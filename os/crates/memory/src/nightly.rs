@@ -1940,11 +1940,10 @@ fn marked(tx: &rusqlite::Connection, person: &Person, day: &str, at: u64) -> Res
 
 /// Expiry (`maintain`): an item whose end day is before `today`, or a
 /// fading one unused for [`FADE_DAYS`], joins the doomed rows, with the
-/// items citing it; nightly jobs older than a day go; and the night
-/// allowances, how far each day was read, and the forget marks of days
-/// before `oldest`, the first day whose exchanges are still kept, go with
-/// those exchanges.
-pub(crate) fn expire(tx: &Transaction<'_>, today: &str, oldest: &str, now: u64) -> Result<()> {
+/// items citing it; and nightly jobs older than a day go. The night
+/// allowances, how far each day was read, and the forget marks stay, as the
+/// exchanges do: without them a day already read would be read again.
+pub(crate) fn expire(tx: &Transaction<'_>, today: &str, now: u64) -> Result<()> {
     tx.execute(
         "INSERT OR IGNORE INTO doomed SELECT rid FROM nightly_items WHERE expires IS NOT NULL AND expires<?",
         [today],
@@ -1967,9 +1966,6 @@ pub(crate) fn expire(tx: &Transaction<'_>, today: &str, oldest: &str, now: u64) 
         "DELETE FROM nightly_jobs WHERE at_unix_ms<?",
         [now.saturating_sub(JOB_MS)],
     )?;
-    for table in ["nightly_nights", "nightly_read", "nightly_forgets"] {
-        tx.execute(&format!("DELETE FROM {table} WHERE day<?"), [oldest])?;
-    }
     Ok(())
 }
 
@@ -2613,7 +2609,7 @@ mod tests {
         );
         s.1.maintain(NOW + (FADE_DAYS + 1) * DAY_MS).unwrap();
         assert_eq!(s.active(kept), Some(true));
-        assert_eq!(s.active(said), None, "an exchange still goes at 30 days");
+        assert_eq!(s.active(said), Some(true), "the talk stays");
         let after = s.ask(
             json!({"op":"search","person":MAI,"query":"locker"}),
             NOW + (FADE_DAYS + 1) * DAY_MS,
@@ -2878,9 +2874,9 @@ mod tests {
             None,
             "a plan expires 14 days after its source"
         );
-        // Not by age, nor with their exchanges (30 days here).
+        // Not by age, and nor does the talk.
         s.ask(json!({"op":"status","person":MAI}), NOW + 45 * DAY_MS);
-        assert_eq!(s.active(ids[0]), None);
+        assert_eq!(s.active(ids[0]), Some(true));
         assert_eq!(s.active(said), Some(true));
         assert_eq!(s.active(line), Some(true));
     }
@@ -3998,38 +3994,6 @@ mod tests {
         assert!(sources > 16, "{sources}");
         s.ask(json!({"op":"forget","person":MAI,"id":last}), NOW);
         assert_ne!(s.active(pattern), Some(true));
-    }
-
-    /// The reason for growing: a pattern's first exchanges expire at 30
-    /// days and their source links with them, so without a grow it falls
-    /// under the note's two-source bar; grown, it keeps two live sources
-    /// and is still told.
-    #[test]
-    fn grown_sources_keep_a_habit_told_after_its_first_exchanges_expire() {
-        let mut s = Scratch::new("grow-expiry");
-        let (_, _, mine) = habit(&mut s, MAI);
-        let (_, _, theirs) = habit(&mut s, BOB);
-        // A third day 14 after the first: the told bar.
-        grow(&mut s, MAI, mine, NOW - 7 * DAY_MS);
-        assert_eq!(grown(&s, MAI, mine).0, 3);
-        assert_eq!(grown(&s, BOB, theirs).0, 2);
-        // 31 days after the pattern's own exchange: the exchanges of the
-        // first two nights are gone, and their links with them.
-        let later = NOW + 17 * DAY_MS;
-        s.1.maintain(later).unwrap();
-        let exchanges: u64 =
-            s.1.db
-                .query_row(
-                    "SELECT count(*) FROM entries WHERE kind='exchange' AND at_unix_ms<?",
-                    [NOW - 13 * DAY_MS],
-                    |r| r.get(0),
-                )
-                .unwrap();
-        assert_eq!(exchanges, 0);
-        assert_eq!(grown(&s, MAI, mine).0, 2, "the fact and the grown record");
-        assert_eq!(grown(&s, BOB, theirs).0, 1, "under the two-source bar");
-        assert!(tells(&mut s, MAI, later));
-        assert!(!tells(&mut s, BOB, later));
     }
 
     /// Patterns off: a prepare without `knowledge`, or with it false, is as

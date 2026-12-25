@@ -124,7 +124,7 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+    Chapter, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay, memory_told_topics,
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
@@ -478,6 +478,12 @@ pub const BACK_LINE: &str = "I'm back and listening.";
 pub const RING_TIMER_DONE: &str = "Your timer is done.";
 /// [`RING_TIMER_DONE`] for a reminder.
 pub const RING_REMINDER_DUE: &str = "You have a reminder.";
+
+/// The failed turn's line (`turn_lost`, #4883), also what `pai-mind` asks the voice to say when no
+/// model words what it looked up (contract 0.250): the key of its words in the owner's language.
+/// The release has no English file for it, so for a failed turn an English lamp still plays the sigh
+/// (`docs/failure-notices.md`).
+pub const TURN_LOST: &str = "Sorry, I couldn't answer that. Could you ask me again?";
 
 /// Why a message is not one its type allows, in words.
 #[derive(Clone, Debug, PartialEq, Eq)]
