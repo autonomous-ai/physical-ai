@@ -1784,19 +1784,21 @@ def answer_noise_test():
 
 
 def act_two_marks_test():
-    def run(first="cut", second="did", turn="given", due=17.0, names=("nod", "headshake")):
+    def run(first="did", second="did", turn="follows", due=17.0, begins=18.6, names=("nod", "headshake")):
         r = Recording().world(4.0).add(15.0, "voice/heard", {"text": "Hey Lamp, shall we go out in the rain?", "finished": True})
         for n, name in enumerate(names):
             r.add(15.4, "act/request", {"id": f"d-1-m{n}", "cause": "d-1", "from": "talk", "action": {"kind": "act", "what": name}, "when": {"of": "l1", "mark": f"m{n}"}})
             r.add(15.5 if n == 0 else due, "voice/phrase", {"of": "l1", "mark": f"m{n}"}, source="voice")
-            r.add(15.5 if n == 0 else due, "act/turns", {"id": f"d-1-m{n}", "from": "talk", "kind": "act", "turn": "given" if n == 0 else turn, "why": None if turn == "given" or n == 0 else "busy"})
+            r.add(15.5 if n == 0 else due, "act/turns", {"id": f"d-1-m{n}", "from": "talk", "kind": "act", "turn": "given" if n == 0 else turn, "why": None if turn == "follows" or n == 0 else "busy"})
         r.outcome(18.5 if first == "did" else due, "d-1-m0", "d-1", who="body", what="act.nod", outcome=first, took_ms={"cut": 1500, "did": 3000}.get(first, 0))
+        if second == "did":
+            r.add(begins, "act/progress", {"id": "d-1-m1", "cause": "d-1", "kind": "move", "what": "act.headshake", "status": "started", "at_us": int(begins * S)})
         r.outcome(20.0 if second == "did" else due, "d-1-m1", "d-1", who="body", what="act.headshake", outcome=second, took_ms=2500 if second == "did" else 0)
         return r.world(30.0).run("act-two-marks")
-    expect("act-two-marks: the second takes the first's place, passes", run(), 0, "PASS second-made")
-    expect("act-two-marks: the second passed as busy fails", run(first="did", second="dropped", turn="passed"), 1,
+    expect("act-two-marks: one after the other passes", run(), 0, "PASS one-after-the-other")
+    expect("act-two-marks: the second passed as busy fails", run(second="dropped", turn="passed"), 1,
            "FAIL second-made: the second act ended dropped; its turn: passed (busy)")
-    expect("act-two-marks: both played one after the other fails", run(first="did"), 1, "FAIL first-cut")
+    expect("act-two-marks: the first cut by the second fails", run(first="cut"), 1, "FAIL first-finished")
     expect("act-two-marks: one mark alone is no case", run(names=("nod",)), 1, "FAIL both-marked")
     expect("act-two-marks: the nod not begun by then is no case", run(first="withdrawn"), 1, "FAIL case-close")
 

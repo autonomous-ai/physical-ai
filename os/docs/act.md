@@ -310,11 +310,13 @@ before that.
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
     most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
-  - it takes the place of the same speech's mark before it, still playing: the words have moved on, and the
-    lamp with them. That one's end is `cut`, by it. It never waits behind it. An act asked for with the tool
+  - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
+    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). Its words over
+    by then, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
-    `speech_over`. A phrase begun before the end keeps its move, so a mark at
+    `speech_over`. A talk given up before its first word (`expired`, `cancelled`) has no phrase, so the
+    voice tells no end of one: its ask's `robot/outcome` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
     the very end plays; a speech that is `cut` keeps none. One asked after that
     end waits: it is for another answer to the same line, which the talker
     writes after a cut. Asked more than
