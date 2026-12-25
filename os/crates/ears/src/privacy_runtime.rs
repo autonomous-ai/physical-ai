@@ -781,6 +781,8 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
             if pai_ipc::monotonic_us() >= retry_at {
                 // The quiet before this block, told with a sound that is named.
                 let floor_db = classes.as_ref().and_then(|_| owner.floor_db());
+                // Its voice stays in the room a moment after its last word.
+                let voice_left = owner.own_voice();
                 match owner.tick_export_while(
                     pai_ipc::monotonic_us,
                     || Device::open(&arguments.device, arguments.bus.as_deref()),
@@ -804,7 +806,7 @@ pub(super) fn run(arguments: &Arguments) -> io::Result<()> {
                                 samples,
                                 &shared.publication,
                                 stamp,
-                                shared.speaking.load(Ordering::Acquire),
+                                voice_left || shared.speaking.load(Ordering::Acquire),
                                 floor_db,
                                 pai_ipc::monotonic_us(),
                             );

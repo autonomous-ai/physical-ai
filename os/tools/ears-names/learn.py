@@ -60,10 +60,10 @@ class Sounds:
         m = len(x) + n
         return np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(h, m), m)
 
-    def add(self, y, i, kind, fold, clip, peak):
+    def add(self, y, i, kind, fold, clip, peak, learnt=True):
         x = y[i * HOP:i * HOP + PATCH]
         both = np.r_[self.ask(x), self.ask(np.clip(x * 10, -1, 1))].astype("f2")  # names.rs, LOUDER
-        self.rows.append((both, kind, fold, clip, peak))
+        self.rows.append((both, kind, fold, clip, peak, learnt))
 
     def clip(self, x, category, fold, clip):
         r = rms(x)
@@ -74,15 +74,16 @@ class Sounds:
         for peak in PEAKS:
             x = self.echo(dry) if self.g.random() < .5 else dry
             r = rms(x)
-            y = self.room(len(x) + 40000, self.g.uniform(-57, -49))
+            quiet = self.g.uniform(-57, -49)
+            y = self.room(len(x) + 40000, quiet)
             at = int(self.g.integers(16000, 24000))
-            y[at:at + len(x)] += x * 10 ** (peak / 20) / r.max()
-            hot = at + int(r.argmax()) * 320
+            alone = np.zeros(len(y))
+            alone[at:at + len(x)] = x * 10 ** (peak / 20) / r.max()
+            y += alone
+            # Every second of it, as the lamp hears it: not the one with its loudest moment alone.
             for i in range((len(y) - PATCH) // HOP + 1):
-                if i * HOP + 800 <= hot <= i * HOP + 14400:
-                    self.add(y, i, KINDS.get(category, "other"), fold, clip, peak)
-                elif i * HOP + 16000 < at and self.g.random() < .35:
-                    self.add(y, i, "room", fold, clip, peak)
+                over = 20 * np.log10(rms(alone[i * HOP:i * HOP + PATCH]).max() + 1e-9) - quiet
+                self.add(y, i, KINDS.get(category, "other") if over > -6 else "room", fold, clip, peak, abs(over) > 6)
 
     def talk(self, x, fold, clip):
         x = self.echo(x) if self.g.random() < .6 else x
@@ -115,6 +116,23 @@ def learn(x, kinds):
     return layer.classes_, keep, weights, layer.intercept_ - (weights * scale.mean_[keep]).sum(1)
 
 
+def count(said, kinds, clip, peak):
+    """Sound by sound, its seconds in order: what the lamp would tell of each."""
+    of = {}
+    for kind, c, p, s in zip(kinds, clip, peak, said):
+        one = of.setdefault((c, p), ["room", []])
+        one[0] = kind if kind != "room" else one[0]
+        one[1].append(s)
+    for p in PEAKS:
+        for k in sorted(set(kinds) - {"room", "talk"}):
+            told = [[s for j, s in enumerate(a) if s in TOLD and (j == 0 or s != a[j - 1])]
+                    for (_, q), (kind, a) in of.items() if q == p and kind == k]
+            first, some, two = (sum(map(f, told)) for f in (lambda t: t[:1] == [k], bool, lambda t: len(set(t)) > 1))
+            print(f"{p} dBFS {k}: {len(told)} sounds, {first} by its name first, {some} by any name, {two} by two")
+    for k in ("room", "talk"):
+        print(f"{k}: {np.isin(said[kinds == k], TOLD).sum()} of {(kinds == k).sum()} half seconds have a name")
+
+
 def main(model, esc, speech, out):
     sounds = Sounds(Path(model))
     with open(Path(__file__).with_name("sounds.csv")) as f:
@@ -124,19 +142,14 @@ def main(model, esc, speech, out):
     who = sorted({f.stem.split("-")[0] for f in talk})
     for i, f in enumerate(talk):
         sounds.talk(read(f), who.index(f.stem.split("-")[0]) % 5 + 1, 10000 + i)
-    x, kinds, fold, clip, peak = map(np.array, zip(*sounds.rows))
+    x, kinds, fold, clip, peak, learnt = map(np.array, zip(*sounds.rows))
     x = np.clip(x.astype("f4"), -25, 10)
     said = np.empty(len(kinds), dtype=object)
     for f in range(1, 6):  # each fold's recordings and speakers are named by a layer that never heard them
-        names, keep, weights, begin = learn(x[fold != f], kinds[fold != f])
+        names, keep, weights, begin = learn(x[learnt & (fold != f)], kinds[learnt & (fold != f)])
         said[fold == f] = names[(x[fold == f][:, keep] @ weights.T + begin).argmax(1)]
-    for p in PEAKS:
-        here = {k: (peak == p) & (kinds == k) for k in TOLD}
-        print(p, "dBFS:", *(f"{k} {np.mean([(said[m & (clip == c)] == k).any() for c in set(clip[m])]):.2f}"
-                            for k, m in here.items()))
-    for k in sorted(set(kinds) - set(TOLD)):
-        print(f"{k}: named {np.isin(said[kinds == k], TOLD).sum()} of {(kinds == k).sum()}")
-    names, keep, weights, begin = learn(x, kinds)
+    count(said, kinds, clip, peak)
+    names, keep, weights, begin = learn(x[learnt], kinds[learnt])
     with open(out, "w") as f:
         f.write("input," + ",".join(names) + "\nbegin," + ",".join(f"{b:.4f}" for b in begin) + "\n")
         for i, one in enumerate(keep):

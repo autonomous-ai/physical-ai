@@ -3,7 +3,7 @@
 use pai_expression::{Behaviour, Catalogue, Engine, Input, Keyframe, Output, Trigger, startle};
 use pai_msgs::{
     ActFrom, ActRequest, BodyOffsets, ClockStamp, Drawn, JointState, Light, Room, RoomState,
-    SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
+    SuddenKind, SuddenSound, Voice, VoiceEvent, VoiceProgress, VoiceTiming,
 };
 
 const CLOCK: &str = "sudden-test-boot";
@@ -149,12 +149,16 @@ impl Lamp {
     }
 
     fn sound(&mut self, at: u64, short: bool) {
+        self.named(at, short, None);
+    }
+
+    fn named(&mut self, at: u64, short: bool, what: Option<SuddenKind>) {
         let stamp = self.stamp(at);
         self.send(Input::Sudden {
             stamp,
             value: SuddenSound {
-                what: Some(pai_msgs::SuddenKind::Knock),
-                sure: Some(0.9),
+                what,
+                sure: what.map(|_| 0.9),
                 peak_db: -18.0,
                 floor_db: -52.0,
                 loud_ms: if short { 60 } else { 300 },
@@ -223,6 +227,13 @@ fn a_sound_that_went_on_gets_no_glance() {
     let mut lamp = Lamp::new(true, Voice::Resting);
     lamp.sound(500_000, false);
     assert!(lamp.watch(500_000, 2_200_000).is_empty());
+}
+
+#[test]
+fn glass_that_rings_on_gets_a_glance_for_its_name() {
+    let mut lamp = Lamp::new(true, Voice::Resting);
+    lamp.named(500_000, false, Some(SuddenKind::Glass));
+    assert_eq!(lamp.watch(500_000, 2_200_000).len(), 1);
 }
 
 #[test]

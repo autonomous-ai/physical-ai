@@ -1133,10 +1133,10 @@ impl Engine {
                     life.voice_mute(stamp.at_us, &value);
                 }
             }
-            // Only a short one (a knock, a clap, something dropped) is a
-            // reason to glance; a sound that goes on is a voice or a chair.
+            // A sound with a name (a knock, a clap, glass) or a short one is a
+            // reason to glance; another that goes on is a voice or a chair.
             Input::Sudden { stamp, value } => {
-                if value.short {
+                if value.startles() {
                     self.sudden_since = Some(stamp.at_us);
                 }
             }

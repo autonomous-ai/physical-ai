@@ -707,13 +707,14 @@ impl Window {
             .unwrap_or_else(|| levels().fold(peak_db, f32::min))
             .min(peak_db);
         let loud = levels().filter(|db| *db >= floor_db + LOUD_OVER_DB);
+        let loud_ms = loud.count() as u64 * BLOCK_US / 1_000;
         SuddenSound {
             what: Some(what),
             sure: Some(sure),
             peak_db,
             floor_db,
-            loud_ms: (loud.count() as u64 * BLOCK_US / 1_000) as u32,
-            short: true,
+            loud_ms: loud_ms as u32,
+            short: loud_ms < crate::Settings::default().short_ms,
             ago_ms: (now_us.saturating_sub(at_us) / 1_000) as u32,
         }
     }

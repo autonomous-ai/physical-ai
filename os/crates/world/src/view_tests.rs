@@ -3236,6 +3236,36 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     assert_eq!(told(&mut run).len(), 1);
 }
 
+/// The ears name a knock however quiet it is, so a click of the lamp's own
+/// motors may be one: the glance (`signals.sudden`) never hears of it, while a
+/// gesture plays or just after. A named one that rings on is told.
+#[test]
+fn a_named_sound_of_its_own_move_reaches_neither_the_minds_nor_the_glance() {
+    let mut run = Replay::new();
+    let named = json!({"what": "glass", "sure": 0.8, "peak_db": -41.0, "floor_db": -52.7,
+                       "loud_ms": 400, "short": false, "ago_ms": 500});
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    let glance = |run: &mut Replay, at: u64| {
+        let signals = run.world.view(at, false).signals.unwrap();
+        signals.sudden.map(|sudden| sudden.at_us)
+    };
+    run.gesture(T0, nod("began"));
+    run.feed(Input::Sudden, "ears", T0 + S, named.clone());
+    assert_eq!(glance(&mut run, T0 + S), None, "its own motors");
+    run.gesture(T0 + 2 * S, nod("over"));
+    run.feed(Input::Sudden, "ears", T0 + 2 * S + 300 * MS, named.clone());
+    assert_eq!(glance(&mut run, T0 + 3 * S), None, "its own last click");
+    let told = |run: &mut Replay| {
+        let events = run.world.take_events();
+        let sudden = |event: &&WorldEvent| event.kind == WorldEventKind::SuddenSound;
+        events.iter().filter(sudden).count()
+    };
+    assert_eq!(told(&mut run), 0);
+    run.feed(Input::Sudden, "ears", T0 + 4 * S, named);
+    assert_eq!(glance(&mut run, T0 + 4 * S), Some(T0 + 4 * S));
+    assert_eq!(told(&mut run), 1, "it has a name, so it needn't be short");
+}
+
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by
 /// the machine's clock: a gesture, a hand, the motors and the air count from when they come.
 #[test]

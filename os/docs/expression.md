@@ -220,7 +220,7 @@ for the lamp as it is (`as_it_is`): folded, or on its way down, the lamp stays
 so and the glance is `dropped`, `not_standing`.
 pai-skills only checks the file (the
 `startle` core grant, [skills.md](skills.md)). A
-`SuddenSound` marked short (a knock, a clap, something dropped) asks for the
+`SuddenSound` with a name (a knock, a clap, glass) or marked short (something dropped) asks for the
 move once, on the tick it is received, if that tick is within 200 ms of the
 ears' report (the clip's stroke; the ears listen 300 ms before they tell a
 sound); a second sound inside the clip's cooldown gets nothing. A sound
@@ -635,7 +635,7 @@ Expression subscribes to no sense itself; what stays direct is the actors' own r
 | `faces` | A fresh confident face lets the light answer a person and the lamp wake for them. Where to look is `pai-attention`'s, never asked here |
 | `turn` | The person's turn ([below](#the-persons-turn-hearingturn-brain-v3)): given with every picture while the line is open, and once as it ends |
 | `name`, once `sure` | Contextual evidence only, never proof of admission or readiness; its first sign is `pai-attention`'s |
-| `sudden` | A short sound that rose suddenly out of the room's quiet starts the optional `sudden` clip; a sound that went on starts nothing |
+| `sudden` | A sound with a name, or a short one that rose suddenly out of the room's quiet, starts the optional `sudden` clip; another that went on starts nothing, nor does one of the lamp's own move (`pai-world` keeps it out of `signals`) |
 | `press` | With an `alive` part, an enabled tap or stroke wakes a sleeping lamp ([alive.md](alive.md)); a long press does not |
 | `due` | With an `alive` part, a notice newly due wakes a sleeping lamp, once for each delivery |
 | `touch`, `held` | Only with `serve --head-touch`: the head's Stroke, Hold and Tap, and whether that hand is still there (#711) |

@@ -44,7 +44,8 @@ of it (`names.rs`, `names.csv`) says which of nine kinds is likeliest. If that i
 one of these three, and the half second before it wasn't the same, it is told,
 usually about half a second after it. No bar of loudness and none of sureness keeps it
 back. The other six kinds (keys, steps, a creak, talk, the empty room, anything
-else) are not told. Nothing is told by name in a second the lamp spoke into, nor
+else) are not told. Nothing is told by name in a second the lamp spoke into or in
+which its voice may still be in the room (half a second after), nor
 while the sound classes don't run (no yes to room sounds, no model).
 
 - **Why a layer:** the model names a knock only when it is loud. What it says of all its 521 sounds together tells a quiet one too. It is asked twice for each patch: as it is, and 20 dB louder.

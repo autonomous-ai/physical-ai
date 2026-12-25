@@ -147,6 +147,13 @@ impl Listener {
         self.now_ms
     }
 
+    /// Whether the lamp's own voice may be in the last block: it spoke then,
+    /// or so shortly before that the room still holds it.
+    pub fn own_voice(&self) -> bool {
+        self.spoke_at_ms
+            .is_some_and(|at| self.now_ms.saturating_sub(at) < self.settings.own_tail_ms)
+    }
+
     /// One block of 20 ms, and whether the lamp was speaking during it.
     pub fn block(&mut self, samples: &[i16], lamp_speaking: bool) -> Heard {
         self.now_ms += BLOCK_MS;
@@ -154,9 +161,7 @@ impl Listener {
         if lamp_speaking {
             self.spoke_at_ms = Some(now);
         }
-        let own = self
-            .spoke_at_ms
-            .is_some_and(|at| now.saturating_sub(at) < self.settings.own_tail_ms);
+        let own = self.own_voice();
         let block_energy = energy(samples);
         let db = decibels(block_energy);
         let floor = self.floor_db();
@@ -343,8 +348,10 @@ mod tests {
         let floor = run.listener.floor_db().unwrap();
         assert!((floor + 52.0).abs() < 1.0, "{floor}");
         assert!(run.levels.iter().any(|level| level.own_voice));
+        assert!(run.listener.own_voice(), "the room still holds it");
         // Half a second after it stopped, a knock is the room's again.
         run.play(-52.0, 600, false);
+        assert!(!run.listener.own_voice());
         run.play(-14.0, 60, false);
         run.play(-52.0, 600, false);
         assert_eq!(run.sudden.len(), 1);

@@ -318,6 +318,11 @@ impl<D: Capture> CaptureOwner<D> {
         self.listener.floor_db()
     }
 
+    /// Whether the lamp's own voice may be in the last whole block.
+    pub fn own_voice(&self) -> bool {
+        self.listener.own_voice()
+    }
+
     fn close_handle(&mut self) -> io::Result<()> {
         if let Some(revoke) = self.before_close.as_mut() {
             revoke();

@@ -842,21 +842,27 @@ impl World {
         self.grown.hand_raised_at = Some(at_us);
     }
 
+    /// Whether a gesture of the lamp's own played since `sound` began: it may be
+    /// its motors.
+    pub fn own_move(&self, sound: &SuddenSound, at_us: u64) -> bool {
+        let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
+        self.grown.outcomes.gesturing(began, at_us)
+    }
+
     /// A sound that rose out of the room's quiet (`ears/sudden`, which says
-    /// none while the lamp speaks). Only a short one, as the startle takes
-    /// it: a knock, a clap, something dropped, and not a voice beginning or
-    /// a chair. One that began while a gesture of the lamp's own played isn't
+    /// none while the lamp speaks). Only one with a name or a short one, as the
+    /// startle takes it: a knock, a clap, glass, something dropped, and not a
+    /// voice beginning or a chair. One that began while a gesture of the lamp's own played isn't
     /// told: it may be its motors, and a step on it could move the lamp
     /// again. The ears say a sound `ago_ms` after it began, so a gesture's
     /// last click comes after its end. One
     /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event. Returns
     /// what became of it, for the journal: `told`, or why it wasn't.
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) -> &'static str {
-        let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
-        if !sound.short {
+        if !sound.startles() {
             return "not told: it went on";
         }
-        if self.grown.outcomes.gesturing(began, at_us) {
+        if self.own_move(sound, at_us) {
             return "not told: the lamp's own move";
         }
         let apart = self

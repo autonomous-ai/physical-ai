@@ -81,13 +81,19 @@ pub struct SuddenSound {
     /// How long it was 10 dB or more over the quiet: of the 300 ms a loud one is watched, or of
     /// the second a named one is in.
     pub loud_ms: u32,
-    /// Whether it was loud for under 200 ms. Always so for one named.
+    /// Whether it was loud for under 200 ms.
     pub short: bool,
     /// Elapsed time to this report: from its start, or from a named one's loudest moment.
     pub ago_ms: u32,
 }
 
 impl SuddenSound {
+    /// Whether it is one to look up at: a sound with a name, or a short one.
+    /// A long one with none is a voice beginning, a chair or music.
+    pub fn startles(&self) -> bool {
+        self.what.is_some() || self.short
+    }
+
     pub const TYPE: &str = "pai_msgs/SuddenSound";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "ears/sudden";
@@ -174,6 +180,12 @@ mod tests {
             sure: None,
             ..heard
         };
+        let long = |sound| SuddenSound {
+            short: false,
+            ..sound
+        };
+        assert!(heard.startles() && long(heard).startles() && unnamed.startles());
+        assert!(!long(unnamed).startles(), "a voice beginning");
         let older = serde_json::to_string(&unnamed).unwrap();
         assert!(!older.contains("what") && !older.contains("sure"));
         assert_eq!(

@@ -505,7 +505,10 @@ pub fn feed(
             .parse::<HumanGesture>()
             .map(|v| world.gesture_seen(&v, at)),
         Input::Sudden => message.parse::<SuddenSound>().map(|v| {
-            world.signals.sudden(&v, at);
+            // What it hears of its own motors is no reason to look up either.
+            if !world.own_move(&v, at) {
+                world.signals.sudden(&v, at);
+            }
             eprintln!("pai-world: a sudden sound: {}", world.sudden(&v, at));
         }),
         // Said by the voice (`pai-voice`'s `hearing.rs`).
