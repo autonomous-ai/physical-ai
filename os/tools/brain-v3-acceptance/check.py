@@ -448,6 +448,24 @@ def turnless(messages):
             and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)]
 
 
+# The topics on which the body and the light are asked for an act: `pai-act` alone writes them (contract 0.194).
+ACT_WRITES = ("body/request", "light/request", "light/command")
+
+
+def round_pai_act(messages):
+    """What asked the body or the light for an act and didn't go through `pai-act`: who wrote one of its topics, and each act of theirs
+    that was done with no turn."""
+    wrote = {}
+    for topic in ACT_WRITES:
+        for m in on(messages, topic):
+            if m.source not in (None, "act", "gate"):
+                way = f"{m.source} on `{topic}`"
+                wrote[way] = wrote.get(way, 0) + 1
+    ways = [f"{way} {n}" for way, n in sorted(wrote.items())]
+    free = [m for m in turnless(messages) if m.payload.get("who") in ("body", "light")]
+    return ways + ([f"done with no turn: {acts_by_actor(free)}"] if free else [])
+
+
 def acts_by_actor(outcomes):
     counts = {}
     for m in outcomes:
@@ -716,6 +734,10 @@ def common(messages, report, speed=1.0):
         free = turnless(messages)
         if free:
             report.say("WARN", "one-turn-giver", f"{len(free)} of {len(acts_done(messages))} acts done with no turn from `pai-act`: {acts_by_actor(free)}")
+        ways = round_pai_act(messages)
+        # A failure once 0.194 is built: until then some callers have their own way still.
+        report.say("WARN" if ways else "PASS", "all-through-act", f"the body or the light was asked round `pai-act`: {'; '.join(ways)} (contract 0.194)" if ways
+                   else "every act of the body and the light was asked of `pai-act`")
         asked = asks_ended(messages, speed)
         if any(not ends for _, ends, _ in asked):
             report.say("WARN", "every-ask-ends", f"of {len(asked)} asks these had no `robot/outcome` of their own: {unended(asked)}")

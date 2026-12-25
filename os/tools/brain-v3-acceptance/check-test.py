@@ -1804,6 +1804,12 @@ def giver_test():
     r = giver_scene()
     r.outcome(27.0, "body-7", None, who="body", what="move.look_around")
     expect("seam-one-giver: any other move of the body's own fails", run(r), 1, "body move.look_around 1")
+    expect("all-through-act: a move done with no turn is named", run(r), 1, "WARN all-through-act: the body or the light was asked round `pai-act`: done with no turn: body move.look_around 1")
+    expect("all-through-act: words with no turn are no act of the body", run(giver_scene(free=("d1-a1",))), 1, "PASS all-through-act")
+    r = giver_scene()
+    r.add(20.0, "light/request", {"id": "l-1"}, source="act").add(21.0, "light/request", {"id": "l-2"}, source="skills")
+    expect("all-through-act: a skill that lights the lamp by itself is named, and `pai-act` isn't", run(r), 0,
+           "round `pai-act`: skills on `light/request` 1 (contract")
     expect("seam-one-giver: no pai-act fails", run(giver_scene().without("act/turns")), 1, "FAIL act-turns")
 
 
