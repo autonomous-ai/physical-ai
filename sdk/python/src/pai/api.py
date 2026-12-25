@@ -156,8 +156,6 @@ class topics:
     """Planned behaviors, shadow/enabled status, missing facts and warnings, and `mood` (`Mood`), what the lamp feels: `{energy, warmth, breath, felt}` (mood.md)."""
     expression_unplug_state = Topic("expression/unplug_state")
     """Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts."""
-    eyes_camera_closed = Topic("eyes/camera_closed")
-    """The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r…"""
     eyes_light = Topic("eyes/light")
     """How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and…"""
     eyes_near = Topic("eyes/near")
@@ -362,7 +360,7 @@ class topics:
     voice_activity = Topic("voice/activity")
     """Actual admitted human speech or pause, with session and turn"""
     voice_camera_permit = Topic("voice/camera_permit")
-    """Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no once, at once, when it is not, with `close_receipt` (the close's token) when a no ask…"""
+    """Whether the camera may be open: the voice's `allowed`, yes every 0.5 s while the microphone is permitted and no at once when it is not."""
     voice_decision = Topic("voice/decision")
     """What the lamp decided on a turn (#7267): `answered` with the functions it called (`tools`, names only, in name order, at most 8, each at most 40 bytes of lowercase letters, digits and `_`), `handed`…"""
     voice_exchange = Topic("voice/exchange")
