@@ -125,6 +125,73 @@ pub fn twice(name: &str, level: Option<u8>) -> Option<&'static Clip> {
 mod tests {
     use super::*;
 
+    /// A recording as a file of the acts' library (`os/acts/recordings`): a skill's own move file, with
+    /// a line that says what it shows.
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Recording {
+        name: String,
+        line: String,
+        step_ms: u16,
+        frames: Vec<[i16; 5]>,
+    }
+
+    fn recordings() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/recordings")
+    }
+
+    fn recording(name: &str) -> Option<Recording> {
+        let text = std::fs::read_to_string(recordings().join(format!("{name}.json"))).ok()?;
+        Some(serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}")))
+    }
+
+    /// Writes each recording's file from what the lamp plays by its name, and leaves its line as it
+    /// was: `cargo test -p pai-body --lib write_the_recordings -- --ignored`.
+    #[test]
+    #[ignore = "writes os/acts/recordings"]
+    fn write_the_recordings() {
+        std::fs::create_dir_all(recordings()).unwrap();
+        for (name, _) in NAMES {
+            let clip = played(name, None).unwrap();
+            let line = recording(name).map_or(String::new(), |kept| kept.line);
+            let rows: Vec<_> = clip
+                .frames
+                .iter()
+                .map(|frame| serde_json::to_string(frame).unwrap())
+                .collect();
+            let text = format!(
+                "{{\"name\": {name:?},\n\"line\": {},\n\"step_ms\": {},\n\"frames\": [\n{}\n]}}\n",
+                serde_json::to_string(&line).unwrap(),
+                clip.step_ms,
+                rows.join(",\n")
+            );
+            std::fs::write(recordings().join(format!("{name}.json")), text).unwrap();
+        }
+    }
+
+    /// Each of the 28 is a file that holds, frame by frame, what the lamp plays by its name, and says
+    /// in one line of its own what it shows; and there is no other.
+    #[test]
+    fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
+        let mut lines = std::collections::BTreeSet::new();
+        for (name, _) in NAMES {
+            let file = recording(name).unwrap_or_else(|| panic!("{name}: no file"));
+            let clip = played(name, None).unwrap();
+            assert_eq!((file.name.as_str(), file.step_ms), (name, clip.step_ms));
+            assert_eq!(file.frames, clip.frames, "{name}");
+            let line = file.line.trim();
+            assert!((10..=120).contains(&line.len()), "{name}: {line:?}");
+            assert!(
+                lines.insert(file.line.clone()),
+                "{name}: {line:?} is another's"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(recordings()).unwrap().count(),
+            NAMES.len()
+        );
+    }
+
     /// A long dance is one clip: the first up to its point, then the second whole once the first has
     /// faded out under it, and back at nothing at its end.
     #[test]
