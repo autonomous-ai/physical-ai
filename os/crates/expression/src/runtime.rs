@@ -953,10 +953,14 @@ impl Service {
             }
             // Someone comes to the lamp, or looks at it: the ring lifts at
             // once, before the head turns (the Dec 22 design, #11876 piece
-            // 11). Not paused, not while the gate holds the lamp's own light,
-            // not in shadow, not as the lamp is put down to unplug.
-            let may =
-                !paused && !self.held.own_light && self.engine.asks() && unplug_request.is_none();
+            // 11). Not paused, not in shadow, not as the lamp is put down to
+            // unplug; and while the gate holds the lamp's own light, only for a
+            // call, which is a person's.
+            let asking = !paused && self.engine.asks() && unplug_request.is_none();
+            let may = crate::notice::May {
+                answer: asking,
+                lift: asking && !self.held.own_light,
+            };
             if let Some((why, ask)) = self.notice.step(
                 at_us,
                 &self.clock,

@@ -2325,7 +2325,9 @@ pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     // a line goes only on the line's own verdict: the line that ends the
     // quiet after a stop is answered, though the gate may still hold `all` as
     // it is read (#12765).
-    let act = if by_a_person(request) {
+    // The light's answer to a call is one too: the next "Hey Lamp" after a stop comes before
+    // anything has said that the quiet is over.
+    let act = if by_a_person(request) || request.answers_a_call() {
         ActFor::Person
     } else {
         ActFor::Own
@@ -2551,6 +2553,34 @@ mod tests {
         assert_eq!(light("expression", "notice"), Priority::Idle);
         assert_eq!(light("thought", called), Priority::Skill);
         assert_eq!(turns.held[&Device::Head].act.id, "s1-0");
+    }
+
+    /// After a stop everything of the lamp's own is held until someone calls it: the light that
+    /// answers the call is not its own.
+    #[test]
+    fn the_light_that_answers_a_call_is_never_held() {
+        let quiet = Gate {
+            hold: Some(GateHold {
+                scopes: vec!["all".into()],
+                why: Some("stop".into()),
+            }),
+            world_holds: vec!["all".into()],
+            ..open()
+        };
+        for (cause, given) in [(ActRequest::CALLED, true), ("notice", false)] {
+            let mut act = req("l1", cause, "expression", "light", "white");
+            act.action.args =
+                serde_json::from_value(json!({"level": 5, "lasts_ms": 1_000})).unwrap();
+            let mut turns = Turns::new();
+            turns.stop(1, 2);
+            act.at_us = 10;
+            let taken = turns.request(&act, &quiet, &judged, 10);
+            assert_eq!(
+                matches!(taken, Taken::Given(_)),
+                given,
+                "{cause}: {taken:?}"
+            );
+        }
     }
 
     /// Every code a request is passed over with here can be said on `act/turns`. One that a line

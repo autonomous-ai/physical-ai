@@ -41,8 +41,9 @@
 //! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
 //! voice draws no face of its own while it listens, so this is the ring's one sign of it.
 //!
-//! What it never does but for a call: show over a light the person put out. What it never does at
-//! all: show while the gate holds the lamp's own light, or show late what it couldn't show then.
+//! What it never does but for a call: show over a light the person put out, or while the gate holds
+//! the lamp's own light, as it does after a stop until someone calls. What it never does at all:
+//! show late what it couldn't show then.
 //!
 //! Like the glow it is a pure function of the clock and its inputs, stepped
 //! in the planner's tick, and asks on `act/request`, for a cause of its own:
@@ -75,6 +76,15 @@ pub const FACES_STALE_US: u64 = 1_500_000;
 
 /// The lift for a call: an asker of its own, which `pai-act` ranks as the head's turn to who called.
 pub const CALLED: &str = ActRequest::CALLED;
+
+/// What the ring may be asked now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct May {
+    /// The answer to a call, which is a person's: no hold on the lamp's own light is on it.
+    pub answer: bool,
+    /// A lift of the lamp's own.
+    pub lift: bool,
+}
 
 /// What the world says is being said to the lamp now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -333,9 +343,7 @@ impl Notice {
     /// The request to publish at `now_us`, if one is due. `said` is what the
     /// lamp hears someone say to it now, `None` with no world; `someone` is
     /// presence now (`None` not known); `faces` is the newest, with when it
-    /// was read; `confident` is the least a detection must be to count;
-    /// `may` is false while the lamp's own light is held or nothing may be
-    /// asked.
+    /// was read; `confident` is the least a detection must be to count.
     #[allow(clippy::too_many_arguments)]
     pub fn step(
         &mut self,
@@ -345,12 +353,12 @@ impl Notice {
         someone: Option<bool>,
         faces: Option<(u64, &Faces)>,
         confident: f32,
-        may: bool,
+        May { answer, lift: may }: May,
         person: Option<&Light>,
     ) -> Option<(Why, ActRequest)> {
         // First, and alone in its tick: the rest is as due in the next one.
         if let Some(said) = said
-            && let Some(ask) = self.answers_a_call(now_us, clock_id, said, may, person)
+            && let Some(ask) = self.answers_a_call(now_us, clock_id, said, answer, person)
         {
             return Some((Why::Called, ask));
         }
@@ -450,6 +458,13 @@ mod tests {
         face
     }
 
+    fn all(may: bool) -> May {
+        May {
+            answer: may,
+            lift: may,
+        }
+    }
+
     /// A line that may be for the lamp, with no name in it.
     fn line_said(line: &str) -> Said {
         Said {
@@ -468,7 +483,16 @@ mod tests {
         (from..to)
             .step_by(20_000)
             .filter_map(|now| {
-                let ask = notice.step(now, "boot", Some(said), None, None, 0.5, true, Some(person));
+                let ask = notice.step(
+                    now,
+                    "boot",
+                    Some(said),
+                    None,
+                    None,
+                    0.5,
+                    all(true),
+                    Some(person),
+                );
                 ask.map(|(why, ask)| (now, why, ask))
             })
             .collect()
@@ -554,8 +578,38 @@ mod tests {
         assert_eq!(late[0].0, 9 * S);
     }
 
-    /// A sign from before the world was first heard is over, and so is one that came while the lamp's
-    /// own light was held.
+    /// The gate holds the lamp's own light, as after a stop: a call is answered, by its name and in
+    /// an open talk, and nothing else lifts.
+    #[test]
+    fn a_hold_on_its_own_light_keeps_no_call_from_its_answer() {
+        let held = May {
+            answer: true,
+            lift: false,
+        };
+        let mut talk = line_said("l-1");
+        talk.calls = true;
+        for (said, lifts) in [(signed(S), true), (talk, true), (line_said("l-1"), false)] {
+            let mut notice = Notice::default();
+            let mut step = |now: u64, said: &Said| {
+                let person = white(2);
+                notice.step(
+                    now,
+                    "boot",
+                    Some(said),
+                    Some(true),
+                    None,
+                    0.5,
+                    held,
+                    Some(&person),
+                )
+            };
+            assert!(step(0, &Said::default()).is_none());
+            assert_eq!(step(S, &said).is_some(), lifts, "{said:?}");
+        }
+    }
+
+    /// A sign from before the world was first heard is over, and so is one that came while nothing
+    /// might be asked.
     #[test]
     fn a_name_is_never_answered_late() {
         let person = white(4);
@@ -569,7 +623,7 @@ mod tests {
             None,
             None,
             0.5,
-            false,
+            all(false),
             Some(&person),
         );
         assert!(step.is_none());
@@ -615,7 +669,7 @@ mod tests {
                         someone,
                         Some((read_at, faces)),
                         0.5,
-                        may,
+                        all(may),
                         Some(person),
                     )
                     .map(|(why, ask)| (now, why, ask))
@@ -644,7 +698,7 @@ mod tests {
                 Some(true),
                 None,
                 0.5,
-                true,
+                all(true),
                 Some(&person),
             );
             asks.extend(step.map(|(why, ask)| (now, why, ask)));
@@ -753,7 +807,7 @@ mod tests {
                 Some(true),
                 None,
                 0.5,
-                may,
+                all(may),
                 Some(person),
             )
         };
@@ -1186,7 +1240,7 @@ mod tests {
                 Some(true),
                 Some((0, &one)),
                 0.5,
-                true,
+                all(true),
                 Some(&white(3)),
             );
             assert!(now < 2 * S || shown.is_none());
@@ -1207,7 +1261,7 @@ mod tests {
         let one = seen(vec![face(None, None)]);
         assert!(
             notice
-                .step(0, "boot", None, Some(false), None, 0.5, true, None)
+                .step(0, "boot", None, Some(false), None, 0.5, all(true), None)
                 .is_none()
         );
         let (why, ask) = notice
@@ -1218,7 +1272,7 @@ mod tests {
                 Some(true),
                 Some((20_000, &one)),
                 0.5,
-                true,
+                all(true),
                 None,
             )
             .unwrap();
