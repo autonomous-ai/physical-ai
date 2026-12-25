@@ -115,6 +115,7 @@ async fn begin(
     let mut why = Fault::Setting;
     let first = speaks.load(Ordering::Relaxed);
     for (at, voice) in voices.iter().enumerate().skip(first) {
+        let mut turn = voice.turn().await;
         // Asked again on a connection of its own: a broken one isn't a voice that can't.
         for anew in [false, true] {
             let begun = timeout(voice.first_sound(), async {
@@ -127,7 +128,10 @@ async fn begin(
                 Ok((sound, next))
             });
             match begun.await.unwrap_or(Err(Fault::Slow)) {
-                Ok(begun) => return Ok(begun),
+                Ok((mut sound, next)) => {
+                    sound.holds(turn.take());
+                    return Ok((sound, next));
+                }
                 Err(fault) => why = fault,
             }
             // It said no: asked again it says the same.
@@ -304,6 +308,69 @@ mod tests {
         assert_eq!(connections.load(Ordering::Relaxed), 2);
         assert_eq!(ends(&[2]), [Made::Whole]);
         assert_eq!(connections.load(Ordering::Relaxed), 3);
+    }
+
+    /// The voice on the lamp makes one sentence at a time: the second waits its turn, however long the
+    /// first takes, and is said in the same voice. Not there, the next voice speaks.
+    #[test]
+    fn the_voice_on_the_lamp_makes_one_sentence_at_a_time() {
+        use pai_msgs::phonon::{END, frame, parse_request};
+        use std::os::unix::net::UnixListener;
+        let dir = tempfile::tempdir().unwrap();
+        let socket = dir.path().join("phonon.sock");
+        let phonon = || {
+            let setting = Setting {
+                provider: Provider::Phonon,
+                base_url: socket.to_str().unwrap().to_owned(),
+                key: String::new(),
+                voice: "Freya".to_owned(),
+                model: String::new(),
+                speed: 1.0,
+            };
+            Service::new(setting).unwrap()
+        };
+        let (lamps, asked) = service(Some(200));
+        let one = made(vec![phonon(), lamps], &["One."]);
+        assert_eq!(one, [(0, Made::Sound(vec![14])), (0, Made::Whole)]);
+        assert_eq!(asked.load(Ordering::Relaxed), 1);
+
+        let listener = UnixListener::bind(&socket).unwrap();
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                let mut line = Vec::new();
+                while !line.ends_with(b"\n") {
+                    let mut byte = [0];
+                    stream.read_exact(&mut byte).unwrap();
+                    line.push(byte[0]);
+                }
+                let (text, voice) = parse_request(std::str::from_utf8(&line).unwrap()).unwrap();
+                assert_eq!(voice.name, "Freya");
+                // Longer than the second has for its first sound.
+                for _ in 0..4 {
+                    stream.write_all(&frame(&[text.len() as i16])).unwrap();
+                    thread::sleep(Duration::from_millis(500));
+                }
+                stream.write_all(&END).unwrap();
+            }
+        });
+        let (lamps, asked) = service(Some(200));
+        let (news, told) = mpsc::channel();
+        let voices = Arc::new(vec![Arc::new(phonon()), Arc::new(lamps)]);
+        let mut making = Making::new("a", voices, news, runtime().unwrap());
+        making.make(0, "[softly] One.".to_owned());
+        making.make(1, "Second.".to_owned());
+        let mut heard = Vec::new();
+        for _ in 0..10 {
+            let one = told.recv_timeout(Duration::from_secs(20)).unwrap();
+            heard.push((one.nth, one.made));
+        }
+        let mut is = Vec::new();
+        for (nth, value) in [(0, 4), (1, 7)] {
+            is.extend((0..4).map(|_| (nth, Made::Sound(vec![value]))));
+            is.push((nth, Made::Whole));
+        }
+        assert_eq!(heard, is);
+        assert_eq!(asked.load(Ordering::Relaxed), 0);
     }
 
     /// A service that never answers doesn't hold the lamp's words longer than its time.

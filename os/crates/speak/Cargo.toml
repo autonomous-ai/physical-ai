@@ -24,7 +24,7 @@ base64 = "=0.22.1"
 reqwest = { version = "0.13", default-features = false, features = ["stream", "rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
-tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync"] }
+tokio = { version = "=1.53.1", features = ["rt", "time", "macros", "net", "sync", "io-util"] }
 
 [dev-dependencies]
 pai-bus = { path = "../bus", features = ["test-seam"] }

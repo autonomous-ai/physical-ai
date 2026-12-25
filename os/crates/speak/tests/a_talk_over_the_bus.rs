@@ -134,7 +134,7 @@ struct Lamp {
 
 impl Lamp {
     fn new() -> Self {
-        let dir = tempfile::tempdir_in("/tmp").unwrap();
+        let dir = tempfile::tempdir().unwrap();
         let bus = Bus::new(dir.path()).unwrap();
         let over = Arc::<AtomicBool>::default();
         let (heard, sound) = speaker(&bus, over.clone());

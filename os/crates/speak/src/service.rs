@@ -2,6 +2,7 @@
 //!
 //! One piece is one request, and its sound is read as it is made. Only what the service is asked and
 //! what it answers is here: which service it is, and what follows a refusal, is not.
+use crate::phonon::Frames;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use pai_msgs::{
     Audio,
@@ -12,7 +13,8 @@ use pai_msgs::{
     },
 };
 use serde_json::{Value, json};
-use std::{fmt, time::Duration};
+use std::{fmt, path::Path, sync::Arc, time::Duration};
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 /// Whose service speaks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +24,8 @@ pub enum Provider {
     Gemini,
     Gradium,
     HeyGen,
+    /// The one that is made on the lamp: its address is a socket, and it has no key.
+    Phonon,
 }
 
 /// Where the voice is asked, and how it is to sound.
@@ -72,6 +76,9 @@ const STALL: Duration = Duration::from_secs(30);
 const FIRST_SOUND: Duration = Duration::from_secs(4);
 /// HeyGen's own: it begins 2.4 to 3.9 s after it is asked from a lamp (measured on 21 Dec 2026).
 const HEYGEN_FIRST_SOUND: Duration = Duration::from_secs(7);
+/// Phonon's own: its first sound took 158 to 475 ms on a lamp, and while it makes another program's
+/// sentence, the next voice speaks.
+const PHONON_FIRST_SOUND: Duration = Duration::from_millis(1_500);
 /// An event with a sentence's sound stays far under this; an answer with no line ends doesn't.
 const LONGEST_EVENT: usize = 4 << 20;
 
@@ -87,6 +94,7 @@ impl Setting {
         let plain = plain.trim();
         let api_key = || ["x-api-key".to_owned(), self.key.clone()];
         Ok(Some(match self.provider {
+            Provider::Phonon => return Err(Fault::Setting),
             Provider::Gemini => (
                 format!("{base}/models/{}:streamGenerateContent?alt=sse", self.model),
                 ["x-goog-api-key".to_owned(), self.key.clone()],
@@ -198,6 +206,8 @@ pub struct Service {
     client: reqwest::Client,
     /// It keeps no connection: what failed on one that was kept is asked anew.
     anew: reqwest::Client,
+    /// Held by the sentence that is being made, where the service makes one at a time.
+    one: Arc<Mutex<()>>,
 }
 
 impl Service {
@@ -227,6 +237,7 @@ impl Service {
         Ok(Self {
             client: client().build().map_err(|_| Fault::Setting)?,
             anew: anew.build().map_err(|_| Fault::Setting)?,
+            one: Arc::default(),
             setting,
         })
     }
@@ -235,7 +246,17 @@ impl Service {
     pub fn first_sound(&self) -> Duration {
         match self.setting.provider {
             Provider::HeyGen => HEYGEN_FIRST_SOUND,
+            Provider::Phonon => PHONON_FIRST_SOUND,
             _ => FIRST_SOUND,
+        }
+    }
+
+    /// A sentence's turn at a service that makes one at a time, in the order they came: before its
+    /// time for a first sound begins. The [`Sound`] keeps it ([`Sound::holds`]).
+    pub async fn turn(&self) -> Option<OwnedMutexGuard<()>> {
+        match self.setting.provider {
+            Provider::Phonon => Some(self.one.clone().lock_owned().await),
+            _ => None,
         }
     }
 
@@ -250,6 +271,19 @@ impl Service {
     }
 
     async fn ask(&self, client: &reqwest::Client, text: &str) -> Result<Sound, Fault> {
+        if self.setting.provider == Provider::Phonon {
+            let plain = without_directions(text);
+            let plain = plain.trim();
+            if plain.is_empty() {
+                return Ok(Sound::default());
+            }
+            let socket = Path::new(&self.setting.base_url);
+            let frames = Frames::ask(socket, plain, &self.setting.voice).await?;
+            return Ok(Sound {
+                frames: Some(frames),
+                ..Sound::default()
+            });
+        }
         let Some((url, [header, key], body)) = self.setting.request(text)? else {
             return Ok(Sound::default());
         };
@@ -275,6 +309,7 @@ impl Service {
             half: None,
             events: (provider == Provider::Gemini).then(Vec::new),
             louder: matches!(provider, Provider::ElevenLabs | Provider::OpenAi),
+            ..Sound::default()
         })
     }
 }
@@ -297,11 +332,22 @@ pub struct Sound {
     events: Option<Vec<u8>>,
     /// Whether it is made [`louder`].
     louder: bool,
+    /// Where it is made on the lamp.
+    frames: Option<Frames>,
+    turn: Option<OwnedMutexGuard<()>>,
 }
 
 impl Sound {
+    /// The next sentence waits until this one is made, or dropped.
+    pub fn holds(&mut self, turn: Option<OwnedMutexGuard<()>>) {
+        self.turn = turn;
+    }
+
     /// The next of it; none at its end.
     pub async fn next(&mut self) -> Result<Option<Vec<i16>>, Fault> {
+        if let Some(frames) = &mut self.frames {
+            return frames.next().await;
+        }
         while let Some(response) = &mut self.response {
             match response.chunk().await.map_err(why)? {
                 None => self.response = None,

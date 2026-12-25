@@ -8,6 +8,7 @@ use pai_msgs::{
         ELEVENLABS_API, GEMINI_API, GEMINI_SPEECH_MODEL, GRADIUM_API, GRADIUM_SERVICE, HEYGEN_API,
         HEYGEN_SERVICE, fits_voice_id, speaks,
     },
+    phonon,
 };
 use serde::Deserialize;
 use std::{fs, io, path::PathBuf};
@@ -87,6 +88,19 @@ impl Files {
     fn own(&self, lamps: &Setting) -> Option<Setting> {
         let folder = self.own.as_ref()?;
         let language = line(&self.language);
+        let phonon = line(&folder.join(phonon::CHOSEN_CREDENTIAL));
+        if let Some(voice) = phonon.and_then(|name| phonon::voice(&name))
+            && phonon::speaks(language.as_deref().unwrap_or_default())
+        {
+            return Some(Setting {
+                provider: Provider::Phonon,
+                base_url: phonon::SOCKET.to_owned(),
+                key: String::new(),
+                voice: voice.name.to_owned(),
+                model: String::new(),
+                speed: lamps.speed,
+            });
+        }
         OWN.into_iter()
             .find_map(|(provider, name, base_url, model)| {
                 let key = line(&folder.join(format!("own_{name}.key")))?;
@@ -237,6 +251,11 @@ mod tests {
             is(Provider::Gemini, "m-1", "Kore", GEMINI_SPEECH_MODEL)
         );
         assert_eq!(voices().len(), 2);
+        // The one made on the lamp comes first, and speaks English alone.
+        file(phonon::CHOSEN_CREDENTIAL, "freya\n");
+        assert_eq!(voices()[0].1, "m-1");
+        file("language", "en");
+        assert_eq!(voices()[0], is(Provider::Phonon, "", "Freya", ""));
     }
 
     #[test]
