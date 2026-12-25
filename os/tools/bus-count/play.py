@@ -133,7 +133,7 @@ def scenes(folder, seed):
     for at in range(60):
         turns.append({"first_ms": 900, "every_ms": 5, "say": note.format(f"the {draw.choice(WORDS)} came up, {at}")})
         search = rest.replace("actions: nothing", f"actions:\n- search: tide {at}")
-        skill = rest.replace("actions: nothing", "actions:\n- skill: act-it-out")
+        skill = rest.replace("actions: nothing", 'actions:\n- task: be a cat waking up {"skill": "act-it-out"}')
         turns += [{"first_ms": 900, "every_ms": 5, "say": say} for say in (rest, search, skill if at % 3 == 1 else rest)]
     with open(os.path.join(folder, "thought.json"), "w") as out:
         json.dump({"model": "lamp-stream", "turns": turns + [{"again": True, "first_ms": 900, "every_ms": 5, "say": rest}]}, out)
