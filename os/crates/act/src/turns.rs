@@ -1613,24 +1613,19 @@ impl Turns {
     /// The speech `of` was cut: a move marked in it that still waits goes no further, or the lamp would laugh after it was
     /// interrupted.
     pub fn speech_cut(&mut self, of: &str) {
-        self.let_marks_go(of, "speech_over");
-    }
-
-    fn let_marks_go(&mut self, of: &str, why: &'static str) {
         let marked = |request: &ActRequest| request.phrase().is_some_and(|when| when.of == of);
         let (cut, kept): (Vec<_>, Vec<_>) = self.following.drain(..).partition(marked);
         self.following = kept.into();
         self.passed_over
-            .extend(cut.into_iter().map(|request| (request, why)));
+            .extend(cut.into_iter().map(|request| (request, "speech_over")));
     }
 
     /// The speech `of` was said to its end: its mark that still waits out the one before it goes no
-    /// further, as a gesture belongs to its words, and they are over (`late`). One that waits out a
-    /// look goes on: it is the first of them.
+    /// further, as its words are over. One that waits out a look goes on: it is the first of them.
     pub fn speech_said(&mut self, of: &str) {
         let turn = self.held.get(&Device::Head);
         if turn.is_some_and(|turn| turn.speech.as_deref() == Some(of)) {
-            self.let_marks_go(of, "late");
+            self.speech_cut(of);
         }
     }
 
@@ -2502,6 +2497,10 @@ mod tests {
             .flat_map(|said| code.split(said).skip(1))
             .filter_map(|rest| rest.split_once(')'))
             .flat_map(|(said, _)| asides(said));
+        // What is passed over later, each with its word.
+        let over = code.split("passed_over").skip(1);
+        let over = over.filter_map(|rest| rest.split_once(';'));
+        let whys = whys.chain(over.flat_map(|(said, _)| asides(said)));
         // `held` gives its codes back, and they are passed over with further on.
         let (_, held) = code.split_once("fn held(").unwrap();
         let (held, _) = held.split_once("\n}\n").unwrap();
@@ -4944,7 +4943,7 @@ mod tests {
         assert_eq!(turns.waiting(), 1);
         turns.speech_said("l-7");
         let told = turns.passed_over();
-        assert!(matches!(&told[..], [(late, "late")] if late.id == "a2b"));
+        assert!(matches!(&told[..], [(late, "speech_over")] if late.id == "a2b"));
         assert!(turns.has_head("a2"));
         // Another speech's mark is no next one.
         let other = turns.request(&of("b1", "say-9"), &open(), no, 40);
