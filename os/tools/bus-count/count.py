@@ -27,7 +27,8 @@ LOOKS_WITHIN_S = 0.2
 # off, as the kit's bridge does for whoever asks it.
 FRESH_S = 60.0
 FRESH_SOCKET_S = 5.0
-KINDS = ("quiet", "talks", "dances", "writer anew", "reader anew")
+LAMP = "a lamp's own hours"
+KINDS = ("quiet", "talks", "dances", "writer anew", "reader anew", LAMP)
 OTHERS = ("sockets.tsv", "marks.jsonl", "rec.jsonl")
 # A program of the test's own. It counts as a reader only where the lamp has none.
 OWN = ("record", "lamp_bus_cli")
@@ -390,6 +391,26 @@ def add(files):
     return whole
 
 
+def lamp(path, rows):
+    """What lamp.sh wrote, added to the rows: what came to its own reader and what it missed, and what a publisher said it couldn't give one."""
+    since, until, dropped = None, None, {}
+    with open(path) as lines:
+        for line in lines:
+            what, at, *rest = line.rstrip("\n").split("\t")
+            if what == "HZ":
+                ended, topic, came, missed, age, gap = rest
+                row = rows.setdefault(topic, {"by": {}, "readers": {}, "ages_ms": [], "writers": [], "faults": []})
+                tally = row["by"].setdefault(LAMP, [0, 0])
+                tally[0] += int(came)
+                tally[1] += int(came) + int(missed)
+                since, until = min(int(at), since or int(at)), max(int(ended), until or 0)
+            elif what == "DROPS":
+                topic, reader, number = rest
+                dropped[topic, reader] = max(int(number), dropped.get((topic, reader), 0))
+    print(f"on a lamp: {((until or 0) - (since or 0)) / 3600:.1f} h; " + ("its publishers lost for their readers: "
+          + ", ".join(f"{topic} {reader} {number}" for (topic, reader), number in sorted(dropped.items())) if dropped else "its publishers lost nothing"))
+
+
 def report(rows, build, plays):
     for name in (*TOPICS, *SERVICES):
         row = rows.get(name)
@@ -400,7 +421,8 @@ def report(rows, build, plays):
         right, all_ = (sum(tally[place] for tally in read.values()) for place in (0, 1))
         kinds = ", ".join(f"{kind} {read[kind][0]}/{read[kind][1]}" for kind in KINDS if kind in read) or "none"
         unread = row["by"].get("no reader", [0, 0])[1]
-        print(f"ROW | {name} | {right} of {all_} | virtual {all_}, lamp 0 | kinds: {kinds}" + (f"; {unread} more with no reader" if unread else "")
+        on_lamp = read.get(LAMP, [0, 0])[1]
+        print(f"ROW | {name} | {right} of {all_} | virtual {all_ - on_lamp}, lamp {on_lamp} | kinds: {kinds}" + (f"; {unread} more with no reader" if unread else "")
               + f" | build {build}")
         ages = sorted(row["ages_ms"])
         if ages:
@@ -418,14 +440,20 @@ def report(rows, build, plays):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("folders", nargs="+")
+    parser.add_argument("folders", nargs="*")
+    parser.add_argument("--lamp", help="add what lamp.sh wrote on a lamp")
     parser.add_argument("--json")
     parser.add_argument("--sum", action="store_true", help="add up what `--json` wrote for each play")
     parser.add_argument("--build", default="?")
     arguments = parser.parse_args()
-    if arguments.sum:
-        report(add(arguments.folders), arguments.build, len(arguments.folders))
+    if arguments.sum or arguments.lamp:
+        rows = add(arguments.folders)
+        if arguments.lamp:
+            lamp(arguments.lamp, rows)
+        report(rows, arguments.build, len(arguments.folders))
         return
+    if not arguments.folders:
+        parser.error("a play's folder, or --sum, or --lamp")
     play = Play(arguments.folders[0])
     rows = play.count()
     if not rows:

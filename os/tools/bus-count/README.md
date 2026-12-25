@@ -8,6 +8,7 @@ asked what each of them sent and took (`strace`, so Linux alone).
 | --- | --- |
 | `play.py BIN FOLDER` | Starts the virtual lamp and plays a quiet lamp, one that talks, one that dances, and then ends each of 16 programs and starts it again |
 | `count.py FOLDER` | Follows each message to each reader and prints a `ROW` line for each topic. It reads the workflow's `plays.tgz` too, without unpacking it |
+| `lamp.sh END` | On a lamp: how many messages came on each topic and how many were missed, until END, and what each publisher lost for each reader. It counts; it keeps nothing of what a message says. `count.py --lamp FILE` adds it to the rows |
 | `test_count.py` | The counter on a record of its own: one taken, one never taken, one with no room, one late, one out of order, one unanswered |
 | `plan.json` | Which build, how many machines and plays, for the workflow |
 
