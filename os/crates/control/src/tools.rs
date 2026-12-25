@@ -164,7 +164,8 @@ impl Tools {
             }
             "stop" => self.stop(&call),
             "web_search" => self.web_search(args),
-            "see" => self.see(),
+            "see" => self.see(0),
+            "look" => self.look(&call, args),
             // In the list for an agent, and not carried by this door yet.
             _ => failed("away"),
         };
@@ -223,31 +224,54 @@ impl Tools {
         }
     }
 
-    /// What is in front of the lamp now: the camera's newest picture, from the
-    /// eyes. They judge the ask as they do the stream's, at each one: the
-    /// camera's slide and the person's yes to being looked at.
-    fn see(&self) -> Value {
+    /// Turns the head there, then what is there: the body says a look is done
+    /// once it is there, and holds it, so the first picture taken after that
+    /// is the one asked for.
+    fn look(&self, call: &Going, args: &Value) -> Value {
+        let at = args["at"].as_str().unwrap_or_default();
+        // The whole-arm looks of `body/move`, and the turn to a face.
+        let name = match at {
+            "person" => "look_at_face".to_owned(),
+            at => format!("aim_{at}"),
+        };
+        match self.act(call, ActionKind::Body, &name, Map::new(), true) {
+            Ended::Done(_) | Ended::Lit(..) => self.see(pai_bus::monotonic_us()),
+            Ended::Not(why, _) => failed(&why),
+        }
+    }
+
+    /// The camera's first picture taken since `since_us`, from the eyes. They
+    /// judge each ask as they do the stream's: the camera's slide and the
+    /// person's yes to being looked at.
+    fn see(&self, since_us: u64) -> Value {
+        loop {
+            match self.picture() {
+                // One from the way there. A camera that gives no newer one is
+                // told as none by the eyes ([`camera_glimpse::FRESH`]).
+                Ok((seen, _)) if seen.at_us < since_us => std::thread::sleep(LOOK),
+                Ok((seen, picture)) => {
+                    let age_ms = pai_bus::monotonic_us().saturating_sub(seen.at_us) / 1_000;
+                    return json!({"ok": true, "result": {"seen_ms_ago": age_ms},
+                        "pictures": [STANDARD.encode(picture)]});
+                }
+                Err(why) => return failed(why),
+            }
+        }
+    }
+
+    /// The camera's newest picture, or why there is none.
+    fn picture(&self) -> Result<(Glimpse, Vec<u8>), &'static str> {
         let asked = json!({"longest": SEEN_SIDE});
         let most = camera_glimpse::MOST_BYTES;
         let given = self
             .eyes
             .call_attached(&new_id(), &asked, None, most, SEE_WAIT);
-        let (said, picture) = match given {
-            Ok(given) => given,
-            Err(error) if error.to_string().contains(camera_glimpse::NONE) => {
-                return failed("no_picture");
-            }
-            Err(_) => return failed("away"),
-        };
+        let (said, picture) = given.map_err(|error| {
+            let none = error.to_string().contains(camera_glimpse::NONE);
+            if none { "no_picture" } else { "away" }
+        })?;
         let said = serde_json::from_value::<Glimpse>(said).ok();
-        match (said.filter(Glimpse::check), picture) {
-            (Some(seen), Some(picture)) => {
-                let age_ms = pai_bus::monotonic_us().saturating_sub(seen.at_us) / 1_000;
-                json!({"ok": true, "result": {"seen_ms_ago": age_ms},
-                    "pictures": [STANDARD.encode(picture)]})
-            }
-            _ => failed("away"),
-        }
+        (said.filter(Glimpse::check)).zip(picture).ok_or("away")
     }
 
     /// Takes back what this work asked for itself and nothing else: its work
@@ -1013,6 +1037,54 @@ mod tests {
         assert!(act.asked().is_empty());
     }
 
+    /// The picture is of where it looks, never one from the way there.
+    #[test]
+    fn a_look_is_answered_with_the_first_picture_taken_there() {
+        let act = Act::new(Duration::from_millis(100), given, did);
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let mut server = Server::bind_private_for_test(
+            &bus,
+            camera_glimpse::SERVICE,
+            camera_glimpse::TYPE,
+            "eyes",
+            CONTROL,
+            named("pai-control.service"),
+        )
+        .unwrap();
+        let before = pai_bus::monotonic_us();
+        let eyes = std::thread::spawn(move || {
+            let pictures: [(&[u8], bool); 3] = [(b"way", false), (b"way", false), (b"there", true)];
+            for (picture, there) in pictures {
+                let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                let at_us = if there {
+                    pai_bus::monotonic_us()
+                } else {
+                    before
+                };
+                let said = json!({"width": 800, "height": 600, "at_us": at_us,
+                    "at_unix_ms": 1_766_000_000_000_u64});
+                server
+                    .reply_attached(call, Ok(said), Some(picture))
+                    .unwrap();
+            }
+        });
+        let seen = act.call(Some(7), "look", &json!({"at": "desk"}));
+        assert_eq!(seen["pictures"], json!([STANDARD.encode(b"there")]));
+        eyes.join().unwrap();
+        act.call(Some(7), "look", &json!({"at": "person"}));
+        let asked = act.asked();
+        let names: Vec<&str> = asked.iter().map(|ask| ask.action.what.as_str()).collect();
+        assert_eq!(names, ["aim_desk", "look_at_face"]);
+    }
+
+    /// Where the head can't go, no picture is asked for.
+    #[test]
+    fn a_look_that_did_not_come_off_says_why_and_shows_nothing() {
+        let act = Act::new(Duration::ZERO, given, |_| ("dropped", Some("collides")));
+        let said = act.call(Some(7), "look", &json!({"at": "left"}));
+        assert_eq!(said, failed("collides"));
+    }
+
     #[test]
     fn an_act_is_told_failed_once_pai_act_is_gone_and_no_sooner() {
         let act = Act::new(Duration::from_secs(60), given, did);
@@ -1057,7 +1129,7 @@ mod tests {
         assert!(act.asked().is_empty());
         // In its list, and not carried yet.
         assert_eq!(
-            act.call(Some(7), "look", &json!({"at": "left"})),
+            act.call(Some(7), "status", &json!({"of": "settings"})),
             failed("away")
         );
     }

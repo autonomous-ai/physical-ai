@@ -371,7 +371,8 @@ For the robot's own agent alone. A computer, an app and a skill's run are refuse
 - **`stop` ends this work's calls that are not answered yet,** a row of moves whole, and puts out the light the work lit last, if it is still on. Nothing of anyone else's ends. `ended` counts them. The work goes on and may ask again. Calls may overlap on one connection, so it can be sent while a move is under way.
 - **`web_search` goes to `pai-search`** (`search/ask`) and is a read: it takes no turn. A talk's search takes its place, and the agent is told `busy`.
 - **`see` is the camera's newest picture,** from the eyes (`camera/glimpse`), 800 pixels on its longest side: `{"ok": true, "result": {"seen_ms_ago": N}, "pictures": [base64 JPEG]}`. It takes no turn and moves nothing. The eyes judge each ask as they do the lamp's own thinking: with the camera shut or no yes to being looked at, it is `no_picture`. The picture goes to that agent alone and is never kept or journaled here.
-- **In today:** `move`, `light`, `stop`, `web_search` and `see`. `look`, `timer` and `status` answer `why: away`.
+- **`look` turns there first,** by the body's whole-arm looks (`aim_left`, `aim_desk` and so on; `look_at_face` for `person`), asked of `pai-act` like any move. The body says one is done once it is there, and holds it, so the answer is the first picture taken after that, as `see` gives it. A look that did not come off says why, with no picture.
+- **In today:** `move`, `light`, `stop`, `web_search`, `see` and `look`. `timer` and `status` answer `why: away`.
 
 ### A make's tried run
 
