@@ -27,6 +27,10 @@
 //!   base: turned to them, the lamp has them in the middle, and turned past them, on the other side.
 //! - `another arrives`, `another leaves`: a second face, smaller and at the right of the picture, as somebody who comes in
 //!   further back. It looks at the lamp and says nothing; the words above and below are the first one's.
+//! - `known ID`, `known nobody`: the eyes know their face as the person's with that id in memory from now on, or as nobody's
+//!   (`eyes/known`). `another known ID`, `another known nobody`: the second face's.
+//! - `pass UNTIL`: the time from now until then goes by at once, with nothing played in it: an hour or a night with nobody
+//!   there, in a scene at real time. The scene's clock jumps, so what was said before it is that old after it.
 //! - `sit`: they sit down; the sitting is counted from here (`sitting_s`).
 //! - `say TEXT`: they say `TEXT`, heard whole on `voice/heard`. One beginning
 //!   with "Hey Lamp" or "Lamp" also sets off `name/heard`, as the name does.
@@ -399,6 +403,10 @@ pub enum Act {
     Blur(bool),
     /// From here on the eyes know the one in view: memory's id for them, or nobody they know.
     Known(Option<String>),
+    /// The same of the second face.
+    AnotherKnown(Option<String>),
+    /// The time until this scene time goes by at once.
+    Pass(Duration),
     /// The lamp's body: standing (true) or folded.
     LampStands(bool),
     /// The lamp's privacy slide, moved.
@@ -526,6 +534,16 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("face", "new") => Act::NewFace,
             ("known", "nobody") => Act::Known(None),
             ("known", id) if pai_msgs::known::is_person_id(id) => Act::Known(Some(id.to_owned())),
+            ("another", "known nobody") => Act::AnotherKnown(None),
+            ("another", known)
+                if (known.strip_prefix("known ")).is_some_and(pai_msgs::known::is_person_id) =>
+            {
+                Act::AnotherKnown(known.strip_prefix("known ").map(str::to_owned))
+            }
+            ("pass", until) => match time_of(until) {
+                Some(until) if until > at => Act::Pass(until),
+                _ => return Err(bad("pass takes the time it goes on until, after its own")),
+            },
             ("known", _) => {
                 return Err(bad(
                     "known takes memory's id for a person, p- and 16 hex digits, or nobody",
@@ -547,7 +565,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, another new, blur, blur over, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, known ID, known nobody, another known ID, another known nobody, pass UNTIL, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, press, restart PROGRAM, remind AT TEXT and end",
                 ));
             }
         };
@@ -632,6 +650,8 @@ struct Person {
     blurs: u32,
     /// Whose the first face is, by memory's id (`known ID`).
     known: Option<String>,
+    /// Whose the second one is.
+    another_known: Option<String>,
 }
 
 /// Whose face it is, asked and answered on `eyes/known` as the eyes do it, by their own code: only for a scene with a `known` word.
@@ -655,7 +675,9 @@ impl Known {
     }
 
     /// One look: whose the face in view is, matched again as often as the eyes do, and the waits that came in or are due.
-    fn look(&mut self, here: Option<(String, String)>) {
+    fn look(&mut self, here: Option<(String, String)>, another: Option<(String, String)>) {
+        self.now
+            .keep_others(another.into_iter().collect(), Instant::now());
         let same = match (&self.said, &here) {
             (Some((face, id, at)), Some(here)) => {
                 (face, id) == (&here.0, &here.1) && at.elapsed() < pai_msgs::known::RECOGNISE_EVERY
@@ -805,7 +827,8 @@ struct RealBody {
     limits: Subscriber,
     newest_limits: Option<BodyLimits>,
     limits_said: Option<u64>,
-    /// The base's yaw as last said, in radians, and when the body read it, on the host's clock.
+    /// The base's yaw as last said, in radians, and when the body said it, by the wall clock: its other
+    /// stamp counts from its own start.
     yaw: Option<(f64, u64)>,
 }
 
@@ -841,7 +864,7 @@ impl RealBody {
                     newest = message
                         .parse::<T>()
                         .ok()
-                        .map(|said| (said, message.header.at_us));
+                        .map(|said| (said, message.header.at_unix_ms));
                 }
                 Ok(Some(_)) => {}
                 Ok(None) | Err(_) => break,
@@ -860,7 +883,7 @@ impl RealBody {
             self.newest_limits = Some(newest);
             self.limits_said = None;
         }
-        let Some((pose, read_us)) = Self::newest::<JointState>(&mut self.joints) else {
+        let Some((pose, read_ms)) = Self::newest::<JointState>(&mut self.joints) else {
             return Ok(());
         };
         if let Some(said) = &self.newest_limits
@@ -875,7 +898,7 @@ impl RealBody {
             .name
             .iter()
             .position(|name| name == "base_yaw")
-            .and_then(|at| Some((pose.position.get(at).copied()?, read_us)));
+            .and_then(|at| Some((pose.position.get(at).copied()?, read_ms)));
         joints.publish_json(now_us, &pose)?;
         Ok(())
     }
@@ -1193,7 +1216,7 @@ pub fn play_with(
     };
     let mut known = if events
         .iter()
-        .any(|event| matches!(event.act, Act::Known(_)))
+        .any(|event| matches!(event.act, Act::Known(_) | Act::AnotherKnown(_)))
     {
         let host = options.camera.as_ref().ok_or_else(|| {
             io::Error::other("known needs the lamp's bus: run the scene with `pai-sim scene`")
@@ -1224,6 +1247,7 @@ pub fn play_with(
     let mut muted: Option<bool> = None;
     let mut mute_said: Option<(u64, bool)> = None;
     let mut elapsed = Duration::ZERO;
+    let mut passes_until: Option<Duration> = None;
     loop {
         let now_us = start_us + elapsed.as_micros() as u64;
         // This look's events, as they fall due.
@@ -1371,6 +1395,8 @@ pub fn play_with(
                     person.blurs += u32::from(*there);
                 }
                 Act::Known(id) => person.known.clone_from(id),
+                Act::AnotherKnown(id) => person.another_known.clone_from(id),
+                Act::Pass(until) => passes_until = Some(*until),
                 Act::Slide(slide) => clock.leave_slide(*slide)?,
                 Act::Press => clock.leave_press(Some(now_us))?,
                 Act::Restart(program) => {
@@ -1427,11 +1453,11 @@ pub fn play_with(
             .map_or(0.0, |_| person.came_in_at.side());
         let yaw = real_body.as_ref().and_then(|real| real.yaw);
         // Said with the look: a head that turns has gone on since the pose their place is from.
-        let mut posed_us = None;
+        let mut posed_ms = None;
         let side = match yaw {
-            Some((now, read_us)) if person.in_view && person.came_in_at.there() => {
+            Some((now, read_ms)) if person.in_view && person.came_in_at.there() => {
                 let came = *person.yaw_at_arrival.get_or_insert(now);
-                posed_us = Some(read_us);
+                posed_ms = Some(read_ms);
                 side + pai_msgs::head_settle::picture_moved([came, 0.0], [now, 0.0])[0]
             }
             _ => side,
@@ -1477,7 +1503,14 @@ pub fn play_with(
         };
         if let Some(known) = known.as_mut() {
             let here = person.in_view.then(|| person.known.clone()).flatten();
-            known.look(here.map(|id| (format!("scene{}", person.face), id)));
+            let beside = person
+                .another
+                .then(|| person.another_known.clone())
+                .flatten();
+            known.look(
+                here.map(|id| (format!("scene{}", person.face), id)),
+                beside.map(|id| (format!("another{}", person.another_face), id)),
+            );
         }
         if person.another {
             let [left, top, size] = ANOTHER;
@@ -1518,10 +1551,11 @@ pub fn play_with(
             });
         }
         // The place is where the face is as this is said, a picture taken now, or as the body last read its joints.
-        let age_us = posed_us.map_or(0, |at| pai_ipc::monotonic_us().saturating_sub(at));
+        let age_ms = posed_ms.map_or(0, |at| wall_ms().saturating_sub(at));
         let seen = FacesAged {
             faces: Faces { faces },
-            age_ms: Some(u32::try_from(age_us / 1_000).unwrap_or(u32::MAX)),
+            age_ms: Some(u32::try_from(age_ms).unwrap_or(u32::MAX)),
+            again: Default::default(),
         };
         out.faces.publish_json(now_us, &seen)?;
         person.faced.look(&seen.faces, now_us);
@@ -1612,7 +1646,11 @@ pub fn play_with(
         if !after_tick(elapsed) || elapsed >= length {
             break;
         }
-        elapsed += LOOK_EVERY;
+        let step = passes_until
+            .take()
+            .map_or(LOOK_EVERY, |until| until.saturating_sub(elapsed))
+            .max(LOOK_EVERY);
+        elapsed += step;
         clock.stand_at(start, elapsed)?;
     }
     Ok(played)
@@ -1661,10 +1699,14 @@ pub fn make_clock_at_last(
 /// The scene clock in `dir`, its wall time as `wall` puts it from the real one.
 fn make_clock_when(dir: &Path, wall: impl FnOnce(u64) -> u64) -> io::Result<Clock> {
     fs::create_dir_all(dir)?;
-    let now_ms = std::time::SystemTime::now()
+    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall(wall_ms()))
+}
+
+/// The host's wall clock, in milliseconds since 1970.
+fn wall_ms() -> u64 {
+    std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |now| now.as_millis() as u64);
-    Clock::create(&clock_path(dir), pai_ipc::monotonic_us(), wall(now_ms))
+        .map_or(0, |now| now.as_millis() as u64)
 }
 
 /// `HH:MM` as a minute of the day (0 to 1439), or `None`.
@@ -1725,6 +1767,15 @@ fn uses_the_camera(events: &[Event]) -> bool {
     events
         .iter()
         .any(|event| matches!(event.act, Act::Camera(_)))
+}
+
+/// How much of the scene until `at` a `pass` let go by unplayed.
+fn passed(events: &[Event], at: Duration) -> Duration {
+    let spans = events.iter().filter_map(|event| match event.act {
+        Act::Pass(until) if until <= at => Some(until - event.at),
+        _ => None,
+    });
+    spans.sum()
 }
 
 /// `pai-sim scene FILE DIR`: plays the scene in `file` on the bus of the lamp
@@ -1806,7 +1857,8 @@ pub fn run(file: &Path, dir: &Path, speed: Option<f64>) -> io::Result<Played> {
         // then keeps up (`pai-bus record-all` misses messages when a scene
         // goes as fast as it can).
         if let Some(speed) = speed.filter(|speed| *speed > 0.0) {
-            wait_for(&clock, at.div_f64(speed), began, speed);
+            let due = at.saturating_sub(passed(&events, at)).div_f64(speed);
+            wait_for(&clock, due, began, speed);
         }
         true
     });
@@ -2253,9 +2305,14 @@ mod tests {
                     2..4 => 1.0,
                     _ => 1.5,
                 };
-            joints.publish_json(pai_ipc::monotonic_us(), &said).unwrap();
+            // The body's own clock counts from its start, as on a lamp.
+            joints
+                .publish_json(1 + at.as_micros() as u64, &said)
+                .unwrap();
             if [1, 3, 5].contains(&at.as_secs()) && at.subsec_millis() == 600 {
                 let faces = bus.latest(Faces::TOPIC).unwrap().unwrap();
+                let age = faces.parse::<FacesAged>().unwrap().age_ms;
+                assert!(age.is_some_and(|ms| ms < 5_000), "{age:?}");
                 let face = &faces.parse::<Faces>().unwrap().faces[0];
                 seen.push((face.xmin + face.xmax) / 2.0 - 0.5);
             }
@@ -2342,6 +2399,56 @@ mod tests {
         let told: Vec<_> = told.try_iter().collect();
         let known = |face: &str| Some((who.to_owned(), face.to_owned()));
         assert_eq!(told, [None, known("scene0"), None, known("scene1"), None]);
+    }
+
+    /// `another known ID` is the second face's, and `pass` an hour nobody plays: the clock has it, the pace doesn't wait.
+    #[test]
+    fn a_second_face_is_known_too_and_an_hour_goes_by_at_once() {
+        let (ana, bo) = ("p-00000000000000a1", "p-00000000000000b2");
+        assert!(parse("5 pass 3\n").is_err());
+        let text = format!(
+            "0 arrive\n0 known {ana}\n1 leave\n2 pass 3720\n3720 arrive\n3720 another arrives\n3720 another known {bo}\n3721 end\n"
+        );
+        let events = parse(&text).unwrap();
+        let end = Duration::from_secs(3_721);
+        assert_eq!(passed(&events, end), Duration::from_secs(3_718));
+        let dir = folder("pass");
+        let clock = Clock::create(&dir.join("clock"), 5_000_000, 0).unwrap();
+        let root = dir.join("bus");
+        let bus = clock.bus(&root).unwrap();
+        let options = Options {
+            camera: Some(Bus::new(&root).unwrap()),
+            ..Options::default()
+        };
+        let mut looks = 0;
+        let asked = std::thread::scope(|scope| {
+            let mut asking = None;
+            play_with(&events, &clock, &bus, &options, |at| {
+                looks += 1;
+                if at == end - LOOK_EVERY {
+                    let root = &root;
+                    asking = Some(scope.spawn(move || {
+                        let within = Duration::from_secs(5);
+                        pai_ipc::eyes_who::wait(root, "world", None, within).unwrap()
+                    }));
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+                true
+            })
+            .unwrap();
+            asking.unwrap().join().unwrap()
+        });
+        let now_us = clock.read().unwrap().monotonic_us;
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(now_us, 5_000_000 + 3_721_000_000);
+        assert!(looks < 25, "{looks} looks");
+        let told = pai_msgs::known::known_answer(&asked.to_string()).unwrap();
+        assert_eq!(
+            (told.id.as_deref(), told.face.as_deref()),
+            (Some(ana), Some("scene0"))
+        );
+        let other = &told.faces[0];
+        assert_eq!((other.id.as_str(), other.face.as_str()), (bo, "another0"));
     }
 
     /// `face new` is the same face in the same place under the next id.

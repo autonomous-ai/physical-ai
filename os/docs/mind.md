@@ -19,6 +19,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | Whether the lamp saw who said the line | `hearing/line`'s `face`, known by the world view's `happened` entry of that line (`heard.person`, as they said it), else by `people[]` (`ids`, `known`, `person`) | each line said aloud: never a program's note, a typed line, or one the voice's telling of is gone | yes, in plain words, by the face alone: "You saw who said this line: somebody whose face you know.", "..., and you don't know whose face it is.", "You saw who said this line." for a face out of view that nobody put to a person, or "You didn't see who this line is from, so you don't know who is speaking." Somebody in view, or seen before, says nothing of whose words they were. No name and no id |
 | The world view (`world/state`, kept) | `pai-world` | each line and each moment; a stale one reads as absent | yes, as JSON, at most 3,000 bytes (counts and states only: no words, no names), without `signals`, `happened`, `memory`, `self.motors`, `focus.line` and a person's `ids`, which are for other programs, and without what the words after it say (`told_world`). Then, also when the JSON is cut, what is so now and for how long, by the function that tells the thinking too (`now::Now::words`; docs/thought.md, "How long things have been so"): who is here, how long somebody has sat at the desk (never whose sitting it is), the person's line, the body, a hand on it, the light and what it is doing. With nobody at the desk by the eyes (`signals.desk` is `away`, also while a voice alone says someone is here), how long ago the last face, words and touch were |
 | The work handed over since the lamp's start (0.184) | `world/state`'s `self.tasks` | each line, never a moment | yes, in words (`work.rs`): each with its number, how it stands and how long ago it was asked for. What it is for, what it asks and what came of it are told only when whoever asked for it says the line, or in a private room (`PAI_PRIVATE_ROOM`); to everybody else, and when the lamp can't tell who speaks or whose it is, only that somebody asked for it. With none, that too is said; nothing while nobody knows |
+| Where the lamp is, as far as the time zone a person set says it (0.190) | `world/state`'s `zone` | each line and each moment; nothing before a person has set one | yes, in words (`whereabouts`) and not in the JSON: the country, by the system's own tables (`pai_local_time::country_of`), and that it doesn't say which town. The zone's name is told nowhere: it is one town's for all that share its clock, and read as the town the lamp is in. Nothing for a zone of no country (`Etc/UTC`). The look-up's own description says that the search doesn't know where the lamp is, so a query names the country where a price or the like hangs on it |
 | What a new lamp has not met yet (0.212) | `world/state`'s `self.meeting` | each line and each moment, until all of it has happened | yes, in words (`now.rs`), only what is still open: whether anybody has talked with it yet, that it has not yet seen anybody well, learned a face, had its head touched or been called by its name, and that it is being updated |
 | The lamp's local time and date | the system's zone (`pai_local_time`) and the wall clock the mind runs on: the host's, or the scene's on the virtual lamp's scene clock (`--clock-file`); the kernel says if the host's clock is set | each line and each moment, as it is asked | yes: the time exactly, the date and how it is said, as today's voice tells its second route (`time.rs`); a clock not set is told so, never a time. So "what time is it?" is answered with no round for a tool. The time in another place is the function `the_time`, with its IANA zone: read from the zones the lamp has, with how far it is from here (`from_here`), no act and no search. A line's call that offers `list_reminders` is also told to call it first for the person's own timers and reminders; a moment's call has no tools, so it isn't |
 | What the lamp remembers (contract [0.239](contract/0.239.md)) | `memory/week`, `memory/people/<person>`, `memory/today`, followed as memory says each change; what they are at the start from `memory/page`, `told` (private), in one reply (`pages.rs`) | each line, moment and talk, from what is held: nobody waits. Memory is asked, at most 350 ms, only at the first, for a person not asked for before, and after a forget, so a forget is gone from the next line. The person's page only for whoever's face said the line; for the lamp's own words, only for one who is alone in view and known | yes, right after who the lamp is and before anything that moves from line to line, what changes least first, so the model keeps what it read (`remembered.rs`): the last seven days, the one who speaks with what they asked of the lamp, and today with what the room asked |
@@ -158,13 +159,18 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    brings nothing it wonders about it with the person ("Can't tell from my desk. Is it raining?"). A moment's and a `talk`'s asks
    say plain everyday words too, and keep one boundary: advice, and a person's health, body and
    looks, are left out.
-4. Its text goes out as it comes. Before the first words, the decision is published (`said: true`),
+4. Its text goes out as it comes. A function call written as text (`<｜DSML｜…`) is no word of it and is never said: the
+   answer has failed there (`model::Words`). Before the first words, the decision is published (`said: true`),
    because pai-world gives a reply to the decision said before it began.
 5. The acts it asked (at most 4) are asked of their actors, one by one, each checked against the
    rules first.
-6. If it acted, the model is asked once more, with no functions, to word what the acts came to. The
-   first words after the acts are spaced from those before; every other piece stays as written. That
-   second call goes when the first round's words reached the voice before its acts and every act did
+6. If it acted, the model is asked again, told what the acts came to and with its functions still there: it words
+   that, or takes the next step ("cancel the timer" reads the timers, then cancels one). The round that calls nothing is
+   the last; one that never stops is ended after 8 (`MOST_ROUNDS`). Each act of an answer has its own id, counted through its
+   rounds. From an app's answer on, no round has functions: what an app says can never make a call. After a
+   picture or a `recall` no work is handed over and no computer signed in (`tasks::hands_over`): the lamp asks first. The
+   first words after the acts are spaced from those before; every other piece stays as written. The next
+   round goes when this round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read or a search has no outcome, and work for an agent has one only at its end, so each is always worded.
    An act that was refused is told as not done: `state: not_done` beside its code `why`
@@ -231,6 +237,11 @@ first pause. Cut, it is asked again, and the model is first asked, by the words 
 of are said at the next ask as they were written, but not past a forget or a mute. While the voice's own service is away
 (`voice/link`), the plain words are said, which it has rendered already. Until it was heard to its end, a line's own call
 is told that it is due, so "is my tea ready?" has an answer.
+
+**What came of a person's work** (`owed.rs`; contract 0.261) goes the same way, with the same code: `tasks/progress` has the number
+of its last word (`untold`) until `tasks/work_told` gives it back. It is asked for once somebody is there to hear it, and not over
+their call. The work's own words are for whoever asked, once they are in view, or for whoever is there in a private room; else only
+that work is done, failed or waits is said. Work that failed before its agent had it has no words: `why` says what stood in its way.
 
 ## Its rules
 
@@ -353,7 +364,7 @@ Whether a line was said to the lamp is a short question of its own to the stream
 (`mind/src/for_me.rs`, its words in `for_me.md`), at temperature 0. The judge asks it of each line with words that
 no name and no hand called, once the line is over ([call.md](call.md)). It is told who is in view, how the one who spoke stood to the lamp, what
 was said before, the lamp's own words too, and the line. When the start of the line sounded nearly like the
-lamp's name (`name/near`), it is told how near, and that it was either the name, written as another word, or somebody's name like it. Voices are told as "voice A" and "voice B",
+lamp's name (`name/near`), it is told how near, and that a name at the start of the words may be its own, written down wrong, or somebody's name like it. Voices are told as "voice A" and "voice B",
 never by an id or a name.
 
 `Heard::of` fills it from the line and `world/state`: all that `happened` still tells was said before
@@ -428,7 +439,13 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **Looks again** (0.250): the turn that tells it has `web_search` too, and no other function. When the pages
   don't hold the answer, the model may look with other words, and the next turn is told every look before it
   and what came of each. Each page comes with its date, when it has one. The turn knows how long ago it was
-  asked. After a look that didn't reach the web there is no other: different words wouldn't help.
+  asked. After a look that didn't reach the web there is no other: different words wouldn't help. It is told
+  that the person still waits when the pages are too old for now or disagree, and that they needn't be asked
+  before another look: in the first hundred questions (26 Dec) 11 answers
+  asked for leave with the answer still missing, and 2 looked again. It is told what it said to them after each
+  look before: not knowing that, it told them half an answer nine times over for one question.
+- **The day is in the query:** the search doesn't know what day it is, and the model is told so. Asked for
+  "right now" with no date, it gave pages of October and November.
 - **Waits for who asked:** while the known person who asked is out of view and somebody else is there. In a
   private room it is told to whoever is there.
 - **Said meanwhile:** another line is answered first, and is told what is being looked up. Its words only

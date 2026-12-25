@@ -33,7 +33,8 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/request` | event | `pai-act`, `pai-body`, `pai-light`, `pai-mind`, `pai-skills`, `pai-voice` |
-| `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-light`, `pai-schedule` |
+| `gate/hold` | kept | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world`; by the design, not seen in the code: `pai-schedule` |
+| `gate/muted` | kept | `pai-body`, `pai-cloud`, `pai-control`, `pai-selftest`, `pai-skills`, `pai-update`, `pai-world`; by the design, not seen in the code: `pai-bridge` |
 | `gate/senses` | kept | `pai-act`, `pai-mind`, `pai-voice` |
 | `voice/say` (the design's; not seen in the code) | – | `pai-mind`, `pai-voice`; by the design, not seen in the code: `pai-actions`, `pai-expression`, `pai-skills`, `pai-world` |
 
@@ -42,7 +43,7 @@ The design also gives it `gate/mute` to answer and `voice/say` to ask; neither i
 | It answers | Asked by |
 |---|---|
 | `gate/ask_stop` | `pai-mind` |
-| `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-control`, `pai-controls`, `pai-voice` |
+| `gate/mute` | by the design, not seen in the code: `pai-control`, `pai-controls` |
 
 ## Its code and tests
 

@@ -127,7 +127,7 @@ pub trait Listener: Send {
     /// `request` names the turn in the journal.
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>>;
     /// The final words of a read that is no request's line (a wake
-    /// segment's second read, `PAI_NAME_WORDS`, #9697): no journal line
+    /// segment's second read, #9697): no journal line
     /// of a request's end, and tallied as no request's.
     fn finish_aside(self: Box<Self>) -> BoxFuture<'static, net::Result<String>> {
         self.finish(0)
@@ -398,6 +398,22 @@ impl Net {
         self.agent.0.serve(&bus)?;
         self.agent.1 = Some(bus);
         Ok(self)
+    }
+
+    /// The first words of `talk`, the mind's answer to `line`, as they come.
+    #[cfg(test)]
+    pub(super) fn words_come(&self, talk: &str, line: &str) {
+        let piece = pai_msgs::TalkPiece {
+            talk: talk.into(),
+            n: 1,
+            text: "It's ".into(),
+            marks: Vec::new(),
+            ended: None,
+            why: None,
+            back_at: None,
+            withheld: None,
+        };
+        self.agent.0.take(piece, Some(line), None, 1).unwrap();
     }
 
     /// These services in place of `old`, made for another language or voice:

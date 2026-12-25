@@ -9,8 +9,8 @@ use crate::{
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActProgress, ActRequest, Actor, Claim, DrawnLight, GateStop, Light, LightOutranked,
-    LightReached, LightRequest, LightShow, RobotOutcome, is_code,
+    ActProgress, ActRequest, Actor, Claim, DrawnLight, GateHold, GateSenses, GateStop, Light,
+    LightOutranked, LightReached, LightRequest, LightShow, RobotOutcome, is_code,
 };
 use std::{
     io,
@@ -67,6 +67,10 @@ pub struct Asks {
     for_a_while: Vec<ForAWhile>,
     /// A person's stop, from `pai-gate` alone.
     stops: Subscriber,
+    /// What the gate holds (`gate/hold`), from `pai-gate` alone.
+    holds: Subscriber,
+    /// When the gate last said that the lamp may have been told to stop, while that is its last word.
+    maybe_stop_us: Option<u64>,
     clock_id: String,
     /// The person's own light and its wall-clock stamp, once asked for.
     person: Option<(Light, u64)>,
@@ -80,17 +84,24 @@ impl Asks {
     /// (the host's boot). The person's light begins as the one last asked
     /// for, if the bus keeps it.
     pub fn on(bus: &Bus, clock_id: &str) -> io::Result<Self> {
-        Self::with(bus, clock_id, Outcomes::on(bus)?, stops(bus)?)
+        Self::with(bus, clock_id, Outcomes::on(bus)?, stops(bus)?, holds(bus)?)
     }
 
     /// [`Self::on`], each ask's outcome told, and a stop taken, at `scene`'s time and as its
     /// boot's. The claims are still on `clock_id`.
     pub fn on_scene(bus: &Bus, clock_id: &str, scene: &SceneClock) -> io::Result<Self> {
-        let stops = stops(&scene.bus(bus.clone()))?;
-        Self::with(bus, clock_id, Outcomes::on_scene(bus, scene)?, stops)
+        let gate = scene.bus(bus.clone());
+        let (stops, holds) = (stops(&gate)?, holds(&gate)?);
+        Self::with(bus, clock_id, Outcomes::on_scene(bus, scene)?, stops, holds)
     }
 
-    fn with(bus: &Bus, clock_id: &str, outcomes: Outcomes, stops: Subscriber) -> io::Result<Self> {
+    fn with(
+        bus: &Bus,
+        clock_id: &str,
+        outcomes: Outcomes,
+        stops: Subscriber,
+        holds: Subscriber,
+    ) -> io::Result<Self> {
         let commands = bus.subscribe_typed(Light::TOPICS[0], SOURCE, Light::TYPE)?;
         // With each sender as the kernel names it (`requests::sent_by_its_own`).
         let asked =
@@ -120,6 +131,8 @@ impl Asks {
             requests: Requests::new(clock_id),
             for_a_while: Vec::new(),
             stops,
+            holds,
+            maybe_stop_us: None,
             clock_id: clock_id.to_owned(),
             person,
             said: None,
@@ -180,6 +193,27 @@ impl Asks {
         }
     }
 
+    /// While the lamp may have been told to stop, what is drawn on the ring stands still, as the body
+    /// does, and goes on from there when the gate lets go. A gate gone silent lets go too.
+    fn holds(&mut self, now_us: u64) {
+        for _ in 0..MOST_AT_ONCE {
+            let Ok(Some(message)) = self.holds.recv(Duration::ZERO) else {
+                break;
+            };
+            if let Some(hold) = message
+                .parse::<GateHold>()
+                .ok()
+                .filter(|hold| hold.check().is_ok())
+            {
+                let maybe = hold.why.as_deref() == Some(GateHold::MAYBE_STOP);
+                self.maybe_stop_us = maybe.then_some(now_us);
+            }
+        }
+        self.maybe_stop_us = self.maybe_stop_us.filter(|&at| now_us < lets_go(at));
+        self.requests
+            .stand_still(self.maybe_stop_us.is_some(), now_us);
+    }
+
     /// The light held for a while for `source` is taken back: the ask `of`, or none, whichever it
     /// is. Whether there was one.
     pub fn take_back(&mut self, source: &str, of: Option<&str>) -> bool {
@@ -224,12 +258,13 @@ impl Asks {
     }
 
     /// The sockets to wait on for the next ask.
-    pub fn sockets(&self) -> [BorrowedFd<'_>; 4] {
+    pub fn sockets(&self) -> [BorrowedFd<'_>; 5] {
         [
             self.commands.as_fd(),
             self.asked.as_fd(),
             self.reached.as_fd(),
             self.stops.as_fd(),
+            self.holds.as_fd(),
         ]
     }
 
@@ -253,6 +288,7 @@ impl Asks {
             self.counts.unsaid += u64::from(!told);
         }
         self.stops();
+        self.holds(now_us);
         // The newest wall-clock stamp of a person's light read in this look,
         // if one was: a light read is the person asking, whatever its stamp
         // says after the clock was set back.
@@ -371,7 +407,8 @@ impl Asks {
         if self.requests.plays(now_us) {
             return DRAWS_EVERY;
         }
-        Duration::from_micros(say.min(lapse).saturating_sub(now_us))
+        let lets_go = self.maybe_stop_us.map_or(u64::MAX, lets_go);
+        Duration::from_micros(say.min(lapse).min(lets_go).saturating_sub(now_us))
     }
 }
 
@@ -383,6 +420,16 @@ fn stops(bus: &Bus) -> io::Result<Subscriber> {
         ActRequest::TYPE,
         GateStop::WRITERS,
     )
+}
+
+/// Until when the gate's word of `at_us` is good, as the contract has it for all it says.
+fn lets_go(at_us: u64) -> u64 {
+    at_us + GateSenses::LASTS.as_micros() as u64
+}
+
+/// `gate/hold` from `pai-gate` alone.
+fn holds(bus: &Bus) -> io::Result<Subscriber> {
+    bus.subscribe_from(GateHold::TOPIC, SOURCE, GateHold::TYPE, GateStop::WRITERS)
 }
 
 /// Where the asks' outcomes go: `act/progress` and `robot/outcome`, stamped on the host's clock,
@@ -799,6 +846,118 @@ mod tests {
             "it goes on, not again"
         );
         assert!(!asks.requests.plays(5 * S));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// While the lamp may have been told to stop, a drawn light stands at the picture it has come to,
+    /// also when its act asks for another; then it goes on from there. Another asker's light over it
+    /// shows meanwhile, no other hold stops it, and a gate gone silent lets it go.
+    #[test]
+    fn a_drawn_light_stands_still_while_the_lamp_may_be_told_to_stop_and_goes_on_from_there() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-still-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        asks.holds = bus
+            .subscribe_from_naming(
+                GateHold::TOPIC,
+                "holds",
+                GateHold::TYPE,
+                GATE_AS_ROOT,
+                Box::new(move |_| {
+                    Some(Caller {
+                        unit: Some("pai-gate.service".into()),
+                        uid: 0,
+                        pid: std::process::id(),
+                    })
+                }),
+            )
+            .unwrap();
+        let mut gate = bus
+            .publisher_declared(GateHold::TOPIC, &GateHold::declaration(), "gate")
+            .unwrap();
+        let mut says = |why: Option<&str>, at_us: u64| {
+            let hold = GateHold {
+                scopes: why.map(|_| "move".to_owned()).into_iter().collect(),
+                why: why.map(str::to_owned),
+            };
+            gate.publish_json(at_us, &hold).unwrap();
+        };
+        let asked = |source: &str, to: u8| LightRequest {
+            claim: Claim {
+                source: source.into(),
+                priority: Priority::Conversation,
+                clock_id: "boot".into(),
+                until_us: 20 * S,
+            },
+            light: Light::new(true, "pink", 3).unwrap(),
+            pattern: None,
+            fade_ms: None,
+            pixels: None,
+            drawn: Some(DrawnLight {
+                step_ms: 10_000,
+                frames: vec![vec![[0, 0, 0]], vec![[to, 0, 0]]],
+            }),
+            id: Some(format!("{source}-{to}")),
+            cause: None,
+        };
+        let red = |asks: &mut Asks, at_us: u64| {
+            asks.look(at_us);
+            asks.said
+                .clone()
+                .unwrap()
+                .0
+                .request
+                .unwrap()
+                .pixels
+                .unwrap()[0][0]
+        };
+        assert!(asks.requests.take(asked("pai-act", 100), S, false));
+        assert_eq!(red(&mut asks, 2 * S), 10);
+        // Another reason holds the lamp's own moves alone.
+        says(Some("hearing"), 2 * S);
+        assert_eq!(red(&mut asks, 3 * S), 20);
+        says(Some(GateHold::MAYBE_STOP), 3 * S);
+        assert_eq!(red(&mut asks, 3 * S), 20);
+        assert_eq!(red(&mut asks, 5 * S), 20);
+        assert!(asks.rest(5 * S) > DRAWS_EVERY, "nothing to draw meanwhile");
+        // The words say it was none.
+        says(None, 5 * S);
+        assert_eq!(red(&mut asks, 5 * S), 20);
+        assert_eq!(red(&mut asks, 6 * S), 30);
+        // The act's next light waits for its turn, and begins at its beginning.
+        says(Some(GateHold::MAYBE_STOP), 6 * S);
+        assert_eq!(red(&mut asks, 6 * S), 30);
+        assert!(asks.requests.take(asked("pai-act", 200), 7 * S, false));
+        assert_eq!(red(&mut asks, 7 * S), 30);
+        assert!(asks.requests.take(asked("skill:x", 0), 7 * S, false));
+        assert_eq!(red(&mut asks, 7 * S), 0, "another's light over it");
+        asks.requests.withdraw("skill:x-0");
+        assert_eq!(red(&mut asks, 8 * S), 30);
+        // The gate, silent for three seconds, lets go.
+        assert_eq!(red(&mut asks, 9 * S), 0);
+        assert_eq!(red(&mut asks, 10 * S), 20);
+        // An act's plain colours too, and nobody else's.
+        for (source, stays) in [("pai-act", true), ("skill:x", true), ("voice", false)] {
+            let mut plain = asked(source, 0);
+            let mut show = |asks: &mut Asks, colour: &str, at_us: u64| {
+                plain.drawn = None;
+                plain.light = Light::new(true, colour, 3).unwrap();
+                plain.id = Some(format!("{source}-{colour}"));
+                assert!(asks.requests.take(plain.clone(), at_us, false));
+                asks.look(at_us);
+                asks.requests.shown_taken(at_us).unwrap().0.light.colour
+            };
+            assert_eq!(show(&mut asks, "blue", 11 * S), "blue");
+            says(Some(GateHold::MAYBE_STOP), 11 * S);
+            asks.look(11 * S);
+            let meanwhile = if stays { "blue" } else { "green" };
+            assert_eq!(show(&mut asks, "green", 12 * S), meanwhile, "{source}");
+            says(None, 12 * S);
+            asks.look(12 * S);
+            assert_eq!(show(&mut asks, "green", 12 * S), "green");
+        }
         let _ = std::fs::remove_dir_all(&root);
     }
 

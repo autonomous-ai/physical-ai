@@ -37,7 +37,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead as _, BufReader, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -157,16 +157,27 @@ struct Work {
     fails: bool,
     /// [`GOING`], [`STOPPED`], [`ENDED`] or [`FAILED`], set once.
     stands: Arc<AtomicU8>,
+    /// Whoever asked for it was told that it ended (contract 0.261).
+    heard: Arc<AtomicBool>,
 }
 
 const GOING: u8 = 0;
 const STOPPED: u8 = 1;
 const ENDED: u8 = 2;
 const FAILED: u8 = 3;
+/// The number of the one word each work of its own ends with (`TaskWork::untold`).
+const LAST_WORD: u64 = 1;
 
 impl Work {
     fn going(&self) -> bool {
         self.stands.load(Ordering::Acquire) == GOING
+    }
+
+    /// Whether it ended, somebody's line had asked for it, and they haven't been told.
+    fn owed(&self) -> bool {
+        [ENDED, FAILED].contains(&self.stands.load(Ordering::Acquire))
+            && self.cause.is_some()
+            && !self.heard.load(Ordering::Acquire)
     }
 
     /// Itself as `tasks/progress` tells it.
@@ -187,6 +198,8 @@ impl Work {
             person: self.person.clone(),
             goal: Some(self.text.chars().take(80).collect()),
             note: None,
+            why: None,
+            untold: self.owed().then_some(LAST_WORD),
         }
     }
 
@@ -203,7 +216,7 @@ const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pa
 /// The action layer, the caller of its ops for Brain v3's minds, as pai-tasks admits it
 /// (`bus_tasks.rs`, `writers`).
 const ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "pai");
-/// The talker, for `status {of: computer}`: the targets alone.
+/// The talker, for `status {of: computer}`, and to say that somebody heard how their work ended.
 const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
@@ -299,7 +312,8 @@ struct Doors {
 impl Doors {
     /// The ops on the bus, as pai-tasks binds them (its `bus_tasks.rs`:
     /// `tasks/<op>`, `pai_msgs/Tasks<Op>`), each taken only from its callers
-    /// as the table names them: pai-control's two reads, the talker's one, and the
+    /// as the table names them: pai-control's two reads, the talker's read and its word that
+    /// somebody heard how their work ended, and the
     /// action layer's status, prepare, the three of a stop and where work goes, of
     /// which only the prepare, the stop and a change of the last are on a trusted
     /// route; and its `tasks/run`. A door that can't be bound is said and left out.
@@ -318,6 +332,7 @@ impl Doors {
             ("tasks_now", &[ACT][..], false),
             ("get_task", &[ACT][..], false),
             ("stop", &[ACT][..], true),
+            ("work_told", &[MIND][..], true),
         ] {
             let camel = |part: &str| format!("{}{}", part[..1].to_ascii_uppercase(), &part[1..]);
             let type_name = format!(
@@ -431,11 +446,14 @@ fn reply(
             }
             told
         }
-        Some("prepare" | "confirm" | "stop" | "remote_default" | "remote_default_clear")
-            if !on_app =>
-        {
-            refused("untrusted", "This operation requires pai-control's route.")
-        }
+        Some(
+            "prepare"
+            | "confirm"
+            | "stop"
+            | "remote_default"
+            | "remote_default_clear"
+            | "work_told",
+        ) if !on_app => refused("untrusted", "This operation requires pai-control's route."),
         Some("remote_default") => match request["agent"].as_str() {
             _ if request["computer"] != OFFICE => {
                 refused("computer_unknown", "That computer is not one paired.")
@@ -494,6 +512,7 @@ fn reply(
                         lasts: store.lasts,
                         fails: store.fails,
                         stands: Arc::default(),
+                        heard: Arc::default(),
                     };
                     store.started.insert(id, work.clone());
                     // Told before it is begun, so an act of it is never of unknown work.
@@ -506,6 +525,22 @@ fn reply(
                     "The exact prepared task needs a fresh spoken confirmation.",
                 ),
             }
+        }
+        Some("work_told") => {
+            let (id, word) = (&request["id"], &request["word"]);
+            let Some(work) = id.as_u64().and_then(|id| store.started.get(&id)) else {
+                return refused("not_found", "There is no such task.");
+            };
+            if request["store_id"] != STORE {
+                return refused("bad_store", "That work is of another store.");
+            }
+            if *word != LAST_WORD {
+                return refused("not_found", "There is no such word of it.");
+            }
+            work.heard.store(true, Ordering::Release);
+            let told = json!({"ok": true, "id": id, "word": word, "told": true});
+            store.tell_work();
+            told
         }
         Some("tasks_now") => {
             let now = |(id, work): (&u64, &Work)| {
@@ -723,6 +758,20 @@ mod tests {
         let own = newest().remove(1);
         assert_eq!(own.cause, None);
         assert!(own.line_us > 90);
+        // One that ended is owed to whoever asked for it aloud, until they are told (0.261).
+        let ended = begin(json!({"cause": "l-2"}));
+        assert_eq!(newest()[2].untold, None);
+        for (id, owed) in [(ended, Some(LAST_WORD)), (ended - 1, None)] {
+            let mut store = store.lock().unwrap();
+            assert!(store.started[&id].end(ENDED));
+            store.tell_work();
+            assert_eq!(newest()[id as usize - 1].untold, owed);
+            store.started.get_mut(&(ended - 1)).unwrap().stands = Arc::default();
+        }
+        let told = json!({"op": "work_told", "store_id": STORE, "id": ended, "word": LAST_WORD});
+        assert_eq!(reply(&told, true, &store, |_, _| {})["told"], true);
+        assert_eq!(newest()[2].untold, None);
+        store.lock().unwrap().started.remove(&ended);
         reply(&json!({"op": "stop", "id": asked}), true, &store, |_, _| {});
         let mut store = store.lock().unwrap();
         store.tell_work();
@@ -771,6 +820,7 @@ mod tests {
             lasts: LASTS,
             fails: false,
             stands: Arc::default(),
+            heard: Arc::default(),
         };
         tell(7, work, steps, status, move |stopped| {
             let _ = ended.send(stopped);

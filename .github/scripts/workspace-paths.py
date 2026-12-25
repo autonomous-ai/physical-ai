@@ -48,7 +48,7 @@ def rewrite(path, line):
                 and "#" in left and right.startswith(("/docs/install.md", "/docs/updates.md"))):
             return OLD
         if (name in {"skills/faq/SKILL.md", "skills/faq/knowledge.md",
-                     "skills/task-news/SKILL.md", "skills/welcome-back/SKILL.md"}
+                     "skills/welcome-back/SKILL.md"}
                 and right.startswith(("/docs/", "/skills/"))):
             return OLD
         if (name in {"os/docs/control.schema.json", "os/tools/sim-control/src/control.schema.json",

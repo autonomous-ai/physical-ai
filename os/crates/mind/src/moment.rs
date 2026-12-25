@@ -25,7 +25,7 @@ use crate::marks::{self, Marked};
 use crate::model::{Ask, Call, Piece};
 use crate::owed::Wording as Owed;
 use crate::remembered::alone_in_view;
-use crate::{Decision, Mind, new_id, person_at, prompt_remembering};
+use crate::{Decision, Mind, new_id, person_at, person_with, prompt_remembering};
 use pai_bus::Bus;
 use pai_bus::service::{Request, Server, Writer};
 use pai_msgs::{Impulse, ImpulseKind, MindMomentRequest};
@@ -330,6 +330,11 @@ impl Mind {
             }),
         }
     }
+}
+
+/// Whether they are on a call, read sure enough. Blocking.
+pub(crate) fn on_a_call(senses: &dyn crate::Senses) -> bool {
+    (senses.doing()).is_some_and(|doing| doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH)
 }
 
 /// How a line the talker heard as it was settled came out.
@@ -742,9 +747,15 @@ impl Mind {
         let (world, told) = tokio::join!(self.world(), told);
         let face = told.as_ref().and_then(|told| told.face.as_deref());
         let person = match &talk.answers {
-            Some(_) => person_at(face, world.as_ref()),
+            // One it heard itself goes by the face as the line came, which may be long over.
+            Some(answers) => match self.face_n_of(&answers.line) {
+                Some(face_n) => person_with(face_n, world.as_ref()),
+                None => person_at(face, world.as_ref()),
+            },
             None => alone_in_view(world.as_ref()),
         };
+        // Neither an answer nor what somebody asked to be told.
+        let own_words = talk.answers.is_none() && !due;
         let (time, own, aware, (remembered, recalled), learned, had) = tokio::join!(
             self.time(),
             self.last_lines(&answering),
@@ -802,6 +813,9 @@ impl Mind {
             time.as_deref(),
             &recalled.lines,
         );
+        if own_words && let Some(of) = &remembered.person {
+            system.push_str(&self.last_note(of, world.as_ref()).await);
+        }
         system.push_str(&crate::learned_note(&learned));
         system.push_str(&crate::own_lines_note(&own, face, world.as_ref()));
         let saying = self.saying_note(&own);
@@ -1027,7 +1041,7 @@ impl Mind {
         }
         let mut acts = Vec::new();
         let written = first.clone();
-        let (words, marked) = marks::split(&first, &library);
+        let (words, mut marked) = marks::split(&first, &library);
         // It thought better of it: taken, so the stream isn't asked for it again, and what it
         // marked without words goes at once.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
@@ -1047,7 +1061,7 @@ impl Mind {
                 }),
             );
             decision.acts.extend(acts);
-            self.look_again(&ids, again, &calls);
+            self.look_again(&ids, again, &calls, "");
             return self.quiet(reply, kept, decision).await;
         }
         let within = by.saturating_duration_since(Instant::now());
@@ -1065,6 +1079,7 @@ impl Mind {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return self.quiet(reply, nothing, decision).await;
         }
+        let mut feeling = marks::at_words(&words, &mut marked, &library);
         let said = self.say(id, 1, words, &marked, to, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
@@ -1108,11 +1123,12 @@ impl Mind {
             )
             .await;
         }
-        let (words, marked) = marks::split(&rest.join(" "), &library);
+        let (words, mut marked) = marks::split(&rest.join(" "), &library);
         if current() {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
+            let last = marks::at_words(&words, &mut marked, &library);
             let said = self.say(id, 2, words, &marked, to, within);
             let said = if worded {
                 said.await
@@ -1136,6 +1152,7 @@ impl Mind {
                     let all = format!("{written} {}", rest.join(" "));
                     self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
                 }
+                feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
             } else {
                 whole = false;
@@ -1145,7 +1162,10 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
-        self.look_again(&ids, again, &calls);
+        self.look_again(&ids, again, &calls, &sent);
+        if whole && let Some(mark) = &feeling {
+            self.ask_feeling(id, id, mark);
+        }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
         decision.says = says;
@@ -1200,6 +1220,7 @@ impl Mind {
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
+            .filter(|(_, (mark, _))| mark.timed())
             .map(|(nth, (mark, at))| pai_msgs::WordMark {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
@@ -1241,13 +1262,16 @@ impl Mind {
         acts: &mut Vec<crate::Act>,
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
-            let Some(act) = mark.act() else { continue };
+            // The feeling belongs to the whole line, once both parts are known.
+            if matches!(mark, Marked::Feel(_)) {
+                continue;
+            }
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
             let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);
-                acts.push(act);
+                acts.extend(mark.act());
             }
         }
     }
@@ -1266,11 +1290,8 @@ impl Mind {
             return Some(quiet::SUPERSEDED);
         }
         let senses = self.senses.clone();
-        let doing = tokio::task::spawn_blocking(move || senses.doing())
-            .await
-            .ok()
-            .flatten()?;
-        (doing.0 == ON_A_CALL && doing.1 >= SURE_ENOUGH).then_some(quiet::ON_A_CALL)
+        let on_a_call = tokio::task::spawn_blocking(move || on_a_call(&*senses));
+        (on_a_call.await.ok()?).then_some(quiet::ON_A_CALL)
     }
 
     /// Each taken impulse with its skill's brief (`skills/brief`), read off the answer's task.

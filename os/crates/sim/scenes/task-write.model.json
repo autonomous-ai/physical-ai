@@ -1,6 +1,7 @@
 {
   "model": "lamp-mind",
   "turns": [
+    {"when": "has a word for them", "say": "Your message for Mia is written."},
     {"when": "write a birthday message for Mia", "calls": [{"name": "start_agent_task", "arguments": {"task": "write a birthday message for Mia"}}]},
     {"role": "tool", "say": "My agent's writing it."},
     {"again": true, "say": "Okay."}

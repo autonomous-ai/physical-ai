@@ -668,10 +668,6 @@ mod tests {
         crate::task_news::News {
             key: key.into(),
             note: note.into(),
-            until: None,
-            finished: None,
-            also: Vec::new(),
-            short: None,
         }
     }
 

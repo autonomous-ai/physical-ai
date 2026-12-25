@@ -635,6 +635,23 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
             words_unknown: true,
             ..read.clone()
         },
+        // A second reading is of a line that is over, and only `none` has no words.
+        HearingLine {
+            again: Some(ReadAgain::None),
+            ..read.clone()
+        },
+        HearingLine {
+            words: None,
+            again: Some(ReadAgain::Better),
+            ..read.clone()
+        },
+        HearingLine {
+            r#final: false,
+            sound: None,
+            faced: false,
+            again: Some(ReadAgain::Coming),
+            ..read.clone()
+        },
         HearingLine {
             words: Some("a".repeat(HearingLine::WORDS_MOST + 1)),
             ..read.clone()
@@ -666,6 +683,57 @@ fn a_line_has_its_words_and_says_why_exactly_when_called() {
         assert!(bad.check().is_err(), "{bad:?}");
     }
     declared("hearing/line", HearingLine::declaration());
+}
+
+/// At a pause an open line's words say until when they are, and the answer names that pause.
+#[test]
+fn a_pause_is_asked_on_the_open_line_and_answered_on_a_topic_of_its_own() {
+    let open = |value: Value| serde_json::from_value::<HearingLine>(value).unwrap();
+    let line = json!({"line": "l-7", "final": false, "called": {"open": false},
+        "start_us": 5, "words": "What time", "until_us": 9});
+    assert_eq!(open(line.clone()).check(), Ok(()));
+    assert_eq!(open(line.clone()).until_us, Some(9));
+    // A short line can be noticed after its last word.
+    let mut short = line.clone();
+    short["until_us"] = json!(4);
+    assert_eq!(open(short).check(), Ok(()));
+    for (key, value) in [
+        ("final", json!(true)),
+        ("words", Value::Null),
+        ("until_us", json!(0)),
+    ] {
+        let mut bad = line.clone();
+        bad[key] = value;
+        assert!(open(bad).check().is_err(), "{key}");
+    }
+    for (said, finished) in [
+        ("yes", Finished::Yes),
+        ("no", Finished::No),
+        ("not_known", Finished::NotKnown),
+    ] {
+        let read: CallPause = contract(
+            json!({"line": "l-7", "until_us": 9, "finished": said, "at_us": 12}),
+            &["line", "until_us", "finished", "at_us"],
+        );
+        assert_eq!((read.finished, read.check()), (finished, Ok(())));
+        assert!(
+            CallPause {
+                at_us: 8,
+                ..read.clone()
+            }
+            .check()
+            .is_err()
+        );
+        assert!(
+            CallPause {
+                until_us: 0,
+                ..read
+            }
+            .check()
+            .is_err()
+        );
+    }
+    declared("call/pause", CallPause::declaration());
 }
 
 fn verdict() -> Value {
@@ -1193,6 +1261,7 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
                 "arrived",
                 "left",
                 "face_came",
+                "known",
                 "facing",
                 "touch",
                 "called",
@@ -3485,6 +3554,11 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
         "gate/ask_stop/reply",
         pai_msgs::GateAskStopReply::declaration(),
     );
+    declared(
+        "gate/mute/request",
+        pai_msgs::GateMuteRequest::declaration(),
+    );
+    declared("gate/mute/reply", pai_msgs::GateMuteReply::declaration());
     let stop = |said: serde_json::Value| -> GateStop {
         let mut stop = json!({"id": "line-1", "by": "said", "at_us": 9});
         if !said.is_null() {
@@ -3511,6 +3585,7 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
     let early = |kind| CallVerdict {
         kind: Some(kind),
         ended_us: Some(8),
+        again: None,
         ..verdict(false, json!([]))
     };
     assert_eq!(early(CallKind::Stop).check(), Ok(()));

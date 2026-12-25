@@ -839,7 +839,7 @@ impl Lamp for Real {
             .filter(|message| !message.expired)
             .and_then(|message| message.parse::<pai_msgs::MicrophonePrivacy>().ok());
         let mute = self
-            .latest(pai_msgs::VoiceMute::TOPIC)
+            .latest(pai_msgs::VoiceMute::GATE_TOPIC)
             .and_then(|message| message.parse::<pai_msgs::VoiceMute>().ok())
             .filter(|mute| mute.muted);
         // Who or what muted it (#4332), only while muted; a voice before
@@ -855,7 +855,7 @@ impl Lamp for Real {
             available: privacy.is_some(),
             muted_by,
             // A sleep that still listens for its name (migrate-P2): said
-            // only by a voice whose `voice/mute` checks.
+            // only by a voice whose `gate/muted` checks.
             hears_name: mute.is_some_and(|mute| mute.hears_name && mute.check().is_ok()),
         })
     }

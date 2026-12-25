@@ -207,6 +207,7 @@ mod tests {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                again: None,
             };
             call.publish_json(at_us, &verdict).unwrap();
         };
@@ -238,6 +239,7 @@ mod tests {
             over: Vec::new(),
             stop_sound: false,
             ended_us: None,
+            again: None,
         };
         call.publish_json(6_000_000, &verdict).unwrap();
         let asked = pauses.asked(6_050_000);

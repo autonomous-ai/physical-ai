@@ -178,7 +178,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     let root = dir.path();
     let skills = root.join("skills");
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
-    for skill in ["seen-drink", "task-news"] {
+    for skill in ["seen-drink", "smoky-air"] {
         copy(&shipped.join(skill), &skills.join(skill));
     }
     let manifest: toml::Value =
@@ -253,7 +253,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     assert_eq!(reply.brief.as_deref(), Some(written.as_str()));
     assert_eq!(reply.check(), Ok(()));
     // A skill with no brief: none, as `{"brief": null}`.
-    let none = ask(&mut client, "b2", json!({"skill": "task-news"})).unwrap();
+    let none = ask(&mut client, "b2", json!({"skill": "smoky-air"})).unwrap();
     assert_eq!(none, json!({"brief": null}));
     // Not the contract's shape: refused.
     assert!(ask(&mut client, "b3", json!({"skill": "Not A Skill"})).is_err());
@@ -266,7 +266,7 @@ fn the_mind_is_given_a_skills_brief_from_its_manifest() {
     assert_eq!(list.brief, None);
     let mut names: Vec<&str> = list.skills.iter().map(|one| one.skill.as_str()).collect();
     names.sort_unstable();
-    assert_eq!(names, ["seen-drink", "task-news"], "{listed}");
+    assert_eq!(names, ["seen-drink", "smoky-air"], "{listed}");
     for one in &list.skills {
         assert!(!one.does.is_empty() && !one.does.contains('\n'), "{listed}");
         assert!(!one.asked, "neither has a function: {listed}");

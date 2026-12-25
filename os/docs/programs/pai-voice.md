@@ -44,7 +44,7 @@
 | `attachments/arrived` | – | `pai-cloud` |
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
-| `brain/events` | – | `pai-tasks` |
+| `call/pause` | event | `pai-mind` |
 | `call/verdict` | kept | `pai-mind` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |
@@ -118,7 +118,7 @@ From the hardware: microphone 2.
 | `voice/level` (not yet) | kept | not yet: `pai-light` |
 | `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-name`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | `pai-mind` |
-| `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
+| `voice/mute` | – | `pai-gate` |
 | `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-name`, `pai-stop`, `pai-world` |
@@ -147,7 +147,6 @@ To the hardware: the speaker.
 | It asks | Answered by |
 |---|---|
 | `eyes/who` | `pai-eyes` |
-| `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-gate` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
 | `schedule/call` | `pai-schedule` |

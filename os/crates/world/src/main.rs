@@ -14,7 +14,7 @@ use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The part's name in its `diagnostics` reports.
 const HEALTH_NAME: &str = "world";
@@ -165,8 +165,22 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
     );
     // Whose a face is, by memory's id: asked of the eyes, never on a topic.
     let mut eyes = Eyes::ask(asked, bus.looks_every())?;
+    // Who has a message waiting, by the last wait. All are looked at as often as the bus asks of a
+    // reader: that is when each looks for its publishers and at the value kept for it.
+    let mut ready: Option<pai_bus::Ready> = None;
+    let mut all_at = Instant::now();
     while !stop.load(Ordering::Relaxed) {
-        let any = look_on(&mut world, &mut ears, boot, &mut counts, &*now);
+        if ready.is_none() || all_at.elapsed() >= bus.looks_every() {
+            (ready, all_at) = (None, Instant::now());
+        }
+        look_on(
+            &mut world,
+            &mut ears,
+            ready.as_ref(),
+            boot,
+            &mut counts,
+            &*now,
+        );
         eyes.tell(&mut world);
         let (now, wall) = now();
         let quiet = quiet_hours(zone.minute_of_day(wall));
@@ -222,9 +236,8 @@ fn run(root: PathBuf, zone: &str, clock: Option<(PathBuf, String)>) -> std::io::
         } else {
             bus.looks_every()
         };
-        if !any
-            && pai_bus::wait_or(ears.iter().map(|(_, ear)| ear), Some(eyes.news()), most).is_err()
-        {
+        ready = pai_bus::ready_or(ears.iter().map(|(_, ear)| ear), Some(eyes.news()), most).ok();
+        if ready.is_none() {
             thread::sleep(DESK_REST);
         }
     }

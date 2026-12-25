@@ -73,6 +73,7 @@ fn world(holds: &[&str], here: Option<bool>) -> pai_msgs::WorldView {
     view.here = here.map(|someone| pai_msgs::WorldHere {
         someone,
         since_us: 1,
+        nobody_since_us: None,
     });
     view
 }
@@ -1529,12 +1530,12 @@ mod feeling_light {
 
     /// Glad and low: the ring is first asked in the very step the head
     /// first shows it, at `idle`, with the feeling's own light, for as long
-    /// as the head shows it. At the least light a breath has no room.
+    /// as the head shows it. Even the lowest breathes: a still light says nothing.
     #[test]
     fn a_feeling_begins_in_the_head_and_the_ring_in_one_step() {
-        for (kind, colour, level, breathes) in [
-            (FeltKind::Happy, "warm", glow::LOW + 2, true),
-            (FeltKind::Sad, "white", glow::LOW - 1, false),
+        for (kind, colour, level) in [
+            (FeltKind::Happy, "warm", glow::LOW + 2),
+            (FeltKind::Sad, "white", glow::LOW),
         ] {
             let mut lamp = Lamp::new(NOON);
             assert!(asked(&lamp.run(2)).is_empty(), "nothing felt");
@@ -1555,11 +1556,7 @@ mod feeling_light {
                     (colour, &level.into())
                 );
                 let pattern = ask.action.args.get("pattern").map(|made| &made["kind"]);
-                assert_eq!(
-                    pattern,
-                    breathes.then_some(&serde_json::json!("breathe")),
-                    "{kind:?}"
-                );
+                assert_eq!(pattern, Some(&serde_json::json!("breathe")), "{kind:?}");
             }
             assert!(
                 steps.last().unwrap().head.is_some(),
@@ -1613,6 +1610,20 @@ mod feeling_light {
             ask.action.what,
             pai_expression::gesture::nearest(FeltKind::Happy.dials())[0]
         );
+    }
+
+    #[test]
+    fn a_spoken_feeling_adds_no_second_move_during_or_after_the_words() {
+        let mut lamp = Lamp::new(NOON);
+        lamp.state = Voice::Speaking;
+        lamp.feel(json!({"id":"line-1","from":"talk","kind":"sad","strength":"small"}));
+        lamp.run(3);
+        assert!(lamp.acts.is_empty());
+        lamp.state = Voice::Resting;
+        lamp.run(5);
+        lamp.feel(json!({"id":"line-2","from":"talk","kind":"sad","strength":"small"}));
+        lamp.run(5);
+        assert!(lamp.acts.is_empty());
     }
 
     /// On the lamp 4 of 71 feelings lost their move as `busy` (Pipeline, 25 Dec): asked beside another's

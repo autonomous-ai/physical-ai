@@ -124,7 +124,8 @@ pub use people_topics::*;
 /// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
 pub mod memory_told;
 pub use memory_told::{
-    Chapter, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay, memory_told_topics,
+    Chapter, LastLine, MemoryOfPerson, MemoryToday, MemoryTold, MemoryWeek, WeekDay,
+    memory_told_topics,
 };
 
 /// The topics whose messages never leave the lamp: a person's body sounds
@@ -162,8 +163,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActRequest::TOPIC,
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
+    HearingLine::BESIDE,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    CallPause::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
@@ -188,6 +191,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
+    (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -362,6 +366,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod speaker_play;
+pub use speaker_play::*;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -1019,6 +1025,12 @@ pub struct FacesAged {
     /// may be on different clocks (the virtual lamp's). Absent is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
+    /// Which faces of this look were here before under another passing id, by
+    /// the eyes' own print of each: this look's id, and the one they had
+    /// (contract 0.267). The same person of this stay, and never who they
+    /// are: no name hangs on it, and nobody waits for it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub again: BTreeMap<String, String>,
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -2266,24 +2278,6 @@ impl NameHeard {
     /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
     /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
     pub const NEARING_TOPIC: &str = "name/nearing";
-    /// One step's score of the listener, at `pai-name --steps`' score or
-    /// over (#9697): said as it comes, about every 80 ms while the score is
-    /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
-    /// words rule (`PAI_NAME_WORDS`) reads a line's highest step so far and
-    /// where the score first rose from these. Nothing reads one as the name.
-    /// In no list of topics ([`name_topics`]): it is declared by its
-    /// publisher and off unless `--steps` is given.
-    pub const STEP_TOPIC: &str = "name/step";
-    /// A hearing in no line the voice took that the voice's quiet path
-    /// rules a call (`PAI_NAME_QUIET`, #9697): said by the voice's
-    /// coordinator, which alone has the measure of how bright the
-    /// hearing's sound was, with the hearing's top score and `ago_ms` from
-    /// its first step at 0.5. Its second route reads it and lets that
-    /// hearing be a call as pai-name's own hearing in no line is without
-    /// the words rule. In no list of topics ([`name_topics`]): declared by
-    /// its publisher, and never said unless that switch is on.
-    pub const QUIET_TOPIC: &str = "name/quiet";
-
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -3384,6 +3378,13 @@ impl VoiceMute {
     pub const TYPE: &str = "pai_msgs/VoiceMute";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "voice/mute";
+    /// The mute as `pai-gate` has it: a person's, however it was asked, and
+    /// whether or not the slide shuts the senses too. What every reader but the
+    /// gate goes by: `voice/mute` ends with the old voice.
+    pub const GATE_TOPIC: &str = "gate/muted";
+    /// The one unit that may say [`Self::GATE_TOPIC`], where a mute shuts a
+    /// computer's camera, microphone and speaker: the gate's, as for its senses.
+    pub const GATE_WRITERS: &[pai_bus::Writer] = crate::GateSenses::WRITERS;
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
@@ -3524,7 +3525,10 @@ pub fn body_topics() -> Vec<(&'static str, Declaration)> {
 
 /// The voice's mute and its reason (#711), beside the first topics.
 pub fn mute_topics() -> Vec<(&'static str, Declaration)> {
-    vec![(VoiceMute::TOPIC, VoiceMute::declaration())]
+    vec![
+        (VoiceMute::TOPIC, VoiceMute::declaration()),
+        (VoiceMute::GATE_TOPIC, VoiceMute::declaration()),
+    ]
 }
 
 /// One thing the policy decided (`policy/decisions`): what the question
@@ -3711,10 +3715,13 @@ pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
+/// And the lamp's own sound on its way there, with what of it was heard.
 pub fn speaker_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Audio::SPEAKER_TOPIC, Audio::speaker_declaration()),
         (Audio::PLAY_TOPIC, Audio::speaker_declaration()),
+        (SpeakerPlay::TOPIC, SpeakerPlay::declaration()),
+        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
     ]
 }
 
@@ -3884,8 +3891,10 @@ mod tests {
                 super::ActRequest::TOPIC,
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
+                super::HearingLine::BESIDE,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::CallPause::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
@@ -3904,8 +3913,10 @@ mod tests {
         assert_eq!(super::ActRequest::TOPIC, "act/request");
         assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::HearingLine::BESIDE, "hear2/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::CallPause::TOPIC, "call/pause");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
@@ -3925,6 +3936,7 @@ mod tests {
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
+                ("world/state", "people.face"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
@@ -4180,6 +4192,7 @@ mod tests {
         let aged = FacesAged {
             faces: Faces { faces: vec![] },
             age_ms: Some(180),
+            again: BTreeMap::new(),
         };
         round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
         assert_eq!(
@@ -4189,6 +4202,7 @@ mod tests {
         let unknown = FacesAged {
             faces: faces.clone(),
             age_ms: None,
+            again: BTreeMap::new(),
         };
         round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.
@@ -5121,10 +5135,6 @@ mod tests {
             Some(declared.clone())
         );
         assert_eq!(declaration_of(NameHeard::NEARING_TOPIC), Some(declared));
-        // `name/step` (#9697) is in no list: only `pai-name --steps` says
-        // it, declared by its publisher, for the voice's words rule alone.
-        assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
-        assert_eq!(declaration_of(NameHeard::QUIET_TOPIC), None);
         assert!(
             first_topics()
                 .iter()

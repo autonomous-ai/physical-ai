@@ -1,0 +1,324 @@
+//! How a line is told: `hearing/turn` while it is open and `hearing/line` as it begins, grows and is over. What is
+//! known of the sound and nothing else: whether a line was for the lamp, who said it and what it means are said by the
+//! programs that know.
+//!
+//! **Each line stands for itself.** One that is over waits here for its words while the next is already open, and the
+//! next is never kept waiting for them.
+use pai_msgs::{Called, HeardBy, HeardSound, HearingLine, HearingTurn, OpenedBy, TurnState};
+
+/// How the reading of a whole line went.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Read {
+    Words(String),
+    /// Read whole, with no words in it.
+    Nothing,
+    /// It couldn't be read, so what was said isn't known.
+    Failed,
+}
+
+/// One line, told so far.
+#[derive(Clone, Debug)]
+struct Told {
+    line: String,
+    start_us: u64,
+    spoke_us: u64,
+    state: TurnState,
+    since_us: u64,
+    words: Option<String>,
+    by: HeardBy,
+}
+
+impl Told {
+    fn line(&self) -> HearingLine {
+        HearingLine {
+            line: self.line.clone(),
+            r#final: false,
+            called: Called {
+                open: false,
+                why: None,
+            },
+            who: None,
+            face: None,
+            faced: false,
+            start_us: self.start_us,
+            words: self.words.clone(),
+            until_us: None,
+            sound: None,
+            opened: Some(OpenedBy::Person),
+            care: false,
+            harm: false,
+            cut_answer: false,
+            words_unknown: false,
+            again: None,
+        }
+    }
+
+    fn turn(&self, words: Option<bool>) -> HearingTurn {
+        HearingTurn {
+            line: self.line.clone(),
+            state: self.state,
+            since_us: self.since_us,
+            request: None,
+            words,
+        }
+    }
+
+    fn over(&self, read: Read) -> (HearingLine, HearingTurn) {
+        let for_ms = self.spoke_us.saturating_sub(self.start_us) / 1_000;
+        let words = match &read {
+            Read::Words(words) => kept(words),
+            Read::Nothing | Read::Failed => None,
+        };
+        let turn = self.turn(Some(words.is_some()));
+        let line = HearingLine {
+            r#final: true,
+            words_unknown: read == Read::Failed,
+            words,
+            sound: Some(HeardSound {
+                for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
+                over_room_db: None,
+                heard_by: Some(self.by),
+                early: false,
+                voice: None,
+            }),
+            ..self.line()
+        };
+        (line, turn)
+    }
+}
+
+/// `words` as a message may carry them: none for blanks, and no more than fit.
+pub(crate) fn kept(words: &str) -> Option<String> {
+    let words = words.trim();
+    let fits = words.floor_char_boundary(HearingLine::WORDS_MOST);
+    (!words.is_empty()).then(|| words[..fits].to_owned())
+}
+
+/// The lines of one run of the program.
+pub struct Lines {
+    /// In each line's id, so that no two runs give one id twice.
+    run: String,
+    count: u64,
+    open: Option<Told>,
+    /// Over, and waiting for their words.
+    ended: Vec<Told>,
+}
+
+impl Lines {
+    pub fn new(run: String) -> Self {
+        Self {
+            run,
+            count: 0,
+            open: None,
+            ended: Vec::new(),
+        }
+    }
+
+    /// Somebody began to speak at `spoke_us`; `by` hears it.
+    pub fn began(&mut self, spoke_us: u64, by: HeardBy) -> (HearingLine, HearingTurn) {
+        self.count += 1;
+        let told = Told {
+            line: format!("{}-line-{}", self.run, self.count),
+            start_us: spoke_us,
+            spoke_us,
+            state: TurnState::Speaking,
+            since_us: spoke_us,
+            words: None,
+            by,
+        };
+        let said = (told.line(), told.turn(None));
+        self.open = Some(told);
+        said
+    }
+
+    /// The open line's id.
+    pub fn open(&self) -> Option<&str> {
+        self.open.as_ref().map(|told| told.line.as_str())
+    }
+
+    /// The open line's turn, as it is said again while it lasts.
+    pub fn turn(&self) -> Option<HearingTurn> {
+        self.open.as_ref().map(|told| told.turn(None))
+    }
+
+    /// The open line's settled words so far. The line, when they grew.
+    pub fn grew(&mut self, words: &str) -> Option<HearingLine> {
+        let told = self.open.as_mut()?;
+        let words = kept(words)?;
+        if told.words.as_ref() == Some(&words) {
+            return None;
+        }
+        told.words = Some(words);
+        Some(told.line())
+    }
+
+    /// They pause since `since_us`, or went on at it.
+    pub fn pauses(&mut self, pauses: bool, since_us: u64) -> Option<HearingTurn> {
+        let told = self.open.as_mut()?;
+        told.state = if pauses {
+            TurnState::Pausing
+        } else {
+            TurnState::Resumed
+        };
+        told.since_us = since_us;
+        Some(told.turn(None))
+    }
+
+    /// The open line is over, its last speech at `spoke_us`. It waits for its words ([`Lines::read`]).
+    pub fn ended(&mut self, spoke_us: u64, now_us: u64) -> Option<HearingTurn> {
+        let mut told = self.open.take()?;
+        told.state = TurnState::Ended;
+        told.since_us = now_us;
+        told.spoke_us = spoke_us;
+        let turn = told.turn(None);
+        self.ended.push(told);
+        Some(turn)
+    }
+
+    /// How the reading of `line` went: its last message, and its turn with whether it had words. None for a line that
+    /// has been told already.
+    pub fn read(&mut self, line: &str, read: Read) -> Option<(HearingLine, HearingTurn)> {
+        let at = self.ended.iter().position(|told| told.line == line)?;
+        Some(self.ended.remove(at).over(read))
+    }
+
+    /// `line` is open, or over and waiting for its words.
+    pub fn waits(&self, line: &str) -> bool {
+        self.open() == Some(line) || self.ended.iter().any(|told| told.line == line)
+    }
+
+    /// Another reader than the one that began it has read `line`.
+    pub fn read_by(&mut self, line: &str, by: HeardBy) {
+        if let Some(told) = self.ended.iter_mut().find(|told| told.line == line) {
+            told.by = by;
+        }
+    }
+
+    /// The senses shut: every line not told whole is over, with no words.
+    pub fn shut(&mut self, now_us: u64) -> Vec<(HearingLine, HearingTurn)> {
+        if let Some(open) = &self.open {
+            self.ended(open.spoke_us, now_us);
+        }
+        let ended = std::mem::take(&mut self.ended);
+        (ended.iter())
+            .map(|told| told.over(Read::Nothing))
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn checked((line, turn): (HearingLine, HearingTurn)) -> (HearingLine, HearingTurn) {
+        line.check().unwrap();
+        turn.check().unwrap();
+        assert_eq!(line.line, turn.line);
+        assert!(!line.called.open);
+        (line, turn)
+    }
+
+    #[test]
+    fn a_line_is_told_as_it_begins_grows_pauses_and_is_over() {
+        let mut lines = Lines::new("run".into());
+        let (line, turn) = checked(lines.began(1_000_000, HeardBy::Parakeet));
+        assert_eq!(
+            (line.line.as_str(), line.r#final, line.start_us),
+            ("run-line-1", false, 1_000_000)
+        );
+        assert_eq!((line.words, line.sound), (None, None));
+        assert_eq!(turn.state, TurnState::Speaking);
+
+        let grown = lines.grew("Hey Lamp,").unwrap();
+        grown.check().unwrap();
+        assert_eq!(grown.words.as_deref(), Some("Hey Lamp,"));
+        // Said once for each growth, never for none.
+        assert_eq!(lines.grew("Hey Lamp,"), None);
+        assert_eq!(lines.grew("  "), None);
+
+        let turn = lines.pauses(true, 1_900_000).unwrap();
+        assert_eq!((turn.state, turn.since_us), (TurnState::Pausing, 1_900_000));
+        assert_eq!(lines.turn(), Some(turn));
+        let turn = lines.pauses(false, 2_300_000).unwrap();
+        assert_eq!(turn.state, TurnState::Resumed);
+
+        let turn = lines.ended(3_500_000, 3_900_000).unwrap();
+        assert_eq!(
+            (turn.state, turn.since_us, turn.words),
+            (TurnState::Ended, 3_900_000, None)
+        );
+        assert_eq!((lines.open(), lines.turn()), (None, None));
+        let read = Read::Words(" Hey Lamp, what time is it? ".into());
+        let (line, turn) = checked(lines.read("run-line-1", read.clone()).unwrap());
+        assert_eq!(line.words.as_deref(), Some("Hey Lamp, what time is it?"));
+        assert!(line.r#final && !line.words_unknown);
+        let sound = line.sound.unwrap();
+        assert_eq!(
+            (sound.for_ms, sound.heard_by),
+            (2_500, Some(HeardBy::Parakeet))
+        );
+        assert_eq!(turn.words, Some(true));
+        // Once only.
+        assert_eq!(lines.read("run-line-1", read), None);
+    }
+
+    #[test]
+    fn a_later_line_waits_for_no_earlier_one() {
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova);
+        lines.ended(2_000_000, 2_400_000);
+        lines.began(3_000_000, HeardBy::Nova);
+        lines.ended(4_000_000, 4_400_000);
+        let second = lines.read("run-line-2", Read::Words("Stop.".into()));
+        assert_eq!(checked(second.unwrap()).0.words.as_deref(), Some("Stop."));
+        let first = lines.read("run-line-1", Read::Words("Play it.".into()));
+        assert_eq!(checked(first.unwrap()).0.words.as_deref(), Some("Play it."));
+    }
+
+    #[test]
+    fn no_words_and_words_nobody_could_read_are_two_things() {
+        for (read, unknown) in [
+            (Read::Nothing, false),
+            (Read::Words(" ".into()), false),
+            (Read::Failed, true),
+        ] {
+            let mut lines = Lines::new("run".into());
+            lines.began(1_000_000, HeardBy::Nova);
+            lines.grew("Hey");
+            lines.ended(2_000_000, 2_400_000);
+            let (line, turn) = checked(lines.read("run-line-1", read).unwrap());
+            assert_eq!((line.words, line.words_unknown), (None, unknown));
+            assert_eq!(turn.words, Some(false));
+        }
+    }
+
+    #[test]
+    fn a_shut_microphone_ends_every_line_and_tells_none_of_its_words() {
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova);
+        lines.ended(2_000_000, 2_400_000);
+        lines.began(3_000_000, HeardBy::Nova);
+        lines.grew("My secret");
+        let told = lines.shut(3_500_000);
+        assert_eq!(told.len(), 2);
+        for told in told {
+            let (line, turn) = checked(told);
+            assert!(line.r#final && line.words.is_none());
+            assert_eq!(turn.state, TurnState::Ended);
+        }
+        // A reading that comes later finds nothing to tell.
+        let late = Read::Words("My secret".into());
+        assert_eq!(lines.read("run-line-2", late), None);
+        assert_eq!(lines.shut(4_000_000), []);
+    }
+
+    #[test]
+    fn more_words_than_a_message_holds_are_cut_between_two_letters() {
+        let mut lines = Lines::new("run".into());
+        lines.began(1_000_000, HeardBy::Nova);
+        lines.ended(2_000_000, 2_400_000);
+        let long = "đèn ".repeat(1_000);
+        let (line, _) = checked(lines.read("run-line-1", Read::Words(long)).unwrap());
+        assert!(line.words.unwrap().len() > HearingLine::WORDS_MOST - 4);
+    }
+}

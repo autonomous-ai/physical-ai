@@ -636,7 +636,7 @@ impl Service {
     /// Also take the head's requests and state from `--touch` Controls
     /// (#711): a hand kept on the head leans the lamp into it, a hold puts it
     /// to sleep and a tap wakes it. Where the voice says its mute
-    /// (`voice/mute`), sleep follows the voice instead. Off unless asked for.
+    /// (`gate/muted`), sleep follows the voice instead. Off unless asked for.
     pub fn with_head_touch(mut self, bus: &Bus) -> io::Result<Self> {
         self.world_in.head = true;
         self.world_in.mute = true;
@@ -962,7 +962,10 @@ impl Service {
                 lift: asking && !self.held.own_light,
             };
             let thinks = self.engine.thinks(at_us);
-            if let Some((begins, ask)) = (self.notice).thinks(at_us, &self.clock, thinks, may) {
+            let to_others = said.as_ref().is_some_and(|said| said.to_others);
+            if let Some((begins, ask)) =
+                (self.notice).thinks(at_us, &self.clock, thinks, to_others, may)
+            {
                 if begins {
                     eprintln!("pai-expression: the light shows that it thinks, at {at_us} us");
                 }

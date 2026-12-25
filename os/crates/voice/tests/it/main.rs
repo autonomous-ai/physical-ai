@@ -16,7 +16,6 @@ mod first_words;
 mod fixture_provider;
 mod light_call;
 mod music_turns;
-mod news_told;
 mod privacy_controls;
 mod privacy_pipeline;
 mod privacy_state;

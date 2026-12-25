@@ -763,6 +763,22 @@ impl RingLight {
         })
     }
 
+    /// Whether the light held now is what the lamp feels ([`LightRequest::FEELING`]): the face then gives it the
+    /// feeling's colour and shape ([`crate::ring_face::Face::feeling`]).
+    pub fn feeling(&self) -> bool {
+        let its = (self.asking.as_ref())
+            .is_some_and(|(ask, _)| ask.claim.source == LightRequest::FEELING);
+        its && self.requested.is_some() && self.testing.is_none()
+    }
+
+    /// Whether an act of the lamp's own draws the ring itself now, each pixel of it, as a dance does. It is there to be
+    /// looked at, so the speaking face gives way to it. A light of one colour that the lamp's mind asks for is only the
+    /// light it speaks over.
+    pub fn performs(&self) -> bool {
+        let mind = (self.asking.as_ref()).is_some_and(|(ask, _)| ask.claim.source == MIND);
+        mind && self.requested.is_some() && self.pixels().is_some()
+    }
+
     /// The light given to the face now: a test's, a request's that holds,
     /// or the person's.
     pub fn face(&self) -> &Light {
@@ -2378,6 +2394,42 @@ mod tests {
         assert_eq!(ring.tick(STEP_US), None);
         assert!(!ring.shown_by_light(STEP_US));
         assert_eq!(ring.now(), &first());
+    }
+
+    /// A dance's pixels, and no computer's or skill's, nor a light of one colour, for as long as they are asked. And only
+    /// the light of a feeling is one.
+    #[test]
+    fn only_an_act_that_draws_the_ring_itself_performs() {
+        for (source, drawn, performs) in [
+            (MIND, true, true),
+            (MIND, false, false),
+            ("control:mac", true, false),
+            ("skill:welcome", true, false),
+            (LightRequest::FEELING, false, false),
+        ] {
+            let root = Root::new(&format!(
+                "light-performs-{performs}-{drawn}-{}",
+                source.len()
+            ));
+            let (mut ring, _) = Rig::on(&root.0).unwrap();
+            ring.take_requests(&root.0, "boot-test").unwrap();
+            let bus = Bus::new(&root.0).unwrap();
+            let mut asks = bus
+                .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "skills")
+                .unwrap();
+            let mut at = 0u64;
+            ring.tick(at);
+            assert!(!ring.performs());
+            let until = at + 10_000_000;
+            let mut asked = request(source, pai_msgs::Priority::Skill, until, "blue");
+            asked.pixels = drawn.then(|| vec![[0, 0, 255]; LightRequest::PIXELS]);
+            asks.publish_json(1, &asked).unwrap();
+            assert_eq!(taken(&mut ring, &mut at), Lit::of(true, "blue", 4));
+            assert_eq!(ring.performs(), performs, "{source} {drawn}");
+            assert_eq!(ring.feeling(), source == LightRequest::FEELING, "{source}");
+            ring.tick(until);
+            assert!(!ring.performs() && !ring.feeling(), "over");
+        }
     }
 
     /// Only a light the lamp's own mind turned down dims its words: not a brighter one, a skill's, or a lapsed one.

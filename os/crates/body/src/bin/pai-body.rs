@@ -1962,7 +1962,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
     let mut stand_asked = pai_bus::Bus::from_environment()
         .ok()
         .map(pai_body::stand_in::StandIn::on);
-    // Put to sleep by a hand on its head (`voice/mute`, #1362): it folds
+    // Put to sleep by a hand on its head (`gate/muted`, #1362): it folds
     // now and takes nothing new until woken. Only with `PAI_HEAD_TOUCH=on`;
     // looked at with the moods.
     let mut sleep = pai_body::sleep_in::enabled_from_environment()
@@ -3001,6 +3001,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
             let held_still = hold_in
                 .as_mut()
                 .is_some_and(|hold| hold.holds(now_us, |said| eprintln!("pai-body: {said}")));
+            let maybe_stop = hold_in.as_ref().is_some_and(|hold| hold.maybe_stop(now_us));
             if gesture.is_some_and(|clip| clip.name == pai_msgs::BodyMoveRequest::STAND)
                 && let Some(stand) = stand_asked.as_mut()
             {
@@ -3056,6 +3057,7 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 heard: name.as_mut().is_some_and(|name| name.heard_line()),
                 stopped,
                 held_still,
+                maybe_stop,
                 program,
             };
             // Read all the same, so that nothing kept from before the pause

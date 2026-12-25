@@ -47,6 +47,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `ears/sudden` | – | `pai-ears` |
 | `expression/state` | kept | `pai-expression` |
 | `gate/hold` | kept | `pai-gate` |
+| `gate/muted` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
 | `hearing/turn` | kept | `pai-voice` |
 | `humans/bodies/tracked` | – | `pai-eyes` |
@@ -85,7 +86,6 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
 | `voice/line` | – | `pai-voice` |
-| `voice/mute` | – | `pai-voice` |
 | `voice/playout` | – | `pai-voice` |
 | `voice/privacy` | – | `pai-voice` |
 | `voice/said` | – | `pai-voice` |

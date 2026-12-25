@@ -297,6 +297,9 @@ impl LightPattern {
 }
 
 impl LightRequest {
+    /// The source of the light that shows what the lamp feels, as `pai-act` passes it on. It says that it is one, and
+    /// never which.
+    pub const FEELING: &str = "expression-feeling";
     pub const TYPE: &str = "pai_msgs/LightRequest";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "light/request";

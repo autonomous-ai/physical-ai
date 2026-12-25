@@ -1,6 +1,7 @@
 {
   "model": "lamp-mind",
   "turns": [
+    {"when": "has a word for them", "say": "My agent couldn't tidy your notes."},
     {"when": "tidy my notes", "calls": [{"name": "start_agent_task", "arguments": {"task": "tidy my notes"}}]},
     {"role": "tool", "say": "My agent's on your notes."},
     {"when": "how did it go", "say": "It didn't work out."},

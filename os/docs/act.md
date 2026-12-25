@@ -237,7 +237,10 @@ before that.
   act, and `pai-voice` tells how the talk went under its id. The later ones take
   no turn: each goes on to `voice/say` as it came, or waits behind a first one
   that waits. After the talk's end, a stop, or a first one passed over, each is
-  refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk.
+  refused `cut`: stop writing. A `withdraw` of the first one's id stops the talk. A piece the
+  voice doesn't answer for in time is given up, and the whole talk is taken back from
+  the voice with it: it may have the piece, and would wait for the rest. A first piece
+  it had after all is `taken_back`, and the voice tells its end. One it does not give back is `no_answer`.
 - **The lamp's own remark waits for the voice** (`waits`), behind everything a
   person asked for: it finishes its sentence, then says what it noticed. One
   waits. A newer one is what the lamp would say now, so it takes the older one's
@@ -329,13 +332,13 @@ before that.
     most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
     (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
   - while the same speech's mark before it still plays, it waits for that one to end (`follows`): a living
-    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). Its words over
-    by then, it goes no further (`speech_over`). An act asked for with the tool
+    thing finishes its nod, then tilts its head. One place: the next mark takes it (`withdrawn`). A gesture belongs to
+    its words: once they are all said and it still waits, it goes no further (`speech_over`). An act asked for with the tool
     is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A talk given up before its first word (`expired`, `cancelled`) has no phrase, so the
     voice tells no end of one: its ask's `robot/outcome` is that end, unless a newer talk answers the same line. A phrase begun before the end keeps its move, so a mark at
-    the very end plays; a speech that is `cut` keeps none. One asked after that
+    the very end plays, unless one before it still does; a speech that is `cut` keeps none. One asked after that
     end waits: it is for another answer to the same line, which the talker
     writes after a cut. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no

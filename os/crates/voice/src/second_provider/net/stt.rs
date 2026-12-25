@@ -32,7 +32,7 @@ const FINISH: Duration = Duration::from_secs(15);
 /// How long the end of the line waits for `Finalize`'s final words before
 /// falling back to `CloseStream` (#779): on lamp-52e6 `CloseStream`'s took
 /// 0.56 to 0.66 s, so a proxy that passes `Finalize` answers well within.
-const FINALIZE: Duration = Duration::from_secs(1);
+pub const FINALIZE: Duration = Duration::from_secs(1);
 /// At most 10 s of 20 ms frames held: a longer quiet is sent after all.
 const MOST_HELD: usize = 500;
 /// About 6 s of 20 ms frames waiting to be written.
@@ -327,7 +327,7 @@ impl LineSound {
 }
 
 /// How far speech to text has listened, by one result of a line still open.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Listened {
     /// Where in the audio the result ends, in seconds.
     pub through: f64,
@@ -336,6 +336,10 @@ pub struct Listened {
     /// Its words, when it is final: they won't change. None for an interim
     /// result or one with no words.
     pub settled: Option<String>,
+    /// It is final: nothing up to `through` will change, words or none.
+    pub r#final: bool,
+    /// It is the answer to a `Finalize`: all that was sent before that is in.
+    pub asked_for: bool,
 }
 
 /// Where the last word of a `Results` message begins, in seconds: the end of
@@ -1425,6 +1429,8 @@ where
                             word_at: last_word_at(&text),
                             settled: (words.is_final && !words.transcript.is_empty())
                                 .then(|| words.transcript.clone()),
+                            r#final: words.is_final,
+                            asked_for: words.from_finalize,
                         });
                         if !words.transcript.is_empty() {
                             let _ = words_at.set(Instant::now());

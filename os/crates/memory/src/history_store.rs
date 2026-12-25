@@ -100,6 +100,30 @@ impl Days {
     }
 }
 
+impl Days {
+    /// The room's `lines`, each by its id and its time, were said by
+    /// `speaker`, whom the eyes know only now. A line that is gone, that has
+    /// somebody already, or whose time is another's stays as it is. How many
+    /// got them.
+    pub fn whose(&mut self, speaker: &str, lines: &[(u64, u64)]) -> Result<usize> {
+        if !pai_msgs::known::is_person_id(speaker) {
+            return Err(crate::nightly::bad(
+                "a speaker is the id of one person the eyes know",
+            ));
+        }
+        let tx = self.db.transaction()?;
+        let mut theirs = 0;
+        for (id, at) in lines {
+            theirs += tx.execute(
+                "INSERT INTO speakers(rid,speaker) SELECT rid,?1 FROM entries WHERE person=?2 AND id=?3 AND at_unix_ms=?4 AND kind='exchange' AND rid NOT IN (SELECT rid FROM speakers)",
+                params![speaker, Person::EVERYONE, id, at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(theirs)
+    }
+}
+
 /// The exchanges of who is `?1` after the number `?2`.
 const SAID_BY: &str = "SELECT rid,at_unix_ms,heard,said FROM entries WHERE kind='exchange' AND person=?1 AND rid>?2 UNION ALL SELECT e.rid,e.at_unix_ms,e.heard,e.said FROM speakers s JOIN entries e ON e.rid=s.rid WHERE s.speaker=?1 AND s.rid>?2 AND e.kind='exchange' AND e.person!=?1";
 
@@ -239,6 +263,47 @@ mod tests {
         assert_eq!(rest["exchanges"].as_array().unwrap().len(), 1, "{rest}");
         let room = ask(&mut store, json!({"op":"exchanges_after","after":0}));
         assert_eq!(room["exchanges"][0]["heard"], "room", "{room}");
+        drop(store);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Contract 0.239: a room line gets its person once the eyes know them, by its id and time
+    /// both; one that has somebody, or is gone, stays as it is.
+    #[test]
+    fn a_line_from_before_a_face_was_known_gets_its_person_once() {
+        const ANA: &str = "p-00000000000000aa";
+        const BEN: &str = "p-00000000000000bb";
+        let dir = dir("whose");
+        let mut store = open(&dir);
+        for n in 0..3 {
+            let line =
+                json!({"op":"append","at_unix_ms":NOON + n,"heard":format!("h{n}"),"said":"ok"});
+            ask(&mut store, line);
+        }
+        let mut whose = |who: &str, lines: Value| {
+            ask(
+                &mut store,
+                json!({"op":"whose","speaker":who,"lines":lines}),
+            )
+        };
+        assert_eq!(
+            whose(ANA, json!([[1, NOON], [2, NOON], [9, NOON]]))["theirs"],
+            1
+        );
+        assert_eq!(whose(BEN, json!([[1, NOON], [3, NOON + 2]]))["theirs"], 1);
+        assert_eq!(whose("guest", json!([[2, NOON + 1]]))["ok"], false);
+        for (who, heard) in [(ANA, "h0"), (BEN, "h2")] {
+            let theirs = ask(
+                &mut store,
+                json!({"op":"said_after","person":who,"after":0}),
+            );
+            let lines = theirs["exchanges"].as_array().unwrap();
+            assert_eq!((lines.len(), &lines[0]["heard"]), (1, &json!(heard)));
+        }
+        let gone = ask(&mut store, json!({"op":"forget_said","speaker":ANA}));
+        assert_eq!(gone["ok"], true, "{gone}");
+        let room = ask(&mut store, json!({"op":"said_after","after":0}));
+        assert_eq!(room["exchanges"].as_array().unwrap().len(), 2, "{room}");
         drop(store);
         std::fs::remove_dir_all(&dir).unwrap();
     }

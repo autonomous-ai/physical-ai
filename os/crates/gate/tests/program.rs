@@ -172,3 +172,136 @@ fn an_ask_to_stop_is_acknowledged_and_said_once() {
     assert!(ask("ask-3", pai_bus::monotonic_us() + 60_000_000).is_err());
     assert!(stops.recv(Duration::from_millis(200)).unwrap().is_none());
 }
+
+/// `gate/mute` against the program itself: a mute is answered once it is on
+/// disk and the senses say `muted`; the gate killed and started again is still
+/// muted; a lift opens it, and a lift that gives a reason is refused.
+#[test]
+fn a_mute_asked_is_kept_across_a_gate_killed_and_lifted_only_by_asking() {
+    use pai_msgs::{
+        ClockStamp, ControlsState, GateMuteBy, GateMuteReply, GateMuteRequest, HoldTier, MutedBy,
+        PrivacySwitch, VoiceMute,
+    };
+    let root = tempfile::Builder::new()
+        .prefix("gm")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let state = root.path().join("state");
+    std::fs::create_dir(&state).unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let mut senses = bus
+        .subscribe_typed(GateSenses::TOPIC, "test", GateSenses::TYPE)
+        .unwrap();
+    let start = || {
+        Running(
+            Command::new(env!("CARGO_BIN_EXE_pai-gate"))
+                .env_clear()
+                .env("LAMPOS_CONTAINER", "1")
+                .arg("--bus-root")
+                .arg(root.path().join("bus"))
+                .arg("--state-dir")
+                .arg(&state)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        )
+    };
+    let mut asked = 0;
+    let mut ask = |muted: bool, muted_by: Option<MutedBy>| {
+        let body = serde_json::to_value(GateMuteRequest {
+            muted,
+            reason: None,
+            muted_by,
+            by: GateMuteBy::Button,
+        })
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            asked += 1;
+            // A client of its own for each: the gate it asks may be a new one.
+            let answer = pai_bus::service::Client::new_private(
+                &bus,
+                GateMuteRequest::SERVICE,
+                GateMuteRequest::STEM,
+                "test",
+            )
+            .unwrap()
+            .call(&format!("ask-{asked}"), &body, Duration::from_secs(1));
+            match answer {
+                Ok(reply) => return Ok(serde_json::from_value::<GateMuteReply>(reply).unwrap()),
+                Err(error) if error.to_string().contains("gate/mute takes") => return Err(()),
+                Err(error) => assert!(Instant::now() < deadline, "{error}"),
+            }
+        }
+    };
+    // The controls, whose slide is open: nothing but a mute shuts the senses.
+    let mut controls = bus
+        .publisher_declared(ControlsState::TOPIC, &ControlsState::declaration(), "test")
+        .unwrap();
+    let stamp = || ClockStamp {
+        clock_id: "boot".into(),
+        at_us: pai_bus::monotonic_us(),
+        sequence: 1,
+    };
+    let open_slide = || ControlsState {
+        stamp: stamp(),
+        session_id: "controls".into(),
+        enabled: true,
+        ready: true,
+        fault: None,
+        buttons: Vec::new(),
+        head_active: false,
+        base_ready: true,
+        base_held_us: None,
+        base_tier: HoldTier::None,
+        latest_stop: None,
+        latest_mute: None,
+        event_sequence: 0,
+        rejected_inputs: 0,
+        privacy: Some(PrivacySwitch {
+            stamp: stamp(),
+            reader_session_id: "reader".into(),
+            muted: Some(false),
+            fault: None,
+        }),
+        no_privacy_slide: false,
+    };
+    let mut senses_say = |want: (bool, Option<&str>)| {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        loop {
+            controls
+                .publish_json(pai_bus::monotonic_us(), &open_slide())
+                .unwrap();
+            let said = senses.recv(Duration::from_millis(200)).unwrap();
+            let said = said.and_then(|said| said.parse::<GateSenses>().ok());
+            if said
+                .as_ref()
+                .is_some_and(|said| (said.open, said.why.as_deref()) == want)
+            {
+                return;
+            }
+            assert!(Instant::now() < deadline, "never said {want:?}: {said:?}");
+        }
+    };
+    let kept = |muted| Ok(GateMuteReply { muted, kept: true });
+    // The mute on its own, as the readers of it have it.
+    let muted_says = || {
+        let said = bus.latest(VoiceMute::GATE_TOPIC).unwrap().expect("said");
+        let said: VoiceMute = said.parse().unwrap();
+        (said.muted, said.muted_by)
+    };
+    let first = start();
+    assert_eq!(ask(true, Some(MutedBy::Button)), kept(true));
+    assert!(state.join("mute.json").exists());
+    drop(first);
+    let _second = start();
+    senses_say((false, Some("muted")));
+    assert_eq!(muted_says(), (true, Some(MutedBy::Button)));
+    assert_eq!(ask(false, Some(MutedBy::Button)), Err(()));
+    senses_say((false, Some("muted")));
+    assert_eq!(ask(false, None), kept(false));
+    senses_say((true, None));
+    assert_eq!(muted_says(), (false, None));
+}
