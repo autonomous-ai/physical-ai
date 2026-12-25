@@ -964,8 +964,10 @@ pub fn lent<C, R>(
 
 /// A recall's entries for the model, oldest first: each day once, with the day before it and the
 /// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
-/// under it what was said and kept that day, each with its hour: without it, somebody back after an
-/// hour had only "today" (Results, 26 Dec). Told with each entry, the days were a third of all
+/// under it what was said and kept that day. What was said today has its hour: without it, somebody
+/// back after an hour had only "today" (Results, 26 Dec). A kept thing has its number alone: with an
+/// hour before it too, a correction named another thing's number more often (core-loop-m2's count,
+/// 26 Dec). Told with each entry, the days were a third of all
 /// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
@@ -978,9 +980,14 @@ pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<Stri
         };
         let at = now.zip(entry["at_unix_ms"].as_u64());
         let day = at.map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
-        let line = at.map_or(line.clone(), |((zone, _), at)| {
-            format!("{} {line}", crate::time::hour_of(zone, at))
-        });
+        let line = match at {
+            Some(((zone, now_ms), at))
+                if entry["kind"] == "exchange" && zone.day(at) == zone.day(now_ms) =>
+            {
+                format!("{} {line}", crate::time::hour_of(zone, at))
+            }
+            _ => line,
+        };
         match (&day, lines.last_mut()) {
             (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
             (Some(day), _) => lines.push(format!("on {day}:\n  - {line}")),
