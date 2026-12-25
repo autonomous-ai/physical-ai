@@ -1968,6 +1968,8 @@ struct Shared {
     made_by: Mutex<Option<(u64, Instant)>>,
     /// The fixed answers' clips, rendered ahead ([`FixedClips`]).
     fixed_clips: Arc<FixedClips>,
+    /// [`Engine::make_lines_ahead`] is under way, or has nothing more to make.
+    lines_ahead: AtomicBool,
     /// A turn after a quiet spell opens with [`ANNOUNCEMENT`]: not when
     /// this route is the lamp's only voice (`LAMP_VOICE_ROUTE=second`).
     announce: bool,
@@ -3720,18 +3722,11 @@ impl Cues {
         let services = services.clone();
         tokio::spawn(async move {
             for words in CUE_WORDS {
-                let mut clip = Vec::new();
-                let mut speech = services.speak(words.to_owned());
-                while let Some(Ok(packet)) = speech.next().await {
-                    clip.extend(packet);
-                    if clip.len() >= CUE_MOST_SAMPLES {
-                        break;
-                    }
-                }
+                let clip = Self::clip(&services, words).await;
                 if let Ok(mut clips) = cues.clips.lock()
                     && !clip.is_empty()
                 {
-                    clips.push(soft(clip));
+                    clips.push(clip);
                 }
             }
             // None came (speech failed): tried again at the next spoken turn.
@@ -3742,6 +3737,35 @@ impl Cues {
                 cues.rendering.store(false, Ordering::Release);
             }
         });
+    }
+
+    /// `words` as a wait's sound; empty if the voice failed.
+    async fn clip(services: &Arc<dyn Services>, words: &str) -> Vec<i16> {
+        let mut clip = Vec::new();
+        let mut speech = services.speak(words.to_owned());
+        while let Some(Ok(packet)) = speech.next().await {
+            clip.extend(packet);
+            if clip.len() >= CUE_MOST_SAMPLES {
+                break;
+            }
+        }
+        soft(clip)
+    }
+
+    /// The sounds as the voice says them now, in place of the ones kept.
+    async fn say_again(&self, services: &Arc<dyn Services>) {
+        let mut again = Vec::new();
+        for words in CUE_WORDS {
+            let clip = Self::clip(services, words).await;
+            if !clip.is_empty() {
+                again.push(clip);
+            }
+        }
+        if !again.is_empty()
+            && let Ok(mut clips) = self.clips.lock()
+        {
+            *clips = again;
+        }
     }
 
     /// The next sound, never the one played last; none until rendered.
@@ -3830,6 +3854,21 @@ impl DownLine {
                 line.rendering.store(false, Ordering::Release);
             }
         });
+    }
+
+    /// `clip`, `text` of [`DOWN_LINES`] said again, in place of the one kept.
+    fn replace(&self, text: &str, clip: Vec<i16>) {
+        for (slot, line) in [&self.clip, &self.again, &self.cannot, &self.limit]
+            .into_iter()
+            .zip(DOWN_LINES)
+        {
+            if line == text
+                && let Ok(mut kept) = slot.lock()
+            {
+                *kept = Some(clip);
+                return;
+            }
+        }
     }
 
     /// The line to say now, if rendered, and whether it is
@@ -4019,6 +4058,27 @@ impl FixedClips {
             clips.push((english, clip));
         }
     }
+
+    /// `clip`, `english` said again, in place of the one kept.
+    fn replace(&self, english: &'static str, clip: Vec<i16>) {
+        if let Ok(mut clips) = self.clips.lock() {
+            clips.retain(|(line, _)| *line != english);
+            clips.push((english, clip));
+        }
+    }
+}
+
+/// A line the route keeps a clip of, for [`Engine::make_lines_ahead`].
+#[derive(Clone, Copy)]
+enum KeptLine {
+    /// The wait's sounds ([`Cues`]), all of them.
+    Cues,
+    /// One of [`DOWN_LINES`], in English.
+    Down(&'static str),
+    /// A fixed answer ([`FixedClips`]), in English.
+    Fixed(&'static str),
+    /// The care line (`LAMP_CARE_LINE`).
+    Care,
 }
 
 /// One of the route's fixed answers to `request` (`english`, said in the
@@ -4181,7 +4241,7 @@ async fn play_words(
                 net::Turn {
                     request,
                     heard_at,
-                    later: false,
+                    piece: 1,
                 },
             );
             let mut failed = false;
@@ -4477,6 +4537,60 @@ impl Shared {
             );
         }
         quiet
+    }
+}
+
+impl Shared {
+    /// `line` made in the answers' voice ([`Services::make_ahead`]): whether
+    /// any of it is new made.
+    async fn make_ahead(&self, line: KeptLine) -> Result<bool, String> {
+        let fixed = |english| crate::language::fixed_in(self.language, english).to_owned();
+        let words = match line {
+            KeptLine::Cues => CUE_WORDS.map(str::to_owned).to_vec(),
+            KeptLine::Down(english) | KeptLine::Fixed(english) => vec![fixed(english)],
+            KeptLine::Care => self.care.iter().map(|care| care.line()).collect(),
+        };
+        let mut made = false;
+        for words in words {
+            made |= self.services.make_ahead(words).await?;
+        }
+        Ok(made)
+    }
+
+    /// `line`'s kept clip replaced with it as the voice says it now; the one
+    /// kept stays if the voice fails.
+    async fn say_again(&self, line: KeptLine) {
+        let fixed = |english| crate::language::fixed_in(self.language, english);
+        match line {
+            KeptLine::Cues => {
+                if let Some(cues) = &self.cues {
+                    cues.say_again(&self.services).await;
+                }
+            }
+            KeptLine::Down(english) => {
+                let clip = render_line(&self.services, fixed(english)).await;
+                if let Some(down) = self.down.as_ref().filter(|_| !clip.is_empty()) {
+                    down.replace(english, clip);
+                }
+            }
+            KeptLine::Fixed(english) => {
+                let clip = render_line(&self.services, fixed(english)).await;
+                if !clip.is_empty() {
+                    self.fixed_clips.replace(english, clip);
+                }
+            }
+            KeptLine::Care => {
+                if let Some(care) = &self.care {
+                    let line = care.line();
+                    let clip = clip_up_to(
+                        self.services.speak(line.clone()),
+                        crate::care_line::MOST_SAMPLES,
+                    )
+                    .await;
+                    care.keep_clip(&line, clip);
+                }
+            }
+        }
     }
 }
 
@@ -5137,6 +5251,7 @@ impl Engine {
                 setup_authority: Mutex::new(None),
                 made_by: Mutex::new(None),
                 fixed_clips: Arc::default(),
+                lines_ahead: AtomicBool::new(false),
                 announce: true,
                 heard_last: Mutex::new(None),
                 lamp_said: Mutex::new((0, String::new())),
@@ -8369,13 +8484,71 @@ impl Engine {
             down.render(&self.shared.services, self.shared.language);
         }
         self.render_fixed_answers();
+        self.make_lines_ahead();
     }
 
-    /// The fixed answers switched on, rendered ahead in the owner's
-    /// language, so none waits on the voice after a cut ([`FixedClips`]).
-    fn render_fixed_answers(&self) {
+    /// The lines rendered ahead, made in the voice the answers are said in
+    /// where that is another ([`Services::make_ahead`]: the person's own
+    /// HeyGen voice), one at a time as its service has room, and each kept
+    /// clip replaced once it is. One pass at a time; one that fails ends
+    /// there and goes on at the next line, and after a whole one there is
+    /// nothing more to make.
+    fn make_lines_ahead(&self) {
+        let shared = self.shared.clone();
+        if shared.lines_ahead.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let mut lines = Vec::new();
+        if shared.cues.is_some() {
+            lines.push(KeptLine::Cues);
+        }
+        if shared.care.is_some() {
+            lines.push(KeptLine::Care);
+        }
+        if shared.down.is_some() {
+            lines.extend(DOWN_LINES.map(KeptLine::Down));
+        }
+        lines.extend(self.fixed_lines().into_iter().map(KeptLine::Fixed));
+        tokio::spawn(async move {
+            let mut made = Vec::new();
+            let mut failed = None;
+            for line in lines {
+                match shared.make_ahead(line).await {
+                    Ok(true) => {
+                        shared.say_again(line).await;
+                        made.push(line);
+                    }
+                    Ok(false) => {}
+                    Err(why) => {
+                        failed = Some(why);
+                        break;
+                    }
+                }
+            }
+            // One still being rendered in the other voice when it was
+            // replaced was kept after it: replaced again.
+            for line in &made {
+                shared.say_again(*line).await;
+            }
+            if !made.is_empty() {
+                eprintln!(
+                    "lamp-voice second: {} of the lines said ahead are now in the answers' voice",
+                    made.len()
+                );
+            }
+            if let Some(why) = failed {
+                eprintln!(
+                    "lamp-voice second: a line said ahead could not be made in the answers' voice ({why}); trying again at the next line"
+                );
+                shared.lines_ahead.store(false, Ordering::Release);
+            }
+        });
+    }
+
+    /// The fixed answers switched on, in English.
+    fn fixed_lines(&self) -> Vec<&'static str> {
         let shared = &self.shared;
-        let lines: Vec<&'static str> = [
+        [
             (shared.spoken_stop_ends, crate::spoken_stop::LINE),
             (
                 shared.spoken_stop_ends,
@@ -8413,10 +8586,16 @@ impl Engine {
         )
         // And the pieces the time is said from there (#7642), last.
         .chain(limit_local::time_pieces().filter(|_| shared.limit_local))
-        .collect();
+        .collect()
+    }
+
+    /// The fixed answers switched on, rendered ahead in the owner's
+    /// language, so none waits on the voice after a cut ([`FixedClips`]).
+    fn render_fixed_answers(&self) {
+        let shared = &self.shared;
         shared
             .fixed_clips
-            .render(&shared.services, shared.language, lines);
+            .render(&shared.services, shared.language, self.fixed_lines());
         // The care line (`LAMP_CARE_LINE`), rendered ahead for the lamp's
         // region and language now, so a voice down later still says it (the
         // first builder's P2 on #7752). Rendered again the next time if not.
@@ -8591,6 +8770,7 @@ impl Engine {
                 if let Some(cues) = &self.shared.cues {
                     cues.render(&self.shared.services);
                 }
+                self.make_lines_ahead();
                 // A new line is not the sentence unless it is said to be.
                 crate::thread::count_only(None);
                 // Going on from a request whose end went early and was given
@@ -18396,8 +18576,11 @@ impl Services for LettingGo {
     ) -> futures_util::stream::BoxStream<'static, net::Result<Vec<i16>>> {
         self.0.speak_for(text, turn)
     }
-    fn audio_ends(&self, request: u64, at: std::time::Instant) {
-        self.0.audio_ends(request, at);
+    fn reaches(&self, request: u64, piece: usize, silent_at: std::time::Instant) {
+        self.0.reaches(request, piece, silent_at);
+    }
+    fn make_ahead(&self, text: String) -> BoxFuture<'static, Result<bool, String>> {
+        self.0.make_ahead(text)
     }
     fn spoken(&self, request: u64) {
         self.0.spoken(request);
@@ -21642,7 +21825,7 @@ async fn answer(
             net::Turn {
                 request,
                 heard_at,
-                later: false,
+                piece: 0,
             },
         )
     });
@@ -27481,7 +27664,7 @@ struct Playback<'a> {
 impl Playback<'_> {
     async fn say(
         &self,
-        mut queued: mpsc::Receiver<(String, Packets, bool)>,
+        mut queued: mpsc::Receiver<Queued>,
         mut round_waited: tokio::sync::watch::Receiver<bool>,
     ) -> Result<String, Stop> {
         let Self {
@@ -27527,7 +27710,7 @@ impl Playback<'_> {
                 },
                 _ => queued.recv().await,
             };
-            let Some((text, packets, ends)) = next else {
+            let Some((text, packets, ends, number)) = next else {
                 break;
             };
             // Nothing of it goes out while its pause's grace keeps it back
@@ -27595,7 +27778,7 @@ impl Playback<'_> {
                         net::Turn {
                             request,
                             heard_at,
-                            later: false,
+                            piece: number,
                         },
                     );
                     (joined, speech)
@@ -27608,6 +27791,14 @@ impl Playback<'_> {
                     .boxed(),
                 ),
             };
+            // Its turn to be heard: how long its voice may still be waited for.
+            shared.services.reaches(
+                request,
+                number,
+                audio_end
+                    .unwrap_or_else(tokio::time::Instant::now)
+                    .into_std(),
+            );
             let mut played = false;
             let mut piece_samples = 0;
             loop {
@@ -27649,9 +27840,7 @@ impl Playback<'_> {
                     let length = Duration::from_micros(
                         samples.len() as u64 * 1_000_000 / u64::from(net::TTS_SAMPLE_RATE),
                     );
-                    let end = audio_end.map_or(now, |end| end.max(now)) + length;
-                    audio_end = Some(end);
-                    shared.services.audio_ends(request, end.into_std());
+                    audio_end = Some(audio_end.map_or(now, |end| end.max(now)) + length);
                 }
                 for part in samples.chunks(PACKET_SAMPLES) {
                     let audio = ProviderOutput::Audio {
@@ -28018,6 +28207,11 @@ async fn finish_reply(
 }
 type Packets = mpsc::Receiver<net::Result<Vec<i16>>>;
 
+/// A piece on its way to be said: its words, its audio, whether its
+/// generation ends once it is played, and which piece of the answer it is
+/// ([`net::Turn::piece`]).
+type Queued = (String, Packets, bool, usize);
+
 /// Speech of `text` downloading into its own queue, in the turn's set so
 /// that it stops with the turn.
 fn start_speech(
@@ -28083,7 +28277,7 @@ struct Queue<'a> {
     announcement: Option<Packets>,
     /// Each piece with whether its generation completes once it is played
     /// (the make's waiting lines on the one run path, #7371).
-    sentences: mpsc::Sender<(String, Packets, bool)>,
+    sentences: mpsc::Sender<Queued>,
     /// Some of the answer itself is on its way.
     started: bool,
     /// How many pieces of it went to the voice: whether a round said any.
@@ -28149,7 +28343,11 @@ impl Drop for Queue<'_> {
 impl Queue<'_> {
     async fn announce(&mut self) -> Result<(), Stop> {
         match self.announcement.take() {
-            Some(packets) => self.send(ANNOUNCEMENT.to_owned(), packets, false).await,
+            Some(packets) => self
+                .sentences
+                .send((ANNOUNCEMENT.to_owned(), packets, false, 0))
+                .await
+                .map_err(|_| Stop::Gone),
             None => Ok(()),
         }
     }
@@ -28239,7 +28437,7 @@ impl Queue<'_> {
         let turn = net::Turn {
             request: self.request,
             heard_at: self.heard_at,
-            later: self.pieces > 1,
+            piece: self.pieces,
         };
         let packets = start_speech(self.shared, self.speech, spoken, turn);
         self.send(text, packets, ends).await
@@ -28280,7 +28478,7 @@ impl Queue<'_> {
     async fn send(&mut self, text: String, packets: Packets, ends: bool) -> Result<(), Stop> {
         // Closed only when the saying half stopped; its error is the one kept.
         self.sentences
-            .send((text, packets, ends))
+            .send((text, packets, ends, self.pieces))
             .await
             .map_err(|_| Stop::Gone)
     }

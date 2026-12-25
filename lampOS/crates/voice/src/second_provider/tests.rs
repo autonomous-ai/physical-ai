@@ -124,10 +124,11 @@ struct Script {
     silent_once: Mutex<Vec<&'static str>>,
     /// Every sentence asked of the voice, in order.
     spoken: Mutex<Vec<String>>,
-    /// Of an answer's pieces, whether each was asked as a later one.
-    later: Mutex<Vec<bool>>,
-    /// When the audio given to the speaker was said to end, by request.
-    audio_ends: Mutex<Vec<(u64, Instant)>>,
+    /// Which piece of its answer each was asked as.
+    pieces: Mutex<Vec<usize>>,
+    /// Each piece whose turn to be heard was told, by request, and when the
+    /// audio before it ends.
+    reached: Mutex<Vec<(u64, usize, Instant)>>,
     /// Pieces the voice could not start twice (`services::UNSAID`, #4338).
     unsaid: &'static [&'static str],
     /// Speech of this sentence never ends.
@@ -388,12 +389,15 @@ impl Services for Script {
         text: String,
         turn: net::Turn,
     ) -> BoxStream<'static, net::Result<Vec<i16>>> {
-        self.later.lock().unwrap().push(turn.later);
+        self.pieces.lock().unwrap().push(turn.piece);
         self.speak(text)
     }
 
-    fn audio_ends(&self, request: u64, at: Instant) {
-        self.audio_ends.lock().unwrap().push((request, at));
+    fn reaches(&self, request: u64, piece: usize, silent_at: Instant) {
+        self.reached
+            .lock()
+            .unwrap()
+            .push((request, piece, silent_at));
     }
 
     fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
@@ -23364,10 +23368,10 @@ async fn a_piece_not_started_twice_is_said_with_the_next_one() {
 }
 
 /// The voice is told what it needs to wait well for an answer's later
-/// pieces: which they are, and when the audio given to the speaker so far
-/// ends, later with each piece's audio.
+/// pieces: which piece each is, and, as each one's turn to be heard comes,
+/// when the audio before it ends.
 #[tokio::test]
-async fn the_voice_is_told_the_later_pieces_and_when_the_audio_ends() {
+async fn the_voice_is_told_each_piece_and_when_its_turn_to_be_heard_comes() {
     let said = [
         "The first one is here.",
         "The second one is here.",
@@ -23383,13 +23387,12 @@ async fn the_voice_is_told_the_later_pieces_and_when_the_audio_ends() {
     engine.submit(written(1, "Tell me three things."));
     turn(&mut engine).await;
     assert_eq!(*script.spoken.lock().unwrap(), said);
-    assert_eq!(*script.later.lock().unwrap(), [false, true, true]);
-    let ends = script.audio_ends.lock().unwrap();
-    assert_eq!(ends.len(), 3);
-    assert!(ends.iter().all(|(request, _)| *request == 1));
-    assert!(ends.windows(2).all(|two| two[0].1 < two[1].1), "{ends:?}");
-    // Three pieces of 1,500 samples at 24 kHz.
-    assert!(ends[2].1 >= began + Duration::from_micros(3 * 62_500));
+    assert_eq!(*script.pieces.lock().unwrap(), [1, 2, 3]);
+    let reached = script.reached.lock().unwrap();
+    let told: Vec<_> = reached.iter().map(|(at, piece, _)| (*at, *piece)).collect();
+    assert_eq!(told, [(1, 1), (1, 2), (1, 3)]);
+    // Two pieces of 1,500 samples at 24 kHz are heard before the third.
+    assert!(reached[2].2 >= began + Duration::from_micros(2 * 62_500));
 }
 
 /// #4338: the answer's last piece not started twice has nothing to go
@@ -27322,4 +27325,89 @@ async fn agent_quoted_audio_at_the_limit_needs_clean_eof() {
         assert!(script.asked.lock().unwrap().is_empty());
         assert!(calls.lock().unwrap().is_empty());
     }
+}
+
+/// A voice whose lines said ahead are its own only once made: a line is `1`s
+/// till then and `2`s after. The making of `fails` fails.
+#[derive(Default)]
+struct MadeAhead {
+    made: Arc<Mutex<Vec<String>>>,
+    fails: Arc<Mutex<Option<String>>>,
+}
+
+impl Services for MadeAhead {
+    fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
+        Box::pin(async { Err(net::Error::Protocol("no listening here")) })
+    }
+
+    fn chat(&self, _: Vec<Message>) -> BoxStream<'static, net::Result<ChatEvent>> {
+        stream::empty().boxed()
+    }
+
+    fn speak(&self, text: String) -> BoxStream<'static, net::Result<Vec<i16>>> {
+        let said = if self.made.lock().unwrap().contains(&text) {
+            2
+        } else {
+            1
+        };
+        stream::once(async move { Ok(vec![said; 960]) }).boxed()
+    }
+
+    fn make_ahead(&self, text: String) -> BoxFuture<'static, Result<bool, String>> {
+        let (made, fails) = (self.made.clone(), self.fails.clone());
+        Box::pin(async move {
+            if fails.lock().unwrap().as_ref() == Some(&text) {
+                return Err("at its limit".to_owned());
+            }
+            let mut made = made.lock().unwrap();
+            let new = !made.contains(&text);
+            if new {
+                made.push(text);
+            }
+            Ok(new)
+        })
+    }
+}
+
+/// The lines said ahead are there at once in the lamp's voice, and each
+/// clip is replaced once it is made in the answers' voice; a line that fails
+/// ends the pass, which goes on from there at the next line, and once every
+/// line is made none is asked again.
+#[tokio::test]
+async fn the_lines_said_ahead_become_the_answers_voice_once_made() {
+    let services = MadeAhead::default();
+    let (made, fails) = (services.made.clone(), services.fails.clone());
+    let line = crate::spoken_stop::LINE;
+    *fails.lock().unwrap() = Some(line.to_owned());
+    let engine = Engine::with_clock(
+        Arc::new(services),
+        Arc::new(|| "SYSTEM".to_owned().into()),
+        Arc::new(|_, _, _, _| Box::pin(async { json!({"ok": true}) })),
+        Arc::new(Instant::now),
+    )
+    .ending_spoken_stops(true);
+    engine.render_lines();
+    let kept = |english| engine.shared.fixed_clips.kept(english);
+    let settled = async |ahead: bool| {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            while kept(line).is_none()
+                || engine.shared.fixed_clips.rendering.load(Ordering::Acquire)
+                || engine.shared.lines_ahead.load(Ordering::Acquire) != ahead
+                || (ahead && kept(line).is_none_or(|clip| clip[0] != 2))
+            {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .expect("settled");
+    };
+    settled(false).await;
+    assert_eq!(kept(line).unwrap()[0], 1, "the lamp's, there at once");
+    fails.lock().unwrap().take();
+    engine.make_lines_ahead();
+    settled(true).await;
+    let all = made.lock().unwrap().len();
+    engine.make_lines_ahead();
+    tokio::task::yield_now().await;
+    assert_eq!(made.lock().unwrap().len(), all, "none is made twice");
 }

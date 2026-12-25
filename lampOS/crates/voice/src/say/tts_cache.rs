@@ -369,8 +369,8 @@ pub struct TtsCache {
     /// [`Self::streaming`]: Phonon on the lamp's say lines, played as
     /// their sound comes. None for every other voice.
     stream: Option<Stream>,
-    /// [`Self::keeping_fixed_lines_in_lamps`].
-    fixed_in_lamps: bool,
+    /// [`Self::making_fixed_lines_ahead`].
+    ahead: Option<Render>,
 }
 
 impl std::fmt::Debug for TtsCache {
@@ -398,17 +398,18 @@ impl TtsCache {
             rendering: Mutex::new(std::collections::HashSet::new()),
             lamps: None,
             stream: None,
-            fixed_in_lamps: false,
+            ahead: None,
         }
     }
 
     /// The fixed lines, the ones kept and warmed ([`Self::samples`],
-    /// [`Self::warm`]), stay the lamp's own voice's, kept under its key; only
-    /// the exact lines asked to say are rendered in this voice, each when
-    /// asked. For a voice with a request limit a minute (HeyGen's 30), whose
-    /// two dozen fixed lines are never rendered at once at the lamp's start.
-    pub fn keeping_fixed_lines_in_lamps(mut self) -> Self {
-        self.fixed_in_lamps = true;
+    /// [`Self::warm`]), are rendered in the lamp's own voice first, so each
+    /// is there at once, then in this one by `ahead`, one at a time as the
+    /// service has room, and played in this one from then on. For a voice
+    /// with a request limit a minute (HeyGen's 30), whose two dozen fixed
+    /// lines would else take the minute an answer needs.
+    pub fn making_fixed_lines_ahead(mut self, ahead: Render) -> Self {
+        self.ahead = Some(ahead);
         self
     }
 
@@ -579,9 +580,14 @@ impl TtsCache {
     /// [`Self::samples`] and the voice that said them: a line kept in the
     /// person's voice plays theirs even while it gives way.
     fn samples_said(&self, text: &str) -> Result<(Vec<i16>, SaidIn), String> {
-        if self.fixed_in_lamps
+        if self.ahead.is_some()
             && let Some(lamps) = &self.lamps
         {
+            if !(lamps.lost)()
+                && let Some(theirs) = read(&self.path(text))
+            {
+                return Ok((theirs, SaidIn::Own));
+            }
             return lamps
                 .cache
                 .samples_here(text)
@@ -1052,6 +1058,60 @@ impl TtsCache {
                 other => other.map(drop),
             })
             .fold(Ok(()), Result::and)
+            .and_then(|()| self.warm_ahead(lines))
+    }
+
+    /// Each of `lines` not kept in this voice yet, rendered by
+    /// [`Self::making_fixed_lines_ahead`]'s and kept. The first that fails
+    /// ends the pass, the rest asked again with it on a later try: the
+    /// service is not reached, or is at its limit.
+    fn warm_ahead(&self, lines: &[&str]) -> Result<(), String> {
+        let (Some(ahead), Some(lamps)) = (&self.ahead, &self.lamps) else {
+            return Ok(());
+        };
+        for line in lines {
+            let path = self.path(line);
+            if (lamps.lost)() {
+                return Ok(());
+            }
+            if read(&path).is_some() || self.refuses(line) {
+                continue;
+            }
+            match ahead(line) {
+                Ok(samples) => self.keep(line, &path, &samples).or_else(|why| {
+                    // Never asked again: the lamp's says it, as any line
+                    // this voice can't.
+                    if why == REFUSED { Ok(()) } else { Err(why) }
+                })?,
+                Err(_) if (lamps.lost)() => return Ok(()),
+                Err(_) => return Err(FOR_NOW.to_owned()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether `text` rendered empty or too long before.
+    fn refuses(&self, text: &str) -> bool {
+        self.rendering
+            .lock()
+            .unwrap_or_else(|held| held.into_inner())
+            .contains(text)
+    }
+
+    /// `samples`, `text` rendered, kept at `path`; [`REFUSED`] when empty or
+    /// too long, and the line is never asked again.
+    fn keep(&self, text: &str, path: &Path, samples: &[i16]) -> Result<(), String> {
+        if samples.is_empty() || samples.len() > MOST_FRAMES as usize {
+            self.rendering
+                .lock()
+                .unwrap_or_else(|held| held.into_inner())
+                .insert(text.to_owned());
+            return Err(REFUSED.into());
+        }
+        if let Err(why) = self.store(path, samples) {
+            eprintln!("lamp-voice: a line rendered for the speech cache was not kept: {why}");
+        }
+        Ok(())
     }
 
     /// Written whole or not at all: the lamp is unplugged after a shutdown.
@@ -1458,6 +1518,63 @@ fn render_pcm(
     })
 }
 
+/// `text` rendered whole in the person's own voice `own`, at `base_url`, as
+/// a line made ahead of its need ([`PcmTts::line_ahead`]): it waits while
+/// answers need the service. On a runtime of its own; `refused` as
+/// [`render_pcm`]'s.
+///
+/// [`PcmTts::line_ahead`]: crate::second_provider::net::PcmTts::line_ahead
+fn render_pcm_ahead(
+    base_url: &str,
+    own: &crate::second_config::OwnPcmVoice,
+    text: &str,
+    refused: &dyn Fn(u16),
+) -> Result<Vec<i16>, String> {
+    use crate::second_provider::net::{Error, PcmTts};
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|why| why.to_string())?;
+    runtime.block_on(async {
+        PcmTts::persons(own.provider, base_url, own.key.expose().trim(), &own.voice)
+            .map_err(|why| why.to_string())?
+            .line_ahead(text, render_within(text))
+            .await
+            .map_err(|why| {
+                if let Error::Status(status @ (401 | 403)) = why {
+                    refused(status);
+                }
+                why.to_string()
+            })
+    })
+}
+
+/// The route's own lines ([`crate::second_provider`]'s wait sounds, fixed
+/// answers and care line) in the person's own voice `own`, at `base_url`,
+/// each made ahead once ([`render_pcm_ahead`]) and kept in `dir`, so a lamp
+/// that starts again has them at once and the person pays for each once.
+pub(crate) fn route_lines(
+    dir: &Path,
+    base_url: &str,
+    own: &crate::second_config::OwnPcmVoice,
+    language: &str,
+) -> TtsCache {
+    let voice = own_pcm_voice(own.provider.id(), &own.voice, base_url);
+    let (base_url, own) = (base_url.to_owned(), own.clone());
+    TtsCache::new(
+        dir,
+        &voice,
+        pcm_model(own.provider.name()),
+        language,
+        Box::new(move |text: &str| render_pcm_ahead(&base_url, &own, text, &|_| {})),
+    )
+}
+
+/// Where [`route_lines`] are kept on a lamp.
+pub(crate) fn route_dir() -> PathBuf {
+    crate::sim_state::folder(DIR).join("route")
+}
+
 /// `text` rendered whole by Phonon on the lamp (#8754), `lamp-phonon` at
 /// `socket` in `voice`, within [`phonon_render_within`], on a runtime of its own;
 /// an error when it is not up ([`NOT_UP`]: the model still being loaded or
@@ -1635,6 +1752,8 @@ pub(crate) struct Renderers {
     pub gemini: Box<dyn Fn(crate::second_config::OwnGeminiVoice, Refused) -> Render>,
     /// The person's own Gradium or HeyGen voice, at the service's own API.
     pub pcm: Box<dyn Fn(crate::second_config::OwnPcmVoice, Refused) -> Render>,
+    /// The same, a line made ahead of its need ([`render_pcm_ahead`]).
+    pub pcm_ahead: Box<dyn Fn(crate::second_config::OwnPcmVoice, Refused) -> Render>,
     /// Phonon on the lamp (#8754), `lamp-phonon` at its socket, in the
     /// chosen voice: a line made whole, to be kept.
     pub phonon: Box<dyn Fn(lamp_msgs::phonon::Voice) -> Render>,
@@ -1657,6 +1776,11 @@ impl Renderers {
             pcm: Box::new(|own, refused| {
                 Box::new(move |text: &str| {
                     render_pcm(own.provider.base_url(), &own, text, &*refused)
+                })
+            }),
+            pcm_ahead: Box::new(|own, refused| {
+                Box::new(move |text: &str| {
+                    render_pcm_ahead(own.provider.base_url(), &own, text, &*refused)
                 })
             }),
             phonon: Box::new(|voice| {
@@ -1776,30 +1900,31 @@ pub(crate) fn voiced(
     // exact one through the say service, in their voice, as the route's
     // answers are; before, all of them were the lamp's. `with_own_keys`
     // keeps it alone, never beside another own voice, and leaves it out
-    // where the service lacks the lamp's language. HeyGen's fixed lines stay
-    // the lamp's own (a request limit a minute, and two dozen lines at start);
-    // Gradium's, with no such limit, are kept in theirs.
+    // where the service lacks the lamp's language. HeyGen's fixed lines are
+    // the lamp's own till theirs are made, as its limit a minute has room (two
+    // dozen lines at start); Gradium's, with no such limit, are theirs at once.
     if let Some(pcm) = own.hosted.own_pcm_voice.clone() {
         let at = pcm.provider.base_url();
         let voice = own_pcm_voice(pcm.provider.id(), &pcm.voice, at);
         let name = pcm.provider.name();
-        let fixed_in_lamps = pcm.provider == crate::second_config::PcmProvider::HeyGen;
+        let limited = pcm.provider == crate::second_config::PcmProvider::HeyGen;
         let lost = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let refused = Arc::clone(&lost);
-        let render = (renderers.pcm)(
-            pcm,
+        let refused = || -> Refused {
+            let refused = Arc::clone(&lost);
             Box::new(move |status| {
                 if !refused.swap(true, std::sync::atomic::Ordering::AcqRel) {
                     eprintln!(
                         "lamp-voice: the speech cache: {name} refused the person's own key or voice (HTTP {status}); its lines are the lamp's own voice, kept as the lamp's, until the voice starts again (LAMP_OWN_KEYS)"
                     );
                 }
-            }),
-        );
+            })
+        };
+        let ahead = limited.then(|| (renderers.pcm_ahead)(pcm.clone(), refused()));
+        let render = (renderers.pcm)(pcm, refused());
         eprintln!(
             "lamp-voice: the speech cache keeps its lines in the person's own {name} voice, apart from the lamp's{} (LAMP_OWN_KEYS)",
-            if fixed_in_lamps {
-                ", but for the fixed lines, which stay the lamp's"
+            if limited {
+                ", the fixed lines the lamp's till theirs are made"
             } else {
                 ""
             }
@@ -1819,10 +1944,9 @@ pub(crate) fn voiced(
                 _ => "the person's own HeyGen voice",
             },
         );
-        return if fixed_in_lamps {
-            cache.keeping_fixed_lines_in_lamps()
-        } else {
-            cache
+        return match ahead {
+            Some(ahead) => cache.making_fixed_lines_ahead(ahead),
+            None => cache,
         };
     }
     if own.hosted.lamps_voice.is_some() {
@@ -2578,6 +2702,7 @@ mod tests {
             },
         );
         let pcm_google = Arc::clone(&google);
+        let ahead_google = Arc::clone(&google);
         let seen = Arc::clone(&asked);
         let gemini = Box::new(
             move |own: crate::second_config::OwnGeminiVoice, refused: Refused| -> Render {
@@ -2608,6 +2733,26 @@ mod tests {
                         .push(format!("{}:{}", own.provider.id(), own.voice));
                     let answer = *google.lock().unwrap();
                     match answer {
+                        Google::Speaks => Ok(vec![4; 2_400]),
+                        Google::Refuses => {
+                            refused(401);
+                            Err("HTTP 401".into())
+                        }
+                        Google::Fails => Err("HTTP 429".into()),
+                    }
+                })
+            },
+        );
+        let seen = Arc::clone(&asked);
+        let pcm_ahead = Box::new(
+            move |own: crate::second_config::OwnPcmVoice, refused: Refused| -> Render {
+                let seen = Arc::clone(&seen);
+                let google = Arc::clone(&ahead_google);
+                Box::new(move |_: &str| {
+                    seen.lock()
+                        .unwrap()
+                        .push(format!("ahead-{}:{}", own.provider.id(), own.voice));
+                    match *google.lock().unwrap() {
                         Google::Speaks => Ok(vec![4; 2_400]),
                         Google::Refuses => {
                             refused(401);
@@ -2654,6 +2799,7 @@ mod tests {
                 configured,
                 gemini,
                 pcm,
+                pcm_ahead,
                 phonon,
                 phonon_stream,
             },
@@ -3091,7 +3237,10 @@ mod tests {
         );
         assert_eq!(
             kept_names(&dir),
-            [format!("{}.wav", lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP))]
+            [format!(
+                "{}.wav",
+                lamps_key(&dir, lamp_msgs::GOING_TO_SLEEP)
+            )]
         );
         assert_eq!(cache.render_once("Build passed.").unwrap(), vec![1; 2_400]);
         assert_eq!(
@@ -3106,7 +3255,7 @@ mod tests {
     /// say is rendered, each when asked, in the person's voice. A line theirs
     /// fails (a 429 included) is the lamp's, never left unsaid.
     #[test]
-    fn heygen_says_the_say_lines_and_leaves_the_fixed_lines_to_the_lamps_own_voice() {
+    fn heygen_says_the_say_lines_at_once_and_the_fixed_lines_once_made_ahead() {
         use crate::second_config::PcmProvider;
         let dir = scratch("own_heygen_said");
         let (renderers, asked) = stand_ins(Google::Speaks);
@@ -3125,24 +3274,55 @@ mod tests {
         assert_eq!(
             cache.samples(lamp_msgs::GOING_TO_SLEEP).unwrap(),
             vec![1; 2_400],
-            "a fixed line: the lamp's"
+            "a fixed line: the lamp's till theirs is made"
         );
         cache.warm(WARM).unwrap();
+        let asked_for = |who: &str, times: usize| vec![who.to_owned(); times];
         assert_eq!(
             *asked.lock().unwrap(),
-            ["heygen:NoJdNY6JTz".to_owned(), "lamp:Rachel".to_owned(),]
-                .into_iter()
-                .chain(WARM.iter().skip(1).map(|_| "lamp:Rachel".to_owned()))
-                .collect::<Vec<_>>(),
-            "the warming asked HeyGen for none of the fixed lines"
+            [
+                asked_for("heygen:NoJdNY6JTz", 1),
+                asked_for("lamp:Rachel", WARM.len()),
+                asked_for("ahead-heygen:NoJdNY6JTz", WARM.len()),
+            ]
+            .concat(),
+            "every line is the lamp's first, then theirs"
         );
         assert!(cache.identity().starts_with(&format!(
             "own-heygen:NoJdNY6JTz@{}|heygen-voice-1|",
             lamp_msgs::own_voice::HEYGEN_API
         )));
-        // The fixed lines are kept as the lamp's, and read back at once.
-        assert_eq!(cache.kept(lamp_msgs::GOING_TO_SLEEP), Some(vec![1; 2_400]));
-        assert_eq!(kept_names(&dir).len(), WARM.len());
+        // Theirs from then on, kept, and none asked for again.
+        for line in WARM {
+            assert_eq!(cache.samples(line).unwrap(), vec![4; 2_400], "{line}");
+            assert_eq!(cache.kept(line), Some(vec![4; 2_400]), "{line}");
+        }
+        cache.warm(WARM).unwrap();
+        assert_eq!(asked.lock().unwrap().len(), 1 + 2 * WARM.len());
+        assert_eq!(kept_names(&dir).len(), 2 * WARM.len());
+        // HeyGen at its limit: every line is there in the lamp's voice, the
+        // pass ends at the first, and goes on once HeyGen has room.
+        let dir = scratch("own_heygen_limited");
+        let heygen = Arc::new(Mutex::new(Google::Fails));
+        let (renderers, asked) = stand_ins_as(Arc::clone(&heygen));
+        let cache = voiced(
+            with_pcm("heygen-limited", PcmProvider::HeyGen),
+            None,
+            &dir,
+            renderers,
+            &|cache| cache,
+        );
+        assert_eq!(cache.warm(WARM), Err(FOR_NOW.to_owned()));
+        assert_eq!(asked.lock().unwrap().len(), WARM.len() + 1);
+        assert_eq!(cache.kept(WARM[0]), Some(vec![1; 2_400]));
+        *heygen.lock().unwrap() = Google::Speaks;
+        cache.warm(WARM).unwrap();
+        assert_eq!(cache.kept(WARM[0]), Some(vec![4; 2_400]));
+        // Refused: the lamp's own from then on, theirs never played.
+        *heygen.lock().unwrap() = Google::Refuses;
+        cache.render_once("Hello.").unwrap();
+        assert_eq!(cache.samples(WARM[0]).unwrap(), vec![1; 2_400]);
+        cache.warm(WARM).unwrap();
         // A failing HeyGen: the say line is the lamp's.
         let dir = scratch("own_heygen_fails");
         let (renderers, asked) = stand_ins(Google::Fails);
