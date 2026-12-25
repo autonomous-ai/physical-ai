@@ -898,16 +898,26 @@ def aims_the_focus(messages, report, speed=1.0):
             unknown.append(look)
         else:
             unaimed.append(look)
-    # The machine itself stood still in that wait for as long as an aim may take: that says nothing of pai-attention.
-    held = {id(look): stood_still_us(messages, look, by_time) for look in unaimed}
-    stalled, unaimed = [m for m in unaimed if held[id(m)] >= AIM_WITHIN_US], [m for m in unaimed if held[id(m)] < AIM_WITHIN_US]
+    # What the machine itself stood still says nothing of pai-attention: it comes off the wait. What is left has to be in the bound, and an
+    # aim has to come: one that has stopped for good is never excused (Reviewer 6, 26 Dec).
+    held = {}
+    for look in unaimed:
+        aim = next((a for a in by_time if a.at_us > look.at_us), None)
+        still_us = stood_still_us(messages, look, aim) if aim else 0
+        if still_us and aim.at_us - look.at_us - still_us * speed <= within_us:
+            held[id(look)] = still_us
+    stalled, unaimed = [m for m in unaimed if id(m) in held], [m for m in unaimed if id(m) not in held]
+    judged = len(looks) - len(unknown) - len(stalled)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
-    report.check(not unaimed, "aim-each-look",
-                 f"each of {len(looks) - len(unknown) - len(stalled)} looks had pai-attention's aim within {bound}{lost}"
-                 if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})"
-                 + whose_delay(messages, unaimed, aims))
+    if unaimed:
+        said = f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)}){whose_delay(messages, unaimed, aims)}"
+    elif looks and not judged:
+        said = f"none of {len(looks)} looks could be judged: nothing shown"
+    else:
+        said = f"each of {judged} looks had pai-attention's aim within {bound}{lost}"
+    report.check(not unaimed and (judged or not looks), "aim-each-look", said)
     if stalled:
         longest = max(held[id(m)] for m in stalled) / 1000
         report.say("WARN", "aim-each-look", f"{len(stalled)} looks with no aim within {bound}, where the machine stood still for up to {longest:.0f} ms, by"
@@ -1900,14 +1910,14 @@ TURN_BEGUN_COUNTS = 5
 COUNTS_A_RADIAN = 4096 / (2 * math.pi)
 
 
-def stood_still_us(messages, look, aims):
-    """The longest silence of the body between this look and the next aim. The body's program says its joints every 80 ms, stamped by the
-    computer's clock, whatever the scene's clock does."""
-    until = min((a.n for a in aims if a.n > look.n), default=float("inf"))
+def stood_still_us(messages, look, aim):
+    """How long the machine stood still between this look and the next aim, by the body's own clock: its program says its joints many times
+    a second, stamped by the computer's clock, whatever the scene's clock does. Only a silence as long as an aim may take counts."""
     joints = [m for m in topic_times(messages, "body/joint_states").found if m.clock is None and isinstance(m.at_us, int)]
     first = max(bisect.bisect_left([m.n for m in joints], look.n) - 1, 0)
-    span = joints[first:next((i + 1 for i in range(first, len(joints)) if joints[i].n > until), len(joints))]
-    return max((b.at_us - a.at_us for a, b in zip(span, span[1:]) if b.boot == a.boot), default=0)
+    span = joints[first:bisect.bisect_right([m.n for m in joints], aim.n) + 1]
+    silences = [b.at_us - a.at_us for a, b in zip(span, span[1:]) if b.boot == a.boot]
+    return sum(silence for silence in silences if silence >= AIM_WITHIN_US)
 
 
 def whose_delay(messages, looks, aims):

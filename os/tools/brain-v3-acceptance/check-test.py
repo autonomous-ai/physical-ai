@@ -144,8 +144,11 @@ def aimed_scene(aim_at="f1", every=True, far=False, eyes_too=False, count=8, ste
 
 def stood_still_test():
     """A look with no aim in time, where the body's own clock says that the whole machine stood still, isn't judged; the body going on, it is."""
-    def held(still_us):
-        r = aimed_scene(every=False)
+    def held(still_us, aims=None, count=8):
+        """`aims` first aims come and no more, or all but look 3's."""
+        r = aimed_scene(every=aims is not None, count=count)
+        for row in [row for row in r.rows if row.get("header", {}).get("topic") == "body/gaze_command"][aims:] if aims is not None else []:
+            r.rows.remove(row)
         for row in r.rows[1:]:
             row["n"] *= 10
         # The body says its joints between any two of the rows, every 80 ms of the computer's clock, and once after `still_us`: just behind look 3.
@@ -160,6 +163,9 @@ def stood_still_test():
     expect("stood still: 1.6 s of the machine's isn't pai-attention's", held(1_600_000), 0, "WARN aim-each-look: 1 looks with no aim within 200 ms, where the machine stood still for up to 1600 ms")
     expect("stood still: that look isn't counted as right either", held(1_600_000), 0, "PASS aim-each-look: each of 7 looks")
     expect("stood still: the body going on, the look fails", held(80_000), 1, "FAIL aim-each-look: 1 of 8")
+    # Reviewer 6, 26 Dec: one short stop excused every look before it.
+    expect("stood still: aims that have stopped for good aren't excused by it", held(250_000, aims=2, count=12), 1, "FAIL aim-each-look: 10 of 12")
+    expect("stood still: nor aims that never came", held(250_000, aims=0, count=12), 1, "FAIL aim-each-look: 12 of 12")
 
 
 def company_scene(looked_back=False, line=False, second_lean=False, renewed_after=False, minutes_after=40,
