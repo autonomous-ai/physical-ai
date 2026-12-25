@@ -236,6 +236,9 @@ pub struct MindTalk {
     /// it prepared, asks the person whether to start it, and keeps the offer for their yes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task: Option<String>,
+    /// [`crate::ActRequest::forgot_us`], as the ask for it had it (contract 0.238).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forgot_us: Option<u64>,
 }
 
 impl MindTalk {
