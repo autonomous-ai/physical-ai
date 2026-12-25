@@ -411,7 +411,7 @@ fn reason(why: &str) -> &'static str {
         "collides"
     } else if [moves::REPLACED, moves::HANDED_ON, moves::TURN_OVER].contains(&why) {
         "replaced"
-    } else if [moves::CANT_STAND, moves::FOLDED].contains(&why) {
+    } else if [moves::CANT_STAND, moves::FOLDED, moves::MOVED_UNDER].contains(&why) {
         "not_standing"
     } else if why == moves::RAISED {
         "interrupted"

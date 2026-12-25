@@ -14401,6 +14401,39 @@ fn a_gesture_asked_at_the_stand_a_person_asked_for_plays() {
     assert!(steps.iter().any(|s| s.2 == Some("nod")));
 }
 
+/// Another height asked while a move plays ends the move, and the end says why. It was told as
+/// `interrupted`, by nobody: the acts' ends on the virtual lamp, 25 Dec.
+#[test]
+fn a_move_ended_by_another_height_says_so() {
+    let (_, began, ended) = nod_with_silence(None);
+    let middle = began + (ended - began) / 2;
+    let mut nod = once(Duration::from_secs(1), false);
+    let (report, fates, steps) = skill_run(
+        14,
+        standing(100, 5),
+        gesture_limits(),
+        |_| {},
+        || Some((Mood::Resting, 0)),
+        move |now| Asked {
+            stand_share: (now >= middle).then_some(0.3),
+            ..nod(now)
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    let last = steps.iter().rfind(|s| s.2 == Some("nod")).unwrap().0;
+    assert!(last < ended - Duration::from_millis(100), "{last:?}");
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", crate::moves::MOVED_UNDER),
+        ]
+    );
+    let told = |why| crate::claims::told_end(Some(why), None).0;
+    assert_eq!(told(crate::moves::MOVED_UNDER), "not_standing");
+    assert_eq!(told(crate::moves::ARM_TIRED), "servo");
+}
+
 /// A lamp kept asleep, never standing, plays no gesture asked of it: the lower stands a gesture
 /// may play from don't include none.
 #[test]

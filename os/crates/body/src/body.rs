@@ -11131,7 +11131,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                     playing = None;
                 }
-                _ => playing = None,
+                // The arm is on its way to another height, or the lamp folds as it stops.
+                _ => {
+                    playing = None;
+                    if from_outside(clip) {
+                        gesture_fates.push_told(
+                            (clip.name, crate::moves::MOVED_UNDER),
+                            Told {
+                                source: playing_by.1,
+                                by: None,
+                            },
+                        );
+                    }
+                }
             }
         }
         if playing.is_none() {
@@ -13164,7 +13176,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 };
                 let Some(why) = why else { continue };
                 // The gesture's own offsets ease out as it sits down, and don't snap back.
-                if playing.take().is_some() {
+                if let Some((clip, _)) = playing.take() {
+                    if from_outside(clip) {
+                        gesture_fates.push_told(
+                            (clip.name, crate::moves::ARM_TIRED),
+                            Told {
+                                source: playing_by.1,
+                                by: None,
+                            },
+                        );
+                    }
                     yielding = true;
                     easing_out = Some((0, gesture_now, gesture_moved, GESTURE_STEP, EASE_OUT));
                 }

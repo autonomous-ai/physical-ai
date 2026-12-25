@@ -5370,6 +5370,10 @@ body then weighs no rank between the two. It checks that this is what plays, or 
 A move asked with `instead` waits for the lamp to stand for as long as that takes, and the lamp stays up
 for it; only its claim ends the wait. When the lamp isn't to stand now (it rests after a strain, sits, or is
 stopping), the move ends at once as `failed`, why `not_standing`. An ask without `instead` still waits 3 s.
+A move that plays ends as the arm goes to another height under it (one asked on `body/stand_asked`, or its time up
+is over): `cut`, why `not_standing`. If the lamp sits down because an arm joint strained, strayed or was hot, it is
+`failed`, why `servo`. Both were told as `interrupted`, which is left for a move that one of the body's
+own takes the place of, and a `fold` that a person's call ends.
 
 While a move asked with `instead` plays, one that comes by the mood socket or `body/request` is dropped as
 `playing`, whoever sent it. A computer holding the body, and safety, still take it. An ask without

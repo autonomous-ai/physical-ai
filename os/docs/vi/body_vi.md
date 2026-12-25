@@ -59,7 +59,9 @@ khi ghi, và việc đó kết thúc cả lần chạy, buông cánh tay ra. Chu
 động tác đòi đầu nghiêng quá cửa sổ 4 đơn vị. Động tác được gửi tới có khung hình nào, tính từ chỗ đầu đang ở lúc
 bắt đầu, nghiêng đầu quá cửa sổ về một trong hai phía hoặc cúi quá cửa sổ thì bị bỏ cả động tác và được báo
 (`dropped: past this lamp's reach, its head servo's own window`; `reach` trên `robot/outcome`). Khớp được thấy nằm
-ngoài cửa sổ vẫn được quay về phía cửa sổ, còn khớp bị tay ấn quá đầu dải của servo thì được giữ ở đầu dải đó (`hold_at`), dù đèn đang đứng, đang thức dậy hay đang nghỉ.
+ngoài cửa sổ vẫn được quay về phía cửa sổ, còn khớp bị tay ấn quá đầu dải của servo thì được giữ ở đầu dải đó (`hold_at`), dù đèn đang đứng, đang thức dậy hay đang nghỉ. Mọi mục
+tiêu của đầu được ghi khi mô-men đang bật đều được giữ trong cửa sổ ở một chỗ (`bound_head`), và được báo một lần mỗi khi bắt
+đầu. Sau khi đèn sụp xuống, một khớp chỉ được giữ lại ở đầu dải nếu nó vượt không quá 12 đơn vị; xa hơn thì bị từ chối như trước.
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
@@ -383,6 +385,9 @@ toàn vẫn chạy tiếp. Mỗi lần `pai-act` mất chỉ xảy ra một lầ
   yêu cầu khác đang chạy thì cái mới bị bỏ, lý do `playing`. Nếu đèn đang nhìn người gọi tên nó thì bị bỏ, lý do `held`.
 - **Chờ đèn đứng dậy:** động tác có `instead` chờ đến khi đèn đứng xong, không giới hạn 3 s; chỉ claim của nó
   kết thúc việc chờ. Nếu lúc này đèn không đứng được thì `failed`, lý do `not_standing`.
+- **Đèn đổi độ cao khi động tác đang chạy** (có độ cao khác được yêu cầu trên `body/stand_asked`, hoặc hết thời gian đứng): động
+  tác kết thúc là `cut`, lý do `not_standing`. Nếu đèn ngồi xuống vì một khớp tay bị quá tải, lệch hay nóng thì là
+  `failed`, lý do `servo`. Trước đây cả hai đều được báo là `interrupted`.
 - **Yêu cầu trước lệnh dừng:** `asked_at_us` là lúc yêu cầu được đưa ra. Yêu cầu có trước lần dừng cuối (`at_us` của lệnh dừng) bị bỏ, lý do `stop`. Yêu cầu cho biết lúc một người đòi nó (`said_us`) thì theo thời điểm ấy, so với `said_us` của lệnh dừng.
 - **Bị từ chối ngay ở cửa:** ngoài câu trả lời còn có một `robot/outcome`, `dropped`, cùng lý do.
 - **`stand` và `fold`** (contract 0.119) đi qua `body/move` như mọi động tác và xong khi đèn đã tới nơi. Sau đó đèn
