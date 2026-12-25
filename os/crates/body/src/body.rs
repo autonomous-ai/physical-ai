@@ -12896,6 +12896,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             look_due,
             [glimpse.goals[0], glimpse.goals[2]],
             [glimpse.positions[0], glimpse.positions[2]],
+            glimpse.arm_goals,
             glimpse.arm_positions,
         );
         if !unplug_latched {

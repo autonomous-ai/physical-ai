@@ -356,19 +356,24 @@ struct Looked {
     arm: [f32; 2],
     /// The head's pitch, where its look has it and where its motor is.
     pitch: [u16; 2],
+    /// Where the arm's motors are.
+    arm_at: [u16; 2],
 }
 
 /// The whole-arm looks of `asks` in `pai-act`'s turns, each asked once the one before it was said
 /// done, through the door and the motor loop, on a lamp whose servos' ranges are read. Talking, so
 /// that the lamp leans as it does then.
 fn looks(asks: &[(Duration, &'static str)]) -> (BodyReport, Vec<Looked>, Vec<RobotOutcome>) {
-    looks_lifting(asks, None)
+    let looked = looks_lifting(asks, None);
+    assert_eq!(looked.0.stop, Stop::Cancelled, "{:?}", looked.0);
+    looked
 }
 
-/// The same, of a lamp whose head lifts no faster than `lifts` counts a second, against its weight.
+/// The same, of a lamp with a joint that lifts no faster than so many counts a second, against its
+/// weight.
 fn looks_lifting(
     asks: &[(Duration, &'static str)],
-    lifts: Option<f32>,
+    lifts: Option<(usize, f32)>,
 ) -> (BodyReport, Vec<Looked>, Vec<RobotOutcome>) {
     let mut f = Fixture::new("pai-act.service");
     let mut due = std::collections::VecDeque::new();
@@ -387,7 +392,7 @@ fn looks_lifting(
     }
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
-    lamp.climb = lifts.map(|most| (PITCH, most));
+    lamp.climb = lifts;
     let limits = Limits {
         own_ranges: true,
         app_reach: true,
@@ -430,11 +435,11 @@ fn looks_lifting(
                 goals: g.goals,
                 arm: std::array::from_fn(|index| f32::from(g.arm_goals[index]) - g.arm_led[index]),
                 pitch: [g.goals[0], g.positions[0]],
+                arm_at: g.arm_positions,
             });
             f.door.borrow_mut().step(g, &[]);
         },
     );
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
     let ends = asks.iter().map(|_| f.next()).collect();
     let more = f.outcomes.recv(Duration::from_millis(60)).unwrap();
     assert!(more.is_none(), "an end is said twice");
@@ -449,7 +454,9 @@ fn a_look_is_said_done_only_once_a_slow_head_is_there() {
     let within = crate::lease::REST_SLACK;
     for (name, _) in crate::aim::MOVES {
         for lifts in [None, Some(60.0), Some(30.0)] {
-            let (_, seen, ends) = looks_lifting(&[(Duration::from_secs(12), name)], lifts);
+            let slow = lifts.map(|most| (PITCH, most));
+            let (report, seen, ends) = looks_lifting(&[(Duration::from_secs(12), name)], slow);
+            assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
             assert_eq!((ends[0].outcome, &ends[0].why), (Went::Did, &None));
             let from = seen.iter().position(|step| step.there);
             let from = from.unwrap_or_else(|| panic!("{name}, {lifts:?}: never there"));
@@ -479,6 +486,39 @@ fn a_look_is_said_done_only_once_a_slow_head_is_there() {
                 "{name}: {left:?}"
             );
         }
+    }
+}
+
+/// Peter-actor's HOLD on #12831 (8055208205): of the looks `aim_desk` alone lifts the elbow, and an
+/// elbow that lifts at 30 counts a second was called stopped 36 counts short of where it stops.
+/// (What the body makes of so slow an arm on the way home is its guards', not the look's.)
+#[test]
+fn a_look_is_said_done_only_once_a_slow_arm_is_there() {
+    const ELBOW: usize = 2;
+    for lifts in [None, Some(60.0), Some(30.0)] {
+        let slow = lifts.map(|most| (ELBOW, most));
+        let (_, seen, ends) = looks_lifting(&[(Duration::from_secs(12), "aim_desk")], slow);
+        assert_eq!((ends[0].outcome, &ends[0].why), (Went::Did, &None));
+        let from = seen.iter().position(|step| step.there).unwrap();
+        let holds = seen[from..]
+            .iter()
+            .take_while(|step| step.there)
+            .collect::<Vec<_>>();
+        let (first, last) = (holds[0], holds[holds.len() - 1]);
+        eprintln!(
+            "slow arm: lifts {lifts:?}: there {:?}, elbow {}, holds {:?}, ends at {}",
+            first.at,
+            first.arm_at[1],
+            last.at - first.at,
+            last.arm_at[1]
+        );
+        assert!(
+            first.arm_at[1].abs_diff(last.arm_at[1]) <= crate::lease::THERE_WITHIN as u16,
+            "{lifts:?}: the elbow goes on after it is said there: {:?} to {:?}",
+            first.arm_at,
+            last.arm_at
+        );
+        assert!(last.at - first.at >= Duration::from_secs(1), "{lifts:?}");
     }
 }
 

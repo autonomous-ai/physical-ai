@@ -175,8 +175,10 @@ fn looks() -> MutexGuard<'static, HashMap<usize, &'static Clip>> {
 /// done). The head's pitch and the base by the lease's own numbers ([`crate::lease`]): within
 /// `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for
 /// `REST_STOPPED_STEPS`. An arm that holds its weight often stops further from its goal than that
-/// (lamp-dbda on 25 Dec, standing still: over 24 counts in a third of the seconds), so of the arm it
-/// asks only that it has stopped for `THERE_STEPS`.
+/// (lamp-dbda on 25 Dec, standing still: over 24 counts in a third of the seconds), so the arm is
+/// there however far it stopped, once it has for `REST_STOPPED_STEPS`; within `THERE_WITHIN` of its
+/// goals `THERE_STEPS` are enough. An arm still lifting at 30 counts a second passes for stopped over
+/// those (Peter-actor on #12831, 8055208205: `aim_desk` said done with its elbow 36 counts short).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Arrival {
     goals: [u16; 2],
@@ -213,8 +215,15 @@ impl Stopped {
 
 impl Arrival {
     /// One step on: whether the goals are the look's own now, the goals and positions of the head's
-    /// pitch and the base, and the arm's positions. Once there, it stays so while the goals are.
-    pub fn step(&mut self, due: bool, goals: [u16; 2], positions: [u16; 2], arm: [u16; 2]) -> bool {
+    /// pitch and the base, and the arm's. Once there, it stays so while the goals are.
+    pub fn step(
+        &mut self,
+        due: bool,
+        goals: [u16; 2],
+        positions: [u16; 2],
+        arm_goals: [u16; 2],
+        arm_at: [u16; 2],
+    ) -> bool {
         if !due {
             *self = Self::default();
             return false;
@@ -222,10 +231,12 @@ impl Arrival {
         let still = near(self.goals, goals, 1) && near(self.positions, positions, 1);
         self.still = if still { self.still + 1 } else { 0 };
         (self.goals, self.positions) = (goals, positions);
-        let (head, arm) = (self.head.step(positions), self.arm.step(arm));
+        let (head, arm) = (self.head.step(positions), self.arm.step(arm_at));
         let on_goal = near(goals, positions, THERE_WITHIN as u16) && self.still >= THERE_STEPS;
         let short = near(goals, positions, REST_SLACK) && head >= REST_STOPPED_STEPS;
-        self.there |= (on_goal || short) && arm >= THERE_STEPS;
+        let arm_there = (near(arm_goals, arm_at, THERE_WITHIN as u16) && arm >= THERE_STEPS)
+            || arm >= REST_STOPPED_STEPS;
+        self.there |= (on_goal || short) && arm_there;
         self.there
     }
 }
@@ -310,6 +321,7 @@ mod tests {
                     true,
                     [1_800, 2_000],
                     [pitch(step), 2_000],
+                    [2_700, 2_500],
                     [2_700, elbow(step)],
                 )
             })
@@ -323,12 +335,18 @@ mod tests {
         let stopped = Some(REST_STOPPED_STEPS as u16);
         assert_eq!(steps(|_| 1_820, |_| 2_500), stopped);
         assert_eq!(steps(|_| 1_830, |_| 2_500), None);
-        // An arm that moves on two counts a step is waited for, wherever it stops.
-        let arm = steps(|_| 1_800, |step| 2_500 - (2 * step).min(100)).unwrap();
-        assert!((50..=50 + near).contains(&arm), "{arm}");
+        // An arm that moves on two counts a step is waited for, and so is one of 30 counts a
+        // second, which is nowhere more than six from where it was 0.2 s ago.
+        let arm = steps(|_| 1_800, |step| 2_600 - (2 * step).min(100)).unwrap();
+        assert!((47..=50 + near).contains(&arm), "{arm}");
+        let slow = steps(|_| 1_800, |step| 2_560 - (step * 3 / 5).min(60)).unwrap();
+        assert!((90..=100 + near).contains(&slow), "{slow}");
+        // One that stops short of its goals under its weight is there after the lease's second.
+        assert_eq!(steps(|_| 1_800, |_| 2_530), stopped);
         // The goals left, it begins again.
         let mut arrival = Arrival::default();
-        let mut at = |due| arrival.step(due, [1_800, 2_000], [1_800, 2_000], [2_700, 2_500]);
+        let (head, arm) = ([1_800, 2_000], [2_700, 2_500]);
+        let mut at = |due| arrival.step(due, head, head, arm, arm);
         assert!((0..=near).map(|_| at(true)).last().unwrap());
         assert!(!at(false) && !at(true));
     }
