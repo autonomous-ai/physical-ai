@@ -1,4 +1,6 @@
 mind/acts.rs FACE_LIMIT	plumbing	pai-act's wait for the eyes to learn a face, and the answer's way back
+mind/acts.rs Take back one thing they asked of you from then on, when they don't want it any more:	plumbing	says what `no_longer` does; the model decides whether somebody takes a wish back, and no program reads it
+mind/acts.rs \"don't talk to me unless I ask you\", \"always answer in one sentence\", \"call me Captain\".	plumbing	a person's own words as examples of what `from_now_on` keeps, not what the lamp has to do; the model decides whether a line is one
 mind/aloud.rs LOOK_EVERY	plumbing	how often a wait for the words' own outcome looks whether a newer line came
 mind/aloud.rs MOST_SAY_BYTES	plumbing	the most bytes one `voice/say` takes, the voice's own limit; a longer answer goes in parts
 mind/aloud.rs READ_EVERY	plumbing	the reader thread's longest wait for one message
