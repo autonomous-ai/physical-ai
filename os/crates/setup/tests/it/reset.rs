@@ -1643,7 +1643,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 16] = [
+const KEPT_IN_CODE: [(&str, &str); 15] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1657,12 +1657,6 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
     (
         "/var/lib/pai/voice/language-said",
         "which language line was said",
-    ),
-    // #10737: when the language or the voice was last changed out loud,
-    // unix seconds only, so the 3-in-10-minutes bound holds across a reset.
-    (
-        "/var/lib/pai/voice/language-asked",
-        "the out-loud changes' send times, numbers only",
     ),
     ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
     ("/var/lib/pai/voice/update-cue", "the update's ring cue"),

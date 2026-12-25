@@ -1016,11 +1016,11 @@ it, two keys or the character included, gets the same refusal with nothing
 changed. `PAI_SETTINGS_CHANGE` does not gate
 the voice's asks: `change_language` is declared wherever this socket is (a
 set-up lamp), and `change_voice` only there with `PAI_CHOSEN_VOICE=on` too,
-as the app's `voice.set`. The voice sends at most 3 changes in 10 minutes, the language and the voice
-counted together (kept in
-`/var/lib/pai/voice/language-asked` across the restart each makes), far
-under `pai-voice.service`'s 10 starts in 600 s, and only for a line heard at
-the lamp, not a typed one or a skill's, and not during onboarding. Anyone
+as the app's `voice.set`. The restart each change makes doesn't count towards
+`pai-voice.service`'s 10 starts in 600 s, which are for a voice that fails
+(`change::restart_voice_asked` clears the count first), so a person may change
+either as often as they like, here or in the app. The voice's own functions
+ask only for a line heard at the lamp, not a typed one or a skill's, and not during onboarding. Anyone
 heard at the lamp may ask, as for the volume. The
 privacy light's two lines (#8696, below) are held tighter still: after its
 line is read, the helper takes them only from pai-cloud's own process, its

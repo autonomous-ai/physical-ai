@@ -13,8 +13,8 @@ use crate::tasks::Work;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 use pai_msgs::{
-    ConsentState, ReportsRequest, ReportsState, Setting, SettingOwner, VoiceSetReply,
-    VoiceSetRequest, Went,
+    ConsentState, ReportsRequest, ReportsState, Setting, SettingOwner, SetupLanguage, SetupVoice,
+    VoiceSetReply, VoiceSetRequest, Went,
 };
 use serde_json::{Value, json};
 use std::io;
@@ -91,11 +91,45 @@ pub(crate) fn set(
             ends: Some(Went::Did),
             ..Replied::taken()
         },
-        Err(error) => Replied {
-            ends: Some(Went::Failed),
-            ..Replied::failed(&error)
-        },
+        Err(error) => {
+            let still = still(bus, args);
+            // Only the answer was lost: setup says that it is kept.
+            if still.as_ref().is_some_and(|(_, asked)| *asked) {
+                return Replied {
+                    result: still.map(|(is, _)| is),
+                    ends: Some(Went::Did),
+                    ..Replied::taken()
+                };
+            }
+            Replied {
+                ends: Some(Went::Failed),
+                result: still.map(|(is, _)| is),
+                ..Replied::failed(&error)
+            }
+        }
     }
+}
+
+/// What a language or a voice is now, as setup keeps it, when its keeper didn't say that it was
+/// changed, so that the lamp can say it, and whether that is what was asked. None when nobody
+/// says it.
+fn still(bus: &Bus, args: &Value) -> Option<(Value, bool)> {
+    let (setting, asked) = Setting::asked(args)?;
+    let name = setting.name;
+    let latest = |topic: &str| bus.latest(topic).ok().flatten();
+    let value = match name {
+        pai_msgs::LANGUAGE => {
+            let kept: SetupLanguage = latest(SetupLanguage::TOPIC)?.parse().ok()?;
+            kept.language.unwrap_or_else(|| "en".to_owned())
+        }
+        pai_msgs::VOICE => {
+            let kept: SetupVoice = latest(SetupVoice::TOPIC)?.parse().ok()?;
+            kept.voice.or(kept.own)?
+        }
+        _ => return None,
+    };
+    let is_asked = value == asked;
+    Some((json!({"name": name, "value": value}), is_asked))
 }
 
 /// The reports stopped, once `pai-cloud` says so.
@@ -307,6 +341,54 @@ mod tests {
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_kept"));
         assert_eq!(not.ends, Some(Went::Failed));
         voice.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A language or a voice that wasn't changed is told as what it still is, by setup's own word.
+    /// One that setup says is what was asked is done: only its keeper's answer was lost.
+    #[test]
+    fn one_that_was_not_changed_says_what_it_still_is() {
+        let (bus, root) = a_bus("still");
+        let of = |name: &str, value: &str| json!({"name": name, "value": value});
+        // With no voice there to take it.
+        let ask = |args: &Value| {
+            set(
+                &bus,
+                &mut Kept::default(),
+                &mut None,
+                "s-1",
+                the_line(),
+                args,
+            )
+        };
+        let not = ask(&of("language", "en"));
+        assert_eq!((not.accepted, not.why.as_str()), (false, "not_there"));
+        assert_eq!(not.result, None, "nobody says it");
+        let mut kept = bus
+            .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+            .unwrap();
+        kept.publish_json(1, &SetupLanguage::of_text(Some("es")))
+            .unwrap();
+        let mut speaks = bus
+            .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
+            .unwrap();
+        speaks
+            .publish_json(1, &json!({"voice": null, "own": "HeyGen"}))
+            .unwrap();
+        for (asked, is) in [
+            (of("language", "en"), Some(of("language", "es"))),
+            (of("voice", "Brian"), Some(of("voice", "HeyGen"))),
+            (off("watching_desk"), None),
+        ] {
+            let not = ask(&asked);
+            assert!(!not.accepted, "{asked}");
+            assert_eq!(not.ends, Some(Went::Failed), "{asked}");
+            assert_eq!(not.result, is, "{asked}");
+        }
+        let after_all = ask(&of("language", "Spanish"));
+        assert!(after_all.accepted);
+        assert_eq!(after_all.ends, Some(Went::Did));
+        assert_eq!(after_all.result, Some(of("language", "es")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

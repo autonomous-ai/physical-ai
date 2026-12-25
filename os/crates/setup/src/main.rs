@@ -954,14 +954,7 @@ fn change(given: impl Iterator<Item = String>) -> Result<bool, Box<dyn std::erro
     // once it rests between turns, as the app's restart waits.
     if done.restart_voice {
         let said = change::when_rested(&mut ears, pai_setup::keys::VOICE_UNIT, || {
-            match std::process::Command::new("/usr/bin/systemctl")
-                .args(["try-restart", pai_setup::keys::VOICE_UNIT])
-                .status()
-            {
-                Ok(status) if status.success() => Ok(()),
-                Ok(status) => Err(status.to_string()),
-                Err(error) => Err(error.to_string()),
-            }
+            change::restart_voice_asked(&mut change::Systemctl)
         });
         eprintln!("pai-setup: change: {said}");
         return Ok(true);

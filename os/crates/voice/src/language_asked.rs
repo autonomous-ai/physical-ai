@@ -12,10 +12,9 @@
 //! restarts the voice once it rests. The voice reads the language at start
 //! and says its changed line in the new language, as after the app's change.
 //!
-//! Each change restarts the voice, and `pai-voice.service` allows 10 starts
-//! in 10 minutes. So at most [`MOST_SENT`] changes are sent in
-//! [`SENT_WITHIN`], counted in [`SENT_FILE`] since the restart clears the
-//! process; past that the person is told to wait or use the app.
+//! Each change restarts the voice. The helper doesn't let such a restart
+//! count towards `pai-voice.service`'s start limit, which is for a voice
+//! that fails, so a person may change it as often as they like.
 //!
 //! Anyone heard at the lamp may ask, as for the volume (the Lead's call on
 //! #10737). Only for a line heard at the lamp (`heard`), never a typed one
@@ -40,14 +39,6 @@ pub const SOCKET: &str = "/run/pai-setup-change/change.sock";
 /// that, so a lock freed at the helper's last look is still answered here;
 /// a reply lost even so is told as unconfirmed, never as nothing changed.
 pub const ANSWER_WITHIN: Duration = Duration::from_secs(15);
-/// The changes sent at most in [`SENT_WITHIN`]: each restarts the voice,
-/// well under `pai-voice.service`'s `StartLimitBurst=10` in 600 s.
-pub const MOST_SENT: usize = 3;
-/// The window [`MOST_SENT`] is counted in, in seconds.
-pub const SENT_WITHIN: u64 = 600;
-/// When each change was sent, unix seconds, one a line: kept across the
-/// restart each change makes.
-pub const SENT_FILE: &str = "/var/lib/pai/voice/language-asked";
 
 /// The provider worker's flag: the functions are declared with it.
 pub const FLAG: &str = "--language-asked";
@@ -195,14 +186,10 @@ pub fn tool() -> Tool {
 
 /// What the model is told of `call`'s arguments, `heard` whether its line
 /// was spoken at the lamp.
-/// Asks the helper on `socket`, counting sends in [`SENT_FILE`].
+/// Asks the helper on `socket`.
 pub fn answer(name: &str, args: &Value, heard: bool, socket: &Path) -> Value {
     let mut helper = Helper::NotAsked;
-    let sent = Path::new(SENT_FILE);
-    let now = unix_now();
-    let left = sends_left(&read_sent(sent), now);
     let ask = |line: &Value| {
-        record_sent(sent, now);
         let reply = crate::tools::reached(socket, line, ANSWER_WITHIN);
         helper = Helper::of(reply.as_ref());
         reply
@@ -215,10 +202,10 @@ pub fn answer(name: &str, args: &Value, heard: bool, socket: &Path) -> Value {
                 })
                 .to_owned()
         });
-        let told = voice_answer_with(args, heard, &now, left, ask);
+        let told = voice_answer_with(args, heard, &now, ask);
         (told, voice_journal_line(args, heard, helper))
     } else {
-        let told = answer_with(args, heard, crate::language::at_start(), left, ask);
+        let told = answer_with(args, heard, crate::language::at_start(), ask);
         (told, journal_line(args, heard, helper))
     };
     eprintln!("{line}");
@@ -247,18 +234,12 @@ pub fn set(name: &str, value: &str) -> Result<pai_msgs::VoiceSetReply, &'static 
             .map_or("en", crate::language::Language::code)
             .to_owned()
     };
-    let sent = Path::new(SENT_FILE);
-    let at = unix_now();
     set_with(
         name,
         value,
         name == pai_msgs::VOICE && own_voice(),
         &now,
-        sends_left(&read_sent(sent), at),
-        |line| {
-            record_sent(sent, at);
-            crate::tools::reached(Path::new(SOCKET), line, SET_WITHIN)
-        },
+        |line| crate::tools::reached(Path::new(SOCKET), line, SET_WITHIN),
     )
 }
 
@@ -273,14 +254,13 @@ fn own_voice() -> bool {
         .is_some_and(|kept| kept.own.is_some())
 }
 
-/// [`set`] with whether a voice asked for would never be heard ([`own_voice`]), what it is `now`,
-/// the sends left in the window and the helper's exchange given.
+/// [`set`] with whether a voice asked for would never be heard ([`own_voice`]), what it is `now`
+/// and the helper's exchange given.
 fn set_with(
     name: &str,
     value: &str,
     own: bool,
     now: &str,
-    left: usize,
     ask: impl FnOnce(&Value) -> Option<Option<Value>>,
 ) -> Result<pai_msgs::VoiceSetReply, &'static str> {
     let kept = |changed: bool| pai_msgs::VoiceSetReply {
@@ -295,9 +275,6 @@ fn set_with(
     }
     if now == value {
         return Ok(kept(false));
-    }
-    if left == 0 {
-        return Err("changed_too_often_just_now");
     }
     match Helper::of(ask(&json!({ name: value })).as_ref()) {
         Helper::Done => Ok(kept(true)),
@@ -327,7 +304,6 @@ pub fn voice_answer_with(
     args: &Value,
     heard: bool,
     now: &str,
-    left: usize,
     ask: impl FnOnce(&Value) -> Option<Option<Value>>,
 ) -> Value {
     if !heard {
@@ -347,9 +323,6 @@ pub fn voice_answer_with(
         return say(&format!(
             "Nothing was changed. Say in a few words that you already speak in the voice {name}."
         ));
-    }
-    if left == 0 {
-        return say(TOO_SOON);
     }
     match Helper::of(ask(&json!({ "voice": name })).as_ref()) {
         Helper::Done => say(&format!(
@@ -447,13 +420,11 @@ pub fn journal_line(args: &Value, heard: bool, helper: Helper) -> String {
     )
 }
 
-/// [`answer`] with the language spoken now, the sends left in the window
-/// and the helper's exchange given.
+/// [`answer`] with the language spoken now and the helper's exchange given.
 pub fn answer_with(
     args: &Value,
     heard: bool,
     now: Option<crate::language::Language>,
-    left: usize,
     ask: impl FnOnce(&Value) -> Option<Option<Value>>,
 ) -> Value {
     if !heard {
@@ -470,9 +441,6 @@ pub fn answer_with(
         return say(&format!(
             "Say in a few words that you already speak {name}."
         ));
-    }
-    if left == 0 {
-        return say(TOO_SOON);
     }
     match Helper::of(ask(&json!({ "language": code })).as_ref()) {
         Helper::Done => say(&format!(
@@ -493,9 +461,6 @@ pub const NO_SUCH_LANGUAGE: &str =
     "Nothing was changed: you do not speak that language yet. Say in a few words which you speak:";
 /// Told with no language given.
 pub const ASK_WHICH: &str = "Nothing was changed. Ask in a few words which language they want.";
-/// Told past [`MOST_SENT`] changes in [`SENT_WITHIN`], language and voice
-/// counted together: each restarts the voice.
-pub const TOO_SOON: &str = "Nothing was changed: the language or the voice was changed several times just now. Say in a few words that they can change it again in a few minutes, or in the app.";
 /// Told when the helper refused.
 pub const NOT_SAVED: &str = "Nothing was changed. Say in a few words that you could not change it just now, and to try again in a minute.";
 /// Told when the helper was asked and its answer was not read.
@@ -557,47 +522,6 @@ pub fn code_of(asked: &str) -> Option<&'static str> {
         .map(|(code, _, _)| *code)
 }
 
-/// How many changes may still be sent at `now`, given the times in `sent`.
-pub fn sends_left(sent: &[u64], now: u64) -> usize {
-    let recent = sent
-        .iter()
-        .filter(|at| now.saturating_sub(**at) < SENT_WITHIN && **at <= now)
-        .count();
-    MOST_SENT.saturating_sub(recent)
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-}
-
-/// The send times kept in `path`: none when it is missing or unreadable.
-pub fn read_sent(path: &Path) -> Vec<u64> {
-    std::fs::read_to_string(path)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|line| line.trim().parse().ok())
-        .collect()
-}
-
-/// Keep `now` in `path` with the times still in the window, before the
-/// helper is asked, so a restart it makes cannot lose it.
-pub fn record_sent(path: &Path, now: u64) {
-    let mut kept: Vec<u64> = read_sent(path)
-        .into_iter()
-        .filter(|at| now.saturating_sub(*at) < SENT_WITHIN && *at <= now)
-        .collect();
-    kept.push(now);
-    let text: String = kept.iter().map(|at| format!("{at}\n")).collect();
-    if let Err(error) = std::fs::write(path, text) {
-        eprintln!(
-            "pai-voice: {NAME}: the send times were not kept: {}",
-            error.kind()
-        );
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,9 +540,9 @@ mod tests {
     /// kept is told as a change.
     #[test]
     fn a_setting_asked_for_is_what_the_helper_kept() {
-        let set = |value: &str, left: usize, reply: Option<Option<Value>>| {
+        let set = |value: &str, reply: Option<Option<Value>>| {
             let mut asked = None;
-            let came = set_with("language", value, false, "en", left, |line| {
+            let came = set_with("language", value, false, "en", |line| {
                 asked = Some(line.clone());
                 reply
             });
@@ -628,25 +552,21 @@ mod tests {
         let line = Some(json!({"language": "es"}));
         // With a voice of their own it would never be heard: not kept, and not told as done.
         assert_eq!(
-            set_with("voice", "Brian", true, "Brian", 3, |_| panic!()).unwrap_err(),
+            set_with("voice", "Brian", true, "Brian", |_| panic!()).unwrap_err(),
             "they_use_a_voice_of_their_own_changed_in_the_app"
         );
         assert_eq!(
-            set("es", 1, done()),
+            set("es", done()),
             (Ok(("es".to_owned(), true)), line.clone())
         );
         // So already: nothing is sent.
-        assert_eq!(set("en", 1, done()), (Ok(("en".to_owned(), false)), None));
-        assert_eq!(
-            set("es", 0, done()),
-            (Err("changed_too_often_just_now"), None)
-        );
+        assert_eq!(set("en", done()), (Ok(("en".to_owned(), false)), None));
         for (reply, why) in [
             (Some(Some(json!({"refused": "no"}))), "not_kept"),
             (Some(None), "not_confirmed"),
             (None, "not_there"),
         ] {
-            assert_eq!(set("es", 1, reply), (Err(why), line.clone()));
+            assert_eq!(set("es", reply), (Err(why), line.clone()));
         }
     }
 
@@ -660,7 +580,7 @@ mod tests {
     #[test]
     fn a_language_asked_at_the_lamp_goes_to_the_helper_as_the_apps_does() {
         let sent = RefCell::new(None);
-        let told = answer_with(&json!({"language": "es"}), true, None, 3, |line| {
+        let told = answer_with(&json!({"language": "es"}), true, None, |line| {
             *sent.borrow_mut() = Some(line.clone());
             Some(Some(json!({"done": {"language": "es"}})))
         });
@@ -687,7 +607,7 @@ mod tests {
         ] {
             assert_eq!(code_of(asked), Some(code), "{asked}");
             let sent = RefCell::new(None);
-            answer_with(&json!({"language": asked}), true, None, 3, |line| {
+            answer_with(&json!({"language": asked}), true, None, |line| {
                 *sent.borrow_mut() = Some(line.clone());
                 Some(Some(json!({"done": {}})))
             });
@@ -703,90 +623,41 @@ mod tests {
     }
 
     #[test]
-    fn nothing_goes_to_the_helper_unless_heard_known_new_and_within_the_bound() {
+    fn nothing_goes_to_the_helper_unless_heard_known_and_new() {
         let lang = json!({"language": "fr"});
-        assert_eq!(said(&answer_with(&lang, false, None, 3, never)), NOT_HEARD);
-        let same = answer_with(&lang, true, Some(Language::French), 3, never);
+        assert_eq!(said(&answer_with(&lang, false, None, never)), NOT_HEARD);
+        let same = answer_with(&lang, true, Some(Language::French), never);
         assert!(said(&same).contains("already speak French"), "{same}");
-        let english = answer_with(&json!({"language": "en"}), true, None, 3, never);
+        let english = answer_with(&json!({"language": "en"}), true, None, never);
         assert!(
             said(&english).contains("already speak English"),
             "{english}"
         );
-        let unknown = answer_with(&json!({"language": "de"}), true, None, 3, never);
+        let unknown = answer_with(&json!({"language": "de"}), true, None, never);
         assert!(said(&unknown).starts_with(NO_SUCH_LANGUAGE), "{unknown}");
         assert!(said(&unknown).contains("Spanish"));
-        assert_eq!(
-            said(&answer_with(&json!({}), true, None, 3, never)),
-            ASK_WHICH
-        );
+        assert_eq!(said(&answer_with(&json!({}), true, None, never)), ASK_WHICH);
         // A voice alone is not this function's: nothing is sent.
         let voice = json!({"voice": "Adam"});
-        assert_eq!(said(&answer_with(&voice, true, None, 3, never)), ASK_WHICH);
-        assert_eq!(said(&answer_with(&lang, true, None, 0, never)), TOO_SOON);
+        assert_eq!(said(&answer_with(&voice, true, None, never)), ASK_WHICH);
     }
 
     #[test]
     fn a_refusal_or_no_helper_is_never_told_as_done() {
         let lang = json!({"language": "ja"});
-        let refused = answer_with(&lang, true, None, 3, |_| {
+        let refused = answer_with(&lang, true, None, |_| {
             Some(Some(json!({"refused": "still applying"})))
         });
         assert_eq!(said(&refused), NOT_SAVED);
         // No socket: nothing was sent, so nothing changed.
-        assert_eq!(
-            said(&answer_with(&lang, true, None, 3, |_| None)),
-            NOT_REACHED
-        );
+        assert_eq!(said(&answer_with(&lang, true, None, |_| None)), NOT_REACHED);
         // Sent, and the answer not read in time (a lock freed late, a reply
         // lost): it may have been written, so it is unconfirmed.
-        let late = answer_with(&lang, true, None, 3, |_| Some(None));
+        let late = answer_with(&lang, true, None, |_| Some(None));
         assert_eq!(said(&late), NOT_CONFIRMED);
         assert!(!said(&late).starts_with("Nothing was changed"));
-        let odd = answer_with(&lang, true, None, 3, |_| Some(Some(json!({"other": 1}))));
+        let odd = answer_with(&lang, true, None, |_| Some(Some(json!({"other": 1}))));
         assert_eq!(said(&odd), NOT_CONFIRMED);
-    }
-
-    /// Leo's P2 2 on #10737: at most three changes in ten minutes, kept in
-    /// a file across the restart each one makes, far under the unit's 10
-    /// starts in 600 s.
-    #[test]
-    fn at_most_three_changes_in_ten_minutes_kept_across_a_restart() {
-        let unit = include_str!("../../../deploy/product/pai-voice.service");
-        let burst: usize = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("StartLimitBurst="))
-            .and_then(|value| value.trim().parse().ok())
-            .expect("pai-voice's StartLimitBurst");
-        let interval: u64 = unit
-            .lines()
-            .find_map(|line| line.strip_prefix("StartLimitIntervalSec="))
-            .and_then(|value| value.trim().parse().ok())
-            .expect("pai-voice's StartLimitIntervalSec");
-        assert!(MOST_SENT * 2 < burst, "{burst}");
-        assert!(SENT_WITHIN >= interval, "{interval}");
-
-        let dir = std::env::temp_dir().join(format!("language-sent-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("language-asked");
-        assert!(read_sent(&file).is_empty());
-        assert_eq!(sends_left(&read_sent(&file), 10_000), 3);
-        for at in [10_000, 10_100, 10_200] {
-            record_sent(&file, at);
-        }
-        // Read again as the restarted voice would.
-        assert_eq!(read_sent(&file), [10_000, 10_100, 10_200]);
-        assert_eq!(sends_left(&read_sent(&file), 10_300), 0);
-        assert_eq!(sends_left(&read_sent(&file), 10_000 + SENT_WITHIN), 1);
-        assert_eq!(sends_left(&read_sent(&file), 10_200 + SENT_WITHIN), 3);
-        // A clock set back counts nothing from the future.
-        assert_eq!(sends_left(&read_sent(&file), 5_000), 3);
-        // Old times are dropped as a new one is kept.
-        record_sent(&file, 10_200 + SENT_WITHIN);
-        assert_eq!(read_sent(&file), [10_200 + SENT_WITHIN]);
-        std::fs::write(&file, "x\n12\n").unwrap();
-        assert_eq!(read_sent(&file), [12]);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// The wait is well past the helper's own lock wait, so a lock freed at
@@ -877,7 +748,7 @@ mod tests {
             ("Rachel’s", "Rachel"),
         ] {
             let sent = RefCell::new(None);
-            let told = voice_answer_with(&json!({"voice": asked}), true, "Kimmy", 3, |line| {
+            let told = voice_answer_with(&json!({"voice": asked}), true, "Kimmy", |line| {
                 *sent.borrow_mut() = Some(line.clone());
                 Some(Some(json!({"done": {}})))
             });
@@ -901,10 +772,10 @@ mod tests {
         assert_eq!(known_voice("'s"), None);
     }
 
-    /// The same voice again sends nothing and spends no change.
+    /// The same voice again sends nothing.
     #[test]
     fn the_voice_in_use_again_sends_nothing() {
-        let told = voice_answer_with(&json!({"voice": "brian's"}), true, "Brian", 3, never);
+        let told = voice_answer_with(&json!({"voice": "brian's"}), true, "Brian", never);
         assert!(
             said(&told).contains("already speak in the voice Brian"),
             "{told}"
@@ -912,18 +783,18 @@ mod tests {
     }
 
     #[test]
-    fn a_voice_is_sent_only_heard_known_and_within_the_shared_bound() {
+    fn a_voice_is_sent_only_heard_and_known() {
         let adam = json!({"voice": "Adam"});
         assert_eq!(
-            said(&voice_answer_with(&adam, false, "Rachel", 3, never)),
+            said(&voice_answer_with(&adam, false, "Rachel", never)),
             VOICE_NOT_HEARD
         );
         assert_eq!(
-            said(&voice_answer_with(&adam, true, "Rachel", 0, never)),
-            TOO_SOON
+            said(&voice_answer_with(&adam, true, "Rachel", never)),
+            crate::sleep_asked::NOT_NOW
         );
         for kind in ["a man's voice", "nam", "Gandalf", ""] {
-            let told = voice_answer_with(&json!({"voice": kind}), true, "Rachel", 3, never);
+            let told = voice_answer_with(&json!({"voice": kind}), true, "Rachel", never);
             if kind.is_empty() {
                 assert_eq!(said(&told), VOICE_ASK_WHICH);
             } else {
@@ -932,12 +803,12 @@ mod tests {
             }
         }
         assert_eq!(
-            said(&voice_answer_with(&json!({}), true, "Rachel", 3, never)),
+            said(&voice_answer_with(&json!({}), true, "Rachel", never)),
             VOICE_ASK_WHICH
         );
-        let late = voice_answer_with(&adam, true, "Rachel", 3, |_| Some(None));
+        let late = voice_answer_with(&adam, true, "Rachel", |_| Some(None));
         assert_eq!(said(&late), NOT_CONFIRMED);
-        let refused = voice_answer_with(&adam, true, "Rachel", 3, |_| {
+        let refused = voice_answer_with(&adam, true, "Rachel", |_| {
             Some(Some(json!({"refused": "x"})))
         });
         assert_eq!(said(&refused), NOT_SAVED);

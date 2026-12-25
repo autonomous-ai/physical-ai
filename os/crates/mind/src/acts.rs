@@ -525,18 +525,27 @@ fn closed(args: &Value) -> Option<String> {
     (text.len() <= MOST_SETTING).then_some(text)
 }
 
-/// An act's answer as the model is told it: taken, or a short code why not, with the note and the
-/// result its actor gave. One that waits its turn is taken: its outcome says when it is done.
+/// An ask that wasn't taken, as the model is told it: not done as far as anyone knows, beside the
+/// short code why. With the code alone the talk said it was done in 34 of 60 answers, and in none
+/// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
+pub fn not_taken(why: &str) -> Value {
+    json!({"ok": false, "state": "not_done", "why": why})
+}
+
+/// An act's answer as the model is told it: taken, or not and a short code why ([`not_taken`]),
+/// with the note and the result its actor gave. One that waits its turn is taken: its outcome says
+/// when it is done.
 fn told_act(reply: Result<ActAskReply, String>) -> Value {
     let reply = match reply {
         Ok(reply) => reply,
-        Err(why) => return json!({"ok": false, "why": why}),
+        Err(why) => return not_taken(&why),
     };
     let taken = reply.turn != "refused";
-    let mut told = json!({"ok": taken});
-    if let Some(why) = reply.why {
-        told["why"] = json!(why);
-    }
+    let mut told = if taken {
+        json!({"ok": true})
+    } else {
+        not_taken(reply.why.as_deref().unwrap_or("refused"))
+    };
     if let Some(next) = reply.next {
         told["next"] = json!(next);
     }
@@ -560,7 +569,11 @@ fn told(reply: Result<Value, String>) -> Value {
                 .as_bool()
                 .or(body["ok"].as_bool())
                 .unwrap_or(false);
-            let mut told = json!({"ok": taken});
+            let mut told = if taken {
+                json!({"ok": true})
+            } else {
+                not_taken(body["why"].as_str().unwrap_or("refused"))
+            };
             for field in [
                 "why", "error", "result", "say", "message", "next", "removed",
             ] {
@@ -570,7 +583,7 @@ fn told(reply: Result<Value, String>) -> Value {
             }
             told
         }
-        Err(why) => json!({"ok": false, "why": why}),
+        Err(why) => not_taken(&why),
     }
 }
 
@@ -581,7 +594,7 @@ pub fn stop(actors: &dyn Actors, line: &str, said_us: u64, ask: &str) -> Value {
     let asked = || actors.ask(GATE_ASK_STOP, ask, &body);
     match asked().or_else(|_| asked()) {
         Ok(_) => json!({"ok": true, "state": "done"}),
-        Err(why) => json!({"ok": false, "why": why}),
+        Err(why) => not_taken(&why),
     }
 }
 
@@ -616,7 +629,7 @@ pub fn act(
             task: None,
         }))
     };
-    let refused = |why: &str| (None, json!({"ok": false, "why": why}));
+    let refused = |why: &str| (None, not_taken(why));
     match call.name.as_str() {
         // Whether the lamp has it is `pai-act`'s to say, and it tells the model so.
         ACT => {
@@ -674,7 +687,7 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
-                result = json!({"ok": false, "why": "nothing_found"});
+                result = not_taken("nothing_found");
             }
             (None, result)
         }
