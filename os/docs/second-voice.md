@@ -381,6 +381,12 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     when it has a tasks part (on lamp-4ace on 19 Oct "ask Codex" came back
     "Next to write").
 
+  **The names of the acts the lamp can do come last** (#12831), read off
+  `act/library` as they are when a line opens, an act added on the lamp too:
+  `music_chill` as "music chill". The name alone, never an act's line, which
+  may hold what a person said. All of these together are at most 49 beside
+  the lamp's name (`key_terms::MOST`), and the ones before the acts stay.
+
   Never the known faces' names. The list of everyone the lamp remembers
   would leave the house with every line, including people who asked only
   to be recognised and haven't spoken (the reviewer on #1818). A name said
@@ -2233,8 +2239,10 @@ that follows their cut care turn, below), never on its own.
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
-  decomposed). Not "tu tu" nor "treo co" (unmarked, also "từ từ" and
-  "treo cờ"). A few phrases are guarded by the word before or after (not
+  decomposed). A phrase is caught in either spelling, in the line and in the
+  list: "any more" as "anymore" (not "any more than"), "cannot" and "can not"
+  as "can't", "do not" as "don't", "going to" as "gonna". Not "tu tu" nor
+  "treo co" (unmarked, also "từ từ" and "treo cờ"). A few phrases are guarded by the word before or after (not
   "nóng muốn chết", "wake up late", "can't go on Friday", "killing myself
   laughing"). It leans to firing: a gentle line not needed is acceptable, a
   miss isn't. Everyone heard counts, with no face check, and such a line is
@@ -3621,49 +3629,6 @@ after a take-over, but now for every turn:
   `a_kept_said_after_a_yes_whose_remember_kept_nothing_is_never_said`,
   `a_kept_as_a_plain_word_after_a_yes_is_said` and
   `remember::tests::a_kept_before_a_dash_or_opening_a_clause_is_a_hard_claim`.
-  **A face said saved counts the same** (`PAI_MEMORY_KEEP_ASKED=on`, its
-  switch; #5141 row 8). On lamp-0c4e on 3 Nov the model said "hold still
-  while I take your face in" with no `remember_my_face` call, and no face
-  was saved. With the switch, a reply whose opening says the lamp is
-  saving or saved their face is also a claim (`remember::KeepClaim::Face`:
-  "hold still while I take your face in", "let me take your face in",
-  "I've saved your face, Lauren", "Okay, I've saved your face"; each says
-  "your face", with "hold still/stay still while/so/," or "I'll do it
-  now:" allowed before it). A save counts only when the rest of its
-  sentence has no "?" and is only filler ("in", "now", "already", "for
-  you"…) or, after a comma, at most two words; an offer that waits for a
-  name ("I'll remember your face once you tell me your name"), a forget
-  ("I'm taking your face off my list now"), recognition ("I remember your
-  face, Sam!"), ability ("I can save your face if you'd like") and a "let
-  me …" offer with a "?" anywhere after it ("Let me learn your face. What
-  name should I keep it under?") are not claims. A rename said done counts ("I've renamed your face to Sam",
-  "Your face is now known as Sam"), but a record told ("Your face is
-  known as Loren", "Your face is saved as Loren"), which a known person
-  may be told of their own face, counts only when its sentence says
-  "now" or that the old name is gone, or after "I'll do it now:". In
-  Vietnamese, "đã lưu khuôn mặt", "đã ghi nhớ khuôn mặt", "đang ghi nhớ
-  khuôn mặt", "đang lưu khuôn mặt" and "mình sẽ ghi nhớ khuôn mặt" (after
-  "bạn giữ yên nhé," or "giữ yên nhé,") are face claims ahead of the older
-  "đã lưu" keep claim, so a real `remember_my_face` clears them; "Mình nhớ
-  khuôn mặt của bạn" is none. While it streams, a face claim's sentence is
-  held to its end before it is decided. It is the same miss on the same path, not a second counter.
-  It shares the request's one ask again (`keep_claim_asked`), and the
-  journal line is the same one with the function named: "its reply says
-  it kept something, with no remember_my_face call: …", so a count of
-  "says it kept something" counts both. What keeps a face is a
-  `remember_my_face` call in that round, or one the eyes answered ok
-  earlier in the same request; a refused one (not theirs, not heard, not
-  agreed, the eyes down) keeps nothing, so a later "I've saved your face"
-  is held and asked again (Friday's P1 on #5166). A `remember` keeps no
-  face. Asked again, the model is told
-  `remember::FACE_CLAIMED_UNSAVED`, and a second such reply is said as
-  `FACE_NOT_SAVED_LINE` ("I haven't saved your face yet. Ask me again and
-  I'll take it in."). Off, a face claim is said as it comes, as before.
-  Tests: `a reply that says it saves their face with no call is the keep
-  miss`, `a face said saved after a refused call is the face miss`,
-  `a rename said done after a yes with no call is the face miss`,
-  `remember::tests::a_rename_said_done_is_a_face_claim` and
-  `remember::tests::a_vietnamese_face_save_is_a_face_claim`.
 - **A reply never says a light,
   volume or timer action was done with no call that did it** (always on;
   #5215: lamp-52e6 at 9928, 4 Nov 09:38, "Lamp, set a timer to one
@@ -6040,19 +6005,17 @@ after a take-over, but now for every turn:
   file (`onboarding::owner_of`; a face saved once the step is done, a
   guest's, never changes it; the face asked for once more after a setup
   that ended with the name only sets it only when saved under the name told
-  at setup ([onboarding.md](onboarding.md), "The face asked for once more",
-  #5139), and a reset wipes it with the file), and named
+  at setup, #5139), and a reset wipes it with the file), and named
   only while the eyes still know that person (`known_faces::still_known`,
   `{"list":true}`), refreshed every 10 s on a thread of its own
   (`known_faces::keep_owner_fresh`), so no reply waits on the eyes. With
   neither name there is no owner and no reply is named; the journal says so
   once, at the first reply of each stretch with none ("pai-voice second: no
   owner: nobody to name by default (PAI_PERSON_NAME_BY_DEFAULT)", #5139:
-  on a tester's lamp-0c4e on 3 Nov it was skipped with no word). Any face
-  forgotten by voice, whoever's, clears it at once
-  (`known_faces::owner_forgotten`) and the walk drops the mark from the file;
-  one the eyes answer they no longer know (removed in the app, or any other
-  way) loses the mark at the next refresh, so a later face saved under that
+  on a tester's lamp-0c4e on 3 Nov it was skipped with no word). Nobody
+  is made the owner for being the one face known, which may be a guest's. An
+  owner the eyes answer they no longer know (forgotten by voice, removed in
+  the app, or any other way) loses the mark at the next refresh, so a later face saved under that
   name is never taken for the owner (the eyes' ids can't tell the two apart:
   a forgotten name gets the same id back); a whole redo or a reset drops it
   too. A rename of the owner's own face is no forget: a `remember_my_face`
@@ -6879,6 +6842,13 @@ service's environment, on this route:
 It is refused at start with a value it does not take (unset or empty is
 off): `pai-voice: PAI_SECOND_SPEECH is gemini, elevenlabs, openai or nothing,
 not "…": the voice does not start`.
+
+**An act's sound** (contract 0.221). A mark on the answer's words may say how the voice says that phrase
+(`WordMark::voice`, `whispers`). It stands in square brackets before the phrase in what the speech service is asked
+for, and nowhere else: what was said, the lamp's own-echo check and the thread have the words alone
+(`second_provider/sounds.rs`). It ends with its sentence, as each is asked for by itself. In an exact line (`voice/say`)
+the marked sentence is asked for apart, and the line begins as soon as its first part is made. Only ElevenLabs' `eleven_v…` models are given it (`net/tts.rs`, `told`); any
+other voice is asked for the words alone. A piece the voice could not start, said again with the next one, goes without it.
 
 **One voice per lamp** (the owner, 19 Oct: "some lamps ship with Gemini,
 some with ElevenLabs; it's a config, but it should be one voice per lamp").
@@ -8340,20 +8310,22 @@ asked, and the stream hears it.
   it over its SSH session with `sudo -n`). It hands the line to the running voice over
   `/run/pai-voice/typed.sock`, `0600` in the voice's own `0700` folder, and on Linux only a
   root peer is heard. The text is 1 to 300 characters on one line.
-- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>","request":<n>}`, or
-  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"busy"|"no_voice"|"not_root"}`. The
+- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>"}`, or
+  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"paused"|"no_voice"|"not_root"}`. The
   exit code is 0 either way.
-- **Taken as a person's line:** a written turn marked typed, started when the lamp is free, as
-  any written turn is: nothing in hand, nobody heard, the speaker free. A muted or paused lamp
-  refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
-  talks over a person.
+- **Taken once it is said on `hearing/line`** (contract 0.225): final at once, called for `typed`,
+  with no `who`. The mind answers it from there, told `why: "typed"`, so nothing after that can
+  refuse it. Until 0.225 the voice then waited 3 s for the lamp to be free and said `busy`, and the
+  mind answered it all the same: typed again, it was answered twice. A muted lamp says nothing there
+  and refuses (`muted`), and so does one the keeper has paused (`paused`), which would hold the
+  answer back. One the process that hears doesn't come to in 250 ms is taken back, never said, and
+  told as `no_voice`.
+- **Its answer has a turn opened for it as its words come,** as a line only the stream called does:
+  when the lamp is free, so typing never talks over a person. One whose answer fails has no line said
+  aloud for it.
 - **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
-  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one. It is
-  accepted with no `request`, since a stop is not answered.
-- **What it says:** its words go on `voice/heard` as one finished piece with its request, so
-  `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,
-  with no `who`. The mind answers it from there, told `why: "typed"`.
-- **The journal:** `a typed line: taken, request N` or `not taken (why)`, never the words.
+  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one.
+- **The journal:** `a typed line: taken` or `not taken (why)`, never the words.
 
 ## The speech split (`stt_model: "split"`)
 
@@ -8362,8 +8334,11 @@ Nova takes over once a line is for the lamp. Chosen per line, at its start, in t
 route's spoken turn:
 
 - **A line in a conversation is Nova's from its first sound:** one begun while the lamp speaks
-  or within 20 s of its last words (the reply window), or that cuts in. No socket is kept open
-  between lines, as a line's model is chosen when it begins; its sound waits while it opens.
+  or within 20 s of its last words (the reply window), or that cuts in. Its socket is
+  opened as the lamp begins to speak, and the next one's as a line takes it, so its sound goes out as
+  it is said: opened with the line, the first second went out in one burst, and a line of 1 to 2.5 s
+  waited 0.9 s for its last words, not 0.3 s (hear-m2, 25 Dec). It is kept as in "the next line's
+  socket is kept open" above. A room line never takes it, and Parakeet's is never kept.
 - **Any other line is Parakeet's,** opened by the voice-activity detection like every line,
   and its sound is kept as it goes (at most 12 s, starting with the line's pre-roll). A longer
   one is not read again, as its end is missing: Parakeet's words answer.
@@ -8379,7 +8354,9 @@ route's spoken turn:
   `re-read by nova: N words in T ms`, never the words.
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
-  if it is nobody's, or at a stop or a mute. The mind waits for that reading as for any other.
+  if it is nobody's, or as the camera or the microphone is closed. The mind waits for that reading as
+  for any other. When it was made whole and found no words, the mind is told so (`none_heard`, contract
+  0.232), and that line is not answered: a click that Parakeet wrote as "Yeah" is nobody's.
 - **A call no words came of** (its name, a touch), whichever model heard it, is read again too. Words
   found so are the line's: "Hey Lamp." is then only the name, as ever. With none again, the mind is
   asked with none, and told so (contract 0.198): it asks for them again, or stays quiet. The voice no

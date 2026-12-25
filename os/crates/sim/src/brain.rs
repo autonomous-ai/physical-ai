@@ -57,6 +57,8 @@ pub const SCENE_CLOCK_PARTS: &[&str] = &[
     // The action layer: without the scene's clock it takes every scene message as another boot's, expired, and hears
     // nothing (Stop's find, 23 Dec); its claims stay on the host's.
     "pai-act",
+    // What a new lamp has met (`--new`), whose times are the scene's.
+    "pai-setup",
 ];
 /// `pai-skills` on a scene's clock: its own pair of flags, since its `--boot-id` names the boot a light's claim is on, which
 /// stays the host's (`docs/skills.md`, "On a scene's clock").
@@ -647,6 +649,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
                     over_room_db: None,
                     heard_by: None,
                     early: false,
+                    voice: None,
                 }),
                 cut_answer: cut_an_answer,
                 ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
@@ -922,6 +925,7 @@ pub(crate) fn marks_of_trimmed(answer: &Answer) -> Vec<WordMark> {
     let less = |mark: &WordMark| WordMark {
         id: mark.id.clone(),
         at: mark.at.saturating_sub(before),
+        voice: None,
     };
     answer.marks.iter().map(less).collect()
 }
@@ -1086,6 +1090,7 @@ mod tests {
         let mark = |id: &str, at| WordMark {
             id: id.to_owned(),
             at,
+            voice: None,
         };
         let answer = Answer {
             words: " Ha! Okay.".to_owned(),
@@ -1336,6 +1341,7 @@ mod tests {
                 include_str!("../../expression/src/main.rs"),
             ),
             ("pai-act", include_str!("../../act/src/main.rs")),
+            ("pai-setup", include_str!("../../setup/src/main.rs")),
         ];
         // In any order: each part's change adds its own line to both.
         let mut checked = sources.map(|(name, _)| name);

@@ -60,6 +60,8 @@ pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
+mod act_progress;
+pub use act_progress::*;
 mod expression;
 pub use expression::*;
 mod controls;
@@ -318,6 +320,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_meeting;
+pub use setup_meeting::*;
 mod setup_voice;
 pub use setup_voice::*;
 mod setup_zone;
@@ -2307,6 +2311,11 @@ impl Pause {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StandAsked {
     pub share: u8,
+    /// The height a person asked for, theirs until they ask for another: 100, the stand as made,
+    /// while nobody did (contract 0.222). `share` is under it after a lower `stand` of the lamp's own.
+    /// Absent, `share` is a person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<u8>,
 }
 
 impl StandAsked {
@@ -2322,9 +2331,23 @@ impl StandAsked {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Latest)
     }
 
+    /// One a person asked for.
+    pub fn theirs(share: u8) -> Self {
+        Self {
+            share,
+            person: Some(share),
+        }
+    }
+
+    /// The height a person asked for.
+    pub fn persons(&self) -> u8 {
+        self.person.unwrap_or(self.share)
+    }
+
     /// A share outside [`Self::LEAST`]..=[`Self::MOST`] is no stand asked.
     pub fn check(&self) -> Result<(), &'static str> {
-        if !(Self::LEAST..=Self::MOST).contains(&self.share) {
+        let all = Self::LEAST..=Self::MOST;
+        if !all.contains(&self.share) || !all.contains(&self.persons()) {
             return Err("share not 1 to 100");
         }
         Ok(())
@@ -2930,6 +2953,9 @@ pub struct UpdateResult {
     /// [`UpdateResult::REASONS`]: never the reason's text, which may carry
     /// paths. None for a round that switched or had nothing to do, for one
     /// that ended before its first phase, and for legacy records without a phase.
+    /// Beside the old product (21233) lamp-update adds `;name=value` facts
+    /// after the name, since that product's cloud part passes on no newer
+    /// field (`docs/updates.md`, "The signed 21233 product transaction").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// For a round that refused, was unreachable or found no quiet moment,
@@ -3174,11 +3200,12 @@ impl Hand {
 pub enum GestureState {
     /// The body began playing it.
     Began,
-    /// It ended: played out, or let go as it played.
+    /// It ended: played out, or replaced by another.
     Over,
     /// Asked of the body and dropped before it began (paused, held by a
-    /// hand, busy, another playing, ...), or ended for a higher ask before
-    /// it played out: no `over` follows.
+    /// hand, busy, another playing, ...), or ended before it played out:
+    /// for a higher ask, for the arm's own way up or down, or let go because
+    /// a joint could not keep up. No `over` follows.
     Dropped,
 }
 
@@ -3647,7 +3674,6 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(action_done_topics())
         .chain(memory_topics())
         .chain(skills_topics().into_iter().chain(changed_topics()))
-        .chain(onboarding_topics())
         .chain(online_topics())
         .chain(arrival_topics())
         .chain(doctor::turn_record_topics())

@@ -1,0 +1,9 @@
+# A new lamp's first talk (contract 0.212, docs/brain-v3-first-talk.md). Nobody has talked with it yet, and its mind is told so
+# with the first line. The talk is over 20 s after its last words, with nobody's face learned and its head never touched: setup is
+# done all the same, and at the next talk the mind is told only what is left. Run it with `pai-sim run DIR --brain --new`.
+0:04 camera open
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, what time is it?
+1:00 say Hey Lamp, how are you today?
+1:12 end

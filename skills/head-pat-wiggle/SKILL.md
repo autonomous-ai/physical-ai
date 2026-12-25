@@ -1,6 +1,6 @@
 ---
 name: head-pat-wiggle
-description: When a hand that petted the lamp's head lifts and stays off for two seconds, the lamp gives a small, quick, happy wiggle of its base, every pet, at most once in 4 seconds. Never while asleep, through the whole setup walk or in quiet hours.
+description: When a hand that petted the lamp's head lifts and stays off for two seconds, the lamp gives a small, quick, happy wiggle of its base, every pet, at most once in 4 seconds. Never while asleep or in quiet hours.
 ---
 
 # Head pat wiggle
@@ -22,8 +22,7 @@ on is not motion on and on. Head pat's spoken line comes with the pet's
 start, at most once in 10 seconds, so a pet always gets the wiggle and a
 line at most every 10 seconds.
 
-It stays still while the lamp sleeps (and for a pet that woke it), through
-the whole setup walk (a step pending or not), in quiet hours (22:00 to 07:00, or when the time
+It stays still while the lamp sleeps (and for a pet that woke it), in quiet hours (22:00 to 07:00, or when the time
 is not known), and while a hand pushes the body. It may wiggle while the lamp
 speaks. The body itself plays it only standing, and drops it while it is held,
 paused or busy with another gesture.

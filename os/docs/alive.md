@@ -54,8 +54,8 @@ changed):
   clip, a look up, a dip; off in the product since 24 December, #12872; a tilt either way only on a head that tilts
   standing, which lamp-4ace's does not) after a random wait of 40 s to 3 min
   (`docs/body.md`, since 2026-10-16). With presence (#7301)
-  a standing lamp stays up while someone is at it, for
-  at most 15 quiet minutes, and shifts every 20 to 60 s, livelier for a few
+  a standing lamp stays up while someone is at it (since 24 December until it
+  is asked down, #12872), and shifts every 20 to 60 s, livelier for a few
   minutes after talk or an arrival, with a sixth move that sags the arm
   toward its fold (`docs/body.md`, "Someone at the lamp"). While a body clip plays, Expression's
   offsets are not added, except under a shift at rest: that is one layer

@@ -29,22 +29,30 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
     starts the same command (no `--acts-socket`).
   - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, went, why?}` for
-    each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why}`.
+    each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why, id?}`, `id` the ask it couldn't go on without.
     An ask is a move or a light. `with` names another ask: it goes as the body says that one plays.
   - **One turn, one end.** The act has the head while a move of its own is under way, at its asker's rank, and
     its asks go inside that turn, so nothing of a lower rank comes in between two moves. With no move the head is
     let go as any turn is, and the act goes on; another act of a lower rank is still `busy`. A newer move of its own takes the
     place of the one before. Its light, asked again under one id, holds until the act ends and is then given
-    back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
+    back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script` when the script itself broke, `not_begun`), or
     `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). `by` says who cut it: `person` for a stop, else the asker whose
-    ask took its place, with that ask in `by_ask`. An act that only lights has the head too.
+    ask took its place, with that ask in `by_ask`. An act that waited for a move somebody else
+    had the body for ends as that move did, for its reason and with its `by`: `dropped` when nothing of the act was seen. An act that only lights has the head too.
     One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
     `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
+    A move that `failed` (the body played it and it came up short) is one of those, and the act goes on; one `cut` or
+    `dropped` ends the act, as the body is no longer its own. An act none of whose moves was made has `failed`.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
     two lamps that agreed on one begin together. The act has its turn meanwhile, and a stop ends it.
     One whose moment is past when its turn comes asks for nothing and ends `dropped`, `late`.
   With each goes a `digest`, a hash of the act's file and of each pose, rhythm, recording and light it
   names (as a text in its file, or in a pose it names), so two lamps can tell that theirs are the same.
+  `VOICE = "yawning, sleepy"` in an act's file says how the voice says the words the act is marked on, up to the end
+  of their sentence (`voice` in the list, contract 0.221). The mind puts it on the mark, and the voice says it so also
+  when the body can't move. `whisper` and `drowsy` have that line alone and wait for nothing (`voice_only`): they take
+  no turn, so a move may be marked on the same words, and end `did` by the voice as their phrase begins. Asked for
+  with no words, by the function `act`, one is refused as `voice_only`.
   `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
   than one move takes, 20 s, is parted, and one pose that alone is more is refused with why.
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the
@@ -74,7 +82,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   `talk`, `skills/run`, `tasks/prepare` and `tasks/run`, plus `act/turns`, what became of each request,
   `act/now`, what holds the head, the voice and the skills and what waits for
   each (on a change and each second; ids and names, never a talk's words),
-  `robot/outcome` for an act no part will tell the end of (below), and,
+  `robot/outcome` and `act/progress` for an act no part will tell the end of (below), and,
   until 10 January 2027, `policy/decisions` for the SDK's apps.
 
 ## `act/request`
@@ -225,15 +233,16 @@ before that.
   caller says it too: by its claim alone the body kept a program's gesture asked
   at a talk's level, or a person's dance, and dropped the look (the laptop team
   on #12831, 8061082778). An app's own move says nothing of it, nor does a move
-  asked while one plays that a sender asked of the body itself, as the skills
-  still do, a call included (`body/now`'s `other`): their claims rank the two.
+  asked while one plays that a sender asked of the body itself, a call included
+  (`body/now`'s `other`): their claims rank the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
   people change their minds: it cuts the move that plays, and what still waited
   of the older line is told `withdrawn`. Newer is the line that ended later
   (`call/verdict`'s `ended_us`), whichever ask comes first, so a move the
   thinking asks for late, in the older line, is `withdrawn` too. With either end
-  not known it waits. A step of a skill still running doesn't take the head
-  back.
+  not known it waits. A skill's step or an agent's counts by the line its run
+  was asked in: "sit down" during a dance ends the dance, and a dance still
+  running waits for the nod asked for since and takes nothing back.
 - **Moves of one line wait their turn** (`waits`), and so does an answer behind
   another. They go in the order they came, each when its device is free, and
   before the lamp's own next idea. No `gate/hold` holds it (contract 0.9), nor a
@@ -297,10 +306,11 @@ before that.
   - it waits (`waits`) without holding its device, and its turn and the holds
     are weighed as it goes, at the talker's rank (4);
   - the first one, when `pai-attention` is still turning the head to who spoke, waits that turn out (`follows`, 2 s at
-    most): a laugh or a shy look stands on the first words. A second one meanwhile is `busy`, and a speech
-    that is cut takes it along (`speech_over`);
-  - it never follows the phrase before: with that one's move still playing it
-    is `busy`, since after it the words have moved on;
+    most): a laugh or a shy look stands on the first words. The answer's next one takes its place there
+    (`withdrawn`), and a speech that is cut takes it along (`speech_over`);
+  - it takes the place of the same speech's mark before it, still playing: the words have moved on, and the
+    lamp with them. That one's end is `cut`, by it. It never waits behind it. An act asked for with the tool
+    is never cut by a mark, and one that waits goes before the next mark (`busy`);
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A phrase begun before the end keeps its move, so a mark at
     the very end plays; a speech that is `cut` keeps none. One asked after that
@@ -338,12 +348,18 @@ before that.
     nothing heard of those is `failed`, `not_known`. One the talker
     gave no answer for may still be said, so nothing is told.
   - A light that could not be sent: `failed`, `not_sent`.
+  - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
+    comes from another body than the one that took it, or has not been said for as long as it is
+    good for. A body that is stopped ends its moves itself; one that dies doesn't.
   - Work offered: `did`, `prepare`, once `pai-tasks` has prepared it, else `dropped` with its
     code. A start that never reached `pai-tasks` too; one that did, it tells.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
   the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
+- **What holds its loop** for 50 ms or more is a line in `/run/pai-acts/stalls-act.log`, with what the lamp did
+  then (`pai_ipc::stalls`). A line of its own log never does: the journal takes it or it is dropped and counted
+  (`pai_ipc::log_relay`).
 - **A person's stop** (on `act/request` since contract 0.151, from `pai-gate.service` alone, each `id`
   once, read before any other request): every turn ends, as every part
   ends what it has under way. A step's later moves, the talks still waiting
@@ -379,7 +395,8 @@ before that.
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
-  `tasks/remote_default`. It
+  `tasks/remote_default`. A language or a voice that wasn't changed is answered with what it still
+  is, from `setup/language` and `setup/voice` (contract 0.226). It
   takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
@@ -459,6 +476,18 @@ them into the parts' names. That is translation, not meaning:
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`
   (contract 0.148): another way of sitting at rest, the body's choice.
+  A `stand` may say how high, `args.share`, 1 to 100 percent of the lamp's own height (contract 0.213):
+  it is kept on `body/stand_asked`, and the `stand` is `did` once the lamp is there, up or down. One the body
+  refuses leaves the height as it was. The height a person asked for is theirs until they ask for
+  another (contract 0.222): the lamp's own `stand`, its minds' and an agent's, may be lower, and one over it is
+  refused, `person_asked_lower`. So after "sit down" the lamp doesn't come up by itself. A `stand` with no height is
+  at theirs, or at the lamp's own when nobody asked for one. A person's is one that names the line, the touch or the
+  app's ask it came from, whoever carries it but an agent. It is kept beside the height, as `person`, so
+  that `body/posture` tells a person's as theirs and not the lamp's own. A fold and sleep leave it, and a restart of
+  `pai-act` too. A power-up ends it.
+  A `pose` (`args.name`, `reading`, with `toward` and `lasts_ms`; contract 0.213) takes no turn and moves are
+  made over it: `poses.rs` says it to the body on `body/request` each second, until its time is over, its asker
+  takes it back, a stop, or another's pose. The same id again renews it.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
   (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`). With that one off, a `dim` asks nothing (`empty`).
   Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in

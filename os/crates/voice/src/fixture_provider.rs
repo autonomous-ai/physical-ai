@@ -515,23 +515,6 @@ impl FixtureProvider {
                 privacy_generation,
                 ..
             }
-            | ProviderInput::CountOnly {
-                request,
-                privacy_generation,
-            }
-            | ProviderInput::StepCall {
-                request,
-                privacy_generation,
-            }
-            | ProviderInput::SetupInput {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::Onboarding {
-                request,
-                privacy_generation,
-            }
             | ProviderInput::LampSaid {
                 request,
                 privacy_generation,
@@ -540,16 +523,6 @@ impl FixtureProvider {
             | ProviderInput::TurnOpened {
                 request,
                 privacy_generation,
-            }
-            | ProviderInput::WalkUnderWay {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::LongMakeHeard {
-                request,
-                privacy_generation,
-                ..
             }
             | ProviderInput::Written {
                 request,
@@ -634,14 +607,8 @@ impl FixtureProvider {
             | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::StopWords { .. }
-            | ProviderInput::CountOnly { .. }
-            | ProviderInput::StepCall { .. }
-            | ProviderInput::SetupInput { .. }
-            | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
-            | ProviderInput::TurnOpened { .. }
-            | ProviderInput::WalkUnderWay { .. }
-            | ProviderInput::LongMakeHeard { .. } => {}
+            | ProviderInput::TurnOpened { .. } => {}
             ProviderInput::End { .. } => {
                 let input = self
                     .input
@@ -765,11 +732,7 @@ impl FixtureProvider {
                 Some(Control::ProviderOutputCapacity { through }) => {
                     self.output_flow.grant(through)?;
                 }
-                Some(
-                    Control::StartCapture
-                    | Control::RingHold { .. }
-                    | Control::ConnectReference { .. },
-                ) => {
+                Some(Control::StartCapture | Control::ConnectReference { .. }) => {
                     return Err(invalid("invalid fixture provider control"));
                 }
                 None => return Ok(ControlDrain::Empty),
@@ -864,7 +827,6 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::OwnershipAssumed { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::MakesUnderWay { .. }
-        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }
@@ -876,8 +838,6 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
-        | ProviderOutput::StepCallHeard { request }
-        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
@@ -1233,7 +1193,6 @@ mod timed_tests {
                     text: String::new(),
                     quoted: false,
                     news: false,
-                    typed: None,
                 },
             )
             .unwrap();
@@ -1275,7 +1234,6 @@ mod timed_tests {
                         text: String::new(),
                         quoted: false,
                         news: false,
-                        typed: None,
                     },
                 )
                 .is_err()

@@ -15,7 +15,7 @@
 //! once (a 402 or 401 doesn't clear in a minute); any other only on the second refused turn in a row, so one
 //! passing 503 or 429 holds nothing; and a turn cut while its answer was
 //! already playing never does: the service was answering (Reviewer-three's
-//! P2 on #4273). An onboarding line's own words, said when its chat fails
+//! P2 on #4273). A line's own words, said when its chat fails
 //! (#4263), are no answer of the model's and end nothing (the
 //! Reviewer-lead's P2 on #4273). The fault
 //! carries no HTTP status, so a 400 is counted with the other 4xx
@@ -63,9 +63,8 @@ pub(super) fn kind(fault: Fault) -> Option<&'static str> {
 
 #[derive(Debug, Default)]
 pub(super) struct ModelRefusing {
-    /// When the refusal began, and when its last turn was refused or an
-    /// onboarding line sent: lines are sent again [`TRY_AGAIN_EVERY_US`]
-    /// after it, until one is refused.
+    /// When the refusal began, and when its last turn was refused: lines
+    /// are sent again [`TRY_AGAIN_EVERY_US`] after it, until one is refused.
     since_us: Option<u64>,
     tried_at_us: u64,
     /// The kinds already said in the journal this refusal: one line each.
@@ -76,7 +75,7 @@ pub(super) struct ModelRefusing {
 
 impl ModelRefusing {
     /// Takes a turn's outcome: a refusal starts or goes on, a turn the model
-    /// answered ends it. `fixed_line`: the turn is an onboarding line, whose
+    /// answered ends it. `fixed_line`: the turn is a line of the lamp's own, whose
     /// own words are said when its chat fails, so its completion is no
     /// answer. True when this ended one, so its outage starts afresh.
     pub(super) fn observe(
@@ -138,19 +137,10 @@ impl ModelRefusing {
     }
 
     /// Whether a turn heard now is held, not sent: refusing, and a turn
-    /// was refused, or an onboarding line sent, less than
-    /// [`TRY_AGAIN_EVERY_US`] ago. A spoken line sent is no try until its
+    /// was refused less than [`TRY_AGAIN_EVERY_US`] ago. A spoken line sent is no try until its
     /// chat is refused: one heard as no words never asks the model.
     pub(super) fn holds(&self, now_us: u64) -> bool {
         self.refusing() && now_us.saturating_sub(self.tried_at_us) < TRY_AGAIN_EVERY_US
-    }
-
-    /// An onboarding line sent while refusing, whose chat is always asked:
-    /// the next turn waits its time again.
-    pub(super) fn tried(&mut self, now_us: u64) {
-        if self.refusing() {
-            self.tried_at_us = now_us;
-        }
     }
 
     /// For Health: the refusal's kinds so far and how long it has lasted.
@@ -236,10 +226,10 @@ mod tests {
         assert!(!cut.refusing() && !cut.holds(4));
     }
 
-    /// The Reviewer-lead's P2 on #4273: an onboarding line whose own words
+    /// The Reviewer-lead's P2 on #4273: a line whose own words
     /// were said on a failed chat (#4263) completes, but ends nothing.
     #[test]
-    fn an_onboarding_lines_own_words_end_no_refusal() {
+    fn a_lines_own_words_end_no_refusal() {
         let mut refusing = ModelRefusing::default();
         refusing.observe(&failed(1, Fault::QuotaExceeded), 0, false);
         assert!(!refusing.observe(&answered(2), 1, true));
@@ -272,13 +262,12 @@ mod tests {
     fn a_turn_tried_while_refusing_waits_again_and_the_kinds_are_kept() {
         let mut refusing = ModelRefusing::default();
         refusing.observe(&failed(1, Fault::QuotaExceeded), 0, false);
-        refusing.tried(TRY_AGAIN_EVERY_US);
-        assert!(refusing.holds(TRY_AGAIN_EVERY_US + 1));
         refusing.observe(
             &failed(2, Fault::QuotaExceeded),
             TRY_AGAIN_EVERY_US + 2,
             false,
         );
+        assert!(refusing.holds(TRY_AGAIN_EVERY_US + 3));
         refusing.observe(
             &failed(3, Fault::ServerUnavailable),
             TRY_AGAIN_EVERY_US + 3,
@@ -288,10 +277,6 @@ mod tests {
             refusing.health(3 * TRY_AGAIN_EVERY_US),
             Some(("quota,server_error".to_owned(), 3 * TRY_AGAIN_EVERY_US))
         );
-        // Not refusing: a turn sent changes nothing.
-        let mut well = ModelRefusing::default();
-        well.tried(5);
-        assert!(!well.holds(6) && well.health(6).is_none());
     }
 
     /// (#7346): the coordinator sends a spoken line

@@ -8,6 +8,7 @@ c7643304063	/run/pai-eyes-image/camera.jpg.new	own	camera.jpg's file written bes
 c7652827270	/run/pai-controls	own	lamp-controls' own runtime folder for the touch strip's device claim (PM ruling #9075 c7652827270)
 c7672489157	/run/pai-voice/look.jpg	own	the voice's still for a look, read only by its own worker; its life bounded by the code: removed after 15 s, when the keeper is dropped, and one left from before at start (the PM, 13 Dec 12:49Z)
 c7672489157	/run/pai-voice/look.jpg.new	own	look.jpg's file written beside it at 0600 and renamed over it (the PM, 13 Dec 12:49Z)
+c8063983025	/run/pai-hermes-pictures	own	the pictures the agent's tools hand it, in memory, deleted with the work; the agent's own cache (the PM, 25 Dec 17:52)
 c7691466550	/run/pai-memory/forget.sock	keep	Private deletion service for the owner and the lampos group (0660), with numeric call events in #10554 (PM ruling #10152 c7691466550)
 c7688637392	/run/pai-npu/faces.sock	keep	a service, not a stream: lamp-npu's per-look ask for lamp-eyes alone (PM ruling #9075 c7688637392); superseded by the owner's no-keep word of 19 Dec: it moved onto the bus's npu/look, npu/asd, npu/body, npu/expression and npu/activity (#10152, #11710), and paths.tsv says moved
 c7722683408	/run/pai-eyes/permit.sock	keep	a service with a caller check, the camera's privacy gate (#10556; PM ruling #9075 c7722683408)
@@ -15,3 +16,8 @@ c7765367041	/run/pai-records	own	the records program's own report folder, rename
 c7765367041	/run/pai-records/last.json	own	the records program's own last report (PM ruling #10966 c7765367041)
 c7765367041	/run/pai-schedule	own	the schedule's own folder (PM ruling #10966 c7765367041)
 c7879222928	/run/pai-skills/call.sock	move	listed moved, but pai-skills still binds it (--tools-dir /run/pai-skills) and pai-voice and pai-tasks dial it: the path guard's wrong row (the PM, 20 Dec 09:45)
+c8063983025	/run/pai-act-run	own	the folder of pai-act's own player's socket (the PM, 25 Dec 17:52)
+c8063983025	/run/pai-act-run/run.sock	own	pai-act to its own player, one connection for each act; the player runs an act's file, so it has no bus and no network (the PM, 25 Dec 17:52)
+c8063983025	/run/pai-acts	own	the build's acts, laid out by pai-act for its own player to read (the PM, 25 Dec 17:52)
+c8063983025	/run/pai-acts/library	own	the build's acts, laid out by pai-act for its own player to read (the PM, 25 Dec 17:52)
+c8063983025	/run/pai-voice/typed.sock	own	a line typed on the lamp itself, `pai-voice type` to the voice, root alone; it carries a person's words (the PM, 25 Dec 17:52)

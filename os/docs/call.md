@@ -92,7 +92,7 @@ A line is called, in this order:
    lamp turns to who said it.
 
 3. **`for_me`**, any other line: a model is asked, once, when the line's words are in ([mind.md](mind.md),
-   "Was it said to me?"). It is told the words, who is in view, how the one who spoke stood to the lamp and what was
+   "Was it said to me?"). It is told the words, who is in view, which voice said each line (by the face seen saying it, else by the voice's number, 0.215), how the one who spoke stood to the lamp and what was
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is. How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
    wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
@@ -253,8 +253,7 @@ heard and the false calls over a day.
 A line typed on the lamp itself comes on `hearing/line` already called, with
 its words (`why: "typed"`, final at once, the voice's `typed_line`). It skips
 the name: `pai-call` calls it at once, for `typed`, and it opens the
-conversation as a call by name does. The voice answers it without waiting
-for that verdict.
+conversation as a call by name does.
 
 ## Not yet
 

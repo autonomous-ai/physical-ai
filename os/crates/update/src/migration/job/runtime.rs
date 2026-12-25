@@ -22,6 +22,12 @@ const BAD: &str = "unverified product runtime path";
 /// person's check run in the host's namespace, where both tables agree.
 const HOST_MOUNTS: &str = "/proc/1/mountinfo";
 
+/// [`BAD`] about `/run/<name>`, one of the product's own entries there
+/// (`crate::refusal::run_entry` reads it back).
+fn at(name: &str) -> String {
+    format!("{BAD} /run/{name}")
+}
+
 fn account(root: &Path, file: &str, user: &str) -> Result<u32, String> {
     let data = regular_file::read(&root.join(file), 4 * 1024 * 1024).map_err(|_| BAD)?;
     let mut rows = data.split(|b| *b == b'\n').filter_map(|row| {
@@ -221,14 +227,14 @@ fn project(root: &Path, forward: bool, legacy: &[u8], action: Action) -> Result<
     let prepare = |name: &str, uid, gid, mode| {
         let path = run.join(name);
         if mounts.contains(&path) {
-            return Err(BAD.to_owned());
+            return Err(at(name));
         }
         if action == Action::Check {
             return match fs::symlink_metadata(&path) {
                 Ok(m) if m.is_dir() => Ok(()),
                 Ok(_) if agent_link(&path) => Ok(()),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
-                _ => Err(BAD.to_owned()),
+                _ => Err(at(name)),
             };
         }
         folder(&path, uid, gid, mode).map_err(|_| format!("cannot prepare /run/{name}"))
@@ -268,14 +274,14 @@ fn project(root: &Path, forward: bool, legacy: &[u8], action: Action) -> Result<
     // makes the old profile's folder, which can be missing after a reboot
     // with only the candidate installed.
     if mounts.contains(&agent) {
-        return Err(BAD.into());
+        return Err(at("lampos-agent"));
     }
     if forward {
-        alias(&agent, AGENT, action, ids.0)?;
+        alias(&agent, AGENT, action, ids.0).map_err(|_| at("lampos-agent"))?;
     } else {
         prepare("lampos-agent", ids.0, ids.1, 0o755)?;
     }
-    alias(&run.join("pai-bus"), BUS, action, ids.0)
+    alias(&run.join("pai-bus"), BUS, action, ids.0).map_err(|_| at("pai-bus"))
 }
 
 #[cfg(test)]
@@ -319,7 +325,7 @@ mod tests {
             let conflict = root.join("run").join(name);
             fs::write(&conflict, b"untouched").unwrap();
             let before = conflict.symlink_metadata().unwrap();
-            assert_eq!(admit(root, &mut manager).unwrap_err(), BAD);
+            assert_eq!(admit(root, &mut manager).unwrap_err(), at(name));
             super::super::starts::legacy_only(&mut manager).unwrap();
             assert_eq!(root.join("run").read_dir().unwrap().count(), 1);
             assert_eq!(conflict.symlink_metadata().unwrap().ino(), before.ino());
@@ -330,7 +336,7 @@ mod tests {
         fs::create_dir_all(&socket).unwrap();
         fs::write(socket.join("keep"), b"untouched").unwrap();
         for _ in 0..2 {
-            assert_eq!(admit(root, &mut manager).unwrap_err(), BAD);
+            assert_eq!(admit(root, &mut manager).unwrap_err(), at("lampos-agent"));
             super::super::starts::legacy_only(&mut manager).unwrap();
             assert!(!root.join("run/pai-agent").exists());
             assert!(!root.join("run/lampos-bus").exists());

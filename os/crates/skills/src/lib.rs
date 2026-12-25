@@ -70,22 +70,24 @@ pub mod usage;
 pub mod visits;
 pub mod watch;
 
+/// This program as it runs on a lamp, by the kernel's word.
+pub const UNIT: pai_bus::Writer = pai_bus::Writer::new("pai-skills.service", "pai");
+
 /// Whether the parts that take this program's asks on the bus only from
 /// its unit can name it: the one check that gates every such ask, so they
 /// move together. It gates the actions part's calls (`actions/call`,
-/// [`actions::Actions`]: a run's light and level steps, a skill's
-/// reminders, its output caps), the body's look (`body/gaze_command`) and
-/// its requests (`body/request`). Those parts take them only from a
-/// sender the kernel names as `pai_body::targets::SKILLS`
+/// [`actions::Actions`]: a skill's reminders, its output caps) and those
+/// of `pai-act` ([`acts::Acts`]). They take them only from a
+/// sender the kernel names as [`UNIT`]
 /// (`pai-skills.service` as `pai`), which the kernel names only on Linux
 /// and in that system service. The simulator, the virtual lamp and a Mac
-/// run pai-skills as no such unit, so there the sockets, which those parts
-/// still bind, are the way. Read once.
+/// run pai-skills as no such unit, so there the actions part's socket is the
+/// way. Read once.
 pub fn named_on_bus() -> bool {
     static NAMED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *NAMED.get_or_init(|| {
         use std::os::unix::fs::MetadataExt;
-        let writer = pai_body::targets::SKILLS;
+        let writer = UNIT;
         let unit = std::fs::read_to_string("/proc/self/cgroup")
             .ok()
             .and_then(|cgroup| pai_bus::caller::unit_of(&cgroup));
@@ -96,22 +98,20 @@ pub fn named_on_bus() -> bool {
     })
 }
 
-/// Whether the body plays `name` on its mood socket: one of the clips in its
-/// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
-/// On a lamp the gesture is asked on `body/request` instead (#10709).
+/// The act (`act/library`) that plays the gesture `name` of a skill file: gestures keep the names
+/// skills were written with, and an act has its recording's.
+pub fn gesture_act(name: &str) -> Option<&'static str> {
+    pai_body::v1_moves::NAMES
+        .into_iter()
+        .find(|(_, clip)| *clip == name)
+        .map(|(act, _)| act)
+}
+
+/// Whether a skill may ask for the gesture `name`: any but `idle`, the body's own. One that no act
+/// plays ([`gesture_act`]) is left out of the run, and the rest of the skill goes on.
 pub fn gesture_known(name: &str) -> bool {
     name != "idle" && pai_body::clips::named(name).is_some()
 }
-
-/// How long the body's clip `name` plays, if it is one.
-pub fn clip_us(name: &str) -> Option<u64> {
-    pai_body::clips::named(name).map(pai_body::clips::Clip::duration_us)
-}
-
-/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on
-/// `body/request` on a lamp (else the body's mood socket, #10709) says who
-/// asks (#940).
-pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
 /// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
 /// lamp since their judge, pai-addons, was removed (Brain v3, 20 Dec 2026).
@@ -204,7 +204,7 @@ pub const SITTING_SLOT: &str = "{sitting}";
 /// what the lamp remembers of the days, the room's words and what it asked for among them.
 /// `tasks/progress` (contract 0.184) says who asked for each piece of work.
 /// `voice/care` (contract 0.186) is for the mind alone.
-pub const NEVER_READ: [&str; 31] = [
+pub const NEVER_READ: [&str; 32] = [
     pai_msgs::ActLibrary::TOPIC,
     "tasks/step",
     pai_msgs::TasksProgress::TOPIC,
@@ -225,6 +225,7 @@ pub const NEVER_READ: [&str; 31] = [
     "humans/doing_now",
     pai_msgs::WorldDoing::TOPIC,
     pai_msgs::RobotOutcome::TOPIC,
+    pai_msgs::ActProgress::TOPIC,
     pai_msgs::VoiceLevel::TOPIC,
     pai_msgs::ThoughtStep::TOPIC,
     pai_msgs::HearingLine::TOPIC,
@@ -255,35 +256,6 @@ pub const PRIVACY_TOPIC: &str = "voice/privacy";
 /// The engine's local clock value, produced internally rather than by a
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
 pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
-
-/// A gesture's or a move's JSON for the body, on `body/request` on a lamp,
-/// else its mood socket (#10709). With
-/// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
-/// with `--arbitration on` weighs it (#940); with its switch off, a body
-/// with #1239 ignores the two fields (except a `skill:` source on one of the
-/// five long dances, which it keeps), and only an older one refuses them.
-pub fn body_ask(mut ask: Value, skill: Option<&str>) -> String {
-    if let Some(skill) = skill {
-        ask["source"] = json!(format!("skill:{skill}"));
-        ask["priority"] = json!(pai_msgs::Priority::Skill);
-    }
-    ask.to_string()
-}
-
-/// The body's step: `pai_body::body::TICK`, which is built for Linux alone.
-pub const BODY_STEP_US: u64 = 20_000;
-
-/// A clip's length and this is when the body would have played it out had
-/// it begun the clip as it was sent: the earliest the light is given back
-/// after the last clip, and, with 3 s more, how long the next waits for
-/// `body/gesture` to say `over`. The body reads a gesture once, at a step,
-/// and lets a clip go at the first step that reaches its length, after that
-/// step's read (`crates/body/src/body.rs`); 5 steps (100 ms) cover that and
-/// steps run late on a loaded lamp. The next clip itself is sent on `over`
-/// (#1199).
-pub const CLIP_GAP_US: u64 = 5 * BODY_STEP_US;
-// A few of the body's steps, and at least 60 ms (the reviewer on #1012).
-const _: () = assert!(CLIP_GAP_US >= 3 * BODY_STEP_US && CLIP_GAP_US >= 60_000);
 
 /// What the voice keeps of what a person said (`crates/voice/src/thread.rs`):
 /// the most bytes, and how long a piece not finished waits for more.
@@ -402,9 +374,6 @@ struct SkillFile {
     /// for, in the skill's own words (`[news.words]`, #940): the voice
     /// reads them from the installed file; here they are checked.
     news: Option<pai_voice::skill_words::Section<pai_voice::skill_words::NewsWords>>,
-    /// The core onboarding runner's order and words, checked by the same
-    /// validator Voice uses when it takes its service-start snapshot.
-    onboarding: Option<pai_voice::onboarding::skill::Definition>,
     /// The startle's move (#2822): Expression reads it from the installed
     /// file and plays it as its reflex; here it is checked by Expression's
     /// own check, and the skill is never run.
@@ -1849,7 +1818,6 @@ fn say_call(say: toml::Value) -> Result<(Call, Option<Vec<Words>>), String> {
             }
             match table["from"].as_str() {
                 Some("tasks") => Ok((Call::SayFrom(Source::Tasks, None), None)),
-                Some("onboarding") => Ok((Call::SayFrom(Source::Onboarding, None), None)),
                 Some(other) => Err(format!("say.from is \"tasks\", not {other:?}")),
                 None => Err(format!("{WHAT}: from is a word")),
             }
@@ -2200,16 +2168,14 @@ pub struct Permissions {
 }
 
 /// The core-only grants a `kind = "core"` skill may list in `[permissions]
-/// core`: `onboarding`, a say from the voice's onboarding invitations
-/// (`say = { from = "onboarding" }`) and their first snapshot; and
-/// `own_move`, a small move the lamp's own need asks for (Brain v3, Mood's
-/// lean and look for company): the choice alone starts it, by name on
+/// core`: `own_move`, a small move the lamp's own need asks for (Brain v3,
+/// Mood's lean and look for company): the choice alone starts it, by name on
 /// `skills/run`, so it has no trigger and no tool, and it only moves; and
 /// `prepare_unplug`, the composite unplug operation (`body = {
 /// prepare_unplug = true }`), its reads and the reserved never-mind tool;
 /// and `startle`, the glance at a sudden sound (#2822): its `[startle]` is
 /// the move Expression plays as a reflex, and the skill has nothing else.
-pub const CORE_GRANTS: [&str; 4] = ["onboarding", "own_move", "prepare_unplug", "startle"];
+pub const CORE_GRANTS: [&str; 3] = ["own_move", "prepare_unplug", "startle"];
 
 /// An add-on's say grant, the one value of `[permissions] say`: its words
 /// reach the voice quoted and untrusted, never as an instruction.
@@ -2235,11 +2201,6 @@ impl Permissions {
             return unplug::READ_TOPICS
                 .iter()
                 .find_map(|topic| self.refuses_reading(topic));
-        }
-        if matches!(call, Call::SayFrom(Source::Onboarding, _)) && !self.grants("onboarding") {
-            return Some(
-                "a say from onboarding needs core = [\"onboarding\"] in [permissions]".into(),
-            );
         }
         let (key, given) = match call {
             Call::Gaze { .. }
@@ -2923,7 +2884,6 @@ impl Skill {
             {
                 let by = match source {
                     Source::Tasks => "a say from tasks",
-                    Source::Onboarding => "a say from onboarding",
                 };
                 reads.push((source.topic().to_owned(), by));
             }
@@ -3665,9 +3625,8 @@ pub enum Call {
         until_spoken: bool,
     },
     /// The stand a person asked for, a percent of the body's own (#4135):
-    /// one [`pai_msgs::StandAsked`] on `body/stand_asked`, kept by the bus
-    /// until the next. Made only with [`pai_body::stand_in::ENVIRONMENT`]
-    /// on in pai-skills' environment.
+    /// `stand` with that `share`, asked of `pai-act` as a move is, which
+    /// ends once the lamp is there and keeps the height until the next.
     Stand(u8),
     /// A colour at its level, held for its while in a run with no say. With `keep`, it is
     /// the person's light, set as they asked and never given back (#1679).
@@ -3829,15 +3788,12 @@ impl Words {
 pub enum Source {
     /// The news of work handed to an agent (`tasks/status`).
     Tasks,
-    /// A current invitation owned by the onboarding runner.
-    Onboarding,
 }
 
 impl Source {
     pub fn name(self) -> &'static str {
         match self {
             Self::Tasks => "tasks",
-            Self::Onboarding => "onboarding",
         }
     }
 
@@ -3846,7 +3802,6 @@ impl Source {
     pub fn topic(self) -> &'static str {
         match self {
             Self::Tasks => pai_msgs::TaskStatus::TOPIC,
-            Self::Onboarding => pai_msgs::OnboardingPending::TOPIC,
         }
     }
 
@@ -3854,7 +3809,7 @@ impl Source {
     /// 15 s of quiet (5, as the voice's own news).
     pub fn priority(self) -> u8 {
         match self {
-            Self::Tasks | Self::Onboarding => 5,
+            Self::Tasks => 5,
         }
     }
 }
@@ -3971,11 +3926,7 @@ impl Call {
             Self::SayFrom(source, task) => {
                 let mut args = json!({ "from": source.name() });
                 if let Some(task) = task {
-                    args[if *source == Source::Onboarding {
-                        "invitation"
-                    } else {
-                        "task"
-                    }] = json!(task);
+                    args["task"] = json!(task);
                 }
                 ("say", args)
             }
@@ -6106,20 +6057,6 @@ fn manifest(
                 Step::Call(call) => call.clone(),
                 Step::Gesture { .. } => unreachable!("a say is never a gesture"),
             };
-            if matches!(call, Call::SayFrom(Source::Onboarding, _)) {
-                let canonical = file.permissions.grants("onboarding")
-                    && conditions.is_empty()
-                    && triggers.len() == 1
-                    && triggers[0].test == Test::Equals("ready".into(), json!(true))
-                    && triggers[0].topic == pai_msgs::OnboardingPending::TOPIC
-                    && triggers[0]
-                        .each
-                        .as_ref()
-                        .is_some_and(|(list, key)| list == "invitations" && key == "invitation");
-                if !canonical {
-                    return Err("say.from onboarding belongs only to a core onboarding skill, granted core = [\"onboarding\"] in [permissions], on its invitation trigger".into());
-                }
-            }
             // A tool's run tells the model what to say, and what the voice
             // keeps is not the model's to say (Fourth on #1033).
             if matches!(call, Call::SayFrom(..)) && file.tool.is_some() {
@@ -6503,19 +6440,6 @@ fn manifest(
             );
         }
         news.words.checked()?;
-    }
-    match (file.onboarding, file.permissions.grants("onboarding")) {
-        (Some(definition), true) => {
-            if manifest_text.len() as u64 > pai_voice::onboarding::skill::MOST_MANIFEST_BYTES {
-                return Err("onboarding skill manifest exceeds 65536 bytes".into());
-            }
-            definition.checked()?;
-        }
-        (None, true) => return Err("a core onboarding skill requires [onboarding] data".into()),
-        (Some(_), false) => {
-            return Err("[onboarding] data belongs only to a core onboarding skill".into());
-        }
-        (None, false) => {}
     }
     // The words are the grant's: a skill granted it says them all, and no
     // other skill has them (#940).
@@ -7067,6 +6991,7 @@ fn retired(folder: &Path) -> bool {
         "dusty-air",
         "light-show",
         "night-sleep",
+        "onboarding",
         "reminders",
         "rest-your-eyes",
         "sip-of-water",
@@ -10979,27 +10904,8 @@ impl Engine {
                     // list. The first message since the program started
                     // only says what is there: what was there then is not
                     // news. After a reload the value kept then is the last.
-                    let onboarding = skill.permissions.grants("onboarding")
-                        && skill.steps.iter().any(|(_, step)| {
-                            matches!(step, Step::Call(Call::SayFrom(Source::Onboarding, _)))
-                        });
-                    // Only this source may deliver its initial snapshot: the
-                    // runner checks the token and owns bounded retry/restart.
-                    // Malformed or oversized lists never produce an ask.
-                    let valid = !onboarding
-                        || serde_json::from_value::<pai_msgs::OnboardingPending>(value.clone())
-                            .is_ok_and(|pending| pending.check().is_ok());
-                    if !valid {
-                        // Invalid input cannot rearm an already-consumed token.
-                        continue;
-                    }
                     let items = items_of(trigger, list, key, &value);
                     let came: Vec<String> = match &watch.items {
-                        None if onboarding => items
-                            .iter()
-                            .filter(|(_, holds)| **holds)
-                            .map(|(name, _)| name.clone())
-                            .collect(),
                         None => Vec::new(),
                         Some(before) => items
                             .iter()
@@ -12830,7 +12736,7 @@ fn calls_with(
             // and only on a `from = "tasks"` ask: the voice refuses `task`
             // on any other (#1237).
             Step::Call(Call::SayFrom(source, _)) => {
-                let task = matches!(*source, Source::Tasks | Source::Onboarding)
+                let task = (*source == Source::Tasks)
                     .then(|| item.and_then(|name| name.parse().ok()))
                     .flatten();
                 vec![Call::SayFrom(*source, task)]
@@ -14157,26 +14063,27 @@ not a name!
         assert_eq!(climbing.kept.len(), MOST_RISE_READINGS);
     }
 
+    /// The gestures of a skill file by the acts that play them.
     #[test]
-    fn a_body_ask_says_who_asks_only_with_the_switch() {
-        let parse = |text: String| serde_json::from_str::<Value>(&text).unwrap();
-        assert_eq!(
-            body_ask(json!({ "gesture": "nod" }), None),
-            r#"{"gesture":"nod"}"#
-        );
-        assert_eq!(
-            parse(body_ask(json!({ "gesture": "nod" }), Some("dance"))),
-            json!({"gesture": "nod", "source": "skill:dance", "priority": "skill"})
-        );
-        let clip = json!({"name": "wave", "step_ms": 40, "frames": []});
-        assert_eq!(
-            body_ask(json!({ "move": clip }), None),
-            json!({ "move": clip }).to_string()
-        );
-        assert_eq!(
-            parse(body_ask(json!({ "move": clip }), Some("dance"))),
-            json!({"move": clip, "source": "skill:dance", "priority": "skill"})
-        );
+    fn a_gesture_of_a_skill_file_is_played_by_its_act() {
+        for (gesture, act) in [
+            ("nod", "nod"),
+            ("happy", "happy_wiggle"),
+            ("caring", "sad"),
+            ("dance_groove", "music_groove"),
+        ] {
+            assert_eq!(gesture_act(gesture), Some(act));
+            assert!(gesture_known(gesture));
+        }
+        for unknown in ["idle", "happy_wiggle", "wave"] {
+            assert!(!gesture_known(unknown), "{unknown}");
+        }
+        // A skill written with a clip no act plays still loads.
+        assert!(gesture_known("thinking") && gesture_act("thinking").is_none());
+        let acts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        for (act, clip) in pai_body::v1_moves::NAMES {
+            assert!(acts.join(format!("{act}.py")).is_file(), "{clip}: {act}");
+        }
     }
 
     /// #6543, B3: a note's one `{field}` is filled from the reading that
@@ -14730,7 +14637,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 50);
+        assert_eq!(all.len(), 49);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14742,13 +14649,7 @@ not a name!
         let names: BTreeSet<_> = skills.iter().map(|s| s.name.as_str()).collect();
         assert_eq!(
             names,
-            BTreeSet::from([
-                "ask-grok",
-                "bedtime-morning",
-                "faq",
-                "head-pat",
-                "onboarding"
-            ])
+            BTreeSet::from(["ask-grok", "bedtime-morning", "faq", "head-pat"])
         );
         assert_eq!(journal.len(), all.len() - names.len());
         let absent = ["body", "eyes", "air", "expression"];
@@ -14776,7 +14677,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 50);
+        assert_eq!(skills.len(), 49);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus

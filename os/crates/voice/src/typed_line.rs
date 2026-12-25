@@ -8,15 +8,15 @@
 //!   reaches it over its SSH session as `sudo -n pai-voice type '{"text":"…"}'` ([`ask`]).
 //! - **One JSON line in, one out:** `{"text"}`, 1 to [`MOST_CHARS`] characters, and
 //!   `{"accepted":true,"line":…,"request":…}` or `{"accepted":false,"why":…}` ([`Outcome`]).
-//! - **Taken as a person's line:** a written turn marked typed (`ProviderInput::Written`'s
-//!   `typed`), started when the lamp is free as any written turn is: nothing in hand, nobody
-//!   heard, the speaker free. Its words go on `voice/heard` with its request, and its line on
-//!   `hearing/line`, final and called for `typed`, by the voice's other process, which hears
-//!   (`crate::hearing::typed_line`): there `pai-call` and the mind take it up as any line. It never talks over a person: a lamp mid-line for [`WAIT_FREE`] answers
-//!   `busy`, and a muted or paused one `muted`.
-//! - **A stop is not kept waiting:** the line is said on `hearing/line` as it comes, though the
-//!   lamp speaks, so `pai-call` judges it at once. One it takes for a stop or a pause cuts the
-//!   speech as a spoken one does (`crate::pause_in`), and is taken, with no answer ([`settled`]).
+//! - **Taken as a person's line:** its words go on `hearing/line`, final and called for `typed`,
+//!   said by the voice's other process, which hears (`crate::hearing::typed_line`). There
+//!   `pai-call` and the mind take it up as any line. Once it is there it is taken, and the page is
+//!   told so: nothing here can take it back from the mind.
+//! - **Its answer** is a talk the voice holds no turn open for, as nothing was heard: one is opened
+//!   when its words come ([`is_one`], `crate::say::action::talk`), so it never talks over a person.
+//! - **A stop is not kept waiting:** the line is said as it comes, though the lamp speaks, so
+//!   `pai-call` judges it at once. One it takes for a stop or a pause cuts the speech as a spoken
+//!   one does (`crate::pause_in`).
 //! - **The journal:** counts and codes only, never the words typed.
 use serde::{Deserialize, Serialize};
 use std::{
@@ -24,18 +24,17 @@ use std::{
     io::{self, BufRead, BufReader, Write},
     os::unix::net::UnixStream,
     path::Path,
-    sync::{Mutex, mpsc},
-    time::{Duration, Instant},
+    sync::Mutex,
+    time::Duration,
 };
 
 /// The socket, in the voice's own runtime folder.
 pub const SOCKET: &str = "/run/pai-voice/typed.sock";
 /// The most characters a typed line holds.
 pub const MOST_CHARS: usize = 300;
-/// The longest a typed line waits for the lamp to be free.
-pub const WAIT_FREE: Duration = Duration::from_secs(3);
-/// The written turn's basis (`crate::coordinator`'s `commit_written_turn`).
-pub const BASIS: &str = "typed";
+/// The longest `pai-voice type` waits for the running voice's answer: past the second the
+/// process that hears has for saying the line.
+const ANSWER_WITHIN: Duration = Duration::from_secs(4);
 /// The most a request line may be, in bytes.
 const MOST_BYTES: u64 = 4096;
 
@@ -45,21 +44,16 @@ pub struct Outcome {
     pub accepted: bool,
     /// Its `hearing/line` id, when it was said there.
     pub line: Option<String>,
-    /// The voice's request for it: `voice/heard` and `voice/said` carry it. None for a stop or a
-    /// pause, which is not answered.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub request: Option<u64>,
-    /// Why it wasn't taken: `bad_text`, `muted`, `busy`, `no_voice`.
+    /// Why it wasn't taken: `bad_text`, `muted`, `paused`, `no_voice`, `not_root`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
 }
 
 impl Outcome {
-    pub fn taken(line: Option<String>, request: u64) -> Self {
+    pub fn taken(line: String) -> Self {
         Self {
             accepted: true,
-            line,
-            request: Some(request),
+            line: Some(line),
             why: None,
         }
     }
@@ -68,7 +62,6 @@ impl Outcome {
         Self {
             accepted: false,
             line: None,
-            request: None,
             why: Some(why.to_owned()),
         }
     }
@@ -88,113 +81,69 @@ pub fn text_of(line: &str) -> Option<String> {
     (chars > 0 && chars <= MOST_CHARS && !text.contains(['\n', '\r'])).then(|| text.to_owned())
 }
 
-/// A typed line waiting for the lamp to be free.
-pub struct Ask {
-    pub text: String,
-    /// Its `hearing/line` id, when it was said there.
-    pub line: Option<String>,
-    asked: Instant,
-    told: mpsc::Sender<Outcome>,
-}
-
-impl Ask {
-    /// Waited longer than [`WAIT_FREE`].
-    fn expired(&self) -> bool {
-        self.asked.elapsed() > WAIT_FREE
-    }
-
-    pub fn answer(self, outcome: Outcome) {
-        let _ = self.told.send(outcome);
-    }
-}
-
 /// The one user the lamp takes a typed line from.
 const ROOT: u32 = 0;
 
-static ASKS: Mutex<VecDeque<Ask>> = Mutex::new(VecDeque::new());
+/// The newest typed lines the mind has, by their `hearing/line` ids.
+static TAKEN: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 
-/// The oldest typed line waiting, for the coordinator. One that waited past [`WAIT_FREE`] is
-/// refused here, free lamp or not: the page is told, or was, that it wasn't taken, so it is
-/// never answered later.
-pub fn next() -> Option<Ask> {
-    loop {
-        let ask = ASKS.lock().ok()?.pop_front()?;
-        if !ask.expired() {
-            return Some(ask);
+/// Whether `line` was typed, so that the voice has no turn open for its answer.
+pub(crate) fn is_one(line: &str) -> bool {
+    TAKEN
+        .lock()
+        .is_ok_and(|taken| taken.iter().any(|of| of == line))
+}
+
+pub(crate) fn took(line: &str) {
+    if let Ok(mut taken) = TAKEN.lock() {
+        taken.push_back(line.to_owned());
+        while taken.len() > crate::settled::KEPT {
+            taken.pop_front();
         }
-        ask.answer(Outcome::refused("busy"));
     }
 }
 
-/// `ask`, not taken yet, back at the front.
-pub fn put_back(ask: Ask) {
-    if let Ok(mut asks) = ASKS.lock() {
-        asks.push_front(ask);
-    }
+/// Says `text` on `hearing/line`, by the process that hears: taken once it is there, since the
+/// mind answers it from there. Muted, or paused by the keeper, it is not said.
+fn hand_over(text: &str) -> Outcome {
+    hand_over_on(pai_bus::Bus::from_environment(), text)
 }
 
-/// The line `line` was a stop or a pause, which its verdict has already done: taken, and no
-/// turn is made of it. A line not typed, or not waiting, is none of these.
-pub fn settled(line: &str) {
-    let ask = ASKS.lock().ok().and_then(|mut asks| {
-        let at = asks
-            .iter()
-            .position(|ask| ask.line.as_deref() == Some(line))?;
-        asks.remove(at)
-    });
-    if let Some(ask) = ask {
-        ask.answer(Outcome {
-            accepted: true,
-            line: Some(line.to_owned()),
-            request: None,
-            why: None,
+fn hand_over_on(bus: io::Result<pai_bus::Bus>, text: &str) -> Outcome {
+    // A paused lamp would hold the answer back, so the mind isn't given the line.
+    if let Ok(bus) = &bus
+        && pai_body::pause_in::PauseIn::on(bus.clone()).paused()
+    {
+        return Outcome::refused("paused");
+    }
+    let said = bus
+        .and_then(|bus| crate::second_provider::Hand::on(&bus))
+        .map_err(|error| error.to_string())
+        .and_then(|mut hand| {
+            let now_us = pai_bus::monotonic_us();
+            let id = format!("typed-{}-{now_us:x}", std::process::id());
+            hand.typed(&id, text, now_us)
         });
+    match said {
+        Ok(Some(line)) => {
+            took(&line);
+            Outcome::taken(line)
+        }
+        Ok(None) => Outcome::refused("muted"),
+        Err(error) => {
+            eprintln!("pai-voice: a typed line can't be said: {error}");
+            Outcome::refused("no_voice")
+        }
     }
-}
-
-/// Says `text` on `hearing/line`, queues it and waits for what became of it. Muted, it is not
-/// said there.
-pub fn hand_over(text: String) -> Outcome {
-    // The queue to the hearing thread is the process's: in a test, another test's thread would
-    // say this line as its own.
-    let line = if cfg!(test) { None } else { said_as(&text) };
-    let (told, outcome) = mpsc::channel();
-    match ASKS.lock() {
-        Ok(mut asks) => asks.push_back(Ask {
-            text,
-            line,
-            asked: Instant::now(),
-            told,
-        }),
-        Err(_) => return Outcome::refused("no_voice"),
-    }
-    outcome
-        .recv_timeout(WAIT_FREE + Duration::from_secs(2))
-        .unwrap_or_else(|_| Outcome::refused("no_voice"))
-}
-
-/// The `hearing/line` id `text` was said under, by the process that hears; none when it was not
-/// said there.
-fn said_as(text: &str) -> Option<String> {
-    let bus = pai_bus::Bus::from_environment().ok()?;
-    let mut hand = crate::second_provider::Hand::on(&bus)
-        .inspect_err(|error| eprintln!("pai-voice: a typed line can't be said: {error}"))
-        .ok()?;
-    let now_us = pai_bus::monotonic_us();
-    hand.typed(
-        &format!("typed-{}-{now_us:x}", std::process::id()),
-        text,
-        now_us,
-    )
 }
 
 /// Binds [`SOCKET`] and answers it on a thread of its own, for as long as the voice runs.
 pub fn start() {
-    start_at(Path::new(SOCKET), ROOT);
+    start_at(Path::new(SOCKET), ROOT, hand_over);
 }
 
-/// [`start`] at `path`, taking lines from the user `from` alone.
-fn start_at(path: &Path, from: u32) {
+/// [`start`] at `path`, taking lines from the user `from` alone, each handed to `hand_over`.
+fn start_at(path: &Path, from: u32, hand_over: fn(&str) -> Outcome) {
     let (listener, bound) = match crate::say::bind(path, None) {
         Ok(bound) => bound,
         Err(error) => {
@@ -207,7 +156,7 @@ fn start_at(path: &Path, from: u32) {
         .spawn(move || {
             let _bound = bound;
             for stream in listener.incoming().flatten() {
-                serve(stream, from);
+                serve(stream, from, hand_over);
             }
         });
     if let Err(error) = started {
@@ -215,7 +164,7 @@ fn start_at(path: &Path, from: u32) {
     }
 }
 
-fn serve(stream: UnixStream, from: u32) {
+fn serve(stream: UnixStream, from: u32, hand_over: fn(&str) -> Outcome) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
     let outcome = if !is_from(&stream, from) {
         Outcome::refused("not_root")
@@ -227,19 +176,14 @@ fn serve(stream: UnixStream, from: u32) {
         ))
         .read_line(&mut line);
         match read.ok().and_then(|_| text_of(&line)) {
-            Some(text) => hand_over(text),
+            Some(text) => hand_over(&text),
             None => Outcome::refused("bad_text"),
         }
     };
     eprintln!(
         "pai-voice: a typed line: {}",
         match &outcome.why {
-            None => format!(
-                "taken, request {}",
-                outcome
-                    .request
-                    .map_or_else(|| "-".into(), |r| r.to_string())
-            ),
+            None => "taken".to_owned(),
             Some(why) => format!("not taken ({why})"),
         }
     );
@@ -269,7 +213,7 @@ fn is_from(stream: &UnixStream, from: u32) -> bool {
 pub fn ask(path: &Path, json: &str) -> String {
     let answer = (|| -> io::Result<String> {
         let mut stream = UnixStream::connect(path)?;
-        stream.set_read_timeout(Some(WAIT_FREE + Duration::from_secs(4)))?;
+        stream.set_read_timeout(Some(ANSWER_WITHIN))?;
         stream.write_all(json.trim().as_bytes())?;
         stream.write_all(b"\n")?;
         let mut line = String::new();
@@ -311,80 +255,43 @@ mod tests {
     #[test]
     fn the_answer_is_one_json_line() {
         assert_eq!(
-            serde_json::to_string(&Outcome::taken(Some("voice-typed-3".into()), 41)).unwrap(),
-            r#"{"accepted":true,"line":"voice-typed-3","request":41}"#
+            serde_json::to_string(&Outcome::taken("voice-typed-3".into())).unwrap(),
+            r#"{"accepted":true,"line":"voice-typed-3"}"#
         );
         assert_eq!(
-            serde_json::to_string(&Outcome::refused("busy")).unwrap(),
-            r#"{"accepted":false,"line":null,"why":"busy"}"#
+            serde_json::to_string(&Outcome::refused("muted")).unwrap(),
+            r#"{"accepted":false,"line":null,"why":"muted"}"#
         );
     }
 
-    /// Over the socket: a typed line is handed to whoever takes it from the queue, and its
-    /// answer comes back as one line; a bad one is refused without reaching the queue; with no
-    /// voice there, the command says `no_voice`.
+    /// Over the socket: a typed line is handed over once, and what became of it comes back as one
+    /// line; a bad one is refused without being handed over; with no voice there, the command says
+    /// `no_voice`.
     #[test]
-    fn a_typed_line_reaches_the_queue_and_its_answer_comes_back() {
+    fn a_typed_line_is_handed_over_and_its_answer_comes_back() {
+        fn heard(text: &str) -> Outcome {
+            assert_eq!(text, "do a happy wiggle");
+            Outcome::taken("voice-typed-1".into())
+        }
         let dir = std::env::temp_dir().join(format!("pai-typed-{}", std::process::id()));
         let path = dir.join("typed.sock");
         // The test's own user stands in for root, whoever runs it.
         std::fs::create_dir_all(&dir).unwrap();
         let me = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&dir).unwrap());
-        start_at(&path, me);
+        start_at(&path, me, heard);
         #[cfg(target_os = "linux")]
         {
             let other = dir.join("other.sock");
-            start_at(&other, me + 1);
+            start_at(&other, me + 1, heard);
             assert_eq!(
                 ask(&other, r#"{"text":"do a happy wiggle"}"#),
                 r#"{"accepted":false,"line":null,"why":"not_root"}"#,
                 "another user's line"
             );
         }
-        let taker = std::thread::spawn(|| {
-            let started = Instant::now();
-            while started.elapsed() < Duration::from_secs(3) {
-                if let Some(ask) = next() {
-                    assert_eq!(ask.text, "do a happy wiggle");
-                    ask.answer(Outcome::taken(Some("voice-typed-1".into()), 7));
-                    return;
-                }
-                std::thread::sleep(Duration::from_millis(5));
-            }
-            panic!("never handed over");
-        });
-        let answer = ask(&path, r#"{"text":"do a happy wiggle"}"#);
-        taker.join().unwrap();
-        // One judged a stop while it waited is taken with no request, and leaves the queue. In
-        // this test, not one of its own: the queue is the process's.
-        let (told, outcome) = mpsc::channel();
-        put_back(Ask {
-            text: "stop".into(),
-            line: Some("voice-typed-2".into()),
-            asked: Instant::now(),
-            told,
-        });
-        settled("voice-line-9");
-        assert!(outcome.try_recv().is_err(), "another line's stop");
-        settled("voice-typed-2");
         assert_eq!(
-            serde_json::to_string(&outcome.try_recv().unwrap()).unwrap(),
-            r#"{"accepted":true,"line":"voice-typed-2"}"#
-        );
-        assert!(next().is_none());
-        // One that waited too long is refused, however free the lamp is now.
-        let (told, outcome) = mpsc::channel();
-        put_back(Ask {
-            text: "hi".into(),
-            line: None,
-            asked: Instant::now() - WAIT_FREE - Duration::from_millis(1),
-            told,
-        });
-        assert!(next().is_none());
-        assert_eq!(outcome.try_recv().unwrap(), Outcome::refused("busy"));
-        assert_eq!(
-            answer,
-            r#"{"accepted":true,"line":"voice-typed-1","request":7}"#
+            ask(&path, r#"{"text":"do a happy wiggle"}"#),
+            r#"{"accepted":true,"line":"voice-typed-1"}"#
         );
         assert_eq!(
             ask(&path, r#"{"text":""}"#),
@@ -394,5 +301,38 @@ mod tests {
             ask(&dir.join("none.sock"), r#"{"text":"hi"}"#),
             r#"{"accepted":false,"line":null,"why":"no_voice"}"#
         );
+    }
+
+    /// A paused lamp isn't given the line: with no process that hears on this bus, one asked
+    /// for it would be `no_voice`.
+    #[test]
+    fn a_paused_lamp_refuses_a_typed_line_before_it_is_said() {
+        let root = std::env::temp_dir().join(format!("pai-typed-pause-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let bus = pai_bus::Bus::new(&root).unwrap();
+        let mut keeper = bus
+            .publisher_declared(
+                pai_msgs::Pause::TOPIC,
+                &pai_msgs::Pause::declaration(),
+                "keeper",
+            )
+            .unwrap();
+        for (paused, why) in [(true, "paused"), (false, "no_voice")] {
+            let now_us = pai_bus::monotonic_us();
+            keeper
+                .publish_json(now_us, &pai_msgs::Pause { paused })
+                .unwrap();
+            let bus = pai_bus::Bus::new(&root);
+            assert_eq!(hand_over_on(bus, "hi"), Outcome::refused(why));
+        }
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The newest are known, whatever came of them.
+    #[test]
+    fn a_line_that_was_typed_is_known_as_one() {
+        took("voice-typed-of-this-test");
+        assert!(is_one("voice-typed-of-this-test"));
+        assert!(!is_one("voice-line-of-this-test"));
     }
 }

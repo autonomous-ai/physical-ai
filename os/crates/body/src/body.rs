@@ -43,7 +43,7 @@ use crate::{
     units::ENCODER_MAX,
 };
 use serde::Serialize;
-use std::{io, time::Duration};
+use std::{borrow::Cow, io, time::Duration};
 
 pub use crate::moves::{Asker, Priority, Source};
 
@@ -1043,13 +1043,6 @@ const OPENED_ALONE_EVERY: Duration = Duration::from_secs(120);
 /// lamp, 23 Dec 05:15: "look over here" turned it right, and two rest
 /// glances 9 and 13 s later read as a search (CLAUDE.md rule 8).
 const ASKED_MOVE_REST: Duration = Duration::from_secs(15);
-/// Under presence (#7301): someone at the lamp keeps a
-/// standing lamp up only this long after the last talk or arrival. After
-/// it the lamp folds calmly at the end of its window, the person still
-/// there, and stands again when spoken to: a sway for hours at the edge of
-/// someone's sight is a reason to turn it off (the first builder, 15:42).
-/// lamp-74ff's elbow took 30 to 40 minutes to heat standing (#7289).
-pub const QUIET_STAND: Duration = Duration::from_secs(15 * 60);
 /// Under presence: for this long after an arrival or the end
 /// of talk the shifts at rest come at two energy levels above the owner's,
 /// for this long again at one above, then at the owner's own.
@@ -1763,10 +1756,10 @@ pub struct Limits {
     /// another plays ends it if asked at a higher [`Priority`], easing out
     /// as a dropped gesture does, and is dropped otherwise, naming who
     /// holds the body; a hand on it drops any. Off: as before, a gesture
-    /// asked while another plays is dropped, whoever asks. On or off, two
-    /// asks are laid over the one playing instead of being dropped or
-    /// waiting for it to ease out: a skill's ask on the way home of a move
-    /// with `hand_over_at_ms`, and a long dance's second dance (`blend`).
+    /// asked while another plays is dropped, whoever asks. On or off, a
+    /// skill's ask on the way home of a move with `hand_over_at_ms` is laid
+    /// over the one playing instead of being dropped or waiting for it to
+    /// ease out (`blend`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub arbitration: bool,
     /// `PAI_GESTURE_PAUSE=on` (#2602): a skill's or idle gesture playing
@@ -6205,20 +6198,6 @@ struct Plan {
     ready: Option<(crate::blend::Settling, crate::blend::Table)>,
 }
 
-/// The look for a long dance's second dance, made while it waits for the
-/// first's point: at the point there are only 50 to 75 steps left, fewer than
-/// a look takes on a hot lamp.
-struct Ahead {
-    look: Option<crate::blend::Planning>,
-    looked: crate::blend::Looked,
-    clip: &'static Clip,
-    /// The look is done: its fade's length and the table it walked.
-    done: Option<(f32, crate::blend::Table)>,
-    /// Steps it took. A look this quick is made again at the point, from the
-    /// pose and the frame the lamp has there.
-    steps: u32,
-}
-
 /// The most the arm's lead may add in the look-ahead: only a move is led, and
 /// only the way "up" goes on this lamp (`lead::direction`).
 fn lead_most_for(clip: &Clip, standing: Option<&Standing>) -> [f32; 2] {
@@ -6371,7 +6350,14 @@ pub(crate) fn run_alive(
         standing,
         looking,
         news,
-        move || (asked(), Priority::Conversation),
+        move || {
+            // Nobody names an ask here, so no `pai-act` is there: the body goes by its own clocks.
+            let asked = Asked {
+                act_gone: true,
+                ..asked()
+            };
+            (asked, Priority::Conversation)
+        },
         watch,
     )
 }
@@ -7539,6 +7525,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
     }
     let mut home_found = home_of(standing, stand);
+    // The base's own home, while it runs from where a hand left it, and the
+    // part of a count its home has come back beyond `home`.
+    let mut base_home: Option<(u16, f32)> = None;
     for (index, joint) in COMMANDED.iter().enumerate() {
         let apart = (f32::from(found_pose[index]) - home_found[index]).abs();
         // Found part of the way up, the head is wherever that way put it.
@@ -7560,7 +7549,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         if may_wake && apart > f32::from(allowed.max(wake_reach)) {
             // `--limp on`: a base that a hand left far off, as after the lamp
             // slumped, is taken hold of where it lies, as V1 did, and it
-            // runs from there: its home moved there. Only the base: never
+            // runs from there: its home moved there, and it comes back
+            // as the lamp stands (`base_home`). Only the base: never
             // the head's pitch, which carries the head, and never the roll,
             // which is brought home like any joint found off, from up to
             // half a turn (#9092), so that every client's degrees keep
@@ -7572,7 +7562,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             if limits.limp && index != 0 {
                 let moved = i32::from(home[index]) + i32::from(found_pose[index])
                     - home_found[index].round() as i32;
+                let own = home[index];
                 home[index] = moved.clamp(0, 4_095) as u16;
+                base_home = Some((own, 0.0));
                 home_found[index] = f32::from(found_pose[index]);
                 report.home = Some(home);
                 continue;
@@ -8102,9 +8094,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         (Priority::Conversation, None),
         (Priority::Conversation, None),
     );
-    // Whether each is a program's (`Asked::program`), and the second dance's.
+    // Whether each is a program's (`Asked::program`).
     let (mut playing_program, mut pending_program) = (false, false);
-    let mut repeat_program = false;
     let mut yielding = false;
     // Such a gesture's ease back: steps since it ended, its offsets then and
     // how far they moved in the step before, counts a step.
@@ -8114,17 +8105,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // it is laid over, from the ask until the gesture waiting begins, then
     // with the time it began.
     // A blend being looked at ahead while the old gesture plays on.
-    // The second dance of a long one, waiting for the first's point: the clip
-    // asked, who asked, and the play it waits on.
-    #[allow(clippy::type_complexity)]
-    let mut repeat: Option<(
-        &'static Clip,
-        (Priority, Option<Source>),
-        bool,
-        (&'static Clip, Duration),
-    )> = None;
     let mut planning: Option<Plan> = None;
-    let mut ahead: Option<Ahead> = None;
     let mut carry: Option<(crate::blend::Carry, Duration, crate::blend::Looked)> = None;
     // The blend's clip worked out at each tick once, and a re-look under way
     // (a few ticks a step, so that no step pays for the whole clip).
@@ -8154,6 +8135,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // When a gesture began over offsets something before it left (a shift at rest asked over), and those offsets: they ease
     // out under it over `EASE_OUT` rather than unwinding at `GESTURE_STEP`.
     let mut taken_over: Option<(Duration, [f32; 5])> = None;
+    // How much of its arm the gesture playing has: less than all where the lamp would tip.
+    let mut arm_share = 1.0f32;
     // Steps a played outside clip has wanted yaw of the base while none was commanded (said once).
     // The base's yaw was cut to its reach under a gesture, said once a gesture.
     let mut yaw_cut_said = false;
@@ -8441,6 +8424,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut breath = crate::breath::Breath::default();
     // The posture it sits in at rest (`crate::rest`).
     let mut rest = crate::rest::Rest::new(standing.map_or(0, |up| up.idle_seed));
+    // The height it goes to, and the one it was at a step ago, as the arm's way (`smooth`).
+    let (mut going_to, mut lift_before) = (0.0f32, 0.0f32);
     // A shoulder and an elbow taken from a hand's hold into the lean: how
     // far from the pose they are, and whether the hand is above that.
     let mut lean_kept: [Option<(f32, bool)>; 2] = [None; 2];
@@ -8482,7 +8467,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             heard = Some((mood, level, now));
         }
         // What its eyes saw and a gesture asked of it, since the last step.
-        let (mut asked_now, mut asked_by, mut asked_source) = asked();
+        let (mut asked_now, asked_by, mut asked_source) = asked();
         // While an app holds the body, a change of height waits: by
         // `pai-control`'s lease, or with its own move playing through
         // `pai-bridge`, which takes no lease and ends by itself. The share
@@ -8491,6 +8476,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // above the brain's moves and only a stop cuts it (the PM's 20:58 on
         // #12464, c7995310410, item 1; blue's HOLD on #12740).
         let app_plays = playing_app && playing.is_some_and(|(clip, _)| from_outside(clip));
+        let share_asked = asked_now.stand_share;
         held_share =
             (asked_now.held || app_plays).then(|| held_share.unwrap_or(asked_now.stand_share));
         if let Some(share) = held_share {
@@ -8574,12 +8560,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         {
             gaze.look_away();
         }
-        // A folded lamp has no way of sitting to change, and it doesn't stand up for one.
-        if stand <= 0.0
-            && let Some(clip) = asked_now
-                .gesture
-                .take_if(|clip| std::ptr::eq(*clip, &clips::SHIFT))
-        {
+        // A folded lamp has no way of sitting to change, and it doesn't stand up for one. Nor does it
+        // for a move that is for the lamp as it is, and one on its way down isn't turned round for it.
+        let folding = chosen == Some(false) || awake_until.is_none_or(|until| now >= until);
+        if let Some(clip) = asked_now.gesture.take_if(|clip| {
+            stand <= 0.0 && std::ptr::eq(*clip, &clips::SHIFT)
+                || (stand <= 0.0 || folding) && crate::moves::is_as_it_is(clip)
+        }) {
             gesture_fates.push_told(
                 (clip.name, crate::moves::FOLDED),
                 Told {
@@ -8807,6 +8794,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // the base rested 60 counts toward the person and the proof,
             // which reads the configured home, never came (#1699).
             if let Some(configured) = unplug_home {
+                base_home = None;
                 if home != configured {
                     home = configured;
                     home_now = home_with(home, standing, stand);
@@ -9319,20 +9307,17 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // stays up while a program moves it; a folded one is not
                 // stood up by a hold alone.
                 awake_until = Some(now + up.awake);
-            } else if present
+            } else if (!asked_now.act_gone || present)
                 && stand > 0.0
                 && !kept_down
-                && stirred_at.is_some_and(|at| now.saturating_sub(at) < QUIET_STAND)
-                && report.last.is_none_or(|last| {
-                    ARM.iter()
-                        .all(|joint| last[joint.index()].temperature < crate::bus_out::WARM)
-                })
+                && !warm
                 && awake_until.is_some_and(|until| now < until)
             {
-                // Someone at the lamp (#7301): a lamp that is up stays up
-                // for them, as with the lease never standing a folded one,
-                // for no more than `QUIET_STAND` after the last talk or
-                // arrival, never once an arm
+                // A lamp that is up stays up until it is asked down, by the
+                // stream or a person (contract 0.119): no time of the body's
+                // folds it while `pai-act` is there to be asked. With `pai-act`
+                // gone, someone at the lamp keeps it up (#7301). As with the
+                // lease never standing a folded one, and never once an arm
                 // joint is warm: it folds calmly at the window's end,
                 // before the strain guard's hot sit-down.
                 awake_until = Some(now + up.awake);
@@ -9460,6 +9445,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
+            going_to = smooth(wanted);
             if !blind {
                 let rate = 1.0 / up.seconds;
                 let pull = FOLLOW * FOLLOW * (wanted - stand) - 2.0 * FOLLOW * stand_velocity;
@@ -9538,11 +9524,32 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     (from + (to - from) * lift).round() as u16
                 });
             }
+            // A base that ran from where a hand left it comes home once the head is
+            // clear of it, as slowly as waking brings a joint home, so that the lamp
+            // folds there. Standing whole, it is where the stand has it already.
+            let base_comes = base_home.is_some() && head_share(stand) > 0.0;
+            if base_comes && let Some((own, part)) = &mut base_home {
+                let at = f32::from(home[2]) + *part;
+                let way = f32::from(*own) - at;
+                let most = limits.wake_speed() * step;
+                let at = at
+                    + if stand >= 1.0 {
+                        way
+                    } else {
+                        way.clamp(-most, most)
+                    };
+                home[2] = at.round() as u16;
+                *part = at - at.round();
+                if home[2] == *own {
+                    base_home = None;
+                }
+                report.home = Some(home);
+            }
             let next = home_with(home, standing, stand);
             carried = std::array::from_fn(|index| next[index] - home_now[index]);
             home_now = next;
             (low, high) = bounds(home_now, stand, limits.stand_roll);
-            if stand_velocity != 0.0 || wanted != stand {
+            if stand_velocity != 0.0 || wanted != stand || base_comes {
                 // On its way up or down nothing of the head is left resting
                 // where it was: it has to come along.
                 resting_steps = 0;
@@ -9739,10 +9746,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     .map_or(up.share, |asked| asked.min(up.share));
                 share > 0.0 && stand > 0.0 && stand >= share && stand_velocity == 0.0
             });
-        // A `stand` or a `fold` is over once the lamp is there.
+        // A `stand` or a `fold` is over once the lamp is there: a `stand` at the height asked, which
+        // may be lower than it is now, or wait for an app's hold to end.
         let there = turning.filter(|&(clip, _)| {
             if std::ptr::eq(clip, &clips::STAND) {
-                settled
+                let at = |up: Standing| share_asked.map_or(up.share, |asked| asked.min(up.share));
+                settled && standing.is_some_and(|up| stand == at(up))
             } else {
                 stand <= 0.0 && stand_velocity == 0.0
             }
@@ -9845,136 +9854,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     idle_due = None;
                 }
                 Some(_) => {}
-            }
-        }
-        // A long dance: an ask for the dance that is playing, from the skill
-        // that asked for it and at the same priority, waits here for the
-        // dance's point and is then laid over its end. The priority may be
-        // the conversation's (the product's asks carry none): the repeat
-        // keeps it, so talk treats both dances alike. It gives way to the
-        // dance being ended and to another gesture the body takes (below),
-        // never to an ask the body drops (the voice's nod over the dance).
-        let mut repeat_now = false;
-        if let Some((clip, (by, source), lively, began)) = repeat {
-            let dancing = playing.filter(|(old, _)| old.name == clip.name);
-            let ran_out = playing.is_none()
-                && paused.is_none()
-                && !yielding
-                && now.saturating_sub(began.1)
-                    >= Duration::from_micros(began.0.duration_within_us(stretch));
-            let dropped = if dancing.is_none() && paused.is_none() && !ran_out {
-                Some("dropped: the dance before it was ended")
-            } else {
-                None
-            };
-            if let Some(why) = dropped {
-                repeat = None;
-                gesture_fates.push_told((clip.name, why), Told { source, by: None });
-            } else if asked_now.gesture.is_some() {
-                // This step's ask is judged first; the dance waits a step.
-            } else if ran_out
-                || (paused.is_none()
-                    && dancing.is_some_and(|(old, since)| {
-                        crate::blend::repeat_due(old, stretch, now.saturating_sub(since))
-                            == Some(true)
-                    }))
-            {
-                repeat = None;
-                repeat_now = !ran_out;
-                asked_now.gesture = Some(clip);
-                asked_now.replace = false;
-                asked_now.lively = lively;
-                asked_by = by;
-                asked_source = source;
-                asked_now.program = repeat_program;
-            }
-        } else if let Some(clip) = asked_now.gesture
-            && asked_by == playing_by.0
-            && asked_by <= Priority::Conversation
-            && !asked_now.replace
-            && !asked_now.paused
-            && !asked_now.asleep
-            && asked_source.is_some()
-            && asked_source == playing_by.1
-            && pending.is_none()
-            && paused.is_none()
-            && !yielding
-            && let Some((old, since)) = playing
-            && from_outside(old)
-            && old.name == clip.name
-            && crate::blend::repeat_due(old, stretch, now.saturating_sub(since)) == Some(false)
-        {
-            repeat = Some((
-                clip,
-                (asked_by, asked_source),
-                asked_now.lively,
-                (old, since),
-            ));
-            repeat_program = asked_now.program;
-            asked_now.gesture = None;
-        }
-        match repeat {
-            None if !repeat_now => ahead = None,
-            None => {}
-            Some((asked, ..)) => {
-                let upright_now = !blind && !yielding && paused.is_none() && planning.is_none();
-                if ahead.is_none()
-                    && upright_now
-                    && let Some((old, _)) = playing
-                {
-                    let clip = if stretch.is_some() && from_outside(asked) {
-                        crate::energy::livelier(asked, energy)
-                    } else {
-                        asked
-                    };
-                    let look = crate::blend::Planning::ahead(
-                        &crate::blend::Playback { clip: old, stretch },
-                        &crate::blend::Playback { clip, stretch },
-                    );
-                    ahead = Some(Ahead {
-                        look,
-                        looked: crate::blend::Looked {
-                            base: crate::blend::base_pose(
-                                [written[0], written[1], written[2]],
-                                arm_written,
-                                gesture_now,
-                                arm_led,
-                            ),
-                            low: gesture_low,
-                            high: gesture_high,
-                            mapped: limits
-                                .reach_map
-                                .is_some_and(|_| standing.is_some() && stand >= 1.0),
-                            at: now,
-                        },
-                        clip,
-                        done: None,
-                        steps: 0,
-                    });
-                } else if upright_now
-                    && let Some(early) = ahead.as_mut()
-                    && let Some(look) = early.look.as_mut()
-                {
-                    let frame = crate::blend::Frame {
-                        base: early.looked.base,
-                        low: early.looked.low,
-                        high: early.looked.high,
-                        map: limits
-                            .reach_map
-                            .filter(|_| standing.is_some() && stand >= 1.0),
-                        lead_most: lead_most_for(early.clip, standing.as_ref()),
-                        sent: crate::moves::is_move(early.clip),
-                    };
-                    match look.walk(&frame, crate::blend::SLICE_TICKS) {
-                        Some(Ok((fade, table))) => {
-                            early.done = Some((fade.len, table));
-                            early.steps = look.steps();
-                            early.look = None;
-                        }
-                        Some(Err(_)) => early.look = None,
-                        None => {}
-                    }
-                }
             }
         }
         if let Some(clip) = asked_now.gesture {
@@ -10088,14 +9967,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     from_outside(old)
                         && !idle::is_move(old)
                         && from_outside(clip)
-                        && (repeat_now
-                            || crate::blend::past_hand_over(
-                                old,
-                                stretch,
-                                now.saturating_sub(since),
-                            ))
-                }) && (repeat_now
-                    || (asked_by == Priority::Skill && by.0 <= Priority::Skill));
+                        && crate::blend::past_hand_over(old, stretch, now.saturating_sub(since))
+                }) && asked_by == Priority::Skill
+                    && by.0 <= Priority::Skill;
                 // An asker's next claim takes over its own claimed move on
                 // its way home (its hand-over point), as `blend` says a newer
                 // gesture of the same rank may: `pai-act`'s look over the
@@ -10197,10 +10071,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         let (fate, told) = ended(old, source, why);
                         gesture_fates.push_told(fate, told);
                     }
-                    if let Some((held, (_, source), ..)) = repeat.take() {
-                        let (fate, told) = ended(held, source, after);
-                        gesture_fates.push_told(fate, told);
-                    }
                     if let Some((old, _)) = playing.filter(|(old, _)| !idle::is_move(old)) {
                         if from_outside(old) {
                             let (fate, told) = ended(old, playing_by.1, why);
@@ -10244,15 +10114,6 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             easing[index] = 0;
                         }
                     }
-                    if let Some((held, (_, source), ..)) = repeat.take() {
-                        gesture_fates.push_told(
-                            (held.name, "dropped: another was asked after it"),
-                            Told {
-                                source,
-                                by: asked_source,
-                            },
-                        );
-                    }
                     // Asked over a gesture playing: it ends now and eases
                     // out at the gesture's own step, and this one waits
                     // until it has.
@@ -10273,21 +10134,20 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         // Only one on its way home (its `hand_over_at_ms`
                         // reached) is blended over; any other ended for a
                         // newer ask eases out as before.
-                        let on_its_way = repeat_now
-                            || crate::blend::past_hand_over(
-                                old,
-                                stretch,
-                                now.saturating_sub(old_since),
-                            );
+                        let on_its_way = crate::blend::past_hand_over(
+                            old,
+                            stretch,
+                            now.saturating_sub(old_since),
+                        );
                         let ended_old = from_outside(old) && on_its_way;
                         let handed_on = !asked_now.replace
                             && on_its_way
-                            && (asked_by == Priority::Skill || repeat_now || in_turn);
+                            && (asked_by == Priority::Skill || in_turn);
                         // On its way home, over a calm standing lamp: the old
                         // one keeps playing while the sum is looked at, a few
                         // ticks a step; it ends when the look is done.
                         let wanted = ended_old
-                            && (asked_by == Priority::Skill || repeat_now || in_turn)
+                            && (asked_by == Priority::Skill || in_turn)
                             && from_outside(clip)
                             && settled
                             && !was_yielding
@@ -10349,9 +10209,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // played at the level's size and pace, and everything
                     // below (its window, the reach, the anti-tip check)
                     // takes it as played.
-                    // A built-in one also varies from its last play, but not
-                    // a long dance's two: their hand-over was tip-checked on
-                    // the dances as recorded.
+                    // A built-in one also varies from its last play.
                     // v1's asked `idle` is already sized by its own level, and
                     // stays the clip it is: that is how it is told from the
                     // body's own shift (`v1_moves::is_asked_idle`).
@@ -10360,11 +10218,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         && !crate::v1_moves::is_asked_idle(clip)
                     {
                         let played = crate::energy::livelier(clip, energy);
-                        if crate::vary::as_recorded(clip.name, asked_source.is_some()) {
-                            played
-                        } else {
-                            varier.asked(clip, played).0
-                        }
+                        varier.asked(clip, played).0
                     } else {
                         clip
                     };
@@ -10384,34 +10238,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             arm_led,
                         );
                         let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
-                        // A long dance's second may have been looked at
-                        // while it waited: done, it is only settled from the
-                        // pose now; under way, the look goes on. A look that
-                        // found nothing, or is of another play, is made anew.
                         let play = crate::blend::Playback { clip, stretch };
                         let (reach_low, reach_high) = reach_of(clip);
-                        let mut ready = None;
-                        let mut look = None;
-                        if let Some(early) = ahead.take().filter(|_| repeat_now) {
-                            match (early.done, early.look) {
-                                (Some((len, table)), _)
-                                    if early.steps > crate::blend::QUICK_LOOK_STEPS
-                                        && table == play.table() =>
-                                {
-                                    let from = table.beside(gesture_now);
-                                    ready = Some((
-                                        crate::blend::Settling::new(from, speed, len),
-                                        table,
-                                    ));
-                                }
-                                (None, Some(under)) if under.is_of(&play) => look = Some(under),
-                                _ => {}
-                            }
-                        }
                         planning = Some(Plan {
-                            look: look.unwrap_or_else(|| {
-                                crate::blend::Planning::new(gesture_now, speed, &play)
-                            }),
+                            look: crate::blend::Planning::new(gesture_now, speed, &play),
                             looked: crate::blend::Looked {
                                 base,
                                 low: reach_low,
@@ -10426,7 +10256,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             old_since,
                             replace,
                             source: asked_source,
-                            ready,
+                            ready: None,
                         });
                     }
                     let earlier = pending;
@@ -10915,9 +10745,29 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
                 then
             };
-            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
-                under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
-            });
+            // V1's recordings are drawn over a standing lamp. Lower down the arm is folded back
+            // already, and one that throws it further back would tip the lamp (`laugh` at 30% of the
+            // stand, 25.5 mm): it plays with as much of its arm as the lamp takes there, its head whole.
+            // Any other move, a look or one that was sent, plays as it is or is refused.
+            let cut = crate::v1_moves::is_recording(clip)
+                .then(|| cog::arm_share(clip, limits.clip_ceiling(), TICK, under, cog::CLIP_MM));
+            arm_share = cut.map_or(1.0, |(share, _)| share);
+            let cut_frames: Cow<'static, [[i16; 5]]> = if arm_share < 1.0 {
+                (clip.frames.iter())
+                    .map(|frame| cog::with_arm(*frame, arm_share).map(|count| count as i16))
+                    .collect()
+            } else {
+                Cow::Borrowed(clip.frames)
+            };
+            let frames = &*cut_frames;
+            let (frame, mm) = cut.map_or_else(
+                || {
+                    cog::worst_frame_from(frames, |frame| {
+                        under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
+                    })
+                },
+                |(_, worst)| worst,
+            );
             // How high and how low the head may be held under it, so that the map holds none of it
             // ([`Limits::reach_refuse`]): the look gives way that far, below. V1 played its moves from
             // a level head, and here one was laid over a look up at a face: the map stopped the arm
@@ -10929,10 +10779,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     limits.reach_refuse
                         && standing.is_some()
                         && stand >= 1.0
-                        && clip.frames.iter().any(|frame| *frame != [0; 5])
+                        && frames.iter().any(|frame| *frame != [0; 5])
                 })
                 .and_then(|map| {
-                    let rooms = clip.frames.iter().enumerate().filter_map(|(index, frame)| {
+                    let rooms = frames.iter().enumerate().filter_map(|(index, frame)| {
                         let back = back_up(index);
                         let arm = |joint: usize| {
                             f64::from(pose[3 + joint])
@@ -10958,6 +10808,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 crate::clips::Path::Straight => (frame, mm),
             };
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
+            if arm_share < 1.0 && mm <= cog::CLIP_MM {
+                eprintln!(
+                    "pai-body: step {} gesture {} plays with {:.0}% of its arm: with all of it the lamp would tip from here",
+                    report.steps,
+                    clip.name,
+                    arm_share * 100.0
+                );
+            }
             if mm > cog::CLIP_MM {
                 playing = None;
                 report.tipping.refused += 1;
@@ -10977,7 +10835,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             // Mood's sums on the same pose: counted, refusing nothing (#12611).
             let (ceiling, path) = (limits.clip_ceiling().unwrap_or(f32::MAX), clip.path());
-            if let Some(moving) = cog::worst_moving(pose, clip.frames, |frame| {
+            if let Some(moving) = cog::worst_moving(pose, frames, |frame| {
                 clip.step_within_us(frame, ceiling, path)
             }) {
                 let tipping = &mut report.tipping;
@@ -11000,7 +10858,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
             if let Some((frame, (joint, past))) =
-                clip.frames.iter().enumerate().find_map(|(index, offsets)| {
+                frames.iter().enumerate().find_map(|(index, offsets)| {
                     let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
                     cog::past_stops([at(2), at(3), at(4), at(1), at(0)]).map(|found| (index, found))
                 })
@@ -11015,7 +10873,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 ));
             }
             // The sweep's collision grid on the same pose: counted, refusing nothing.
-            let judged = clip.frames.iter().enumerate().map(|(index, offsets)| {
+            let judged = frames.iter().enumerate().map(|(index, offsets)| {
                 let at = |slot: usize| f32::from(pose[slot]) + f32::from(offsets[slot]);
                 (
                     index,
@@ -11098,7 +10956,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // from still over `EASE_OUT` (a smoothstep), the clip
                 // already taken up from where the hold carried it.
                 (None, Some(offsets)) if plays_on => {
-                    gesture_wanted = offsets;
+                    gesture_wanted = cog::with_arm(offsets, arm_share);
                     // Under `Limits::presence` (#7301) a shift's arm only
                     // sags toward its fold, by the level's size, and stays
                     // on its way between the fold and the stand.
@@ -11480,7 +11338,16 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 || app_plays
                 || stalls[3..].iter().any(|stall| stall.hold.is_some())
                 || look.is_some_and(|asked| asked.still);
-            if !kept || leaving.is_some() {
+            let way = |lift: f32| (going_to - lift).abs();
+            let lift = smooth(stand);
+            // What is kept where it is keeps all it has, and eases out by its own time after.
+            let was = way(std::mem::replace(&mut lift_before, lift));
+            if (!kept || leaving.is_some()) && was > 0.0 {
+                // To another height: what it sat and breathed under the last one goes with the way there.
+                let left = (way(lift) / was).min(1.0);
+                breath.along(left, step);
+                rest.along(left, step);
+            } else if !kept || leaving.is_some() {
                 breath.step(
                     look.map(|asked| asked.look),
                     shifts && mood == Mood::Resting,
@@ -12424,8 +12291,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     arm_goals = arm;
                     // The arm likewise: its way up or down is taken back to
                     // where the step stopped, so the rise or fold does not
-                    // run on without it and jump once the rule lets go.
-                    if !arm_rests && arm != arm_to {
+                    // run on without it and jump once the rule lets go. A lamp at
+                    // its height is on no way: its arm is off by the gesture it
+                    // plays, which says nothing of how high the lamp stands.
+                    if !arm_rests && arm != arm_to && stand_velocity != 0.0 {
                         stand = unsmooth(on_the_way(up, arm).0);
                         stand_velocity = 0.0;
                         home_now = home_with(home, standing, stand);

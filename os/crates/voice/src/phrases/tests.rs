@@ -3,7 +3,11 @@ use super::*;
 const SECOND: usize = pai_audio::RENDER_RATE as usize;
 
 fn mark(id: &str, at: u32) -> WordMark {
-    WordMark { id: id.into(), at }
+    WordMark {
+        id: id.into(),
+        at,
+        voice: None,
+    }
 }
 
 /// `told` as (mark, when in ms), or (end, when).
@@ -501,4 +505,58 @@ fn a_talk_cut_unheard_and_then_said_in_another_lines_place_is_not_over() {
     phrases.ended(8, PhrasesEnd::Done, now);
     let end = phrases.talk("h-1").unwrap().ended.unwrap();
     assert_eq!((end.how, end.heard), (PhrasesEnd::Done, 6));
+}
+
+/// The test lamp, 25 December 2026, 14:03:27.6: an answer written whole was said in the next line's
+/// place, and the mind's ask to take it back got no reply while it was said to its end.
+#[test]
+fn a_talk_taken_back_is_cut_in_whichever_lines_place_it_is_said() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", false, Some("a-1"));
+    let answering = |request| {
+        phrases.observe(&ProviderOutput::Answering {
+            request,
+            of: "h-1".into(),
+        });
+        phrases.piece(request, Some("Hello."));
+        phrases.answering(Some(request));
+        phrases.tick(Some(request), None, 10);
+    };
+    answering(7);
+    assert!(!phrases.asker_stopped(7));
+    phrases.tick(Some(8), None, 20);
+    phrases.answering(Some(8));
+    answering(8);
+    phrases.take_back("h-1");
+    assert!(phrases.asker_stopped(8));
+    assert!(!phrases.asker_stopped(7));
+    // Cut before a word of it was heard, it is over now: no line says it any more.
+    phrases.tick(None, None, 30);
+    let end = phrases.talk("h-1").unwrap().ended.unwrap();
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
+    // Its ask is over, and a later sound with no words would say it.
+    phrases.talk_closed("h-1");
+    answering(9);
+    assert!(phrases.asker_stopped(9));
+    // Another answer to the same line is a talk of its own.
+    phrases.talk_opened("h-1", false, Some("a-2"));
+    assert!(!phrases.asker_stopped(9));
+}
+
+#[test]
+fn a_talk_taken_back_while_no_turn_says_it_is_over_at_once() {
+    let phrases = Phrases::default();
+    phrases.talk_opened("h-1", false, Some("a-1"));
+    phrases.observe(&ProviderOutput::Answering {
+        request: 7,
+        of: "h-1".into(),
+    });
+    phrases.piece(7, Some("Hello."));
+    phrases.answering(Some(7));
+    phrases.tick(Some(7), None, 10);
+    phrases.tick(Some(8), None, 20);
+    assert_eq!(phrases.talk("h-1").unwrap().ended, None);
+    phrases.take_back("h-1");
+    let end = phrases.talk("h-1").unwrap().ended.unwrap();
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
 }

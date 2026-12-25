@@ -2,11 +2,11 @@
 
 ``pai-act`` has it started for each act and talks to it in JSON lines. The first line in says what is
 wanted: ``{"list": true}``, answered with
-``{"acts": [{"name", "line", "digest", "open"?}]}``, or ``{"act": NAME, "args"?}``.
+``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?}]}``, or ``{"act": NAME, "args"?}``.
 Then each thing the act asks is a line out, ``{"id", "action", "drawn"?, "with"?}``, an ``ActRequest``'s
 own fields without who asks: whose act it is, ``pai-act`` knows. How each ended is a line in,
-``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why}``. The lines in
-closed is a stop: ``pai-act`` has taken back what was asked, and the script ends at once.
+``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why, "id"?}``: ``id`` is
+the ask the act could not go on without. The lines in closed is a stop: ``pai-act`` has taken back what was asked, and the script ends at once.
 
 A file in a later folder counts before one of the same name in an earlier folder.
 """
@@ -35,12 +35,17 @@ def acts(library: Library) -> list[dict[str, Any]]:
 
     ``digest`` is the same on two robots whose act is the same: a hash of its file and of every file of the
     library that the file, or a pose it names, names. ``open`` is there where the file says ``OPEN = True``:
-    another robot may ask for it."""
+    another robot may ask for it. ``voice`` is its ``VOICE = "whispers"``: how the voice says the words the
+    act is marked on. ``voice_only`` is there where the file has that and waits for nothing of the robot."""
     out = []
     for name, file in library.files("acts", ".py").items():
         try:
             tree = ast.parse(file.read_text(), file.name)
             act = {"name": name, "line": _line(name, tree), "digest": _digest(library, file, tree)}
+            if voice := _voice(tree):
+                act["voice"] = voice
+                if not any(isinstance(part, ast.Await) for part in ast.walk(tree)):
+                    act["voice_only"] = True
             out.append(act | ({"open": True} if _open(tree) else {}))
         except Exception as error:  # one bad file takes no other act with it
             print(f"pai_act: {file} is no act: {error}", file=sys.stderr)
@@ -56,14 +61,21 @@ def _line(name: str, tree: ast.Module) -> str:
     raise ValueError(f"it has no `async def {name}(robot)`")
 
 
+def _set(tree: ast.Module, name: str) -> Any:
+    """What the file sets ``name`` to at its top, written out; None for nothing or anything worked out."""
+    for part in tree.body:
+        if isinstance(part, ast.Assign) and [getattr(to, "id", None) for to in part.targets] == [name]:
+            return part.value.value if isinstance(part.value, ast.Constant) else None
+    return None
+
+
 def _open(tree: ast.Module) -> bool:
-    return any(
-        isinstance(part, ast.Assign)
-        and [getattr(to, "id", None) for to in part.targets] == ["OPEN"]
-        and isinstance(part.value, ast.Constant)
-        and part.value.value is True
-        for part in tree.body
-    )
+    return _set(tree, "OPEN") is True
+
+
+def _voice(tree: ast.Module) -> str | None:
+    voice = _set(tree, "VOICE")
+    return voice.strip() if isinstance(voice, str) else None
 
 
 def _digest(library: Library, file: Path, tree: ast.Module) -> str:
@@ -128,7 +140,7 @@ def main(folders: list[str]) -> int:
     try:
         asyncio.run(play(library, wanted["act"], wanted.get("args") or {}, out, lines))
     except NotDone as why:
-        out.say({"failed": str(why)})
+        out.say({"failed": str(why)} | ({"id": why.ident} if why.ident else {}))
         return 1
     except Exception as error:  # the act's own fault: its journal says where
         traceback.print_exc()

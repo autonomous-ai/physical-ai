@@ -1643,7 +1643,7 @@ ExecStart=/bin/tool InaccessiblePaths=/var/lib/argument-store
 
 /// What a crate's code keeps under `/var/lib` and the reset leaves, each
 /// for a reason (#7771).
-const KEPT_IN_CODE: [(&str, &str); 16] = [
+const KEPT_IN_CODE: [(&str, &str); 15] = [
     // PARKED (#8906, #8671): the ring clips' folder before #8671, no plan
     // path. The voice's start removes it
     // (`ring_clips::OLD_DIR`), so a reset run before that start leaves it
@@ -1657,12 +1657,6 @@ const KEPT_IN_CODE: [(&str, &str); 16] = [
     (
         "/var/lib/pai/voice/language-said",
         "which language line was said",
-    ),
-    // #10737: when the language or the voice was last changed out loud,
-    // unix seconds only, so the 3-in-10-minutes bound holds across a reset.
-    (
-        "/var/lib/pai/voice/language-asked",
-        "the out-loud changes' send times, numbers only",
     ),
     ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
     ("/var/lib/pai/voice/update-cue", "the update's ring cue"),
@@ -3620,7 +3614,7 @@ fn the_apps_removal_leaves_no_app_code_data_mark_or_staged_package_and_nothing_e
 
 /// The package install and reset removal together: Desk tutor put on from
 /// its package, as the Store and a made skill are, is removed, and
-/// Onboarding, which comes with the lamp as a folder, stays and still loads.
+/// Head pat, which comes with the lamp as a folder, stays and still loads.
 #[test]
 fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays() {
     fn copy(from: &Path, to: &Path) {
@@ -3639,7 +3633,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let repository = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
     let skills = root.path("skills");
     fs::create_dir_all(&skills).unwrap();
-    copy(&repository.join("onboarding"), &skills.join("onboarding"));
+    copy(&repository.join("head-pat"), &skills.join("head-pat"));
     copy(
         &repository.join("desk-tutor"),
         &root.path("tutor/desk-tutor"),
@@ -3652,7 +3646,7 @@ fn a_skill_the_skills_install_put_on_from_a_package_goes_and_the_lamps_own_stays
     let removed = reset::remove_installed_skills(&skills).unwrap();
     assert_eq!(removed, [skills.join("desk-tutor")]);
     assert!(!skills.join("desk-tutor").exists());
-    assert!(pai_skills::load(&skills.join("onboarding")).is_ok());
+    assert!(pai_skills::load(&skills.join("head-pat")).is_ok());
 }
 
 /// Hermes's and OpenClaw's real layouts on lamp-c0a4 (Hermes 0.22.2,

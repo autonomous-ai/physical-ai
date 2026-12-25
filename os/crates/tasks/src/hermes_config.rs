@@ -1149,11 +1149,12 @@ pub fn write_for(
 }
 
 /// What Hermes kept of the person under `hermes_home`, gone (the owner's
-/// "forget everything"): its own memory and its [`PICTURES`] deleted, and
+/// "forget everything"): its own memory and its [`PICTURES`] deleted, those
+/// in `in_memory` too ([`PICTURES_IN_MEMORY`], where they are now), and
 /// its logs emptied (the gateway holds them open, so they aren't deleted).
 /// Whether there was any. Memory and logs are off now ([`merge_config`]);
 /// those are from before that. No link is followed. Its conversations are [`crate::direct::Direct::forget`]'s.
-pub fn forget(hermes_home: &Path) -> io::Result<bool> {
+pub fn forget(hermes_home: &Path, in_memory: &Path) -> io::Result<bool> {
     let missing = |error: io::Error| match error.kind() {
         io::ErrorKind::NotFound => Ok(()),
         _ => Err(error),
@@ -1166,6 +1167,7 @@ pub fn forget(hermes_home: &Path) -> io::Result<bool> {
     for folder in PICTURES {
         any |= empty(hermes_home, folder)?;
     }
+    any |= empty(in_memory, ".")?;
     let logs = hermes_home.join("logs");
     match fs::symlink_metadata(&logs) {
         Ok(found) if found.is_dir() => {}
@@ -1654,7 +1656,8 @@ custom_providers:
     fn forgetting_leaves_nothing_hermes_kept_and_touches_nothing_behind_a_link() {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join(".hermes");
-        assert!(!forget(&home).unwrap(), "no Hermes here");
+        let memory = folder.path().join("memory");
+        assert!(!forget(&home, &memory).unwrap(), "no Hermes here");
         fs::create_dir_all(home.join("memories")).unwrap();
         fs::create_dir_all(home.join("logs")).unwrap();
         fs::write(home.join("memories/USER.md"), "a dog").unwrap();
@@ -1665,7 +1668,7 @@ custom_providers:
             .append(true)
             .open(home.join("logs/agent.log"))
             .unwrap();
-        assert!(forget(&home).unwrap());
+        assert!(forget(&home, &memory).unwrap());
         assert!(!home.join("memories").exists());
         assert_eq!(fs::read(home.join("logs/agent.log.1")).unwrap(), b"");
         assert!(home.join("config.yaml").exists());
@@ -1680,9 +1683,17 @@ custom_providers:
         fs::write(other.join("kept"), "mine").unwrap();
         std::os::unix::fs::symlink(&other, home.join("memories")).unwrap();
         std::os::unix::fs::symlink(other.join("kept"), home.join("logs/link")).unwrap();
-        assert!(forget(&home).unwrap());
+        assert!(forget(&home, &memory).unwrap());
         assert_eq!(fs::read(other.join("kept")).unwrap(), b"mine");
-        assert!(!forget(&home).unwrap(), "nothing left");
+        assert!(!forget(&home, &memory).unwrap(), "nothing left");
+    }
+
+    #[test]
+    fn the_pictures_in_memory_are_where_the_gateways_unit_puts_them() {
+        use pai_update::hermes_gateway::{PICTURES_DIR, PICTURES_KEPT_IN};
+        assert_eq!(pai_agent_gateway::hermes::PICTURES_IN_MEMORY, PICTURES_DIR);
+        let home = Path::new(crate::runtime::HERMES_HOME);
+        assert_eq!(home.join(PICTURES[0]), Path::new(PICTURES_KEPT_IN));
     }
 
     /// Hermes writes each picture a tool gives it to a file, so what the robot
@@ -1691,6 +1702,7 @@ custom_providers:
     fn forgetting_takes_the_pictures_its_tools_gave_it() {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join(".hermes");
+        let memory = folder.path().join("memory");
         let other = folder.path().join("other");
         fs::create_dir(&other).unwrap();
         fs::write(other.join("kept.jpg"), "mine").unwrap();
@@ -1699,15 +1711,19 @@ custom_providers:
             fs::create_dir_all(&place).unwrap();
             fs::write(place.join("img_1.jpg"), "the room").unwrap();
             std::os::unix::fs::symlink(other.join("kept.jpg"), place.join("link.jpg")).unwrap();
-            assert!(forget(&home).unwrap());
+            assert!(forget(&home, &memory).unwrap());
             assert_eq!(fs::read_dir(&place).unwrap().count(), 0, "{place:?}");
-            assert!(!forget(&home).unwrap(), "nothing left");
+            assert!(!forget(&home, &memory).unwrap(), "nothing left");
         }
+        fs::create_dir(&memory).unwrap();
+        fs::write(memory.join("img_1.jpg"), "the room").unwrap();
+        assert!(forget(&home, &memory).unwrap());
+        assert_eq!(fs::read_dir(&memory).unwrap().count(), 0);
         fs::remove_dir_all(home.join("cache")).unwrap();
         fs::create_dir(other.join("images")).unwrap();
         fs::write(other.join("images/kept.jpg"), "mine").unwrap();
         std::os::unix::fs::symlink(&other, home.join("cache")).unwrap();
-        assert!(!forget(&home).unwrap());
+        assert!(!forget(&home, &memory).unwrap());
         assert!(other.join("images/kept.jpg").exists() && other.join("kept.jpg").exists());
     }
 

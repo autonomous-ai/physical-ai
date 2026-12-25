@@ -50,6 +50,8 @@ jobs:
         run: python3 -B -I os/tools/brain-v3-bench/stt-test.py
       - name: the ways to end a line, timed (on a stand-in that is behind the speaker)
         run: python3 -B -I os/tools/brain-v3-bench/stt-end-test.py
+      - name: words speech to text is told to listen for, what they win and lose (on made-up lines)
+        run: python3 -B -I os/tools/brain-v3-bench/stt-terms-test.py
       - name: desk trial 6's speech to text server (the voice's socket, on a stand-in decoder)
         run: python3 -B -I os/tools/brain-v3-bench/stt-server-test.py
       - name: the reply hops' tests

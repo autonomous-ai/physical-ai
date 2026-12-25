@@ -7,13 +7,13 @@ use crate::contract::{
 };
 use pai_bus::{Message, Notice, Subscriber, monotonic_us};
 use pai_msgs::{
-    ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow, CallVerdict,
-    CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces, FacesAged,
-    Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light,
-    LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
-    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupZone,
-    SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TasksProgress, TouchEvent,
-    TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
+    ActProgress, ActTurn, ActionDone, AirState, Bodies, BodyGesture, BodyMotors, BodyNow,
+    CallVerdict, CameraPermit, ConsentState, ControlGesture, ControlsState, ExpressionState, Faces,
+    FacesAged, Hand, HeadPet, Health, HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture,
+    Light, LightShow, MemoryForgot, MemoryForgotOne, MicrophonePrivacy, MindState, NameHeard,
+    RoomActivity, RoomPresence, RoomState, SaidLine, ScheduleDue, ScheduleNext, SetupMeeting,
+    SetupZone, SoundClasses, Speech, StoodUp, StopHeard, SuddenSound, TaskStatus, TasksProgress,
+    TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -92,6 +92,8 @@ pub enum Input {
     ForgotOne,
     /// Brain v3: an actor's own `robot/outcome`.
     Outcome,
+    /// Brain v3: `act/progress`, which act of the library's is under way (contract 0.216).
+    Progress,
     /// Brain v3: `act/turns`, which asks are acts of the library's.
     Turns,
     /// Brain v3: `mind/decision`, the cause of the reply to a line.
@@ -111,6 +113,8 @@ pub enum Input {
     DoingNow,
     /// `setup/zone`: the time zone a person gave the lamp.
     Zone,
+    /// `setup/meeting`: what a new lamp has met.
+    Meeting,
     /// `schedule/next`: the timers and reminders still to come.
     Next,
     /// `tasks/progress`: the work started, how each piece stands and who asked for it.
@@ -139,7 +143,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 59] = [
+    pub const ALL: [Input; 61] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -180,6 +184,7 @@ impl Input {
         Input::ForgotOne,
         // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
+        Input::Progress,
         Input::Outcome,
         Input::Decision,
         Input::Mood,
@@ -189,6 +194,7 @@ impl Input {
         Input::Focus,
         Input::DoingNow,
         Input::Zone,
+        Input::Meeting,
         Input::Next,
         Input::Work,
         Input::Consent,
@@ -215,6 +221,7 @@ impl Input {
             Input::Verdict if cfg!(target_os = "linux") => Some(CallVerdict::WRITERS),
             Input::BodyNow if cfg!(target_os = "linux") => Some(BodyNow::WRITERS),
             Input::Turns if cfg!(target_os = "linux") => Some(ActTurn::WRITERS),
+            Input::Progress if cfg!(target_os = "linux") => Some(ActProgress::WRITERS),
             Input::StopHeard if cfg!(target_os = "linux") => Some(StopHeard::WRITERS),
             Input::Camera if cfg!(target_os = "linux") => Some(CameraPermit::WRITERS),
             Input::Mind if cfg!(target_os = "linux") => Some(MindState::WRITERS),
@@ -235,6 +242,7 @@ impl Input {
             Input::HearingLine => return (HearingLine::TOPIC, None),
             Input::Outcome => return (RobotOutcome::TOPIC, None),
             Input::Turns => (ActTurn::TOPIC, ActTurn::TYPE),
+            Input::Progress => (ActProgress::TOPIC, ActProgress::TYPE),
             Input::Decision => return (MindDecision::TOPIC, None),
             Input::Focus => return (FocusSeen::TOPIC, None),
             Input::Impulses => return (Impulses::TOPIC, None),
@@ -245,6 +253,7 @@ impl Input {
             Input::Mood => (ExpressionState::TOPIC, ExpressionState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
             Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
+            Input::Meeting => (SetupMeeting::TOPIC, SetupMeeting::TYPE),
             Input::Next => (ScheduleNext::TOPIC, ScheduleNext::TYPE),
             Input::Work => (TasksProgress::TOPIC, TasksProgress::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
@@ -360,6 +369,9 @@ pub fn feed(
     };
     // The first state of a voice begun again: the one before it is gone,
     // with the window it kept.
+    if message.publisher_restarted && input == Input::Turns {
+        world.acts_gone();
+    }
     if message.publisher_restarted && input == Input::VoiceState {
         world.voice_gone(at);
     }
@@ -545,6 +557,11 @@ pub fn feed(
                 world.zone(v);
             }
         }),
+        Input::Meeting => message.parse::<SetupMeeting>().map(|v| {
+            if v.check().is_ok() {
+                world.meeting(v);
+            }
+        }),
         Input::Work => message.parse::<TasksProgress>().map(|v| {
             if v.check().is_ok() {
                 world.work(v);
@@ -568,6 +585,11 @@ pub fn feed(
         Input::Turns => message.parse::<ActTurn>().map(|turn| {
             if turn.check().is_ok() {
                 world.act_turn(&turn);
+            }
+        }),
+        Input::Progress => message.parse::<ActProgress>().map(|act| {
+            if act.check().is_ok() {
+                world.act_goes(&act);
             }
         }),
         Input::Decision => message.parse::<MindDecision>().map(|v| {

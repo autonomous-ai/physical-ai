@@ -652,11 +652,10 @@ less on the topics the bridge serves too (#1671). On `skills/events` it
 never names a trigger, what held one back or why a watch was reset, and a
 run one of its triggers held says only `made: what it did stays on the
 lamp` when it is done; the run's whole line goes to the journal, which
-stays on the lamp. That run's moves reach the body, and so
-`body/gesture`, as `unnamed`, and its light is asked on `light/request`, and
+stays on the lamp. That run's moves are asked with no `cause`, one of its own as `unnamed`, and its light is asked on `light/request`, and
 said on `light/reached`, as `skill:unnamed`. Still told to a client: the
-skill's name on `skills/events` and its counts on `skills/holds`, and on
-`body/gesture` as a move's source with `PAI_BODY_REQUESTS=on`; the breath's
+skill's name on `skills/events` and its counts on `skills/holds`, and, on
+`robot/outcome`, that a skill asked a move; the breath's
 period on `light/request`; and the timing (when a run's moves and light
 begin and end, and when it is done), which can tell one feeling from
 another. A
@@ -664,9 +663,9 @@ program deployed through the bridge (`apps/deploy`) runs on the lamp as `pai` wi
 the bus folder (`/run/pai-bus`, `pai-bridge.service`), so it can still read either, as it can a person's body sounds
 and what the lamp did; hiding the bus from those programs is still to do.
 The lamp's own parts, such as the voice deciding whether a line was said
-to it, read them on the lamp. [Onboarding](onboarding.md) skips the face
-expression question. The lamp still reads the choice saved by an earlier
-walk or the app. The setting covers everyone at that lamp.
+to it, read them on the lamp. Nothing at the lamp asks the face
+expression question. The lamp still reads the choice saved by the app or by
+the old setup walk ([onboarding.md](onboarding.md)). The setting covers everyone at that lamp.
 The owner can change this choice
 in the app through `consent.set` ([cloud.md](cloud.md), "The two yeses from
 the app"). Existing revocation and reset paths still apply.
@@ -708,8 +707,7 @@ to a yes for the owner's own line (with both on already, anyone's ask is
 told it is on already, nothing written); forget everything removes only a kept
 yes, so a kept face-expressions or room-sounds no stays (told to the model
 as `"kept as a no"`) and the forget never turns either on. The voice's
-start and every progress write of setup's walk leave a kept no in place,
-and a "no" in the walk keeps one where it would remove the file
+start leaves a kept no in place
 ([onboarding.md](onboarding.md), "Room sounds"). A no from before
 the switch, whose file was removed (a walk's "no", or for seen activity
 the app's mark beside no yes), is kept as a no once by pai-voice's start

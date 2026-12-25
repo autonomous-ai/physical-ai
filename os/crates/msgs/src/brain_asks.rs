@@ -74,6 +74,10 @@ pub struct MindHearRequest {
     /// answers the line then.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub again: bool,
+    /// With `again` and no `words`: the reading was made to its end, and there were no words in the
+    /// line's sound (contract 0.232). Without it, none was made, or it failed or came late.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub none_heard: bool,
 }
 
 impl MindHearRequest {
@@ -95,6 +99,9 @@ impl MindHearRequest {
         let none = self.words.trim().is_empty() && !self.again;
         if none || self.words.len() > Self::WORDS_MOST {
             return invalid(format!("words: 1 to {} bytes", Self::WORDS_MOST));
+        }
+        if self.none_heard && !(self.again && self.words.trim().is_empty()) {
+            return invalid("none_heard is said of a second reading with no words".into());
         }
         Ok(())
     }
@@ -510,10 +517,6 @@ pub struct BodyMoveRequest {
     /// caller the kernel names, so the body takes it from `pai-act` alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<crate::ActFrom>,
-    /// A long dance (contract 0.194): it is danced twice, the second laid over the end of the
-    /// first, as one move with one outcome. Of [`Self::TWICE`] alone. Left out when false.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub twice: bool,
 }
 
 /// A field that is there, null or not: absent stays `None` by its `default`.
@@ -539,6 +542,11 @@ pub struct DrawnMove {
     /// How it goes from one frame to the next (0.197). Absent, `smooth`.
     #[serde(default, skip_serializing_if = "DrawnPath::is_smooth")]
     pub path: DrawnPath,
+    /// It is for the lamp as it is: it never stands a folded lamp up, nor turns one round that is
+    /// folding. The body drops it there, why `not_standing`. Left out when false: the lamp stands
+    /// up for it first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub as_it_is: bool,
 }
 
 /// How a [`DrawnMove`] goes from one frame to the next.
@@ -584,14 +592,6 @@ impl BodyMoveRequest {
     pub const TOPIC: &str = "body/move/request";
     /// Why an ask was dropped that said its `instead`: another ask's move plays than the one it named.
     pub const PLAYING: &str = "playing";
-    /// The dances that can be asked [`Self::twice`].
-    pub const TWICE: [&str; 5] = [
-        "music_chill",
-        "music_groove",
-        "music_hype",
-        "music_jazz",
-        "music_waltz",
-    ];
     /// Up to the height in force: the lamp's own, or the one a person asked.
     pub const STAND: &str = "stand";
     /// Down to the folded pose.
@@ -819,6 +819,10 @@ pub struct SkillListed {
     /// (`tasks/run {skill}`), never on `skills/run`. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page: bool,
+    /// It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is
+    /// refused with `camera_not_allowed`. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camera_waits: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed

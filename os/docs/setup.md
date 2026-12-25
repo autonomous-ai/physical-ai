@@ -186,8 +186,8 @@ truncated in place, their rotated copies removed, and each folder of
 person's folder `/etc/pai/person`, emptied whole and kept with its owner
 and mode (the name, `/etc/pai/person/name`, the owner's place from the app,
 `/etc/pai/person/place`, #4333, and anything a write left beside them, one
-plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the lamp's name in the app given after setup (`/etc/pai/setup/display-name`, #1959), the owner's chosen voice and character words from the app (`/etc/pai/setup/voice` and `/etc/pai/setup/character`, #5394) and the energy kept with the words (`/etc/pai/setup/energy`, #6893), the backend's link (`/etc/pai/setup/backend.json`, with the broker's password, #1396) and `pai-cloud`'s rotated login (`/var/lib/pai-cloud`, the same), the developer-deployed apps (`/var/lib/pai-bridge`, Bridge's StateDirectory), pai-control's certificate and paired computers (`/var/lib/pai-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/pai-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/pai-control.service.d/agent.conf`, `control.set_agent`), the owner's dev monitor, pai-peek's drop-in (`/etc/systemd/system/pai-peek.service.d/monitor.conf`, `monitor.set`, #5883), and the turns it kept with their words (`/var/lib/pai-peek`, its `StateDirectory`, #9211, peek.md), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), the owner's Loudness boost, the speaker unit's drop-in (`/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf`, `speaker_boost`: after a reset the speaker is at the image's or the factory's level again from the next boot), the owner's quiet hours (`/etc/pai/setup/quiet-hours`, `quiet.set`: after a reset they are off again), pai-seen's record of the opt-in said back (`/var/lib/pai-seen`, #6543), pai-npu's models fetched from the Store (`/var/lib/pai-npu`, #7415: a reset wipes the model with the service's state; the eyes' `faces` and `mesh` models, #8964, are kept there too), the person's linked services' tokens (`/var/lib/pai-services`, `pai-services`' store, Queue #4710), the answer on reports (`/etc/pai/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/pai/setup/wifi-setup.json`, #6256 F8) and `pai-cloud`'s later record of it and its queue of reports (in `/var/lib/pai-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`) and
-the setup marker. Kept: the
+plan path, #7771, so the plan keeps within its bound, `reset::MOST_WIPES`), the lamp's name in the app given after setup (`/etc/pai/setup/display-name`, #1959), the owner's chosen voice and character words from the app (`/etc/pai/setup/voice` and `/etc/pai/setup/character`, #5394) and the energy kept with the words (`/etc/pai/setup/energy`, #6893), the backend's link (`/etc/pai/setup/backend.json`, with the broker's password, #1396) and `pai-cloud`'s rotated login (`/var/lib/pai-cloud`, the same), the developer-deployed apps (`/var/lib/pai-bridge`, Bridge's StateDirectory), pai-control's certificate and paired computers (`/var/lib/pai-control`) and the owner's developer setting, its drop-in (`/etc/systemd/system/pai-control.service.d/developer.conf`, `control.set`), and the owner's local agent switch, its drop-in (`/etc/systemd/system/pai-control.service.d/agent.conf`, `control.set_agent`), the owner's dev monitor, pai-peek's drop-in (`/etc/systemd/system/pai-peek.service.d/monitor.conf`, `monitor.set`, #5883), and the turns it kept with their words (`/var/lib/pai-peek`, its `StateDirectory`, #9211, peek.md), the owner's Auto update turned off (`/etc/lampOS/setup/auto-update-off`, `update.auto`, #8769: after a reset Auto update is on again), the owner's Loudness boost, the speaker unit's drop-in (`/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf`, `speaker_boost`: after a reset the speaker is at the image's or the factory's level again from the next boot), the owner's quiet hours (`/etc/pai/setup/quiet-hours`, `quiet.set`: after a reset they are off again), pai-seen's record of the opt-in said back (`/var/lib/pai-seen`, #6543), pai-npu's models fetched from the Store (`/var/lib/pai-npu`, #7415: a reset wipes the model with the service's state; the eyes' `faces` and `mesh` models, #8964, are kept there too), the person's linked services' tokens (`/var/lib/pai-services`, `pai-services`' store, Queue #4710), the answer on reports (`/etc/pai/setup/reports.json`), setup's Wi-Fi joins counted (`/etc/pai/setup/wifi-setup.json`, #6256 F8) and `pai-cloud`'s later record of it and its queue of reports (in `/var/lib/pai-cloud` too, #1683), the Wi-Fi configuration (`/etc/wpa_supplicant/wpa_supplicant-wlan0.conf`), what a
+new lamp has met (`/var/lib/pai-setup/meeting.json`) and the setup marker. Kept: the
 software, its releases, the update key, the touch calibration and other
 per-lamp facts (the servos' daily load and temperature peaks in
 `/var/lib/pai-body/peaks`, #4501, among them), Phonon's model and voices
@@ -195,8 +195,10 @@ per-lamp facts (the servos' daily load and temperature peaks in
 sha256, no person data; the chosen voice is in the keys the reset wipes,
 #7771), and physical privacy.
 
-Onboarding uses `/var/lib/pai/voice/onboarding/progress.json`; the privacy
-checkpoint and transient handoff files share its root-owned 0700 directory.
+The setup walk is gone; its file, `/var/lib/pai/voice/onboarding/progress.json`,
+stays: the voice keeps the owner in it, and on a lamp set up with the walk
+`pai-setup meeting` reads it once. Its root-owned 0700 directory holds nothing
+else of use.
 The room sounds yes (#1722 item 1) is `/var/lib/pai/consent/room-sounds.json`,
 0640 root:pai (pai-cloud reads it for the app; pai-ears takes it on `consent/state`
 from the voice, [onboarding.md](onboarding.md)), and the app or an earlier walk can have saved
@@ -204,11 +206,9 @@ face expression consent at `/var/lib/pai/consent/face-expressions.json`
 beside it, and pai-seen's opt-in (#6543, seen.md) is `seen-activity.json` there
 too, with the app's desk noticing mark beside it, `seen-activity-mark.json`
 (cloud.md, "Desk noticing from the app"); both reset plans wipe all four files.
-The product unit names that canonical file and turns `PAI_ONBOARDING` on.
 Both reset plans wipe the entire directory's contents, including pending writes,
 temporary files and mailbox descendants, retaining the empty private container.
-The installed core skill in `/var/lib/pai/skills/onboarding` is kept, as is
-every skill that comes with the lamp. A skill put on from a package, made by
+Every skill that comes with the lamp is kept. A skill put on from a package, made by
 voice or from the Store, is the person's: each folder in `/var/lib/pai/skills`
 holding `.package.json` goes, folder and all (`reset::remove_installed_skills`).
 The installer's `.install-NAME-PID` and `.removed-NAME-PID` folders go too,
@@ -504,8 +504,9 @@ pai-setup reset-now`). That unit, in this order:
    `/run/pai-apps` (the apps' socket folder),
    `/run/pai-attachments` (a photo or a text from the app for the voice,
    cloud.md), `/run/pai-eyes-kept` (the eyes' sitting kept
-   across a restart, eyes.md) and `/run/pai-eyes-image`
-   (`camera/image`'s newest frame, a picture of the room, eyes.md), and the voice's, the records',
+   across a restart, eyes.md), `/run/pai-eyes-image`
+   (`camera/image`'s newest frame, a picture of the room, eyes.md), `/run/pai-hermes-pictures`
+   (the pictures the lamp's agent was given, install.md), and the voice's, the records',
    pai-controls', the eyes' and the camera helper's own folders
    (`RuntimeDirectoryPreserve=yes`: the thread's set-aside words, the room,
    the touch strip's device claim, the eyes'
@@ -947,22 +948,21 @@ With `PAI_FIRST_UPDATE=on` in `pai-setup`'s unit, setup writes
 `/var/lib/pai-setup/first-update` (`pai_msgs::FIRST_UPDATE_FILE`, 0644,
 `{"at_unix_ms": <ms>, "boot": {"id", "ms"}}`) just before its marker, after the first volume
 (`crates/setup/src/first_update.rs`). The marker starts the lamp as before;
-the file asks for one thing more: the lamp's first update, before the setup
-walk begins.
+the file asks for one thing more: the lamp's first update, before its first
+talk.
 
 - lamp-update, with the same switch, starts a round at once while the file
   is there and removes it when that round ends, whatever its outcome
   ([updates.md](updates.md), "The first update after setup").
-- The voice, with the same switch, holds the walk's beginning while it is
-  there, and says one line in the owner's language once a build with changes
-  is being fetched ([onboarding.md](onboarding.md), "Held for the first
-  update").
+- `setup/meeting` says `updating` while it is there, so the lamp's mind knows it
+  is being updated and will start again soon, and can say so
+  ([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 - pai-cloud tells the app when an update starts and ends
   ([cloud.md](cloud.md), `update.started`, `update.ended`).
 - The file counts as gone for every reader twenty minutes after `at_unix_ms`
   (`FIRST_UPDATE_WITHIN_MS`, the product's call on #6284: 10 min, raised to 20
   after a 0.17 MB/s office network on lamp-e82d), so a lamp-update
-  that never ran or died never holds the walk longer. Within the boot that
+  that never ran or died never holds anything longer. Within the boot that
   wrote it, the twenty minutes are counted on that boot's own clock (`boot`:
   `/proc/sys/kernel/random/boot_id` and `/proc/uptime` in ms), since a new
   lamp joins Wi-Fi on its last saved wall clock, often hours behind, and
@@ -1016,11 +1016,11 @@ it, two keys or the character included, gets the same refusal with nothing
 changed. `PAI_SETTINGS_CHANGE` does not gate
 the voice's asks: `change_language` is declared wherever this socket is (a
 set-up lamp), and `change_voice` only there with `PAI_CHOSEN_VOICE=on` too,
-as the app's `voice.set`. The voice sends at most 3 changes in 10 minutes, the language and the voice
-counted together (kept in
-`/var/lib/pai/voice/language-asked` across the restart each makes), far
-under `pai-voice.service`'s 10 starts in 600 s, and only for a line heard at
-the lamp, not a typed one or a skill's, and not during onboarding. Anyone
+as the app's `voice.set`. The restart each change makes doesn't count towards
+`pai-voice.service`'s 10 starts in 600 s, which are for a voice that fails
+(`change::restart_voice_asked` clears the count first), so a person may change
+either as often as they like, here or in the app. The voice's own functions
+ask only for a line heard at the lamp, not a typed one or a skill's, and not during onboarding. Anyone
 heard at the lamp may ask, as for the volume. The
 privacy light's two lines (#8696, below) are held tighter still: after its
 line is read, the helper takes them only from pai-cloud's own process, its
@@ -1049,6 +1049,17 @@ The time zone a person gave goes the same way, as `setup/zone`
 (`pai_msgs::SetupZone`, contract 0.190): at the same times, and after each new
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
+
+What a new lamp has met goes as `setup/meeting` (`pai_msgs::SetupMeeting`,
+contract 0.212). Setup writes `/var/lib/pai-setup/meeting.json`, with nothing
+met, just before its marker. `pai-setup meeting --config FILE --bus-root
+/run/pai-bus --enable` reads `pai-world`, keeps each fact there the first time it
+is true, says it, and ends after the last. A lamp with no such file was set up
+before it, and goes once by the voice's old walk
+(`/var/lib/pai/voice/onboarding/progress.json`): one left half done keeps what
+its done steps say, one that never began is as new, and for one that was over
+nothing is said. `pai-setup-meeting.service` runs it
+([brain-v3-first-talk.md](brain-v3-first-talk.md)).
 
 The voice the lamp speaks in goes with them, as `setup/voice`
 (`pai_msgs::SetupVoice`, contract 0.191): the one chosen, else the language's,
@@ -1701,6 +1712,7 @@ readlink /etc/localtime
 | `/etc/lampOS/setup/auto-update-off` (the owner's Auto update turned off, `update.auto`, #8769, docs/updates.md) | absent; 644 root while Auto update is off in the app | wiped |
 | `/etc/systemd/system/pai-cmedia-speaker.service.d/zzz-loudness-boost.conf` (the owner's Loudness boost, `speaker_boost`) | absent; 644 root while Loudness boost is on | wiped |
 | `/etc/pai/setup/quiet-hours` (the owner's quiet hours from the app, `quiet.set`) | absent (off); 644 root, `HH:MM-HH:MM`, while on | wiped |
+| `/var/lib/pai-setup/meeting.json` (what a new lamp has met, contract 0.212) | written with nothing met, just before the marker; 644 root | wiped |
 | `/etc/wpa_supplicant/wpa_supplicant-wlan0.conf` | 600 root | wiped |
 
 Setup saves them in this order: the name, the zone, the language, the backend's link, the

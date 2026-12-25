@@ -19,10 +19,13 @@
 //! is the person's lies outside these folders and is never read or written:
 //! the skills turned off (`/var/lib/lampos-skills-state/off`) and a skill's
 //! state there, and a folder the bundle does not name (a skill the person
-//! installed). The one exception is the core skills turned on on the lamp,
-//! kept beside `off` in [`ON`] and written turned on ([`keep_turned_on`]).
+//! installed). A skill a build before wrote and this one no longer brings is
+//! taken away, unless anybody changed something in its folder. The one
+//! exception is the core skills turned on on the lamp, kept beside `off` in
+//! [`ON`] and written turned on ([`keep_turned_on`]).
 use crate::{
     manifest,
+    migration::setting_paths,
     records::{SkillBack, write_whole},
 };
 use serde::{Deserialize, Serialize};
@@ -233,12 +236,14 @@ pub enum Act {
     PutBack(&'static str),
     /// Already the build's now: only recorded.
     Record,
+    /// Taken away: a build before wrote it, and this one no longer brings its skill.
+    Remove,
 }
 
 impl Act {
-    /// Whether the file is written.
+    /// Whether the lamp's file changes.
     pub fn writes(&self) -> bool {
-        matches!(self, Act::Write | Act::PutBack(_))
+        matches!(self, Act::Write | Act::PutBack(_) | Act::Remove)
     }
 }
 
@@ -295,6 +300,7 @@ pub fn plan(
     recorded: &BTreeMap<String, String>,
     writing: &BTreeMap<String, String>,
 ) -> io::Result<Vec<Step>> {
+    let recorded = &by_todays_names(recorded);
     let mut steps = Vec::new();
     for file in &bundle.files {
         let path = format!("{FOLDER}/{}", file.path);
@@ -317,7 +323,125 @@ pub fn plan(
             });
         }
     }
+    steps.extend(left_over(root, bundle, recorded)?);
     Ok(steps)
+}
+
+/// The records with a skill's file by its name in [`FOLDER`]. A build that moved the folder left them
+/// by the old one, and the file is the same (Bench M2, #12831 c8065586594). A record by today's name is
+/// the newer.
+fn by_todays_names(recorded: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let mut named = recorded.clone();
+    for (path, sha) in recorded {
+        let now = (setting_paths::mapped(path, true)).filter(|now| in_folder(now).is_some());
+        if let Some(now) = now {
+            named.remove(path);
+            if !recorded.contains_key(&now) {
+                named.insert(now, sha.clone());
+            }
+        }
+    }
+    named
+}
+
+/// A file taken away has no record left, by neither name of its folder.
+pub fn forget(recorded: &mut BTreeMap<String, String>, path: &str) {
+    recorded.remove(path);
+    if let Some(old) = setting_paths::mapped(path, false) {
+        recorded.remove(&old);
+    }
+}
+
+/// The skill's folder a path under [`FOLDER`] is in, and the rest.
+fn in_folder(path: &str) -> Option<(&str, &str)> {
+    (path.strip_prefix(FOLDER)?.strip_prefix('/')?).split_once('/')
+}
+
+/// What a [`SkillBack`] of a file taken away has for the sha it was written with: no file's.
+const TAKEN_AWAY: &str = "";
+
+/// The files of the skills a build before wrote (`recorded`) and this one no longer brings, to take
+/// away. A folder with anything in it that no build wrote is somebody's now, one from the Store by the
+/// same name too, and stays whole. One somebody removed is taken as well: only its records go.
+fn left_over(
+    root: &Path,
+    bundle: &Bundle,
+    recorded: &BTreeMap<String, String>,
+) -> io::Result<Vec<Step>> {
+    let mut old: BTreeMap<&str, Vec<(&String, &String)>> = BTreeMap::new();
+    for (path, sha) in recorded {
+        let name = in_folder(path).map(|(name, _)| name);
+        if let Some(name) = name.filter(|name| !bundle.skills.iter().any(|now| now == name)) {
+            old.entry(name).or_default().push((path, sha));
+        }
+    }
+    let mut steps = Vec::new();
+    for (name, files) in old {
+        let mut there = Vec::new();
+        let mut builds = files_in(root, &format!("{FOLDER}/{name}"), &mut there)?;
+        for path in &there {
+            let wrote = files.iter().find(|(at, _)| *at == path);
+            builds &= match wrote {
+                Some((_, sha)) => now_sha(root, path)?.as_ref() == Some(*sha),
+                None => false,
+            };
+        }
+        if builds {
+            steps.extend(files.into_iter().map(|(path, _)| Step {
+                path: path.clone(),
+                text: String::new(),
+                sha256: TAKEN_AWAY.to_owned(),
+                act: Act::Remove,
+            }));
+        }
+    }
+    Ok(steps)
+}
+
+/// The files under `folder`, added to `files`: false when something there is neither a file nor a
+/// folder. No folder has none.
+fn files_in(root: &Path, folder: &str, files: &mut Vec<String>) -> io::Result<bool> {
+    let entries = match fs::symlink_metadata(on_root(root, folder)) {
+        Ok(at) if at.is_dir() => fs::read_dir(on_root(root, folder))?,
+        Ok(_) => return Ok(false),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(true),
+        Err(error) => return Err(error),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let Ok(name) = entry.file_name().into_string() else {
+            return Ok(false);
+        };
+        let (path, kind) = (format!("{folder}/{name}"), entry.file_type()?);
+        if kind.is_file() {
+            files.push(path);
+        } else if !kind.is_dir() || !files_in(root, &path, files)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// The file at `at` gone for good, and each folder above it up to `top` that is empty then.
+fn take_away(at: &Path, top: &Path) -> io::Result<()> {
+    match fs::remove_file(at) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let mut folder = at.parent();
+    while let Some(here) = folder.filter(|folder| folder.starts_with(top)) {
+        let gone = here != top
+            && match fs::remove_dir(here) {
+                Err(error) => error.kind() == io::ErrorKind::NotFound,
+                Ok(()) => true,
+            };
+        // One with something in it stays, and a cut doesn't bring back what was in it.
+        if !gone {
+            return crate::records::sync_folder(here);
+        }
+        folder = here.parent();
+    }
+    Ok(())
 }
 
 /// The most a product skill's file, or [`ON`], is read to: the whole
@@ -535,12 +659,17 @@ pub fn backs(root: &Path, steps: &[Step]) -> io::Result<Vec<SkillBack>> {
 }
 
 /// Each file written whole, 0644, its folders made 0755, as install writes
-/// them. A file that cannot be written stops the rest.
+/// them, or taken away with its folder. A file that cannot be written stops the rest.
 pub fn write(root: &Path, steps: &[Step]) -> Result<Vec<String>, String> {
     let mut wrote = Vec::new();
     for step in steps.iter().filter(|step| step.act.writes()) {
         let at = on_root(root, &step.path);
         let failed = |error: io::Error| format!("{}: {error}", step.path);
+        if step.act == Act::Remove {
+            take_away(&at, &on_root(root, FOLDER)).map_err(failed)?;
+            wrote.push(step.path.clone());
+            continue;
+        }
         if let Some(parent) = at.parent() {
             crate::records::create_folders(parent, 0o755).map_err(failed)?;
         }
@@ -561,8 +690,8 @@ pub fn restore(root: &Path, backs: &[SkillBack], say: &mut dyn FnMut(&str)) -> R
         match now_sha(root, &back.path) {
             Ok(Some(now)) if now == back.wrote => {}
             // Never written (the switch stopped before it), or already
-            // put back.
-            Ok(None) if back.before.is_none() => {}
+            // put back; or taken away, and written again below.
+            Ok(None) if back.before.is_none() || back.wrote == TAKEN_AWAY => {}
             Ok(Some(now))
                 if back
                     .before
@@ -584,7 +713,12 @@ pub fn restore(root: &Path, backs: &[SkillBack], say: &mut dyn FnMut(&str)) -> R
             }
         }
         let result = match &back.before {
-            Some(text) => write_whole(&at, text.as_bytes(), 0o644),
+            Some(text) => at
+                .parent()
+                .map_or(Ok(()), |folder| {
+                    crate::records::create_folders(folder, 0o755)
+                })
+                .and_then(|()| write_whole(&at, text.as_bytes(), 0o644)),
             None => match fs::remove_file(&at) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
                 _ => Ok(()),
@@ -646,6 +780,10 @@ pub fn stage(root: &Path, folder: &str, steps: &[Step], into: &Path) -> io::Resu
             .unwrap_or(&step.path)
             .trim_start_matches('/');
         let at = into.join(rest);
+        if step.act == Act::Remove {
+            take_away(&at, into)?;
+            continue;
+        }
         if let Some(parent) = at.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -867,6 +1005,124 @@ mod tests {
         // Twice is the same as once.
         restore(root, &backs, &mut |_| {}).unwrap();
         assert_eq!(fs::read_to_string(at("a/skill.toml")).unwrap(), "old");
+    }
+
+    /// A skill a build before wrote and this one doesn't bring goes, folder and all, and comes back with
+    /// a put-back. One somebody changed or added to, one from the Store by its name, and the Store's key
+    /// beside them stay.
+    #[test]
+    fn a_skill_the_build_no_longer_brings_is_taken_away_unless_somebody_changed_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let at = |rest: &str| on_root(root, &format!("{FOLDER}/{rest}"));
+        let put = |rest: &str, text: &str| {
+            fs::create_dir_all(at(rest).parent().unwrap()).unwrap();
+            fs::write(at(rest), text).unwrap();
+        };
+        let mut recorded = BTreeMap::new();
+        for path in [
+            "kept/skill.toml",
+            "gone/skill.toml",
+            "gone/lights/x.toml",
+            "changed/skill.toml",
+            "changed/SKILL.md",
+            "added/skill.toml",
+            "store/skill.toml",
+            "linked/skill.toml",
+            "never/skill.toml",
+            "store.key",
+        ] {
+            recorded.insert(format!("{FOLDER}/{path}"), manifest::sha256_hex(b"old"));
+            if path != "never/skill.toml" {
+                put(path, "old");
+            }
+        }
+        put("changed/SKILL.md", "the lamp's");
+        put("added/lights/mine.toml", "mine");
+        put("store/skill.toml", "from the Store");
+        put("mine/skill.toml", "mine");
+        std::os::unix::fs::symlink("/nowhere", at("linked/x.toml")).unwrap();
+        let now = bundle(&[("kept/skill.toml", "old")]);
+        let steps = plan(root, &now, &recorded, &BTreeMap::new()).unwrap();
+        let mut paths: Vec<_> = steps.iter().map(|step| step.path.as_str()).collect();
+        paths.sort_unstable();
+        let gone = ["gone/lights/x.toml", "gone/skill.toml", "never/skill.toml"]
+            .map(|file| format!("{FOLDER}/{file}"));
+        assert_eq!(paths, gone);
+        assert!(steps.iter().all(|step| step.act == Act::Remove));
+        assert!(writes(&steps));
+        let staged = root.join("staged");
+        stage(root, FOLDER, &steps, &staged).unwrap();
+        assert!(!staged.join("gone").exists() && staged.join("changed/SKILL.md").exists());
+
+        let backs = backs(root, &steps).unwrap();
+        write(root, &steps).unwrap();
+        assert!(!at("gone").exists());
+        for stays in [
+            "kept/skill.toml",
+            "changed/skill.toml",
+            "added/skill.toml",
+            "store/skill.toml",
+            "linked/skill.toml",
+            "mine/skill.toml",
+            "store.key",
+        ] {
+            assert!(at(stays).exists(), "{stays}");
+        }
+        recorded.retain(|path, _| !gone.contains(path));
+        assert!(
+            plan(root, &now, &recorded, &BTreeMap::new())
+                .unwrap()
+                .is_empty()
+        );
+        for _ in 0..2 {
+            restore(root, &backs, &mut |line| panic!("{line}")).unwrap();
+            assert_eq!(fs::read_to_string(at("gone/skill.toml")).unwrap(), "old");
+            assert_eq!(fs::read_to_string(at("gone/lights/x.toml")).unwrap(), "old");
+            assert!(!at("never").exists(), "it wasn't there before");
+        }
+    }
+
+    /// A lamp that moved to today's folder before has its records by the old one: its files are still a
+    /// build's, and a record of either name goes with the file.
+    #[test]
+    fn a_record_by_the_old_folder_is_of_the_same_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let root = folder.path();
+        let old = |rest: &str| format!("/var/lib/lampOS/skills/{rest}");
+        let today = |rest: &str| format!("{FOLDER}/{rest}");
+        let mut recorded = BTreeMap::from([(old("store.key"), manifest::sha256_hex(b"old"))]);
+        for (path, text) in [
+            ("kept/skill.toml", "old"),
+            ("gone/skill.toml", "old"),
+            ("newer/skill.toml", "new"),
+            ("changed/skill.toml", "the lamp's"),
+        ] {
+            recorded.insert(old(path), manifest::sha256_hex(b"old"));
+            let at = on_root(root, &today(path));
+            fs::create_dir_all(at.parent().unwrap()).unwrap();
+            fs::write(at, text).unwrap();
+        }
+        recorded.insert(today("newer/skill.toml"), manifest::sha256_hex(b"new"));
+        let now = bundle(&[("kept/skill.toml", "newest")]);
+        let steps = plan(root, &now, &recorded, &BTreeMap::new()).unwrap();
+        let acts: Vec<_> = steps
+            .iter()
+            .map(|step| (step.path.clone(), &step.act))
+            .collect();
+        assert_eq!(
+            acts,
+            [
+                (today("kept/skill.toml"), &Act::Write),
+                (today("gone/skill.toml"), &Act::Remove),
+                (today("newer/skill.toml"), &Act::Remove),
+            ]
+        );
+        for step in &steps {
+            forget(&mut recorded, &step.path);
+        }
+        let left: Vec<_> = recorded.into_keys().collect();
+        assert_eq!(left, [old("changed/skill.toml"), old("store.key")]);
     }
 
     /// The Store's key a build ships beside the skills (#3692,

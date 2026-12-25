@@ -59,6 +59,10 @@ pub struct SelfDoing {
     pub who: Actor,
     pub what: String,
     pub since_us: u64,
+    /// Of an act of the library's: the line, touch or app's ask in which a person asked for it. Absent:
+    /// the lamp's own idea, or one marked in its words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
 }
 
 /// One of the lamp's own last acts, with its outcome's ids (contract 0.1):
@@ -180,6 +184,10 @@ pub struct WorldSelf {
     /// (contract 0.184): absent until `pai-tasks` has said it, and empty when there is none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tasks: Option<Vec<crate::TaskWork>>,
+    /// What a new lamp has not met yet (`setup/meeting`, contract 0.212): absent once all of it has
+    /// happened, and on a lamp set up before it was told.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meeting: Option<crate::SetupMeeting>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from

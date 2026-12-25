@@ -639,7 +639,14 @@ impl Mind {
             .iter()
             .map(|answers| answers.line.clone())
             .collect();
-        let (world, time, own, aware, recalled, learned, offer) = tokio::join!(
+        // A line begun since it was asked goes first, and may ask of it.
+        if due && self.owed_waits(std::slice::from_ref(&talk.id)) {
+            return self
+                .quiet(&mut reply, nothing, decide(false, Some(quiet::SUPERSEDED)))
+                .await;
+        }
+        let had = tokio::time::timeout_at(by.into(), self.had_it(&talk.id));
+        let (world, time, own, aware, recalled, learned, offer, had) = tokio::join!(
             self.world(),
             self.time(),
             self.last_lines(&answering),
@@ -651,8 +658,18 @@ impl Mind {
                 &cause_id,
                 talk.task.as_deref(),
                 by.checked_sub(TO_WORD_IT)
-            )
+            ),
+            had
         );
+        if had == Ok(true) {
+            let kept = Taken {
+                taken: vec![talk.id.clone()],
+                ..Taken::default()
+            };
+            return self
+                .quiet(&mut reply, kept, decide(false, Some(quiet::UNSAID)))
+                .await;
+        }
         let offer = match offer {
             None => None,
             Some((act, prepared)) => {
@@ -891,6 +908,12 @@ impl Mind {
         if to == SaidFor::Due {
             self.owed_words(&ids, whole.then_some(written.as_str()), &sent);
         }
+        // A line begun while what is due was worded goes first too, and these words are kept.
+        if self.owed_waits(&ids) {
+            self.let_go(&ids);
+            let decision = decide(false, Some(quiet::SUPERSEDED));
+            return (self.quiet(reply, nothing, decision).await, false);
+        }
         let said = self.say(id, 1, words, &marked, to, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
@@ -1016,13 +1039,15 @@ impl Mind {
             SaidFor::Ring => Some(SaidFor::Ring),
             SaidFor::Line(_) | SaidFor::Own => None,
         };
+        let acts = self.senses.acts();
         let marks: Vec<pai_msgs::WordMark> = marked
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
-            .map(|(nth, (_, at))| pai_msgs::WordMark {
+            .map(|(nth, (mark, at))| pai_msgs::WordMark {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
+                voice: mark.voice(&acts),
             })
             .collect();
         let said = crate::aloud::Asked {

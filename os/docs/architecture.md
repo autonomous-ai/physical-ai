@@ -302,7 +302,7 @@ flowchart TB
 
 | Program | What it does | Doc |
 |---|---|---|
-| pai-setup (+ wifi, keys, change, reset, recover) | first-time setup (hotspot, page, the home's Wi-Fi) and every change after it, including the restarts the app asks for. The voice's first walk then asks the person's name and face; the face is required by the product owner's rule, which the code doesn't enforce yet ([Setup and first run](#setup-and-first-run)) | [setup.md](setup.md), [onboarding.md](onboarding.md), [own-keys.md](own-keys.md) |
+| pai-setup (+ wifi, keys, change, reset, recover) | first-time setup (hotspot, page, the home's Wi-Fi) and every change after it, including the restarts the app asks for. `pai-setup meeting` then keeps what a new lamp has met, and the lamp leads its first talk itself ([Setup and first run](#setup-and-first-run)) | [setup.md](setup.md), [brain-v3-first-talk.md](brain-v3-first-talk.md), [own-keys.md](own-keys.md) |
 | pai-cloud | the lamp on the company broker: the app sees it and can ask it things; account state | [cloud.md](cloud.md) |
 | lamp-update (+ apply, back, and region with its path unit) | over-the-air updates: signed builds from a channel, a switch that can go back, the region's servers | [updates.md](updates.md), [install.md](install.md) |
 | pai-health | one answer to "how is the lamp", from every part's report and the board's | [health.md](health.md) |
@@ -661,7 +661,7 @@ sequenceDiagram
 
 ## Setup and first run
 
-A new lamp is set up by its person with a phone, with no engineer ([setup.md](setup.md), [onboarding.md](onboarding.md)):
+A new lamp is set up by its person with a phone, with no engineer ([setup.md](setup.md), [brain-v3-first-talk.md](brain-v3-first-talk.md)):
 
 ```mermaid
 flowchart TB
@@ -669,17 +669,17 @@ flowchart TB
     phone(["The person's phone"]) -- "the home Wi-Fi, a name, the time zone,<br/>health reports yes or no, the voice's key" --> hs
     hs --> join["The lamp joins the home Wi-Fi<br/>and writes the setup marker"]
     join -- "pai-setup-done.path" --> target["pai.target starts the parts<br/>each waits for the marker"]
-    target --> WALK
-    subgraph WALK["The voice's first walk"]
+    target --> TALK
+    subgraph TALK["The first talk, led by the lamp itself"]
         direction LR
-        w0["The privacy slide,<br/>where the lamp has one"] --> w1["Where you sit"] --> w2["Who you are:<br/>the name, then the face"] --> w4["How you call me:<br/>Hey Lamp"] --> w3["Touch:<br/>pet my head"] --> w6["Preferences:<br/>quiet hours, hellos"]
+        m["pai-setup meeting<br/>what it hasn't met yet: somebody seen,<br/>a face kept, its head touched, its name called"] -- "setup/meeting" --> w["pai-world"] -- "world/state" --> t["pai-thought and pai-talk<br/>say and do what they choose"]
     end
 ```
 
 - **pai-setup runs only while the marker is missing** (`/var/lib/pai-setup/done`): it raises the hotspot, serves the setup page, joins the home's Wi-Fi and writes the marker. After that its helpers make the changes: the app asks through pai-cloud for a new Wi-Fi network (wifi), the person's own keys (keys) and other changes (change); recover raises the hotspot again when the saved network is gone; and holding the reset button for 5 s takes the lamp back to setup and wipes the person's data (reset).
 - **The marker starts the lamp:** `pai-setup-done.path` starts `pai.target`, and each part waits for the marker.
-- **The voice's first walk** (the `onboarding` skill, [onboarding.md](onboarding.md)'s step table) leads with the privacy slide where the lamp has one, then where they sit, who they are, how to call the lamp, a touch on the head, and their preferences (quiet hours, hellos). A lamp with no slide asks about room sounds instead. Giving way (tilting the head) is parked out of the walk by the owner's call (#3702, `onboarding::giving_way::PARKED`).
-- **Face enrolment is required in setup** (the product owner's rule of 28 Nov, #8971): setup doesn't end without the person's face, and the lamp never asks "may I?". **The code on `main` doesn't enforce it yet:** the walk asks "May I remember your face, so I know you next time?" after the name, and the step can be skipped and is offered again later. The required-face walk (#9013) was closed unmerged, and `PAI_ONBOARDING_WALK_V2` is not set by any product unit. Meanwhile, while the lamp doesn't know who is there, it keeps nothing about a person in memory (`PAI_MEMORY_PERSONAL_NEEDS_FACE`).
+- **The first talk** ([brain-v3-first-talk.md](brain-v3-first-talk.md)): the lamp is told what it doesn't know yet, as its own curiosity, and has the conversation. There are no steps, no fixed lines and no time limit. An update waits until that talk is over, for at most eight rounds.
+- **A face is kept only when the person agrees.** The product owner's rule of 28 Nov (#8971), that setup doesn't end without a face, isn't enforced: what the lamp still doesn't know stays open, and it may ask on another day. While it doesn't know who is there, it keeps nothing about a person in memory (`PAI_MEMORY_PERSONAL_NEEDS_FACE`).
 
 ## How a change reaches the lamps
 
@@ -926,7 +926,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `name/heard` | name | body, control, expression, mood, onboarding, policy, second, second_wordless, world | events |
 | `name/near` | name | — | events |
 | `name/rising` | name | voice | events |
-| `onboarding/pending` | voice | skills | kept value |
 | `output/caps` | actions | — | kept value |
 | `peek/monitor` | — | — | kept value |
 | `policy/decisions` | policy | skills | events |

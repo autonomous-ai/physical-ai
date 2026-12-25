@@ -1934,11 +1934,6 @@ fn worker_command(
             role,
             var(crate::made_skill::UNRELATED_ENVIRONMENT).as_deref(),
         ))
-        .envs(onboarding_worker_environment(
-            role,
-            var(crate::onboarding::ENVIRONMENT).as_deref(),
-            var(crate::onboarding::FILE_ENVIRONMENT).as_deref(),
-        ))
         .envs(private_room_worker_environment(
             role,
             var(crate::person::PRIVATE_ROOM_ENVIRONMENT).as_deref(),
@@ -2471,25 +2466,6 @@ fn private_room_worker_environment(
         .then_some((crate::person::PRIVATE_ROOM_ENVIRONMENT, "on"))
 }
 
-fn onboarding_worker_environment(
-    role: &str,
-    switch: Option<&std::ffi::OsStr>,
-    file: Option<&std::ffi::OsStr>,
-) -> Vec<(&'static str, std::ffi::OsString)> {
-    if role != "second" {
-        return Vec::new();
-    }
-    let mut environment = Vec::new();
-    if let Some(file) = crate::onboarding::switched_on(
-        switch.and_then(std::ffi::OsStr::to_str),
-        file.and_then(std::ffi::OsStr::to_str),
-    ) {
-        environment.push((crate::onboarding::ENVIRONMENT, "on".into()));
-        environment.push((crate::onboarding::FILE_ENVIRONMENT, file.into_os_string()));
-    }
-    environment
-}
-
 // A correction replacing a kept thing (#2510), passed the same narrow way:
 // the exact `on`, to the two routes that run `remember` (each reads it in
 // `remember::start`; the second route also for its turns' journal lines).
@@ -2910,8 +2886,6 @@ fn second_route_worker_environment(
         // A skill made by this worker's own chat (Fourteen's proposal on #4710),
         // the only maker since 3 Nov.
         crate::made_skill::ENVIRONMENT,
-        // The walk Lamp leads by voice (#8871): its order and its try and
-        // make evidence are the worker's too.
         // A recurring thing for the lamp to do told a skill, and listening
         // for a make's words (lamp-9adf, 17 Nov).
         crate::skill_recurring::ENVIRONMENT,
@@ -2968,22 +2942,10 @@ fn second_route_worker_environment(
         crate::agent_tasks::BEHIND_ENVIRONMENT,
         // A refused face request is told the face record as it stands, and a
         // held face forget lasts through a spelling question (#5141).
-        // A known face giving another name calls remember_my_face, which
-        // asks before renaming (#5485).
-        crate::known_faces::RENAME_ASKED_ENVIRONMENT,
-        // A face rename's yes judged by its guards, and held for (#5485).
-        crate::known_faces::RENAME_YES_ENVIRONMENT,
         // The owner's name kept on the paths that lost it on lamp-74ff (#7331).
         crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-        // A new face past setup kept with nothing asked (the first builder 18:50).
-        // A new face's save past the face question on a known answer kept
-        // only for a face the eyes know (#7704).
-        crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
-        // A question whether the lamp knows them is no face save (lamp-74ff, 19 Nov).
-        crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
         // Whether the eyes mark a name held, not matched (#7933's mark).
         crate::known_faces::FACE_STICKY_ENVIRONMENT,
-        // The model's decline of the walk's name ask (#7876).
         // The owner's face linked to the typed name by their own words (#7501).
         // A held rename's short yes, with it (#7419).
         crate::second_config::OWN_KEYS_ENV,
@@ -3231,11 +3193,7 @@ mod tests {
             crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER,
             crate::agent_tasks::AFTER_NEWS_ENVIRONMENT,
             crate::agent_tasks::BEHIND_ENVIRONMENT,
-            crate::known_faces::RENAME_ASKED_ENVIRONMENT,
-            crate::known_faces::RENAME_YES_ENVIRONMENT,
             crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT,
-            crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT,
             crate::known_faces::FACE_STICKY_ENVIRONMENT,
             crate::attachments::ENVIRONMENT,
         ] {
@@ -4178,11 +4136,7 @@ mod tests {
                     || name == crate::said_to_me::FOLLOW_UPS_AFTER_THE_ANSWER
                     || name == crate::agent_tasks::AFTER_NEWS_ENVIRONMENT
                     || name == crate::agent_tasks::BEHIND_ENVIRONMENT
-                    || name == crate::known_faces::RENAME_ASKED_ENVIRONMENT
-                    || name == crate::known_faces::RENAME_YES_ENVIRONMENT
                     || name == crate::known_faces::NAME_LEARN_FIX_ENVIRONMENT
-                    || name == crate::known_faces::FACE_SAVE_KNOWN_ONLY_ENVIRONMENT
-                    || name == crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
                     || name == crate::owner_place::ENVIRONMENT
@@ -4276,8 +4230,6 @@ mod tests {
                     "PAI_EYES_SPEAKING=on",
                     "PAI_FACES_AT_DESK_ONLY=on",
                     "PAI_FACE_NO_FACE_HOLD=on",
-                    "PAI_FACE_QUESTION_NOT_ASK=on",
-                    "PAI_FACE_SAVE_KNOWN_ONLY=on",
                     "PAI_FACE_STICKY=on",
                     "PAI_FIRST_SECONDS_QUIET=on",
                     "PAI_FOLLOW_UPS=on",
@@ -4334,8 +4286,6 @@ mod tests {
                     "PAI_MEMORY_THREADS=on",
                     "PAI_MEMORY_UNSURE_NOT_KEPT=on",
                     "PAI_MEMORY_WEEKLY_CHAPTERS=on",
-                    "PAI_NAMES_RENAME_ASKED=on",
-                    "PAI_NAMES_RENAME_YES=on",
                     "PAI_NAME_LEARN_FIX=on",
                     "PAI_NAME_WORDS_BARS=on",
                     "PAI_NAME_WORDS_SHADOW=on",
@@ -4524,64 +4474,6 @@ mod tests {
         assert!(given("provider", "on"));
         assert!(!given("ring", "on"));
         assert!(!given("second", "off"));
-    }
-
-    /// The setup walk's file reaches the second worker, and only it: a held
-    /// setup face save dropped there lets the walk go at once. Without it,
-    /// lamp-52e6 journalled the drop at 08:02:39 and the step closed only
-    /// when the 45 s hold ran out at 08:03:14 (Fifth's row 6 on 10441, #5139).
-    #[test]
-    fn the_second_worker_is_given_the_setup_walks_file() {
-        use std::os::unix::fs::PermissionsExt;
-        let home = SessionDirectory::create().unwrap();
-        let script = home.path.join("worker.sh");
-        std::fs::write(&script, "#!/bin/sh\n/usr/bin/env > \"$3/env-$2.txt\"\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let boot = new_boot().unwrap();
-        let walk = "/var/lib/pai-voice/onboarding.json";
-        let given = |role: &str, switch: &'static str, file: &'static str| -> Vec<String> {
-            let status = status_of_fresh(&mut worker_command(
-                &script,
-                &home.path,
-                role,
-                (boot, boot),
-                &[],
-                |name| {
-                    if name == crate::onboarding::ENVIRONMENT {
-                        Some(switch.into())
-                    } else if name == crate::onboarding::FILE_ENVIRONMENT {
-                        Some(file.into())
-                    } else {
-                        None
-                    }
-                },
-            ));
-            assert!(status.success(), "{role}");
-            std::fs::read_to_string(home.path.join(format!("env-{role}.txt")))
-                .unwrap()
-                .lines()
-                .filter(|line| line.starts_with("PAI_ONBOARDING"))
-                .map(str::to_owned)
-                .collect()
-        };
-        let mut got = given("second", "on", walk);
-        got.sort_unstable();
-        assert_eq!(
-            got,
-            [
-                "PAI_ONBOARDING=on".to_owned(),
-                format!("PAI_ONBOARDING_FILE={walk}")
-            ]
-        );
-        for role in ["provider", "privacy", "ring", "speaker"] {
-            assert!(given(role, "on", walk).is_empty(), "{role}");
-        }
-        assert!(given("second", "off", walk).is_empty(), "off");
-        assert!(
-            given("second", "on", "onboarding.json").is_empty(),
-            "relative"
-        );
-        assert!(given("second", "on", "").is_empty(), "empty");
     }
 
     /// `PAI_PRIVACY_CONTROLS=no-slide`: the privacy worker's environment is

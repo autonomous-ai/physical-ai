@@ -1156,6 +1156,7 @@ fn the_talkers_own_say_is_one_the_voice_reads() {
             &[pai_msgs::WordMark {
                 id: "m1".into(),
                 at: 3,
+                voice: None,
             }],
             pai_mind::acts::SaidFor::Line("h-1.2-3"),
             Duration::from_secs(3),

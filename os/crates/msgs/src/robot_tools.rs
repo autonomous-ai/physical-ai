@@ -58,7 +58,15 @@ const MINDS: &[ToolCaller] = &[ToolCaller::Talk, ToolCaller::Thinking];
 pub const ROBOT_TOOLS: [RobotTool; 16] = [
     RobotTool {
         name: "move",
-        line: |_| "Make one or more of your own moves, in order. stand and sit set your height.",
+        line: |caller| match caller {
+            ToolCaller::Talk | ToolCaller::Thinking => {
+                "Make one or more of your own moves, in order. stand, lower and sit set your height."
+            }
+            ToolCaller::Agent => {
+                "Make one or more of your own moves, in order. stand, lower and sit set your height; \
+                stand is the height a person asked you to have, when one did."
+            }
+        },
         parts: &["pai-body"],
         answers: ToolAnswers::Begins,
         callers: ALL,
@@ -168,22 +176,28 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "remember_face",
-        line: |_| "Know this person again. Only when they ask. It takes a few seconds, and they should face you.",
+        line: |_| "Know this person again. When they ask, or said yes when you asked if you may. What you keep of their face stays on the lamp. It takes a few seconds, and they should face you.",
         parts: &["pai-eyes"],
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: |_| {
-            object(
+            let mut inputs = object(
                 json!({
                     "name": {"type": "string", "description": "Their own name, as they said it. Leave it out if they \
                              haven't said it."},
+                    "said": {"type": "string", "description": "The words they said their name in, just as they said \
+                             them. If they haven't said it, leave out both, and you'll be told to ask."},
                     "spelled": {"type": "boolean", "description": "Only after you were told to ask them to spell it, \
                                 and they did."},
                     "new_name": {"type": "boolean", "description": "Only after you were told to ask whether they want \
                                  to be called by the new name, and they said yes."},
                 }),
                 &[],
-            )
+            );
+            // A model fills in a name it remembers less often when it has to give these words too. A name without them
+            // is no broken call: `pai-act` answers it with what to ask.
+            inputs["dependentRequired"] = json!({"name": ["said"]});
+            inputs
         },
     },
     RobotTool {
@@ -445,8 +459,7 @@ impl RobotTool {
 /// The moves a model may name: all the contract's but a feeling's own (it names the feeling, and the move follows), the
 /// whole-arm looks (`look` makes those), and two. `perk_up`: where a standing lamp's head rests its bounds leave it no room
 /// (it was made in 3 of 11 asks, 24 Dec). `shift`: another way of sitting at rest, which a lamp that talks takes only once it
-/// is done. `sit` is the lowest stand; the body's own word for it is `fold`. One between the two is a share of the height
-/// (`stand` with `args.share`), which `pai-act` doesn't carry yet: `lower` was offered here, and refused each time.
+/// is done. `lower` and `sit` are the two lower stands ([`body_move`]).
 pub fn tool_moves() -> Vec<&'static str> {
     let not = [
         BodyMoveRequest::STAND,
@@ -457,10 +470,21 @@ pub fn tool_moves() -> Vec<&'static str> {
     let own = BodyMoveRequest::NAMED.into_iter().filter(|name| {
         !not.contains(name) && !BodyMoveRequest::FELT.contains(name) && !name.starts_with("aim_")
     });
-    [BodyMoveRequest::STAND, "sit"]
+    [BodyMoveRequest::STAND, "lower", "sit"]
         .into_iter()
         .chain(own)
         .collect()
+}
+
+/// A move a model named as `pai-act` is asked for it: the body's own word, and for `lower` how high, in percent of the
+/// lamp's own (`args.share`, contract 0.194), the Pose skill's. `stand` names none: it is at the height a person
+/// asked for, else at the lamp's own (0.222).
+pub fn body_move(name: &str) -> (&str, Option<u8>) {
+    match name {
+        "lower" => (BodyMoveRequest::STAND, Some(60)),
+        "sit" => (BodyMoveRequest::FOLD, None),
+        other => (other, None),
+    }
 }
 
 fn object(properties: Value, required: &[&str]) -> Value {
@@ -631,7 +655,7 @@ mod tests {
         );
         assert!(
             talk("move", json!({"moves": [{"name": "aim_desk"}]}))
-                .starts_with("name is one of stand, sit, nod")
+                .starts_with("name is one of stand, lower, sit, nod")
         );
         assert_eq!(
             talk("move", json!({"moves": [{"name": "nod", "level": 9}]})),
@@ -678,16 +702,31 @@ mod tests {
         );
     }
 
-    /// Each move a model may name is one the body has, or the stand with a name of its own.
+    /// A face's name without the words it was said in is still a call, for `pai-act` to answer.
+    #[test]
+    fn a_name_without_its_words_goes_on_to_be_answered() {
+        for args in [
+            json!({"name": "Tom"}),
+            json!({"name": "Tom", "said": "I'm Tom."}),
+        ] {
+            assert_eq!(may("remember_face", args, ToolCaller::Talk), Ok(()));
+        }
+        let tool = RobotTool::named("remember_face").unwrap();
+        let inputs = tool.inputs(ToolCaller::Talk).unwrap();
+        assert_eq!(inputs["dependentRequired"], json!({"name": ["said"]}));
+    }
+
+    /// Each move a model may name is asked for by one of the body's own names.
     #[test]
     fn the_moves_are_the_bodys() {
         let moves = tool_moves();
         assert!(
             moves
                 .iter()
-                .all(|name| BodyMoveRequest::NAMED.contains(name) || *name == "sit")
+                .all(|name| BodyMoveRequest::NAMED.contains(&body_move(name).0))
         );
-        for not in ["lower", "shift", "fold", "perk_up", "aim_left", "cower"] {
+        assert_eq!(body_move("lower"), (BodyMoveRequest::STAND, Some(60)));
+        for not in ["shift", "fold", "perk_up", "aim_left", "cower"] {
             assert!(!moves.contains(&not), "{not}");
         }
     }
@@ -721,6 +760,9 @@ mod tests {
                     "maximum",
                     "minItems",
                     "items",
+                    // `pai-act` checks it, and answers with what to ask the person: a call refused here says only that
+                    // its inputs don't fit.
+                    "dependentRequired",
                 ];
                 assert!(known.contains(&key.as_str()), "{at}: {key}");
             }

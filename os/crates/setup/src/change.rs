@@ -1290,6 +1290,19 @@ pub fn when_rested(
     }
 }
 
+/// Restart the voice for a language or a voice a person asked for. It doesn't count towards the
+/// unit's start limit (`StartLimitBurst`), which is there for a voice that fails: a person may
+/// change it as often as they like, and the lamp is never left without its voice for it. One that
+/// systemd gave up on stays so, since a new key starts it by that ([`crate::keys::restart`]).
+pub fn restart_voice_asked(systemd: &mut impl Systemd) -> Result<(), String> {
+    let voice = crate::keys::VOICE_UNIT;
+    if !systemd.gave_up(voice) {
+        // Should it fail, the restart is only counted, as any other.
+        let _ = systemd.systemctl(&["reset-failed", voice]);
+    }
+    systemd.systemctl(&["try-restart", voice])
+}
+
 /// What the voice says on the bus, for [`wait_for_quiet`]. Injected for tests.
 pub trait Ears {
     /// What the voice said in the next `wait`, which this takes.

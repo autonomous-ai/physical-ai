@@ -76,6 +76,8 @@ A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. 
 
 As scene 3, with the same checks, but the scripted model never answers (every turn silent). The reminder is then said in plain words, as soon.
 
+**Asked of as it falls due (`reminder-asked`):** due at 0:20, while the person says "Hey Lamp, is it time for the call?" from 0:19 to 0:22. The line is answered first, and that answer tells it. Its checks: `due-in-the-line` (else the scene didn't make the case); `answered-first` (the lamp's first words after that answer the line); `told-once` (it says nothing more); `done-in-the-schedule`. The model is scripted, its yes to "do they know by now?" too, so what the real model answers is another test's.
+
 ### 6. A lean nobody answers ends there: `company-unanswered`
 
 The lamp's own want for company (decision 4, piece 8; [mood.md](mood.md)). The person sits and works, turned from the lamp, and never talks. Company builds over three waking hours with no talk. Then the lamp leans, then looks, and nobody looks back, so it ends there. The scene is `crates/sim/scenes/company-unanswered.scene`: 3 h 45 min of desk, played fast. Company starts at nothing when pai-mood starts and reaches 0.75 after three hours, so the want ends a little after 3:00, leaving about 44 min to show the rest. Company builds only while the lamp is awake (step 0 makes the clock).
@@ -156,6 +158,8 @@ Read against `first/brain-v3` at `f17fc0daab` and the drafts open at 14:45. Thes
 ## The scene files
 
 **The stream's scenes (Dec 22):** `thought-step`, `thought-talk`, `thought-hey`, `thought-cancel`, `thought-busy` and `thought-summary`, and the first minute: `first-arrival`, `first-arrival-awake`, `first-faced`, `first-look`, `first-hey`, `first-stop`, `first-unnamed` and `first-rest`, each in `crates/sim/scenes`. `run-scene.py` plays each with `--brain`, which starts `pai-thought` beside `pai-mind` when its binary is beside `pai-sim`. The stream's model is always a scripted one, never the voice's key: `--thought-script FILE`, else `crates/model-standin/scripts/stream.json`; its requests are in `DIR/brain/thought.asked.jsonl`, which `check.py` reads with `--thought-asked`.
+
+**A new lamp's first talk (`new-lamp`, contract 0.212):** a lamp nobody has talked with yet (`pai-sim run DIR --brain --new`, the real `pai-setup meeting` beside it). Somebody sits down, asks one thing, and 45 s later another. Its checks: the first line answered as on any lamp; `new-at-first`; `talk-began` and `talk-ended` on `setup/meeting`, the end before the next talk; `facts-kept` (no face learned and no touch, which the end didn't wait for); `told-new-words` and `told-what-is-left-words` (the mind told it is new with the first line, and with the second only what is still open).
 
 **The hello on a return (`thought-welcome`):** someone sits, leaves for five and a half minutes and sits down again. `welcome-back`'s trigger only offers its run; a step of the stream names the skill (`thought-welcome.thought.json`), and the hello is said once. Its checks: `came-back`; `not-before` (nothing of the skill before the return); `offered`; `picked`; `let-through`; `said-once` (one `say` outcome of the skills, the step's own). It plays with `--kit --full` at real time: faster, `aim-each-look` misses.
 

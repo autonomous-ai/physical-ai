@@ -441,6 +441,9 @@ impl Own {
 
 /// An answer the mind gave the voice, over by all it knows.
 struct JustSaid {
+    /// When the line it answers was said: a forget after that lets the answer go too, as "The picnic
+    /// is gone" is told after the forget and names it. As the last lines off the bus.
+    said_us: u64,
     /// When its words began to be written, on [`clock::now_us`]'s clock.
     began_us: u64,
     over_us: u64,
@@ -631,6 +634,11 @@ pub trait Senses: Send + Sync + 'static {
     /// step is current. None by default, before the stream has stepped, or where it can't be read.
     fn aware(&self) -> Option<String> {
         None
+    }
+    /// The settings that go on by themselves, by their names in `pai_msgs::SETTINGS`, and whether
+    /// each is on now ([`set_note`]): none by default, and never one whose program doesn't say.
+    fn set_now(&self) -> Vec<(&'static str, bool)> {
+        Vec::new()
     }
     /// The voice's line with a place to turn, and whether it says it now (`voice/care`): none by
     /// default, or before the voice has said it.
@@ -920,7 +928,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 15] = [
+const NOT_TOLD: [&str; 16] = [
     "/signals",
     "/happened",
     "/memory",
@@ -932,6 +940,8 @@ const NOT_TOLD: [&str; 15] = [
     "/self/timers",
     // Told in words, and what it is about to whoever asked for it alone ([`work`]).
     "/self/tasks",
+    // Told in words ([`now::Now::meeting`]).
+    "/self/meeting",
     "/here/since_us",
     "/turn",
     "/self/doing",
@@ -1008,6 +1018,23 @@ pub fn prompt(
         }
     }
     text
+}
+
+/// What is on and off now of what the lamp does by itself, by the names `set_setting` takes. Told
+/// nothing, the talker took "stop watching my desk" for talk and said that it had stopped, and "send
+/// the reports again" for a stop (the main test lamp, 25 Dec).
+pub fn set_note(set: &[(&str, bool)]) -> String {
+    if set.is_empty() {
+        return String::new();
+    }
+    let each: Vec<String> = (set.iter())
+        .map(|(name, on)| format!("{name} is {}", if *on { "on" } else { "off" }))
+        .collect();
+    format!(
+        "\n\nYour settings now: {}. Only {} changes one.",
+        each.join(", "),
+        acts::SET_SETTING
+    )
 }
 
 /// What the talker is told when the stream has said nothing of what it sees. Told nothing, it made
@@ -1369,6 +1396,7 @@ impl Mind {
             marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             marked: 0,
+            begun: Vec::new(),
             sent_chars: 0,
             marks_out: marks,
             forgot: false,
@@ -1766,6 +1794,19 @@ impl Mind {
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
             let Some(act) = mark.act() else { continue };
+            let voice = mark.voice(answer.marks.acts());
+            // The act this answer has just begun, named where its words speak of it: not asked
+            // again, and its words are still said its way.
+            let begun = match &mark {
+                marks::Marked::Act(name) => answer.begun.iter().position(|begun| begun == name),
+                _ => None,
+            };
+            if let Some(begun) = begun {
+                answer.begun.remove(begun);
+                if voice.is_none() {
+                    continue;
+                }
+            }
             if answer.marked as usize == pai_msgs::WordMark::MOST {
                 break;
             }
@@ -1777,6 +1818,7 @@ impl Mind {
                     out.push(pai_msgs::WordMark {
                         id: name.clone(),
                         at,
+                        voice,
                     });
                 }
                 pai_msgs::ActPhrase {
@@ -1784,6 +1826,9 @@ impl Mind {
                     mark: name.clone(),
                 }
             });
+            if begun.is_some() {
+                continue;
+            }
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
                 self.actors.request(&request);
@@ -1961,10 +2006,8 @@ impl Mind {
         // program's note, it isn't asked.
         let stopped = match calls.iter().position(|call| call.name == acts::STOP) {
             None => Value::Null,
-            Some(_) if line.is_note() => serde_json::json!({"ok": false, "why": "not_asked"}),
-            Some(_) if self.taken_back(turn) => {
-                serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED})
-            }
+            Some(_) if line.is_note() => acts::not_taken("not_asked"),
+            Some(_) if self.taken_back(turn) => acts::not_taken(rules::why::SUPERSEDED),
             Some(at) => {
                 let asked = (line.line.clone(), line.said_us());
                 stop(self.actors.clone(), asked, format!("{id}-a{}", at + 1)).await
@@ -2002,13 +2045,22 @@ impl Mind {
                 None
             };
             if let Some(why) = not_asked {
-                results.push(serde_json::json!({"ok": false, "why": why}));
+                results.push(acts::not_taken(why));
                 continue;
             }
             self.held
                 .acted(cause, &call.id, format!("{} {}", call.name, call.args));
             if call.name == search::NAME {
                 results.push(self.web_search(line, call).await);
+                continue;
+            }
+            if call.name == time::THERE {
+                let args = call.args.clone();
+                let read = move || time::there(&args, time::zone_now().as_ref());
+                let read = tokio::task::spawn_blocking(read).await;
+                results.push(
+                    read.unwrap_or_else(|_| serde_json::json!({"ok": false, "why": "failed"})),
+                );
                 continue;
             }
             if call.name == status::NAME {
@@ -2084,6 +2136,13 @@ impl Mind {
             results[at] = outcomes::told(results[at].take(), outcome.as_ref());
         }
         self.not_done(cause, calls, &results);
+        for (call, result) in calls.iter().zip(&results) {
+            if call.name == acts::ACT && result["ok"] == true {
+                answer
+                    .begun
+                    .extend(call.args["name"].as_str().map(str::to_owned));
+            }
+        }
         results
     }
 
@@ -2413,6 +2472,10 @@ impl Mind {
         let code = outcome.as_ref().err().map(|code| tasks::short_code(code));
         let setting = code.clone().unwrap_or_else(|| "accepted".to_owned());
         let told = match code {
+            None if call.name == tasks::START_SKILL => {
+                serde_json::json!({"ok": true, "state": "started",
+                    "body_and_light": tasks::SKILL_HAS, "voice": "yours", "now": tasks::SKILL_BEGUN})
+            }
             None => serde_json::json!({"ok": true}),
             Some(why) => serde_json::json!({"ok": false, "why": why}),
         };
@@ -2503,18 +2566,23 @@ impl Mind {
     /// The lamp's own last lines and the ones said to it, oldest first, but for `now`: the
     /// lines being answered, which the model is given by themselves.
     async fn last_lines(&self, now: &[String]) -> Vec<Own> {
+        self.last_lines_at(now, clock::now_us).await
+    }
+
+    /// [`Self::last_lines`] by `clock`, read once the senses have answered.
+    async fn last_lines_at(&self, now: &[String], clock: impl FnOnce() -> u64) -> Vec<Own> {
         let senses = self.senses.clone();
         let (mut said, forgot_us) =
             tokio::task::spawn_blocking(move || (senses.own_lines(), senses.forgot_us()))
                 .await
                 .unwrap_or_default();
-        let now_us = clock::now_us();
+        let now_us = clock();
         self.withhold_while_told(&said, now_us);
         if let Ok(mut saying) = self.saying.lock() {
             saying.take_if(|(began_us, _)| *began_us <= forgot_us);
         }
         if let Ok(mut just_said) = self.just_said.lock() {
-            just_said.take_if(|said| said.began_us <= forgot_us);
+            just_said.take_if(|said| said.said_us <= forgot_us);
             // The voice tells the line of a talk after its end, and the end may be lost: asked in
             // between, the model knew nothing of the answer it had just given, and gave it again
             // (the main test lamp, 25 Dec 14:03:31).
@@ -2724,6 +2792,10 @@ struct Answer {
     waiting: Vec<marks::Marked>,
     /// How many were asked.
     marked: u32,
+    /// The acts it called, begun or waiting their turn, that no mark has named yet: the first mark
+    /// of one is that act (the PM, 25 Dec), as the model writes "[bob] Like this!" of the bob it
+    /// has just called.
+    begun: Vec<String>,
     /// How many characters went to the door.
     sent_chars: u32,
     /// Where the marked phrases go, for a caller that says when each begins.

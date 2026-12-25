@@ -15,10 +15,10 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActRequest, ActionKind, BodyMoveRequest, ConsentState, GateSenses,
-    JointState, ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller,
-    ServicesLinkedReply, ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume,
-    TasksProgress, ToolCaller, Went, WorkStatus,
+    ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
+    ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesLinkedReply,
+    ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller,
+    Went, WorkStatus,
     camera_glimpse::{self, Glimpse},
     status, timer_tool,
 };
@@ -115,6 +115,8 @@ enum Ended {
     Done(Value),
     /// As [`Ended::Done`], and it goes on by itself: a light, by its act's id.
     Lit(Value, String),
+    /// Its part did it and it came up short, by a code: it is over, and the next may come.
+    Short(String),
     /// It did not: a short code why, and what its part said of it in words.
     Not(String, Option<Value>),
 }
@@ -246,6 +248,7 @@ impl Tools {
                         lit.insert(task, Lit { act, until });
                         said
                     }
+                    Ended::Short(why) => failed(&why),
                     Ended::Not(why, words) => {
                         let mut said = failed(&why);
                         if let Some(words) = words {
@@ -274,36 +277,41 @@ impl Tools {
         Ok(json!({"answer": answer}))
     }
 
-    /// The moves in the order given, each once the one before it has ended. A
-    /// move that did not come off ends the row there, told with those done.
+    /// The moves in the order given, each once the one before it has ended. The
+    /// row goes on past one that came up short, and tells it. One refused, cut
+    /// or dropped ends the row there, told with those done.
     fn moves(&self, call: &Going, args: &Value) -> Value {
-        let mut done = Vec::new();
+        let (mut done, mut short) = (Vec::new(), Vec::new());
+        let told = |done: &[&str], short: &[Value]| {
+            let mut told = json!({"done": done});
+            if !short.is_empty() {
+                told["short"] = json!(short);
+            }
+            told
+        };
         for asked in args["moves"].as_array().into_iter().flatten() {
             let name = asked["name"].as_str().unwrap_or_default();
-            // The body's own word for the lowest stand.
-            let body = if name == "sit" {
-                BodyMoveRequest::FOLD
-            } else {
-                name
-            };
+            let (body, share) = pai_msgs::body_move(name);
             let level = asked.get("level").cloned();
-            let args = level.map(|level| ("level".to_owned(), level));
-            match self.act(
-                call,
-                ActionKind::Body,
-                body,
-                args.into_iter().collect(),
-                true,
-            ) {
+            let args = (level.map(|level| ("level".to_owned(), level)).into_iter())
+                .chain(share.map(|share| (ActRequest::SHARE.to_owned(), json!(share))));
+            match self.act(call, ActionKind::Body, body, args.collect(), true) {
                 Ended::Done(_) | Ended::Lit(..) => done.push(name),
+                Ended::Short(why) => short.push(json!({"name": name, "why": why})),
                 Ended::Not(why, _) => {
                     let mut said = failed(&why);
-                    said["result"] = json!({"done": done, "at": name});
+                    said["result"] = told(&done, &short);
+                    said["result"]["at"] = json!(name);
                     return said;
                 }
             }
         }
-        json!({"ok": true, "result": {"done": done}})
+        let why = short.last().filter(|_| done.is_empty());
+        let mut said = why.map_or(json!({"ok": true}), |last| {
+            failed(last["why"].as_str().unwrap_or("failed"))
+        });
+        said["result"] = told(&done, &short);
+        said
     }
 
     /// A search of the web. A read, no act: it takes no turn, and gives way to
@@ -473,7 +481,7 @@ impl Tools {
         };
         match self.act(call, ActionKind::Body, &name, Map::new(), true) {
             Ended::Done(_) | Ended::Lit(..) => self.see(pai_bus::monotonic_us()),
-            Ended::Not(why, _) => failed(&why),
+            Ended::Short(why) | Ended::Not(why, _) => failed(&why),
         }
     }
 
@@ -664,10 +672,10 @@ fn asks(id: &str, task: u64, kind: ActionKind, what: &str, args: Map<String, Val
 fn went(end: RobotOutcome) -> Ended {
     match (end.outcome, end.why) {
         (Went::Did, _) => Ended::Done(json!({"ok": true, "result": {}})),
+        (Went::Failed, why) => Ended::Short(why.unwrap_or_else(|| "failed".into())),
         (_, Some(why)) => Ended::Not(why, None),
         (Went::Cut, None) => Ended::Not("cut".into(), None),
         (Went::Dropped, None) => Ended::Not("dropped".into(), None),
-        (Went::Failed, None) => Ended::Not("failed".into(), None),
     }
 }
 
@@ -968,17 +976,19 @@ pub(crate) mod tests {
     fn a_row_of_moves_is_answered_once_the_last_has_ended() {
         let act = Act::new(Duration::from_millis(80), given, did);
         let began = Instant::now();
-        let moves = json!({"moves": [{"name": "nod"}, {"name": "sit", "level": 2}]});
+        let moves =
+            json!({"moves": [{"name": "nod"}, {"name": "sit", "level": 2}, {"name": "lower"}]});
         let said = act.call(Some(7), "move", &moves);
         assert_eq!(
             said,
-            json!({"ok": true, "result": {"done": ["nod", "sit"]}})
+            json!({"ok": true, "result": {"done": ["nod", "sit", "lower"]}})
         );
-        assert!(began.elapsed() >= Duration::from_millis(160));
+        assert!(began.elapsed() >= Duration::from_millis(240));
         let asked = act.asked();
         let whats: Vec<_> = asked.iter().map(|a| a.action.what.as_str()).collect();
-        assert_eq!(whats, ["nod", BodyMoveRequest::FOLD]);
+        assert_eq!(whats, ["nod", "fold", "stand"]);
         assert_eq!(asked[1].action.args["level"], json!(2));
+        assert_eq!(asked[2].share(), Some(60));
         // Who asks and for what work is the door's word.
         assert!(
             asked
@@ -1008,6 +1018,31 @@ pub(crate) mod tests {
         let not = |why: &str, at: &str| json!({"ok": false, "why": why, "result": {"at": at, "done": ["nod"]}});
         assert_eq!(row("headshake"), not("stopped", "headshake"));
         assert_eq!(row("happy_wiggle"), not("stop", "happy_wiggle"));
+        assert_eq!(act.asked().len(), 4);
+    }
+
+    /// A bumblebee's last bob went 22 of its 52 counts, and all it had shown was told as failed.
+    #[test]
+    fn a_row_goes_on_past_a_move_that_came_up_short_and_tells_it() {
+        let act = Act::new(Duration::from_millis(5), given, |ask| {
+            match ask.action.what.as_str() {
+                "bob" => ("failed", Some("servo")),
+                _ => did(ask),
+            }
+        });
+        let row = |names: &[&str]| {
+            let moves: Vec<_> = names.iter().map(|name| json!({"name": name})).collect();
+            act.call(Some(7), "move", &json!({"moves": moves}))
+        };
+        let bob = json!({"name": "bob", "why": "servo"});
+        assert_eq!(
+            row(&["nod", "bob", "nod"]),
+            json!({"ok": true, "result": {"done": ["nod", "nod"], "short": [bob]}})
+        );
+        assert_eq!(
+            row(&["bob"]),
+            json!({"ok": false, "why": "servo", "result": {"done": [], "short": [bob]}})
+        );
         assert_eq!(act.asked().len(), 4);
     }
 

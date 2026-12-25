@@ -1368,6 +1368,63 @@ a gap of 250 ms, silence heard).
   "Lamp, stop." and "Stop." five times each, on and off, the yields with
   nobody speaking, and the story by ear.
 
+## A sound while an answer is awaited
+
+On Build B, 25 December from 17:28 to 17:56, 13 of 66 answers were held because a new sound had begun before they were heard. 52 of 182 lines had under 0.3 s of speech in them. Each such sound became a line, took the turn from the question, and the answer was said in its place only once the sound had ended and speech to text had given it no words.
+
+**Now** a sound that begins while someone's answer is awaited, with none of it heard yet, is a line only once a word is heard in it. This is what the ReSpeaker Lite does for every quiet line (below), with the same stream and the same ends:
+- **A word heard,** or the lamp's name: the sound is a line at once, with all that was kept of it, and takes the turn.
+- **No word:** it is never a line. The answer is said when it is ready.
+- **The answer begins to sound first:** the held sound ends there, as the microphone hears the lamp too, and its words are asked for. A word in it is a line even then, and cuts the answer. From that block on the lamp is cut in on as over any answer, and such a line opens with the held sound: a "stop" said just as the answer begins is lost in neither.
+- **Speech to text gives no answer,** or another sound begins meanwhile: a line, as before.
+
+Two sounds are never held: one that goes on from a line that ended before a name, and one that follows the lamp's name said alone. Nor is one with no answer awaited, off the Lite.
+
+**What it costs.** One more speech-to-text stream, open while an answer is awaited. A person who goes on speaking is heard as a line at their first word, not at once, so an answer that is ready in between can begin and be cut.
+
+The journal says `pai-voice: held line {line}: {why}, {ms} ms after it opened: {verdict}`, for every lamp.
+
+## On the ReSpeaker Lite: a line heard as the room is not admitted (#12837)
+
+HAT v2's ReSpeaker Lite cancels the lamp's voice on its own chip and lifts an empty room to about -30 dBFS. The voice's detector opens lines on that floor that hear no words:
+- 13 of 24 lines in ten asks (lamp-9e5f, 24 December, base6, build 25181);
+- 87 of 153 lines over the same day's recordings (v3l).
+
+When such a line is admitted, it cancels the reply of the request before it (`commit_admitted_input`). The ask's answer then waited for the empty line to end, and was answered in its place.
+
+Measured from the end of the ask to the first piece of the answer on the speaker:
+- the four asks this happened to took 4.2 to 7.6 s;
+- the other six took 2.1 to 4.9 s;
+- the median over all ten was 3.90 s, against 2.60 s on lamp-52e6 (v1) for the same ten asks.
+
+**What the voice does on the Lite.** A line that begins with the lamp quiet is held before it is admitted, with all its sound kept. Its blocks, the kept pre-roll first and then each as it comes, in order, go to a speech-to-text stream of its own (`stop_words::RelayEars::for_lite_lines`, the second voice's speech to text with the stop words' key terms). An empty line is one that hears no words, so the words decide:
+- **A word heard** (an interim result or the last): the line is admitted at once, with all its sound, and the earlier reply is cancelled as before.
+- **No word by the line's end:** its words are asked for (`Finalize`) and it stays held until they come. None: the line is the room's. It is never admitted and nothing is cancelled; the earlier answer plays as if the line had not come.
+- **No answer:** the line is admitted as today. That covers no speech to text configured, a stream that cannot be reached, fails, ends or is not given all the line, a `Finalize` whose answer fails, the stream's thread ending, and another line beginning while this one still waits (late).
+
+There is no timer, cap or word list here: a result, the line's end, the stream's own end and the next line's beginning are the only triggers. Between lines the stream is let go and a fresh one made ready. A line begun over the lamp's own voice (stops and cut-ins over an answer) is never held.
+
+The journal gives each held line's verdict once it closes, with the time from the line's first block to the result, and no words (#12841): `pai-voice: held line {line}: {why}, {ms} ms after it opened: {verdict} (#12837)`.
+
+**The print judge, tried first.** The first version judged each held line by its voice print, nearer the lines that heard words or the lines that heard none. On Jerry's e2e200 of 24 December, 105 of the 106 asks it judged the room were lost. A speaker print tells who is speaking, not whether anyone is.
+
+**What it costs.**
+- **A person's line, lamp quiet:** admitted at its first word instead of at once. Whether its answer comes any later has to be measured on the lamp.
+- **Stops and cut-ins over the lamp's answer:** they begin over its voice, so they are admitted as before.
+
+**On the lamp.** Measured on lamp-9e5f with build 25464, 25 December. The same e2e200 (200 asks in 35 voices, each over a real Lite floor) ran twice: once on the stock voice and once with this voice swapped in, so only the voice differs.
+- **Asks answered:** 179 of 200, against 119 stock. The lamp woke on 149 and 148.
+- **Answers lost because a newer line cancelled them** (answered, never played): 44, against 105 stock.
+- **Lines opened with the lamp quiet:** 342. Of these, 229 were admitted on a word, 98 were the room's, 14 were admitted because another line began first, and 1 because speech to text gave no answer.
+- **First word:** p50 1664 ms after the line opened, p90 3553 ms.
+- **Asks closed into quiet:** 0. Five asks had a line opened during them judged the room's, and all five were answered.
+- **First answer, from the words being heard:** p50 900 ms, p95 1823 ms, against 973 / 1896 ms stock and 1228 / 2252 ms on v1 (Kai, build 20876).
+- **First answer, from the end of the ask:** p50 3979 ms, p95 8666 ms, against 3699 / 10658 ms stock, over each answered ask's own request.
+- **Stops:** 1 of 3 and 0 of 3, the same as stock.
+- **Cut-ins:** 3 of 3 and 2 of 3, against 2 of 3 and 2 of 3 stock.
+
+Off the Lite, none of this runs.
+
 ## Tests
 
 Deterministic, no device, no recording:

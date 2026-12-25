@@ -700,7 +700,7 @@ impl Face {
         }
         self.mood = Some(mood);
         if mood == Mood::Resting
-            && since_tap_window.is_none()
+            && !settling
             && let Some(pixels) = self.pixels
         {
             let scale = |channel: u8| ((u16::from(channel) * u16::from(ceiling) + 127) / 255) as u8;
@@ -2480,6 +2480,22 @@ mod tests {
         assert_ne!(face.render(Mood::Resting, 0, 1_400_000, 120), drawn);
         face.pixels(None);
         assert_ne!(face.render(Mood::Resting, 0, 1_500_000, 120), drawn);
+    }
+
+    /// A tap's listening face goes over a light's pixels for its window and the settle back, and
+    /// then they are drawn again: one tap doesn't end them for as long as the ring runs.
+    #[test]
+    fn a_lights_own_pixels_come_back_after_a_tap() {
+        let mut face = Face::default();
+        let mut given = [[0u8; 3]; PIXEL_COUNT];
+        given[5] = [0, 255, 128];
+        face.pixels(Some(&given));
+        let drawn = face.render(Mood::Resting, 0, 1_000_000, 120);
+        face.hum_frame(1, 1_100_000);
+        let over = 1_100_000 + TAP_LISTENS_US;
+        assert_ne!(face.render(Mood::Resting, 0, 1_200_000, 120), drawn);
+        assert_ne!(face.render(Mood::Resting, 0, over + 1, 120), drawn);
+        assert_eq!(face.render(Mood::Resting, 0, over + SETTLE_US, 120), drawn);
     }
 
     /// The one physical bound on a computer's pixels: a blink faster than

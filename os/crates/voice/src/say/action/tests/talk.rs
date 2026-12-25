@@ -179,6 +179,39 @@ fn its_asker_stops_a_talk_no_turn_has_taken() {
     );
 }
 
+/// Its asker hears that a talk written whole was stopped, once the turn saying it is cut.
+#[test]
+fn its_asker_stops_a_talk_written_whole_while_it_is_said() {
+    let (mut lamp, talks) = lamp();
+    let id = (lamp.client).goal("d-1", &first("One two."), WAIT);
+    let id = id.unwrap().unwrap();
+    let mut coming = talks.answer(LINE);
+    assert_eq!(words(&mut coming).as_deref(), Some("One two."));
+    (lamp.client)
+        .goal("d-2", &next(2, " Three four.", Some("whole")), WAIT)
+        .unwrap()
+        .unwrap();
+    lamp.sounds("One two.");
+    lamp.phrases.piece(TURN, Some(" Three four."));
+    lamp.phrases.samples(TURN, SECOND);
+    lamp.played(1_200);
+    let phrases = Arc::clone(&lamp.phrases);
+    // The coordinator's part: it cuts the turn it is told of.
+    let cutting = thread::spawn(move || {
+        let by = Instant::now() + WAIT;
+        while !phrases.asker_stopped(TURN) {
+            assert!(Instant::now() < by, "the turn is never cut");
+            thread::sleep(POLL);
+        }
+        phrases.tick(None, None, pai_ipc::monotonic_us());
+    });
+    lamp.client.cancel("d-stop", &id, WAIT).unwrap();
+    cutting.join().unwrap();
+    let outcome = lamp.outcome();
+    assert_eq!(outcome.outcome, Went::Cut);
+    assert_eq!(outcome.heard, Some(7));
+}
+
 #[test]
 fn a_talk_with_nothing_to_say_is_over_at_once() {
     let (mut lamp, talks) = lamp();
@@ -270,6 +303,22 @@ fn a_line_only_the_stream_called_and_a_remark_have_a_turn_opened_for_them() {
     });
     assert_eq!(lamp.phrases.answering(Some(TURN)), None);
     assert_eq!(lamp.phrases.ask_of("t-1").as_deref(), Some("g-1"));
+}
+
+/// A line typed on the lamp itself was never heard, so its answer has a turn opened for it as its
+/// words come, with no word from `pai-call`: words of self-harm are answered before that.
+#[test]
+fn a_typed_lines_answer_has_a_turn_opened_for_it() {
+    const TYPED: &str = "h-9.8-typed-7";
+    crate::typed_line::took(TYPED);
+    let (mut lamp, talks) = lamp();
+    let mut answer = first("Oh, hello.");
+    answer["answers_line"] = json!(TYPED);
+    answer["cause"] = json!(TYPED);
+    lamp.client.goal("t-1", &answer, WAIT).unwrap().unwrap();
+    assert_eq!(lamp.turn_asked(TYPED), Some(true));
+    let said = words(&mut talks.answer(TYPED));
+    assert_eq!(said.as_deref(), Some("Oh, hello."));
 }
 
 /// A due reminder is asked at a person's rank: the voice knows it as what a

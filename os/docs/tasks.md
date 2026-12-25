@@ -1822,8 +1822,6 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   before ("could not hand the last task over").
 - **The sign-in on `status`** (#5488): once read, the `status` answer
   carries the same `signed_in` (`yes`, `offline` or `no`), on any route.
-  The voice's onboarding reads it for its one sentence about Harness in the
-  walk's closing (`PAI_ONBOARDING_HARNESS_LINE`, [onboarding.md](onboarding.md)).
   Not read yet, the answer has no `signed_in`, as before; every other
   answer is unchanged (`runtime::tests::status_says_harness_signed_in_once_read`).
   One failed read (`harness auth status` not answering) keeps the last
@@ -2276,7 +2274,9 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     declared with the lamp's words goes to the lamp even when the `lamp`
     target went away since (the lamp's reading went stale): it is said not
     set up, never sent to a computer. A finished task's news adds that it was
-    done here on the lamp ("I did it here on the lamp"), for Hermes,
+    done here on the lamp ("I did it here on the lamp"; but a skill done by its page, `get_task`'s
+    `task.skill`, was done with the lamp's own body and light, and its end is told as the lamp's own
+    words, "You did it yourself", with no agent named), for Hermes,
     OpenClaw, or another of the lamp's own engines as the tasks part last
     said them (Codex, Claude Code run directly, #9646, #9647; so a computer
     someone named `lamp` stays a computer); a session joined on a computer
@@ -11138,8 +11138,8 @@ own session goes at its end, with the pictures its tools gave it. One the gatewa
 refuses is tried again and holds no task; a restart of pai-tasks before it
 is done loses OpenClaw's. What Hermes kept of the person before that was switched
 off, its own `memories/` and the words in its logs, goes too, and so do the
-pictures its tools gave it, the robot's camera's among them, which it keeps as files in
-`image_cache/` for a day (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
+pictures its tools gave it, the robot's camera's among them, which it keeps as files, in
+memory for the gateway (install.md, "Hermes on the lamp") (`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
 task handed over
 after it has its record. The voice lets go of the work it handed over
 last too (`HANDED`), whatever the tasks part answers, so no open-work note and no "lost after a restart" follow

@@ -60,8 +60,6 @@ fn a_brains_skill_call_is_said_on_brain_calls_without_its_words() {
         root.join("bus").as_os_str(),
         "--actions-socket".as_ref(),
         root.join("actions.sock").as_os_str(),
-        "--mood-socket".as_ref(),
-        root.join("mood.sock").as_os_str(),
         "--tools-dir".as_ref(),
         tools.as_os_str(),
     ]);

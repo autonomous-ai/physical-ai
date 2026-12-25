@@ -209,34 +209,38 @@ says `the startle from PATH`. Without the file, or with one that fails the
 check below, there is no startle until a restart, and the journal says why.
 A catalogue's own `sudden` clip (one written before #2822 and kept on a
 lamp) is never played: it is dropped as the catalogue is read and named once
-in the journal with the fields this build does not read. Expression still
-plays the skill's move as its reflex, within its own tick, because a startle
-answers within 200 ms or not at all; pai-skills only checks the file (the
+in the journal with the fields this build does not read. Expression judges
+the sound within its own tick and asks `pai-act` for the move on `act/request`,
+drawn whole in the ask (`from: expression`, `what: glance_at_sound`,
+`src/startle.rs`), so it gets its turn as every move does, and what the lamp
+did says `move.glance_at_sound`. It isn't a file of the acts' library: a
+script's start would make it later still. With the head at another's move it is
+passed over as `busy`: a glance answers a sound now or not at all. It is
+for the lamp as it is (`as_it_is`): folded, or on its way down, the lamp stays
+so and the glance is `dropped`, `not_standing`.
+pai-skills only checks the file (the
 `startle` core grant, [skills.md](skills.md)). A
-`SuddenSound` marked short (a knock, a clap, something dropped) starts the
-clip once, on the tick it is received, if that tick is inside the clip's
-stroke; a second sound inside the clip's cooldown gets nothing. A sound
+`SuddenSound` marked short (a knock, a clap, something dropped) asks for the
+move once, on the tick it is received, if that tick is within 200 ms of the
+ears' report (the clip's stroke; the ears listen 300 ms before they tell a
+sound); a second sound inside the clip's cooldown gets nothing. A sound
 that went on (a voice, a chair) starts nothing. The catalogue refuses a
 `sudden` clip unless it moves the head only, begins and ends at rest, lasts
 at most 2 s, is never allowed while speaking (resting, listening or
 thinking, since a person thinking still looks up at a bang), does not repeat or
 hold, and has a cooldown of at least 5 s. Like the pause nod it needs fresh
-joints and an unheld turn. The sound itself is not one of the voice's
-transients: it outlives a turn ending, and a glance under way finishes when
-the voice's turn changes or someone begins to speak; it stops only if the
-lamp begins to speak or is asked to stay still for work. Replaying
-lamp-4ace's own inputs from 2026-10-14 16:44 (a sound published by hand
-while the lamp was thinking in a busy office) gives the whole glance, from
-19 ms after the sound to 1.62 s.
+joints and an unheld turn. How a glance under way ends is `pai-act`'s and the
+body's, as for every move of the lamp's own: a higher rank takes its place, and
+it ends as someone begins to talk with the lamp.
 
 The skill's move is the one lamp-4ace's and the product's catalogues had
 until #2822, frame for frame: the head up 0.07 rad in 250 ms, a slight tilt
 (0.03 rad) while it holds, back at rest by 1.6 s, then nothing for 30 s,
 so a run of knocks gets one glance, as a person glances at the first and
 lets the rest go (rule 8). Tests: `tests/it/sudden_engine.rs` (the skill's
-file equals the old clip, the product with it glances exactly as before, a
-catalogue's own sudden clip is never played, and a file without a bounded
-`[startle]` is refused).
+file equals the old clip, the product asks for it once and whole and draws none
+of it into the offsets, a catalogue's own sudden clip is never played, and a
+file without a bounded `[startle]` is refused).
 
 ## The glance at a remark (#4175)
 
@@ -327,8 +331,9 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   `tilt` shows. The curious moves (`curious::NAMES`) are asked at the `level` of the feeling's
   energy, 0 to 1 over the body's 1 to 5; the others have one size.
 - **When:** once for each feeling (`since_us`), as the head may first begin to show it at
-  rest. Begun under the lamp's words, it waits for their end. After a restart nothing is
-  played again.
+  rest. Begun under the lamp's words, it waits for their end, and while another's move has
+  the head or waits for it (`act/now`), for that one's, if the feeling is still held then.
+  After a restart nothing is played again.
 - **How:** asked of `pai-act` on `act/request` (`from: expression`, `cause` the step that
   named the feeling), at the lowest rank. A move the person, the talker or the stream asked
   for goes first, and one that comes meanwhile cuts it. Passed over, it isn't asked again.

@@ -2763,7 +2763,7 @@ fn setup_has_no_first_tries_switch() {
 /// reads them, which sets each `on` once, and no product file sets any of
 /// them to anything else.
 #[test]
-fn the_rename_switches_are_on_in_the_product() {
+fn the_name_learning_switch_is_on_in_the_product() {
     let product = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../deploy/product");
     let voice = fs::read_to_string(product.join("pai-voice.service")).unwrap();
     assert!(
@@ -2771,20 +2771,10 @@ fn the_rename_switches_are_on_in_the_product() {
             .lines()
             .any(|line| line == "Environment=PAI_NAMES=checked")
     );
-    for (name, want) in [
-        (
-            pai_voice::known_faces::RENAME_ASKED_ENVIRONMENT,
-            "PAI_NAMES_RENAME_ASKED",
-        ),
-        (
-            pai_voice::known_faces::RENAME_YES_ENVIRONMENT,
-            "PAI_NAMES_RENAME_YES",
-        ),
-        (
-            pai_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
-            "PAI_NAME_LEARN_FIX",
-        ),
-    ] {
+    for (name, want) in [(
+        pai_voice::known_faces::NAME_LEARN_FIX_ENVIRONMENT,
+        "PAI_NAME_LEARN_FIX",
+    )] {
         assert_eq!(name, want);
         let switch = format!("Environment={name}=on");
         let setting = format!("{name}=");

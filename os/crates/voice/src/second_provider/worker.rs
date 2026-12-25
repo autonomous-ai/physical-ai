@@ -261,23 +261,6 @@ impl Gate {
                 privacy_generation,
                 ..
             }
-            | ProviderInput::CountOnly {
-                request,
-                privacy_generation,
-            }
-            | ProviderInput::StepCall {
-                request,
-                privacy_generation,
-            }
-            | ProviderInput::SetupInput {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::Onboarding {
-                request,
-                privacy_generation,
-            }
             | ProviderInput::LampSaid {
                 request,
                 privacy_generation,
@@ -286,16 +269,6 @@ impl Gate {
             | ProviderInput::TurnOpened {
                 request,
                 privacy_generation,
-            }
-            | ProviderInput::WalkUnderWay {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::LongMakeHeard {
-                request,
-                privacy_generation,
-                ..
             }
             | ProviderInput::Written {
                 request,
@@ -406,11 +379,7 @@ impl Gate {
                     self.install(monotonic_us(), snapshot, engine)?
                 }
                 Some(Control::ProviderOutputCapacity { through }) => self.flow.grant(through)?,
-                Some(
-                    Control::StartCapture
-                    | Control::RingHold { .. }
-                    | Control::ConnectReference { .. },
-                ) => {
+                Some(Control::StartCapture | Control::ConnectReference { .. }) => {
                     return Err(invalid("invalid second route provider control"));
                 }
                 None => {
@@ -1571,6 +1540,10 @@ pub fn serve(
     // The names the lamp knows, listened for beside the unit's words, with
     // `PAI_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
     crate::second_provider::net::key_terms::start_from_environment(&files.tools);
+    // The names of the acts the lamp can do, as `act/library` says them.
+    if let Some(root) = files.bus_root.as_deref() {
+        crate::second_provider::net::key_terms::follow_acts(root);
+    }
     // The owner's place's names too, with PAI_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,
@@ -1614,8 +1587,6 @@ pub fn serve(
     let credentials = pai_env::var_os(crate::second_config::CREDENTIALS_ENV);
     let declared = tools.clone();
     let declare: crate::second_provider::net::Declare = Arc::new(move || chat_tools(&declared));
-    // Seen activity's offer is never made during setup's walk (#6543).
-    let declare = without_desk_offer_in_walk(declare);
     // Texts from the Autonomous app (#1673): a client of their own, on the
     // same model, beside the spoken turns.
     let texts = match (&files.bus_root, files.messages) {
@@ -1689,7 +1660,7 @@ pub fn serve(
     // What the texts' task is built from (`texts_task`).
     let texts_from = (character, tools.clone());
     let owner_faces = tools.who.clone();
-    let owner_file = tools.onboarding.clone();
+    let owner_file = Some(PathBuf::from(crate::owner::FILE));
     // The connected services are the owner's only, and read in full only
     // with them alone in view (`crate::services`): the owner and the faces
     // counted, whatever the by-default name's switch.
@@ -1743,7 +1714,6 @@ pub fn serve(
     // which has `stop_task` (0.185).
     let has_tasks = tools.tasks.is_some();
     let declines = tools.decline;
-    let remember_speaker = tools.remember_speaker;
     let app_start = app_taker.map(|taker| crate::app_triggers::AppStart(taker));
     // The relay's routes, asked on the runtime below (#2882).
     let routes_task = net.routes_task();
@@ -1812,7 +1782,7 @@ pub fn serve(
     // runs; the judging happens only at a held forget's yes. Without the
     // memory's known answer and the bus, a held forget runs on a yes as before,
     // and the journal says so once.
-    let mut enrollment_eyes = speaking_eyes.clone();
+    let mut read_eyes = speaking_eyes.clone();
     let _forget_sight_reader = match (&scope_file, files.bus_root.as_deref()) {
         (Some(known), Some(root)) if crate::speaking_faces::eyes_from_environment() => {
             let (eyes, reader) = match speaking_eyes {
@@ -1825,7 +1795,7 @@ pub fn serve(
             };
             match eyes {
                 Some(eyes) => {
-                    enrollment_eyes = Some(eyes.clone());
+                    read_eyes = Some(eyes.clone());
                     eprintln!(
                         "pai-voice second: a held keep's yes counts only from their face seen saying it; a held forget's yes is the line's person's (PAI_EYES_SPEAKING)"
                     );
@@ -1851,26 +1821,11 @@ pub fn serve(
             None
         }
     };
-    // Enrollment does not need a previously known face, but does need the
-    // speaking topic. Reuse its reader when one is already running.
-    let _enrollment_reader = if remember_speaker
-        && crate::speaking_faces::eyes_from_environment()
-        && enrollment_eyes.is_none()
-    {
-        files.bus_root.as_deref().and_then(|root| {
-            let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-            let reader = crate::speaking_faces::read_from(eyes.clone(), root)?;
-            enrollment_eyes = Some(eyes);
-            Some(reader)
-        })
-    } else {
-        None
-    };
     // A wordless cut-in no face was seen speaking is not asked who spoke
     // (`PAI_SAID_TO_ME=on`, #7442): the faces read above, or a
     // reader of its own.
     let said_to_me_on = crate::said_to_me::on();
-    let mut wordless_eyes = enrollment_eyes.clone().filter(|_| said_to_me_on);
+    let mut wordless_eyes = read_eyes.clone().filter(|_| said_to_me_on);
     let _wordless_reader = if said_to_me_on && wordless_eyes.is_none() {
         files.bus_root.as_deref().and_then(|root| {
             let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
@@ -1881,32 +1836,6 @@ pub fn serve(
     } else {
         None
     };
-    // A name confirmed this session reused for the same near face's save
-    // (`PAI_FACE_QUESTION_NOT_ASK`, lamp-74ff 19 Nov): the faces read
-    // above, or a reader of its own.
-    let _track_reader = if crate::known_faces::face_question_not_ask_on() {
-        let mut reader = None;
-        let eyes = enrollment_eyes
-            .clone()
-            .or_else(|| wordless_eyes.clone())
-            .or_else(|| {
-                files.bus_root.as_deref().and_then(|root| {
-                    let eyes = Arc::new(crate::speaking_faces::SpeakingFaces::default());
-                    reader = Some(crate::speaking_faces::read_from(eyes.clone(), root)?);
-                    Some(eyes)
-                })
-            });
-        if eyes.is_none() {
-            eprintln!(
-                "pai-voice second: a confirmed name is not reused for a face save: no faces to read (PAI_FACE_QUESTION_NOT_ASK)"
-            );
-        }
-        crate::known_faces::sees_tracks_with(eyes);
-        reader
-    } else {
-        None
-    };
-    engine = engine.remembering_speaker(remember_speaker, enrollment_eyes);
     // The answer's first piece goes after a few words, not the whole first
     // clause or sentence: Gemini's speech is asked a piece at a time, and the
     // configured voice waited for a 9-word clause on lamp-4ace (#1712).
@@ -2831,63 +2760,6 @@ static NAME_SIGNAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBoo
 /// The request whose model said last that it heard its name, and when, by
 /// this process's clock.
 static NAMED: Mutex<Option<(u64, u64)>> = Mutex::new(None);
-
-/// `declare` without seen activity's offer (`seen_yes::OFFER`) while
-/// setup's walk is under way ([`crate::onboarding::under_way_now`], told to
-/// this worker with each turn), always, not behind a switch: the offer asks
-/// the owner to let pictures go to the cloud, and setup's walk is no time to
-/// ask it (the first builder's condition on #7506). Without the offer the
-/// owner's yes (`look_at_my_desk`) has nothing to answer, so it is refused
-/// as before an offer.
-fn without_desk_offer_in_walk(
-    declare: crate::second_provider::net::Declare,
-) -> crate::second_provider::net::Declare {
-    Arc::new(move || no_desk_offer_in_walk(declare(), crate::onboarding::under_way_now()))
-}
-
-/// `tools` without `seen_yes::OFFER` while `walk`.
-fn no_desk_offer_in_walk(mut tools: Vec<pai_gemini::Tool>, walk: bool) -> Vec<pai_gemini::Tool> {
-    if walk {
-        tools.retain(|tool| tool.name != crate::seen_yes::OFFER);
-    }
-    tools
-}
-
-#[cfg(test)]
-mod desk_offer_tests {
-    use super::*;
-
-    fn names(tools: &[pai_gemini::Tool]) -> Vec<String> {
-        tools.iter().map(|tool| tool.name.clone()).collect()
-    }
-
-    /// Seen activity's offer is left out of every request while setup's
-    /// walk is under way,
-    /// and given again once it ends (#6543, the first builder's condition
-    /// on #7506).
-    #[test]
-    fn the_desk_offer_is_never_made_during_setups_walk() {
-        let mut declared = vec![pai_gemini::Tool {
-            name: "light_on".into(),
-            description: "Turn the light on.".into(),
-            parameters: None,
-            silent: false,
-        }];
-        declared.extend(crate::onboarding::tools());
-        declared.extend(crate::seen_yes::tools());
-        let all = names(&declared);
-        let plain = without_desk_offer_in_walk(Arc::new(move || declared.clone()));
-        crate::onboarding::set_under_way(true);
-        let told = names(&plain());
-        assert!(
-            !told.iter().any(|name| name == crate::seen_yes::OFFER),
-            "during the walk: {told:?}"
-        );
-        assert!(told.iter().any(|name| name == "light_on"), "{told:?}");
-        crate::onboarding::set_under_way(false);
-        assert_eq!(names(&plain()), all, "after the walk");
-    }
-}
 
 /// The first sound of `request`'s answer, with `PAI_NAME_SIGNAL=on`: how
 /// long after the model said it heard its name, if it did, as the Live
@@ -5777,6 +5649,7 @@ impl Heeding {
         if let Some(voices) = self.kept_voices() {
             voices.forget_the_caller();
         }
+        crate::voices_lately::forget();
         // The lines' speaking faces too, for a join (`Self::same_speaker`),
         // and how the room was.
         self.spoke.clear();
@@ -7209,22 +7082,8 @@ impl Heeding {
         attention.one_person_present(one_person);
         let (heard, busy, lamp_asked, turned) =
             (seen.heard.as_str(), seen.busy, seen.lamp_asked, seen.turned);
-        // The walk Lamp leads by voice (#8871): while its ask waits, the
-        // person's plain answer is the walk's own conversation going on,
-        // however long after the lamp's words; another voice's is not.
-        let walk_holds = crate::onboarding::walk_v2::holds_answer(seen.other_voice);
-        if walk_holds && !seen.going_on {
-            eprintln!(
-                "pai-voice second: request {request}: the setup walk's ask waits for its answer: taken as said to the lamp"
-            );
-        }
-        let mut verdict = attention.first_output_busy(
-            request,
-            seen.room,
-            seen.going_on || walk_holds,
-            self.strict,
-            turned,
-        );
+        let mut verdict =
+            attention.first_output_busy(request, seen.room, seen.going_on, self.strict, turned);
         if attention.news_reply_held() {
             eprintln!(
                 "pai-voice second: request {request}: {}, but said_to_me held it: not a reply (PAI_NEWS_REPLY_HEEDS_HELD)",
@@ -8198,13 +8057,9 @@ fn save(file: Option<&Path>) {
 /// opens its own as its sound begins, by the lamp's own voice-activity
 /// detection, and closes it at its end, so a quiet room holds nothing open
 /// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
-/// none is lost. Nor under the speech split, where a line's model is chosen as
-/// it begins. Nova through the relay, and Deepgram's own address, keep one, as
-/// before.
+/// none is lost. Under the speech split, Nova's alone, once the lamp speaks. Nova
+/// through the relay, and Deepgram's own address, keep one, as before.
 fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
-    if config.stt_model == crate::second_config::SttModel::Split {
-        return false;
-    }
     let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
         && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
     if parakeet {
@@ -12624,7 +12479,6 @@ mod tests {
             quoted: false,
             news: true,
             moment: false,
-            typed: None,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -12661,7 +12515,6 @@ mod tests {
             text,
             quoted: false,
             news: false,
-            typed: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -12738,7 +12591,6 @@ mod tests {
             text: "Hermes: the report is done.".to_owned(),
             quoted: true,
             news: false,
-            typed: None,
         };
         let mut thread = crate::thread::Thread::new();
         keep_written(&mut thread, &quoted, true, None);
@@ -12764,7 +12616,6 @@ mod tests {
             text: "(Sip of water: suggest a glass of water.)".into(),
             quoted: false,
             news: false,
-            typed: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -12811,7 +12662,6 @@ mod tests {
             text: text.to_owned(),
             quoted,
             news: false,
-            typed: None,
         };
         let said = [
             (

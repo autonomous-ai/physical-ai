@@ -26,7 +26,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
-## 0.1.113rc15.dev0 · not released
+## 0.1.113rc16.dev0 · not released
 
 - What a program still has queued as it ends goes out first: a light given back, or a last `pai.publish`,
   was lost without `pai.close()` or `pai.flush()`.
@@ -37,6 +37,7 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 - Retired: no lamp sends these, so `pai.api`, the JS api, both catalogs, `pai mcp`, the topics page and `pai.testing` no longer name them.
   - `robot/did` (and its older name `lamp/did`): no program publishes it any more, and it never left the lamp.
   - `apps/remember` and `apps/remembered`: never served, since pai-control always refused them. A future app-memory path will be a call to pai-memory as a named caller.
+  - `onboarding/pending`: the voice's setup walk is gone; a new lamp gets to know its person in its first talk. What it has met is `setup/meeting`, which stays on the lamp.
   - `voice/remarked`: no lamp program publishes it.
   - `voice/turn_accounting`: off in every unit.
   - `expression/light`: no lamp sends it since #12043. What the ring shows is `light/drawn`.
@@ -44,6 +45,12 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
   - `goals/set` and `goals/state`: `pai-policy` kept the goals and was removed (#11999). A set is no longer read.
   - `addon/proposal`, `addon/decision`, `addon/ask` and `mood/nudge`: `pai-addons` was removed and add-ons don't run (#11935); `pai-mood` no longer reads a nudge (#11957).
   - `voice/arrival`: no lamp program publishes it, and its last readers went with #12013.
+
+## 0.1.113rc15 · release candidate 15
+
+- `pai env submit` ends with your run's link, not its score. Watch the run on the site for about a minute, signed in, and the site shows its score. The next run in that environment can start then. Practice has no limit.
+- FILAMENT's official run is three nights, scored on their average.
+- FILAMENT gives ten of its 100 points for your own music, when it suits the floor as well as the best the club has left. Add your tracks to the room's crate on the site. Practice has the club's records only.
 
 ## 0.1.113rc14 · release candidate 14
 

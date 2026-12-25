@@ -270,6 +270,17 @@ impl InputAdmission {
         Ok(())
     }
 
+    /// An accepted, unsubmitted utterance ends here, before its detector
+    /// endpoint. The caller takes it back from the detector too
+    /// (`TurnDetector::hold_back`), so that no endpoint of it comes.
+    pub(crate) fn let_go(&mut self, at_us: u64) -> io::Result<()> {
+        self.advance(at_us)?;
+        if matches!(self.phase, Phase::Streaming(_)) {
+            self.phase = Phase::Idle;
+        }
+        Ok(())
+    }
+
     /// A local Stop abandons even an undecided utterance. Preserve its endpoint
     /// boundary, so the remainder cannot become another request after the Stop.
     pub(crate) fn abandon_until_end(&mut self, at_us: u64) -> io::Result<()> {

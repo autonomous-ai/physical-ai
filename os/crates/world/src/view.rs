@@ -147,6 +147,8 @@ pub(crate) struct Grown {
     posture: Option<(u64, BodyPosture)>,
     /// The time zone a person gave the lamp.
     zone: Option<String>,
+    /// What the lamp has met since it was set up.
+    meeting: Option<pai_msgs::SetupMeeting>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
     /// The work `pai-tasks` last said it has.
@@ -881,6 +883,11 @@ impl World {
         self.grown.zone = said.zone;
     }
 
+    /// `setup/meeting`: kept, and said again when a fact of it comes true.
+    pub fn meeting(&mut self, said: pai_msgs::SetupMeeting) {
+        self.grown.meeting = Some(said);
+    }
+
     /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
     pub fn work(&mut self, said: pai_msgs::TasksProgress) {
         self.grown.work = Some(said.tasks);
@@ -1105,9 +1112,13 @@ impl World {
         self.grown.settle();
     }
 
-    /// `act/turns`: an act of the library's begins.
+    /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
+    /// `follows` of that one and no more when it does begin.
     pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
-        if turn.kind != pai_msgs::ActionKind::Act || turn.turn != "given" {
+        if turn.kind != pai_msgs::ActionKind::Act
+            || !matches!(turn.turn.as_str(), "given" | "follows")
+            || self.grown.acts.contains(&turn.id)
+        {
             return;
         }
         // One act plays at a time, so an older one than those told has no piece left to end.
@@ -1115,6 +1126,16 @@ impl World {
         while self.grown.acts.len() > WorldSelf::LAST_MOST {
             self.grown.acts.pop_front();
         }
+    }
+
+    /// `act/progress`: how the lamp's own acts go.
+    pub fn act_goes(&mut self, act: &pai_msgs::ActProgress) {
+        self.grown.outcomes.act_goes(act);
+    }
+
+    /// `pai-act` began again.
+    pub fn acts_gone(&mut self) {
+        self.grown.outcomes.acts_gone();
     }
 
     /// `mind/decision`: the cause of the reply to the line it answers.
@@ -1332,6 +1353,7 @@ impl World {
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),
                 tasks: grown.work.clone(),
+                meeting: grown.meeting.filter(pai_msgs::SetupMeeting::open),
             }),
             touch,
             air,

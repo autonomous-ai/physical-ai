@@ -267,6 +267,50 @@ pub fn act(bin: &Path, bus_root: &Path) -> Result<Part, String> {
     })
 }
 
+/// `pai-sim run --new`: a lamp nobody has talked with yet.
+pub const NEW_FLAG: &str = "--new";
+/// The real pai-setup's program name.
+pub const SETUP_PROGRAM: &str = "pai-setup";
+
+/// The real `pai-setup meeting` on the lamp's bus, as `pai-setup-meeting.service` starts it, its files in a `setup` folder
+/// beside the bus that a run begins with nothing in: so it says `setup/meeting` of a lamp that has met nobody. It is started
+/// only by [`NEW_FLAG`]: without it the lamp has met its person, and nothing is said.
+pub fn new_lamp(bin: &Path, bus_root: &Path) -> io::Result<Part> {
+    let program = bin.join(SETUP_PROGRAM);
+    if !program.is_file() {
+        return Err(io::Error::other(format!(
+            "{NEW_FLAG} needs {SETUP_PROGRAM} beside pai-sim: it says what a new lamp has met"
+        )));
+    }
+    let folder = bus_root.with_file_name("setup");
+    private(&folder)?;
+    match std::fs::remove_file(folder.join("meeting.json")) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    let config = folder.join("serve.json");
+    let text = serde_json::json!({
+        "listen": "127.0.0.1:80",
+        "marker": folder.join("done"),
+        "name": folder.join("name"),
+        "country": "US",
+    });
+    std::fs::write(&config, text.to_string())?;
+    Ok(Part {
+        name: SETUP_PROGRAM,
+        program,
+        args: words(&[
+            "meeting",
+            "--config",
+            &config.display().to_string(),
+            "--bus-root",
+            &bus_root.display().to_string(),
+            "--enable",
+        ]),
+        env: &[],
+    })
+}
+
 /// One program to start: what it is called, its arguments and its switches.
 #[derive(Debug)]
 pub struct Part {
@@ -649,6 +693,33 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A new lamp's own record starts as its unit starts it, with nothing kept from the run before; its program missing is an
+    /// error, since the run asked for a new lamp.
+    #[test]
+    fn a_new_lamp_has_met_nobody_and_says_so_as_its_unit_does() {
+        let dir = folder("new");
+        let missing = new_lamp(&dir, &dir.join("bus")).unwrap_err().to_string();
+        assert!(missing.contains("--new needs pai-setup"), "{missing}");
+        std::fs::write(dir.join(SETUP_PROGRAM), "#!/bin/sh\n").unwrap();
+        std::fs::create_dir(dir.join("setup")).unwrap();
+        std::fs::write(dir.join("setup/meeting.json"), "{}").unwrap();
+        let part = new_lamp(&dir, &dir.join("bus")).unwrap();
+        assert!(!dir.join("setup/meeting.json").exists());
+        assert_eq!(
+            (part.args[0].as_str(), part.args[1].as_str()),
+            ("meeting", "--config")
+        );
+        let config: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&part.args[2]).unwrap()).unwrap();
+        assert_eq!(
+            config["marker"],
+            dir.join("setup/done").display().to_string()
+        );
+        let unit = include_str!("../../../deploy/product/pai-setup-meeting.service");
+        assert!(unit.contains("pai-setup meeting --config "), "{unit}");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// The action layer starts as its unit starts it, on the lamp's bus, and only when its binary is there.
     #[test]
     fn the_action_layer_starts_as_its_unit_does_when_its_binary_is_there() {
@@ -674,9 +745,11 @@ mod tests {
             ),
             "the unit starts pai-act otherwise now: {start}"
         );
+        // Where it notes what held its loop is a folder of a lamp's `/run`: a virtual lamp's isn't told one.
+        let left_out = ("PAI_STALLS_DIR", "/run/pai-acts");
         assert_eq!(
             switches(unit),
-            part.env,
+            [part.env, &[left_out]].concat(),
             "pai-act's unit has another switch now: give it to the part"
         );
         std::fs::remove_dir_all(&dir).unwrap();

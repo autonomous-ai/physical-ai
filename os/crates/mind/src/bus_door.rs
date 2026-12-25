@@ -1011,6 +1011,20 @@ impl Senses for BusSenses {
         care.newest.clone()
     }
 
+    fn set_now(&self) -> Vec<(&'static str, bool)> {
+        let looks =
+            (self.consents()).map(|yes| yes.seen_activity.allowed || yes.face_expressions.allowed);
+        let reports = (self.kept::<pai_msgs::ReportsState>(pai_msgs::ReportsState::TOPIC))
+            .map(|state| state.share);
+        [
+            (pai_msgs::WATCHING_DESK, looks),
+            (pai_msgs::REPORTS, reports),
+        ]
+        .into_iter()
+        .filter_map(|(name, on)| Some((name, on?)))
+        .collect()
+    }
+
     /// Asked anew at every line, so a forget is gone from the very next one.
     fn learned(&self) -> Vec<String> {
         use pai_msgs::memory_page::{Page, SERVICE, TYPE};
@@ -1322,6 +1336,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
                 "skills" => Actor::Skills,
                 "tasks" => Actor::Tasks,
                 "schedule" => Actor::Schedule,
+                "apps" => Actor::Apps,
                 other => return Err(format!("actor {other}")),
             };
             Ok(MindAct {

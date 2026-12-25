@@ -27,9 +27,17 @@ An agent is always answered at the end.
 
 Done by `pai-body`.
 
-Make one or more of your own moves, in order. stand and sit set your height.
+For talk and thinking:
 
-- `moves`: a list of `stand`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+Make one or more of your own moves, in order. stand, lower and sit set your height.
+
+- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
+
+For agent:
+
+Make one or more of your own moves, in order. stand, lower and sit set your height; stand is the height a person asked you to have, when one did.
+
+- `moves`: a list of `stand`, `lower`, `sit`, `nod`, `headshake`, `look_left`, `look_right`, `look_up`, `look_down`, `look_at_face`, `lean`, `peek`, `tilt`, `bob`, `acknowledge`, `confused`, `curious`, `excited`, `fear`, `greeting`, `happy_wiggle`, `laugh`, `listening`, `sad`, `scanning`, `shock`, `shy`, `sleepy`, `stretching`, `goodbye`, `playful`, `idle`, `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock`, `music_waltz`. Each with `level` (may be left out): integer. How big and quick. Leave it out for the usual.
 
 ## `look`
 
@@ -95,10 +103,11 @@ It takes nothing.
 
 Done by `pai-eyes`.
 
-Know this person again. Only when they ask. It takes a few seconds, and they should face you.
+Know this person again. When they ask, or said yes when you asked if you may. What you keep of their face stays on the lamp. It takes a few seconds, and they should face you.
 
 - `name` (may be left out): string. Their own name, as they said it. Leave it out if they haven't said it.
 - `new_name` (may be left out): boolean. Only after you were told to ask whether they want to be called by the new name, and they said yes.
+- `said` (may be left out): string. The words they said their name in, just as they said them. If they haven't said it, leave out both, and you'll be told to ask.
 - `spelled` (may be left out): boolean. Only after you were told to ask them to spell it, and they did.
 
 ## `forget_face`

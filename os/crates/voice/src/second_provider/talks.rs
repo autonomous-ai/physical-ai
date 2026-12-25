@@ -88,12 +88,17 @@ impl Hand {
     }
 
     /// The `hearing/line` id of a line typed on the lamp, said there by now;
-    /// none when it was not: muted, or no process that hears.
-    pub(crate) fn typed(&mut self, id: &str, words: &str, start_us: u64) -> Option<String> {
+    /// none when the microphones are shut. An error when nobody took it.
+    pub(crate) fn typed(
+        &mut self,
+        id: &str,
+        words: &str,
+        start_us: u64,
+    ) -> Result<Option<String>, String> {
         const WITHIN: Duration = Duration::from_secs(1);
         let words = words.to_owned();
-        let said = self.ask(id, &Handed::Typed { words, start_us }, WITHIN);
-        Some(said.ok()?["line"].as_str()?.to_owned())
+        let said = self.ask(id, &Handed::Typed { words, start_us }, WITHIN)?;
+        Ok(said["line"].as_str().map(str::to_owned))
     }
 
     fn ask(&mut self, id: &str, what: &Handed, limit: Duration) -> Result<Value, String> {
@@ -239,7 +244,7 @@ impl Talks {
             }
             Handed::Stop { talk } => self.stop(&talk),
             Handed::Typed { words, start_us } => {
-                let line = crate::hearing::typed_line(start_us, &words);
+                let line = crate::hearing::typed_line(start_us, &words)?;
                 return Ok(json!({ "line": line }));
             }
         }

@@ -74,7 +74,7 @@ pub(super) fn profile(input: &str, forward: bool) -> io::Result<String> {
     Ok(result)
 }
 
-fn mapped(path: &str, forward: bool) -> Option<String> {
+pub(crate) fn mapped(path: &str, forward: bool) -> Option<String> {
     ROOTS.iter().find_map(|&(old, new)| {
         let (from, to) = if forward { (old, new) } else { (new, old) };
         path.strip_prefix(from).map(|tail| format!("{to}{tail}"))

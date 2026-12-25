@@ -38,6 +38,7 @@ EXCLUDED = {
     "phonon": "owner-provided phonon.voice",
     "setup": "unpaired boot only, requires setup and reset plans",
     "setup-language": "setup's own settings (serve.json)",
+    "setup-meeting": "a new lamp's own file (meeting.json), beside setup's settings",
     "setup-recover": "provisioned Wi-Fi hotspot",
     "setup-reset": "device-specific reset plan",
     "setup-wifi-restore": "saved WLAN configuration",

@@ -138,7 +138,8 @@ fn a_nod_a_skill_asked_for_is_doing_while_it_plays_and_the_bodys_own_outcome_end
         [SelfDoing {
             who: Actor::Body,
             what: "nod".into(),
-            since_us: T0
+            since_us: T0,
+            asked_by: None,
         }]
     );
     run.gesture(T0 + 900 * MS, json!({ "name": "nod", "state": "over" }));
@@ -822,6 +823,101 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     let last: Vec<_> = lamp.last.iter().map(|act| act.act.as_str()).collect();
     assert_eq!(last, ["act.tada", "move.nod", "move.nod"]);
     assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
+}
+
+/// He asks for a nod as the lamp turns to him: it waits for the look, is told `follows`, and nothing
+/// more as it begins (tests-9674 and Quiet 2 on #12831, 25 Dec 2026). It was told as two things done.
+#[test]
+fn an_act_that_waited_for_a_look_is_told_once_too() {
+    let mut run = Replay::new();
+    run.world.view(T0, false);
+    for turn in ["waits", "follows"] {
+        let turn = json!({"id": "d-1-0", "cause": "l-1", "from": "talk", "kind": "act", "turn": turn, "at_us": T0});
+        run.feed(Input::Turns, "act", T0, turn);
+    }
+    for (ask, cause, what) in [
+        ("act-7-0", "d-1-0", "move.drawn"),
+        ("d-1-0", "l-1", "act.nod"),
+    ] {
+        let outcome = told("body", ask, Some(cause), what, "did", T0 + S);
+        run.feed(Input::Outcome, "body", T0 + S, outcome);
+    }
+    assert_eq!(run.counts.unreadable, 0);
+    let last = run.world.view(T0 + S, false).lamp.unwrap().last;
+    let last: Vec<_> = last.iter().map(|act| act.act.as_str()).collect();
+    assert_eq!(last, ["act.nod"]);
+}
+
+/// The body plays each piece of an act as `drawn`, so the lamp was told it does "drawn", whichever act it
+/// was, and a stray "Yeah" began a dance again (core-loop-m2 on #12831, 25 Dec 2026).
+#[test]
+fn an_act_under_way_is_told_by_its_name_and_with_who_asked() {
+    let goes = |id: &str, kind: &str, status: &str, what: &str, at: u64| {
+        json!({"id": id, "kind": kind, "status": status, "what": what, "cause": "l-1",
+            "asked_by": if status == "started" { Some("l-1") } else { None }, "at_us": at, "took_ms": 5})
+    };
+    let doing = |run: &mut Replay, at: u64| -> Vec<(Actor, String, u64, Option<String>)> {
+        let doing = run.world.view(at, false).lamp.unwrap().doing;
+        let all = doing.into_iter();
+        all.map(|act| (act.who, act.what, act.since_us, act.asked_by))
+            .collect()
+    };
+    let mut run = Replay::new();
+    let dance = goes("d-1-0", "light", "started", "act.dance_529", T0);
+    run.feed(Input::Progress, "act", T0, dance);
+    let of = |who, what: &str, since, by: Option<&str>| {
+        (who, what.to_owned(), since, by.map(str::to_owned))
+    };
+    let lit = of(Actor::Light, "dance_529", T0, Some("l-1"));
+    assert_eq!(doing(&mut run, T0), [lit]);
+    // Its first piece: the body's, by the name every piece has, and its own start.
+    run.gesture(
+        T0 + S,
+        json!({"name": "drawn", "state": "began", "source": "act"}),
+    );
+    let piece = goes("act-7-0", "move", "started", "move.drawn", T0 + S);
+    run.feed(Input::Progress, "body", T0 + S, piece);
+    let danced = of(Actor::Body, "dance_529", T0, Some("l-1"));
+    assert_eq!(doing(&mut run, T0 + S), std::slice::from_ref(&danced));
+    // Between two pieces it dances on.
+    run.gesture(T0 + 2 * S, json!({"name": "drawn", "state": "over"}));
+    let piece = goes("act-7-0", "move", "done", "move.drawn", T0 + 2 * S);
+    run.feed(Input::Progress, "body", T0 + 2 * S, piece);
+    assert_eq!(doing(&mut run, T0 + 2 * S), [danced]);
+    // Its end on the old topic is read first: it isn't told as done and under way at once.
+    let end = told(
+        "body",
+        "d-1-0",
+        Some("l-1"),
+        "act.dance_529",
+        "did",
+        T0 + 3 * S,
+    );
+    run.feed(Input::Outcome, "act", T0 + 3 * S, end);
+    assert_eq!(doing(&mut run, T0 + 3 * S), []);
+    let over = goes("d-1-0", "move", "done", "act.dance_529", T0 + 3 * S);
+    run.feed(Input::Progress, "act", T0 + 3 * S, over);
+    assert_eq!(doing(&mut run, T0 + 3 * S), []);
+    // A move of the body's own stays as it was told.
+    run.gesture(
+        T0 + 4 * S,
+        json!({"name": "nod", "state": "began", "source": "skill:x"}),
+    );
+    let nod = of(Actor::Body, "nod", T0 + 4 * S, None);
+    assert_eq!(doing(&mut run, T0 + 4 * S), [nod]);
+    assert_eq!(run.counts.unreadable, 0);
+}
+
+/// An act whose teller began again has no end to come: nobody says the lamp still dances.
+#[test]
+fn an_act_goes_with_the_layer_that_played_it() {
+    let mut run = Replay::new();
+    let dance = json!({"id": "d-1-0", "kind": "move", "status": "started", "what": "act.dance_529",
+        "at_us": T0, "took_ms": 5});
+    run.feed(Input::Progress, "act", T0, dance);
+    assert_eq!(run.world.view(T0, false).lamp.unwrap().doing.len(), 1);
+    run.world.acts_gone();
+    assert!(run.world.view(T0, false).lamp.unwrap().doing.is_empty());
 }
 
 /// A busy lamp reads both in one look, one topic after the other: an act's turn first, so that a
@@ -2506,6 +2602,30 @@ fn desk(run: &mut Replay, at: u64, yes: bool) {
         json!({ "faces": [face_json("f1", 0.22, true, None)] }),
     );
     run.feed(Input::Consent, "voice", at, consents(yes));
+}
+
+/// What a new lamp has not met yet stands in the view until all of it has happened, and on a lamp
+/// that was never told of it there is nothing.
+#[test]
+fn what_a_new_lamp_has_not_met_yet_is_in_the_view_until_it_has() {
+    let mut run = Replay::new();
+    let told = |run: &mut Replay, at| run.world.view(at, false).lamp.unwrap().meeting;
+    assert_eq!(told(&mut run, T0), None);
+    run.feed(
+        Input::Meeting,
+        "setup",
+        T0,
+        json!({"seen_ms": 1, "updating": false}),
+    );
+    let later = told(&mut run, T0 + 3_600 * S).unwrap();
+    assert_eq!((later.seen_ms, later.face_ms), (Some(1), None));
+    let mut met = json!({"began_ms": 1, "ended_ms": 9, "seen_ms": 1, "face_ms": 2, "petted_ms": 3,
+        "called_ms": 4, "updating": true});
+    run.feed(Input::Meeting, "setup", T0 + 3_601 * S, met.clone());
+    assert!(told(&mut run, T0 + 3_602 * S).unwrap().updating);
+    met["updating"] = json!(false);
+    run.feed(Input::Meeting, "setup", T0 + 3_603 * S, met);
+    assert_eq!(told(&mut run, T0 + 3_604 * S), None);
 }
 
 /// Where the lamp is, once a person has given it a time zone: kept, however long ago it was said,

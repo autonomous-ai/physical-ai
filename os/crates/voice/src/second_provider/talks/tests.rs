@@ -55,6 +55,7 @@ async fn a_talk_is_said_as_it_is_written_whichever_of_the_two_comes_first() {
         let mark = WordMark {
             id: "m1".into(),
             at: 5,
+            voice: None,
         };
         let marked = TalkPiece {
             marks: vec![mark.clone()],
@@ -250,12 +251,21 @@ fn a_typed_line_is_said_by_the_process_that_hears() {
         talk: "none".into(),
     };
     talking.give("a-1", &stop, Duration::from_secs(5)).unwrap();
-    let said = typing
-        .typed("a-2", "do a happy wiggle", pai_ipc::monotonic_us())
+    // Refused while the thread that hears only starts, it was never said: asked
+    // again, it is there once.
+    let said = (0..40)
+        .find_map(|ask| {
+            let id = format!("a-2-{ask}");
+            typing
+                .typed(&id, "do a happy wiggle", pai_ipc::monotonic_us())
+                .ok()
+        })
         .expect("said on hearing/line");
     let line = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
     let line: pai_msgs::HearingLine = line.parse().unwrap();
-    assert_eq!((line.line, line.r#final), (said, true));
+    assert_eq!((line.line, line.r#final), (said.unwrap(), true));
     assert_eq!(line.words.as_deref(), Some("do a happy wiggle"));
+    let more = lines.recv(Duration::from_millis(100)).unwrap();
+    assert!(more.is_none(), "said once");
     let _ = std::fs::remove_dir_all(dir);
 }

@@ -20,7 +20,7 @@ pub(super) async fn say_quote(shared: &Shared, request: u64, turn: &str) {
     }
 }
 
-/// One of the lamp's own fixed lines (`onboarding::own_words`), said as
+/// One of the lamp's own fixed lines (`own_line::own_words`), said as
 /// written and told as such, so its end ends no refusal of the model's.
 pub(super) async fn say_own(shared: &Shared, request: u64, words: &str) {
     eprintln!("pai-voice second: request {request} is the lamp's own line: said as written");
@@ -45,7 +45,12 @@ pub(super) async fn deliver(
     let Some((played, whole)) = play_words(
         shared,
         (request, Instant::now()),
-        (words, None, crate::say::tts_cache::MOST_FRAMES as usize),
+        (
+            words,
+            words,
+            None,
+            crate::say::tts_cache::MOST_FRAMES as usize,
+        ),
         if reminder {
             "local reminder"
         } else {
@@ -90,7 +95,6 @@ pub(super) async fn talk(shared: &Shared, request: u64, name: String, times: Arc
         quoted: false,
         news: false,
         moment: false,
-        typed: false,
     };
     answer_with(shared, (request, None), Asking::Talk(name), asked, times).await;
 }
@@ -245,6 +249,7 @@ async fn say_kept_pieces(
         first: shared.first_words,
         ..Pieces::default()
     };
+    let mut sounds = sounds::Sounds::default();
     let mut said = 0usize;
     // Its words can be said and none has sounded yet: a sound that begins now
     // takes no turn until they do, as when `request` was ended for them.
@@ -272,6 +277,7 @@ async fn say_kept_pieces(
                 continue;
             }
             Some(Ok(ChatEvent::Mark(line, mark))) => {
+                sounds.mark(&mark);
                 let marked = ProviderOutput::Marked {
                     request,
                     of: line,
@@ -319,7 +325,7 @@ async fn say_kept_pieces(
             if play_words(
                 shared,
                 (request, heard_at),
-                (&piece, None, most),
+                (&piece, &sounds.asked(&piece), None, most),
                 "the kept answer",
                 (true, false),
             )
@@ -361,7 +367,6 @@ fn called_why(playback: &Playback<'_>, said: &str) -> pai_msgs::CalledWhy {
         led.is_some_and(|led| led(playback.request))
     };
     match playback.asked {
-        Asker::Written { typed: true, .. } => CalledWhy::Typed,
         Asker::Written { .. } => CalledWhy::Computer,
         _ if crate::attention::called_by_name_on(said, true) || led() => CalledWhy::Name,
         _ => CalledWhy::Window,
@@ -508,6 +513,7 @@ async fn stream_reply(
         first: shared.first_words,
         ..Pieces::default()
     };
+    let mut sounds = sounds::Sounds::default();
     loop {
         let event = stream.next().await;
         if stale() {
@@ -527,6 +533,7 @@ async fn stream_reply(
                 continue;
             }
             Some(Ok(ChatEvent::Mark(line, mark))) => {
+                sounds.mark(&mark);
                 let marked = ProviderOutput::Marked {
                     request,
                     of: line,
@@ -573,7 +580,7 @@ async fn stream_reply(
             let packets = start_speech(
                 shared,
                 &mut speech,
-                piece.clone(),
+                sounds.asked(&piece),
                 net::Turn { request, heard_at },
             );
             tx.send((piece, packets)).await.map_err(|_| Stop::Gone)?;
@@ -594,13 +601,13 @@ async fn stream_reply(
 /// Split for latency only. Keep list markers, brackets and whitespace.
 /// One pass even for an adapter that streams one character at a time.
 #[derive(Default)]
-struct Pieces {
+pub(super) struct Pieces {
     pending: String,
     first: Option<usize>,
 }
 
 impl Pieces {
-    fn push(&mut self, next: Option<char>) -> Result<Option<String>, Stop> {
+    pub(super) fn push(&mut self, next: Option<char>) -> Result<Option<String>, Stop> {
         if let Some(c) = next {
             let last = self.pending.chars().next_back().unwrap_or(' ');
             self.pending.push(c);
@@ -747,7 +754,6 @@ mod tests {
                     quoted: false,
                     news: false,
                     moment: false,
-                    typed: false,
                 },
             ] {
                 let chunks = reply
@@ -893,7 +899,6 @@ mod tests {
             quoted: false,
             news: false,
             moment: false,
-            typed: false,
         };
         for (asked, alone, line) in [
             (Asker::Spoken, false, "Should I start my English lesson?"),
@@ -941,7 +946,11 @@ mod tests {
     #[tokio::test]
     async fn a_marked_answers_phrases_are_placed_in_the_sound_it_was_said_with() {
         let mark = |id: &str, at| {
-            let mark = pai_msgs::WordMark { id: id.into(), at };
+            let mark = pai_msgs::WordMark {
+                id: id.into(),
+                at,
+                voice: None,
+            };
             Ok(ChatEvent::Mark("line-7".into(), mark))
         };
         let events = [
@@ -984,6 +993,41 @@ mod tests {
         );
     }
 
+    /// The voice is asked for the marked sentence with its sound before it (contract 0.221), and the
+    /// lamp's words, as they are told and kept, never have it.
+    #[tokio::test]
+    async fn a_marks_sound_goes_to_the_voice_and_not_into_the_words() {
+        let mark = pai_msgs::WordMark {
+            id: "m1".into(),
+            at: 13,
+            voice: Some("whispers".into()),
+        };
+        let events = [
+            Ok(ChatEvent::Text("Come closer. ".into())),
+            Ok(ChatEvent::Mark("line-7".into(), mark)),
+            Ok(ChatEvent::Text("I have a secret. It's Tuesday.".into())),
+            Ok(ChatEvent::Done),
+        ];
+        let (adapter, mut engine) = fixture(stream::iter(events).boxed());
+        let told: String = run(&mut engine, Asker::Spoken, "Hi.")
+            .await
+            .into_iter()
+            .filter_map(|output| match output {
+                ProviderOutput::Transcript { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            *adapter.speech.lock().unwrap(),
+            [
+                "Come closer. ",
+                "[whispers] I have a secret. ",
+                "It's Tuesday."
+            ]
+        );
+        assert_eq!(told, "Come closer. I have a secret. It's Tuesday.");
+    }
+
     #[tokio::test]
     async fn first_audio_before_done_and_cut_drops_the_stream() {
         let (tx, rx) = mpsc::channel(1);
@@ -1021,30 +1065,26 @@ mod tests {
         assert_eq!(adapter.speech.lock().unwrap().concat(), "Already here. ");
     }
 
-    /// A line typed on the lamp itself goes to the mind as the person's words, called for
-    /// `typed`, and its answer is spoken; a written turn of the lamp's own stays a computer's.
+    /// A written turn of the lamp's own goes to the mind as a computer's, and its answer is spoken.
     #[tokio::test]
-    async fn a_typed_line_goes_to_the_mind_called_for_typed_and_is_spoken() {
-        for (typed, why) in [
-            (true, pai_msgs::CalledWhy::Typed),
-            (false, pai_msgs::CalledWhy::Computer),
-        ] {
-            let chunks = [
-                Ok(ChatEvent::Text("Here's a wiggle! ".into())),
-                Ok(ChatEvent::Done),
-            ];
-            let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
-            let asked = Asker::Written {
-                quoted: false,
-                news: false,
-                moment: false,
-                typed,
-            };
-            run(&mut engine, asked, "do a happy wiggle").await;
-            assert_eq!(*adapter.inputs.lock().unwrap(), ["do a happy wiggle"]);
-            assert_eq!(*adapter.whys.lock().unwrap(), [why]);
-            assert_eq!(adapter.speech.lock().unwrap().concat(), "Here's a wiggle! ");
-        }
+    async fn a_written_turn_goes_to_the_mind_as_a_computers_and_is_spoken() {
+        let chunks = [
+            Ok(ChatEvent::Text("Here's a wiggle! ".into())),
+            Ok(ChatEvent::Done),
+        ];
+        let (adapter, mut engine) = fixture(stream::iter(chunks).boxed());
+        let asked = Asker::Written {
+            quoted: false,
+            news: false,
+            moment: false,
+        };
+        run(&mut engine, asked, "do a happy wiggle").await;
+        assert_eq!(*adapter.inputs.lock().unwrap(), ["do a happy wiggle"]);
+        assert_eq!(
+            *adapter.whys.lock().unwrap(),
+            [pai_msgs::CalledWhy::Computer]
+        );
+        assert_eq!(adapter.speech.lock().unwrap().concat(), "Here's a wiggle! ");
     }
 
     #[tokio::test]

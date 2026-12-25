@@ -25,6 +25,14 @@ pub const START_TASK: &str = "start_agent_task";
 /// Starts a skill the agent does by its page (contracts 0.200 and 0.201), on the asking alone: it does
 /// only what the lamp itself may do, so R12's yes is for the open work of [`START_TASK`].
 pub const START_SKILL: &str = "start_skill";
+/// What the talk is told of a skill it has just started. With "ok" alone it played its own version
+/// beside the agent (the PM's test on the lamp, 25 Dec 17:21 to 17:48).
+pub const SKILL_BEGUN: &str = "Your agent is doing it now, as you. You are told when it is over, \
+                               with what you have to say then.";
+/// Who has the body and the light meanwhile, as `pai-act` keeps it: a field of its own, which halves
+/// the acts the talk marks beside its agent (core-loop-m2's count, 25 Dec).
+pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now is lost, and a \
+                             light of yours hides its own";
 /// The prepared work started, on the person's yes, by `tasks/run`.
 pub const CONFIRM_TASK: &str = "confirm_agent_task";
 /// Work under way stopped, when the person asks.
@@ -140,6 +148,8 @@ pub fn tools(waiting: bool) -> Vec<Value> {
 pub struct Paged {
     pub skill: String,
     pub does: String,
+    /// It needs the camera and has no yes for it (contract 0.206).
+    pub camera_waits: bool,
 }
 
 /// The skills of a `skills/brief` answer with `all` that are started as work.
@@ -150,6 +160,7 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
         .map(|listed| Paged {
             skill: listed.skill,
             does: listed.does,
+            camera_waits: listed.camera_waits,
         })
         .collect()
 }
@@ -158,7 +169,15 @@ pub fn paged(reply: &Value) -> Vec<Paged> {
 pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     let names: Vec<&str> = pages.iter().map(|page| page.skill.as_str()).collect();
     let lines: Vec<String> = (pages.iter())
-        .map(|page| format!("- {}: {}", page.skill, page.does))
+        .map(|page| {
+            let waits = if page.camera_waits {
+                " It can't start yet: it looks with your camera, and your owner hasn't said yes to \
+                 that for this skill. They can in your app, under Skills."
+            } else {
+                ""
+            };
+            format!("- {}: {}{waits}", page.skill, page.does)
+        })
         .collect();
     (!pages.is_empty()).then(|| {
         function(
@@ -177,11 +196,27 @@ pub fn skill_tool(pages: &[Paged]) -> Option<Value> {
     })
 }
 
+#[cfg(test)]
+#[test]
+fn a_skill_whose_camera_waits_for_a_yes_is_told_so() {
+    let page = |skill: &str, waits: bool| json!({"skill": skill, "does": "Looks for a thing.", "page": true, "camera_waits": waits});
+    let tool = skill_tool(&paged(
+        &json!({"skills": [page("find", true), page("seek", false)]}),
+    ));
+    let told = tool.unwrap().to_string();
+    assert!(
+        told.contains("- find: Looks for a thing. It can't start yet"),
+        "{told}"
+    );
+    assert!(told.contains("- seek: Looks for a thing.\""), "{told}");
+}
+
 /// Every function about work, offered now or not: no app's tool may have one of their names.
 pub fn every_tool() -> Vec<Value> {
     let any = Paged {
         skill: String::new(),
         does: String::new(),
+        camera_waits: false,
     };
     tools(true).into_iter().chain(skill_tool(&[any])).collect()
 }

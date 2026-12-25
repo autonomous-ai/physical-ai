@@ -86,7 +86,11 @@ fn exercise(cut: bool, from: Answers) -> (Run, Vec<pai_msgs::VoicePhrase>) {
     // The coordinator's alone, as on the lamp, where the route is another
     // process: the pieces and their sound come to it as the route sends them.
     let phrases = Arc::new(crate::phrases::Phrases::default());
-    let marks = MARKS.map(|(id, at)| pai_msgs::WordMark { id: id.into(), at });
+    let marks = MARKS.map(|(id, at)| pai_msgs::WordMark {
+        id: id.into(),
+        at,
+        voice: None,
+    });
     if from == Answers::Voice {
         for mark in &marks {
             phrases.mark(1, "line-1", mark.clone());
@@ -262,7 +266,11 @@ fn a_said_lines_marked_phrases_are_told_as_they_play() {
     *crate::thread::THREAD.lock().unwrap() = crate::thread::Thread::new();
     let text = "Look at that. There it goes.";
     let marks = [("first", 0), ("there", 14), ("end", text.len() as u32)]
-        .map(|(id, at)| pai_msgs::WordMark { id: id.into(), at })
+        .map(|(id, at)| pai_msgs::WordMark {
+            id: id.into(),
+            at,
+            voice: None,
+        })
         .to_vec();
     let (says, line, answered) =
         crate::say::Says::marked_line_for_test("mind.7.say-1", text, marks, vec![900; 2 * 24_000]);

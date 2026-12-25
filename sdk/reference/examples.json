@@ -569,12 +569,6 @@
    "seconds": 4.0,
    "type": "pai_msgs/NameHeard"
   },
-  "onboarding/pending": {
-   "count": 9,
-   "lamp_kind": "latest",
-   "seconds": 4.0,
-   "type": "pai_msgs/OnboardingPending"
-  },
   "output/caps": {
    "count": 5,
    "lamp_kind": "latest",

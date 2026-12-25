@@ -169,7 +169,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[present]` | `enabled`, `trigger`, `while`, `most_a_day`, `active`, `quiet`, `budget`, `rest`, `ask`, `do` | each key stands in for the file's own, whole, as the lamp loads it (#5207) |
 | `[stop]` | `{ tool, about, when?, group?, apart?, per_day?, kind? }` | a function the model calls to snooze it or turn it off; `when`, at most 200 bytes, as `SKILL.md`'s (#6218); `group`, in a skill with no `[budget]`, shares the function with the skills under the skills folder naming the same group, and with a `[budget]` group of the same name, with no limit (#7401; the wellbeing nudges, the owner, 27 Nov); `apart`, only with `group`, 1 s to 1 h: a member never starts within the largest `apart` any member names of any member's start, its own included (#9053), save the 30 s retry of its own line never heard (a line let pass behind the slide or a mute counts as heard), held back with its chance kept and taken once it has passed, if its trigger still holds, with no count an hour; a line never heard keeps its mark; the mark is kept across a restart; nor within a minute after the person talked with the lamp (#9053: the ten wellbeing nudges, `60m`); `per_day`, only with `apart`, 1 to 48: the most lines a local day the members of the `apart` group start between them, by the least any member names, the next due line dropped once reached; a line never heard gives its place back; the day's count is kept across a restart, and it and the `apart` mark begin again at a reboot or when the local day moves (#9053: the ten wellbeing nudges, `6`); `kind`, a lowercase letter then lowercase letters, digits and single hyphens between them, at most 32 bytes: the word a shared stop function's `kind` names this skill by, beside its name (#6543) |
 | `[apart]` | `{ group, for, per_day? }` | in a skill with no `[budget]` and no `[stop] apart` (#9053): joins the `[stop] apart` of `group` from outside its `[stop] group`, `for` 1 s to 1 h: held by and holding its members as one of them, a minute after a talk too; `per_day`, 1 to 48, as `[stop] per_day` (the four seen reactions: `wellbeing`, `60m`, `6`) |
-| `[search]` | `{ looks 1–8, give_up, found, note, walk, looked }` | a search a person asked for, its looks and what the model is told past the last (look-for-things) |
+| `[search]` | `{ looks 1–8, give_up, found, note, walk, looked }` | a search a person asked for, its looks and what the model is told past the last |
 | `[history]` | `{ topic = "room/presence", within, words }` | the room's presence over the last hours, for the model (who-was-here) |
 | `[watch]` | `{ every, asked_within, if_heard, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
 | `[[do]]` | list | the steps |
@@ -198,8 +198,8 @@ or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in
 turn are a light show (`show`), or a `task` step's code.
 
-**The lamp's own tables.** `[unplug]`, `[onboarding]` and `[startle]`
-need a core grant (`prepare_unplug`, `onboarding`, `startle`), so only a
+**The lamp's own tables.** `[unplug]` and `[startle]`
+need a core grant (`prepare_unplug`, `startle`), so only a
 `kind = "core"` skill may have them. `[limits]` (needs `output_limits`),
 `[news]` (with its `say = { from = "tasks" }`) are used
 only by the lamp's own skills today. Each is checked by the part that reads
@@ -312,7 +312,7 @@ Gestures are the body's clips that a skill may name ([control.md](control.md),
 "Gestures"): the schema holds a gesture to those 19, so a misspelt one is
 caught before install.
 
-`say = { from = "tasks" | "onboarding" }` and
+`say = { from = "tasks" }` and
 `requested_audio` are core.
 
 ### Reading a linked service
@@ -433,7 +433,7 @@ for the first builder on #3504, 27 Oct, from Ten's proposal there):
   |---|---|---|
   | desk-tutor | the full look's still of the page, to read handwriting | `camera = true`, `body = true`, `light = true`, `speak = true` |
   | point-light | the look's picture, to aim the light at what was asked | `camera = true`, `body = true`, `light = true`, `speak = true` |
-  | look-for-things | each look's picture, to find what the person lost | `camera = true`, `body = true`, `light = true`, `speak = true` |
+  | look-for-things | the pictures the agent sees, to find what the person lost | `camera = true` |
 
   None of them reads presence through `look`, so none asks it. Every
   other repo skill asks neither: the ones that notice faces read
@@ -461,7 +461,7 @@ Format 1 also has, beyond the protocol's six:
 - `say = "quoted"`: an add-on's grant only, with `propose` naming `say`, for a proposed say's words;
 - `propose`: an add-on's acts;
 - `services`: a read step's linked service, as `"read"` ("Reading a linked service", above);
-- `core`: `onboarding`, `own_move`, `prepare_unplug` and `startle`, for core skills only.
+- `core`: `own_move`, `prepare_unplug` and `startle`, for core skills only.
 
 ### The gaps
 

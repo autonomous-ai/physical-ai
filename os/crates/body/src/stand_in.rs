@@ -2,8 +2,8 @@
 //! share of the lamp's own factory stand, taken in place of
 //! `--stand-share`. Every share lies on the way the body already rises, from
 //! `--folded-arm` to `--stand`, so the tipping guard applies to it as to
-//! rising. Read from the topic's kept value at most once a second: a person
-//! asked it, and a second is soon enough.
+//! rising. Read from the topic's kept value at most once a second, and at
+//! once as a `stand` is asked ([`StandIn::look_now`]).
 
 use pai_bus::Bus;
 use pai_msgs::StandAsked;
@@ -25,6 +25,12 @@ impl StandIn {
             looked: None,
             share: None,
         }
+    }
+
+    /// A `stand` is asked now, and `pai-act` kept its height just before: read at the next look, or
+    /// it would be over at the height the lamp had.
+    pub fn look_now(&mut self) {
+        self.looked = None;
     }
 
     /// The share asked now, 0.01 to 1.0, if any. Never waits longer than a
@@ -70,18 +76,23 @@ mod tests {
         let mut out = bus
             .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
             .unwrap();
-        out.publish_json(1, &StandAsked { share: 60 }).unwrap();
+        out.publish_json(1, &StandAsked::theirs(60)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(0.6));
-        out.publish_json(2, &StandAsked { share: 101 }).unwrap();
+        out.publish_json(2, &StandAsked::theirs(101)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), None);
-        out.publish_json(3, &StandAsked { share: 0 }).unwrap();
+        out.publish_json(3, &StandAsked::theirs(0)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), None);
-        out.publish_json(4, &StandAsked { share: 30 }).unwrap();
+        out.publish_json(4, &StandAsked::theirs(30)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(0.3));
+        // Within the second it is read again only as a `stand` is asked.
+        out.publish_json(5, &StandAsked::theirs(60)).unwrap();
+        assert_eq!(stand.share(), Some(0.3));
+        stand.look_now();
+        assert_eq!(stand.share(), Some(0.6));
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -101,10 +112,10 @@ mod tests {
         let mut skills = bus
             .publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), "skills")
             .unwrap();
-        app.publish_json(1, &StandAsked { share: 30 }).unwrap();
+        app.publish_json(1, &StandAsked::theirs(30)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(0.3));
-        skills.publish_json(1, &StandAsked { share: 100 }).unwrap();
+        skills.publish_json(1, &StandAsked::theirs(100)).unwrap();
         stand.looked = None;
         assert_eq!(stand.share(), Some(1.0), "stood up");
         let _ = std::fs::remove_dir_all(&root);

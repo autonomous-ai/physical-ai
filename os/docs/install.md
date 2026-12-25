@@ -369,13 +369,6 @@ skill they installed in the same folder. A core skill turned on stays on:
 install keeps it in `/var/lib/pai-skills-state/on` and writes its
 `skill.toml` turned on ([skills.md](skills.md), #2585).
 
-The core `onboarding` folder is installed too. It contributes no model tool;
-its privacy invitation bridge remains inactive without the voice's explicit
-onboarding switch, Controls' privacy receipts (`PAI_PRIVACY_CONTROLS=on`;
-the product's voice and controls units set both switches), valid hardware profile and pending
-invitation. Private progress lives under `/var/lib/pai/voice/onboarding/`;
-factory reset wipes that state, not the skill package.
-
 The product units also name private durable stores for
 [Bedtime and Morning](bedtime-morning.md). Skills is given
 `Environment=PAI_SKILLS_DAILY_FILE=/var/lib/pai-skills-state/daily.json`
@@ -578,7 +571,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   across a short restart (eyes.md, "A sitting kept across a restart"),
   `/run/pai-eyes-image` (`pai`'s, 0700), the
   folder of `camera/image`'s newest frame, seen only by the units that read
-  the camera (eyes.md, "The camera stream"), and the eyes' runtime folder
+  the camera (eyes.md, "The camera stream"), `/run/pai-hermes-pictures`
+  (`pai`'s, 0700), the pictures the lamp's agent was given ("Hermes on the
+  lamp"), hidden from pai-bridge, and the eyes' runtime folder
   `/run/pai-eyes` (`pai`'s, 0755), so pai-seen and pai-npu, which
   hide it, find it at their start, and the eyes keep it across a stop,
   emptied in place (eyes.md, "The runtime folder", #10243). And it keeps
@@ -943,8 +938,8 @@ however the step or the script ends, Ctrl-C included. Then the running
 mood socket, `/run/pai-body/mood.sock`, with `pai-body-mood`, five times
 0.2 s apart (an up voice tells it `resting` every 40 ms), and given 9 s
 (`HEAD_STAND_WAIT`) to stand and rest again, standing, before the self-test
-runs. It folds by itself 90 s after (`--awake-seconds`), however the steps
-end. Step 1 needs `pai-body` stopped and nothing after it starts it
+runs. With no `pai-act` running it folds by itself 90 s after (`--awake-seconds`), however the steps
+end; with one it stays up until it is asked down or paused. Step 1 needs `pai-body` stopped and nothing after it starts it
 again, so step 4 starts a `pai-body` that is not active
 (`systemctl start pai-body`), whatever step the run began at, before the
 stand, and waits up to 30 s (`BODY_START_WAIT`) for its mood socket; one
@@ -972,6 +967,7 @@ product does it with systemd alone (#811):
 | `pai-body-port.service` | each time the servo port's device appears, `WantedBy=dev-ttyACM0.device`, only once the marker exists | starts `pai-body` again, after a `reset-failed`, only when it had stopped for good after three failed starts in ten minutes (its `StartLimitBurst`): a lamp whose servo port dropped and came back stayed still until a reboot (lamp-8ffc, 20 Nov, #8594). It looks at `pai-body`, then at `lamp-body`: a lamp still on the old product runs this updater from its own `lamp-body-port.service`, with the old name. A body running, starting or never started is left alone, and it never runs on a timer, so a port that is there but broken still stops after three tries. Each failed stop's reason is in pai-cloud's exit note (`/run/pai-exits`) |
 | `pai-setup-reset.service` | in the target, after setup | the reset button held 5 s: stops the lamp, wipes, removes the marker, and starts setup again in place with no reboot (#4500; it reboots if that fails, setup.md). Sandboxed (#3710): it writes only its subscriber's socket under `/run/pai-bus` (`ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`), and hands the reset to `pai-setup-wipe` through `systemd-run` (the plan's `detach`), which runs outside it. So it needs a plan with `detach`, as every plan a build ships has (the install test checks it): a plan kept by hand without one, which only a keeper-installed lamp can have (`crates/keeper/src/profile.rs`, a hand-changed plan is kept), would reset inside this read-only unit, fail on its journal and restart without wiping; give such a plan the shipped `detach` |
 | `pai-setup-language.service` | in the target, after setup | a one-shot at each start of the lamp: `pai-setup language` publishes the owner's language from the language file as the kept `setup/language`, since the bus starts empty at boot; the change helper publishes each new language itself. Writes only under `/run/pai-bus` (#10709's A41) |
+| `pai-setup-meeting.service` | in the target, after setup | what a new lamp has met (contract 0.212): `pai-setup meeting` reads `pai-world`, keeps each fact in that file and says it as the kept `setup/meeting`, and ends once all of it has come true, or at once on a lamp whose setup walk was over before there was a file. Writes only under `/run/pai-bus` and `/var/lib/pai-setup` |
 | `pai-waking.service` | early at boot, `WantedBy=sysinit.target`, only once the marker exists, and with every start of the voice (`pai-voice.service` wants it and starts after it, #2848) | the waking face until the voice asks for the ring (#1681, [ring-choreography.md](ring-choreography.md), "The waking face"). Sandboxed (#3710): `ProtectSystem=strict` with nothing written but its runtime directory and the ring's `/dev/spidev3.0`, `ProtectHome`, `NoNewPrivileges`; no `PrivateTmp`, which would order it after the /tmp mounts and delay first light |
 
 Setup, its reset and the waking face start the same binary, `/opt/pai/setup/current/pai-setup`.
@@ -2729,6 +2725,13 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
        `${PAI_CONTROL_TOKEN}` in the MCP entry and no `shell_init_files`
        reach Hermes, and its approvals are answered at once by policy
        (once for the launcher alone, deny for the rest).
+     - The pictures its tools give it, the robot's camera's among them,
+       stay in memory: Hermes writes each to a file in `image_cache/` of its
+       own folder, and there the script shows it a memory disk of its own
+       (`/run/pai-hermes-pictures`, 64 MB, `pai`'s 0700, made by the unit),
+       emptying the folder on the disk first of what an earlier build left.
+       pai-tasks deletes a task's pictures there when its run ends, and
+       "forget everything" takes all of them; a reboot takes the rest.
      - Each task has a session of its own, deleted when its run ends;
        pai-tasks keeps the ids of those not deleted yet in its state folder
        (`/var/lib/pai-tasks/hermes-direct.json`, 0600).

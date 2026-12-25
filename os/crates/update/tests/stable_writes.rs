@@ -315,7 +315,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
         }
         "product/pai-act.service" => {
-            Some("39d6b1aad5eb7b64753dd7b872d7c6ffaa8e5e09bfcae0581933fd01e72741a7")
+            Some("820193b2b3373e67b1ce71202bec7f44965192e7d9e6743e1ce38573af9a0d20")
         }
         // One act of the library's, in a unit of its own (contract 0.197).
         "product/pai-act-run@.service" => {
@@ -341,6 +341,10 @@ fn added_digest(name: &str) -> Option<&'static str> {
         // v3's parts are.
         "product/pai-setup-language.service" => {
             Some("1a5f297bd51485a5dcd142fa63f0436bc30c354124965ca7950352a65975cfd3")
+        }
+        // What a new lamp has met (contract 0.212).
+        "product/pai-setup-meeting.service" => {
+            Some("9f39302f5d4ea2b391f063274c205521e56f626848daa4b757f7f509dd7360c0")
         }
         _ => None,
     }
@@ -381,9 +385,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // out too.
         // 0.174 gives it the speaker's volume: its card and control, and the folder
         // of the kept level and the night's limits, pai-actions' until then.
+        // The spoken setup is out, and so are the switches of a face kept or
+        // renamed by the voice: no line of either is left.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "2369623e840abe55db236dee44de4f1ede028321d828ce4ceba847bf13ccfa62",
+            "5c2176e77f8492f22358f15c58244279900ccd15a3900eafb7fc28f0620bcfad",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -424,9 +430,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // Nor is light-show: the shows are acts of pai-act's library, and faq's
         // knowledge says "stop" ends one.
         // #12831: act-it-out, a skill the agent does by its page, is new.
+        // Contract 0.212: head-pat and head-pat-wiggle answer a pet in a new lamp's first talk too.
+        // onboarding is no product skill now: the lamp leads its first talk itself, and faq's knowledge says so.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "37f3438258ed55e261d0ede3869d980141e6124e2058922ea3e49af2bef2d05d",
+            "06121dad8bd405b37f0676604ca071c60d4a7bf6bfc0fc7e7cd4b4d9280d881c",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -459,9 +467,10 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
         // and `[reminder]` and `from = "schedule"`: only reminders did.
         // #12831: `page`, a skill an agent does by its page alone.
+        // Contract 0.212 takes out `[onboarding]`, its grant and `from = "onboarding"`: only that skill used them.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "46b3d41849b142bde3798b1a1bbdd4a368e1db5a444863ca62e16184747a1075",
+            "32ae2feffe36fff71c1445c383747597b9fa3da7b6b53ef150e767469261d957",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).
@@ -639,6 +648,14 @@ const EDITED: &[(&str, &str, &str)] = &[
          # One act of the library under way: pai-act alone starts one (contract 0.197). The acts added on the lamp.\n\
          InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
     ),
+    // The pictures the lamp's agent was given, in memory (#12831).
+    (
+        "product/pai-bridge.service",
+        "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n",
+        "InaccessiblePaths=-/run/pai-act-run -/var/lib/pai-acts\n\
+         # The pictures the lamp's agent was given, in memory (install.md, \"Hermes on the lamp\").\n\
+         InaccessiblePaths=-/run/pai-hermes-pictures\n",
+    ),
     // pai-cloud's state folder closed to pai-skills, which asks the relay's
     // day used on cloud/day_used now (#10709 A43, the app team's P3 on #12156).
     (
@@ -647,6 +664,12 @@ const EDITED: &[(&str, &str, &str)] = &[
         "InaccessiblePaths=-/var/lib/pai/consent\n\
          # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
          InaccessiblePaths=-/var/lib/pai-cloud\n",
+    ),
+    // So are its pose and its look (contract 0.194): it sends nothing on the body's own sockets.
+    (
+        "product/pai-skills.service",
+        " --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock --actions-socket",
+        " --actions-socket",
     ),
     // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
     // ring is gone.
@@ -950,7 +973,8 @@ const EDITED: &[(&str, &str, &str)] = &[
     // this ships in the same round.
     // #12872, the living lamp: nothing moves a lamp at rest by a clock. The
     // body's shifts at rest go off, the looped sway among them; the breath,
-    // the looks and every move asked stay.
+    // the looks and every move asked stay. Nor does a clock of the body's fold
+    // a lamp that `pai-act` can ask down: the unit's words alone, the same flags.
     (
         "product/pai-body.service",
         " --awake-seconds 90 --idle on ",
@@ -960,8 +984,8 @@ const EDITED: &[(&str, &str, &str)] = &[
         "product/pai-body.service",
         "# Someone at the lamp (room/presence) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm; its\n\
          # shifts at rest come every 20 to 60 s and sag the arm toward its fold, livelier after talk (#7301, body.md).\n",
-        "# Someone at the lamp (world/state) keeps a standing lamp up, at most 15 quiet minutes and never with a warm arm\n\
-         # (#7301, body.md).\n\
+        "# While pai-act is there to ask it down, no time folds a standing lamp (#12872). With it gone, someone at the lamp\n\
+         # (world/state) keeps it up, never with a warm arm (#7301, body.md).\n\
          # --idle off (#12872): no shift at rest by a clock, the old runtime's looped sway among them. At rest the lamp breathes, and\n\
          # it moves when something makes it move.\n",
     ),
@@ -1384,6 +1408,52 @@ fn difference(name: &str, actual: &[u8]) -> Option<String> {
             expected = expected.replacen(from, to, 1);
         }
     }
+    // #12831: the pictures the tools of the lamp's agent give it stay in
+    // memory. The folder is made at boot, the gateway's unit mounts a memory
+    // disk there and its script shows it in place of Hermes's own folder.
+    let (before, added, after) = match name.rsplit('/').next() {
+        Some("pai.conf") => (
+            "",
+            concat!(
+                "# The pictures the tools of the lamp's agent give it (docs/install.md, \"Hermes on the lamp\"): the gateway's unit mounts\n",
+                "# a memory disk of its own here. Made at boot, so it is there before pai-bridge, which hides it (\"-\" skips a folder\n",
+                "# that is missing), and pai-tasks sees the pictures without that disk too. tmpfs, so none outlives a reboot.\n",
+                "d /run/pai-hermes-pictures 0700 pai pai -\n",
+            ),
+            "# The eyes' runtime folder (pai-eyes.service:",
+        ),
+        Some("pai-hermes-gateway.service") => (
+            "",
+            concat!(
+                "# The pictures its tools give it: a memory disk of their own, bounded, which hermes-gateway-ns shows it in place of its\n",
+                "# folder on the disk. Kept past a stop: pai-tasks deletes each work's there. Without it (-) the gateway makes its own.\n",
+                "ExecStartPre=-+/bin/sh -c 'I=/run/pai-hermes-pictures; findmnt -n -M \"$$I\" >/dev/null || { mkdir -p \"$$I\" && mount -t tmpfs -o size=64m,mode=0700,uid=$$(id -u pai),gid=$$(id -g pai),nosuid,nodev,noexec none \"$$I\"; }'\n",
+            ),
+            "ExecStartPre=/bin/sh -c 'K=/var/lib/pai-hermes-gateway/api-key;",
+        ),
+        Some("hermes-gateway-ns") => (
+            "mount --bind \"$H\" \"$S/h\" || fail \"no $H\"\n",
+            concat!(
+                "# The pictures its tools give it, in memory: on the unit's own memory disk (pai-tasks deletes a work's there), or\n",
+                "# on one only the gateway sees. What an earlier build left on the disk goes; a link there is not followed.\n",
+                "[ ! -L /tmp/.lampos-ns/h/.hermes ] && rm -rf /tmp/.lampos-ns/h/.hermes/image_cache || fail \"its old pictures not deleted\"\n",
+                "J=/tmp/.lampos-ns/h/.hermes/image_cache\n",
+                "mkdir -p \"$J\" || fail \"no folder for its pictures\"\n",
+                "if [ -d /run/pai-hermes-pictures ] && [ -w /run/pai-hermes-pictures ]; then mount --bind /run/pai-hermes-pictures \"$J\"; else echo \"hermes-gateway-ns: no /run/pai-hermes-pictures: the pictures its tools give it stay in memory until it stops, whatever is forgotten\" >&2; mount -t tmpfs -o size=64m,mode=0700,nosuid,nodev,noexec none \"$J\"; fi || fail \"its pictures not in memory\"\n",
+                "unset J\n",
+            ),
+            "",
+        ),
+        _ => ("", "", ""),
+    };
+    if !added.is_empty() {
+        let was = format!("{before}{after}");
+        expected = once(
+            name,
+            &expected,
+            &[(&was, &format!("{before}{added}{after}"))],
+        );
+    }
     // The consent topic deliberately moves pai-seen's and pai-eyes' yes onto
     // `consent/state`: pai-seen's unit drops `--opt-in-folder` and both units'
     // comments say where the yes comes from. Keep the original fixtures and allow
@@ -1492,7 +1562,8 @@ fn the_installer_and_generated_scripts_keep_their_shipped_bytes() {
     // `pai-call` in the product by ruling 1 of 23 Dec 2026 (`added_digest`).
     // `pai-search` (#12578). `pai-call` retired: it runs inside `pai-mind`. The unit of one act and
     // its socket (contract 0.197).
-    assert_eq!(install::PRODUCT.len(), 75);
+    // What a new lamp has met (contract 0.212).
+    assert_eq!(install::PRODUCT.len(), 76);
     let mut errors = Vec::new();
     generated(|name, actual| {
         if let Some(message) = difference(name, actual) {
@@ -1532,7 +1603,8 @@ fn the_published_units_and_installed_skills_keep_their_shipped_bytes() {
     // (#12577). `pai-mind`, `pai-thought` and `pai-call` in the product by
     // ruling 1 of 23 Dec 2026 (`added_digest`). `pai-search` (#12578).
     // `pai-call` retired: it runs inside `pai-mind`. The unit of one act and its socket (contract 0.197).
-    assert_eq!(build.units.len(), 63);
+    // What a new lamp has met (contract 0.212).
+    assert_eq!(build.units.len(), 64);
     compare(
         "lamp-product-skills",
         &fs::read(out.path().join(pai_update::product_skills::BUNDLE)).unwrap(),

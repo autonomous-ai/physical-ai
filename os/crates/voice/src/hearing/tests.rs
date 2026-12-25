@@ -715,6 +715,7 @@ fn a_line_not_for_the_lamp_is_one_line_with_its_words_and_sound() {
             over_room_db: Some(25),
             heard_by: None,
             early: false,
+            voice: None,
         })
     );
 }
@@ -739,6 +740,33 @@ fn a_line_of_early_words_says_so() {
     let finals: Vec<_> = lines.iter().filter(|line| line.r#final).collect();
     let early = |at: usize| finals[at].sound.is_some_and(|sound| sound.early);
     assert!(early(0) && !early(1), "{finals:?}");
+}
+
+/// A line says whose voice it was when that was told, and the next one, of nobody known, doesn't
+/// (contract 0.215).
+#[test]
+fn a_line_says_the_number_of_its_voice() {
+    let mut hearing = Hearing::new("t-voice");
+    begun(9_171);
+    voice(9_171, 3);
+    run(&mut hearing, S, 3 * S, |h, now| {
+        h.activity(&activity(9_171, now <= 2 * S, now), now);
+    });
+    hearing.words(9_171, "what time is it?", 3 * S);
+    // Requests count from 1 again after a mute: a number told for the one before is not this one's.
+    voice(9_172, 4);
+    begun(9_172);
+    run(&mut hearing, 4 * S, 6 * S, |h, now| {
+        h.activity(&activity(9_172, now <= 5 * S, now), now);
+    });
+    hearing.words(9_172, "and tomorrow?", 6 * S);
+    let (_, lines) = hearing.take();
+    let voices: Vec<_> = lines
+        .iter()
+        .filter(|line| line.r#final)
+        .map(|line| line.sound.and_then(|sound| sound.voice))
+        .collect();
+    assert_eq!(voices, [Some(3), None]);
 }
 
 /// Speech to text failed on a line: its final one says that its words are not
@@ -1709,4 +1737,13 @@ fn when_a_line_began_is_known_by_its_id() {
     keep_began(&line(&id, 7));
     keep_began(&line(&format!("{id}0"), 9));
     assert_eq!(began(&id), Some(7));
+}
+
+/// A typed line the thread doesn't come to is refused, and no longer there to be said later: typed
+/// again, it is answered once.
+#[test]
+fn a_typed_line_nobody_came_to_is_taken_back() {
+    let told = Told::default();
+    assert!(typed_line_by(&told, 5_000, "do a happy wiggle").is_err());
+    assert!(told.typed.lock().unwrap().is_empty());
 }

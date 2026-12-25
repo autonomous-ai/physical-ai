@@ -42,6 +42,15 @@ def taken_by_the_body(frames, step_ms=motion.STEP_MS):
             assert abs(b[joint] - a[joint]) <= FASTEST[joint] * step_ms / 1000 + 2
 
 
+def fits_every_lamp(frames):
+    """As far as a lamp without a reach map of its own goes (pai-body's GESTURE_REACH): the head's pitch, the arm, and
+    the head's roll with the base's turn. A lamp that goes further takes it too."""
+    assert max(abs(frame[0]) for frame in frames) <= 200
+    assert max(abs(count) for frame in frames for count in frame[3:]) <= 360
+    assert max(abs(frame[2]) for frame in frames) <= 250
+    assert max(abs(frame[1]) + abs(frame[2]) for frame in frames) <= 470
+
+
 @pytest.fixture
 def lamp():
     return motion.Library(LAMP)
@@ -77,10 +86,21 @@ def test_poses_follow_each_other_and_a_joint_not_named_stays(lamp):
     assert (left[2], left[0]) == (-341, -114)
 
 
+def test_every_pose_and_rhythm_fits_every_lamp(lamp):
+    for pose in lamp.files("poses"):
+        fits_every_lamp(one(lamp, pose))
+    for rhythm in lamp.files("rhythms"):
+        fits_every_lamp(one(lamp, {"with": rhythm}))
+    # From one still pose to another too. A rhythm on top of a turn adds to it: that is its act's to see.
+    still = [pose for pose in lamp.files("poses") if "with" not in lamp.pose(pose)]
+    for a, b in itertools.product(still, repeat=2):
+        fits_every_lamp(one(lamp, a, b))
+
+
 def test_what_is_added_to_a_pose_bends_it(lamp):
     bent = lamp.pose({"pose": "droop", "left": 30, "down": 10, "hold": 1})
-    assert (bent["turn"], bent["nod"], bent["hold"]) == (-30, -35, 1)
-    # A pose is the whole outline: after one side-on it faces ahead again.
+    assert (bent["turn"], bent["nod"], bent["hold"]) == (-30, -27, 1)
+    # A pose is the whole outline: after one turned aside it faces ahead again.
     assert motion.counts({j: v for j, v in lamp.pose("peek_far").items()}) in one(lamp, "aside_left", "peek_far")
 
 
@@ -217,6 +237,17 @@ def test_the_list_has_each_act_and_runs_none(tmp_path):
     assert "broken.py is no act" in journal and "silent.py is no act" in journal
 
 
+def test_an_act_says_how_the_voice_says_its_words(tmp_path):
+    body = 'async def {0}(robot):\n    """It does."""\n'
+    added(tmp_path, "hush", 'VOICE = "whispers"\n' + body.format("hush"))
+    added(tmp_path, "gape", 'VOICE = "yawning"\n' + body.format("gape") + '    await robot.move({"down": 5})\n')
+    added(tmp_path, "worked", 'VOICE = "a" + "b"\n' + body.format("worked"))
+    told = {act["name"]: act for act in acts(motion.Library(LAMP, tmp_path))}
+    assert (told["hush"]["voice"], told["hush"]["voice_only"]) == ("whispers", True)
+    assert told["gape"]["voice"] == "yawning" and "voice_only" not in told["gape"]
+    assert not {"voice", "voice_only"} & set(told["worked"])
+
+
 def test_two_robots_can_tell_that_their_act_is_the_same(tmp_path):
     added(tmp_path, "sway", """
         OPEN = True
@@ -282,9 +313,28 @@ def test_a_move_cut_ends_the_act_there():
             pass
         script.say({"id": ask["id"], "went": "cut", "why": "hand"})
         lines = [json.loads(line) for line in script.run.stdout]
-        assert lines[-1] == {"failed": "cut: hand"} and len(lines) <= 2
+        assert lines[-1] == {"failed": "cut: hand", "id": "1"} and len(lines) <= 2
         assert not any("drawn" in line for line in lines)
         assert script.run.wait(10) == 1
+
+
+@pytest.mark.parametrize(("ends", "last"), [
+    (["did", "failed", "did"], {"done": True}),
+    (["did", "did", "failed"], {"done": True}),
+    (["failed", "failed", "failed"], {"failed": "failed: servo", "id": "3"}),
+    (["failed", "dropped"], {"failed": "dropped: servo", "id": "2"}),
+])
+def test_an_act_goes_on_past_a_move_that_came_up_short(tmp_path, ends, last):
+    added(tmp_path, "three", """
+        async def three(robot):
+            \"\"\"Three nods.\"\"\"
+            for _ in range(3):
+                await robot.gesture("nod")
+    """)
+    with Script(tmp_path, act="three") as script:
+        for went in ends:
+            script.say({"id": script.hear()["id"], "went": went} | ({} if went == "did" else {"why": "servo"}))
+        assert script.hear() == last
 
 
 @pytest.mark.parametrize("body", ["await robot.move('tall')", "while True: pass"])
@@ -329,9 +379,7 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
                 continue
             frames, step_ms = line["drawn"]["frames"], line["drawn"]["step_ms"]
             taken_by_the_body(frames, step_ms)
-            # Without a reach map of the lamp too: the arm, and the head's roll with the base's yaw (pai-body).
-            assert max(abs(count) for frame in frames for count in frame[3:]) <= 360
-            assert max(abs(frame[1]) + abs(frame[2]) for frame in frames) <= 470
+            fits_every_lamp(frames)
             # The body lets a move go once a joint of the head stays 150 behind (GESTURE_TRACKING).
             assert max(behind([frame[joint] for frame in frames], step_ms) for joint in range(3)) < 120
             parts.append(round((len(frames) - 1) * step_ms / 1000, 1))

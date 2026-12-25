@@ -35,7 +35,7 @@ impl Drop for Choice {
 }
 
 /// Asks for the runs offered on the bus at `bus_root`, as the stream does: one at a time
-/// (the next only once the last run's outcome, its cause the ask, has come, or 30 s), the
+/// (the next only once the last run's own outcome, by its ask, has come, or 30 s), the
 /// newest offer of a skill at its turn, and a refusal not asked again until it is offered anew.
 pub fn let_through(bus_root: &Path) -> Choice {
     let stop = Arc::new(AtomicBool::new(false));
@@ -75,7 +75,7 @@ pub fn let_through(bus_root: &Path) -> Choice {
                 if let Ok(told) = serde_json::from_slice::<Value>(&message.payload)
                     && under_way
                         .as_ref()
-                        .is_some_and(|(id, _)| told["cause"] == id.as_str())
+                        .is_some_and(|(id, _)| told["ask"] == id.as_str())
                 {
                     under_way = None;
                 }

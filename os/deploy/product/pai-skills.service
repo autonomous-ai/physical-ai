@@ -96,7 +96,7 @@ InaccessiblePaths=-/var/lib/pai/consent
 InaccessiblePaths=-/var/lib/pai-cloud
 # PAI_WATCH_HOLDS: its why and rules are its row in docs/switches.md (#10046).
 Environment=PAI_WATCH_HOLDS=on
-ExecStart=/opt/pai/skills/current/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --gaze-socket /run/pai-body/gaze.sock --mood-socket /run/pai-body/mood.sock --actions-socket /run/pai-actions/call.sock --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --state-dir /var/lib/pai-skills-state --zone system
+ExecStart=/opt/pai/skills/current/pai-skills --dir /var/lib/pai/skills --bus-root /run/pai-bus --actions-socket /run/pai-actions/call.sock --say-socket /run/pai-say/say.sock --tools-dir /run/pai-skills --state-dir /var/lib/pai-skills-state --zone system
 Restart=on-failure
 RestartSec=5s
 StandardInput=null

@@ -34,8 +34,8 @@ See `SKILL.md` for what it does and `tests/README.md` for its cases.
   counts a second, under `FASTEST`'s 1,000. Checked at load by the body's own
   `moves::check` (test `head_pat_wiggle_is_small_quick_and_the_bases_alone`).
   The body's `happy` clip is not used: 4 s of the whole lamp near every cap.
-- **When it stays still:** asleep (and the pet that woke it), the whole setup
-  walk (`onboarding/pending`: an invitation or `walk`, #4367), quiet hours (22:00 to 07:00, or the time not known), a hand
+- **When it stays still:** asleep (and the pet that woke it),
+  quiet hours (22:00 to 07:00, or the time not known), a hand
   pushing the body (`body/hand`). The body plays it as a gesture: only
   standing, and not while held, paused, leased or busy with another.
 - **Tune** the size in the move file (the test holds it to half the caps) and

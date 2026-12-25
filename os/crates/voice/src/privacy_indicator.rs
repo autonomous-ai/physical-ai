@@ -395,7 +395,7 @@ impl State {
                         blanked(link, receipt)?;
                     }
                 }
-                RingControl::Foreign | RingControl::RingHold { .. } => {
+                RingControl::Foreign => {
                     return Err(io::Error::other("invalid privacy ring control command"));
                 }
             }

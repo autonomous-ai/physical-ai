@@ -539,9 +539,6 @@ pub struct HandControls {
     /// [`ended_by_power_cut`]): the first conversation says
     /// [`pai_msgs::BACK_LINE`], once ([`Self::take_back_line`]).
     back_after_cut: bool,
-    /// The onboarding walk is under way ([`Self::set_onboarding`]): a hold
-    /// on the head asks no sleep.
-    onboarding: bool,
     /// The paired computers' mutes ([`crate::control_mute`]): the voice's
     /// own once [`Self::restore`]d, a fixture's own in a test.
     control_mutes: crate::control_mute::ControlMutes,
@@ -1129,7 +1126,6 @@ impl HandControls {
             hold_line_ready: false,
             hold_line_asked: None,
             back_after_cut: false,
-            onboarding: false,
             control_mutes: crate::control_mute::ControlMutes::default(),
             control_held: false,
             #[cfg(test)]
@@ -1214,17 +1210,9 @@ impl HandControls {
         self.options.head_sleep()
     }
 
-    /// Whether the onboarding walk is under way, from its start until every
-    /// step has ended, as the coordinator last said before a poll (#3747,
-    /// the lead on #1711). Kept until said again: between conversations
-    /// there is no walk to ask. False until first said.
-    pub fn set_onboarding(&mut self, under_way: bool) {
-        self.onboarding = under_way;
-    }
-
     /// The person asked aloud for the lamp to sleep (`go_to_sleep`,
     /// #3748): the next [`Self::poll`] asks the same sleep a hand's hold
-    /// does, unless onboarding is under way.
+    /// does.
     pub fn ask_sleep(&mut self) {
         self.sleep_asked = true;
     }
@@ -1302,11 +1290,6 @@ impl HandControls {
         }
     }
 
-    /// What [`Self::set_onboarding`] last said.
-    pub fn onboarding(&self) -> bool {
-        self.onboarding
-    }
-
     /// When the person woke a hand's sleep, if they did within
     /// [`WOKEN_FRESH_US`] of `now_us`: once, for the conversation the wake
     /// opened to say its "hm?" (#1362). A wake older than that, held back
@@ -1329,11 +1312,10 @@ impl HandControls {
     }
 
     /// Whether the lamp sleeps from a hand's hold (or a sleep asked aloud),
-    /// and nothing else holds it: not a record it could not trust, not a person's own mute, not while the walk
-    /// is under way (#3747), and not under a paired computer's mute, which
+    /// and nothing else holds it: not a record it could not trust, not a person's own mute, and not under a paired computer's mute, which
     /// closed the microphones.
     pub fn asleep_by_choice(&self) -> bool {
-        self.asleep() && !self.unreadable() && !self.onboarding && !self.control_held()
+        self.asleep() && !self.unreadable() && !self.control_held()
     }
 
     /// The replug's line goes unsaid: the switch was read closed first.
@@ -1606,15 +1588,11 @@ impl HandControls {
                         // sleep a hand's 3 s hold on the head asks (#9036,
                         // the first builder's 09:36): in a conversation with
                         // the line switch on, owed to the sleep line; else at
-                        // once. Never during the walk. Never a mute.
+                        // once. Never a mute.
                         if let Some((began_us, released_us)) = effects.sleep_asked
                             && self.options.mute_record.is_some()
                         {
-                            if self.onboarding {
-                                eprintln!(
-                                    "pai-voice: the button's hold: no sleep, onboarding is under way"
-                                );
-                            } else if ready_for_line
+                            if ready_for_line
                                 && self.sleep_line
                                 && !self.muted()
                                 && self.hold_owed.is_none()
@@ -1687,9 +1665,9 @@ impl HandControls {
             self.fence_at(now_us);
         }
         // A sleep asked aloud (#3748): the same request a hand's hold makes,
-        // begun and asked now, and never while the walk is under way. Only
+        // begun and asked now. Only
         // with head sleep: a tap on the head is how it is woken.
-        if std::mem::take(&mut self.sleep_asked) && self.options.head_sleep() && !self.onboarding {
+        if std::mem::take(&mut self.sleep_asked) && self.options.head_sleep() {
             match self.receiver.request_sleep(now_us, now_us, now_us) {
                 Ok(true) => {
                     self.dirty = true;
@@ -1795,7 +1773,7 @@ impl HandControls {
     /// A hold's owed sleep (`PAI_SLEEP_LINE`, #3748), asked once its cue
     /// is no longer sounding, or at [`SLEEP_OWED_CAP_US`] from the Hold. A
     /// tap or new speech meanwhile does not cancel it: the person held the
-    /// head past three seconds. Never while the walk is under way.
+    /// head past three seconds.
     fn land_owed_sleep(&mut self, now_us: u64, observation: &mut Observation) {
         let sounding = std::mem::take(&mut self.cue_sounding);
         let Some(OwedHold {
@@ -1813,10 +1791,6 @@ impl HandControls {
         }
         self.hold_owed = None;
         let cue_seen = self.cue_seen_us.take();
-        if self.onboarding {
-            eprintln!("pai-voice: {who}: its owed sleep is dropped: onboarding is under way");
-            return;
-        }
         // When the contact began, for the receiver's fence: a hand that woke
         // the lamp cannot send it back (the reviewer's P1 on #4478). Asked
         // now, so a tap made while the cue sounded is older than the sleep.
@@ -1859,13 +1833,9 @@ impl HandControls {
         let mute = self.options.mute_record.is_some();
         match event.gesture {
             TouchGesture::Touch => earlier(&mut observation.head_touch_at_us, event.observed_us),
-            // Not while the walk is under way (#3747, the lead on #1711):
-            // giving way tells the person to hold the head, and the hold
-            // already counted as the touch at 20 ms. The latch stays open,
-            // and is said so, so Expression doesn't fold either.
             // With `PAI_SLEEP_LINE=on` (#3748) the hold's sleep is owed
             // until its cue has played ([`Self::land_owed_sleep`]).
-            TouchGesture::Hold if mute && !self.onboarding && self.sleep_line => {
+            TouchGesture::Hold if mute && self.sleep_line => {
                 if self.hold_owed.is_none() {
                     self.hold_owed = Some(OwedHold {
                         held_at: now_us,
@@ -1875,7 +1845,7 @@ impl HandControls {
                     });
                 }
             }
-            TouchGesture::Hold if mute && !self.onboarding => {
+            TouchGesture::Hold if mute => {
                 match self
                     .receiver
                     .request_sleep(now_us, event.began_us, event.observed_us)

@@ -5,8 +5,12 @@
 # Since the installed names' rename (#10966, the PM's c7765367041) a path is listed under its new name;
 # /run/lampos-x in the code or here is the same entry. The updater keeps its old names, so its own two
 # rows are written as they are on the lamp.
+/run/pai-act-run	own	the folder of pai-act's own player's socket (ruled c8063983025)
+/run/pai-act-run/run.sock	own	pai-act to its own player, one connection for each act; the player runs an act's file, so it has no bus and no network (ruled c8063983025)
 /run/pai-actions	own	a folder
 /run/pai-actions/call.sock	move	calls
+/run/pai-acts	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
+/run/pai-acts/library	own	the build's acts, laid out by pai-act for its own player to read (ruled c8063983025)
 /run/pai-agent	own	a folder
 /run/pai-agent/agent.sock	move	calls
 /run/pai-app-make	own	a folder
@@ -52,6 +56,7 @@
 /run/pai-eyes/who.sock	moved	who: the eyes bind no socket, and every caller asks on the bus's eyes/who and eyes/known (#10152); lamp-4ace's units name it no longer either (the PM's c7879222928)
 /run/pai-gateway-bin	own	a folder
 /run/pai-gateway-bin/skill-start	own	one program's own
+/run/pai-hermes-pictures	own	a folder: the pictures the tools of the lamp's agent give it, in memory, from the Hermes gateway's unit; pai-tasks deletes a work's there (ruled c8063983025)
 /run/pai-keeper-restart	own	a folder
 /run/pai-keeper-restart/restart.sock	keep	a root helper's socket (keeper restart)
 /run/pai-locks	own	a folder
@@ -121,6 +126,7 @@
 /run/pai-voice/spoken-asks.json	own	one program's own
 /run/pai-voice/task-asked.json	own	one program's own
 /run/pai-voice/thread.json	move	voice
+/run/pai-voice/typed.sock	own	a line typed on the lamp itself, `pai-voice type` to the voice, root alone; it carries a person's words (ruled c8063983025)
 /run/pai-voice/watches.json	own	one program's own
 /run/pai-waking	own	a folder
 /run/pai-waking/release.sock	move	voice
