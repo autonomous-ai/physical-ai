@@ -1728,9 +1728,6 @@ pub fn serve(
     let another_voice = Arc::new(std::sync::atomic::AtomicBool::new(false));
     // Whether anything tracks it: set where the one-face rule takes the flag.
     let another_voice_tracked = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    // Whether work can be handed over: a spoken stop naming the agent's work is the model's then,
-    // which has `stop_task` (0.185).
-    let has_tasks = tools.tasks.is_some();
     let declines = tools.decline;
     let app_start = app_taker.map(|taker| crate::app_triggers::AppStart(taker));
     // The relay's routes, asked on the runtime below (#2882).
@@ -1755,12 +1752,8 @@ pub fn serve(
         .with_memory_scope(boots.own, face_cache.clone())
         .checking_sounds(checked)
         .ending_spoken_stops(files.spoken_stop_ends)
-        .offering_task_stops(has_tasks)
         .holding_hand_on(files.said_as_heard)
-        .saying_the_limit()
-        // Words cut short in talk between people are never answered in a held
-        // line's place (#3945).
-        .letting_go_cut_words_said_to_a_person(true);
+        .saying_the_limit();
     // Every line's words by its own number, for `hearing/line`.
     if files.bus_root.is_some() {
         engine = engine
@@ -1877,48 +1870,6 @@ pub fn serve(
     // The next line's speech to text kept connected (#1712), and the first
     // line's opened before it (#2135); not with Parakeet ([`keeps_a_listener`]).
     engine = engine.keeping_a_listener_ready(keep_listener);
-    // A line whose words end before a name waits for it (#2135).
-    eprintln!(
-        "pai-voice second: a line whose words end before a name is answered no sooner than 2.5 s after its end"
-    );
-    engine = engine.waiting_for_a_name(true);
-    // A line that is only the lamp's name waits for the line after it, which
-    // is then said by it.
-    if pai_env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
-        .ok()
-        .as_deref()
-        == Some("on")
-    {
-        eprintln!(
-            "pai-voice second: a line that is only the lamp's name, or short and begun with it, is answered no sooner than 2.5 s after its end, and a line begun before then is said by it when one person said both (PAI_SECOND_NAME_CARRIES)"
-        );
-        engine = engine.carrying_the_name(true);
-        // A short line's heard words journaled, on test lamps only (#9784).
-        if pai_env::var(crate::second_provider::SHORT_LINE_TEXT_ENVIRONMENT)
-            .ok()
-            .as_deref()
-            == Some("on")
-        {
-            eprintln!(
-                "pai-voice second: a short line that is answered has its heard words journaled, 80 characters at most (PAI_SHORT_LINE_TEXT, test lamps only)"
-            );
-            engine = engine.journaling_short_lines(true);
-        }
-        // Under the simple call, the name alone is held back by day too: the
-        // lamp only looks, and a line within the stir's hold is said by it
-        // (#9784); and a called name's line takes the line after it that
-        // nothing tells apart (#10108). Always on, and only together
-        // (#10173): the look alone held the questions begun in its wait
-        // (Alex, 10 Dec, 26/40 to 5/40).
-        if crate::second_provider::simple_call_on() {
-            engine = engine
-                .looking_at_its_name(true)
-                .joining_a_called_names_line(true);
-        }
-    }
-    // A line the coordinator ended as only the lamp's name is a call only
-    // while its heard words are none or only the name (#8073).
-    engine = engine.judging_call_words(true);
     // The lamp's own words heard back are held as its echo, or taken out
     // of a mixed line's start or end (#2997).
     if pai_env::var(crate::second_provider::OWN_ECHO_ENVIRONMENT)
@@ -2294,72 +2245,6 @@ pub fn serve(
                 }
             }));
         }
-        // A line that cuts the one before it short is asked with that one's
-        // words when one person said both (`PAI_JOIN_CUT_WORDS`): by the
-        // prints, when the same-voice check runs for a rule above, or by
-        // one face seen speaking both, the same reader as above. With
-        // `PAI_SIMPLE_CALL`, which reads no face or voice, by the private
-        // room's stance alone ([`ONE_PERSON`], #10680), and only there.
-        if pai_env::var(crate::second_provider::JOIN_CUT_WORDS_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            let same: Option<SameSpeaker> = if crate::second_provider::simple_call_on() {
-                let same = one_person_said_both();
-                eprintln!(
-                    "{}",
-                    if same.is_some() {
-                        "pai-voice second: a line let out that cuts the one before it short, that one unanswered and its turn having run no call, is asked with its words: in the private room whoever speaks is the person; a held line's words are never asked (PAI_JOIN_CUT_WORDS, PAI_SIMPLE_CALL)"
-                    } else {
-                        "pai-voice second: cut words are not joined: the one rule reads no face or voice, and the lamp is not a private room (PAI_JOIN_CUT_WORDS, PAI_SIMPLE_CALL, PAI_PRIVATE_ROOM)"
-                    }
-                );
-                same
-            } else {
-                eprintln!(
-                    "pai-voice second: a line that cuts the one before it short, that one unanswered, is asked with its words when the same voice or one face said both, or, let out, when nothing shows a second person (PAI_JOIN_CUT_WORDS)"
-                );
-                if let Ok(mut heeding) = heeding.lock() {
-                    heeding.opening_the_eyes(files.bus_root.as_deref());
-                }
-                let same = heeding.clone();
-                Some(Arc::new(move |cut, request| {
-                    same.lock().map_or(
-                        Joined::Not("the rule is not readable".to_owned()),
-                        |mut heeding| heeding.same_speaker(cut, request),
-                    )
-                }))
-            };
-            if let Some(same) = same {
-                engine = engine
-                    .joining_cut_words(same)
-                    // A joined line's answer was never played: not history.
-                    .unsaying_joined(Arc::new(crate::thread::unsay));
-            }
-        }
-        // The lamp's name carries to the line after it only when one person
-        // said both, as the join tells it (`PAI_SECOND_NAME_CARRIES`): the
-        // same reader of the eyes, the rooms kept for each line.
-        if pai_env::var(crate::second_provider::NAME_CARRIES_ENVIRONMENT)
-            .is_ok_and(|value| value == "on")
-        {
-            if let Ok(mut heeding) = heeding.lock() {
-                heeding.opening_the_eyes(files.bus_root.as_deref());
-            }
-            let (same, kept) = (heeding.clone(), heeding.clone());
-            engine = engine.telling_one_speaker(
-                Arc::new(move |name, request| {
-                    same.lock().map_or(
-                        Joined::Not("the rule is not readable".to_owned()),
-                        |mut heeding| heeding.one_speaker(name, request),
-                    )
-                }),
-                Arc::new(move |request, said| {
-                    if let Ok(mut heeding) = kept.lock() {
-                        heeding.keep_unjudged(request, said);
-                    }
-                }),
-            );
-        }
         // A known person's keep on a line no face was seen speaking is theirs
         // (its reads the room's) when their known face was the one face in
         // view and the rule heard no other voice in the conversation
@@ -2450,16 +2335,12 @@ pub fn serve(
                 // it (#1712).
                 let since = Arc::clone(&hearings);
                 engine = engine
-                    .knowing_the_name_in_a_line(Arc::new(move |window| hearings.best(window)))
                     .knowing_the_name_heard(Arc::new(move |from_us| since.named_since(from_us)));
             }
             Err(why) => eprintln!(
                 "pai-voice second: a short sound is held as before, whatever pai-name heard in it, and a name heard in a line cut short is not the next line's: pai-name's hearings {why} (#7891)"
             ),
         }
-        // A line that was only the lamp's name with no words back is judged
-        // by its own empty words (#8114).
-        engine = engine.judging_a_wordless_call_by_its_words();
         if route.only_voice
             && let Ok(mut heeding) = heeding.lock()
         {
@@ -2494,12 +2375,6 @@ pub fn serve(
             if let Ok(mut heeding) = opening.lock() {
                 heeding.attention.turn_opened(request);
             }
-        }));
-        engine = engine.heeding(Arc::new(move |request, said, heard, from, lead| {
-            heeding
-                .lock()
-                .ok()
-                .and_then(|mut heeding| heeding.heed_led(request, said, heard, from, lead))
         }));
     }
     // The second route without the rule has no prints: still this route's
@@ -2575,16 +2450,6 @@ pub fn serve(
                 lamp_just_asked(thread, request, Instant::now())
             })
             .unwrap_or_default()
-        }));
-    }
-    // Short replies carry (#8772): in a conversation going on, a
-    // checked sound with a word in it is judged as a line, the lamp's last
-    // words a question or not.
-    if checked {
-        let file = thread.clone();
-        engine = engine.carrying_short_sounds_in_conversation(Arc::new(move |_request| {
-            crate::thread::current(file.as_deref(), |thread| thread.going_on(Instant::now()))
-                .unwrap_or_default()
         }));
     }
     let runtime = tokio::runtime::Builder::new_current_thread()

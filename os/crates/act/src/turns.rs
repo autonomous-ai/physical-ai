@@ -1682,7 +1682,7 @@ impl Turns {
     }
 
     /// A request as its part's ask: None when there's nothing to send.
-    fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
+    pub(crate) fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
         let line_us = self.line_us(request);
         if let Some(line_us) = line_us {

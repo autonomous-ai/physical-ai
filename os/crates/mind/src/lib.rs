@@ -717,6 +717,10 @@ pub trait Senses: Send + Sync + 'static {
     fn shut_us(&self) -> u64 {
         0
     }
+    /// Whether a running app took the line `line` ([`held::Calls::taken`]): false by default.
+    fn taken(&self, _line: &str) -> bool {
+        false
+    }
 }
 
 /// After a newer line of the voice's ends with no verdict yet, how long an answer's acts still

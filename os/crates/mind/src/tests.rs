@@ -337,6 +337,10 @@ impl acts::Actors for Stage {
             return Err("cut".to_owned());
         }
         let first = format!("{}-s1", piece.talk);
+        // One with no words is no talk: it says that its line gets none.
+        if piece.has_nothing() {
+            return Ok(());
+        }
         if piece.n == 1 {
             assert_eq!(call_id, first);
             self.said
@@ -9144,6 +9148,9 @@ impl Senses for Room {
     fn shut_us(&self) -> u64 {
         self.judged.shut_us()
     }
+    fn taken(&self, line: &str) -> bool {
+        self.judged.taken(line)
+    }
     fn answering_now(&self) -> Option<String> {
         self.answering.lock().unwrap().clone()
     }
@@ -9361,6 +9368,8 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     };
     tokio::join!(mind.hear_aloud(asked), stopping);
     assert_eq!(stage.said.lock().unwrap().len(), 1, "the remark alone");
+    // The voice is told, or the lamp would think of the answer on.
+    assert_eq!(told_nothing(&stage), ["h-1.2-3"]);
     // A pause it isn't sure of may be "Hey Lamp" itself: it ends nothing.
     let unsure = crate::held::Calls::default();
     unsure.keep(&pai_msgs::CallVerdict {
@@ -9380,6 +9389,47 @@ async fn a_stop_ends_an_answer_that_has_not_begun_or_is_between_two_parts() {
     tokio::join!(mind.hear_aloud(asked), stopping);
     assert_eq!(stage.said.lock().unwrap().len(), 1);
     assert_eq!(stage.unsaid.lock().unwrap().len(), 1);
+}
+
+/// The lines the voice was told get no words.
+fn told_nothing(stage: &Stage) -> Vec<String> {
+    let pieces = stage.pieces.lock().unwrap();
+    let nothing = pieces.iter().filter(|(piece, _)| piece.has_nothing());
+    nothing.filter_map(|(_, line)| line.clone()).collect()
+}
+
+/// An app that takes the line by its own trigger answers it itself: the lamp says nothing to it,
+/// before the answer's first word or after, and the voice is told. One that took another line, or
+/// was offered it only after, ends nothing.
+#[tokio::test]
+async fn a_line_an_app_took_is_the_apps_to_answer() {
+    let offer = |turn: u64, line: &str| pai_msgs::AppTrigger {
+        turn,
+        line: Some(line.to_owned()),
+        app: "lessons".into(),
+        trigger: "start my lesson".into(),
+        phrase: "start my lesson".into(),
+        at_ms: 1,
+    };
+    let took = |turn: u64| pai_msgs::AppTook {
+        turn,
+        app: "lessons".into(),
+    };
+    for (turn, at_us, answered) in [(7, 20, false), (8, 20, true), (7, 5, true)] {
+        let slow = Turn::says(&["Your lesson begins."]).every(Duration::from_millis(400));
+        let (mind, model, room, stage, _) = in_a_room(Room::default(), Some(Went::Did), vec![slow]);
+        let asked = said_ago("h-1.2-3", "start my lesson", 1);
+        let taking = async {
+            asked_times(&model, 1).await;
+            // Read in either order: they are two topics.
+            room.judged.keep_taken(took(turn), at_us);
+            room.judged.keep_offer(offer(7, "h-1.2-3"), 10);
+        };
+        tokio::join!(mind.hear_aloud(asked), taking);
+        assert_eq!(!stage.said.lock().unwrap().is_empty(), answered, "{turn}");
+        let nothing: &[&str] = if answered { &[] } else { &["h-1.2-3"] };
+        assert_eq!(told_nothing(&stage), nothing, "{turn}");
+    }
 }
 
 /// The gate's word on the senses.
@@ -9413,6 +9463,7 @@ async fn a_mute_ends_the_answers_to_all_that_was_heard_before_it() {
     };
     tokio::join!(mind.hear_aloud(louder), muting);
     assert!(stage.said.lock().unwrap().is_empty());
+    assert_eq!(told_nothing(&stage), ["h-1.2-3"]);
     let asked = stage.asked.lock().unwrap();
     assert!(
         asked.iter().all(|(_, _, ask)| ask["op"] != "remember"),

@@ -426,7 +426,7 @@ impl Mind {
         }
         loop {
             let turn = self.aloud_turn.lock().await;
-            self.let_go_of_the_waiting();
+            self.let_go_of_the_waiting().await;
             if !self.waits(&id) {
                 return None;
             }
@@ -472,7 +472,7 @@ impl Mind {
     /// line was said since, or a stop.
     pub async fn hear_no_words(&self, sound: String, start_us: u64, was: LineWas) -> Option<Heard> {
         let _turn = self.aloud_turn.lock().await;
-        self.let_go_of_the_waiting();
+        self.let_go_of_the_waiting().await;
         let cut = self.last_cut.lock().ok().and_then(|cut| cut.clone());
         let ids = [sound.clone()];
         let mut line = Line {
@@ -611,15 +611,23 @@ impl Mind {
     }
 
     /// Lets go of what need not be answered any more: what was said before the person's own stop
-    /// or "wait", or before a forget, and what they asked for that was already asked of an actor.
-    fn let_go_of_the_waiting(&self) {
+    /// or "wait", or before a forget, what they asked for that was already asked of an actor, and
+    /// what an app took. The voice is told of each: the lamp thinks of its answer until then.
+    async fn let_go_of_the_waiting(&self) {
         let forgot_us = self.senses.forgot_us();
-        if let Ok(mut waiting) = self.waiting.lock() {
-            waiting.retain(|one| {
-                one.at_us > forgot_us
-                    && !self.ended_since(&one.line)
-                    && !self.held.has_acted(&one.line.line)
-            });
+        let over: Vec<Waiting> = self.waiting.lock().map_or_else(
+            |_| Vec::new(),
+            |mut waiting| {
+                let over = waiting.extract_if(.., |one| {
+                    one.at_us <= forgot_us
+                        || self.ended_since(&one.line)
+                        || self.held.has_acted(&one.line.line)
+                });
+                over.collect()
+            },
+        );
+        for one in over {
+            self.nothing_to_say(&one.line.line).await;
         }
     }
 
@@ -628,11 +636,14 @@ impl Mind {
     /// The voice ends by it only what it is saying.
     /// So does a mute, of every line that began before it: the line it cut may be told as over
     /// a little after it.
+    /// And so does an app that took the line by its own trigger: it answers that one itself.
     fn ended_since(&self, line: &Line) -> bool {
-        self.senses.stopped_us() > line.said_us() || self.senses.shut_us() > line.start_us
+        self.senses.stopped_us() > line.said_us()
+            || self.senses.shut_us() > line.start_us
+            || self.senses.taken(&line.line)
     }
 
-    /// Returns once the person has ended what `line` asked, by a stop, a "wait" or a mute.
+    /// Returns once what `line` asked is over, by a stop, a "wait", a mute, or an app that took it.
     pub(crate) async fn until_ended(&self, line: &Line) {
         self.ended(&|| !self.ended_since(line)).await;
     }
@@ -671,6 +682,8 @@ impl Mind {
         let (written_tx, written) = oneshot::channel();
         let marks = Some(WordMarks::default());
         let newest = || self.newest.load(Ordering::SeqCst) == turn;
+        // One line of several that an app took ends the answer to them all: the others get their own.
+        let ended = || self.ended_since(oldest) || lines.iter().any(|line| self.senses.taken(line));
         let told = Told {
             written: written_tx,
             heard,
@@ -685,10 +698,10 @@ impl Mind {
         let (heard, ()) = tokio::join!(
             self.hear_as(turn, id.clone(), line, out, marks, Some(told)),
             async {
-                let on = || newest() && !self.ended_since(oldest);
+                let on = || newest() && !ended();
                 let mut taken = Vec::new();
                 let said = self.say_talk(&talk, on, words, written, &mut taken).await;
-                if said == Said::Unheard || self.ended_since(oldest) {
+                if said == Said::Unheard || ended() {
                     // The lines still wait, and the next one is told so. So does one begun after the
                     // stop that ended the answer.
                     self.wait_for_an_answer(taken);
@@ -696,13 +709,13 @@ impl Mind {
                     self.answered(talk.lines);
                 }
                 self.owed_answered(&answers, self.heard_of(&answers, said));
-                self.let_go_of_the_waiting();
+                self.let_go_of_the_waiting().await;
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);
                 let _ = heard_tx.send(matches!(said, Said::Whole | Said::Cut(_)));
             }
         );
-        (heard, newest() && !self.ended_since(oldest))
+        (heard, newest() && !ended())
     }
 
     /// The answer to `line`, for whoever is asked before the voice has told its line. One cut is

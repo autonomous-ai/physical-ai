@@ -87,13 +87,6 @@ const ROOT: u32 = 0;
 /// The newest typed lines the mind has, by their `hearing/line` ids.
 static TAKEN: Mutex<VecDeque<String>> = Mutex::new(VecDeque::new());
 
-/// Whether `line` was typed, so that the voice has no turn open for its answer.
-pub(crate) fn is_one(line: &str) -> bool {
-    TAKEN
-        .lock()
-        .is_ok_and(|taken| taken.iter().any(|of| of == line))
-}
-
 pub(crate) fn took(line: &str) {
     if let Ok(mut taken) = TAKEN.lock() {
         taken.push_back(line.to_owned());
