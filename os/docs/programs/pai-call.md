@@ -34,6 +34,7 @@ One question for each line heard: was it for the lamp? The answer is `call/verdi
 | `skills/events` | – | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
 | `thought/listening` | – | `pai-thought` |
+| `voice/line` | – | `pai-voice` |
 | `voice/state` | – | `pai-voice` |
 
 ## What it writes

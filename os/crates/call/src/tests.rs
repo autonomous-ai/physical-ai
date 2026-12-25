@@ -393,7 +393,7 @@ fn a_stop_keeps_the_window_from_where_it_cut_and_ends_the_calls_carry() {
     // The product owner, 27 Nov: "any conversation has a 20s window".
     let mut call = Call::new();
     spoke_until(&mut call, 110 * S);
-    call.said(Went::Cut);
+    call.said("answer", Went::Cut, 140 * S);
     begun(&mut call, "after-a-stop", 125 * S);
     assert_eq!(why(&mut call, 125 * S), Some(CalledWhy::Window));
     // A stop ends the call's carry. After a stop the window from the cut
@@ -405,11 +405,47 @@ fn a_stop_keeps_the_window_from_where_it_cut_and_ends_the_calls_carry() {
     assert_eq!(why(&mut call, 101 * S), Some(CalledWhy::Name));
     assert_eq!(call.called_us, Some(101 * S));
     spoke_until(&mut call, 102 * S);
-    call.said(Went::Cut);
+    call.said("answer", Went::Cut, 140 * S);
     assert_eq!(call.called_us, None);
     call.turn("hey-lamp", TurnState::Ended, 103 * S);
     assert_eq!(call.called_us, None);
     assert_eq!(call.words_ended_us, Some(102 * S));
+}
+
+/// A hello or a remark is never "speaking" on `voice/state`: only its outcome says where it ended.
+/// "Good morning, how did you sleep?" "Quite well, thanks."
+#[test]
+fn a_line_after_words_the_voices_state_never_showed_goes_on_with_them() {
+    for went in [Went::Did, Went::Cut] {
+        let mut call = Call::new();
+        call.unshown(Some("hello"));
+        call.said("hello", went, 100 * S);
+        begun(&mut call, "quite-well", 100 * S + WINDOW_US);
+        assert_eq!(why(&mut call, 100 * S + WINDOW_US), Some(CalledWhy::Window));
+    }
+    // Never begun, it was not said.
+    let mut call = Call::new();
+    call.said("hello", Went::Dropped, 100 * S);
+    begun(&mut call, "to-somebody-else", 101 * S);
+    assert!(take(&mut call, 101 * S).is_empty());
+}
+
+/// Each line has one end: a shown answer's is where `voice/state` left speaking, though its outcome
+/// comes seconds later, with a hello before it or asked for while it was said.
+#[test]
+fn an_answers_late_outcome_moves_no_end() {
+    let mut call = Call::new();
+    call.unshown(Some("hello"));
+    call.said("hello", Went::Did, 90 * S);
+    spoke_until(&mut call, 100 * S);
+    call.said("answer", Went::Cut, 104 * S);
+    assert_eq!(call.words_ended_us, Some(100 * S));
+    // The remark that waited for the answer ends later, by its own outcome.
+    call.unshown(Some("remark"));
+    call.said("answer", Went::Did, 105 * S);
+    assert_eq!(call.words_ended_us, Some(100 * S));
+    call.said("remark", Went::Did, 108 * S);
+    assert_eq!(call.words_ended_us, Some(108 * S));
 }
 
 #[test]

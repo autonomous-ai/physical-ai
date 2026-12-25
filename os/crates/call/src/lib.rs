@@ -195,6 +195,8 @@ pub struct Call {
     words_ended_us: Option<u64>,
     /// The lamp speaks now (`voice/state`).
     speaking: bool,
+    /// The ask whose line plays now, unseen on `voice/state` ([`Call::unshown`]).
+    unshown: Option<String>,
     /// When the lamp was last seen speaking.
     speaking_seen_us: Option<u64>,
     /// Where the call's carry runs from: the end of the last line called by
@@ -616,9 +618,25 @@ impl Call {
             .is_some_and(|acted_us| at_us <= acted_us.saturating_add(ACTED_US))
     }
 
-    /// How an act of the voice's went (`robot/outcome`): a stop ends the call's carry. Where its
-    /// words ended is `voice/state`'s to tell ([`Self::voice`]): this comes seconds after a cut.
-    pub fn said(&mut self, went: Went) {
+    /// A line that is no reply begins (`voice/line`), said for `ask`: a hello, a remark, a skill's
+    /// words. `voice/state` never shows it as speech, so that a computer's hold on the body outlives
+    /// its own say; only its outcome tells where it ended ([`Self::said`]).
+    pub fn unshown(&mut self, ask: Option<&str>) {
+        self.unshown = ask.map(str::to_owned);
+    }
+
+    /// How the voice's act for `ask` went (`robot/outcome`), at `at_us`. Each of the lamp's lines has
+    /// one end: of a line `voice/state` showed, that is the one told there ([`Self::voice`]), and this,
+    /// seconds after a cut, doesn't move it; of any other, it is this. A stop ends the call's carry.
+    pub fn said(&mut self, ask: &str, went: Went, at_us: u64) {
+        if self.unshown.as_deref() == Some(ask) {
+            self.unshown = None;
+            if matches!(went, Went::Did | Went::Cut) {
+                self.words_ended_us = Some(at_us);
+                // `spoke_at` is of the speech `voice/state` showed.
+                self.speech_began_us = None;
+            }
+        }
         if went == Went::Cut {
             self.called_us = None;
         }

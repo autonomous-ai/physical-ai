@@ -4,8 +4,8 @@
 #![cfg(not(target_os = "linux"))]
 use pai_bus::{Bus, Subscriber, monotonic_us};
 use pai_msgs::{
-    BodyNow, BodyPosture, CallKind, CallVerdict, CalledWhy, HearingLine, HearingTurn, StopHeard,
-    ThoughtListening, VoiceState,
+    BodyNow, BodyPosture, CallKind, CallVerdict, CalledWhy, HearingLine, HearingTurn, RobotOutcome,
+    SaidLine, StopHeard, ThoughtListening, VoiceState,
 };
 use serde_json::json;
 use std::process::{Child, Command, Stdio};
@@ -192,6 +192,52 @@ fn the_program_calls_a_line_its_words_were_just_cut_for() {
     turns.publish_json(monotonic_us(), &turn).unwrap();
     let verdict = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
     assert_eq!(verdict.line, "l-10");
+    assert_eq!(verdict.called.why, Some(CalledWhy::Window));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// An answer to a hello the lamp said by itself: `voice/state` never says "speaking" for it, so where it
+/// ended is its outcome's to tell.
+#[test]
+fn the_program_calls_an_answer_to_a_hello_the_state_never_showed() {
+    let root = std::path::PathBuf::from(format!("/tmp/pcall-{}-hello", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let bus = Bus::new(&root).unwrap();
+    let mut verdicts = bus.subscribe(CallVerdict::TOPIC, "test").unwrap();
+    let mut lines = bus
+        .publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), "voice")
+        .unwrap();
+    let mut outcomes = bus
+        .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")
+        .unwrap();
+    let mut turns = bus
+        .publisher_declared(HearingTurn::TOPIC, &HearingTurn::declaration(), "voice")
+        .unwrap();
+    let _running = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-call"))
+            .args(["--bus-root", root.to_str().unwrap()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    let up_by = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(ThoughtListening::TOPIC).unwrap().is_empty() {
+        assert!(Instant::now() < up_by, "pai-call never listened");
+        sleep(Duration::from_millis(10));
+    }
+    let line = json!({"text": "Good morning.", "by": "lamp", "source": "exact", "ask": "hello-1"});
+    lines.publish_json(monotonic_us(), &line).unwrap();
+    sleep(Duration::from_millis(200));
+    let ended_us = monotonic_us();
+    let outcome = json!({"ask": "hello-1", "who": "voice", "what": "say", "outcome": "did", "at_us": ended_us, "took_ms": 200});
+    outcomes.publish_json(ended_us, &outcome).unwrap();
+    sleep(Duration::from_millis(200));
+    let turn = json!({"line": "l-2", "state": "speaking", "since_us": ended_us + 100_000});
+    turns.publish_json(monotonic_us(), &turn).unwrap();
+    let verdict = verdict(&mut verdicts, Duration::from_secs(5)).expect("a verdict");
+    assert_eq!(verdict.line, "l-2");
     assert_eq!(verdict.called.why, Some(CalledWhy::Window));
     let _ = std::fs::remove_dir_all(&root);
 }
