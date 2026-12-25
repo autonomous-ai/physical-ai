@@ -911,6 +911,7 @@ impl Door {
         )
     }
 
+    /// With the product's reach of the base (`--reach 150,15,1,250`).
     #[cfg(test)]
     pub(crate) fn start(
         bus: &Bus,
@@ -918,7 +919,7 @@ impl Door {
         moves: Loaded,
         simulated: bool,
     ) -> io::Result<Self> {
-        let sent = Sent::besides(&moves);
+        let sent = Sent::within_besides(250, &moves);
         Self::start_with(server, moves, sent, simulated, Outcomes::on(bus)?)
     }
 
