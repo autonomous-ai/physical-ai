@@ -536,6 +536,7 @@ pub fn act(
             work: None,
             piece: None,
             said_us: None,
+            task: None,
         }))
     };
     let refused = |why: &str| (None, json!({"ok": false, "why": why}));

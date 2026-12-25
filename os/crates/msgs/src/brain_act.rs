@@ -21,8 +21,8 @@ pub fn rank(from: ActFrom) -> u8 {
         ActFrom::App => 2,
         ActFrom::Attention => 3,
         ActFrom::Talk => 4,
-        // A skill's step, as the brain's own acts and the run itself.
-        ActFrom::Thought | ActFrom::Skill => 5,
+        // A skill's step or an agent's, as the brain's own acts and the run itself.
+        ActFrom::Thought | ActFrom::Skill | ActFrom::Agent => 5,
         ActFrom::Expression => 6,
     }
 }
@@ -261,8 +261,20 @@ impl ActAskReply {
     pub const TOPIC: &str = "act/ask/reply";
     /// What became of the ask.
     pub const TURNS: [&str; 3] = ["given", "waits", "refused"];
-    /// Its askers, as the kernel names them: the talker.
-    pub const CALLERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-mind.service", "pai")];
+    /// Its askers, as the kernel names them: the talker, and for an agent's work its door and
+    /// `pai-tasks` ([`Self::may_ask`]).
+    pub const CALLERS: &[pai_bus::Writer] = &[
+        pai_bus::Writer::new(Self::TALKER, "pai"),
+        pai_bus::Writer::new("pai-control.service", "pai"),
+        pai_bus::Writer::new("pai-tasks.service", "pai"),
+    ];
+    const TALKER: &str = "pai-mind.service";
+
+    /// Whether `unit` may ask as `from`: the talker for itself, the other two for an agent alone.
+    /// No unit is named off a lamp, where one user runs them all.
+    pub fn may_ask(unit: Option<&str>, from: ActFrom) -> bool {
+        unit.is_none_or(|unit| (unit == Self::TALKER) != (from == ActFrom::Agent))
+    }
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

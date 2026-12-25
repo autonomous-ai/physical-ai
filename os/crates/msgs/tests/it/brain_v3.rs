@@ -2920,6 +2920,37 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     assert!(big_args.check().is_err());
 }
 
+/// An agent's act names its work and says nothing of who asked; no other act names one. Its door
+/// asks for an agent alone, and the talker never does.
+#[test]
+fn an_agents_act_names_its_work_and_never_who_asked() {
+    use pai_msgs::ActFrom;
+    let ask = |from: &str, task: serde_json::Value, kind: &str, by: Option<&str>| {
+        let request: pai_msgs::ActRequest = serde_json::from_value(serde_json::json!({
+            "id": "a1", "at_us": 1, "from": from, "task": task, "asked_by": by,
+            "action": {"kind": kind, "what": "nod"}}))
+        .unwrap();
+        request.check().is_ok()
+    };
+    assert!(ask("agent", 7.into(), "body", None));
+    assert!(!ask("agent", 7.into(), "body", Some("line-1")));
+    assert!(!ask("agent", 7.into(), "skill", None));
+    assert!(!ask("agent", 0.into(), "body", None));
+    assert!(!ask("agent", ().into(), "body", None));
+    assert!(!ask("talk", 7.into(), "body", None));
+    assert!(ask("talk", ().into(), "body", None));
+    let may = pai_msgs::ActAskReply::may_ask;
+    for (unit, from, asks) in [
+        ("pai-mind.service", ActFrom::Talk, true),
+        ("pai-mind.service", ActFrom::Agent, false),
+        ("pai-control.service", ActFrom::Agent, true),
+        ("pai-control.service", ActFrom::Talk, false),
+        ("pai-tasks.service", ActFrom::Agent, true),
+    ] {
+        assert_eq!(may(Some(unit), from), asks, "{unit} {from:?}");
+    }
+}
+
 /// `act/ask` says given, waits or refused: only what waits is behind another act, and a refusal
 /// says why. A setting is the talker's to ask, never a step's.
 #[test]
