@@ -23,6 +23,7 @@ Until 25 December 2026 `pai-actions` did.
 | Asked | Way | Answered |
 |---|---|---|
 | A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
+| A developer's program's own line of a change (`set`, `cancel`, `snooze`, …), through `pai-bridge` | `act/ask` as `schedule_change`, the line whole | the same, with the schedule's own reply |
 | A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
 | A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one `robot/outcome` named `schedule_change` |
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |

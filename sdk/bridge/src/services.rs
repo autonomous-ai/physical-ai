@@ -55,7 +55,7 @@ const CONNECT_WITHIN: Duration = Duration::from_secs(2);
 const DATAGRAM_WITHIN: Duration = Duration::from_secs(1);
 /// How long a one-line call may take to answer: an eyes' remember takes up
 /// to about 6 s, a tool's call about 1.5 s.
-const LINE_WITHIN: Duration = Duration::from_secs(30);
+pub(crate) const LINE_WITHIN: Duration = Duration::from_secs(30);
 /// How long `think/fast` may take: the model answers in about a second.
 const THINK_FAST_WITHIN: Duration = Duration::from_secs(30);
 /// `robot/socket`'s wait for reply lines unless the caller says, and its most.
@@ -267,9 +267,7 @@ pub(crate) async fn call(
         Service::ActionsTools => actions_tools(shared.config.bus.root(), sockets).await,
         Service::SkillsCall => tool_call(&sockets.skills, request).await,
         Service::SkillsTools => tools(&sockets.skills).await,
-        Service::ScheduleCall => {
-            one_line(&sockets.schedule, &Value::Object(request), LINE_WITHIN).await
-        }
+        Service::ScheduleCall => schedule_call(shared.config.bus.root(), sockets, request).await,
         // Not for this cut: pai-memory's socket is its own user's alone
         // (0600), and a developer-mode way in comes later.
         Service::MemoryCall => Err(MEMORY_CLOSED.to_owned()),
@@ -500,8 +498,8 @@ async fn tool_call(folder: &Path, request: Map<String, Value>) -> Result<Value, 
 const VOLUME_SOURCE: &str = "bridge";
 
 /// `actions/call`: the speaker's volume is the voice's where the lamp has it so ([`volume`]),
-/// timers and reminders the schedule's ([`timers`]); any other, and every one on an older lamp,
-/// is `pai-actions`'.
+/// timers and reminders the schedule's ([`timers`]), the light's seven the light's one tool
+/// ([`crate::light`]); any other, and every one on an older lamp, is `pai-actions`'.
 async fn actions_call(
     root: &Path,
     sockets: &Sockets,
@@ -516,8 +514,8 @@ async fn actions_call(
     tool_call(&sockets.actions, request).await
 }
 
-/// The answer to a function `pai-actions` no longer does, from whoever does it now; `None` for
-/// one it still does.
+/// The answer to a function `pai-actions` no longer does, from whoever does it now, and on a
+/// lamp without it the refusal of any other; `None` for one it still does.
 async fn moved(
     root: &Path,
     sockets: &Sockets,
@@ -527,12 +525,65 @@ async fn moved(
     if let Some(reply) = volume(root, name, args.clone()).await? {
         return Ok(Some(reply));
     }
-    timers(root, sockets, name, args).await
+    if let Some(reply) = crate::light::call(root, sockets, name, &args).await? {
+        return Ok(Some(reply));
+    }
+    if let Some(reply) = timers(root, sockets, name, args).await? {
+        return Ok(Some(reply));
+    }
+    // Where `pai-actions` is gone, what nobody else does is answered as it answered it.
+    let gone = matches!(sockets.actions.join("call.sock").try_exists(), Ok(false));
+    Ok(gone.then(|| json!({"ok": false, "error": "I can't do that."})))
+}
+
+/// What a line of the schedule's can ask without changing anything.
+const SCHEDULE_READS: [&str; 4] = ["status", "list", "list_set", "get"];
+
+/// The one name under which a program's own line of a change is asked of `act/ask`.
+#[cfg(test)]
+const SCHEDULE_CHANGE: &str = pai_msgs::Actor::SCHEDULE_CHANGE;
+
+/// `schedule/call`: a line that only reads goes to the schedule's socket, and so does every line
+/// on an older lamp. Any other is a change, asked of `act/ask` whole, so that the schedule checks
+/// its guard and answers it as it would on its socket.
+async fn schedule_call(
+    root: &Path,
+    sockets: &Sockets,
+    line: Map<String, Value>,
+) -> Result<Value, String> {
+    use pai_schedule::tools as schedule;
+    let op = line.get("op").and_then(Value::as_str).unwrap_or_default();
+    let reads = SCHEDULE_READS.contains(&op)
+        || (op == "call" && line.get("name").and_then(Value::as_str) == Some(schedule::LIST));
+    if reads || actions_has(&sockets.actions, "set_timer").await {
+        return one_line(&sockets.schedule, &Value::Object(line), LINE_WITHIN).await;
+    }
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || change_of_the_schedule(&root, Value::Object(line)))
+        .await
+        .map_err(|_| "the ask for the schedule was lost".to_owned())?
+}
+
+/// `line` asked of `act/ask` as a person's own app asks: the schedule's own reply, whole, or the
+/// action layer's refusal with its code.
+fn change_of_the_schedule(root: &Path, line: Value) -> Result<Value, String> {
+    let why = match act_ask::schedule_change(root, VOLUME_SOURCE, &line, pai_schedule::door::WITHIN)
+    {
+        Ok(said) => return Ok(said),
+        Err(NotDone::NotAsked(why)) => why,
+        Err(_) => return Err("no answer came: the change may have been made".to_owned()),
+    };
+    let error = if why == "bad_request" {
+        "that line is too long for the lamp to take"
+    } else {
+        "the lamp didn't change its timers"
+    };
+    Ok(json!({"ok": false, "code": why, "error": error}))
 }
 
 /// Whether `pai-actions` lists `name` among its functions: on a lamp from before the timers and
 /// reminders became `pai-schedule`'s own (contract 0.173) it does.
-async fn actions_has(folder: &Path, name: &str) -> bool {
+pub(crate) async fn actions_has(folder: &Path, name: &str) -> bool {
     tools(folder).await.is_ok_and(|listed| {
         listed["tools"]
             .as_array()
@@ -571,10 +622,16 @@ async fn timers(
     .map_err(|_| "the ask for the timer was lost".to_owned())
 }
 
-/// `actions/tools`: `pai-actions`' functions, and the volume's where the voice has it, so a
-/// program that looks for `volume_up` still finds it.
+/// `actions/tools`: `pai-actions`' functions, the volume's where the voice has it, and the
+/// light's where there is one, so a program that looks for `volume_up` still finds it.
 async fn actions_tools(root: &Path, sockets: &Sockets) -> Result<Value, String> {
-    let mut listed = tools(&sockets.actions).await?;
+    // A lamp without `pai-actions` has no list of its own: what the bridge serves is still told.
+    let without = matches!(sockets.actions.join("tools.json").try_exists(), Ok(false));
+    let mut listed = if without {
+        json!({"tools": []})
+    } else {
+        tools(&sockets.actions).await?
+    };
     let level = volume(root, pai_ipc::volume_call::LEVEL, json!({})).await;
     let none = || json!({"type": "object", "properties": {}});
     let listing = |name: &str, description: &str, parameters: Option<Value>| {
@@ -590,6 +647,7 @@ async fn actions_tools(root: &Path, sockets: &Sockets) -> Result<Value, String> 
         let schedule = pai_schedule::tools::catalog().into_iter();
         moved.extend(schedule.map(|f| listing(f.name, f.description, f.parameters)));
     }
+    moved.extend(crate::light::listed(root));
     if let Some(list) = listed["tools"].as_array_mut() {
         for function in moved {
             if list.iter().all(|tool| tool["name"] != function["name"]) {
@@ -748,6 +806,15 @@ async fn any_socket(
         Some(value) => value.to_string().into_bytes(),
         None => return Err("line is what to send: JSON, or a string sent as it is".into()),
     };
+    // A change of the schedule's asked of its socket itself goes where `schedule/call`'s does.
+    // A line with no `op` is no line of the schedule's: its socket refuses it, as before.
+    if path == &sockets.schedule
+        && let Ok(Value::Object(asked)) = serde_json::from_slice(&line)
+        && asked.get("op").is_some_and(Value::is_string)
+    {
+        let reply = schedule_call(root, sockets, asked).await?;
+        return Ok(json!({"lines": [reply]}));
+    }
     // The same asked of `pai-actions`' socket itself goes where `actions/call`'s does.
     if *path == sockets.actions.join("call.sock")
         && let Ok(asked) = serde_json::from_slice::<Value>(&line)
@@ -984,6 +1051,141 @@ mod tests {
         assert_eq!(asked[0]["action"]["what"], "set_timer");
         assert!(asked[0].get("caller").is_none());
         let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// A change on the schedule's line is asked whole under one name and the schedule's reply
+    /// handed back; a read goes to its socket, which isn't there here.
+    #[test]
+    fn a_schedules_own_change_is_asked_whole() {
+        use pai_ipc::private_call::fake_server;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let root = pai_ipc::eyes_who::test_root();
+        std::fs::create_dir(&root).unwrap();
+        pai_bus::Bus::new(&root).unwrap();
+        let sockets = Sockets::under(&root.join("run"));
+        let ask = |line: Value| {
+            let Value::Object(line) = line else {
+                unreachable!()
+            };
+            runtime.block_on(schedule_call(&root, &sockets, line))
+        };
+        assert!(ask(json!({"op": "status"})).is_err());
+        let said = json!({"ok": false, "code": "conflict", "error": "read again"});
+        let answer = json!({"turn": "given", "result": said});
+        let act = fake_server(
+            &root,
+            (pai_msgs::ActAskReply::SERVICE, pai_msgs::ActAskReply::STEM),
+            "pai-act.service",
+            1,
+            move |_| Some(answer.clone()),
+        );
+        let line = json!({"op": "cancel", "id": 3,
+            "guard": {"store_id": "s", "revision": 1, "request_id": "r"}});
+        assert_eq!(ask(line.clone()), Ok(said));
+        let asked = act.join().unwrap();
+        assert_eq!(asked[0]["action"]["what"], SCHEDULE_CHANGE);
+        assert_eq!(asked[0]["action"]["args"], line);
+        assert_eq!(asked[0]["from"], "app");
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// The largest change the schedule itself takes, and its reply: whether `act/ask` carries them.
+    #[test]
+    fn the_schedules_largest_change_and_reply_are_measured() {
+        use pai_schedule::engine::{Engine, Persistence};
+        use pai_schedule::protocol::{Guard, Request};
+        use pai_schedule::time::{ClockSample, When};
+        #[derive(Default)]
+        struct Memory(Option<Vec<u8>>);
+        impl Persistence for Memory {
+            fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+                Ok(self.0.clone())
+            }
+            fn commit(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+                self.0 = Some(bytes.to_vec());
+                Ok(())
+            }
+        }
+        let now = ClockSample {
+            unix_ms: 1_798_000_000_000,
+            boot_ms: 1,
+            boot_id: "measure".into(),
+            wall_trusted: true,
+        };
+        let store = "0123456789abcdef0123456789abcdef";
+        let mut engine = Engine::open(Memory::default(), "Etc/UTC", &now, store).unwrap();
+        // Quotes are the longest a byte of text grows to; Vietnamese goes as it is.
+        for text in ["\"".repeat(300), "Nhắc".repeat(50)] {
+            let guard = Guard {
+                store_id: engine.store_id().into(),
+                revision: engine.revision(),
+                request_id: format!("{:r>64}", engine.revision()),
+            };
+            let request = Request::Set {
+                guard,
+                text,
+                person: Some(format!("p-{}", "0".repeat(16))),
+                when: When::At {
+                    time: "23:59".into(),
+                    day: Some("tomorrow".into()),
+                    zone: Some("America/Argentina/ComodRivadavia".into()),
+                    fold: None,
+                },
+            };
+            let line = serde_json::to_vec(&request).unwrap();
+            assert_eq!(Request::parse(&line), Ok(request.clone()));
+            let reply = engine.answer(request, &now);
+            let reply = match reply {
+                Ok(reply) => reply,
+                Err(fault) => panic!("the schedule refused it: {} {}", fault.code, fault.message),
+            };
+            let args: Value = serde_json::from_slice(&line).unwrap();
+            let asked = json!({"id": "bridge-1", "at_us": 1, "asked_by": "bridge-1", "from": "app",
+                "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": args}});
+            let asked: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+            println!(
+                "line {} bytes, reply {} bytes, act takes it: {}",
+                line.len(),
+                reply.to_string().len(),
+                asked.check().is_ok()
+            );
+        }
+        // The other shape, `op` `call`, with every field it may carry, each at a plain length.
+        let id = "i".repeat(pai_msgs::BRAIN_ID_MOST);
+        let person = format!("p-{}", "0".repeat(16));
+        let line = json!({"op": "call", "name": "set_reminder", "id": id, "cause": id,
+            "args": {"text": "\"".repeat(300), "time": "23:59", "day": "tomorrow",
+                "zone": "America/Argentina/ComodRivadavia", "fold": "earlier"},
+            "caller": {"asker": {"person": person, "owner": true}, "setter": person, "everyone": true}});
+        assert!(pai_schedule::tools::Ask::of(&line).is_some());
+        let size = line.to_string().len();
+        let asked = json!({"id": "bridge-1", "at_us": 1, "asked_by": "bridge-1", "from": "app",
+            "action": {"kind": "call", "what": SCHEDULE_CHANGE, "args": line}});
+        let asked: pai_msgs::ActRequest = serde_json::from_value(asked).unwrap();
+        println!(
+            "call line {size} bytes, act takes it: {}, id most {}",
+            asked.check().is_ok(),
+            id.len()
+        );
+        // `claim` is let by too, whatever it holds: the line's own limit is the only one.
+        let mut line = asked.action.args.clone().into_iter().collect::<Map<_, _>>();
+        line.insert(
+            "claim".into(),
+            json!({"source": "s".repeat(64), "priority": "person",
+                "clock_id": "0".repeat(36), "until_us": u64::MAX}),
+        );
+        let line = Value::Object(line);
+        assert!(pai_schedule::tools::Ask::of(&line).is_some());
+        let mut claimed = asked.clone();
+        claimed.action.args = line.as_object().unwrap().clone().into_iter().collect();
+        let size = line.to_string().len();
+        println!(
+            "call line with claim {size} bytes, act takes it: {}",
+            claimed.check().is_ok()
+        );
     }
 
     #[test]
