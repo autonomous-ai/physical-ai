@@ -45,7 +45,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
-           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-added",
+           "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation")
@@ -3403,6 +3403,58 @@ def scene_skill_start_stop(messages, report, args, requests):
         after = (ends[0].at_us - stops[0].at_us) / 1e6
         report.check(ends[0].payload.get("outcome") == "cut" and 0 <= after <= 2 * args.speed, "work-ends-on-stop",
                      f"the agent's work ended {ends[0].payload.get('outcome')}, {after:.1f} s after his stop")
+
+
+NOISE_ANSWER_READY_US = 1_500_000   # `first_ms` in answer-noise.model.json: from the ask to the model's first word
+
+
+def scene_answer_noise(messages, report, args, requests):
+    """Short noises after a question, one as the answer gets ready: with no word in them the answer is said whole, at once, with its nod."""
+    lines = [m for m in heard_lines(messages) if "capital of peru" in m.payload["text"].lower()]
+    if not need(report, lines, "the-question", "his question"):
+        return
+    t0 = lines[0].at_us
+    noises = [m for m in on(messages, "hearing/line") if m.payload.get("final") and not m.payload.get("words") and m.at_us > t0]
+    asks = [r for r in requests or [] if any("capital of peru" in t for t in texts(r, newest=True))]
+    if not need(report, noises, "the-noises", "a noise with no words after it"):
+        return
+    if not report.check(len(asks) == 1, "asked-once", f"the talk was asked {len(asks)} time(s) on his question"):
+        return
+    ready = asks[0]["scene_us"] + NOISE_ANSWER_READY_US
+    inside = [m for m in noises if m.payload.get("start_us") < ready < m.at_us]
+    report.check(bool(inside), "case-in-it", "a noise went on as the answer got ready" if inside else "no noise went on as the answer got ready: the scene's case never came")
+    said = [m for m in on(messages, "voice/line") if m.at_us > t0 and m.payload.get("source") == "reply"]
+    whole = [m for m in said if "lima" in m.payload["text"].lower() and not m.payload.get("cut")]
+    report.check(len(said) == 1 and len(whole) == 1, "said-whole", "the answer was said once, whole" if len(said) == 1 and whole
+                 else f"{len(said)} answer(s) said, {len(whole)} of them whole")
+    spoke = [m for m in voice_says(messages) if m.at_us > t0 and m.payload.get("state") == "speaking"]
+    if need(report, spoke, "spoke", "the voice speaking after it"):
+        waited = (spoke[0].at_us - ready) / 1e6
+        report.check(waited <= args.speed, "at-once", f"the voice began {waited:.1f} s after the answer was ready")
+    nods = [m for m in on(messages, "act/request") if m.at_us > t0 and m.payload.get("from") == "talk" and act_what(m) == "nod"]
+    if need(report, nods, "nod-asked", "the talk's nod on `act/request`"):
+        ends = [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == nods[0].payload.get("id")]
+        hows = [str(m.payload.get("outcome")) for m in ends]
+        report.check(hows == ["did"], "nod-made", f"the nod ended {', '.join(hows) or 'never'}")
+
+
+def scene_act_two_marks(messages, report, args, requests):
+    """The next mark of an answer takes the place of the one before: the first act is cut by it, the second is made, neither is `busy`."""
+    lines = [m for m in heard_lines(messages) if "in the rain" in m.payload["text"].lower()]
+    if not need(report, lines, "the-question", "his question"):
+        return
+    asks = {act_what(m): m.payload.get("id") for m in on(messages, "act/request") if m.at_us >= lines[0].at_us and m.payload.get("from") == "talk" and act_kind(m) == "act"}
+    if not report.check(set(asks) == {"nod", "headshake"}, "both-marked", f"the talk marked {', '.join(sorted(map(str, asks))) or 'nothing'}"):
+        return
+    ends = {name: [m for m in on(messages, "robot/outcome") if m.payload.get("ask") == ident] for name, ident in asks.items()}
+    turns = {name: [m.payload for m in on(messages, "act/turns") if m.payload.get("id") == ident] for name, ident in asks.items()}
+    went = {name: ", ".join(str(t.get("turn")) + (f" ({t.get('why')})" if t.get("why") else "") for t in told) or "no turn" for name, told in turns.items()}
+    how = {name: [str(m.payload.get("outcome")) for m in told] for name, told in ends.items()}
+    due = [m for m in on(messages, "voice/phrase") if m.payload.get("mark")]
+    begun = ends["nod"] and due[1:] and ends["nod"][0].at_us - int(ends["nod"][0].payload.get("took_ms") or 0) * 1000 < due[1].at_us
+    report.check(bool(begun), "case-close", "the second mark's phrase came with the nod begun" if begun else "the nod had not begun by the second mark's phrase: the scene's case never came")
+    report.check(how["headshake"] == ["did"], "second-made", f"the second act ended {', '.join(how['headshake']) or 'never'}; its turn: {went['headshake']}")
+    report.check(how["nod"] == ["cut"], "first-cut", f"the first act ended {', '.join(how['nod']) or 'never'}; its turn: {went['nod']}")
 
 
 def scene_act_nod_called(messages, report, args, requests):

@@ -1599,6 +1599,48 @@ def living_heard_test():
     expect("living-heard: two looks for one line fail", run(times=2), 1, "FAIL looks-once: 2 looks")
 
 
+def answer_noise_test():
+    def run(asks=1, noise_to=17.6, begins=16.8, cut=False, said=1, nod="did"):
+        r = Recording().world(4.0).add(15.0, "voice/heard", {"text": "Hey Lamp, what is the capital of Peru?", "finished": True})
+        for n, (start, end) in enumerate(((15.6, 15.9), (16.2, noise_to))):
+            r.add(end, "hearing/line", {"line": f"n{n}", "final": True, "called": {"open": False}, "start_us": int(start * S)}, source="voice")
+        r.add(16.7, "act/request", {"id": "d-1-m1", "cause": "d-1", "from": "talk", "action": {"kind": "act", "what": "nod"}})
+        r.add(begins, "voice/state", {"state": "speaking"}, source="voice")
+        for n in range(said):
+            r.add(19.0 + n, "voice/line", {"text": "Lima, by the sea.", "by": "lamp", "source": "reply", "cut": cut}, source="voice")
+        if nod:
+            r.outcome(20.0, "d-1-m1", "d-1", who="body", what="act.nod", outcome=nod)
+        r.files = {"asked.jsonl": stream_asked([{"scene_us": int(15.2 * S), "body": {"messages": [{"role": "user", "content": "What is the capital of Peru?"}]}}] * asks)}
+        return r.world(30.0).run("answer-noise", "--asked", "{dir}/asked.jsonl")
+    expect("answer-noise: said whole and at once, passes", run(), 0, "PASS at-once: the voice began 0.1 s after")
+    expect("answer-noise: held until the noise is over and more fails", run(begins=18.6), 1, "FAIL at-once: the voice began 1.9 s after")
+    expect("answer-noise: cut by the noise fails", run(cut=True), 1, "FAIL said-whole")
+    expect("answer-noise: never said fails", run(said=0), 1, "FAIL said-whole")
+    expect("answer-noise: said twice fails", run(said=2), 1, "FAIL said-whole")
+    expect("answer-noise: asked again for the noise fails", run(asks=2), 1, "FAIL asked-once")
+    expect("answer-noise: its nod lost fails", run(nod="dropped"), 1, "FAIL nod-made: the nod ended dropped")
+    expect("answer-noise: no end of the nod fails", run(nod=None), 1, "FAIL nod-made: the nod ended never")
+    expect("answer-noise: the noise over before the answer is ready is no case", run(noise_to=16.4), 1, "FAIL case-in-it")
+
+
+def act_two_marks_test():
+    def run(first="cut", second="did", turn="given", due=17.0, names=("nod", "headshake")):
+        r = Recording().world(4.0).add(15.0, "voice/heard", {"text": "Hey Lamp, shall we go out in the rain?", "finished": True})
+        for n, name in enumerate(names):
+            r.add(15.4, "act/request", {"id": f"d-1-m{n}", "cause": "d-1", "from": "talk", "action": {"kind": "act", "what": name}, "when": {"of": "l1", "mark": f"m{n}"}})
+            r.add(15.5 if n == 0 else due, "voice/phrase", {"of": "l1", "mark": f"m{n}"}, source="voice")
+            r.add(15.5 if n == 0 else due, "act/turns", {"id": f"d-1-m{n}", "from": "talk", "kind": "act", "turn": "given" if n == 0 else turn, "why": None if turn == "given" or n == 0 else "busy"})
+        r.outcome(18.5 if first == "did" else due, "d-1-m0", "d-1", who="body", what="act.nod", outcome=first, took_ms={"cut": 1500, "did": 3000}.get(first, 0))
+        r.outcome(20.0 if second == "did" else due, "d-1-m1", "d-1", who="body", what="act.headshake", outcome=second, took_ms=2500 if second == "did" else 0)
+        return r.world(30.0).run("act-two-marks")
+    expect("act-two-marks: the second takes the first's place, passes", run(), 0, "PASS second-made")
+    expect("act-two-marks: the second passed as busy fails", run(first="did", second="dropped", turn="passed"), 1,
+           "FAIL second-made: the second act ended dropped; its turn: passed (busy)")
+    expect("act-two-marks: both played one after the other fails", run(first="did"), 1, "FAIL first-cut")
+    expect("act-two-marks: one mark alone is no case", run(names=("nod",)), 1, "FAIL both-marked")
+    expect("act-two-marks: the nod not begun by then is no case", run(first="withdrawn"), 1, "FAIL case-close")
+
+
 def act_nod_called_test():
     def run(outcome="did", look_s=33.0, ended=True):
         r = Recording().world(4.0).add(32.0, "voice/heard", {"text": "Hey Lamp, nod for me.", "finished": True})
@@ -2890,6 +2932,8 @@ def main():
     cut_then_go_on_test()
     skill_dance_test()
     skill_start_test()
+    answer_noise_test()
+    act_two_marks_test()
     act_nod_called_test()
     skill_look_test()
     act_dance_test()
