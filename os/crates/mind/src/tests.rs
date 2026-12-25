@@ -2551,6 +2551,36 @@ async fn a_line_only_judged_to_be_the_lamps_says_so_and_may_be_left() {
     }
 }
 
+/// "Lamp, what's the weather?", then an "okay" before its answer: both are answered at once, so
+/// the "okay" is not told as one to leave. It is when the line before was only judged too.
+#[tokio::test]
+async fn a_called_line_is_not_left_with_the_one_after_it() {
+    use pai_msgs::CalledWhy::{ForMe, Name, Touch};
+    for (before, told) in [(Name, false), (Touch, false), (ForMe, true)] {
+        let (mind, model, _) = lamp(vec![Turn::says(&["Sunny."])]);
+        let earlier = EarlierLine {
+            line: "l-1".to_owned(),
+            words: "what's the weather tomorrow?".to_owned(),
+            who: None,
+            face: None,
+            called: pai_msgs::Called {
+                open: true,
+                why: Some(before),
+            },
+            start_us: 1,
+            early: false,
+        };
+        let both = Line {
+            why: Some(ForMe),
+            earlier: vec![earlier],
+            ..line("l-2", "okay")
+        };
+        hear(&mind, both).await;
+        let system = &model.asked()[0].system;
+        assert_eq!(system.contains("Nobody said your name"), told, "{before:?}");
+    }
+}
+
 /// The lamp's own last lines, each with how long ago, reach the talker (the product owner heard
 /// one question four times, 23 Dec), and a forget in memory lets them go.
 #[test]

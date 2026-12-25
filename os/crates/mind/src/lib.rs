@@ -278,9 +278,11 @@ fn who_note(
 /// How a line came to be the lamp's, when nobody called it: [`for_me`] only judged so. Without it
 /// the opening's "what was just said to you" made an "okay" between two people a call, and the
 /// lamp said that it was here (the test lamp, 25 Dec 16:20 to 16:29). What it does with it is its
-/// own choice, and saying nothing is one.
-fn came_note(why: Option<pai_msgs::CalledWhy>) -> &'static str {
-    if why != Some(pai_msgs::CalledWhy::ForMe) {
+/// own choice, and saying nothing is one. Nothing where a line answered with it was called: a quiet
+/// is the answer to that one too.
+fn came_note(line: &Line) -> &'static str {
+    let judged = |why| why == Some(pai_msgs::CalledWhy::ForMe);
+    if !judged(line.why) || !line.earlier.iter().all(|one| judged(one.called.why)) {
         return "";
     }
     "\n\nNobody said your name in this line or touched you. By its words, and what was said before \
