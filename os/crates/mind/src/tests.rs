@@ -3525,6 +3525,7 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         reads: None,
         started: std::time::Instant::now(),
         fresh: None,
+        aloud: false,
         read_back: false,
         which: None,
         heard: false,
