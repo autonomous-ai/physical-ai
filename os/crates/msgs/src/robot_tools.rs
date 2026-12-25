@@ -287,27 +287,21 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
     },
     RobotTool {
         name: "start_task",
-        line: |caller| match caller {
-            ToolCaller::Talk => "Hand over a skill, or longer work: research, writing, code.",
-            ToolCaller::Thinking | ToolCaller::Agent => {
-                "Offer the person longer work: research, writing, code."
-            }
-        },
+        line: |_| "Hand over a skill, or longer work: research, writing, code.",
         parts: &["pai-tasks"],
         answers: ToolAnswers::Begins,
         callers: MINDS,
         inputs: |caller| {
             let mut inputs = json!({
-                "task": {"type": "string", "description": "The longer work. It is offered to the person first."},
+                "skill": {"type": "string", "description": "A skill's name, from the list."},
+                "task": {"type": "string", "description": "Longer work, when no skill is meant for it. It is offered to the person first."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
                 "on": {"type": "string", "description": "Only when they said where this longer work is to be \
                        done: \"robot\" for yourself, or a computer as your status names it (\"office\", \
                        \"claude on computer 2\")."},
             });
-            // A skill's start, a yes, and more about work under way are a person's, in a line of theirs.
+            // A yes, and more about work under way, are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {
-                inputs["skill"] =
-                    json!({"type": "string", "description": "A skill's name, from the list."});
                 inputs["task"]["description"] = json!(
                     "Longer work, when no skill is meant for it. It is answered with an offer: read it back and ask."
                 );
@@ -567,7 +561,7 @@ mod tests {
         }
     }
 
-    /// Work begins on a person's asking or yes, and only a talk hears one; a plain stop of everything is a person's too.
+    /// Work begins on a person's yes, and only a talk hears one; a plain stop of everything is a person's too.
     #[test]
     fn a_yes_and_a_task_to_stop_are_the_talks_alone() {
         let more = json!({"about": 4, "words": "Make it shorter."});
@@ -584,12 +578,14 @@ mod tests {
             may("start_task", json!({"offer": "o-1"}), ToolCaller::Thinking),
             Err("there is no offer".into())
         );
+        // A skill needs no yes, so both minds have it (contract 0.201); an agent starts no work.
         let skill = json!({"skill": "act-it-out", "words": "Be a cat waking up."});
         assert_eq!(may("start_task", skill.clone(), ToolCaller::Talk), Ok(()));
         assert_eq!(
-            may("start_task", skill, ToolCaller::Thinking),
-            Err("there is no skill".into())
+            may("start_task", skill.clone(), ToolCaller::Thinking),
+            Ok(())
         );
+        assert!(may("start_task", skill, ToolCaller::Agent).is_err());
         assert_eq!(may("stop", json!({"task": 4}), ToolCaller::Talk), Ok(()));
         assert_eq!(
             may("stop", json!({"task": 4}), ToolCaller::Agent),
@@ -651,8 +647,7 @@ mod tests {
         let hand_over = RobotTool::named("start_task")
             .unwrap()
             .declared(ToolCaller::Thinking);
-        let hand_over = hand_over.unwrap().to_string();
-        assert!(!hand_over.contains("read it back") && !hand_over.contains("skill"));
+        assert!(!hand_over.unwrap().to_string().contains("read it back"));
         assert_eq!(
             RobotTool::named("forget").unwrap().line(ToolCaller::Agent),
             None

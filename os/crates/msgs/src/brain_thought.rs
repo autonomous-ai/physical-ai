@@ -759,8 +759,8 @@ impl ActRequest {
     /// An offer's arg: where this one piece of work goes ([`crate::GoesTo::place`]). Absent:
     /// `pai-tasks` chooses, by `work_goes_to`.
     pub const ON: &str = "on";
-    /// A task's arg that starts a skill on the robot at once, by its name: what a person asks for
-    /// needs no yes there (contract 0.188). The ask's words are what they said.
+    /// A task's arg that starts a skill on the robot at once, by its name, with no yes before it (contract
+    /// 0.201). The ask's words are what it is for: a person's own, or the thinking's.
     pub const SKILL: &str = "skill";
     /// A task's arg, the talk's alone: memory's id of the known person whose line asks it
     /// ([`crate::known::is_person_id`]). Absent when nobody can tell who said it.
@@ -985,12 +985,13 @@ impl ActRequest {
             if person.is_some_and(|id| !id.as_str().is_some_and(crate::known::is_person_id)) {
                 return invalid("args.person is memory's id of a person".into());
             }
-            // All three are a person's line's: the thinking has none of them.
-            let skill = self.action.args.contains_key(Self::SKILL);
-            if (stop.is_some() || person.is_some() || skill) && self.from != ActFrom::Talk {
-                return invalid(
-                    "only the talk stops work, starts a skill, or says who asks".into(),
-                );
+            // Both are a person's line's: the thinking has neither.
+            if (stop.is_some() || person.is_some()) && self.from != ActFrom::Talk {
+                return invalid("only the talk stops work or says who asks".into());
+            }
+            let minds = [ActFrom::Talk, ActFrom::Thought];
+            if self.action.args.contains_key(Self::SKILL) && !minds.contains(&self.from) {
+                return invalid("only the talk and the thinking start a skill".into());
             }
         } else if self.work.is_some() {
             return invalid("only a task has work".into());
