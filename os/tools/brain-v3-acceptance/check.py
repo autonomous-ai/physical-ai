@@ -440,11 +440,25 @@ def acts_done(messages):
 BODY_REFLEXES = ("move.called", "move.yield")
 
 
+def told_answers(messages):
+    """The `robot/outcome`s of the voice's answers to a person that `voice/now` told: an answer waits for no turn, it is told, never
+    asked (contract 0.120). One for each line it named as being answered, so a reply it never told still counts."""
+    lines, told, begun = set(), [], [(m.recv_us, 0, m) for m in on(messages, "voice/now") if m.payload.get("answers")]
+    ends = [(m.recv_us, 1, m) for m in acts_done(messages) if m.payload.get("who") == "voice" and m.payload.get("what") == "reply"]
+    for _, ended, m in sorted(begun + ends, key=lambda row: row[:2]):
+        if not ended:
+            lines.add(m.payload["answers"])
+        elif len(told) < len(lines):
+            told.append(m)
+    return told
+
+
 def turnless(messages):
     """Of those, the ones `pai-act` gave no turn: neither the act's own ask nor what caused it is on `act/turns` as `given`
-    or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes."""
+    or `follows` (the stage 1 seam: `pai-act` the only turn-giver), but for the body's reflexes and the answers told."""
+    told = {id(m) for m in told_answers(messages)}
     turned = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("turn") in ("given", "follows")}
-    return [m for m in acts_done(messages) if not {m.payload.get("ask"), m.payload.get("cause")} & turned
+    return [m for m in acts_done(messages) if id(m) not in told and not {m.payload.get("ask"), m.payload.get("cause")} & turned
             and not (m.payload.get("who") == "body" and m.payload.get("what") in BODY_REFLEXES)]
 
 
@@ -466,6 +480,11 @@ def round_pai_act(messages):
     return ways + ([f"done with no turn: {acts_by_actor(free)}"] if free else [])
 
 
+def asks_of(outcomes):
+    """The first few of them by their ask and its cause: ids, no words."""
+    return "; ".join(f"{m.payload.get('what')} is ask {m.payload.get('ask')}, cause {m.payload.get('cause')}" for m in outcomes[:5])
+
+
 def acts_by_actor(outcomes):
     counts = {}
     for m in outcomes:
@@ -480,7 +499,8 @@ ASK_ENDS_US = 5_000_000
 
 def asks_ended(messages, speed=1.0):
     """Each ask on `act/request`, the first message of each id, with its `robot/outcome`s and its last turn on `act/turns`;
-    those of the recording's last moments left out, and a feeling's light, whose end is told to nobody (`docs/act.md`)."""
+    those of the recording's last moments left out, a feeling (contract 0.175), which plays nothing and has no end, and a
+    feeling's light, whose end is told to nobody (`docs/act.md`)."""
     ends, turns, asks = {}, {}, {}
     for m in on(messages, "robot/outcome"):
         ends.setdefault(m.payload.get("ask"), []).append(m)
@@ -488,7 +508,8 @@ def asks_ended(messages, speed=1.0):
         turns[m.payload.get("id")] = m
     last = messages[-1].at_us if messages else 0
     for m in on(messages, "act/request"):
-        if m.at_us <= last - ASK_ENDS_US * speed and not (act_kind(m) == "light" and m.payload.get("cause") == "feeling"):
+        feels = act_kind(m) == "feel" or act_kind(m) == "light" and m.payload.get("cause") == "feeling"
+        if m.at_us <= last - ASK_ENDS_US * speed and not feels:
             asks.setdefault(m.payload.get("id"), m)
     return [(m, ends.get(i, []), turns.get(i)) for i, m in asks.items()]
 
@@ -770,6 +791,15 @@ def sight_of(face):
     return (face["xmin"] + face["xmax"] - 1, face["ymin"] + face["ymax"] - 1, face["ymax"] - face["ymin"])
 
 
+def face_ids(messages):
+    """The ids each person's face has had, by their track (`world/state`'s `people`): the eyes give a face they lost and found another."""
+    ids = {}
+    for m in on(messages, "world/state"):
+        for person in m.payload.get("people") or []:
+            ids.setdefault(person.get("track"), set()).update(person.get("ids") or [])
+    return ids
+
+
 def aims_the_focus(messages, report, speed=1.0):
     """The head's aim: one after each look, from pai-attention alone (or a skill's look), at the focused face
     when the look has it near, else no face. Run only when a look has a near face. `speed`: the scene's, so the
@@ -859,9 +889,12 @@ def aims_the_focus(messages, report, speed=1.0):
         found = [m for m in looks_by_time.found if aim.at_us - within_us <= m.at_us <= aim.at_us]
         return found or [m for m in looks_by_time.found if m.at_us <= aim.at_us][-1:]
 
+    # The focus is a person's track; a look has the ids of faces.
+    ids = face_ids(messages)
+
     def fits(aim, look, tracks):
         faces = {f.get("id"): f for f in look.payload.get("faces") or []}
-        wanted = [sight_of(faces[t]) for t in tracks if t in faces and near(faces[t])]
+        wanted = [sight_of(faces[i]) for t in tracks for i in {t} | ids.get(t, set()) if i in faces and near(faces[i])]
         face = (aim.payload or {}).get("face")
         if face is None:
             return not wanted or len(tracks) > 1
@@ -2800,7 +2833,7 @@ def scene_first_pause(messages, report, args, requests):
                  else "not speaking within 3 s of the go on")
 
 
-CALM_WAITS_US = 20_000_000   # a feeling shows this long before `calm` ends it (`rest.rs`'s `CALM_WAITS_US`)
+CALM_WAITS_US = 20_000_000   # a feeling shows this long before `calm` ends it (`held.rs`'s `CALM_WAITS_US`)
 # The names a step may answer, but `calm` (`pai_msgs::FeltKind::NAMED`).
 FEELINGS = ("curious", "excited", "happy", "amused", "playful", "surprised", "scared", "shy", "sad", "sleepy", "confused")
 FELT_SLACK_US = 5_000_000   # a tick of the rule and a step's length
@@ -2818,18 +2851,20 @@ class Felt:
 
 
 def felt_changes(messages):
-    """The feeling's changes, from `thought/mood` (#12537, said on change) or, once #12577 folds it in, from `mood/state`'s
-    `felt` (`{kind, until_us}`, said with every state): each state that names another feeling than the last is a change."""
-    said = on(messages, "thought/mood")
-    if said:
-        return said
+    """The feeling's changes, from `expression/state`'s `mood.felt` (contract 0.175), said with every state: each state
+    that names another feeling than the last is a change."""
     out, last = [], "unset"
-    for m in on(messages, "mood/state"):
-        felt = (m.payload.get("felt") or {}).get("kind") if isinstance(m.payload.get("felt"), dict) else None
+    for m in on(messages, "expression/state"):
+        felt = held_feeling(m)
         if felt != last:
             out.append(Felt(m.at_us, felt, m.n, m.recv_us))
             last = felt
     return out
+
+
+def held_feeling(m):
+    """The feeling an `expression/state` says is held, by name, or None."""
+    return ((m.payload.get("mood") or {}).get("felt") or {}).get("kind")
 
 
 def feeling_of(step):
@@ -2838,18 +2873,18 @@ def feeling_of(step):
 
 
 def scene_thought_mood(messages, report, args, requests):
-    """The feeling held (#12537, #12770): a step naming `happy` puts it on `mood/state` within 1 s, and the steps that say
-    `calm` after it end it once it has shown for 20 s, not sooner. `mood/state` says it each second."""
+    """The feeling held (#12537, #12770, contract 0.175): a step naming `happy` puts it on `expression/state` within 1 s,
+    and the steps that say `calm` after it end it once it has shown for 20 s, not sooner."""
     named = [m for m in steps(messages) if feeling_of(m) in FEELINGS]
     if not need(report, named, "named", "a step whose `mood` answer names a feeling"):
         return
-    held = lambda m: (m.payload.get("felt") or {}).get("kind")
-    moods = on(messages, "mood/state")
+    held = held_feeling
+    moods = on(messages, "expression/state")
     first = named[0]
     felt = next((m for m in moods if m.at_us >= first.at_us - ROUNDING_US and held(m) == feeling_of(first)), None)
     report.check(felt is not None and felt.at_us - first.at_us <= 1_000_000 * args.speed, "felt-within-1s",
-                 f"`mood/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
-                 else f"no `mood/state` {feeling_of(first)} after the step at n={first.n}")
+                 f"`expression/state` {held(felt)} {(felt.at_us - first.at_us) / 1000:.0f} ms after the step" if felt
+                 else f"no `expression/state` {feeling_of(first)} after the step at n={first.n}")
     if felt is None:
         return
     last = max(m.at_us for m in named if feeling_of(m) == feeling_of(first))
@@ -3555,7 +3590,7 @@ def scene_seam_one_giver(messages, report, args, requests):
                      else f"{name} was never done, so the scene doesn't make its case")
     free = turnless(messages)
     report.check(not free, "one-turn-giver", f"each of {len(acts)} acts had its turn from `pai-act`" if not free
-                 else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)}")
+                 else f"{len(free)} of {len(acts)} had none: {acts_by_actor(free)} ({asks_of(free)})")
 
 
 def scene_seam_offer_yes(messages, report, args, requests):
@@ -4242,12 +4277,12 @@ SWING_COUNTS = 60
 
 
 def scene_seam_looks_line(messages, report, args, requests):
-    """The eyes lose and find his face each second under a new id, so attention asks for one turn after another. A turn that is
-    played was the newest asked for as it began, and the base, which is on him already, doesn't swing."""
+    """The eyes lose and find his face each second under a new id. He is one person all the while, so the lamp needn't turn to him
+    again; a turn that is played was the newest asked for as it began, and the base, which is on him already, doesn't swing."""
     turns = [m for m in on(messages, "act/request") if m.payload.get("from") == "attention"
              and (m.payload.get("action") or {}).get("what") == "look"]
-    faces = {m.payload.get("track") for m in on(messages, "attention/focus") if m.payload.get("track")}
-    if not report.check(len(turns) >= 8, "case-asked", f"attention asked for {len(turns)} turn(s), to {len(faces)} face ids"):
+    most = max((len(ids) for ids in face_ids(messages).values()), default=0)
+    if not report.check(most >= 8, "case-new-ids", f"the eyes gave his face {most} ids; attention asked for {len(turns)} turn(s)"):
         return
     asked = {m.payload.get("id"): m for m in turns}
     # By receipt: the body's ends are stamped on the computer's clock, the asks on the scene's.
@@ -4264,8 +4299,8 @@ def scene_seam_looks_line(messages, report, args, requests):
                  else f"each of the {len(played)} turns played was the newest asked for as it began")
     held = sum(end.payload.get("took_ms") or 0 for end in played) / 1000
     report.say("INFO", "held", f"the {len(played)} turns held the head for {held:.0f} s in all")
-    # The base, from the second turn on: the first is the one that goes to him.
-    states = [m for m in on(messages, "body/joint_states") if m.payload.get("position") and m.recv_us > turns[1].recv_us]
+    # The base, once the first turn, the one that goes to him, is over.
+    states = [m for m in on(messages, "body/joint_states") if m.payload.get("position") and m.recv_us > played[0].recv_us]
     zero = min(m.recv_us for m in messages)
     path = [((m.recv_us - zero) / 1e6, m.payload["position"][head_joints(m.payload)[0]] * COUNTS_A_RADIAN) for m in states]
     if not report.check(len(path) > 1, "case-yaw", f"`body/joint_states` said the base's place {len(path)} times"):
@@ -4273,7 +4308,7 @@ def scene_seam_looks_line(messages, report, args, requests):
     first = next(m for m in on(messages, "body/joint_states") if m.payload.get("position"))
     start = first.payload["position"][head_joints(first.payload)[0]] * COUNTS_A_RADIAN
     where = sorted(yaw for _, yaw in path)
-    report.say("INFO", "base", f"it began at {start:.0f} counts; from the second turn on it was at {where[len(where) // 2]:.0f} in the "
+    report.say("INFO", "base", f"it began at {start:.0f} counts; after the first turn it was at {where[len(where) // 2]:.0f} in the "
                f"middle case, {where[0]:.0f} to {where[-1]:.0f}")
     if not report.check(abs(where[len(where) // 2] - start) >= SWING_COUNTS, "case-turned", "the base has turned to him"):
         return

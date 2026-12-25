@@ -1604,7 +1604,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
+            let child = watched_group(part.program)
+                .args(args)
+                .envs(part.env.iter().copied())
+                .spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1615,12 +1618,15 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
+            let child = watched_group(part.program)
+                .args(args)
+                .envs(part.env.iter().copied())
+                .spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and the sleep on `mood/state` and
+    // The real pai-gate, as every lamp runs it: it reads the slide on `controls/state` and
     // says `gate/senses` and `gate/hold`, which the choice obeys (kit_parts.rs `gate`). A person's mute is kept in the
     // lamp's own folder, as `/var/lib/pai-gate` (0700) is on a lamp.
     let gate_state = dir.join("gate");
@@ -1635,7 +1641,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
+            let child = watched_group(part.program)
+                .args(args)
+                .envs(part.env.iter().copied())
+                .spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1646,7 +1655,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
+            let child = watched_group(part.program)
+                .args(args)
+                .envs(part.env.iter().copied())
+                .spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1657,7 +1669,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
+            let child = watched_group(part.program)
+                .args(args)
+                .envs(part.env.iter().copied())
+                .spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1682,7 +1697,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         Ok(part) => {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
+            let child = watched_group(part.program)
+                .args(args)
+                .envs(part.env.iter().copied())
+                .spawn_part()?;
             extras.push((part.name, child));
         }
         Err(line) => eprintln!("pai-sim: {line}"),
@@ -1719,7 +1737,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         for part in parts {
             let mut args = part.args;
             pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
+            let child = watched_group(part.program)
+                .args(args)
+                .envs(part.env.iter().copied())
+                .spawn_part()?;
             extras.push((part.name, child));
         }
         // The stream (Dec 22 design): pai-thought, its model always the scripted one here, kept running for the lamp's life
@@ -1736,7 +1757,10 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
                 Ok(part) => {
                     let mut args = part.args;
                     pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-                    let child = watched_group(part.program).args(args).spawn_part()?;
+                    let child = watched_group(part.program)
+                        .args(args)
+                        .envs(part.env.iter().copied())
+                        .spawn_part()?;
                     extras.push((part.name, child));
                 }
                 Err(line) => eprintln!("pai-sim: {line}"),

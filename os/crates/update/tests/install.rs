@@ -3673,15 +3673,18 @@ fn a_made_skills_read_is_in_the_private_room_too() {
     );
 }
 
-/// `pai-act` sends the minds' reminder calls: they hear what the voice's do.
+/// `pai-act` sends the minds' reminder calls and `pai-mind` is told what is still to come: they hear
+/// what the voice's do.
 #[test]
 fn the_minds_reminders_are_in_the_private_room_too() {
-    let act = install::PRODUCT
-        .iter()
-        .find(|(unit, _)| *unit == "pai-act.service")
-        .unwrap()
-        .1;
-    assert!(section(act, "Service").contains(&"Environment=PAI_PRIVATE_ROOM=on"));
+    for unit in ["pai-act.service", "pai-mind.service"] {
+        let text = (install::PRODUCT.iter().find(|(name, _)| *name == unit)).unwrap();
+        let service = section(text.1, "Service");
+        assert!(
+            service.contains(&"Environment=PAI_PRIVATE_ROOM=on"),
+            "{unit}"
+        );
+    }
 }
 
 /// Only faces of people at the desk count as people at the lamp

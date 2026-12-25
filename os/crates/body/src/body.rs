@@ -1058,6 +1058,13 @@ fn is_fill(clip: &Clip) -> bool {
     FILLS.contains(&clip.name)
 }
 
+/// Whether a clip has the arm, so that the lamp comes out of its posture and its breath for it: any
+/// that moves it, and a whole-arm look, which counts on the arm where it stands even when that is
+/// where it already looks from.
+fn has_the_arm(clip: &Clip) -> bool {
+    clip.frames.iter().any(|frame| frame[3..] != [0, 0]) || crate::aim_run::is_look(clip)
+}
+
 fn from_outside(clip: &Clip) -> bool {
     !idle::is_move(clip) && clip.name != clips::CALLED.name
 }
@@ -2147,6 +2154,9 @@ pub struct Glimpse {
     /// A clip ran out of frames. Losing the stand is not completion.
     #[serde(skip)]
     pub gesture_finished: bool,
+    /// A whole-arm look (`aim_run`) has come to where it looks, its motors too, and holds there.
+    #[serde(skip)]
+    pub gesture_there: bool,
     /// And no joint it asked something of went half as far as it asked
     /// (`crate::travel`): the lamp played it and did not make it.
     #[serde(skip)]
@@ -3832,6 +3842,24 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         }
     }
 
+    /// The goals a head or base joint may be given: its window, and of a joint resting past it
+    /// (held there, or brought there by a hand) the way back toward it, inside its stored range.
+    fn head_window(&self, joint: Joint) -> (u16, u16) {
+        let (low, high) = self.window(joint);
+        let (min, max) = self.ranges[joint.index()];
+        match self.good[joint.index()].or(self.goals[joint.index()]) {
+            Some(at) => (low.min(at.max(min)), high.max(at.min(max))),
+            None => (low, high),
+        }
+    }
+
+    /// Where a head or base joint read at `at` is held: there, or at the end of its stored range when
+    /// a hand presses it past that, as a hold past it is refused and ends the run (`hold_refused`).
+    fn hold_at(&self, joint: Joint, at: u16) -> u16 {
+        let (min, max) = self.ranges[joint.index()];
+        at.max(min).min(max)
+    }
+
     /// Whether `goal` may be written to `joint`. A head or base goal must be
     /// inside its joint's window (0..=4095 without `Limits::own_ranges`),
     /// or, for a joint that lies past its window (last read, else last
@@ -3850,16 +3878,11 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
         let (low, high) = self.window(joint);
         let read = self.good[joint.index()];
         let from = self.goals[joint.index()].or(read);
-        // A head or base joint resting past its window (held there, or
-        // brought there by a hand) may be sent back toward it: a goal
-        // between where it is and the window, inside its stored range.
-        let (low_in, high_in) = match (arm, read.or(self.goals[joint.index()])) {
-            (None, Some(at)) => (low.min(at), high.max(at)),
-            _ => (low, high),
+        let (least, most) = match arm {
+            None => self.head_window(joint),
+            Some(_) => (low, high),
         };
-        let (min, max) = self.ranges[joint.index()];
-        let inside = (low..=high).contains(&goal)
-            || ((low_in..=high_in).contains(&goal) && (min..=max).contains(&goal));
+        let inside = (least..=most).contains(&goal);
         let allowed = inside
             && (arm.is_none()
                 || from.is_none_or(|from| goal.abs_diff(from) <= ARM_GOAL_STEP)
@@ -4803,6 +4826,7 @@ fn glimpse_of(template: Glimpse, step: u64, now: &[Sample; 5], goals: [u16; 3]) 
         gesture_source: None,
         gesture_asked: false,
         gesture_finished: false,
+        gesture_there: false,
         gesture_short: false,
         gesture_held: false,
         answered_name: false,
@@ -6866,6 +6890,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (own_yaw_low, own_yaw_high)
         }
     };
+    // How far a clip may take each joint either way, as it is held when it plays: what a blend of
+    // it is looked at against.
+    let reach_of = |clip: &Clip| {
+        let (mut low, mut high) = (gesture_low, gesture_high);
+        (low[2], high[2]) = yaw_of(clip);
+        (low, high)
+    };
     bus.ease_reach = ARM_EASE_REACH
         + app.map_or(0, |app| {
             app.low[3]
@@ -7762,7 +7793,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 found = now;
                 let mut goals = to;
                 for (index, joint) in COMMANDED.iter().enumerate() {
-                    let at = found[joint.index()].position;
+                    let at = bus.hold_at(*joint, found[joint.index()].position);
                     if at.abs_diff(to[index]) > limits.tracking {
                         goals[index] = at;
                         let shifted = i32::from(home[index]) + i32::from(at) - i32::from(to[index]);
@@ -7786,7 +7817,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // the arm's too, and a lamp that may stand is held there
                 // (#5693): let go, a raised arm falls.
                 if let Some(last) = report.last {
-                    let hold = COMMANDED.map(|joint| last[joint.index()].position);
+                    let hold =
+                        COMMANDED.map(|joint| bus.hold_at(joint, last[joint.index()].position));
                     let written = match standing {
                         Some(_) => bus.send_holds_where_they_are(
                             hold,
@@ -8013,6 +8045,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut arm_load = [0u16; 2];
     // What the lead added to the arm goals written last (signed as written): a stall's hold is made of the pose without it.
     let mut arm_led = [0.0f32; 2];
+    // Whether the motors have come to where a whole-arm look has their goals.
+    let mut arrival = crate::aim_run::Arrival::default();
+    // The arm's own goals on the last step: what a gesture, its lead and a lean are laid over.
+    let mut arm_under = arm_written.map(f32::from);
     let mut pending: Option<(&'static Clip, Duration)> = None;
     // Who asked for the gesture playing and the one waiting (weighed
     // against each other only under `Limits::arbitration`), each priority with the name its asker gave (the
@@ -8454,18 +8490,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // A whole-arm look (`aim_run`, contract 0.71): its marker swapped for the move made from
         // the pose the lamp is in, held to the reach it has now: the base inside the body's own
         // span around home, the head inside its bounds, the arm inside its window, none farther
-        // than a gesture may take it.
+        // than a gesture may take it. The arm's pose is its own, not what was last written: the
+        // last move's lead or a lean may still be in that, and goes as this one plays.
         if let Some((name, look)) = asked_now.gesture.and_then(crate::aim_run::marked) {
             let (pose, spans) = crate::aim_run::spans(crate::aim_run::Reach {
                 head: commanded,
-                arm: arm_written.map(f32::from),
+                arm: arm_under,
                 home: home_now,
                 own_yaw: (own_yaw_low, own_yaw_high),
                 gesture: (gesture_low, gesture_high),
                 bounds: (low, high),
                 arm_windows: bus.arm_windows,
             });
-            asked_now.gesture = crate::aim_run::played(name, look, pose, spans);
+            // Over a look that is there, it goes on from where that one holds the lamp.
+            let held = playing
+                .filter(|(old, since)| {
+                    paused.is_none()
+                        && crate::aim_run::is_look(old)
+                        && crate::blend::past_hand_over(old, stretch, now.saturating_sub(*since))
+                })
+                .map_or([0; 5], |_| gesture_now.map(|at| at.round() as i16));
+            asked_now.gesture = crate::aim_run::played(name, look, pose, spans, held);
             // No way there the CAD sweep calls clear: refused, never played part of the way.
             if asked_now.gesture.is_none() {
                 gesture_fates.push_told(
@@ -10299,6 +10344,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         // pose now; under way, the look goes on. A look that
                         // found nothing, or is of another play, is made anew.
                         let play = crate::blend::Playback { clip, stretch };
+                        let (reach_low, reach_high) = reach_of(clip);
                         let mut ready = None;
                         let mut look = None;
                         if let Some(early) = ahead.take().filter(|_| repeat_now) {
@@ -10307,8 +10353,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                     if early.steps > crate::blend::QUICK_LOOK_STEPS
                                         && table == play.table() =>
                                 {
+                                    let from = table.beside(gesture_now);
                                     ready = Some((
-                                        crate::blend::Settling::new(gesture_now, speed, len),
+                                        crate::blend::Settling::new(from, speed, len),
                                         table,
                                     ));
                                 }
@@ -10322,8 +10369,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             }),
                             looked: crate::blend::Looked {
                                 base,
-                                low: gesture_low,
-                                high: gesture_high,
+                                low: reach_low,
+                                high: reach_high,
                                 mapped: limits
                                     .reach_map
                                     .is_some_and(|_| standing.is_some() && stand >= 1.0),
@@ -10456,7 +10503,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 // carry begins from the pose and speed now,
                                 // which the re-look checks again.
                                 let carry = crate::blend::Carry {
-                                    from: gesture_now,
+                                    from: table.beside(gesture_now),
                                     speed: gesture_moved.map(|moved| moved / TICK.as_secs_f32()),
                                     len: judged.len,
                                 };
@@ -10481,8 +10528,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                 // the carry is made from the pose and speed
                                 // now and judged as it is, a few ticks a step.
                                 let speed = gesture_moved.map(|moved| moved / TICK.as_secs_f32());
+                                let from = table.beside(gesture_now);
                                 plan.ready = Some((
-                                    crate::blend::Settling::new(gesture_now, speed, fade.len),
+                                    crate::blend::Settling::new(from, speed, fade.len),
                                     table,
                                 ));
                                 None
@@ -10526,8 +10574,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                         carry,
                                         crate::blend::Looked {
                                             base,
-                                            low: gesture_low,
-                                            high: gesture_high,
+                                            low: frame.low,
+                                            high: frame.high,
                                             mapped: frame.map.is_some(),
                                             at: now,
                                         },
@@ -10575,6 +10623,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else if blended.is_none() && yielding {
                 // The old way: it waits until the ease out is over.
             } else if ready && !yielding {
+                // Not laid over the look before it, it can't begin where that one held the lamp.
+                let clip = if blended.is_none() {
+                    crate::aim_run::from_the_pose(clip)
+                } else {
+                    clip
+                };
                 playing = Some((clip, now));
                 // The first move past a kept stop tries it once, whoever
                 // sent it: it may have been a hand, or friction ([`ReachStop`]).
@@ -10688,6 +10742,40 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 );
             }
         }
+        // A sent move any frame of which, laid over the pose the head is in, would roll it or bow
+        // it past the servo's own window is dropped whole, said, never played held at the window.
+        // (Up, the pitch has its floor, and the base its reach.) A look that moves on while it plays
+        // is held where the goals are made.
+        if let Some((clip, since)) = playing
+            && since == now
+            && crate::moves::is_move(clip)
+        {
+            let head = match carry {
+                Some((_, began, looked)) if began == now => [looked.base[0], looked.base[1]],
+                _ => [written[0], written[1]],
+            };
+            let windows = [0, 1].map(|index: usize| bus.head_window(COMMANDED[index]));
+            if clip.frames.iter().any(|frame| {
+                (0..2).any(|index| {
+                    let goal = i32::from(head[index]) + i32::from(frame[index]);
+                    let (low, high) = windows[index];
+                    goal > i32::from(high) || (index == 1 && goal < i32::from(low))
+                })
+            }) {
+                playing = None;
+                report.gestures_dropped += 1;
+                gesture_fates.push_told(
+                    (
+                        clip.name,
+                        "dropped: past this lamp's reach, its head servo's own window",
+                    ),
+                    Told {
+                        source: playing_by.1,
+                        by: None,
+                    },
+                );
+            }
+        }
         // Lamp body v2's arm support (`Limits::arm_support`): a move (a
         // skill's, a `--moves` file's, a computer's) any frame of which, laid
         // over the pose the lamp is in, would lower the shoulder or the elbow
@@ -10754,14 +10842,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 || in_hand_now
                 || (playing_app && from_outside(clip))
                 || stalls[3..].iter().any(|stall| stall.hold.is_some());
-            let leaves = !stays
-                && !idle::is_move(clip)
-                && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
-            let back_up = |frame: usize| -> [f32; 2] {
+            let leaves = !stays && !idle::is_move(clip) && has_the_arm(clip);
+            // How far the arm has come back up this many seconds after the clip began.
+            let back_up_after = |after: f32| -> [f32; 2] {
                 let Some(up) = standing.filter(|_| leaves) else {
                     return [0.0; 2];
                 };
-                let after = frame as f32 * f32::from(clip.step_ms) / 1_000.0;
                 let (now_down, then_down) = (rest.down(), rest.down_after(after));
                 let breath_left = breath.under() - breath.under_after(after);
                 std::array::from_fn(|joint| {
@@ -10769,12 +10855,18 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     way * (now_down[joint] - then_down[joint] + breath_left)
                 })
             };
-            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
+            let back_up =
+                |frame: usize| back_up_after(frame as f32 * f32::from(clip.step_ms) / 1_000.0);
+            // The pose under the clip this many seconds after it began.
+            let under = |after: f32| -> [f32; 5] {
                 let mut then = pose.map(f32::from);
-                for (count, back) in then[3..].iter_mut().zip(back_up(frame)) {
+                for (count, back) in then[3..].iter_mut().zip(back_up_after(after)) {
                     *count += back;
                 }
                 then
+            };
+            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
+                under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
             });
             // How high and how low the head may be held under it, so that the map holds none of it
             // ([`Limits::reach_refuse`]): the look gives way that far, below. V1 played its moves from
@@ -10807,6 +10899,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     });
                     rooms.reduce(|one, other| (one.0.max(other.0), one.1.min(other.1)))
                 });
+            // A drawn move is judged along the smooth path it plays, too.
+            let (frame, mm) = match clip.path() {
+                crate::clips::Path::Smooth => {
+                    let played = cog::worst_on_path(clip, limits.clip_ceiling(), TICK, under);
+                    if played.1 > mm { played } else { (frame, mm) }
+                }
+                crate::clips::Path::Straight => (frame, mm),
+            };
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
             if mm > cog::CLIP_MM {
                 playing = None;
@@ -10826,9 +10926,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.tipping.last_close = at;
             }
             // Mood's sums on the same pose: counted, refusing nothing (#12611).
-            let ceiling = limits.clip_ceiling().unwrap_or(f32::MAX);
+            let (ceiling, path) = (limits.clip_ceiling().unwrap_or(f32::MAX), clip.path());
             if let Some(moving) = cog::worst_moving(pose, clip.frames, |frame| {
-                clip.step_within_us(frame, ceiling)
+                clip.step_within_us(frame, ceiling, path)
             }) {
                 let tipping = &mut report.tipping;
                 if moving.margin_mm < 0.0 {
@@ -11069,10 +11169,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let map = limits
                 .reach_map
                 .filter(|_| standing.is_some() && stand >= 1.0);
+            let (reach_low, reach_high) = reach_of(clip);
             let looked = crate::blend::Looked {
                 base,
-                low: gesture_low,
-                high: gesture_high,
+                low: reach_low,
+                high: reach_high,
                 mapped: map.is_some(),
                 at: now,
             };
@@ -11199,6 +11300,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         gesture_moved = std::array::from_fn(|index| gesture_now[index] - before[index]);
+        arm_under = arm_goals.map(f32::from);
         let gesturing = playing.is_some() || gesture_now != [0.0; 5];
         yaw_cut_said &= gesturing;
         yielding &= gesturing;
@@ -11287,10 +11389,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let may = limits.rest_glance
                 && upright
                 && !asked_now.held
-                && (shifts
-                    || playing.is_some_and(|(clip, _)| {
-                        clip.frames.iter().all(|frame| frame[3..] == [0, 0])
-                    }));
+                && (shifts || playing.is_some_and(|(clip, _)| !has_the_arm(clip)));
             let head_far = commanded[0]
                 > bounds(
                     home_now,
@@ -12086,7 +12185,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             {
                 sum = stop.keep(sum);
             }
-            goals[index] = sum.round().clamp(least, 4_095.0) as u16;
+            // Held to the joint's own window here, where the goal is made: one past it is refused as
+            // it is written, and the whole run ends with the arm let go (a real lamp, 24 Dec).
+            let (low, high) = bus.head_window(COMMANDED[index]);
+            goals[index] = sum
+                .round()
+                .max(least.max(f32::from(low)))
+                .min(f32::from(high)) as u16;
             if index == 0 && leads != leading {
                 leading = leads;
                 let why = match (leads, below, lead) {
@@ -12110,6 +12215,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             for index in 0..3 {
                 let moving = moving_of(&wanted_of, index);
                 if let Some(at) = stalls[index].holding(wanted_of[index].round() as u16, moving) {
+                    // A hand can press a joint a little past the end its servo keeps: held at
+                    // that end, as a goal past it would be refused and end the run.
+                    let (low, high) = bus.head_window(COMMANDED[index]);
+                    let at = at.max(low).min(high);
                     goals[index] = at;
                     // Held in a move, the move stays laid over its way, so
                     // that once let go it goes on from here, not from here
@@ -12452,6 +12561,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             );
         }
         reach_releasing |= reach_holds;
+        // Whatever made them (a joint given way to a hand is asked where it is read, which can be past
+        // the end its servo keeps), no goal of the head or the base leaves here past its own window:
+        // one that did would be refused at the wire, and end the run with the arm let go.
+        for (goal, joint) in goals.iter_mut().zip(COMMANDED) {
+            let (low, high) = bus.head_window(joint);
+            *goal = (*goal).max(low).min(high);
+        }
         // Let go at rest, nothing is asked: a goal would turn torque on.
         if rest_off.is_some() {
             (goals, arm_goals) = (written, arm_written);
@@ -12557,7 +12673,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             arm_came[index] &= bus.steady[joint.index()];
         }
         if resting_steps >= REST_STEPS && !relaxed {
-            let positions = COMMANDED.map(|joint| samples[joint.index()].position);
+            let positions =
+                COMMANDED.map(|joint| bus.hold_at(joint, samples[joint.index()].position));
             let near = (0..3).all(|index| {
                 rests_on(positions[index], written[index]) && velocity[index].abs() < 3.0
             });
@@ -12603,7 +12720,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             } else {
                 0
             };
-            let position = samples[COMMANDED[index].index()].position;
+            let joint = COMMANDED[index];
+            let position = bus.hold_at(joint, samples[joint.index()].position);
             if arriving[index] >= ARRIVED_STEPS && rests_on(position, written[index]) {
                 let at = f32::from(position).clamp(
                     low[index].min(commanded[index]),
@@ -12710,6 +12828,27 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 under_move,
             );
         }
+        // A look's goals are there once its ease in is over, nothing of the move before it, of the
+        // posture it rested in or of a lean is left in the pose, and the lamp was read to go. The
+        // look is there once its motors are too (`arrival`, below).
+        let look_due = turning.is_none()
+            && paused.is_none()
+            && playing.is_some_and(|(clip, since)| {
+                let elapsed = now.saturating_sub(since);
+                crate::blend::past_hand_over(clip, stretch, elapsed)
+                    && clip
+                        .at_within(elapsed.as_micros().try_into().unwrap_or(u64::MAX), stretch)
+                        .is_some_and(|at| {
+                            crate::aim_run::holds(clip, at)
+                                && std::iter::zip(at, gesture_now)
+                                    .all(|(at, is)| (at - is).abs() <= lease::THERE_WITHIN)
+                        })
+            })
+            && (0..2).all(|index| {
+                let own = f32::from(arm_written[index]) - arm_led[index];
+                (own - arm_under[index] - gesture_now[3 + index]).abs() <= lease::THERE_WITHIN
+            })
+            && travel.short().is_none();
         let mut glimpse = Glimpse {
             unplug_safe: false,
             unplug_unsafe: None,
@@ -12780,6 +12919,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 .map(|(clip, _)| clip.name)
                 .or(playing.map(|(clip, _)| clip.name)),
             gesture_finished: std::mem::take(&mut gesture_finished) || there.is_some(),
+            gesture_there: false,
             gesture_short: std::mem::take(&mut gesture_short),
             gesture_held: std::mem::take(&mut gesture_held),
             answered_name,
@@ -12833,6 +12973,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             home: Some(home),
             app_reach: app,
         };
+        glimpse.gesture_there = arrival.step(
+            look_due,
+            [glimpse.goals[0], glimpse.goals[2]],
+            [glimpse.positions[0], glimpse.positions[2]],
+            glimpse.arm_goals,
+            glimpse.arm_positions,
+        );
         if !unplug_latched {
             watch(&glimpse);
         }
@@ -13774,7 +13921,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // where its joint is now.
                     if let Some(last) = report.last {
                         let at = |joint: Joint| last[joint.index()].position;
-                        let (head, arm) = (COMMANDED.map(at), ARM.map(at));
+                        let head = COMMANDED.map(|joint| bus.hold_at(joint, at(joint)));
+                        let arm = ARM.map(at);
                         if bus.send_holds(head, Some(arm)).is_ok() {
                             report.goal_writes += 1;
                             report.held_at = Some(head);
@@ -13855,7 +14003,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     // Stop pushing: each goal becomes where its joint is now.
                     let mut hold = None;
                     if let Some(last) = report.last {
-                        let at = COMMANDED.map(|joint| last[joint.index()].position);
+                        let at =
+                            COMMANDED.map(|joint| bus.hold_at(joint, last[joint.index()].position));
                         if bus.send_holds(at, standing.map(|_| arm_written)).is_ok() {
                             report.goal_writes += 1;
                             report.held_at = Some(at);
@@ -13887,7 +14036,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             found = now;
             let mut goals = to;
             for (index, joint) in COMMANDED.iter().enumerate() {
-                let at = found[joint.index()].position;
+                let at = bus.hold_at(*joint, found[joint.index()].position);
                 // A joint left as it is keeps to where it lies, and its home
                 // stays the found one.
                 if bus.left[joint.index()] {
@@ -14090,8 +14239,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // Stop pushing: each goal becomes where its joint is now, kept
         // inside the same bounds as every other goal.
         let hold: [u16; 3] = std::array::from_fn(|index| {
-            let position = f32::from(last[COMMANDED[index].index()].position);
-            position
+            let joint = COMMANDED[index];
+            f32::from(bus.hold_at(joint, last[joint.index()].position))
                 .clamp(
                     low[index].min(commanded[index]),
                     high[index].max(commanded[index]),

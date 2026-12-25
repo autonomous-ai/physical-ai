@@ -1,52 +1,50 @@
 # Feelings (#3691, from #3504's design): what the lamp felt, shown in a small
 # head move, as a creature would and not a performance. Its light is
 # pai-expression's, which shows it with the head as the feeling begins
-# (docs/alive.md, "The feeling in the head and the ring"). Mood
-# names the feeling in mood/state's `felt` (docs/mood.md, "What it felt"):
-# glad at a smile, a glad line or a kindly touch, lively at a surely lively
-# voice, low beside someone low. A bang and the air are no feeling, so they
-# show nothing here. Written to pai-skills' schema (docs/skills.md, "The
+# (docs/alive.md, "The feeling in the head and the ring"). The mind
+# names the feeling and world/state says it as `self.mood.felt` (docs/mood.md).
+# Written to pai-skills' schema (docs/skills.md, "The
 # schema, as pai-skills reads it").
 needs = ["eyes", "body"]
 # A core skill (docs/skills.md, "Core and installable skills"), excluded from
-# the product pending its lamp check (install::NOT_PRODUCT_SKILLS). It waits for fresh mood/state.
+# the product pending its lamp check (install::NOT_PRODUCT_SKILLS). It waits for a fresh world/state.
 kind = "core"
 version = "1.0.0"
 # Six a day at most, counted from the local midnight.
 most_a_day = 6
 
-# What it may read and use, and nothing more: Mood's state, the voice's
-# state, what the person at the desk is doing, the faces, a hand on the
+# What it may read and use, and nothing more: what the lamp feels, the
+# voice's state, what the person at the desk is doing, the faces, a hand on the
 # head and a small move of its own. It never speaks.
 [permissions]
-topics = ["mood/state", "voice/state", "room/activity", "humans/faces/tracked", "body/hand"]
+topics = ["world/state", "voice/state", "room/activity", "humans/faces/tracked", "body/hand"]
 body = true
 
-# Glad: a smile, a glad line or a kindly touch (Mood holds it 90 s, past the minute it waits after a talk).
+# Glad: happy (held 90 s after it was last named, past the minute this waits after a talk).
 [[trigger]]
 name = "glad"
-topic = "mood/state"
-field = "felt.kind"
+topic = "world/state"
+field = "self.mood.felt.kind"
 equals = "happy"
-rearm = "ends"            # once each time Mood feels it
+rearm = "ends"            # once each time it is felt
 cooldown = "20m"          # at most once in 20 minutes
-wait = "1m"               # felt during a talk: shown once the talk ends, while Mood still feels it
+wait = "1m"               # felt during a talk: shown once the talk ends, while it is still felt
 
-# Lively: a surely lively voice with no glad or down words (Mood holds it 90 s, past the minute it waits after a talk).
+# Lively: excited.
 [[trigger]]
 name = "lively"
-topic = "mood/state"
-field = "felt.kind"
+topic = "world/state"
+field = "self.mood.felt.kind"
 equals = "excited"
 rearm = "ends"
 cooldown = "30m"          # at most once in 30 minutes
 wait = "1m"
 
-# Low: someone seems low with a face near, for Mood's two-minute low spell.
+# Low: sad.
 [[trigger]]
 name = "low"
-topic = "mood/state"
-field = "felt.kind"
+topic = "world/state"
+field = "self.mood.felt.kind"
 equals = "sad"
 rearm = "ends"            # once a low spell
 cooldown = "30m"          # at most once in 30 minutes
@@ -69,11 +67,6 @@ topic = "room/activity"   # Without the eyes' room/activity (PAI_ACTIVITY off) t
 field = "state"           # says nothing and it runs as before.
 not_equals = "head_down"
 unknown = "holds"
-
-[[while]]                 # never asleep: Mood's state, fresh (a state past its 2.5 s says nothing and holds nothing)
-topic = "mood/state"
-field = "asleep"
-equals = false
 
 [[while]]                 # standing: no skill can read whether the lamp is up (the body says it only in
 topic = "humans/faces/tracked"  # its diagnostics list), so it waits for a face 10 s in view: the body rises

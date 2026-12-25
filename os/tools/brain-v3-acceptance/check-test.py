@@ -374,6 +374,16 @@ def step_test():
             if clock and row.get("header", {}).get("clock") == "pai-sim-scene":
                 row["header"]["clock"] = clock
         return r
+    def new_ids(ids):
+        r = aimed_scene()
+        r.add(0.55, "world/state", {"people": [{"track": "p1", "ids": ids}]})
+        for row in r.rows:
+            if row.get("header", {}).get("topic") == "attention/focus":
+                said = json.loads(base64.b64decode(row["payload_b64"]))
+                row["payload_b64"] = base64.b64encode(json.dumps({**said, "track": "p1"}).encode()).decode()
+        return r.run("line")
+    expect("aim: at the face the focused person has now, under another id, passes", new_ids(["f0", "f1"]), 0, "PASS aims-the-focus")
+    expect("aim: at somebody else's face fails", new_ids(["f0", "f2"]), 1, "FAIL aims-the-focus")
     expect("step: the focus said a step after the first aim passes", focus_at(0.8).run("line"), 0,
            "PASS aims-the-focus")
     expect("step: the focus said a step and a half after it fails", focus_at(0.95).run("line"), 1,
@@ -928,7 +938,7 @@ def first_minute_test():
         """Calm, happy, sad, 40 s each; `expression/body` in radians, stamped on a host clock that is `host_ahead_s` ahead."""
         r = Recording().world(4.0)
         for felt, start, middle in ((None, 10.0, 0.0), ("happy", 50.0, happy), ("sad", 90.0, sad)):
-            r.add(start, "mood/state", {"asleep": False, "felt": {"kind": felt, "until_us": int((start + 90) * S)} if felt else None})
+            r.add(start, "expression/state", {"mood": {"felt": {"kind": felt, "until_us": int((start + 90) * S)} if felt else None}})
             for k in range(80):
                 t = start + k / 2
                 r.add(t, "expression/body", {"offsets": {"base_yaw": 0, "shoulder": 0, "elbow": 0, "head_roll": 0,
@@ -1344,7 +1354,7 @@ def first_minute_test():
         from_s, to_s = 5.4 + felt_after_ms / 1000, 5.4 + drop_after_s if drop_after_s else 1e9
         for at in [1.0 + n for n in range(139)] + [from_s] + ([to_s] if drop_after_s else []):
             felt = {"felt": {"kind": "happy", "until_us": int(to_s * S)}} if from_s <= at < to_s else {}
-            r.add(at, "mood/state", {"asleep": False, **felt})
+            r.add(at, "expression/state", {"mood": felt})
         r.world(140.0)
         return r.run("thought-mood")
     expect("thought-mood: happy in 300 ms, ended by calm after 20 s, passes", mood_scene(), 0, "PASS calm-ends-it-after-20s")
@@ -1847,6 +1857,14 @@ def giver_test():
     r.add(26.0, "act/turns", {"id": "d1-a1", "cause": "l-1", "from": "talk", "kind": "talk", "turn": "given", "why": None})
     r.outcome(28.0, "d1-a1", "l-1", what="reply")
     expect("seam-one-giver: the voice's reply is the talker's words", run(r), 0, "PASS case-words")
+    def answers(*lines):
+        r = giver_scene()
+        for k, line in enumerate(lines):
+            r.add(26.0 + k, "voice/now", {"answers": line})
+        r.outcome(30.0, "voice-1", "d1", what="reply").outcome(33.0, "voice-2", "d5", what="reply")
+        return run(r)
+    expect("seam-one-giver: answers `voice/now` told need no turn", answers("l-1", None, "l-2"), 0, "PASS one-turn-giver")
+    expect("seam-one-giver: an answer it never told counts", answers("l-1", "l-1", None), 1, "1 of 5 had none: voice reply 1")
     expect("seam-one-giver: words with no turn fail", run(giver_scene(free=("d1-a1",))), 1, "1 of 3 had none: voice say 1")
     expect("seam-one-giver: a dance with no turn fails", run(giver_scene(free=("skills-run-2",))), 1, "FAIL one-turn-giver")
     expect("seam-one-giver: no dance is no case", run(giver_scene(missing="skills-run-2")), 1, "FAIL case-dance")
@@ -2427,8 +2445,9 @@ def happened_test():
 
 
 def looks_line_test():
-    def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380):
+    def run(begins, asks=10, look_s=1.6, yaw=lambda s: 380, ids=30):
         r = Recording().world(4.0)
+        r.add(13.0, "world/state", {"people": [{"track": "scene0", "ids": [f"scene{i}" for i in range(ids)]}]})
         rows = [(14.0 + i, "ask", i) for i in range(asks)] + [(at + look_s, "end", i) for i, at in begins]
         rows += [(5.0, "yaw", 0)] + [(14.0 + k / 5, "yaw", k) for k in range(100)]
         for at, what, i in sorted(rows, key=lambda row: row[0]):
@@ -2449,7 +2468,8 @@ def looks_line_test():
            "FAIL no-swing")
     expect("seam-looks-line: a base that settles by a few counts passes", run(newest, yaw=lambda s: 380 + 12 * math.sin(s)), 0, "PASS no-swing")
     expect("seam-looks-line: a base that never turned to him is no case", run(newest, yaw=lambda s: 5), 1, "FAIL case-turned")
-    expect("seam-looks-line: too few asked is no case", run([(0, 14.1)], asks=2), 1, "FAIL case-asked")
+    expect("seam-looks-line: one turn to one person, whatever ids his face has, passes", run([(0, 14.1)], asks=1), 0, "PASS no-swing")
+    expect("seam-looks-line: a face that keeps its id is no case", run(newest, ids=1), 1, "FAIL case-new-ids")
     expect("seam-looks-line: none played is no case", run([]), 1, "FAIL case-played")
 
 
