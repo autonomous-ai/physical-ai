@@ -6870,6 +6870,13 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (own_yaw_low, own_yaw_high)
         }
     };
+    // How far a clip may take each joint either way, as it is held when it plays: what a blend of
+    // it is looked at against.
+    let reach_of = |clip: &Clip| {
+        let (mut low, mut high) = (gesture_low, gesture_high);
+        (low[2], high[2]) = yaw_of(clip);
+        (low, high)
+    };
     bus.ease_reach = ARM_EASE_REACH
         + app.map_or(0, |app| {
             app.low[3]
@@ -10314,6 +10321,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         // pose now; under way, the look goes on. A look that
                         // found nothing, or is of another play, is made anew.
                         let play = crate::blend::Playback { clip, stretch };
+                        let (reach_low, reach_high) = reach_of(clip);
                         let mut ready = None;
                         let mut look = None;
                         if let Some(early) = ahead.take().filter(|_| repeat_now) {
@@ -10338,8 +10346,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             }),
                             looked: crate::blend::Looked {
                                 base,
-                                low: gesture_low,
-                                high: gesture_high,
+                                low: reach_low,
+                                high: reach_high,
                                 mapped: limits
                                     .reach_map
                                     .is_some_and(|_| standing.is_some() && stand >= 1.0),
@@ -10543,8 +10551,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                                         carry,
                                         crate::blend::Looked {
                                             base,
-                                            low: gesture_low,
-                                            high: gesture_high,
+                                            low: frame.low,
+                                            high: frame.high,
                                             mapped: frame.map.is_some(),
                                             at: now,
                                         },
@@ -11092,10 +11100,11 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let map = limits
                 .reach_map
                 .filter(|_| standing.is_some() && stand >= 1.0);
+            let (reach_low, reach_high) = reach_of(clip);
             let looked = crate::blend::Looked {
                 base,
-                low: gesture_low,
-                high: gesture_high,
+                low: reach_low,
+                high: reach_high,
                 mapped: map.is_some(),
                 at: now,
             };
@@ -12734,8 +12743,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 under_move,
             );
         }
-        // A look is there once its ease in is over, nothing of the move before it is left in the
-        // pose, and the lamp was read to go.
+        // A look is there once its ease in is over, nothing of the move before it, of the posture it
+        // rested in or of a lean is left in the pose, and the lamp was read to go.
         let look_there = turning.is_none()
             && paused.is_none()
             && playing.is_some_and(|(clip, since)| {
@@ -12748,6 +12757,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             std::iter::zip(at, gesture_now)
                                 .all(|(at, is)| (at - is).abs() <= lease::THERE_WITHIN)
                         })
+            })
+            && (0..2).all(|index| {
+                let own = f32::from(arm_written[index]) - arm_led[index];
+                (own - arm_under[index] - gesture_now[3 + index]).abs() <= lease::THERE_WITHIN
             })
             && travel.short().is_none();
         let mut glimpse = Glimpse {
