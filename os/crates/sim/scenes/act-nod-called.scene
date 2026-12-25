@@ -1,0 +1,9 @@
+# A nod asked for in a call, with the lamp's head elsewhere (#12831, 8062238049): a knock, and the lamp dances by itself; "Hey Lamp, nod
+# for me" cuts that, and the lamp turns to him, twice, once for the line and once for the call. The answer comes while it still turns, with
+# a nod marked on it: the nod waits the turn out and is made. Run it with `pai-sim run DIR --brain --mind-script
+# act-nod-called.model.json --thought-script act-nod-called.thought.json`.
+0:05 arrive
+0:08 sit
+0:25 knock
+0:32 say Hey Lamp, nod for me.
+0:45 end
