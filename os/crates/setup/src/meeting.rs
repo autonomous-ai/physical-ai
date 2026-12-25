@@ -283,6 +283,7 @@ mod tests {
             at_us,
             r#ref: None,
             since_us: None,
+            what: None,
         }
     }
 

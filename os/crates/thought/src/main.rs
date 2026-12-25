@@ -317,8 +317,9 @@ fn named(value: &impl serde::Serialize) -> String {
 
 fn event_told(event: &WorldEvent) -> String {
     let kind = named(&event.kind);
-    match &event.r#ref {
-        Some(reference) => format!("{kind} ({reference})"),
+    let what = event.what.as_ref().map(named);
+    match event.r#ref.as_ref().or(what.as_ref()) {
+        Some(about) => format!("{kind} ({about})"),
         None => kind,
     }
 }

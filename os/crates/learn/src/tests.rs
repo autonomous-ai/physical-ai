@@ -9,6 +9,7 @@ fn world(n: u64, entries: &[(u64, WorldEventKind)]) -> World {
         at_us: 1,
         since_us: 1,
         r#ref: None,
+        what: None,
         heard: None,
         judged: None,
         said: None,

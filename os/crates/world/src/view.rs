@@ -16,8 +16,8 @@ use crate::{World, same};
 use pai_msgs::{
     ActionDone, AirState, BodyGesture, BodyMotors, ConsentState, DoingNow, Faces, Health,
     HumanDoingNow, HumanGesture, HumanGestureKind, Level, Light, LightOwner, LightShow, MusicStyle,
-    SpeakingState, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened, WorldLight,
-    WorldSignals, WorldState, consent,
+    SpeakingState, SuddenKind, SuddenSound, TouchEvent, Voice, WorldDoing, WorldHappened,
+    WorldLight, WorldSignals, WorldState, consent,
 };
 use std::collections::VecDeque;
 
@@ -202,8 +202,8 @@ pub(crate) struct Grown {
     scored_at: Option<u64>,
     /// When the eyes last said a raised hand.
     hand_raised_at: Option<u64>,
-    /// When a short sudden sound was last heard.
-    sudden_at: Option<u64>,
+    /// When a sudden sound was last heard, and whether it had a name.
+    sudden_at: Option<(u64, bool)>,
     /// When a person's words were last heard (`hearing/line`), said to the lamp or not.
     spoke_at: Option<u64>,
     /// The light at rest and whose it is, and when that was said: none while
@@ -223,7 +223,7 @@ pub(crate) struct Grown {
     /// When a hand on the lamp or its name last showed someone there.
     shown_at: Option<u64>,
     /// The newest changes `news` tells, each kind once.
-    news: VecDeque<(WorldEventKind, u64)>,
+    news: VecDeque<(WorldEventKind, u64, Option<SuddenKind>)>,
 }
 
 /// How `news` tells a change; nothing for the lamp's own doing, and for what the rest of the
@@ -283,12 +283,18 @@ impl Grown {
         let told: Vec<String> = self
             .news
             .iter()
-            .filter_map(|(kind, at)| {
+            .filter_map(|(kind, at, what)| {
+                let words = match what {
+                    Some(SuddenKind::Knock) => "there was a knock",
+                    Some(SuddenKind::Clap) => "there was a clap",
+                    Some(SuddenKind::Glass) => "glass broke",
+                    None => news_of(*kind)?,
+                };
                 let ago = now_us.saturating_sub(*at);
                 let ago = (ago <= NEWS_US).then_some(ago / 1_000_000)?;
                 Some(match ago {
-                    0 => format!("{} just now", news_of(*kind)?),
-                    s => format!("{} {s} s ago", news_of(*kind)?),
+                    0 => format!("{words} just now"),
+                    s => format!("{words} {s} s ago"),
                 })
             })
             .collect();
@@ -307,9 +313,20 @@ impl Grown {
         reference: Option<String>,
         since_us: u64,
     ) {
+        self.event_of(kind, at_us, reference, since_us, None);
+    }
+
+    fn event_of(
+        &mut self,
+        kind: WorldEventKind,
+        at_us: u64,
+        reference: Option<String>,
+        since_us: u64,
+        what: Option<SuddenKind>,
+    ) {
         if news_of(kind).is_some() {
-            self.news.retain(|(told, _)| *told != kind);
-            self.news.push_back((kind, at_us));
+            self.news.retain(|(told, ..)| *told != kind);
+            self.news.push_back((kind, at_us, what));
             if self.news.len() > NEWS_KEPT {
                 self.news.pop_front();
             }
@@ -317,13 +334,14 @@ impl Grown {
         // An outcome is told there with what it came to ([`Self::outcome`]).
         if !kind.is_speech_edge() && kind != WorldEventKind::Outcome {
             self.happened
-                .room(kind, at_us, reference.clone(), since_us.min(at_us));
+                .room(kind, at_us, reference.clone(), since_us.min(at_us), what);
         }
         self.events.push(WorldEvent {
             kind,
             at_us,
             r#ref: reference,
             since_us: Some(since_us.min(at_us)),
+            what,
         });
         if self.events.len() > EVENTS_KEPT {
             self.events.remove(0);
@@ -853,31 +871,34 @@ impl World {
     }
 
     /// A sound that rose out of the room's quiet (`ears/sudden`, which says
-    /// none while the lamp speaks). Only a short one, as the startle takes
-    /// it: a knock, a clap, something dropped, and not a voice beginning or
+    /// none while the lamp speaks). One that the ears can name, or a short one, as the startle takes
+    /// it: something dropped, and not a voice beginning or
     /// a chair. One that began while a gesture of the lamp's own played isn't
-    /// told: it may be its motors, and a step on it could move the lamp
-    /// again. The ears say a sound `ago_ms` after it began, so a gesture's
+    /// told, here or in `signals.sudden`: it may be its motors, and a step or a glance on it could
+    /// move the lamp again. The ears say a sound `ago_ms` after it began, so a gesture's
     /// last click comes after its end. One
-    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event. Returns
+    /// after none for [`SUDDEN_APART_US`] is a `sudden_sound` event, and so is the name of one that
+    /// was told without: the ears tell a loud knock at once, and by name a moment later. Returns
     /// what became of it, for the journal: `told`, or why it wasn't.
     pub fn sudden(&mut self, sound: &SuddenSound, at_us: u64) -> &'static str {
         let began = at_us.saturating_sub(u64::from(sound.ago_ms) * 1_000);
-        if !sound.short {
-            return "not told: it went on";
-        }
         if self.grown.outcomes.gesturing(began, at_us) {
             return "not told: the lamp's own move";
         }
-        let apart = self
-            .grown
-            .sudden_at
-            .is_none_or(|at| at_us.saturating_sub(at) > SUDDEN_APART_US);
-        if apart {
-            self.grown.event(WorldEventKind::SuddenSound, at_us, None);
+        self.signals.sudden(sound, at_us);
+        if !sound.short && sound.what.is_none() {
+            return "not told: it went on";
         }
-        self.grown.sudden_at = Some(at_us);
-        if apart {
+        let same =
+            (self.grown.sudden_at).filter(|(at, _)| at_us.saturating_sub(*at) <= SUDDEN_APART_US);
+        let had_name = same.is_some_and(|(_, named)| named);
+        let new = same.is_none() || sound.what.is_some() && !had_name;
+        if new {
+            let kind = WorldEventKind::SuddenSound;
+            self.grown.event_of(kind, at_us, None, at_us, sound.what);
+        }
+        self.grown.sudden_at = Some((at_us, had_name || sound.what.is_some()));
+        if new {
             "told"
         } else {
             "not told: just after another"

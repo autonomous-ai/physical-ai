@@ -11,8 +11,8 @@ use crate::brain_v3::{
     Actor, AskedStand, Stand, TurnState, Went, check_code, check_id, check_name, check_unit,
 };
 use crate::{
-    AirFeel, FamiliarLevel, Invalid, Light, MusicStyle, PatternKind, TouchGesture, WorldState,
-    invalid,
+    AirFeel, FamiliarLevel, Invalid, Light, MusicStyle, PatternKind, SuddenKind, TouchGesture,
+    WorldState, invalid,
 };
 use pai_bus::{Declaration, Kind};
 use serde::{Deserialize, Serialize};
@@ -814,6 +814,9 @@ pub struct WorldEvent {
     /// Always written by `pai-world`; absent from an older one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since_us: Option<u64>,
+    /// Which sound a `sudden_sound` was, when the ears could name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<SuddenKind>,
 }
 
 impl WorldEvent {
@@ -834,6 +837,9 @@ impl WorldEvent {
         }
         if self.since_us.is_some_and(|since| since > self.at_us) {
             return invalid("since_us is after at_us".into());
+        }
+        if self.what.is_some() && self.kind != WorldEventKind::SuddenSound {
+            return invalid("only a sudden sound has a what".into());
         }
         if self.kind.is_of_the_list_alone() {
             return invalid(format!("{:?} is told in happened alone", self.kind));

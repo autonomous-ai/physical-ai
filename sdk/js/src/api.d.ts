@@ -404,7 +404,7 @@ export declare const topics: {
   readonly voice_turn_record: Topic<"voice/turn_record", TurnRecord>;
   /** One answer's wait, end of speech decided to its first audio, in whole milliseconds (`after_ms`), for the report counters' `voice_turn_ms` (cloud.md, "Report counters") */
   readonly voice_turn_time: Topic<"voice/turn_time", VoiceTurnTime>;
-  /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). */
+  /** `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none), `what` (`kn`… */
   readonly world_events: Topic<"world/events", WorldEvent>;
   /** One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… */
   readonly world_state: Topic<"world/state", WorldState>;
@@ -1482,7 +1482,7 @@ export type VoiceTurnTime = { after_ms: number };
 export type Went = "did" | "dropped" | "failed" | "cut";
 
 /** Something that happened, or a change in the picture (`world/events`). */
-export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null };
+export type WorldEvent = { kind: WorldEventKind; at_us: number; ref?: string | null; since_us?: number | null; what?: SuddenKind | null };
 
 /** What happened or changed, as the world saw it. */
 export type WorldEventKind = "arrived" | "left" | "paused" | "touch" | "outcome" | "hand_on" | "hand_off" | "face_came" | "face_gone" | "known" | "facing" | "facing_away" | "near" | "moved_back" | "talking" | "talking_over" | "conversation" | "conversation_over" | "room_quiet" | "room_busy" | "air" | "task_began" | "task_ended" | "muted" | "unmuted" | "slide_shut" | "slide_open" | "quiet_hours" | "quiet_hours_over" | "health" | "laughed" | "called" | "faced_line" | "hand_raised" | "sudden_sound" | "heard" | "judged" | "said";

@@ -4103,7 +4103,7 @@ Deciding, remembering and working: the policy, the world, tasks, skills, apps, t
 | [`tasks/step`](#topic-tasks-step) | `pai_msgs/TaskStep` | event | as it happens | none in 4 s | One step an agent took on a task handed over (#7267): the task's number (as `tasks/status` and `voice/decision` give it), its engine, the step's number from 1, or 0 for the task's prompt (#9211), w… |
 | [`think/slow/events`](#topic-think-slow-events) | `json` | event | as a job goes | none in 4 s | Events of a job handed to the lamp's agent with `think/slow`, made by the bridge (`sdk/bridge/src/slow.rs`). |
 | [`world/doing`](#topic-world-doing) | `pai_msgs/WorldDoing` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the person at the lamp is doing, for `pai-mind` alone (contract 0.5, #10529): `track` (the nearest face's, null when cleared or nobody in view), `kind` (the eyes' kind as a code, `none` when c… |
-| [`world/events`](#topic-world-events) | `pai_msgs/WorldEvent` | event | as it happens | not seen on the lamp read | `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). |
+| [`world/events`](#topic-world-events) | `pai_msgs/WorldEvent` | event | as it happens | not seen on the lamp read | `kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none), `what` (`kn`… |
 | [`world/state`](#topic-world-state) | `pai_msgs/WorldState` | latest | at least every 1 s; each good for 3 s | none in 4 s | One snapshot of the moment from pai-world (world.md, #9154): `people_in_view`, `known_in_view` (a count, never who, never more than `people_in_view`) and `facing_lamp`; `someone_talking`, `talking_`… |
 
 <a id="topic-actions-coverage"></a>
@@ -5850,7 +5850,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/WorldEvent` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none). Each also shows in the kept state
+`kind` (`arrived`, `left`, `paused`, `touch`, `outcome`, `hand_on`, `hand_off`, and a kind for each other change in the picture: the table in world.md), `at_us`, `ref` (null when none), `what` (`knock`, `clap` or `glass`: which sound a `sudden_sound` was, when the ears could name it). Each also shows in the kept state
 
 Fields of `WorldEvent` (`crates/msgs/src/brain_world.rs`):
 
@@ -5860,6 +5860,7 @@ Fields of `WorldEvent` (`crates/msgs/src/brain_world.rs`):
 | `at_us` | integer | µs | — |
 | `ref` | string (may be absent) | — | What it is about: a track, an outcome's ask. |
 | `since_us` | integer (may be absent) | µs | When it began to be so, on the same clock as `at_us` and never after it (contract 0.115): some changes are told only once they have held a while, and `left` a minute and more after the last sign of… |
+| `what` | one of `knock`, `clap`, `glass` (may be absent) | — | Which sound a `sudden_sound` was, when the ears could name it. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -5868,7 +5869,8 @@ Example values (made up from the type, not from a lamp):
   "kind": "arrived",
   "at_us": 1,
   "ref": "example",
-  "since_us": 1
+  "since_us": 1,
+  "what": "knock"
 }
 ```
 

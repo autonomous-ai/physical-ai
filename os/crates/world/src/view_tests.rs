@@ -3272,10 +3272,63 @@ fn a_sudden_sound_is_told_once_and_never_the_lamp_s_own_motors() {
     assert!(told(&mut run).is_empty(), "its own last click");
     run.feed(Input::Sudden, "ears", at + 13 * S, sudden(true));
     assert_eq!(told(&mut run).len(), 1);
+    // Nor is it in the signals, which the glance reads: the newest there is the one at 13 s.
+    let given = |run: &mut Replay, now: u64| {
+        let signals = run.world.view(now, false).signals.unwrap();
+        signals.sudden.map(|sound| (sound.at_us, sound.it.what))
+    };
+    run.gesture(at + 15 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", at + 16 * S, sudden(true));
+    assert_eq!(given(&mut run, at + 16 * S), Some((at + 13 * S, None)));
+    run.gesture(at + 17 * S, nod("over"));
     // A gesture whose end was lost doesn't deafen it for good.
     run.gesture(at + 20 * S, nod("began"));
     run.feed(Input::Sudden, "ears", at + 41 * S, sudden(true));
     assert_eq!(told(&mut run).len(), 1);
+}
+
+/// What the ears can name is told by its name: on `world/events`, in the list and in the line of what
+/// is new. A loud one comes first without a name, and its name a moment later is told too; a name is
+/// told once, and none is told of the lamp's own motors.
+#[test]
+fn a_sudden_sound_is_told_by_its_name() {
+    let mut run = Replay::new();
+    let sudden = |what: Option<&str>| {
+        json!({"what": what, "sure": what.map(|_| 0.7), "peak_db": -18.1, "floor_db": -52.7,
+               "loud_ms": 60, "short": true, "ago_ms": 300})
+    };
+    let told = |run: &mut Replay| -> Vec<Option<SuddenKind>> {
+        let events = run.world.take_events().into_iter();
+        let sounds = events.filter(|event| event.kind == WorldEventKind::SuddenSound);
+        sounds
+            .inspect(|event| assert_eq!((event.check(), &event.r#ref), (Ok(()), &None)))
+            .map(|event| event.what)
+            .collect()
+    };
+    let knock = Some(SuddenKind::Knock);
+    run.feed(Input::Sudden, "ears", T0, sudden(None));
+    assert_eq!(
+        told(&mut run),
+        [None],
+        "at once, before anybody knows what it is"
+    );
+    run.feed(Input::Sudden, "ears", T0 + S, sudden(Some("knock")));
+    assert_eq!(told(&mut run), [knock]);
+    run.feed(Input::Sudden, "ears", T0 + 2 * S, sudden(Some("knock")));
+    run.feed(Input::Sudden, "ears", T0 + 3 * S, sudden(None));
+    assert_eq!(told(&mut run), [], "the same one still");
+    let view = run.world.view(T0 + 4 * S, false);
+    assert_eq!(view.news.as_deref(), Some("there was a knock 3 s ago"));
+    let listed = view.happened.unwrap().entries.into_iter();
+    let sounds: Vec<_> = listed
+        .filter(|one| one.kind == WorldEventKind::SuddenSound)
+        .map(|one| one.what)
+        .collect();
+    assert_eq!(sounds, [None, knock]);
+    let nod = |state: &str| json!({"name": "nod", "state": state});
+    run.gesture(T0 + 20 * S, nod("began"));
+    run.feed(Input::Sudden, "ears", T0 + 21 * S, sudden(Some("glass")));
+    assert_eq!(told(&mut run), [], "its own motors");
 }
 
 /// `pai-body` and `pai-air` stamp by the time since they started, the ears by

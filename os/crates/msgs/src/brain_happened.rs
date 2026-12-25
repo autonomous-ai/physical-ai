@@ -4,7 +4,7 @@
 use crate::brain_v3::{check_code, check_id};
 use crate::{
     Actor, Called, HeardSound, HearingLine, Invalid, LineBy, OpenedBy, OwnLine, PersonSlot,
-    RobotOutcome, Undone, Went, WorldEventKind, invalid,
+    RobotOutcome, SuddenKind, Undone, Went, WorldEventKind, invalid,
 };
 use serde::{Deserialize, Serialize};
 
@@ -50,6 +50,9 @@ pub struct Happened {
     /// on `world/events`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub r#ref: Option<String>,
+    /// Which sound a `sudden_sound` was, when the ears could name it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub what: Option<SuddenKind>,
     /// Given exactly with `heard`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard: Option<HappenedLine>,
@@ -234,6 +237,9 @@ impl Happened {
             if given != (self.kind == kind) {
                 return invalid(format!("{kind:?} and what it carries go together"));
             }
+        }
+        if self.what.is_some() && self.kind != K::SuddenSound {
+            return invalid("only a sudden sound has a what".into());
         }
         match &self.r#ref {
             Some(reference) => check_id("ref", reference)?,

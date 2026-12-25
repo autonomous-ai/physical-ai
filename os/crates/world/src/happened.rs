@@ -3,8 +3,8 @@
 //! what was said before it.
 use pai_msgs::{
     Actor, CallVerdict, Called, Happened, HappenedAct, HappenedCut, HappenedLine, HappenedSaid,
-    HearingLine, LineSource, OwnLine, RobotOutcome, SaidLine, Went, WorldEventKind, WorldHappened,
-    WorldPicture,
+    HearingLine, LineSource, OwnLine, RobotOutcome, SaidLine, SuddenKind, Went, WorldEventKind,
+    WorldHappened, WorldPicture,
 };
 use std::collections::VecDeque;
 
@@ -50,6 +50,7 @@ fn entry(kind: WorldEventKind, at_us: u64, since_us: u64, reference: Option<Stri
         at_us,
         since_us: since_us.min(at_us),
         r#ref: reference,
+        what: None,
         heard: None,
         judged: None,
         said: None,
@@ -93,8 +94,12 @@ impl List {
         at_us: u64,
         reference: Option<String>,
         since_us: u64,
+        what: Option<SuddenKind>,
     ) {
-        self.new.push(entry(kind, at_us, since_us, reference));
+        self.new.push(Happened {
+            what,
+            ..entry(kind, at_us, since_us, reference)
+        });
     }
 
     /// A line that is over, and who said it when that is known. The voice says one again when

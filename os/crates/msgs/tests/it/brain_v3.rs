@@ -1199,6 +1199,14 @@ fn the_worlds_events_the_notes_and_the_gate_are_the_contracts() {
         };
         assert_eq!(told.check().is_ok(), fine, "{since}");
     }
+    // Which sound it was is a sudden sound's alone.
+    let named = |kind| WorldEvent {
+        kind,
+        what: Some(pai_msgs::SuddenKind::Knock),
+        ..event.clone()
+    };
+    assert_eq!(named(WorldEventKind::SuddenSound).check(), Ok(()));
+    assert!(named(WorldEventKind::Arrived).check().is_err());
     assert!(WorldEvent { at_us: 0, ..event }.check().is_err());
     declared("world/events", WorldEvent::declaration());
 
