@@ -480,13 +480,18 @@ pub fn names_in(names: &[String], line: &str) -> usize {
 /// scores the sum of 1/(60 + its rank) over the lists that hold it. Ties
 /// keep the order first seen, the first list's first.
 pub fn fused(lists: &[&[u64]]) -> Vec<u64> {
+    use std::collections::hash_map::Entry;
     let mut scored: Vec<(u64, f64)> = Vec::new();
+    let mut at: std::collections::HashMap<u64, usize> = Default::default();
     for list in lists {
         for (rank, id) in list.iter().enumerate() {
             let score = 1.0 / (60.0 + rank as f64 + 1.0);
-            match scored.iter_mut().find(|(known, _)| known == id) {
-                Some((_, total)) => *total += score,
-                None => scored.push((*id, score)),
+            match at.entry(*id) {
+                Entry::Occupied(at) => scored[*at.get()].1 += score,
+                Entry::Vacant(at) => {
+                    at.insert(scored.len());
+                    scored.push((*id, score));
+                }
             }
         }
     }

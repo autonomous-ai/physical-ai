@@ -91,7 +91,6 @@ const _: () = assert!(ROOM_NOTE_MOST_FACTS + RICH_FACTS + RECALL_SOURCES <= 64);
 /// ([`rich_weight`]).
 const RICH_DAYS: f64 = 30.0;
 pub const UNUSED_DAYS: u64 = 30;
-pub const MAX_RECORDS: u64 = 50_000;
 pub const MAX_OBSERVATIONS: u64 = 2048;
 pub const MAX_SESSIONS: u64 = 32;
 pub const MAX_PENDING: u64 = 8;
@@ -201,6 +200,14 @@ impl Record {
             _ => None,
         }
     }
+}
+
+/// A line of [`Days::recall_with_room`].
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Numbered {
+    pub number: u64,
+    pub scope: Person,
+    pub entry: Entry,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -592,17 +599,6 @@ impl Days {
                                 && record.id < i64::MAX as u64
                                 && Day::at(record.at_unix_ms, &self.local).is_some() =>
                         {
-                            let count: u64 = tx.query_row(
-                                "SELECT count(*) FROM entries WHERE person=?",
-                                [person.as_str()],
-                                |r| r.get(0),
-                            )?;
-                            if count >= MAX_RECORDS {
-                                return Err(Error::new(
-                                    "full",
-                                    "the import exceeds the per-person record limit",
-                                ));
-                            }
                             insert_record(&tx, &record, &self.local, record.at_unix_ms)?;
                             tx.execute(
                                 "UPDATE people SET next_id=max(next_id,?2) WHERE person=?1",
@@ -701,11 +697,12 @@ impl Days {
         let tx = self.db.transaction()?;
         keep_origins(&tx)?;
         tx.execute("DELETE FROM doomed", [])?;
-        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE (kind='exchange' AND day<?1) OR (kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND max(used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=entries.rid),0))<?2 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?3))",params![day,unused,event])?;
-        // A guest's kept fact (#8639, the memory owner's call of 27 Nov
-        // 17:58) expires as the exchanges do, by the same `keep_days`.
+        tx.execute("INSERT INTO doomed SELECT rid FROM entries WHERE kind='observation' AND coalesce(category,'') NOT IN ('talk','episode','fact','profile','pattern','ahead','feeling','chapter') AND max(used_unix_ms,coalesce((SELECT at FROM temp.used_now u WHERE u.rid=entries.rid),0))<?1 AND NOT EXISTS (SELECT 1 FROM event_days d WHERE d.rid=entries.rid AND d.day>=?2)",params![unused,event])?;
+        // What a guest said (#8639, the memory owner's call of 27 Nov 17:58),
+        // an exchange or a kept fact, goes after `keep_days`. Everybody
+        // else's talk stays until it is forgotten.
         tx.execute(
-            "INSERT OR IGNORE INTO doomed SELECT e.rid FROM entries e JOIN speakers s ON s.rid=e.rid WHERE e.kind='kept' AND e.day<?1 AND e.person=?2 AND s.speaker=?3",
+            "INSERT OR IGNORE INTO doomed SELECT e.rid FROM entries e JOIN speakers s ON s.rid=e.rid WHERE e.kind IN ('kept','exchange') AND e.day<?1 AND e.person=?2 AND s.speaker=?3",
             params![day, Person::EVERYONE, pai_msgs::known::GUEST_SPEAKER],
         )?;
         tx.execute(
@@ -715,7 +712,7 @@ impl Days {
         // Nightly pass B's items close on their own end days, and an
         // episode, feeling or pattern after 90 unused days, never with
         // their source exchanges (`nightly::expire`).
-        crate::nightly::expire(&tx, &today, &day, self.now)?;
+        crate::nightly::expire(&tx, &today, self.now)?;
         crate::chapters::expire(&tx, self.now)?;
         crate::summaries::expire(&tx, self.now)?;
         descendants(&tx, Some(&event))?;
@@ -973,7 +970,6 @@ impl Days {
             }
             return Ok((id, true));
         }
-        self.kept_room(person)?;
         self.add(
             person,
             at,
@@ -1075,7 +1071,6 @@ impl Days {
         }
         let on = on.and_then(|on| kept_day(on, at, &self.local));
         let text = self.kept_text(person, text, from)?;
-        self.kept_room(person)?;
         // A guest's correction (#8639, the Reviewer-lead's P2 on #8903)
         // retires only a guest's fact: one the household kept stays active,
         // and the guest's words are kept beside it as the guest's, so a
@@ -1145,24 +1140,6 @@ impl Days {
             return Err(Error::new("empty", "there is no text to remember"));
         }
         Ok(text)
-    }
-
-    /// Whether this person's kept list has room for one more. Only active
-    /// kept things count: a replaced version (#2510) is history, not a slot;
-    /// nor is an app's fact (#7415), held to its source's own bounds.
-    fn kept_room(&self, person: &Person) -> Result<()> {
-        let count: u64 = self.db.query_row(
-            "SELECT count(*) FROM entries WHERE person=? AND kind='kept' AND active=1 AND rid NOT IN (SELECT rid FROM app_facts)",
-            [person.as_str()],
-            |r| r.get(0),
-        )?;
-        if count >= store::KEPT_ENTRIES as u64 {
-            return Err(Error::new(
-                "full",
-                "the kept list is full; nothing was removed",
-            ));
-        }
-        Ok(())
     }
 
     /// The id of this person's active kept thing with `text`, the same by
@@ -1478,6 +1455,106 @@ impl Days {
         let mut entries: Vec<Entry> = records.into_iter().filter_map(|r| r.legacy()).collect();
         entries.sort_by_key(|r| (r.at_unix_ms(), r.id()));
         Ok((entries, more))
+    }
+
+    /// `person`'s own lines and the room's in one list (contract 0.239), or
+    /// the room's alone when `person` is the room; never another person's own.
+    /// Best first, each with whose scope it is in and its number: a row's own
+    /// in the whole store, as each scope counts its ids by itself. With a
+    /// question, words, names and, with `fused`, meaning rank them together;
+    /// with none, the newest first. With `words_first`, words and names alone,
+    /// and the question's meaning is begun for the next. Whether there was more.
+    pub(crate) fn recall_with_room(
+        &mut self,
+        person: &Person,
+        ask: &Ask<'_>,
+        wider: Wider,
+        words_first: bool,
+    ) -> Result<(Vec<Numbered>, bool)> {
+        let room = Person::everyone();
+        let mut scopes = vec![person];
+        if person != &room {
+            scopes.push(&room);
+        }
+        let query = ask.query.filter(|query| !query.trim().is_empty());
+        let meant = match query {
+            Some(query) if wider.fused && words_first => {
+                self.meaning_begins(query);
+                vec![Vec::new(); scopes.len()]
+            }
+            Some(query) if wider.fused => self.meant_in(&scopes, query, ask.limit),
+            _ => vec![Vec::new(); scopes.len()],
+        };
+        let mut any_more = false;
+        let mut ranked = Vec::new();
+        let mut all = BTreeMap::new();
+        for (scope, meant) in scopes.into_iter().zip(&meant) {
+            let meant = wider.fused.then_some(meant.as_slice());
+            let (found, more, _) =
+                self.find_more_fused(scope, ask, &[], false, false, wider, meant)?;
+            any_more |= more;
+            let mut numbers = Vec::new();
+            for record in found {
+                let number: u64 = self.db.query_row(
+                    "SELECT rid FROM entries WHERE person=?1 AND id=?2",
+                    params![scope.as_str(), record.id],
+                    |r| r.get(0),
+                )?;
+                let Some(entry) = record.legacy() else {
+                    continue;
+                };
+                numbers.push(number);
+                all.insert(
+                    number,
+                    Numbered {
+                        number,
+                        scope: scope.clone(),
+                        entry,
+                    },
+                );
+            }
+            ranked.push(numbers);
+        }
+        let order = if query.is_some() {
+            let lists: Vec<&[u64]> = ranked.iter().map(Vec::as_slice).collect();
+            search::fused(&lists)
+        } else {
+            let mut newest: Vec<u64> = all.keys().copied().collect();
+            newest
+                .sort_by_key(|number| std::cmp::Reverse((all[number].entry.at_unix_ms(), *number)));
+            newest
+        };
+        let found = order
+            .iter()
+            .filter_map(|number| all.remove(number))
+            .collect();
+        Ok((found, any_more))
+    }
+
+    /// Who is known to have said the room's line `number`; a guest is nobody.
+    pub(crate) fn speaker_of_line(&self, number: u64) -> Result<Option<String>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT speaker FROM speakers WHERE rid=?1 AND speaker!=?2",
+                params![number, pai_msgs::known::GUEST_SPEAKER],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Whose scope the line `number` ([`Self::recall_with_room`]) is in, and
+    /// its id there.
+    pub(crate) fn numbered(&self, number: u64) -> Result<Option<(Person, u64)>> {
+        let row: Option<(String, u64)> = self
+            .db
+            .query_row(
+                "SELECT person,id FROM entries WHERE rid=?1",
+                [number],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        Ok(row.and_then(|(person, id)| Some((Person::new(&person)?, id))))
     }
 
     /// Ranked data, never an answer. No overlap means no memory. A caller must
@@ -1904,7 +1981,8 @@ impl Days {
                 "SELECT e.id,e.day FROM entries e WHERE ?1 IS NULL AND e.person=?2 AND e.kind IN ('exchange','kept') AND (?3 IS NULL OR e.day BETWEEN ?3 AND ?7) AND (?5 OR e.active=1) AND ?4 IN (0,1) AND ?8 IN (0,1) AND EXISTS (SELECT 1 FROM speakers s WHERE s.rid=e.rid AND s.speaker='guest') AND e.id NOT IN (SELECT value FROM json_each(?9)) ORDER BY e.at_unix_ms DESC,e.id DESC LIMIT ?6"
             }
         };
-        let limit = ask.limit.min(50);
+        // Each door has its own most ([`crate::days_protocol`]).
+        let limit = ask.limit;
         let fused = meant.filter(|_| expression.is_some());
         // How many hits one query reads: fused, more to rank against the
         // others; else one past the limit (#10529: no match-count pool).
@@ -1912,7 +1990,7 @@ impl Days {
             if fused.is_some() {
                 // Fused, more keyword hits to rank against the others, and one
                 // past the most a search gives, so `more` still says so.
-                51
+                limit.max(50) + 1
             } else {
                 limit + 1
             }
@@ -2113,7 +2191,7 @@ impl Days {
             })
             .collect::<Result<Vec<_>>>()?;
         let mut result = vec![];
-        let mut room = ask.max_bytes.min(16384);
+        let mut room = ask.max_bytes;
         for entry in records.into_iter().take(limit) {
             if entry.bytes() > room {
                 more = true;
@@ -2129,13 +2207,8 @@ impl Days {
         }
         // A known person's own lines only, as `newer_first` below.
         if self.correction_pull && person.as_str() != Person::EVERYONE {
-            more |= self.pull_corrections(
-                person,
-                &mut result,
-                limit,
-                ask.max_bytes.min(16384),
-                wider.not_ids,
-            )?;
+            more |=
+                self.pull_corrections(person, &mut result, limit, ask.max_bytes, wider.not_ids)?;
         }
         // Never the room's set: its lines are many speakers', and one's
         // line must not mark another's `earlier` (the HOLD on #5049).
@@ -4163,21 +4236,16 @@ impl Days {
         erase(&tx)?;
         tx.execute("DELETE FROM doomed", [])?;
         ensure_person(&tx, to)?;
-        for (kind, most) in [
-            ("kept", store::KEPT_ENTRIES as u64),
-            ("observation", MAX_OBSERVATIONS),
-        ] {
-            let after: u64 = tx.query_row(
-                "SELECT count(*) FROM entries WHERE kind=?2 AND (kind!='kept' OR active=1) AND coalesce(category,'')!='talk' AND rid NOT IN (SELECT rid FROM app_facts) AND (person=?1 OR rid IN (SELECT rid FROM adopting))",
-                params![to.as_str(), kind],
-                |r| r.get(0),
-            )?;
-            if after > most {
-                return Err(Error::new(
-                    "full",
-                    "the person's memory has no room for them",
-                ));
-            }
+        let noticed: u64 = tx.query_row(
+            "SELECT count(*) FROM entries WHERE kind='observation' AND coalesce(category,'')!='talk' AND (person=?1 OR rid IN (SELECT rid FROM adopting))",
+            [to.as_str()],
+            |r| r.get(0),
+        )?;
+        if noticed > MAX_OBSERVATIONS {
+            return Err(Error::new(
+                "full",
+                "the person's memory has no room for them",
+            ));
         }
         let moving: Vec<(i64, u64)> = tx
             .prepare(
@@ -4618,14 +4686,6 @@ pub(crate) fn ensure_person(db: &Connection, person: &Person) -> Result<()> {
     Ok(())
 }
 pub(crate) fn next_id(db: &Connection, person: &Person) -> Result<u64> {
-    let count: u64 = db.query_row(
-        "SELECT count(*) FROM entries WHERE person=?",
-        [person.as_str()],
-        |r| r.get(0),
-    )?;
-    if count >= MAX_RECORDS {
-        return Err(Error::new("full", "the per-person record limit is reached"));
-    }
     let id: u64 = db.query_row(
         "SELECT next_id FROM people WHERE person=?",
         [person.as_str()],
@@ -5991,7 +6051,10 @@ mod tests {
             };
             let everyone = Person::everyone();
             let mut store = Days::open(options(), at).unwrap();
-            store.append(&everyone, at, "here", "yes", &[]).unwrap();
+            let guest = Some(pai_msgs::known::GUEST_SPEAKER);
+            store
+                .append_ruled_by(&everyone, at, "here", "yes", &[], &[], guest)
+                .unwrap();
             store.maintain(now).unwrap();
             let exchanges = |store: &Days| store.status(Some(&everyone)).unwrap()[0].exchanges;
             assert_eq!(exchanges(&store), kept, "{name}");
@@ -7637,10 +7700,10 @@ mod tests {
                 .iter()
                 .all(|kept| kept.id != note)
         );
-        // The exchanges age out; the note stays.
+        // A month later both are there.
         let later = now + 40 * DAY_MS;
         store.maintain(later).unwrap();
-        assert!(store.record(&person, first).unwrap().is_none());
+        assert!(store.record(&person, first).unwrap().is_some());
         assert!(store.record(&person, note).unwrap().is_some());
         drop(store);
         fs::remove_dir_all(dir).unwrap();
@@ -7833,10 +7896,10 @@ mod tests {
     }
 
     /// Reviewer-three's P1 on #4479: a talk note never expires, so the
-    /// forget of a kept thing from its conversation takes it after the
-    /// exchanges themselves expired (day 40) as before it (day 5).
+    /// forget of a kept thing from its conversation takes it on day 40 as on
+    /// day 5.
     #[test]
-    fn a_forget_past_the_exchanges_expiry_still_takes_the_talk_note() {
+    fn a_forget_weeks_later_still_takes_the_talk_note() {
         for days in [5, 40] {
             let (dir, mut store, person, now) = scratch(&format!("talk-expired-{days}"));
             let budget = store
@@ -7855,11 +7918,7 @@ mod tests {
                 .unwrap();
             let later = now + days * DAY_MS;
             store.maintain(later).unwrap();
-            assert_eq!(
-                store.record(&person, budget).unwrap().is_some(),
-                days < 30,
-                "{days}: the exchange's expiry"
-            );
+            assert!(store.record(&person, budget).unwrap().is_some(), "{days}");
             assert!(store.record(&person, note).unwrap().is_some(), "{days}");
             store.forget(&person, kept).unwrap();
             assert!(store.record(&person, note).unwrap().is_none(), "{days}");
@@ -7872,7 +7931,7 @@ mod tests {
         }
     }
 
-    /// An exchange is kept `keep_days` (30) from its own day. The voice
+    /// What a guest said is kept `keep_days` (30) from its own day. The voice
     /// links each exchange to every source its session was shown
     /// (a voice without the used-sources link), an older exchange a recall gave
     /// among them. When that older exchange ages out, the exchange linked
@@ -7881,7 +7940,8 @@ mod tests {
     /// link is read in `sources` first, so a pass is "linked and kept".
     #[test]
     fn a_recent_exchange_linked_to_an_expiring_exchange_is_kept() {
-        let (dir, mut store, person, now) = scratch("recent-linked-exchange");
+        let (dir, mut store, _, now) = scratch("recent-linked-exchange");
+        let person = Person::everyone();
         let who = person.as_str().to_owned();
         let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
             let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
@@ -7890,8 +7950,12 @@ mod tests {
             answer
         };
         let append = |store: &mut Days, at: u64, heard: &str, sources: &[u64]| -> u64 {
-            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+            let mut request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
                 "heard":heard,"said":"Noted.","source_ids":sources});
+            // A is what a guest said.
+            if at == now {
+                request["speaker"] = serde_json::json!(pai_msgs::known::GUEST_SPEAKER);
+            }
             ask(store, request, at)["id"].as_u64().unwrap()
         };
         // A at T0. 28 days on: B with A as its source, and C with none.
@@ -7952,7 +8016,8 @@ mod tests {
     /// and `append_linked` with the note's own `source_ids`.
     #[test]
     fn a_recent_exchange_linked_to_a_noticed_thing_whose_source_ages_out_is_kept() {
-        let (dir, mut store, person, now) = scratch("recent-linked-noticed");
+        let (dir, mut store, _, now) = scratch("recent-linked-noticed");
+        let person = Person::everyone();
         let who = person.as_str().to_owned();
         let ask = |store: &mut Days, request: serde_json::Value, at: u64| -> serde_json::Value {
             let line = crate::days_protocol::answer(store, request.to_string().as_bytes(), at).line;
@@ -7961,8 +8026,12 @@ mod tests {
             answer
         };
         let append = |store: &mut Days, at: u64, heard: &str, sources: &serde_json::Value| {
-            let request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
+            let mut request = serde_json::json!({"op":"append_linked","person":who,"at_unix_ms":at,
                 "heard":heard,"said":"Noted.","source_ids":sources});
+            // A is what a guest said.
+            if at == now {
+                request["speaker"] = serde_json::json!(pai_msgs::known::GUEST_SPEAKER);
+            }
             ask(store, request, at)["id"].as_u64().unwrap()
         };
         let none = serde_json::json!([]);

@@ -709,6 +709,7 @@ impl Mind {
                     self.answered(talk.lines);
                 }
                 self.owed_answered(&answers, self.heard_of(&answers, said));
+                self.looked_answered(&answers);
                 self.let_go_of_the_waiting().await;
                 self.keep_cut(&answers, said);
                 self.keep_said(&answers, said_us, said);

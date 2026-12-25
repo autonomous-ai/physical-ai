@@ -51,6 +51,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-hey", "split-reply", "split-unnamed", "split-room", "split-long", "split-two", "split-stop",
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
+SCENES += ("memory-put-right",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -5605,6 +5606,34 @@ def scene_seam_forget(messages, report, args, requests):
         its = [row for row in asks if row["id"].startswith("d-") == own]
         kept = sum("words" in row for row in its)
         report.check(kept > 0, f"record-has-{name}", f"{kept} of {len(its)} asks of the {name} after the forget are in the record with their words")
+
+
+def scene_memory_put_right(messages, report, args, requests):
+    """Contract 0.239, both halves: what he told is kept and recalled by a number, what he puts right takes its place, and a forget
+    leaves nothing of it. Today's page, which the thinking wrote, stands before the talk from then on, after the forget too."""
+    wrong, right, page = "birthday is on sunday.", "birthday is on monday.", "came back from the dentist"
+    kept = lambda request: [part for text in texts(request) for part in text.replace("\\n", "\n").replace('",', "\n").split("\n") if "kept (number" in part]
+    def of(name, words):
+        line = lambda r: next((str(m.get("content")) for m in reversed(r.get("body", r)["messages"]) if m.get("role") == "user"), "")
+        asks = [r for r in requests or [] if words in line(r).lower()]
+        return asks if report.check(bool(asks), f"asked-{name}", f"the talk's model was asked {len(asks)} time(s) on that line") else []
+    for name, words, has, hasnt in (("recalled", "when does my sister", wrong, right), ("put-right", "tell me again about", right, wrong)):
+        asks = of(name, words)
+        if not asks:
+            continue
+        found = "\n".join(line for r in asks for line in kept(r))
+        report.check(has in found, f"{name}-found", "it is among the kept things" if has in found else "it is not among the kept things")
+        report.check(hasnt not in found, f"{name}-alone", "and the other day is not" if hasnt not in found else "and so is the other day")
+        backs = [m for r in asks for m in r.get("body", r)["messages"] if m.get("role") == "tool"]
+        good = any(has in str(m.get("content")).lower() for m in backs)
+        report.check(good, f"{name}-thought-back", "`recall` gave it" if good else "`recall` didn't give it")
+    asks = of("after", "what did i tell you before")
+    if asks:
+        held = [r for r in asks if any("sister" in text for text in texts(r)) or kept(r)]
+        # The word itself is in the model's own call.
+        report.check(not held, "forgotten", "nothing of it is told after the forget" if not held else f"{len(held)} ask(s) still have it")
+        there = any(page in text for text in texts(asks[0]))
+        report.check(there, "page-after-the-forget", "today's page is told again" if there else "today's page is told no more")
 
 
 SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height
