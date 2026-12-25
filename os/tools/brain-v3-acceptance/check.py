@@ -4556,9 +4556,14 @@ def scene_seam_forget(messages, report, args, requests):
                      else "the day's record has nothing of it")
 
 
+SAT_SHARE = 30      # the least a person sees as sitting down, in percent of its height
+SETTLED_SHARE = 3   # a height it holds is said this much either way
+
+
 def scene_seam_stand_fold(messages, report, args, requests):
-    """Contract 0.119: `stand` and `fold` are done because they were asked, hold whatever the body's clocks say, the stream is
-    told who chose, and with its model gone and nobody there `pai-act` asks the lamp down, once, saying why."""
+    """Contract 0.119: he asks the lamp to sit down, and it goes down and stays there with his face in view, a height or a fold as the
+    build has it. A `stand` is done because the stream asked it, holds whatever the body's clocks say, and the stream is told who
+    chose. With its model gone and nobody there `pai-act` asks the lamp down, once, saying why."""
     ends = sorted((m for m in on(messages, "robot/outcome") if m.payload.get("what") in ("move.stand", "move.fold")), key=lambda m: m.at_us)
     knocks, went = events(messages, "sudden_sound"), events(messages, "left")
     lines = [m for m in heard_lines(messages) if "sit down" in m.payload["text"].lower()]
@@ -4566,7 +4571,6 @@ def scene_seam_stand_fold(messages, report, args, requests):
             and need(report, went, "case-left", "`world/events` left")):
         return
     alone = lambda m: str(m.payload.get("cause") or "").startswith("nobody-can-choose-")
-    downs = [m for m in ends if m.payload["what"] == "move.fold" and lines[0].at_us < m.at_us < knocks[0].at_us]
     ups = [m for m in ends if m.payload["what"] == "move.stand" and m.at_us > knocks[0].at_us]
     lasts = [m for m in ends if m.payload["what"] == "move.fold" and alone(m)]
 
@@ -4590,12 +4594,21 @@ def scene_seam_stand_fold(messages, report, args, requests):
         report.check(any(words in t for t in lines_), name, f"the stream was asked {len(sent)} time(s) in that time, "
                      + (f"and told \"{words}\"" if any(words in t for t in lines_) else f"and never told \"{words}\""))
 
-    down = did(downs, "asked-down", "his fold on `robot/outcome`")
-    if down:
-        faces = [m for m in on(messages, "world/state") if down.at_us < m.at_us < knocks[0].at_us and m.payload.get("people_in_view")]
+    up_at = latest_before(messages, "body/posture", lines[0].at_us)
+    after = [m for m in on(messages, "body/posture") if lines[0].at_us < m.at_us < knocks[0].at_us]
+    if need(report, after, "posture-said", "`body/posture` after his ask") and need(report, [up_at] if up_at else [], "case-up", "`body/posture` before his ask"):
+        was, low = up_at.payload.get("share"), min(m.payload.get("share") for m in after)
+        lowest = next(m for m in after if m.payload.get("share") <= low + SETTLED_SHARE)
+        report.check(was - low >= SAT_SHARE, "asked-down", f"from {was}% to {low}% of its height, {(lowest.at_us - lines[0].at_us) / 1e6:.1f} s after his ask")
+        faces = [m for m in on(messages, "world/state") if lowest.at_us < m.at_us < knocks[0].at_us and m.payload.get("people_in_view")]
         report.check(bool(faces), "case-face", "his face was in view while it was down")
-        stays("stays-down", "folded", down, knocks[0])
-        told("told-he-asked", "because a person asked you to", down, knocks[0])
+        rose = [m for m in after if m.at_us > lowest.at_us and m.payload.get("share") > low + SAT_SHARE / 2]
+        report.check(not rose, "stays-down", f"down for {(knocks[0].at_us - lowest.at_us) / 1e6:.0f} s" if not rose
+                     else f"up at {rose[0].payload.get('share')}% again, {(rose[0].at_us - lowest.at_us) / 1e6:.1f} s after")
+        sent = [r for r in args.thought_requests or [] if lowest.at_us + 2_000_000 < request_us(r) < knocks[0].at_us]
+        shares = [int(n) for r in sent for t in texts(r, newest=True) for n in re.findall(r"your body: \w+, (\d+)% up", t)]
+        report.check(bool(shares) and max(shares) <= low + SAT_SHARE / 2, "told-low", f"the stream was asked {len(sent)} time(s) in that time, and told "
+                     + (f"{min(shares)} to {max(shares)}% up" if shares else "no height"))
     up = did(ups, "chose-to-stand", "the stream's stand on `robot/outcome`")
     if up:
         told("told-its-own", "because you chose to", up, went[0])

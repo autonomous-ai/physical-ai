@@ -2742,16 +2742,17 @@ def nobody_test():
     expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
 
 
-def stand_scene(asked="because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="unanswered",
+def stand_scene(asked="folded, 0%", low=0, own="because you chose to", raised=False, sinks=False, cause="unanswered",
                 twice=False, last="did", early=False):
     """Asked down at 21 s, a knock at 55 s has it stand, he is gone at 157 s, and with no model it is asked down at 160 s."""
     r = Recording().world(4.0)
     r.add(20.0, "voice/heard", {"text": "Hey Lamp, please sit down"})
-    pose = lambda at, stand: r.add(at, "body/posture", {"stand": stand, "share": 0 if stand == "folded" else 100})
+    pose = lambda at, stand, share=None: r.add(at, "body/posture", {"stand": stand, "share": (0 if stand == "folded" else 100) if share is None else share})
+    pose(19.0, "standing", 66)
     end = lambda at, ask, what, how, why: r.add(at, "robot/outcome", {"ask": ask, "cause": why, "who": "body", "what": what, "outcome": how, "at_us": int(at * S)})
     end(27.0, "d-1-a1", "move.fold", "did", "d-1")
     for at in (28.0, 40.0, 54.0):
-        pose(at, "rising" if raised and at == 40.0 else "folded")
+        pose(at, "rising" if raised and at == 40.0 else "standing" if low else "folded", 70 if raised and at == 40.0 else low)
         r.add(at, "world/state", {"people_in_view": 1})
     r.add(55.0, "world/events", {"kind": "sudden_sound", "at_us": 55 * S})
     end(62.0, "s3-0", "move.stand", "did", "s3")
@@ -2764,7 +2765,7 @@ def stand_scene(asked="because a person asked you to", own="because you chose to
     if twice:
         end(180.0, "act-fold-2", "move.fold", "did", "nobody-can-choose-" + cause)
     r.world(200.0, stand="folded")
-    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: folded, 0% up, for 8 s, " + asked + "."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
+    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: " + asked + " up, for 8 s."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
     return r
 
 
@@ -2773,7 +2774,9 @@ def stand_test():
     expect("seam-stand-fold: passes", run(stand_scene()), 0, "PASS ends-down")
     expect("seam-stand-fold: a face raises it fails", run(stand_scene(raised=True)), 1, "FAIL stays-down")
     expect("seam-stand-fold: the clocks fold it fails", run(stand_scene(sinks=True)), 1, "FAIL stays-up")
-    expect("seam-stand-fold: not told he asked fails", run(stand_scene(asked="low")), 1, "FAIL told-he-asked")
+    expect("seam-stand-fold: sitting is a height, passes", run(stand_scene(asked="standing, 22%", low=22)), 0, "PASS asked-down: from 66% to 22%")
+    expect("seam-stand-fold: it stays as tall fails", run(stand_scene(asked="standing, 60%", low=60)), 1, "FAIL asked-down")
+    expect("seam-stand-fold: told it is tall while it sits fails", run(stand_scene(asked="standing, 66%")), 1, "FAIL told-low")
     expect("seam-stand-fold: not told it chose fails", run(stand_scene(own="high")), 1, "FAIL told-its-own")
     expect("seam-stand-fold: another reason fails", run(stand_scene(cause="gone")), 1, "FAIL says-why")
     expect("seam-stand-fold: asked down twice fails", run(stand_scene(twice=True)), 1, "FAIL asked-once")
