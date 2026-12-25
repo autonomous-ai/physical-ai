@@ -8927,22 +8927,12 @@ the same code for both writers.
   generation completes (`GenerationComplete`, then `MakeWaiting`), so its
   playback ends and ring and body show the thinking look
   (`ring_wire::RingPhase::Waiting`) until the next audio; the answer then
-  plays under a new playback to its end and the turn settles. A microphone
-  stall that cuts the turn mid-wait no longer drops the body to rest (#7418),
-  and a make that waited its turn in the queue (`run_queued_with`, its
-  line through the say service, no turn waiting on it) thinks the same way
-  while it runs: the person is waiting in both cases.
-  The worker tells the coordinator how many makes' work runs now
-  (`ProviderOutput::MakesUnderWay`, counted from the work's start until it
-  returns, never while its line waits in the say service, never for a make
-  let run on), and with no turn the body thinks on until the line's own
-  turn speaks, at most `MAKE_WITHIN` from the count that began it (moved
-  on only when the count rises, a new make); a stop, the mute, a head or
-  spoken stop, the body pushed, a computer's end, the microphone not
-  allowed and the second route's worker gone end it (a gap cut doesn't),
-  and after a stop no count re-arms it until the count has gone to 0; any
-  turn, the person's included, takes over at once. Each end is in the
-  trace as `make_held_ended` with its `why`, the bound's as `"bound"`.
+  plays under a new playback to its end and the turn settles. The body
+  goes by `voice/state`, as the ring does ([body.md](body.md), "What moves
+  it"), so with no turn it rests: after a microphone stall that cut the turn
+  mid-wait, and while a make that waited its turn in the queue
+  (`run_queued_with`) runs. Until 26 Dec the voice kept the body alone
+  thinking there (#7418), and the ring did not show it.
   Past its deep pose the head wanders slowly around it in pitch, roll and
   the base's yaw, never still more than about 6 s at any energy level, each
   step led by an axis the body's bounds leave room to move ([body.md](body.md),
