@@ -83,6 +83,34 @@ until its model is put there and the voice is told where.
   then this table at 300 and 600 ms end silence. The recording is removed
   from the lamp and from that computer at the end.
 
+## A number for each voice (`hearing/line`'s `sound.voice`, contract 0.215)
+
+Each print, as it comes, is held against those of the lines before it
+(`crates/voice/src/voices_lately.rs`): it gets the number of the likest,
+or, under `DIFFERENT_BELOW` against all of them, a new one. `pai-mind`'s judge of whom a line was for goes by it when
+no face was seen saying the line. Nothing waits for it: a print that is not
+back when the line's words are leaves the line without a number. The
+prints are kept in memory only, for as many lines as `world/state` tells
+of, and a mute or the camera shut lets them all go.
+
+Counted off the lamp with this model on 25 December 2026: six computer
+voices, ten lines each, 0.3 s of quiet and 1.5 s of speech, in 15 talks of
+two voices taking turns (150 lines), as made and with a made-up room's echo
+and noise added (three rounds). "Wrong" is a line with the number of the
+other person.
+
+| A number from | As made: none, wrong | With a room: none, wrong |
+|---|---:|---:|
+| `SAME_FROM` (0.70), none between the bars | 54, 0 | 121, 0 |
+| `SERVICES_SAME_FROM` (0.55), none between the bars | 10, 0 | 52 to 70, 0 to 1 |
+| **The likest, unless under `DIFFERENT_BELOW`** | 0, 10 | 0, 5 to 10 |
+
+The wrong ones are the second person's of one or two talks, whose voice
+passed for the first one's: such a talk is told as one person's, as it was
+without a number. One person alone never got a second number (60 lines a
+round). **Not measured:** people's own voices, and a lamp's microphone in a
+room.
+
 ## Measured (fourth builder's Intel Mac, 2026-10-15)
 
 47 played lines from lamp-4ace's runs of 14 October, as the second

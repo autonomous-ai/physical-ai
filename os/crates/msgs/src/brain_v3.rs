@@ -770,6 +770,13 @@ pub struct HeardSound {
     /// missing (contract 0.133).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub early: bool,
+    /// Whose voice it was, among those heard lately (contract 0.215): the number of the likest
+    /// of them, or a new one for a voice plainly another than all. A passing number, never a name:
+    /// when that voice was first heard, in microseconds of the host's clock, so none is used again
+    /// after a mute, the camera shut or a restart. Two alike voices can have one number.
+    /// Absent when no print was made of it: too short a line, or one said over the lamp's own voice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<u64>,
 }
 
 /// The speech-to-text model that heard a line ([`HeardSound::heard_by`]).
