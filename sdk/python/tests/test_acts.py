@@ -249,6 +249,9 @@ def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
                 continue
             frames, step_ms = line["drawn"]["frames"], line["drawn"]["step_ms"]
             taken_by_the_body(frames, step_ms)
+            # Without a reach map of the lamp too: the arm, and the head's roll with the base's yaw (pai-body).
+            assert max(abs(count) for frame in frames for count in frame[3:]) <= 360
+            assert max(abs(frame[1]) + abs(frame[2]) for frame in frames) <= 470
             parts.append(round((len(frames) - 1) * step_ms / 1000, 1))
             # The move ends in the time it takes.
             if len(parts) < 3:
