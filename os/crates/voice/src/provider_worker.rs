@@ -301,22 +301,6 @@ pub enum ProviderInput {
         request: u64,
         privacy_generation: u64,
     },
-    /// How much of the request's line held speech, by the coordinator's own
-    /// speech detector (the same caller, #9697 goal 2): its blocks of
-    /// [`pai_audio::BLOCK_MS`] scored 0.5 or more, the span from the first
-    /// of them to the line's last block, and their levels' middle and upper
-    /// tenth on the face's scale. Sent just before its End, and only with
-    /// that switch set, so a run without it sends what it always sent; the
-    /// second route's one rule reads it ([`crate::second_provider::same_caller`]),
-    /// and the Live route ignores it.
-    Voiced {
-        request: u64,
-        privacy_generation: u64,
-        blocks: u32,
-        span_ms: u32,
-        median: u8,
-        upper_tenth: u8,
-    },
     /// The request's line has gone quiet for a moment
     /// (`PAI_SECOND_EARLY_FINALIZE=on`, `coordinator::early_finalize`):
     /// the second route asks its speech to text for the words so far, the

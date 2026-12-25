@@ -105,7 +105,6 @@ pub mod link;
 pub mod net;
 mod own_echo;
 pub mod probe;
-pub mod same_caller;
 mod services;
 pub(crate) mod sounds;
 mod stage_clocks;
@@ -893,9 +892,6 @@ struct Shared {
     exchanges: Option<Exchanges>,
     measure_stages: bool,
     hearing: Option<Hearing>,
-    /// The newest line's speech by the detector, its request first
-    /// ([`Self::voiced_ms`]).
-    voiced: Mutex<Option<(u64, same_caller::Voiced)>>,
     /// Told each line's words once written ([`Engine::telling_words_back`]).
     words_back: Option<WordsBack>,
     /// Told every line's words ([`Engine::telling_every_line`]).
@@ -1909,7 +1905,6 @@ impl Engine {
                 exchanges: None,
                 measure_stages: false,
                 hearing: None,
-                voiced: Mutex::new(None),
                 words_back: None,
                 every_line: None,
                 so_far: None,
@@ -2846,26 +2841,6 @@ impl Engine {
             ProviderInput::Called { request, .. } => {
                 if let Some(turn) = self.turn.as_ref().filter(|turn| turn.request == request) {
                     turn.marks.called.store(true, Ordering::Release);
-                }
-            }
-            // The line's speech (the same caller), before its End and
-            // so before the rule judges it.
-            ProviderInput::Voiced {
-                request,
-                blocks,
-                span_ms,
-                median,
-                upper_tenth,
-                ..
-            } => {
-                let line = same_caller::Voiced {
-                    blocks,
-                    span_ms,
-                    median,
-                    upper_tenth,
-                };
-                if let Ok(mut voiced) = self.shared.voiced.lock() {
-                    *voiced = Some((request, line));
                 }
             }
             // Begun in a computer's turn: the rule takes its line as a call,

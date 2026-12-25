@@ -247,11 +247,6 @@ impl Gate {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::Voiced {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::Paused {
                 request,
                 privacy_generation,

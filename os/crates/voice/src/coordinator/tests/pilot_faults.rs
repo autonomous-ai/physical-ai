@@ -1273,7 +1273,6 @@ impl Peers {
                     | ProviderInput::Written { .. }
                     | ProviderInput::Talk { .. }
                     | ProviderInput::Called { .. }
-                    | ProviderInput::Voiced { .. }
                     | ProviderInput::Paused { .. }
                     | ProviderInput::StopWords { .. }
                     | ProviderInput::LampSaid { .. }
