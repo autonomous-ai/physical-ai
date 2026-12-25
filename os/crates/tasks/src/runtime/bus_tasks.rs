@@ -35,6 +35,9 @@ const ACT_OPS: &[&str] = &[
     "get_task",
     "stop",
 ];
+/// The talker, for a person's question about their computers: this read alone (contract 0.188).
+const MIND: &str = "pai-mind.service";
+const MIND_READS: &[&str] = &["targets"];
 const SKILLS: &str = skill_task::CALLER_UNIT;
 const READS: &[&str] = &[
     "status",
@@ -241,6 +244,7 @@ fn route(request: &Request, unit: Option<&str>) -> Result<Route, &'static str> {
             Ok(Route::UpdateRead)
         }
         Some(CONTROL) if CONTROL_READS.contains(&request.name()) => Ok(Route::Public),
+        Some(MIND) if MIND_READS.contains(&request.name()) => Ok(Route::Public),
         _ => Err("untrusted"),
     }
 }
@@ -259,6 +263,9 @@ fn writers(op: &str) -> Vec<Writer> {
     }
     if CONTROL_READS.contains(&op) {
         writers.push(Writer::new(CONTROL, "pai"));
+    }
+    if MIND_READS.contains(&op) {
+        writers.push(Writer::new(MIND, "pai"));
     }
     if ACT_OPS.contains(&op) {
         writers.push(Writer::new(ACT, "pai"));
@@ -692,7 +699,6 @@ mod tests {
     /// beside the voice, on the voice's route, and nothing else. The mind asks
     /// it, and not `pai-tasks`.
     fn the_action_layer_may_prepare_confirm_and_stop_only() {
-        const MIND: &str = "pai-mind.service";
         let mind = Writer::new(MIND, "pai");
         let act = Writer::new(ACT, "pai");
         for op in ACT_OPS {
@@ -727,6 +733,17 @@ mod tests {
         };
         assert_eq!(cause.as_deref(), Some("l-1"));
         assert_eq!(claim.as_ref().unwrap().source, "pai-act");
+    }
+
+    /// The talker reads the computers for a person's question, and asks nothing else.
+    #[test]
+    fn the_talker_may_read_the_computers_only() {
+        let mind = Writer::new(MIND, "pai");
+        for op in READS.iter().chain(VOICE_OPS).chain(APP).chain(&["answer"]) {
+            assert_eq!(writers(op).contains(&mind), *op == "targets", "{op}");
+        }
+        assert_eq!(route(&Request::Targets {}, Some(MIND)), Ok(Route::Public));
+        assert!(route(&Request::Status {}, Some(MIND)).is_err());
     }
 
     #[test]

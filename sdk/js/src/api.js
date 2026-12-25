@@ -16,6 +16,8 @@ export const topics = Object.freeze({
   act_ask_reply: new Topic("act/ask/reply"),
   /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
   act_ask_request: new Topic("act/ask/request"),
+  /** Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself). */
+  act_library: new Topic("act/library"),
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   act_now: new Topic("act/now"),
   /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
@@ -296,6 +298,8 @@ export const topics = Object.freeze({
   selftest_speaker_request: new Topic("selftest/speaker/request"),
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   setup_language: new Topic("setup/language"),
+  /** The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… */
+  setup_zone: new Topic("setup/zone"),
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   skills_ask: new Topic("skills/ask"),
   /** The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. */
@@ -360,11 +364,11 @@ export const topics = Object.freeze({
   voice_link: new Topic("voice/link"),
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   voice_mute: new Topic("voice/mute"),
-  /** Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. */
+  /** Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
   voice_now: new Topic("voice/now"),
   /** voice/permission */
   voice_permission: new Topic("voice/permission"),
-  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
+  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… */
   voice_phrase: new Topic("voice/phrase"),
   /** Committed speaker interval and its level, with cancellation identity */
   voice_playout: new Topic("voice/playout"),

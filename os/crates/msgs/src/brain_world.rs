@@ -422,6 +422,10 @@ pub struct WorldView {
     /// absent hasn't happened in that time, which after a start is not "never".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watching_s: Option<u64>,
+    /// The time zone the lamp is in (`Asia/Ho_Chi_Minh`), once a person has given one
+    /// (`setup/zone`). Absent before: the image's own zone says nothing of where the lamp is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zone: Option<String>,
     /// What the senses said, for the programs that act by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signals: Option<crate::WorldSignals>,
@@ -558,6 +562,7 @@ impl WorldView {
             seen: None,
             news: None,
             watching_s: None,
+            zone: None,
             signals: None,
             happened: None,
         }
@@ -573,6 +578,13 @@ impl WorldView {
             && (news.is_empty() || news.len() > Self::NEWS_MOST || news.contains('\n'))
         {
             return invalid(format!("news: one line of 1 to {} bytes", Self::NEWS_MOST));
+        }
+        if self
+            .zone
+            .as_deref()
+            .is_some_and(|zone| !crate::setup_zone::named(zone))
+        {
+            return invalid("zone: an IANA name".into());
         }
         if self.people.len() > Self::PEOPLE_MOST {
             return invalid(format!(

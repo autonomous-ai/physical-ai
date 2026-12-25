@@ -1037,9 +1037,13 @@ impl Act {
                 }
             }
             turns::Ask::Act(request) => self.begin(*request, now_us),
-            ask => {
+            mut ask => {
                 if matches!(ask, turns::Ask::Talk { .. }) {
                     self.talks.asked();
+                }
+                if let turns::Ask::Timer { by, .. } | turns::Ask::Call { by, .. } = &mut ask {
+                    let line = by.line.as_deref();
+                    by.person = line.and_then(|line| said_by(line, self.world_seen.as_ref()?));
                 }
                 self.parts.send(ask);
             }
@@ -1946,9 +1950,11 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             label,
             seconds,
+            by,
             priority,
         } => {
-            let asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            let mut asked = timer_call(&id, cause.as_deref(), &label, seconds, priority);
+            asked["caller"] = caller(&by, private_room());
             let reply = held(clients.actions, || actions_client(bus))
                 .and_then(|client| client.call(&id, &asked, ACT_WAIT));
             taken(reply, clients.actions)
@@ -1959,17 +1965,22 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             name,
             args,
+            by,
             priority,
+            said_us,
         } => {
             let mut claim = claim(priority);
             if let Some(source) = source {
                 claim.source = source;
             }
-            let asked = json!({"op": "call", "name": name, "args": args, "id": id,
+            let mut asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim});
             let (client, make): (_, fn(&Bus) -> io::Result<Client>) = if of_the_light(&name) {
+                asked["said_us"] = json!(said_us);
                 (clients.light, light_client)
             } else {
+                // `pai-actions` reads it with a reminder call alone, and passes over it with any other.
+                asked["caller"] = caller(&by, private_room());
                 (clients.actions, actions_client)
             };
             let reply =
@@ -2154,6 +2165,31 @@ fn timer_call(
 ) -> Value {
     json!({"op": "call", "name": "set_timer", "args": {"text": label, "seconds": seconds},
         "id": id, "cause": cause, "claim": claim(priority)})
+}
+
+/// Who said `line`, by memory's id, as `world/state`'s `happened` has it (contract 0.159). None
+/// when nobody can tell: never a guess from who is in view.
+fn said_by(line: &str, world: &Value) -> Option<String> {
+    let entries = world["happened"]["entries"].as_array()?;
+    let heard =
+        (entries.iter().rev()).find(|entry| entry["ref"] == line && entry["heard"].is_object())?;
+    let person = heard["heard"]["person"].as_str()?;
+    pai_msgs::known::is_person_id(person).then(|| person.to_owned())
+}
+
+/// The switch the voice and `pai-skills` read too (`docs/switches.md`).
+const PRIVATE_ROOM: &str = "PAI_PRIVATE_ROOM";
+
+/// Whether the lamp is a private room, where each line hears and changes every reminder.
+fn private_room() -> bool {
+    pai_env::var(PRIVATE_ROOM).as_deref() == Ok("on")
+}
+
+/// Who a reminder call is for, as `pai-actions` takes it (its `schedule::Caller`): a reminder is
+/// kept as the one's who asked for it, and in a private room every line still sees it.
+fn caller(by: &turns::AskedBy, private_room: bool) -> Value {
+    json!({"asker": {"person": by.person, "owner": false}, "setter": by.person,
+        "everyone": private_room})
 }
 
 /// Whether the stream's timer is the talker's to set: every line said to the lamp goes to the talker,
@@ -2800,6 +2836,36 @@ mod tests {
         );
     }
 
+    /// A reminder call says who asked for it: the known person whose line it came from, as the world
+    /// told it, and nobody when the line is nobody's known, isn't there, or was never said.
+    #[test]
+    fn a_reminder_call_says_who_said_its_line() {
+        let ana = "p-0123456789abcdef";
+        let world = json!({"people": [{"track": "f1", "person": "p-00000000000000aa"}],
+            "happened": {"n": 4, "entries": [
+                {"n": 1, "kind": "heard", "ref": "l1", "heard": {"words": "one", "person": ana}},
+                {"n": 2, "kind": "judged", "ref": "l1", "judged": "yes"},
+                {"n": 3, "kind": "heard", "ref": "l2", "heard": {"words": "two"}},
+                {"n": 4, "kind": "heard", "ref": "l3", "heard": {"person": "Ana"}}]}});
+        assert_eq!(said_by("l1", &world).as_deref(), Some(ana));
+        for line in ["l2", "l3", "l4"] {
+            assert_eq!(said_by(line, &world), None, "{line}");
+        }
+        assert_eq!(said_by("l1", &json!({})), None);
+        let by = turns::AskedBy {
+            line: Some("l1".into()),
+            person: Some(ana.into()),
+        };
+        assert_eq!(
+            caller(&by, true),
+            json!({"asker": {"person": ana, "owner": false}, "setter": ana, "everyone": true})
+        );
+        assert_eq!(
+            caller(&turns::AskedBy::default(), false),
+            json!({"asker": {"person": null, "owner": false}, "setter": null, "everyone": false})
+        );
+    }
+
     /// A talk is not lost to a pause that turns out to be the lamp's name
     /// (24 Dec, three calls on the test lamp).
     #[test]
@@ -3138,6 +3204,7 @@ mod tests {
             "action": {"kind": "call", "what": "light", "args": {"to": "blue"}}
         }))
         .unwrap();
+        act.turns.line_ended("l-1", 4);
         // An unheard gate holds everything, a person's too: here it is heard, and open.
         let gate = turns::Gate {
             senses_open: Some(true),
@@ -3167,6 +3234,8 @@ mod tests {
                 &json!("l-1")
             )
         );
+        // When they asked, for a stop to end only what was asked before it.
+        assert_eq!(call.body["said_us"], 4);
         light.reply(call, Ok(json!({"ok": true}))).unwrap();
         assert!(actions.recv(Duration::from_millis(50)).unwrap().is_none());
         let _ = std::fs::remove_dir_all(&root);

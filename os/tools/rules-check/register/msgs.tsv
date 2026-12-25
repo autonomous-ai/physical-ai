@@ -31,3 +31,4 @@ msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lis
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
 msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
+msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before its writer is taken as gone (contract 0.120): three of its own periods

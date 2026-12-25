@@ -1407,6 +1407,11 @@ impl SessionLane for NoSessions {
 
 pub trait Adapter: Send + 'static {
     fn launch(&self, launch: &Launch) -> LaunchOutcome;
+    /// [`Self::launch`] of the store's task `work`.
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        let _ = work;
+        self.launch(launch)
+    }
     /// The lamp's OpenClaw Gateway (#6226), started before an OpenClaw
     /// launch and stopped once idle; none when the adapter has none.
     fn openclaw_gateway(&self) -> Option<crate::gateway::Gateway> {
@@ -1691,6 +1696,14 @@ impl Adapter for Production {
             Self::Direct(direct, harness) => direct
                 .spoken_launch(launch)
                 .unwrap_or_else(|| harness.launch(launch)),
+        }
+    }
+    fn launch_work(&self, work: u64, launch: &Launch) -> LaunchOutcome {
+        match self {
+            Self::Direct(direct, harness) => direct
+                .launch_work(Some(work), launch)
+                .unwrap_or_else(|| harness.launch(launch)),
+            _ => self.launch(launch),
         }
     }
     fn observe(&self, machine_id: &str, agent_id: &str) -> Result<Observation, String> {
@@ -3377,6 +3390,9 @@ fn owner<C: Clock>(
                         // The kept session too: closed, its conversation
                         // deleted, and a new one opened (openharness#4393).
                         crate::one_session::forgotten();
+                        for direct in crate::direct::lamps() {
+                            direct.forget();
+                        }
                         // The work records too, with the person's words
                         // and the agents' answers in them (#7930): every
                         // task the store holds now, on the records yet or
@@ -3386,7 +3402,11 @@ fn owner<C: Clock>(
                         forgotten = Some(mark);
                         crate::works::forget_all();
                         let index = crate::session_index::forget(&session_index);
-                        match kept.and(index) {
+                        let hermes = crate::hermes_config::forget(Path::new(HERMES_HOME));
+                        match kept
+                            .and(index)
+                            .and_then(|index| hermes.map(|hermes| index || hermes))
+                        {
                             Ok(any) => {
                                 if any {
                                     eprintln!(
@@ -6683,7 +6703,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                                         crate::gateway::launch_with(
                                             gateway.as_mut(),
                                             &job.launch,
-                                            || adapter.launch(&job.launch),
+                                            || adapter.launch_work(job.task_id, &job.launch),
                                         )
                                     }),
                             ),

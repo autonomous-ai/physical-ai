@@ -11,6 +11,8 @@ export declare const topics: {
   readonly act_ask_reply: Topic<"act/ask/reply", ActAskReply>;
   /** The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-mind`, and for an agent's work from `pai-control` or `pai-tasks`, to `pai-act`: an `ActRequest` as on `act/request`,… */
   readonly act_ask_request: Topic<"act/ask/request", unknown>;
+  /** Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself). */
+  readonly act_library: Topic<"act/library", ActLibrary>;
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   readonly act_now: Topic<"act/now", ActNow>;
   /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
@@ -296,6 +298,8 @@ export declare const topics: {
   readonly selftest_speaker_request: Topic<"selftest/speaker/request", SpeakerCheckRequest>;
   /** The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… */
   readonly setup_language: Topic<"setup/language", SetupLanguage>;
+  /** The time zone a person gave the lamp (`{zone: "Asia/Ho_Chi_Minh" \\| null}`), published kept by `pai-setup` whenever it publishes `setup/language` and after each new zone, and read by `pai-world` f… */
+  readonly setup_zone: Topic<"setup/zone", SetupZone>;
   /** A skill asks the policy whether the lamp may do something it would start itself (#939, policy.md): the ask's number (the asker's monotonic clock in µs, positive), the skill's name, the act (`hello`… */
   readonly skills_ask: Topic<"skills/ask", SkillAsk>;
   /** The skills on the lamp changed: one was added, changed, removed, or turned on or off (contract 0.115): `run`, `n` and `at_us`. */
@@ -360,11 +364,11 @@ export declare const topics: {
   readonly voice_link: Topic<"voice/link", VoiceLink>;
   /** Whether the voice's software mute is on (`muted`), and why: `reason: "sleep"` when a hold (the head's, the button's or the base's, #9036) or a spoken "go to sleep" put the lamp to sleep, absent for… */
   readonly voice_mute: Topic<"voice/mute", VoiceMute>;
-  /** Which line of a person's the voice is answering now: `answers`, the line's id as `mind/hear` had it, or null, and `at_us`, when it was so. */
+  /** Which line of a person's the voice is answering now: `answers`, the line's id on `hearing/line` (a note's, as `mind/hear` had it), or null, and `at_us`, when it was so. */
   readonly voice_now: Topic<"voice/now", VoiceNow>;
   /** voice/permission */
   readonly voice_permission: Topic<"voice/permission", unknown>;
-  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `mind/words` gave it) or `ended` (`done`, `cut`),… */
+  /** When a marked phrase of the lamp's words starts to play, or that those words have ended: `of` (the line answered), then `mark` (the phrase's id, as `voice/say` gave it) or `ended` (`done`, `cut`),… */
   readonly voice_phrase: Topic<"voice/phrase", VoicePhrase>;
   /** Committed speaker interval and its level, with cancellation identity */
   readonly voice_playout: Topic<"voice/playout", VoicePlayout>;
@@ -460,6 +464,9 @@ export type ActFrom = "thought" | "attention" | "expression" | "talk" | "app" | 
 /** One act that holds a device, or waits for it. */
 export type ActHeld = { id: string; from: ActFrom; asked_by?: string | null; cause?: string | null; what?: string | null; since_us: number };
 
+/** Every act the lamp can do (`act/library`, contract 0.197), as the files of its library say. */
+export type ActLibrary = { acts: Array<NamedAct> };
+
 /** What holds each device now and what waits for it (`act/now`; stage 1, seam 1), from `pai-act` alone: on a change, and once a second. */
 export type ActNow = { head: ActQueue; voice: ActQueue; skills: ActQueue; posture?: ActHeld | null };
 
@@ -481,7 +488,7 @@ export type ActionCoverage = { version: number; server: ActionServer; producer_b
 export type ActionDone = { server: ActionServer; caller: ActionCaller; operation: string; outcome: ActionOutcome; reason?: ActionReason | null; elapsed_us: number; request_id: number };
 
 /** What kind of act an action is, and so which actor `pai-choice` asks. */
-export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "stop" | "search";
+export type ActionKind = "body" | "light" | "skill" | "talk" | "task" | "note" | "intention" | "timer" | "call" | "withdraw" | "stop" | "search" | "act";
 
 /** Done means the server's existing success receipt, not physical completion. */
 export type ActionOutcome = "done" | "refused" | "failed";
@@ -1044,6 +1051,9 @@ export type MutedBy = "sleep" | "button" | "restart_guard" | "unreadable";
 /** The lamp's name was heard in what its microphone hears (`name/heard`): "Hey Lamp" or "Lamp ơi", as a sound, by a part that listens for nothing else. */
 export type NameHeard = { score: number; ago_ms: number };
 
+/** One act the lamp can do: its file's name, and what it shows. */
+export type NamedAct = { name: string; line: string };
+
 /** Why the lamp has no answer from the cloud. */
 export type NoAnswer = "timeout" | "away" | "unlisted" | "busy" | "cancelled";
 
@@ -1197,6 +1207,9 @@ export type ServiceResult = 0 | 1 | 2 | 3;
 
 /** The owner's language as setup keeps it. */
 export type SetupLanguage = { language?: string | null };
+
+/** The time zone a person gave the lamp. */
+export type SetupZone = { zone?: string | null };
 
 /** "Turn the lamp off", on `ShutdownRequest::TOPIC`. */
 export type ShutdownRequest = { stamp: ClockStamp; source: ShutdownSource; reason: string };

@@ -1,0 +1,266 @@
+"""Acts: the poses and rhythms of the lamp's library, the motion between them, and one act's lines."""
+
+import itertools
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import textwrap
+
+import pytest
+
+from pai_act import motion
+from pai_act.__main__ import acts
+
+ROOT = Path(__file__).resolve().parents[3]
+LAMP = ROOT / "os/acts"
+SRC = Path(__file__).resolve().parents[1] / "src"
+MOVES = (ROOT / "os/crates/body/src/moves.rs").read_text()
+
+
+def numbers(name):
+    """A row of numbers as pai-body's moves.rs has it."""
+    row = re.search(rf"pub const {name}: \[\w+; 5\] = \[([^]]+)\]", MOVES).group(1)
+    return [float(number.replace("_", "")) for number in row.split(",")]
+
+
+FASTEST, CEILING = numbers("FASTEST"), numbers("CEILING")
+
+
+def taken_by_the_body(frames, step_ms=motion.STEP_MS):
+    """moves.rs' check_reach, as a lamp with its own reach map takes a move."""
+    assert frames[0] == frames[-1] == [0] * 5
+    assert 1500 <= (len(frames) - 1) * step_ms <= 10_000
+    for a, b in zip(frames, frames[1:]):
+        for joint in range(5):
+            assert isinstance(b[joint], int) and abs(b[joint]) <= CEILING[joint]
+            assert abs(b[joint] - a[joint]) <= FASTEST[joint] * step_ms / 1000 + 2
+
+
+@pytest.fixture
+def lamp():
+    return motion.Library(LAMP)
+
+
+def one(library, *poses, **how):
+    moves = library.moves(list(poses), **how)
+    for frames in moves:
+        taken_by_the_body(frames)
+    assert len(moves) == 1
+    return moves[0]
+
+
+@pytest.mark.parametrize("kind", ["poses", "rhythms"])
+def test_every_file_says_what_it_shows(lamp, kind):
+    assert lamp.files(kind)
+    for name in lamp.files(kind):
+        assert lamp._file(kind, name)["line"].endswith(".")
+        lamp.pose(name) if kind == "poses" else lamp.rhythm(name)
+
+
+@pytest.mark.parametrize("joint", motion.JOINTS)
+def test_a_joint_goes_to_its_ends_and_no_further(lamp, joint):
+    place, sign, *ends, _ = motion.JOINTS[joint]
+    for end in ends:
+        far = max((frame[place] for frame in one(lamp, {joint: end * 5})), key=abs)
+        assert far == round(sign * end * motion.COUNTS)
+
+
+def test_poses_follow_each_other_and_a_joint_not_named_stays(lamp):
+    frames = one(lamp, {"turn": 30, "up": 10}, {"left": 30})
+    left = min(frames, key=lambda frame: frame[2])
+    assert (left[2], left[0]) == (-341, -114)
+
+
+def test_what_is_added_to_a_pose_bends_it(lamp):
+    bent = lamp.pose({"pose": "droop", "left": 30, "down": 10, "hold": 1})
+    assert (bent["turn"], bent["nod"], bent["hold"]) == (-30, -35, 1)
+    # A pose is the whole outline: after one side-on it faces ahead again.
+    assert motion.counts({j: v for j, v in lamp.pose("peek_far").items()}) in one(lamp, "aside_left", "peek_far")
+
+
+def test_any_two_poses_fit_one_move_and_long_holds_get_shorter(lamp):
+    for a, b in itertools.product(lamp.files("poses"), repeat=2):
+        one(lamp, {"pose": a, "hold": 6}, {"pose": b, "hold": 6})
+
+
+def test_any_pose_takes_any_rhythms(lamp):
+    for pose in lamp.files("poses"):
+        for some in itertools.combinations(lamp.files("rhythms"), 2):
+            one(lamp, {"pose": pose, "with": list(some)})
+    one(lamp, {"pose": "tall", "seconds": 0.2, "with": list(lamp.files("rhythms")), "beat": 1})
+
+
+def test_with_hips_the_base_swings_and_the_face_stays(lamp):
+    frames = one(lamp, "hips")
+    assert all(abs(frame[1] + frame[2]) <= 25 for frame in frames)
+    sides = [frame[2] > 0 for frame in frames if abs(frame[2]) > 150]
+    assert sum(a != b for a, b in zip(sides, sides[1:])) >= 5
+
+
+def test_a_rhythm_goes_on_while_the_pose_changes(lamp):
+    frames = one(lamp, {"pose": "tall", "seconds": 4, "with": ["hips", "head"], "hold": 1})
+    rising = [frame[2] for frame in frames if 200 < frame[4] < 600]
+    assert min(rising) < -80 and max(rising) > 80
+
+
+def test_a_recording_plays_as_it_is_or_smaller_and_quicker(tmp_path):
+    (tmp_path / "recordings").mkdir()
+    file = {"name": "nod", "line": "It nods.", "step_ms": 50, "frames": [[0] * 5, [40, 0, -30, 0, 9], [0] * 5]}
+    (tmp_path / "recordings/nod.json").write_text(json.dumps(file))
+    library = motion.Library(LAMP, tmp_path)
+    assert library.recording("nod") == (file["frames"], 50)
+    assert library.recording("nod", size=0.5, speed=2) == ([[0] * 5, [20, 0, -15, 0, 4], [0] * 5], 25)
+
+
+def test_more_than_one_move_holds_is_parted(lamp):
+    poses = [{"turn": side * 100} for side in (1, -1, 1, -1)]
+    moves = lamp.moves(poses)
+    assert len(moves) > 1
+    for frames in moves:
+        taken_by_the_body(frames)
+
+
+def test_a_slower_pace_takes_longer_and_still_fits(lamp):
+    piece = [{"pose": "tall", "seconds": 1, "with": "hips", "hold": 1}, {"pose": "crouch"}]
+    slow, usual, quick = (sum(lamp.moves(piece, pace=pace), []) for pace in (0.5, 1, 1.3))
+    assert len(slow) > len(usual) > len(quick)
+    for pose in lamp.files("poses"):
+        for frames in lamp.moves([{"pose": pose, "with": list(lamp.files("rhythms"))}, "recoil"], pace=0.5):
+            taken_by_the_body(frames)
+
+
+@pytest.mark.parametrize("wrong", ["heroic", {"yaw": 3}, {"pose": "tall", "with": "moonwalk"}, [0.1, 0, 0, 0, 0]])
+def test_what_is_wrong_is_said(lamp, wrong):
+    with pytest.raises(ValueError, match="there are|a pose is"):
+        lamp.moves([wrong])
+    with pytest.raises(ValueError, match="needs a pose"):
+        lamp.moves([])
+
+
+# ---- one act
+
+
+class Script:
+    """The runner, with this test in pai-act's place."""
+
+    def __init__(self, *folders, **wanted):
+        self.run = subprocess.Popen(
+            [sys.executable, "-m", "pai_act", *map(str, folders)], env={"PYTHONPATH": str(SRC)},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        )
+        self.say(wanted)
+
+    def say(self, line):
+        self.run.stdin.write(json.dumps(line) + "\n")
+        self.run.stdin.flush()
+
+    def hear(self):
+        return json.loads(self.run.stdout.readline())
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.run.kill()
+        self.run.communicate()
+
+
+def added(folder, name, body):
+    (folder / "acts").mkdir(exist_ok=True)
+    (folder / "acts" / f"{name}.py").write_text(textwrap.dedent(body))
+    return folder
+
+
+def test_the_list_has_each_act_and_runs_none(tmp_path):
+    added(tmp_path, "wave", 'raise SystemExit("run")\nasync def wave(robot):\n    """It waves.\n\n    More."""\n')
+    added(tmp_path, "broken", "async def broken(robot:\n")
+    added(tmp_path, "silent", "async def silent(robot):\n    pass\n")
+    added(tmp_path, "dance_529", 'async def dance_529(robot):\n    """Another one."""\n')
+    with Script(LAMP, tmp_path, list=True) as script:
+        listed = {act["name"]: act["line"] for act in script.hear()["acts"]}
+        assert script.run.wait(10) == 0
+        journal = script.run.stderr.read()
+    assert (listed["wave"], listed["dance_529"]) == ("It waves.", "Another one.")
+    assert "broken" not in listed and "silent" not in listed
+    assert "broken.py is no act" in journal and "silent.py is no act" in journal
+
+
+def test_an_act_asks_line_by_line_and_a_light_goes_beside_a_move(tmp_path):
+    added(tmp_path, "shy", '''
+        async def shy(robot, colour):
+            """It sinks back."""
+            print("to the journal")
+            sinking = robot.move("small")
+            robot.light(colour, level=2, beside=sinking)
+            robot.gesture("nod", level=3)
+    ''')
+    with Script(LAMP, tmp_path, act="shy", args={"colour": "pink"}) as script:
+        light, move = script.hear(), script.hear()
+        assert light == {"id": "light", "action": {"kind": "light", "what": "pink", "args": {"level": 2}}, "with": move["id"]}
+        assert move["action"] == {"kind": "body", "what": "drawn"}
+        taken_by_the_body(move["drawn"]["frames"], move["drawn"]["step_ms"])
+        script.say({"id": move["id"], "went": "did"})
+        nod = script.hear()
+        assert nod["action"] == {"kind": "body", "what": "nod", "args": {"level": 3}}
+        # The act is over when the last thing it asked is.
+        script.say({"id": nod["id"], "went": "did"})
+        assert script.hear() == {"done": True}
+        assert script.run.wait(10) == 0
+
+
+def test_a_move_cut_ends_the_act_there():
+    with Script(LAMP, act="dance_529") as script:
+        while "drawn" not in (ask := script.hear()):
+            pass
+        script.say({"id": ask["id"], "went": "cut", "why": "hand"})
+        lines = [json.loads(line) for line in script.run.stdout]
+        assert lines[-1] == {"failed": "cut: hand"} and len(lines) <= 2
+        assert not any("drawn" in line for line in lines)
+        assert script.run.wait(10) == 1
+
+
+@pytest.mark.parametrize("body", ["await robot.move('tall')", "while True: pass"])
+def test_the_lines_closed_stop_it_at_once(tmp_path, body):
+    added(tmp_path, "long", f'async def long(robot):\n    """Long."""\n    robot.light("red")\n    {body}\n')
+    with Script(LAMP, tmp_path, act="long") as script:
+        script.hear()
+        script.run.stdin.close()
+        assert script.run.wait(10) == 0
+        assert '"done"' not in script.run.stdout.read()
+        script.run.stdin = None
+
+
+@pytest.mark.parametrize(("name", "why"), [("nowhere", "no act 'nowhere'"), ("wrong", "ZeroDivisionError")])
+def test_an_act_that_is_not_there_or_fails_says_why(tmp_path, name, why):
+    added(tmp_path, "wrong", 'async def wrong(robot):\n    """Wrong."""\n    1 / 0\n')
+    with Script(tmp_path, act=name) as script:
+        assert why in script.hear()["failed"]
+        assert script.run.wait(10) == 1
+
+
+def test_the_529_plays_its_two_parts_with_a_colour_every_two_beats():
+    with Script(LAMP, act="dance_529") as script:
+        parts, lights = [], [0]
+        while "done" not in (line := script.hear()):
+            if "drawn" not in line:
+                lights[-1] += 1
+                continue
+            frames, step_ms = line["drawn"]["frames"], line["drawn"]["step_ms"]
+            taken_by_the_body(frames, step_ms)
+            parts.append(round((len(frames) - 1) * step_ms / 1000, 1))
+            # The move ends in the time it takes.
+            if len(parts) < 3:
+                while sum(lights) < (6, 13)[len(parts) - 1]:
+                    assert script.hear()["action"]["kind"] == "light"
+                    lights[-1] += 1
+            script.say({"id": line["id"], "went": "did"})
+        assert parts[:2] == [5.5, 6.5] and len(parts) == 3
+        assert sum(lights) == 14
+
+
+def test_every_act_of_the_lamp_has_its_line(capsys):
+    names = [act["name"] for act in acts(motion.Library(LAMP))]
+    assert names == sorted(file.stem for file in (LAMP / "acts").glob("*.py"))
+    assert not capsys.readouterr().err

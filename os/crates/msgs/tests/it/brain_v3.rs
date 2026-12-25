@@ -572,6 +572,22 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         ..not_called
     };
     assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
+    // Words of harm are a care turn's, and only a sound that is over cut an answer.
+    let with = |change: fn(&mut HearingLine)| {
+        let mut line = care.clone();
+        change(&mut line);
+        line.check()
+    };
+    assert_eq!(with(|line| line.harm = true), Ok(()));
+    assert!(with(|line| (line.harm, line.care) = (true, false)).is_err());
+    let cut = |line: &mut HearingLine| (line.r#final, line.cut_answer) = (true, true);
+    assert_eq!(with(cut), Ok(()));
+    assert!(with(|line| line.cut_answer = true).is_err());
+    let worded = |line: &mut HearingLine| {
+        (line.r#final, line.cut_answer) = (true, true);
+        line.words = Some("wait".into());
+    };
+    assert!(with(worded).is_err());
     // A slot is a number: a name is not read as one.
     assert!(
         serde_json::from_value::<HearingLine>(json!({"line": "l", "final": true,
@@ -1310,20 +1326,6 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
             ),
         ),
         (
-            MindWordsRequest::SERVICE,
-            MindWordsRequest::STEM,
-            (
-                MindWordsRequest::TOPIC,
-                MindWordsRequest::TYPE,
-                MindWordsRequest::declaration(),
-            ),
-            (
-                MindWordsReply::TOPIC,
-                MindWordsReply::TYPE,
-                MindWordsReply::declaration(),
-            ),
-        ),
-        (
             MindMomentRequest::SERVICE,
             MindMomentRequest::STEM,
             (
@@ -1386,160 +1388,11 @@ fn each_ask_is_declared_as_the_bus_declares_a_service() {
     assert_eq!(
         [
             MindHearRequest::SERVICE,
-            MindWordsRequest::SERVICE,
             MindMomentRequest::SERVICE,
             SkillsRunRequest::SERVICE,
             BodyMoveRequest::SERVICE
         ],
-        [
-            "mind/hear",
-            "mind/words",
-            "mind/moment",
-            "skills/run",
-            "body/move"
-        ]
-    );
-}
-
-#[test]
-fn an_answers_words_are_asked_for_piece_by_piece_until_it_ends() {
-    let ask: MindWordsRequest = contract(json!({"line": "line-4", "from": 2}), &["line", "from"]);
-    assert_eq!(ask.check(), Ok(()));
-    assert!(!ask.stop);
-    const { assert!(MindWordsRequest::PRIVATE) };
-    let stop: MindWordsRequest = contract(
-        json!({"line": "line-4", "from": 2, "stop": true}),
-        &["line", "from"],
-    );
-    assert!(stop.stop);
-    let unnamed = MindWordsRequest {
-        line: "two words".into(),
-        ..ask
-    };
-    assert!(unnamed.check().is_err());
-    let more: MindWordsReply = contract(json!({"words": ["It is ", "sunny."]}), &["words"]);
-    assert_eq!((more.ended, more.marks.len()), (None, 0));
-    let marked: MindWordsReply = contract(
-        json!({"words": ["It is ", "sunny."], "marks": [{"id": "m1", "at": 6}]}),
-        &["words"],
-    );
-    assert_eq!(marked.marks[0].check(), Ok(()));
-    for (said, end) in [
-        ("whole", AnswerEnd::Whole),
-        ("cut", AnswerEnd::Cut),
-        ("failed", AnswerEnd::Failed),
-    ] {
-        let last: MindWordsReply = contract(json!({"words": [], "ended": said}), &["words"]);
-        assert_eq!(last.ended, Some(end));
-    }
-}
-
-#[test]
-fn a_line_goes_to_the_mind_by_a_private_ask_and_is_taken_or_busy() {
-    let ask: MindHearRequest = contract(
-        json!({"line": "line-4", "words": "what's the weather like?", "who": 0,
-               "called": {"open": true, "why": "name"}, "start_us": 2}),
-        &["line", "words", "called", "start_us"],
-    );
-    assert_eq!(ask.check(), Ok(()));
-    const { assert!(MindHearRequest::PRIVATE) };
-    for bad in [
-        MindHearRequest {
-            words: " ".into(),
-            ..ask.clone()
-        },
-        MindHearRequest {
-            words: "a".repeat(4_001),
-            ..ask.clone()
-        },
-        MindHearRequest {
-            called: Called {
-                open: true,
-                why: None,
-            },
-            ..ask.clone()
-        },
-        MindHearRequest {
-            start_us: 0,
-            ..ask.clone()
-        },
-        MindHearRequest {
-            cut: Some(pai_msgs::CutHeard {
-                line: String::new(),
-                heard: 1,
-                unheard: false,
-            }),
-            ..ask.clone()
-        },
-    ] {
-        assert!(bad.check().is_err(), "{bad:?}");
-    }
-    // What was heard of the answer cut last, from contract 0.63; absent from a voice before it.
-    assert_eq!(ask.cut, None);
-    let after: MindHearRequest = contract(
-        json!({"line": "line-5", "words": "go on", "called": {"open": true, "why": "window"},
-               "start_us": 3, "cut": {"line": "line-4", "heard": 41}}),
-        &["line", "words", "called", "start_us"],
-    );
-    assert_eq!(after.check(), Ok(()));
-    // The lines called before it and never asked (contract 0.117).
-    assert_eq!(after.earlier, []);
-    let beside: MindHearRequest = contract(
-        json!({"line": "line-6", "words": "and tomorrow?", "who": 1,
-               "called": {"open": true, "why": "window"}, "start_us": 9,
-               "earlier": [{"line": "line-5", "words": "what's the weather?", "who": 0,
-                            "called": {"open": true, "why": "name"}, "start_us": 3}]}),
-        &["line", "words", "called", "start_us"],
-    );
-    assert_eq!(beside.check(), Ok(()));
-    for spoil in [
-        |line: &mut pai_msgs::EarlierLine| line.line = "line-6".into(),
-        |line: &mut pai_msgs::EarlierLine| line.words = " ".into(),
-        |line: &mut pai_msgs::EarlierLine| line.start_us = 0,
-    ] {
-        let mut bad = beside.clone();
-        spoil(&mut bad.earlier[0]);
-        assert!(bad.check().is_err(), "{bad:?}");
-    }
-    // A care turn says so, and any other says nothing of it (contract 0.121).
-    assert_eq!(serde_json::to_value(&after).unwrap().get("care"), None);
-    let care = MindHearRequest {
-        care: true,
-        ..after.clone()
-    };
-    assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
-    // Early words say so, and any others say nothing of it (contract 0.133).
-    assert_eq!(serde_json::to_value(&after).unwrap().get("early"), None);
-    let early = MindHearRequest {
-        early: true,
-        ..after.clone()
-    };
-    assert_eq!(serde_json::to_value(&early).unwrap()["early"], json!(true));
-    // No words, of a sound that cut an answer (contract 0.110).
-    let wordless = MindHearRequest {
-        words: String::new(),
-        ..after
-    };
-    assert_eq!(wordless.check(), Ok(()));
-    let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
-    assert_eq!(taken.check(), Ok(()));
-    let busy: MindHearReply = contract(json!({"accepted": false, "why": "busy"}), &["accepted"]);
-    assert_eq!(busy.check(), Ok(()));
-    assert!(
-        MindHearReply {
-            accepted: false,
-            why: None
-        }
-        .check()
-        .is_err()
-    );
-    assert!(
-        MindHearReply {
-            accepted: true,
-            why: Some("busy".into())
-        }
-        .check()
-        .is_err()
+        ["mind/hear", "mind/moment", "skills/run", "body/move"]
     );
 }
 
@@ -3104,6 +2957,37 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     let plain = ask("body", serde_json::Value::Null);
     assert!(plain.check().is_ok());
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
+}
+
+/// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
+#[test]
+fn a_note_goes_to_the_mind_by_a_private_ask() {
+    let ask: MindHearRequest = contract(
+        json!({"line": "voice-1.2-3", "words": "Tell them the poem is ready."}),
+        &["line", "words"],
+    );
+    assert_eq!((ask.check(), ask.care), (Ok(()), false));
+    const { assert!(MindHearRequest::PRIVATE) };
+    for bad in ["", " ", &"a".repeat(4_001)] {
+        let words = bad.to_owned();
+        assert!(
+            MindHearRequest {
+                words,
+                ..ask.clone()
+            }
+            .check()
+            .is_err()
+        );
+    }
+    // The end of a line's second reading may have brought no words.
+    let none = MindHearRequest {
+        words: String::new(),
+        again: true,
+        ..ask
+    };
+    assert_eq!(none.check(), Ok(()));
+    let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
+    assert_eq!(taken.check(), Ok(()));
 }
 
 /// Work for the agent: an offer has it whole, a start names the offer's ask, and nothing else has

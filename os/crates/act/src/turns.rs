@@ -220,6 +220,7 @@ pub enum Ask {
         cause: Option<String>,
         label: String,
         seconds: u64,
+        by: AskedBy,
         priority: Priority,
     },
     /// A setting, or another act of `pai-actions`' own, by its name.
@@ -230,7 +231,10 @@ pub enum Ask {
         cause: Option<String>,
         name: String,
         args: Map<String, Value>,
+        by: AskedBy,
         priority: Priority,
+        /// As a skill's: a stop asked no later leaves a light that ends by itself.
+        said_us: Option<u64>,
     },
     /// An act of the library's: its file is run, and asks for the rest ([`Turns::step`]).
     Act(Box<ActRequest>),
@@ -252,6 +256,16 @@ pub enum Ask {
         person: Option<String>,
         priority: Priority,
     },
+}
+
+/// Who a reminder call is for (contract 0.189).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AskedBy {
+    /// The person's line it came from; none for the lamp's own idea.
+    pub line: Option<String>,
+    /// Memory's id of who said that line, as `world/state` tells it when the call is sent. None
+    /// when nobody can tell.
+    pub person: Option<String>,
 }
 
 /// The work a stop is for.
@@ -1518,6 +1532,10 @@ impl Turns {
                 cause,
                 label: what.to_owned(),
                 seconds: action.args.get("seconds").and_then(Value::as_u64)?,
+                by: AskedBy {
+                    line: heard_line(request),
+                    person: None,
+                },
                 priority,
             }),
             ActionKind::Call if !what.is_empty() => Some(Ask::Call {
@@ -1529,7 +1547,12 @@ impl Turns {
                 args: (action.args.clone().into_iter())
                     .filter(|(name, _)| name != ActRequest::SOURCE && name != ActRequest::PRIORITY)
                     .collect(),
+                by: AskedBy {
+                    line: heard_line(request),
+                    person: None,
+                },
                 priority,
+                said_us: line_us,
             }),
             ActionKind::Talk
             | ActionKind::Skill
@@ -1818,6 +1841,15 @@ fn own_remark(request: &ActRequest) -> bool {
 pub(crate) fn held(request: &ActRequest, gate: &Gate) -> Option<&'static str> {
     if matches!(request.from, ActFrom::App | ActFrom::Computer) {
         return None;
+    }
+    // The light that stays is the person's own: the thinking may light it for a while (contract 0.188).
+    if request.from == ActFrom::Thought
+        && !by_a_person(request)
+        && request.action.kind == ActionKind::Call
+        && crate::of_the_light(&request.action.what)
+        && !request.action.args.contains_key("seconds")
+    {
+        return Some("not_theirs");
     }
     // What a person asked for is never held (contract 0.9). A talk answering
     // a line goes only on the line's own verdict: the line that ends the
@@ -3118,6 +3150,10 @@ mod tests {
     fn a_light_by_name_is_held_as_a_light() {
         let mut blue = req("c1", "l1", "thought", "call", "light");
         blue.action.args.insert("to".into(), json!("blue"));
+        // One that stays is the person's: the thinking says for how long.
+        assert_eq!(held(&blue, &open()), Some("not_theirs"));
+        blue.action.args.insert("seconds".into(), json!(20));
+        assert_eq!(held(&blue, &open()), None);
         let holding = |scope: &str| Gate {
             hold: Some(GateHold {
                 scopes: vec![scope.into()],
@@ -3128,6 +3164,8 @@ mod tests {
         assert_eq!(held(&blue, &holding("light")), Some("held"));
         assert_eq!(held(&blue, &holding("move")), None);
         blue.asked_by = Some("l1".into());
+        assert_eq!(held(&blue, &holding("light")), None);
+        blue.action.args.remove("seconds");
         assert_eq!(held(&blue, &holding("light")), None);
     }
 

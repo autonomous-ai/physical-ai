@@ -46,6 +46,7 @@ cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` v�
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
 không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
+pai-mind chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều
 luồng suy nghĩ muốn làm, mà luồng bước theo mọi thứ nó nghe và thấy), pai-tasks
 tự kiểm: confirm của nó bị từ chối, `dropped` kèm mã, trừ khi task do pai-act
@@ -719,7 +720,20 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   được (flow style, anchor) được để nguyên và ghi journal, phần còn lại
   vẫn được gộp; terminal của Hermes source file đó trước snapshot đăng nhập, và
   file chỉ đặt SDK lên đầu `PYTHONPATH` khi có `PAI_CONTROL_SOCKET`, tức
-  chỉ trong lần chạy kỹ năng), quy tắc chạy
+  chỉ trong lần chạy kỹ năng; cùng lần gộp đó đặt
+  `model.supports_vision: true`, vì Hermes coi một mô hình nó không biết là
+  không xem được ảnh và đưa đường dẫn file thay cho ảnh mà một tool trả về,
+  cùng `skills.creation_nudge_interval: 0` và `memory.nudge_interval: 0`, để
+  Hermes không tự xem lại kỹ năng và bộ nhớ của nó sau vài lượt, việc này hỏi
+  mô hình song song với việc của người dùng; và
+  `memory.memory_enabled: false` cùng `memory.user_profile_enabled: false`:
+  đèn chỉ có một bộ nhớ về một người, của `pai-memory`, nên Hermes không giữ
+  bộ nhớ riêng và không được trao tool cho việc đó; và `logging.level:
+  WARNING`, vì ở mức `INFO` file `agent.log` của Hermes giữ phần đầu lời của
+  mỗi lượt; và `auxiliary.title_generation: {enabled: false}`, vì Hermes hỏi
+  mô hình thêm một lần để đặt tên cho mỗi phiên mới và ghi tên đó muộn, làm
+  phiên đã xóa hiện lại; một `memory:`, `auxiliary:` hay `logging:` không gộp được thì để nguyên và ghi
+  journal), quy tắc chạy
   script đúng như nó là, không bao giờ sửa, chép hay viết lại file của kỹ
   năng, và đường duy nhất tới đèn (`SkillRun::prompt`), qua trait `Runner`, trait này chờ lần chạy kết thúc.
   Việc của kỹ năng được đưa vào như dữ liệu (một chuỗi JSON, "as data, not
@@ -3614,8 +3628,8 @@ Khi đã có phiên:
   `reset()` nào đang chạy và không có khoảng dừng nào của một lần thất bại
   còn chờ, và phiên giữ lại đã chạm ngưỡng của engine cho một việc
   (`direct::near_limit`, như lúc bắt đầu một lượt: kích thước do chính gateway
-  đếm ở 85 % ngữ cảnh, 108.800 token của 128k, hoặc hơn 150 tin nhắn; với
-  Hermes còn thêm mốc chặn 40 lượt), nó xoay vòng ngay, trên luồng riêng của
+  đếm ở 85 % ngữ cảnh, 108.800 token của 128k, hoặc hơn 150 tin nhắn),
+  nó xoay vòng ngay, trên luồng riêng của
   lần đặt lại (`rotate_if_full_while_idle`). Lần kiểm lúc bắt đầu lượt vẫn ở
   lại làm chốt chặn. Một lần bận, hết giờ hay gateway chưa lên chờ hết khoảng
   dừng 1 s (`BUSY_RETRY`) rồi được xem lại ở một lần nhìn khi rảnh sau đó,
@@ -3752,7 +3766,7 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
 - **Phiên.** `pai_agent_gateway::hermes::Session` (`direct::lamp_session`):
   API server của gateway Hermes trên loopback (`http://127.0.0.1:8642`), khóa
   Bearer từ `/var/lib/pai-hermes-gateway/api-key`, Runs API (`POST /v1/runs`
-  với `session_id` được giữ, sự kiện của mỗi lượt qua SSE), và yêu cầu phê
+  với một `session_id` riêng của lượt, sự kiện của mỗi lượt qua SSE), và yêu cầu phê
   duyệt được trả lời ngay theo chính sách của hàng rào skill-start (`once` chỉ
   cho đúng launcher, `deny` cho mọi thứ khác, không bao giờ `session` hay
   `always`; `approvals.mode` của chính Hermes vẫn là `manual`). Gateway của
@@ -3778,13 +3792,27 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   2 phút rồi kết thúc chưa sẵn sàng, một lượt kỹ năng chờ tới hạn của nó (tối
   đa 240 s) rồi thất bại `openclaw_gateway_not_ready`; luồng bơm vẫn kết nối
   lại.
-- **Phiên được giữ qua các lần khởi động lại.** Id của nó là của pai-tasks
-  (`lamp-main-<ms>`), được giữ cùng số lượt và token trong
-  `/var/lib/pai-tasks/hermes-direct.json` (0600, `direct::KEPT_FILE`). Khởi
-  động lại pai-tasks, gateway của Hermes hay cả đèn đều nhận lại nó, nên cuộc
-  trò chuyện tiếp tục; phiên mà gateway không còn thì được thay bằng phiên mới.
-  Một lần xoay vòng đặt id mới và xóa id cũ. Rớt giữa lượt chạy là ngoại lệ:
-  lượt kế tiếp vào một phiên mới (xem **Rớt**).
+- **Mỗi việc một phiên.** Hermes tạo phiên lúc nhận việc, theo đúng khóa của
+  lần giao (`work-<số>-<n>`, hoặc `lamp-<run>-<n>` cho lượt chạy của kỹ năng
+  hay một make), và pai-tasks xóa nó khi lượt chạy kết thúc,
+  cùng mọi phiên Hermes chuyển sang sau khi tự rút ngắn cuộc trò chuyện. Vì
+  vậy lời nói trong việc này không có ở việc sau: lời mà giọng nói giao đi
+  mang đủ những gì việc đó cần, kể cả khi người dùng thêm ý cho một việc đã
+  xong. Hermes từ chối xóa khi lượt còn giữ phiên, nên việc xóa được hỏi lại,
+  và câu trả lời không bao giờ chờ nó. Các id nằm trong
+  `/var/lib/pai-tasks/hermes-direct.json` (0600, `direct::KEPT_FILE`) từ
+  trước lúc giao cho tới khi xóa xong: phiên bị bỏ lại do rớt hay khởi động
+  lại được xóa ở một lần nhìn sau, cách nhau tối đa 30 s khi rảnh, và cuộc
+  trò chuyện duy nhất mà bản trước giữ cũng vậy.
+- **Lời gọi tool là của việc nào.** Hermes giữ một server tool cho mọi phiên
+  và không nói cho nó biết lời gọi là của ai. Vì vậy pai-tasks ghi một plugin
+  nhỏ vào Hermes (`plugins/lamp-task`, bật trong `plugins.enabled`): hook của
+  nó đặt số của việc, đọc từ id của phiên, vào mỗi lời gọi tool của robot
+  dưới tên `_task`, đè lên bất cứ gì mô hình viết ở đó; `null` cho lượt chạy
+  không có số.
+- **Song song.** Một việc được giao trong khi việc khác đang chạy
+  (`direct::side_by_side`); các lượt của cùng một việc vẫn đi theo thứ tự.
+  Hermes nhận 10 lượt cùng lúc (`max_concurrent_runs` của nó).
 - **Việc nói ra.** Một việc Hermes cho chính máy của đèn, không nêu tên phiên,
   được xếp hàng và trả lời `joined`, như trên. Worker tasks-harness chờ chính
   phiên của Hermes sẵn sàng (`direct::not_ready_for`, tối đa 60 s,
@@ -3835,29 +3863,18 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
 - **Không có allow-list.** Hermes không có exec allow-list: lần đọc trước một
   lượt kỹ năng luôn là được phép, và không có gì phải đặt lại. Chính sách phê
   duyệt ở trên và hàng rào bảo vệ lượt chạy.
-- **Xoay vòng.** Theo các ngưỡng ở trên, trên ngữ cảnh của Hermes
-  (`direct::HERMES_CONTEXT_TOKENS`, 128k: ngữ cảnh thật của model không được
-  đọc, nên lấy mức nhỏ hơn), dựa trên kích thước phiên do chính gateway đếm
-  (các tin nhắn còn sống, chưa nén, và token của chúng). Vì Hermes tự nén và
-  kích thước của nó là sau khi nén, ngưỡng dự phòng theo số lượt của V1 cũng áp
-  dụng: 40 lượt (`one_session::rotation_due`), số lượt đã giao từ khi phiên bắt
-  đầu, giữ cùng id qua các lần khởi động lại. Số token của một lượt không phải
-  là ngưỡng ở đây: `usage.input_tokens` đếm prompt của mọi lần gọi model trong
-  lượt chạy, nên một lượt tìm kiếm web đã vượt 250k trên lamp-ee17; kích thước
-  ở trên mới là thước đo ngữ cảnh, như với OpenClaw.
+- **Không xoay vòng.** Phiên kết thúc cùng việc của nó nên không lớn dần từ
+  việc này sang việc khác; trong một lượt dài Hermes tự rút ngắn cuộc trò
+  chuyện của nó.
 - **Rớt.** Gateway khởi động lại hoặc mất giữa chừng (luồng sự kiện đứt và
   không đọc được trạng thái trong 30 s) làm lượt đang chạy, và mọi lượt xếp
   hàng sau nó, kết thúc với cùng câu `pai_agent_gateway::DROPPED`. Không gì
   được chạy lại: cùng lượt được giao lại trong 15 phút nhận lại lượt đã kết
-  thúc đó, và một yêu cầu mới là một việc mới. Khi gateway phục vụ lại, lượt
-  kế tiếp vào một phiên giữ mới (id mới, lưu trong file trạng thái; phiên cũ
-  bị xoá, cố gắng hết mức), như `reset` làm: gateway đã rớt vẫn giữ turn
-  lease của phiên cũ trong `state.db` của Hermes tới khi hết TTL 300 s, và
-  gateway khởi động lại, trong PID namespace riêng của nó, không thấy được
-  rằng tiến trình giữ lease đã chết, nên một lượt vào id cũ phải chờ hết lease
-  đó (lamp-ee17, 24/11: 211 s cho "capital of Spain"). Lượt chạy kết thúc bình
-  thường, kể cả qua một lần khởi động lại êm mà Hermes chạy xong nó, giữ
-  nguyên phiên.
+  thúc đó, và một yêu cầu mới là một việc mới.
+  Gateway đã rớt vẫn giữ turn lease của phiên trong `state.db` của Hermes tới
+  khi hết TTL 300 s (lamp-ee17, 24/11: một lượt vào đúng phiên đó phải chờ
+  hết lease, 211 s). Việc kế tiếp có phiên riêng nên không chờ gì, và phiên
+  cũ được xóa khi lease hết.
 - **Vẫn ở Harness.** Phiên trên máy tính (mọi engine trên Mac),
   `harness reply-named`, việc mở lại phiên, đăng nhập, và việc tìm
   target của chính đèn. Khối `hooks:` của Harness trong
@@ -3866,7 +3883,7 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
 Kiểm thử: `direct::tests` chạy mỗi kịch bản ở trên một lần cho mỗi engine với
 một phiên giả (`<kịch bản>::openclaw`, `<kịch bản>::hermes`): giao việc, tiến
 độ, hàng đợi, kẹt, rớt, chạy kỹ năng, make; và thêm phần riêng của Hermes:
-ngưỡng ngữ cảnh và ngưỡng dự phòng theo lượt, lời giao launcher, bước chờ
+các việc chạy song song, các lượt của một việc theo thứ tự, lời giao launcher, bước chờ
 phiên của chính nó sẵn sàng. Chưa chạy trên đèn: toàn bộ đường này (chưa có
 hàng kiểm tra trên đèn Hermes).
 
@@ -6734,7 +6751,16 @@ lại, dù bởi lần cập nhật sau hay bởi một pai-tasks khởi động
 cùng store. Một tác vụ mới chỉ được chuẩn bị lúc quên thì không nằm trong
 dấu (`prepared`): một lời đồng ý sau khi quên đưa nó lên bản ghi
 (`forget_sessions_spares_a_task_prepared_before_and_confirmed_after`). Một
-dấu không ghi được thì trả lời `forget_failed`. Một tác vụ giao sau đó có
+dấu không ghi được thì trả lời `forget_failed`. Cuộc trò
+chuyện được giữ của mỗi agent trực tiếp được kết thúc và xóa
+(`Direct::forget`): ngay lập tức khi không có lượt nào đang chạy, nếu không
+thì sau lượt đó và trước lượt kế tiếp; trên Hermes phiên riêng của mỗi tác vụ
+mất đi khi nó kết thúc. Lần nào gateway từ chối thì được thử
+lại và không giữ tác vụ nào; pai-tasks khởi động lại trước khi xong thì mất
+lần đó của OpenClaw. Những gì Hermes đã giữ về người dùng trước khi việc này bị tắt,
+`memories/` của chính nó và lời trong log, cũng bị xóa
+(`hermes_config::forget`); không xóa được thì câu trả lời là
+`forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi
 khởi động lại" nào theo sau

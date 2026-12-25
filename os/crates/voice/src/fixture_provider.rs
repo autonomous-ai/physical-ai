@@ -541,16 +541,6 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::LookHeld {
-                request,
-                privacy_generation,
-                ..
-            }
-            | ProviderInput::LookLetGo {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::WalkUnderWay {
                 request,
                 privacy_generation,
@@ -650,8 +640,6 @@ impl FixtureProvider {
             | ProviderInput::Onboarding { .. }
             | ProviderInput::LampSaid { .. }
             | ProviderInput::TurnOpened { .. }
-            | ProviderInput::LookHeld { .. }
-            | ProviderInput::LookLetGo { .. }
             | ProviderInput::WalkUnderWay { .. }
             | ProviderInput::LongMakeHeard { .. } => {}
             ProviderInput::End { .. } => {
@@ -777,7 +765,6 @@ impl FixtureProvider {
                 Some(Control::ProviderOutputCapacity { through }) => {
                     self.output_flow.grant(through)?;
                 }
-                Some(Control::AirSaid { .. }) => {}
                 Some(
                     Control::StartCapture
                     | Control::RingHold { .. }
@@ -885,16 +872,10 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Interrupted { request }
         | ProviderOutput::TurnComplete { request, .. }
         | ProviderOutput::Cases { request, .. }
-        | ProviderOutput::HoldingAnswer { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
-        | ProviderOutput::LookAsked { request, .. }
-        | ProviderOutput::LookCarried { request, .. }
-        | ProviderOutput::LookPutBack { request, .. }
-        | ProviderOutput::LookAtOnce { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
-        | ProviderOutput::ServiceCalled { request }
         | ProviderOutput::StepCallHeard { request }
         | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
@@ -903,7 +884,6 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Answering { request, .. }
         | ProviderOutput::OwnLine { request, .. }
         | ProviderOutput::PieceOver { request }
-        | ProviderOutput::MakeWaiting { request }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
         | ProviderOutput::StayedQuiet { request }
@@ -1251,12 +1231,9 @@ mod timed_tests {
                     session: 1,
                     privacy_generation: state.microphone_generation(),
                     text: String::new(),
-                    look: false,
-                    search: false,
                     quoted: false,
                     news: false,
-                    look_of: None,
-                    typed: false,
+                    typed: None,
                 },
             )
             .unwrap();
@@ -1296,12 +1273,9 @@ mod timed_tests {
                         session: 1,
                         privacy_generation: state.microphone_generation(),
                         text: String::new(),
-                        look: false,
-                        search: false,
                         quoted: false,
                         news: false,
-                        look_of: None,
-                        typed: false,
+                        typed: None,
                     },
                 )
                 .is_err()

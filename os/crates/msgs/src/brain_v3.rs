@@ -606,7 +606,7 @@ pub enum TurnState {
 /// `pai-expression` and `pai-world`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HearingTurn {
-    /// The line's id, as `hearing/line` and `mind/hear` carry it.
+    /// The line's id, as `hearing/line` carries it.
     pub line: String,
     pub state: TurnState,
     /// When this state began.
@@ -816,10 +816,19 @@ pub struct HearingLine {
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<OpenedBy>,
-    /// Its words say a person might harm themselves (contract 0.121): no
-    /// reader keeps them, or a note of them, past the moment.
+    /// It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or
+    /// ask who they can call soon after such words. No reader keeps them, or a note of them, past
+    /// the moment.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Its own words say a person might harm themselves (contract 0.153): it is answered at once,
+    /// whoever it was said to, so no reader waits for `call/verdict`. Then `care` is true too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harm: bool,
+    /// Of a sound with no words (contract 0.153): it ended the mind's answer part way, and the voice
+    /// holds a turn open for what the mind says now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut_answer: bool,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -837,8 +846,8 @@ pub enum OpenedBy {
 }
 
 impl HearingLine {
-    /// The most bytes of words, as `mind/hear` takes them.
-    pub const WORDS_MOST: usize = crate::MindHearRequest::WORDS_MOST;
+    /// The most bytes of words.
+    pub const WORDS_MOST: usize = 4_000;
     pub const TYPE: &str = "pai_msgs/HearingLine";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "hearing/line";
@@ -853,6 +862,12 @@ impl HearingLine {
         check_face(self.face.as_deref(), self.who)?;
         if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
             return invalid("a line has its words, sound and faced only once it is final".into());
+        }
+        if self.harm && !self.care {
+            return invalid("words of harm belong to a care turn".into());
+        }
+        if self.cut_answer && (!self.r#final || self.words.is_some()) {
+            return invalid("cut_answer is of a sound that is over and had no words".into());
         }
         if let Some(words) = &self.words
             && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)
@@ -1401,7 +1416,7 @@ impl ImpulseDecision {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MindCause {
-    /// A person's line, by `mind/hear`.
+    /// A person's line, settled as said to the lamp.
     Line,
     /// An opening with impulses, by `mind/moment`.
     Moment,
@@ -1449,7 +1464,7 @@ pub struct MindDecision {
     pub cause: MindCause,
     /// The line's, the moment's or the outcome's id.
     pub cause_id: String,
-    /// The earlier lines it answers too ([`crate::MindHearRequest::earlier`], contract 0.117).
+    /// The earlier lines it answers too (contract 0.117).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<String>,
     #[serde(default)]
@@ -1574,5 +1589,6 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
     topics.extend(crate::memory_told_topics());
     // A private channel moved onto the bus (#10709's A41).
     topics.extend(crate::setup_language_topics());
+    topics.extend(crate::setup_zone_topics());
     topics
 }

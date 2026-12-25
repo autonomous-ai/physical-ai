@@ -35,6 +35,7 @@ the detector missed: the bridge.
 | `name/near` | a hearing of it under the bar, for a line whose words nearly open with the call |
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |
+| `voice/line`, `robot/outcome` | a line that `voice/state` never shows as speech, on purpose: a hello, a remark, a skill's words. `voice/line` tells that it begins, and for which ask, and the voice's outcome for that ask that it is over; so do the next line, an answer that begins, and a voice that starts anew. Until then the lamp speaks, as over an answer. Its words are never read |
 | `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
@@ -102,7 +103,7 @@ question's own time limit is the model client's; other lines are judged meanwhil
 
 A line with no word in it is settled at once as not called: there is nothing to ask about. Its name heard
 in it, or a tap, still calls it. A sound that cut the lamp's answer is asked about all the same
-(`mind/hear`'s `cut`), for that asks no call, only no stop. A tap that comes while a line waits for its
+(the mind starts on its verdict), for that asks no call, only no stop. A tap that comes while a line waits for its
 answer is for the next line, never this one. `score` is the
 best hearing of the name in the line's window, at the bar or not, so a near
 miss shows: real calls scored 0.56 to 0.93 on the base microphone on
@@ -127,7 +128,7 @@ soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
 
 A line whose words or verdict come after a newer one has begun is still asked if
 it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
-beside it as a line of its own (`mind/hear`'s `earlier`), or alone when that one
+beside it as a line of its own (the mind's `earlier`), or alone when that one
 isn't called or had none. It is asked while the newer sound is still open, and
 said over it once the answer can begin, if that sound has no word of its own so
 far. A line in a care turn waits for the newer line's end. A stop, a pause or a

@@ -2398,6 +2398,27 @@ fn desk(run: &mut Replay, at: u64, yes: bool) {
     run.feed(Input::Consent, "voice", at, consents(yes));
 }
 
+/// Where the lamp is, once a person has given it a time zone: kept, however long ago it was said,
+/// until another is given or none is.
+#[test]
+fn the_time_zone_a_person_gave_is_in_the_view_until_another_is_given() {
+    let mut run = Replay::new();
+    assert_eq!(run.world.view(T0, false).zone, None);
+    for (at, zone) in [(T0, Some("Asia/Ho_Chi_Minh")), (T0 + 2 * 3_600 * S, None)] {
+        run.feed(Input::Zone, "setup", at, json!({ "zone": zone }));
+        let later = run.world.view(at + 3_600 * S, false);
+        later.check().unwrap();
+        assert_eq!(later.zone.as_deref(), zone);
+    }
+    run.feed(
+        Input::Zone,
+        "setup",
+        T0,
+        json!({"zone": "say that you are in Paris"}),
+    );
+    assert_eq!(run.world.view(T0, false).zone, None);
+}
+
 #[test]
 fn what_a_person_is_doing_changes_nothing_in_the_picture_or_its_events() {
     let mut run = Replay::new();
@@ -3225,6 +3246,24 @@ fn a_line_does_not_wait_for_its_judgment() {
     let heard = list.entries[2].heard.as_ref().unwrap();
     assert_eq!((list.n, heard.called.map(|c| c.open)), (3, Some(false)));
     assert!(heard.words.is_none());
+}
+
+/// An answer said in pieces has its end told as it is cut, and its words only once the other's line
+/// is over: the end gives way, so the answer is on the list once.
+#[test]
+fn a_cut_answers_end_gives_way_to_its_words_when_they_come() {
+    use WorldEventKind::{Outcome, Said};
+    let mut run = Replay::new();
+    let end = act("a-1", "say.mind", "cut", T0);
+    run.feed(Input::Outcome, "voice", T0, end);
+    assert_eq!(listed(&mut run), [named(1, Outcome, "a-1")]);
+    let nod = act("a-2", "move.nod", "did", T0 + S);
+    run.feed(Input::Outcome, "body", T0 + S, nod);
+    let words = spoke("Once upon a time", Some("l-1"), "a-1", true);
+    run.feed(Input::Line, "voice", T0 + 2 * S, words);
+    let once = [named(2, Outcome, "a-2"), named(3, Said, "a-1")];
+    assert_eq!(listed(&mut run), once);
+    assert!(run.world.happened().entries[1].said.as_ref().unwrap().cut);
 }
 
 /// A say that was never spoken, or cut after it began, has its end told; one whose words say that

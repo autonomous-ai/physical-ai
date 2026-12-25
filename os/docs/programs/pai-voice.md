@@ -32,12 +32,10 @@
 | `account/state` | – | `pai-cloud` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `air/state` | – | `pai-air` |
-| `apps/called` | – | `pai-control` |
 | `apps/context` | – | `pai-control` |
 | `apps/help` | – | `pai-control` |
 | `apps/said` | – | – |
 | `apps/took` | – | `pai-control` |
-| `apps/tools` | – | `pai-control` |
 | `apps/triggers` | – | `pai-control` |
 | `attachments/arrived` | – | `pai-cloud` |
 | `body/hand` | – | `pai-body` |
@@ -46,7 +44,6 @@
 | `body/unplug_state` | – | `pai-body` |
 | `brain/events` | – | `pai-tasks` |
 | `call/verdict` | kept | `pai-mind` |
-| `camera/image` | – | `pai-eyes` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
@@ -63,7 +60,6 @@
 | `humans/faces/tracked` | – | `pai-eyes` |
 | `humans/familiar` | – | `pai-eyes` |
 | `light/show` | kept | `pai-light` |
-| `light/state` | – | – |
 | `memory/forgot` | – | `pai-memory` |
 | `mic1/audio` | – | `pai-ears` |
 | `name/heard` | – | `pai-name` |
@@ -90,7 +86,6 @@
 | `voice/say` | – | by the design, not seen in the code: `pai-gate` |
 | `voice/sound` | – | – |
 | `voice/state` | – | – |
-| `world/state` | kept | `pai-world` |
 
 From the hardware: microphone 2.
 
@@ -98,11 +93,10 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `apps/call` | – | `pai-control` |
 | `apps/said` | – | no program |
 | `apps/trigger` | – | `pai-control` |
 | `chat/out` | – | `pai-cloud` |
-| `consent/state` | – | `pai-skills`, `pai-world` |
+| `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |
@@ -126,7 +120,7 @@ From the hardware: microphone 2.
 | `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
 | `voice/link` | – | no program |
 | `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `voice/now` | – | `pai-act` |
+| `voice/now` | – | `pai-act`, `pai-mind` |
 | `voice/phrase` | event | `pai-act` |
 | `voice/playout` | – | `pai-expression`, `pai-stop`, `pai-world` |
 | `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
@@ -155,7 +149,6 @@ To the hardware: the speaker.
 | `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-gate` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
 | `mind/hear` | `pai-mind` |
-| `mind/words` | `pai-mind` |
 | `search/ask` | `pai-search` |
 | `skills/call` | `pai-skills` |
 | `tasks/forget_sessions` | `pai-tasks` |
@@ -216,8 +209,8 @@ The crate is about 800,000 lines with its tests. These hold its structure:
 - `os/crates/voice/src/coordinator.rs`: the centre. Start at `run_serve`: one
   loop holds the turn, the permits and the playing.
 - `os/crates/voice/src/second_provider.rs` and its folder: one line's way from
-  sound to words to answer to speech. `second_provider/mind_ask.rs` is the
-  hand-over to `pai-mind`.
+  sound to words to answer to speech. `second_provider/agent_line.rs` takes
+  `pai-mind`'s talk for the line.
 - `os/crates/voice/src/hearing.rs`, `say.rs` and `bus_out.rs`: what it says on the
   bus, and how others ask it to speak.
 - Leave for later: `remember.rs`, `made_skill.rs`, `agent_tasks.rs`,
