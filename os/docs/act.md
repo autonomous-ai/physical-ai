@@ -262,6 +262,10 @@ before that.
     asked at attention's claim (`conversation`), and the body's stronger claim
     ends the move playing and turns to the face. What waited behind that move
     is passed over as `busy`.
+  - A turn for a call that what plays already answers is `busy`: the call's line
+    (`args.line`) is the one the act was asked in, or ended before it (0.205).
+    Somebody who calls from out of view is found once their dance has begun, and
+    the turn would cut it. A newer call takes the head.
   - Through the turn, their moves are `busy`. It is a turn's length, not a
     rate: the stream asks again in its next step if it still wants the move.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
@@ -436,9 +440,9 @@ them into the parts' names. That is translation, not meaning:
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`
   (contract 0.148): another way of sitting at rest, the body's choice.
-  A `stand` may say how high, `args.share`, 1 to 100 percent of the lamp's own height (contract 0.211):
+  A `stand` may say how high, `args.share`, 1 to 100 percent of the lamp's own height (contract 0.213):
   it is kept on `body/stand_asked`, and the `stand` is `did` once the lamp is there, up or down.
-  A `pose` (`args.name`, `reading`, with `toward` and `lasts_ms`; contract 0.211) takes no turn and moves are
+  A `pose` (`args.name`, `reading`, with `toward` and `lasts_ms`; contract 0.213) takes no turn and moves are
   made over it: `poses.rs` says it to the body on `body/request` each second, until its time is over, its asker
   takes it back, a stop, or another's pose. The same id again renews it.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`

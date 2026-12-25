@@ -2985,10 +2985,11 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 ));
                 wins
             });
-            let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
+            let replaces = gesture_replace.take();
             let by_socket = gesture.is_some() && claimed.is_none();
             // At the claims' door `pai-act` says who asked (contract 0.194), for the ask that plays.
             let by_act = pai_body::claims::asker(claimed.map(|(_, _, source)| source));
+            let replace = (replaces && by_socket) || by_act.replace;
             let lively = gesture_lively.take() && by_socket;
             let program = (gesture_program.take() && by_socket) || by_act.program;
             let app = (gesture_app.take() && by_socket) || by_act.app;

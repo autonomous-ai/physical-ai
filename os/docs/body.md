@@ -2004,7 +2004,7 @@ of `--stand-share` for as long as it is kept, never above it: a lamp brought up 
 (`skills/pose`, its tool `set_pose`) publishes it through pai-skills' `stand`
 step: 100 for normal, 60 for lower, 30 for sit ([skills.md](skills.md),
 `do.stand`); on since lamp-52e6's run of 29 Oct.
-`pai-act` writes it too, for a `stand` with `args.share` (contract 0.211), and then asks the body to `stand`, which is
+`pai-act` writes it too, for a `stand` with `args.share` (contract 0.213), and then asks the body to `stand`, which is
 `did` once the lamp is at that height, up or down.
 Asked taller than its usual height, the lamp says so in words and
 calls nothing:
