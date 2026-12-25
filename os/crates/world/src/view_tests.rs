@@ -5038,3 +5038,51 @@ fn the_timers_still_to_come_are_in_the_view_while_the_schedule_says_them() {
     assert_eq!(left["self"].get("timers"), None);
     assert_eq!(timers(&mut run, T0 + 6 * S), None);
 }
+
+/// Whoever comes just after one was lost is told as that one, by the time alone; their face is
+/// their own all the same, and what is written down goes by that. The eyes begin again and count
+/// from one: the first id is another face then.
+#[test]
+fn a_face_is_its_own_whoever_it_is_taken_for() {
+    let mut run = Replay::new();
+    let face = |run: &mut Replay, at: u64| {
+        let one = run.world.view(at, false).people.remove(0);
+        (one.track, one.ids, one.face.unwrap())
+    };
+    let sits = |id: &str, follows: Option<&str>| {
+        let mut face = face_json(id, 0.3, true, None);
+        face["follows"] = json!(follows);
+        [face]
+    };
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &sits("f1", None));
+    let (_, _, ben) = face(&mut run, T0 + S);
+    desk_second(&mut run, T0 + 2 * S, 0, &sits("f2", Some("f1")));
+    let (_, _, same) = face(&mut run, T0 + 2 * S);
+    assert_eq!((same.n, same.ids), (ben.n, vec!["f1".into(), "f2".into()]));
+    desk_second(&mut run, T0 + 3 * S, 1, &[]);
+    desk_second(&mut run, T0 + 20 * S, 0, &sits("f3", None));
+    let (track, ids, ana) = face(&mut run, T0 + 20 * S);
+    assert_eq!(
+        (track.as_str(), ids.len()),
+        ("f1", 3),
+        "taken for the lost one"
+    );
+    assert_ne!(ana.n, ben.n);
+    assert_eq!(ana.ids, ["f3"]);
+    run.world.eyes_boot("again");
+    desk_second(&mut run, T0 + 21 * S, 0, &sits("f1", None));
+    let (_, _, later) = face(&mut run, T0 + 21 * S);
+    assert!(![ben.n, ana.n].contains(&later.n));
+    assert_eq!(later.ids, ["f1"]);
+    // It stays on the lamp, and no skill is given it.
+    let said = serde_json::to_vec(&run.world.view(T0 + 21 * S, false)).unwrap();
+    for left in [
+        pai_msgs::WorldView::for_skills("world/state", &said),
+        pai_msgs::leaving_the_lamp("world/state", &said),
+    ] {
+        let left: Value = serde_json::from_slice(&left).unwrap();
+        assert_eq!(left["people"][0]["track"], "f1");
+        assert_eq!(left["people"][0].get("face"), None);
+    }
+}

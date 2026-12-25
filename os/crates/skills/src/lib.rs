@@ -13571,6 +13571,8 @@ mod tests {
             "memory",
             "people",
             "people.person",
+            "people.face",
+            "people.face.n",
         ] {
             assert!(reads("world/state", path), "{path}");
         }

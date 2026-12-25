@@ -7,7 +7,7 @@
 use crate::changes::Changes;
 use crate::contract::{
     BodyPosture, FocusSeen, GateHold, HearingTurn, Impulse, Impulses, LastAct, LineSeen,
-    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind,
+    RobotOutcome, SelfPosture, TurnState, Waiting, WorldAir, WorldEvent, WorldEventKind, WorldFace,
     WorldFocus, WorldHeard, WorldHere, WorldHold, WorldPerson, WorldPlace, WorldSeen, WorldSelf,
     WorldTouch, WorldTurn, WorldView, to_code,
 };
@@ -108,6 +108,8 @@ struct FaceKept {
     id: String,
     /// Whose face it is, as the eyes tell it: its own id, or the first one of those it follows.
     face: String,
+    /// `face`'s own number, never another's.
+    n: u64,
     /// The one it is told as: `face`'s, or a lost one's it was taken for.
     track: String,
     /// Since when that one is in view.
@@ -184,6 +186,8 @@ pub(crate) struct Grown {
     faces: Option<(u64, Vec<FaceSeen>)>,
     /// Each face's passing id. One out of view is kept, for the id that follows it.
     tracks: VecDeque<FaceKept>,
+    /// The number the newest face got.
+    face_n: u64,
     /// Which start of the eyes' publisher the ids are of.
     eyes_boot: String,
     mood: Option<(u64, pai_msgs::Mood)>,
@@ -478,24 +482,36 @@ impl Grown {
             };
             let held = self.kept(&id);
             let followed = || self.kept(&to_code(face.follows.as_deref()?)?);
-            let (face_of, track, since, came, person, guessed) = held
+            // By the time it came, so that none is given again after `pai-world` begins anew.
+            let new_n = at_us.max(self.face_n + 1);
+            let (face_of, n, track, since, came, person, guessed) = held
                 .or_else(followed)
                 .map(|kept| {
                     let (face, track) = (kept.face.clone(), kept.track.clone());
                     let person = kept.person.clone();
-                    (face, track, kept.since, kept.came, person, kept.guessed)
+                    (
+                        face,
+                        kept.n,
+                        track,
+                        kept.since,
+                        kept.came,
+                        person,
+                        kept.guessed,
+                    )
                 })
                 .or_else(|| {
                     // Taken for the one lost: the same stay, and never whose face it is.
                     let (track, since) = lost.clone()?;
-                    Some((id.clone(), track, since, at_us, None, true))
+                    Some((id.clone(), new_n, track, since, at_us, None, true))
                 })
-                .unwrap_or_else(|| (id.clone(), id.clone(), at_us, at_us, None, false));
+                .unwrap_or_else(|| (id.clone(), new_n, id.clone(), at_us, at_us, None, false));
+            self.face_n = self.face_n.max(n);
             match self.tracks.iter_mut().find(|kept| kept.id == id) {
                 Some(kept) => kept.seen = at_us,
                 None => self.tracks.push_back(FaceKept {
                     id: id.clone(),
                     face: face_of,
+                    n,
                     track: track.clone(),
                     since,
                     seen: at_us,
@@ -1580,7 +1596,15 @@ impl World {
                     .filter(|kept| kept.track == face.track && !kept.id.is_empty())
                     .map(|kept| kept.id.clone())
                     .collect();
+                let own = self.grown.kept(&face.id).map(|own| WorldFace {
+                    n: own.n,
+                    ids: (self.grown.tracks.iter())
+                        .filter(|kept| kept.n == own.n && !kept.id.is_empty())
+                        .map(|kept| kept.id.clone())
+                        .collect(),
+                });
                 WorldPerson {
+                    face: own,
                     track: face.track.clone(),
                     // Theirs by the face the eyes matched, wherever they are in the picture.
                     person: self.person_of(&face.id),
