@@ -10,6 +10,7 @@ JOURNAL = f"""{P}7 at the line's end: settled=false, speech_final=false, finals 
 {P}8 at the line's end: settled=false, speech_final=true, finals cover 600 of 1000 ms sent, pending=none, last final 20 ms before End, finalize answered in 210 ms to 700 ms, results 2 with words, 0 without, words from=finalize, the rest quiet: sound to 700 ms
 {P}8 heard 0 words, the last 220 ms after the line ended
 {P}9: request 7's answer from the agent was cut before a word of it was heard: kept for this line
+{P}9: a line not answered began before request 7's answer from the agent was heard: that answer, read on past it, is said in its place
 {P}9: no kept answer of the agent's is said for it: it was begun too long ago
 {P}10: no kept answer of the agent's is said for it: some of it was heard
 pai-voice: something else, words from=nowhere
@@ -18,7 +19,8 @@ told = subprocess.run([sys.executable, "-I", str(pathlib.Path(__file__).with_nam
                       input=JOURNAL, capture_output=True, text=True, check=True).stdout
 for row in ("| close_stream | 1 | 1 | 1060 | 1060 | 200 | 700 | 850 | 850 |",
             "| finalize | 1 | 0 | 220 | 220 | 210 | 0 | - | - |",
-            "- cut before a word was heard, kept for the next line: 1",
+            "- a kept answer begun in a later sound's place: 1",
+            "- cut with its sound sent and no word heard, kept for the next line: 1",
             "- let go: begun too long ago: 1",
             "- let go for another reason: 1",
             "- waited for a sound to end: 0"):

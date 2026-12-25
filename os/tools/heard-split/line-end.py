@@ -15,7 +15,8 @@ SOUND = re.compile(r"sound to (\d+) ms")
 CLOSE = re.compile(r"close asked: last words (?:in (\d+) ms|none), last final (?:in \d+ ms to \d+ ms|none), "
                    r"the close (came|not waited for) at (\d+) ms")
 CUT = {
-    "cut before a word was heard, kept for the next line": "was cut before a word of it was heard: kept for this line",
+    "a kept answer begun in a later sound's place": "answer from the agent was heard: that answer, read on past it, is said in its place",
+    "cut with its sound sent and no word heard, kept for the next line": "was cut before a word of it was heard: kept for this line",
     "let go: begun too long ago": "no kept answer of the agent's is said for it: it was begun too long ago",
     "let go for another reason": "no kept answer of the agent's is said for it",
     "waited for a sound to end": "a sound with no words so far, and an older line's answer is ready",
