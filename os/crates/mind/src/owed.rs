@@ -201,6 +201,23 @@ impl Mind {
         Some(Wording::Ask(format!("{ASK} {told}{begun}")))
     }
 
+    /// What a line's own call is told of the one that is due and not told yet: it has left the
+    /// timers and reminders still to come (contract 0.189), and "is my tea ready?" is asked just
+    /// then. Whoever asks is told its words, as they are said aloud to all who are there.
+    pub(crate) fn owed_note(&self) -> Option<String> {
+        let owed = self.owed.lock().ok()?;
+        let owed = owed.as_ref().filter(|owed| !owed.said)?;
+        let what = match owed.item["kind"].as_str()? {
+            "timer" => "a timer that is over",
+            _ => "a reminder that is due",
+        };
+        Some(format!(
+            "Due now, and not told to its end yet:\n- {}: {what}. You tell them that yourself, in a \
+             line of its own, once this answer is over.",
+            owed.item["text"]
+        ))
+    }
+
     /// What the model wrote for the talk `ids`, if it is the one that is due: `written` once it is
     /// whole, and the words of it given to the voice, `sent`.
     pub(crate) fn owed_words(&self, ids: &[String], written: Option<&str>, sent: &str) {
@@ -634,6 +651,26 @@ mod tests {
             mind.newest.fetch_add(1, Ordering::SeqCst);
         });
         assert!(said.said, "{said:?}");
+    }
+
+    /// "Is it time?", said while it is due and not told yet: the line's own call is told of it, until
+    /// they have heard it.
+    #[tokio::test]
+    async fn a_line_said_meanwhile_is_told_that_it_is_due() {
+        let (room, mind, model) = lamp(vec![Turn::says(&["Yes."]), Turn::says(&["Yes."])]);
+        mind.due(&one(1));
+        crate::tests::hear(&mind, crate::tests::line("l-1", "Is it time?")).await;
+        *room.end.lock().unwrap() = Some((Went::Did, None));
+        mind.due(&one(1));
+        crate::tests::hear(&mind, crate::tests::line("l-2", "And now?")).await;
+        let told = model.asked().into_iter().map(|asked| asked.system);
+        let told = told.collect::<Vec<_>>();
+        assert!(
+            told[0].contains("\"call Ana\": a reminder that is due"),
+            "{}",
+            told[0]
+        );
+        assert!(!told[1].contains("Due now"), "{}", told[1]);
     }
 
     /// Words nobody heard any of are said at the next ask as they are, and the model isn't asked

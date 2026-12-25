@@ -971,7 +971,7 @@ pub(crate) fn note(id: &str, words: &str) -> Line {
 }
 
 /// Hears a line and gathers what went out, in order.
-async fn hear(mind: &Arc<Mind>, line: Line) -> (Decision, Vec<String>) {
+pub(crate) async fn hear(mind: &Arc<Mind>, line: Line) -> (Decision, Vec<String>) {
     let (heard, out) = hear_how(mind, line).await;
     (heard.decision, out)
 }

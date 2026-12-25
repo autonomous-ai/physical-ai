@@ -177,6 +177,8 @@ nhờ `pai-act`, ở mức ưu tiên của một người. Lời của nó đế
 kết thúc biết được người ta đã nghe bao nhiêu (`heard`). Một câu mới hơn không bỏ nó đi: giọng nói nói
 nó ở quãng ngừng đầu tiên. Bị cắt ngang thì nó được nhờ lại, và mô hình được cho biết những từ nào đã
 được nghe. Lời chưa ai nghe từ nào thì lần nhờ sau được nói đúng như đã viết.
+Cho đến khi được nghe trọn, lần gọi trả lời một câu của người được cho biết nó đã đến hạn, nên "trà của
+tôi xong chưa?" có câu trả lời.
 
 ## Luật của nó
 
