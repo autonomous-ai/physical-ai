@@ -1,0 +1,10 @@
+# A voice with no words cuts the lamp's story (the "Stop" that came through with no words on the test lamp, 25 Dec 04:56 and
+# 05:02, #12831): the voice stops, and the talking half is asked what to say now. It is to be told what is known of the
+# sound, and where its story was cut: to the last word he heard, in the middle of a long sentence, not to the end of the sentence before
+# it. The scripted model leaves it there, so nothing more is said. What the real model chooses is another test's. Run it with
+# `pai-sim run DIR --brain --mind-script cut-by-sound.model.json`.
+0:05 arrive
+0:08 sit
+0:15 say Hey Lamp, tell me a story.
+23 sound 23.8
+0:40 end

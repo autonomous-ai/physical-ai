@@ -21,7 +21,37 @@ use sound::{Mixer, Volume};
 
 /// Whether `name` asks for a change, and so is an act: every function here but the read.
 pub fn changes(name: &str) -> bool {
-    pai_msgs::Actor::VOLUME_CALLS.contains(&name)
+    pai_msgs::Actor::VOLUME_CALLS.contains(&name) || name == pai_msgs::SET_SETTING
+}
+
+/// The volume asked as one of the lamp's settings (`set_setting`, contract 0.167): the change of
+/// [`call`]'s it is. None for a setting that isn't the volume, and a value it doesn't take.
+pub fn setting_asked(args: &Value) -> Option<(&'static str, Value)> {
+    let (setting, value) = pai_msgs::Setting::asked(args)?;
+    if setting.owner != pai_msgs::SettingOwner::Volume {
+        return None;
+    }
+    Some(match value.as_str() {
+        "louder" => ("volume_step", json!({"step": "up"})),
+        "quieter" => ("volume_step", json!({"step": "down"})),
+        "mute" => ("volume_muted", json!({"muted": true})),
+        "unmute" => ("volume_muted", json!({"muted": false})),
+        level => ("volume_to", json!({"volume": level.parse::<u8>().ok()?})),
+    })
+}
+
+/// [`call`]'s answer to such a change, told as a setting's: the volume now, and `already` when it
+/// was that `before`.
+pub fn as_setting(reply: Value, before: Option<u8>) -> Value {
+    if reply["ok"] != true {
+        return reply;
+    }
+    let now = &reply["result"]["level"]["volume"];
+    let mut result = json!({"name": pai_msgs::VOLUME, "value": now});
+    if before.is_some_and(|before| *now == before) {
+        result["already"] = json!(true);
+    }
+    json!({"ok": true, "result": result})
 }
 
 /// The functions the talker's model is told of.

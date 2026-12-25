@@ -61,7 +61,7 @@ From the hardware: the servos' own readings.
 | `body/motors` | – | `pai-world` |
 | `body/now` | – | `pai-act`, `pai-mind`, `pai-world` |
 | `body/unplug_state` | – | `pai-expression`, `pai-skills`, `pai-voice` |
-| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 To the hardware: the servos.
 
@@ -81,7 +81,7 @@ To the hardware: the servos.
 - **On a lamp:** `os/deploy/product/pai-body.service`
 - **Tests:** beside the code and in `os/crates/body/tests`
 - **Run them,** from `os/`: `cargo test --locked -p pai-body`
-- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `living-heard`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `task`, `task-stop`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-welcome`
+- **Scenes that check a topic it writes:** `act-turns`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `living-heard`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-looks-line`, `seam-offer-yes`, `seam-record`, `seam-stand-fold`, `skill-look`, `task`, `task-stop`, `thought-finds-thing`, `thought-knock`, `thought-learned`, `thought-lets-go`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 
 <!-- /facts -->
 

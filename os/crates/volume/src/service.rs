@@ -368,7 +368,20 @@ impl<M: Mixer> Speaker<M> {
         self.say();
     }
 
+    /// A change of the volume, by one of its own names or as one of the lamp's settings.
     fn call(&mut self, name: &str, args: &Value, now: &dyn Fn() -> Instant) -> Value {
+        if name != pai_msgs::SET_SETTING {
+            return self.named(name, args, now);
+        }
+        let Some((name, args)) = crate::setting_asked(args) else {
+            return json!({"ok": false, "code": "bad_request", "error": "I can't do that."});
+        };
+        let before = (self.sound.as_mut()).and_then(|volume| volume.level().ok());
+        let reply = self.named(name, &args, now);
+        crate::as_setting(reply, before.map(|level| level.volume))
+    }
+
+    fn named(&mut self, name: &str, args: &Value, now: &dyn Fn() -> Instant) -> Value {
         let seen = |sound: &Option<Volume<M>>| sound.as_ref().map(Volume::observation);
         let intent = speaker_state::intent(name, args);
         let before = seen(&self.sound).map(|seen| seen.sequence);

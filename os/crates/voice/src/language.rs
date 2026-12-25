@@ -114,15 +114,7 @@ impl Language {
     /// [`SPEECH_MODEL`], which speaks Spanish, until a Spanish speaker's
     /// listening test picks one.
     pub fn voice(self) -> &'static str {
-        match self {
-            Self::Vietnamese => "Ngan",
-            Self::Japanese => "Shizuka",
-            Self::Chinese => "Amy",
-            Self::Korean => "Kanna",
-            Self::French => "Rachel",
-            Self::Danish => "Rachel",
-            Self::Spanish => "Rachel",
-        }
+        pai_msgs::chosen_voice::of_language(self.code())
     }
 
     /// The ElevenLabs model it is spoken with: [`SPEECH_MODEL`], or `None`
@@ -414,9 +406,8 @@ const FIXED_LINES: &[(&str, [&str; 7])] = &[
             "Se cerró mi sesión. Configúrame de nuevo en la app, por favor.",
         ],
     ),
-    // Its down lines (always on) and a look that never began
-    // (`PAI_SECOND_LOOK`, on in the product): said in the owner's
-    // language too, never English to an owner who chose another (#4473).
+    // Its down lines (always on) and a look that never began:
+    // said in the owner's language too, never English to an owner who chose another (#4473).
     (
         crate::second_provider::DOWN_LINE,
         [

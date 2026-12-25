@@ -54,7 +54,9 @@ pub use pai_bus::logging::{Log, LogLevel};
 pub mod kit;
 pub mod lan;
 mod service_call;
+mod services_linked;
 pub use service_call::{ServiceCall, ServiceResult};
+pub use services_linked::*;
 
 mod expression;
 pub use expression::*;
@@ -140,7 +142,8 @@ pub use memory_told::{
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
-/// which no list can name.
+/// which no list can name. `act/library` is here as an act somebody made on the lamp has a line of
+/// their own words.
 pub const STAYS_ON_THE_LAMP: &[&str] = &[
     BodySound::TOPIC,
     LampDid::TOPIC,
@@ -153,12 +156,14 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     VoiceLevel::TOPIC,
     ThoughtStep::TOPIC,
     ActRequest::TOPIC,
+    ActLibrary::TOPIC,
     HearingLine::TOPIC,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
+    TasksProgress::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
 ];
@@ -179,6 +184,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
+    (WorldView::TOPIC, WorldView::TASKS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -292,6 +298,10 @@ mod privacy;
 pub use privacy::*;
 mod consent_state;
 pub use consent_state::*;
+mod computers;
+mod setting;
+pub use computers::{Computer, OFFICE, OWN_TARGET, ROBOT, computers, work_goes_to};
+pub use setting::*;
 mod output_caps;
 pub use output_caps::*;
 mod chat;
@@ -304,6 +314,8 @@ mod account;
 pub use account::*;
 mod setup_language;
 pub use setup_language::*;
+mod setup_voice;
+pub use setup_voice::*;
 mod setup_zone;
 pub use setup_zone::*;
 mod peek_monitor;
@@ -3737,12 +3749,14 @@ mod tests {
                 super::VoiceLevel::TOPIC,
                 super::ThoughtStep::TOPIC,
                 super::ActRequest::TOPIC,
+                super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
+                super::TasksProgress::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
             ]
@@ -3753,6 +3767,7 @@ mod tests {
         assert_eq!(super::VoiceLevel::TOPIC, "voice/level");
         assert_eq!(super::ThoughtStep::TOPIC, "thought/step");
         assert_eq!(super::ActRequest::TOPIC, "act/request");
+        assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
@@ -3777,6 +3792,7 @@ mod tests {
                 ("world/state", "people.person"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
+                ("world/state", "self.tasks"),
             ]
         );
         let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;

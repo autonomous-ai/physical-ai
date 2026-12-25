@@ -24,6 +24,7 @@ pub mod door;
 pub mod for_me;
 pub mod held;
 pub mod http;
+pub mod library;
 pub mod marks;
 pub mod model;
 pub mod moment;
@@ -40,6 +41,7 @@ pub mod status;
 pub mod tasks;
 pub mod time;
 pub mod timers;
+pub mod work;
 
 use acts::Actors;
 use model::{Ask, Call, Model, Piece};
@@ -536,6 +538,13 @@ pub trait Senses: Send + Sync + 'static {
     fn learned(&self) -> Vec<String> {
         Vec::new()
     }
+    /// The acts the lamp can do ([`library`]): none by default, or before `pai-act` has said them.
+    fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+        #[cfg(test)]
+        return library::todays();
+        #[cfg(not(test))]
+        Arc::default()
+    }
     /// Whether `gate/senses` is open now: shut, muted or unheard, the lamp says nothing. Open by
     /// default.
     fn open(&self) -> bool {
@@ -560,6 +569,11 @@ pub trait Senses: Send + Sync + 'static {
     fn brief(&self, _skill: &str) -> Option<String> {
         None
     }
+    /// The skills the agent does by their page (`skills/brief`, contract 0.200): none by default,
+    /// or while `pai-skills` doesn't answer.
+    fn paged(&self) -> Vec<tasks::Paged> {
+        Vec::new()
+    }
     /// What a web search finds for `query` (`web_search`, [`search`]), as the model is told it,
     /// or why it found nothing: pai-cloud's search on the lamp; none by default.
     fn web_search(&self, _query: &str) -> Result<Value, &'static str> {
@@ -568,6 +582,11 @@ pub trait Senses: Send + Sync + 'static {
     /// What is set up of one of [`status::OF`], as the model is told it ([`status`]): away by
     /// default.
     fn status(&self, _of: &str) -> Value {
+        status::none(status::why::AWAY)
+    }
+    /// Which accounts are linked, asked for the person's line `line` ([`status::ACCOUNTS`]): away by
+    /// default. Blocking, as [`Senses::status`].
+    fn accounts(&self, _line: &str) -> Value {
         status::none(status::why::AWAY)
     }
     /// The lamp's local time and date as the model is told it ([`time`]), read as it is asked:
@@ -812,10 +831,10 @@ functions does, you call it, and a few words go with it.\n",
 - They ask what time it is. You: \"Ten past twelve.\"\n\
 - They ask what it's like outside, and your look on the web brought nothing. You: \"Can't tell from \
 my desk. Is it raining?\"\n\
-- They ask for a happy wiggle. You call move with happy_wiggle, and: \"Like this!\"\n\
+- They ask for a happy wiggle. You call act with happy_wiggle, and: \"Like this!\"\n\
 - They ask you to stand up straight. You call set_pose with normal, and: \"Okay, up I go!\"\n\
 - You asked your body for something and it came back as not done. You: \"Hm, that didn't work.\"\n\
-- They ask how you look when you're curious. You call move with curious, and: \"Hm, what's that?\""
+- They ask how you look when you're curious. You call act with curious, and: \"Hm, what's that?\""
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, as the
@@ -866,7 +885,7 @@ pub fn unseen(world: &Value) -> Option<String> {
 /// (0.179); how the lamp breathes and what it feels in numbers, as its feeling is told in words, with
 /// the line (0.175); and what [`now_note`] says in words, whose times are a clock's count. Taken out
 /// before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 14] = [
+const NOT_TOLD: [&str; 15] = [
     "/signals",
     "/happened",
     "/memory",
@@ -876,6 +895,8 @@ const NOT_TOLD: [&str; 14] = [
     "/focus/line",
     // Told in words ([`timers`]).
     "/self/timers",
+    // Told in words, and what it is about to whoever asked for it alone ([`work`]).
+    "/self/tasks",
     "/here/since_us",
     "/turn",
     "/self/doing",
@@ -907,9 +928,14 @@ fn told_world(world: &Value) -> Value {
 
 /// The system message for one line: the persona, the moment, the lamp's local time and date, and
 /// what memory recalled.
-pub fn prompt(world: Option<&Value>, time: Option<&str>, recalled: &[String]) -> String {
+pub fn prompt(
+    acts: &pai_msgs::ActLibrary,
+    world: Option<&Value>,
+    time: Option<&str>,
+    recalled: &[String],
+) -> String {
     let mut text = String::from(PERSONA);
-    text.push_str(&marks::note());
+    text.push_str(&marks::note(acts));
     match world {
         Some(world) => {
             let mut json = told_world(world).to_string();
@@ -1304,7 +1330,7 @@ impl Mind {
             stopped: None,
             text: String::new(),
             back_at: None,
-            marks: marks::Marks::default(),
+            marks: marks::Marks::of(self.senses.acts()),
             waiting: Vec::new(),
             marked: 0,
             sent_chars: 0,
@@ -1548,7 +1574,7 @@ impl Mind {
             return quiet::NO_WORDS;
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
-        let mut system = prompt(world.as_ref(), None, &[]);
+        let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own, line.face.as_deref(), world.as_ref()));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
@@ -1716,7 +1742,7 @@ impl Mind {
                         at,
                     });
                 }
-                pai_msgs::ActWhen {
+                pai_msgs::ActPhrase {
                     of: answer.cause_id.clone(),
                     mark: name.clone(),
                 }
@@ -1926,7 +1952,8 @@ impl Mind {
             let promised = answer.stopped.is_some()
                 && !self.taken_back(turn)
                 && !self.held.nobody_heard(cause);
-            let not_asked = if line.is_note() && call.name == acts::FORGET {
+            let persons = [acts::FORGET, acts::SET_SETTING].contains(&call.name.as_str());
+            let not_asked = if line.is_note() && persons {
                 Some("not_asked")
             } else if !promised && answer.out.is_closed() {
                 Some(rules::why::CUT)
@@ -1960,7 +1987,7 @@ impl Mind {
             if let Some(tasks) = &self.tasks
                 && matches!(
                     call.name.as_str(),
-                    tasks::START_TASK | tasks::CONFIRM_TASK | tasks::STOP_TASK
+                    tasks::START_TASK | tasks::START_SKILL | tasks::CONFIRM_TASK | tasks::STOP_TASK
                 )
             {
                 let ask = format!("{id}-a{}", at + 1);
@@ -2137,6 +2164,7 @@ impl Mind {
             cause: Some(cause.to_owned()),
             // The lamp's own idea: nobody asked for it.
             person: None,
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Conversation,
@@ -2187,10 +2215,11 @@ impl Mind {
     ) -> (Option<Act>, Value) {
         let person = person_of(line, self.senses.world().as_ref());
         let (now, clock_id) = self.actors.clock();
-        let ask = TaskAsk {
+        let mut ask = TaskAsk {
             id,
             cause: Some(line.line.clone()),
             person: person.clone(),
+            on: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Person,
@@ -2245,7 +2274,17 @@ impl Mind {
             };
             return (Some(Act::new("tasks", "stop", Some(setting))), told);
         }
-        let (verb, outcome) = if call.name == tasks::START_TASK {
+        let (verb, outcome) = if call.name == tasks::START_SKILL {
+            let given = |key: &str| {
+                let said = call.args[key].as_str().map(str::trim);
+                said.filter(|said| !said.is_empty()).map(str::to_owned)
+            };
+            let (Some(skill), Some(task)) = (given("skill"), given("task")) else {
+                return (None, serde_json::json!({"ok": false, "why": "no_task"}));
+            };
+            let started = blocking(move || tasks.skill(&ask, &skill, &task)).await;
+            ("skill", started)
+        } else if call.name == tasks::START_TASK {
             let Some(task) = call.args["task"]
                 .as_str()
                 .map(str::trim)
@@ -2254,6 +2293,14 @@ impl Mind {
             else {
                 return (None, serde_json::json!({"ok": false, "why": "no_task"}));
             };
+            // A place that is none is said back, never left out: the work would go elsewhere.
+            if let Some(on) = call.args["on"].as_str().filter(|on| !on.trim().is_empty()) {
+                ask.on = pai_msgs::GoesTo::place(on);
+                if ask.on.is_none() {
+                    let told = serde_json::json!({"ok": false, "why": "no_such_computer"});
+                    return (None, told);
+                }
+            }
             // Any offer before it is let go.
             let mut generation = 0;
             if let Ok(mut offer) = self.offer.lock() {
@@ -2337,6 +2384,13 @@ impl Mind {
     async fn skills(&self) -> Value {
         let actors = self.actors.clone();
         tokio::task::spawn_blocking(move || actors.skills())
+            .await
+            .unwrap_or_default()
+    }
+
+    async fn paged(&self) -> Vec<tasks::Paged> {
+        let senses = self.senses.clone();
+        tokio::task::spawn_blocking(move || senses.paged())
             .await
             .unwrap_or_default()
     }
@@ -2525,8 +2579,14 @@ impl Mind {
         else {
             return status::none(status::why::UNKNOWN);
         };
-        let senses = self.senses.clone();
-        let read = tokio::task::spawn_blocking(move || senses.status(of));
+        let (senses, asked_in) = (self.senses.clone(), line.line.clone());
+        // Nobody asked in a program's note, so there is nobody to tell of their accounts.
+        let nobodys = line.is_note();
+        let read = tokio::task::spawn_blocking(move || match of {
+            status::ACCOUNTS if nobodys => status::none(status::why::NOT_THEIRS),
+            status::ACCOUNTS => senses.accounts(&asked_in),
+            _ => senses.status(of),
+        });
         let answer = read
             .await
             .unwrap_or_else(|_| status::none(status::why::FAILED));

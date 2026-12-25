@@ -13,6 +13,7 @@
     {"ends": "said: \"can you remind me what time the meeting is?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"could you make the light a little warmer?\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"Yes, go ahead.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
+    {"ends": "said: \"Thanks, good to be back.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"I'm back.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"Ha, yes, I saw that too.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},
     {"ends": "said: \"Why don't scientists trust atoms? They make up everything.\"", "again": true, "first_ms": 200, "every_ms": 10, "say": "lamp"},

@@ -368,15 +368,27 @@ fn a_look_from_where_another_holds_goes_straight_there() {
     }
 }
 
-/// The names: only the five, and the desk's is the close look.
+/// The names: only the seven, and the desk's is the close look.
 #[test]
 fn the_whole_arm_looks_are_named() {
     assert_eq!(
         MOVES.map(|(name, _)| name),
-        ["aim_desk", "aim_user", "aim_wall", "aim_left", "aim_right"]
+        [
+            "aim_desk",
+            "aim_user",
+            "aim_wall",
+            "aim_left",
+            "aim_right",
+            "aim_up",
+            "aim_down"
+        ]
     );
     assert!(named("aim_desk").is_some_and(|look| look.close && look.up_deg < -80.0));
     assert!(named("aim_left").is_some_and(|look| look.across_deg > 0.0));
+    // Up is higher than the wall, and down is short of the desk's close look.
+    let up = |name: &str| named(name).unwrap().up_deg;
+    assert!(up("aim_up") >= up("aim_wall") + 20.0);
+    assert!((up("aim_desk") + 30.0..=-20.0).contains(&up("aim_down")));
     assert_eq!(named("nod"), None);
 }
 

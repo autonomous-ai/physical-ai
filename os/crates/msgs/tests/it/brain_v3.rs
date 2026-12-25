@@ -1828,6 +1828,7 @@ fn a_move_may_be_sent_whole() {
             step_ms: 40,
             frames: vec![[0; 5]; frames],
             hand_over_at_ms: None,
+            path: Default::default(),
         };
         let ask = BodyMoveRequest {
             drawn: Some(drawn),
@@ -2005,7 +2006,7 @@ fn a_skills_brief_is_a_private_ask_of_one_line_or_none() {
     let list: SkillsBriefReply = contract(
         json!({"brief": null, "skills": [
             {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "dance", "does": "Dances to the music."}
+            {"skill": "dance", "does": "Dances to the music.", "asked": true}
         ]}),
         &[],
     );
@@ -2799,6 +2800,59 @@ fn a_line_for_the_schedule_is_an_apps_and_as_long_as_the_schedule_takes() {
     ));
 }
 
+/// A paired computer's name comes from `pai-control` alone, a developer's program's from the bridge.
+#[test]
+fn a_computers_name_is_its_doors_to_give() {
+    let may = pai_msgs::ActAskReply::may_name;
+    let (control, bridge) = (Some("pai-control.service"), Some("pai-bridge.service"));
+    let (paired, program) = (Some("control:c_1"), Some("skill:my-show#1"));
+    assert!(may(control, paired) && !may(control, program) && may(control, None));
+    assert!(may(bridge, program) && !may(bridge, paired));
+    assert!(may(None, paired) && may(None, program));
+}
+
+/// A skill names itself under its own prefix, a computer always and never as the lamp. The app needs
+/// no name, and what anyone else says is read by nobody.
+#[test]
+fn an_act_goes_under_its_askers_own_name() {
+    let ask = |from: &str, source: serde_json::Value| {
+        let mut args = serde_json::json!({});
+        if !source.is_null() {
+            args["source"] = source;
+        }
+        let request: pai_msgs::ActRequest = serde_json::from_value(serde_json::json!({
+            "id": "a1", "at_us": 1, "from": from,
+            "action": {"kind": "light", "what": "blue", "args": args}}))
+        .unwrap();
+        let checked = request.check().is_ok();
+        checked.then(|| request.source().map(str::to_owned))
+    };
+    let named = |source: &str| Some(Some(source.to_owned()));
+    assert_eq!(ask("computer", "control:c_1".into()), named("control:c_1"));
+    assert_eq!(ask("computer", ().into()), None);
+    let show = "skill:my-show#3fa9c1-2";
+    assert_eq!(ask("computer", show.into()), named(show));
+    assert_eq!(ask("computer", "build#3fa9".into()), named("build#3fa9"));
+    let feelings = "expression-feeling";
+    for lamps in [
+        "cloud",
+        "pai-act",
+        "pai-light",
+        "agent:7",
+        "expression",
+        feelings,
+    ] {
+        assert_eq!(ask("computer", lamps.into()), None, "{lamps}");
+    }
+    assert_eq!(ask("computer", "".into()), None);
+    assert_eq!(ask("computer", "control:".into()), None);
+    assert_eq!(ask("skill", "skill:tea".into()), named("skill:tea"));
+    assert_eq!(ask("skill", ().into()), Some(None));
+    assert_eq!(ask("skill", "control:c_1".into()), None);
+    assert_eq!(ask("app", ().into()), named("cloud"));
+    assert_eq!(ask("thought", "control:c_1".into()), Some(None));
+}
+
 /// An agent's act names its work and says nothing of who asked; no other act names one. Its door
 /// asks for an agent alone, and the talker never does.
 #[test]
@@ -2816,6 +2870,24 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
     assert!(!ask("agent", 7.into(), "skill", None));
     assert!(!ask("agent", 0.into(), "body", None));
     assert!(!ask("agent", ().into(), "body", None));
+    // Its light has its end: one with none would be the person's own.
+    let light = |args: serde_json::Value, what: &str| {
+        serde_json::from_value::<ActRequest>(serde_json::json!({"id": "l1", "at_us": 1,
+            "from": "agent", "task": 7,
+            "action": {"kind": "call", "what": what, "args": args}}))
+        .unwrap()
+        .check()
+        .is_ok()
+    };
+    assert!(light(
+        serde_json::json!({"to": "blue", "seconds": 5}),
+        "light"
+    ));
+    assert!(!light(serde_json::json!({"to": "blue"}), "light"));
+    assert!(!light(
+        serde_json::json!({"text": "tea", "seconds": 5}),
+        "set_timer"
+    ));
     assert!(!ask("talk", 7.into(), "body", None));
     assert!(ask("talk", ().into(), "body", None));
     let may = pai_msgs::ActAskReply::may_ask;
@@ -2835,6 +2907,12 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
         ("pai-tasks.service", ActFrom::Agent, true),
         ("pai-skills.service", ActFrom::Skill, true),
         ("pai-skills.service", ActFrom::Talk, false),
+        ("pai-control.service", ActFrom::Computer, true),
+        ("pai-control.service", ActFrom::App, false),
+        ("pai-cloud.service", ActFrom::App, true),
+        ("pai-cloud.service", ActFrom::Computer, false),
+        ("pai-bridge.service", ActFrom::Computer, true),
+        ("pai-bridge.service", ActFrom::Talk, false),
     ] {
         assert_eq!(may(Some(unit), from), asks, "{unit} {from:?}");
     }
@@ -2894,6 +2972,25 @@ fn only_a_skill_sends_a_drawn_move_to_be_given_its_turn() {
     }
 }
 
+/// A light over time goes beside the action, as a drawn move does: an action's own args hold 1 KB,
+/// and one of all its frames is over 40.
+#[test]
+fn a_drawn_light_is_sent_whole_with_a_light() {
+    let ask = |from: &str, kind: &str, frames: usize| -> pai_msgs::ActRequest {
+        serde_json::from_value(
+            json!({"id": "run-1-1", "at_us": 9, "cause": "run-1", "from": from,
+            "action": {"kind": kind, "what": "red"},
+            "drawn": {"step_ms": 100, "frames": vec![vec![[255; 3]; 32]; frames]}}),
+        )
+        .unwrap()
+    };
+    let most = pai_msgs::DrawnLight::MOST_FRAMES;
+    assert_eq!(ask("skill", "light", most).check(), Ok(()));
+    assert!(ask("skill", "light", most + 1).check().is_err());
+    assert!(ask("skill", "body", most).check().is_err());
+    assert!(ask("thought", "light", most).check().is_err());
+}
+
 /// An act may name the line in which a person asked for it. One without is the lamp's own idea, and
 /// is as it was on the wire.
 #[test]
@@ -2944,6 +3041,43 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     let plain = ask("body", serde_json::Value::Null);
     assert!(plain.check().is_ok());
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
+}
+
+/// Two lamps begin an act of the library at one moment; nothing else has one, and nobody names both.
+#[test]
+fn only_an_act_begins_at_a_moment() {
+    let ask = |kind: &str, when: serde_json::Value| {
+        serde_json::from_value::<pai_msgs::ActRequest>(
+            json!({"id": "a1", "at_us": 1, "cause": null, "from": "talk",
+            "action": {"kind": kind, "what": "nod"}, "when": when}),
+        )
+    };
+    let act = ask("act", json!({"at_us": 7})).unwrap();
+    assert_eq!((act.check(), act.moment_us()), (Ok(()), Some(7)));
+    assert!(act.phrase().is_none());
+    assert_eq!(
+        serde_json::to_value(&act).unwrap()["when"],
+        json!({"at_us": 7})
+    );
+    assert!(ask("body", json!({"at_us": 7})).unwrap().check().is_err());
+    assert!(ask("act", json!({"at_us": 7, "of": "l-7", "mark": "m1"})).is_err());
+}
+
+/// An act of the library is told with what it is made of, and open only where its file says so.
+#[test]
+fn an_act_of_the_library_has_a_digest() {
+    let act = |digest: &str| pai_msgs::NamedAct {
+        name: "nod".into(),
+        line: "It nods.".into(),
+        digest: digest.into(),
+        open: false,
+    };
+    let good = act(&"0a".repeat(32));
+    assert_eq!(good.check(), Ok(()));
+    assert!(serde_json::to_value(&good).unwrap().get("open").is_none());
+    for bad in ["", "0a", &"0A".repeat(32), &"zz".repeat(32)] {
+        assert!(act(bad).check().is_err(), "{bad}");
+    }
 }
 
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
@@ -3291,9 +3425,10 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and
-/// who asks is memory's id. Only the talk, which has a person's line, gives either.
+/// who asks is memory's id. A skill is started by its name, alone (0.201). Only the talk, which has
+/// a person's line, gives any of them.
 #[test]
-fn only_the_talk_stops_work_or_says_who_asks() {
+fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
     let good = |from: &str, args: serde_json::Value| {
         let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
             "action": {"kind": "task", "what": "stop", "args": args}});
@@ -3314,6 +3449,21 @@ fn only_the_talk_stops_work_or_says_who_asks() {
         (json!({"stop": 7, "start": "a-0"}), false),
         (json!({"person": "Ana"}), false),
         (json!({"person": null}), false),
+        (json!({"on": "robot", "person": ana}), true),
+        (json!({"on": "claude on computer 2", "person": ana}), true),
+        (json!({"on": "Ana's laptop", "person": ana}), false),
+        (json!({"on": "Office", "person": ana}), false),
+        (json!({"on": "office", "stop": 7}), false),
+        (json!({"skill": "look-for-things"}), true),
+        (json!({"skill": "look-for-things", "person": ana}), true),
+        (json!({"skill": "Look for things"}), false),
+        (json!({"skill": "look-for-things", "start": "a-0"}), false),
+        (json!({"skill": "look-for-things", "stop": 7}), false),
+        (json!({"skill": "look-for-things", "on": "robot"}), false),
+        (
+            json!({"on": "office", "start": "a-0", "person": ana}),
+            false,
+        ),
     ] {
         assert_eq!(good("talk", args.clone()), taken, "{args}");
         assert!(!good("thought", args.clone()), "{args}");

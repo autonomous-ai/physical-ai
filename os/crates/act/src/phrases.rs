@@ -85,7 +85,7 @@ impl Phrases {
                 .any(|(speech, name, _)| speech == of && name == mark)
         };
         for (request, since_us) in std::mem::take(&mut self.waiting) {
-            let when = request.when.as_ref();
+            let when = request.phrase();
             if when.is_some_and(|when| when.of == of && !begun(&when.mark)) {
                 self.over.push(request);
             } else {
@@ -99,7 +99,7 @@ impl Phrases {
         let passed = |request| Out::Passed(request, "speech_over");
         let mut out: Vec<Out> = self.over.drain(..).map(passed).collect();
         for (request, since_us) in std::mem::take(&mut self.waiting) {
-            let Some(when) = &request.when else {
+            let Some(when) = request.phrase() else {
                 out.push(Out::Goes(request));
                 continue;
             };
@@ -110,7 +110,7 @@ impl Phrases {
                 .map(|(_, _, at_us)| *at_us);
             if let Some(at_us) = begun {
                 let lead_us = match request.action.kind {
-                    ActionKind::Body => MOVE_LEAD_US,
+                    ActionKind::Act | ActionKind::Body => MOVE_LEAD_US,
                     _ => 0,
                 };
                 if now_us.saturating_add(lead_us) < at_us {

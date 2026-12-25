@@ -29,6 +29,8 @@
 
 `volume_level`, `volume_to`, `volume_step` and `volume_muted` are never offered to the model. They answer in numbers, `{"ok": true, "result": {"level": {"volume", "raw", "max_volume"}}}`, and a set that isn't read back within a point is not done.
 
+The model is offered the volume as one of the lamp's settings (`set_setting {name: volume, value}`, contract 0.167): `louder`, `quieter`, `mute`, `unmute` or a level from 0 to 100. `pai-act` asks it on `volume/call` too, and it answers `{"ok": true, "result": {"name": "volume", "value", "already"?}}`: the volume now, and whether it was that before.
+
 ## The control
 
 One ALSA control: on the product, `Speaker` on the card `allwinnerhdmi`, a hundred points over 30 dB. `PAI_MIXER_CARD` and `PAI_MIXER_CONTROL` name it. A robot whose unit names neither them nor `PAI_OUTPUT_CAPS_DIR` has no volume thread.

@@ -65,10 +65,19 @@ impl Rig {
     }
 
     fn call(&self, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
+        self.call_as("pai-act", id, name, args)
+    }
+
+    /// [`Self::call`], for the asker `source` that `pai-act` names.
+    fn call_as(&self, source: &str, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
+        let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1",
+            "claim": {"source": source, "priority": "conversation"}, "said_us": 7});
+        self.send(id, body)
+    }
+
+    fn send(&self, id: &str, body: Value) -> mpsc::Receiver<Value> {
         let (told, answer) = mpsc::channel();
         let mut client = Client::new_private(&self.bus, SERVICE, TYPE, "act").unwrap();
-        let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1",
-            "claim": {"priority": "conversation"}, "said_us": 7});
         let id = id.to_owned();
         std::thread::spawn(move || {
             let _ = told.send(client.call(&id, &body, Duration::from_secs(5)).unwrap());
@@ -251,6 +260,23 @@ fn what_changes_nothing_is_answered_at_once_and_another_name_is_dropped() {
     );
 }
 
+/// The app sets its light whole, and nobody else does.
+#[test]
+fn a_whole_light_is_the_apps_alone() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("warm", 2)).unwrap();
+    let whole = json!({"light": light("pink", 4)});
+    let answer = rig.call("ask-1", jobs::LIGHT, whole.clone());
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told, json!({"ok": false, "error": jobs::NO_SUCH}));
+    let answer = rig.call_as(PREVIEW, "ask-2", jobs::LIGHT, whole);
+    rig.until(|_, asked| asked.then_some(()));
+    assert_eq!(rig.wanted(), light("pink", 4));
+    rig.ring.publish_json(2, &light("pink", 4)).unwrap();
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["ok"], true);
+}
+
 /// A light for a while is answered as it begins, is no change of the person's own light, and its
 /// end is not told here.
 #[test]
@@ -264,6 +290,10 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
     assert_eq!(told["result"]["light"], json!(light("warm", 2)));
     let lit = rig.calls.for_a_while().unwrap();
     assert_eq!((lit.id.as_str(), lit.seconds), ("ask-1", 10));
+    assert_eq!(
+        lit.source, SOURCE,
+        "the mind's, not beside its short lights"
+    );
     assert_eq!(lit.light, light("blue", 2));
     assert!(lit.pattern.is_some());
     assert_eq!(
@@ -271,6 +301,35 @@ fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
         (Priority::Conversation, Some(7))
     );
     assert_eq!(rig.calls.for_a_while(), None);
+    assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
+    assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
+}
+
+/// Taking a light for a while back is answered by whether there was one, and asks for no light.
+#[test]
+fn a_light_taken_back_is_answered_by_whether_there_was_one() {
+    let mut rig = Rig::new();
+    for (id, of, was) in [
+        ("back-1", Some("ask-1"), true),
+        ("back-2", Some("ask-1"), false),
+        ("back-3", None, false),
+    ] {
+        let claim = json!({"source": "agent:7", "priority": "idle"});
+        let body = json!({"op": "withdraw", "id": id, "of": of, "claim": claim});
+        let answer = rig.send(id, body);
+        let mut asked = Vec::new();
+        let told = rig.until(|rig, _| {
+            rig.calls.taken_back(|source, of| {
+                asked.push((source.to_owned(), of.map(str::to_owned)));
+                was
+            });
+            answer.try_recv().ok()
+        });
+        assert_eq!(asked, [("agent:7".to_owned(), of.map(str::to_owned))]);
+        let over = !was && of.is_some();
+        assert_eq!(told["ok"], !over);
+        assert_eq!(told["code"].as_str(), over.then_some("over"));
+    }
     assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
     assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
 }

@@ -1471,7 +1471,7 @@ mod feeling_light {
                 assert_eq!(message.header.source, "expression");
                 let ask: ActRequest = message.parse().unwrap();
                 ask.check().unwrap();
-                if ask.action.kind == ActionKind::Body {
+                if matches!(ask.action.kind, ActionKind::Act | ActionKind::Body) {
                     self.acts.push(ask);
                 } else if ask.cause.as_deref() == Some(notice::CAUSE) {
                     lifts += 1;

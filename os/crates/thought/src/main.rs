@@ -182,6 +182,17 @@ fn with_skills(opening: &str, skills: Option<&str>) -> String {
     }
 }
 
+/// The acts the lamp can do, closing the opening after the skills (contract 0.197): none adds
+/// nothing.
+fn with_acts(opening: &str, acts: &pai_msgs::ActLibrary) -> String {
+    match pai_mind::library::told(acts) {
+        Some(acts) => {
+            format!("{opening}\n\nYour acts, by name, and what each shows:\n{acts}")
+        }
+        None => opening.to_owned(),
+    }
+}
+
 /// The skills on the lamp, for the opening: asked of `pai-skills` (`skills/brief` with `all`,
 /// contract 0.33) on the host's clock, until it answers or `wait` passes (one ask for none).
 /// `Ok(None)`: it answered with no skill. `Err`: it gave no answer, and the opening goes without
@@ -222,6 +233,11 @@ fn skills_listed(bus: &Bus, wait: Duration) -> Result<Option<String>, String> {
 fn skills_told(reply: &Value) -> Option<String> {
     let mut lines = Vec::new();
     for listed in reply["skills"].as_array()? {
+        // Those a person can ask for by name; the others start by themselves, and told of them the
+        // stream starts one beside what it means to say (core-loop-m2's count, c8057695509).
+        if listed["asked"] != true {
+            continue;
+        }
         let (Some(skill), Some(does)) = (listed["skill"].as_str(), listed["does"].as_str()) else {
             continue;
         };
@@ -564,8 +580,15 @@ fn run(args: Args) -> Result<(), String> {
     let stop = Arc::new(AtomicBool::new(false));
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
-    let mut base_opening = with_skills(&opening, skills.as_deref());
+    let mut skills_told = skills;
+    // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
+    let library = pai_mind::library::Library::read(&bus, SOURCE);
+    let mut acts_told = library.now();
     let opening_alone = opening;
+    let mut base_opening = with_acts(
+        &with_skills(&opening_alone, skills_told.as_deref()),
+        &acts_told,
+    );
     let (opening, first_day) = opening_with_day(&asks, &base_opening);
     // What the opening holds of the day now, for a skills' list that comes late.
     let mut day_told = first_day.told();
@@ -907,19 +930,34 @@ fn run(args: Args) -> Result<(), String> {
                     skills_had.has(mark);
                 }
                 if let Ok(Ok(skills)) = given
-                    && let with = with_skills(&opening_alone, skills.as_deref())
-                    && with != base_opening
+                    && skills != skills_told
                 {
-                    base_opening = with;
-                    stream.set_opening(pai_thought::day::with_day(
-                        &base_opening,
-                        day_told.as_deref(),
-                    ));
                     eprintln!(
                         "pai-thought: the opening takes the skills' newer list: {} skills",
                         skills.as_deref().map_or(0, |list| list.lines().count())
                     );
+                    skills_told = skills;
                 }
+            }
+            if let now = library.now()
+                && now != acts_told
+            {
+                eprintln!(
+                    "pai-thought: the opening takes the newer list of acts: {} acts",
+                    now.acts.len()
+                );
+                acts_told = now;
+            }
+            let with = with_acts(
+                &with_skills(&opening_alone, skills_told.as_deref()),
+                &acts_told,
+            );
+            if with != base_opening {
+                base_opening = with;
+                stream.set_opening(pai_thought::day::with_day(
+                    &base_opening,
+                    day_told.as_deref(),
+                ));
             }
             let mut view = view(&bus, &mut known);
             view.awake &= stepping;
@@ -1340,9 +1378,11 @@ mod tests {
     #[test]
     fn the_skills_list_is_told_one_line_a_skill() {
         let reply = serde_json::json!({"brief": null, "skills": [
-            {"skill": "posture", "does": "Says which part to ease.", "on": ["neck", "trunk"]},
-            {"skill": "dance", "does": "Dances to the music."},
-            {"skill": "pose", "does": "Changes the height.", "takes": [
+            {"skill": "posture", "asked": true, "does": "Says which part to ease.", "on": ["neck", "trunk"]},
+            {"skill": "sip-of-water", "does": "Offers a sip."},
+            {"skill": "find", "does": "Looks for a thing.", "page": true},
+            {"skill": "dance", "asked": true, "does": "Dances to the music."},
+            {"skill": "pose", "asked": true, "does": "Changes the height.", "takes": [
                 {"name": "pose", "about": "How tall to stand.", "one_of": ["normal", "sit"]},
                 {"name": "slowly", "about": "Whether to take its time."}
             ]}

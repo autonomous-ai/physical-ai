@@ -236,6 +236,8 @@ pub struct Lamp {
     /// The lamp's NPU service, for `pose` (`crate::npu`);
     /// none, and `pose` is told it is off.
     npu: Option<crate::npu::Npu>,
+    /// The robot's tools, for `tool.call` (`crate::tools`).
+    tools: Option<crate::tools::Tools>,
     /// Where the computers' own clips are kept (`crate::sounds`), which the
     /// voice plays from; none, and `sound` is the hum only.
     clips: Option<PathBuf>,
@@ -361,6 +363,7 @@ impl Lamp {
             follow: None,
             camera: None,
             npu: None,
+            tools: None,
             clips: None,
             voice: Arc::default(),
             volume: None,
@@ -529,6 +532,12 @@ impl Lamp {
                 .muting(muted)
                 .marking(mark),
         );
+        self
+    }
+
+    /// `tool.call` through the robot's own programs on the bus.
+    pub fn with_tools(mut self, tools: crate::tools::Tools) -> Self {
+        self.tools = Some(tools);
         self
     }
 
@@ -960,6 +969,7 @@ impl Lamp {
             pattern,
             fade_ms,
             pixels,
+            drawn: None,
             id: None,
             cause: None,
         };
@@ -1721,6 +1731,16 @@ impl Parts for Lamp {
             Op::TurnEnd {} => self.turn_end(client),
             Op::ListenSet { on } => self.listen(client, re, *on),
             Op::Pose { jpeg } => self.pose(client, jpeg),
+            Op::ToolCall { name, args, task } => {
+                let tools = self
+                    .tools
+                    .clone()
+                    .ok_or_else(|| Error::new(ErrorCode::Off, crate::tools::OFF))?;
+                let (task, name, args) = (*task, name.clone(), Value::Object(args.clone()));
+                Ok(Reply::Later(Box::new(move || {
+                    tools.call(task, &name, &args)
+                })))
+            }
             // Up to five round trips to pai-tasks: run off the door's and
             // the parts' locks, its answer to the asking connection (Seventh's
             // P2 on #9130), so no other computer waits on it. The grant, the
@@ -1890,6 +1910,7 @@ impl Parts for Lamp {
             }),
             fade_ms: None,
             pixels: None,
+            drawn: None,
             id: None,
             cause: None,
         };

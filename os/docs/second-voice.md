@@ -6812,39 +6812,10 @@ stands), and eyes that can't be reached at all name nobody, as before. Without a
 - **Live route only, so not on this route:**
   sight and camera facts, and
   `PAI_MEMORY_RULES`, which reaches Gemini's worker only (`process.rs`).
-- **How long the person at the desk has sat there (`PAI_DESK_TIME=on`,
-  #7694; [`desk_time`](../crates/voice/src/desk_time.rs)):** off
-  unless set; on in the product's `pai-voice` and `pai-skills` (#7694's
-  switch-on, after row-7694s on lamp-52e6). The owner, 18 Nov: the lamp said "take a sip of water, you've been at the
-  desk for a while", was asked "how long have I been at the desk?", and
-  answered "I don't know. I don't track your time." Two parts, one switch:
-  - **Skill notes.** Only core skills can fill `{sitting}` from `room/activity`.
-    No default skill uses it since #10603. The optional water, stretch and
-    eye reminders cannot fill this slot.
-  - **The voice can answer any time.** The `desk_time` function, declared
-    only with the switch, reads the bus's latched `room/activity` at the
-    call (as `known_faces::faces_in_view` reads the faces: no wait, no ask,
-    nothing kept) and tells the model the sitting rounded the way a person
-    says it ("about 45 minutes") with when it began (`sat_down_at`, local
-    clock), and that their last break was just before it. Both routes answer
-    it at once (`Route::DeskTime`). Without the eyes' `PAI_ACTIVITY` the
-    topic says nothing.
-  - **The words.** With no sitting known (no fresh value, away, nobody
-    sitting, or not exactly one face in view) it is told to say warmly "I
-    didn't catch when you sat down", never that it doesn't keep track of
-    them; the function's description says the same. The description also
-    tells it to call again on every such ask, since the time moves on and an
-    earlier answer in the conversation is out of date (row-7694q on
-    lamp-52e6: asked again 9 minutes later in the same thread, it called 0
-    times and repeated "about six minutes").
-
-  For privacy, only the current sitting, which the eyes begin again when someone
-  else sits down and end when the chair empties; only for a line heard at
-  the lamp (a written turn, such as the nudge's own, or a typed one is told
-  `desk_time::ASKED_ONLY` and reads nothing), so it is never volunteered
-  outside the nudge's own line; only with exactly one face in view, so
-  never about another person; never the state label. Nothing of it goes to
-  a report or telemetry.
+- **How long the person at the desk has sat there:** the mind knows it from
+  `world/state` ([0.170](contract/0.170.md)) and answers at any time. With
+  `PAI_DESK_TIME=on` in `pai-skills`, a core skill's note may hold
+  `{sitting}` ([skills.md](skills.md)).
 - **`voice/link`** is this route's link, Ready from its
   start. As a standby it stays Ready: an outage shows only as failed turns.
   As the only voice it goes down and back with the network (below, "The

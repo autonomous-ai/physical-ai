@@ -352,6 +352,8 @@ pub struct Attention {
     aimed_at_someone: bool,
     /// The face the last turn was asked for, and why ([`Self::ask`]).
     asked: Option<(String, Why)>,
+    /// When the call was heard that the last turn was for ([`Self::called`]), if it was for one.
+    call_turned_to: Option<u64>,
     /// Whether someone is at the lamp, as `world/state`'s `here` says it.
     here: Option<bool>,
     /// Someone came to an empty desk, and no turn has been asked since.
@@ -1009,6 +1011,13 @@ impl Attention {
             }
             return None;
         };
+        let call = (self.called.as_ref())
+            .filter(|(caller, _)| held.why == Why::Called && *caller == held.track)
+            .map(|(_, at)| *at);
+        // Lost from view since and found again, they were turned to for this call all the same.
+        if self.asked.is_none() && call.is_some() && call == self.call_turned_to {
+            self.asked = Some((held.track.clone(), Why::Called));
+        }
         // Turned to already: their coming asks no turn of its own.
         if self.asked.is_some() {
             self.came = false;
@@ -1045,6 +1054,10 @@ impl Attention {
         }
         // The name's first sign turned the head to them already, for this line.
         let heard_now = line_new && self.rising.is_none();
+        // The name's first sign asked it, or an older call of theirs: this call's turn is made.
+        if call.is_some() || new_person {
+            self.call_turned_to = call;
+        }
         if !new_person && !called_now && !heard_now {
             return None;
         }

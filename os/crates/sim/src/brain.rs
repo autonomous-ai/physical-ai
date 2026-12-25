@@ -12,9 +12,9 @@
 //! `voice/say`. A program that is not beside pai-sim is left out with one line; the lamp runs on.
 use pai_bus::Bus;
 use pai_msgs::{
-    CallKind, CallVerdict, Called, FacedLooks, Faces, HearingLine, HearingTurn, LineBy, LineSource,
-    MicrophonePrivacy, OpenedBy, PhrasesEnd, SaidLine, Speech, TurnState, Voice, VoicePhrase,
-    VoiceState, WordMark,
+    CallKind, CallVerdict, Called, FACED_BEFORE_US, FacedLooks, Faces, HeardSound, HearingLine,
+    HearingTurn, LineBy, LineSource, MicrophonePrivacy, OpenedBy, PersonSlot, PhrasesEnd, SaidLine,
+    SpeakingState, Speech, TurnState, Voice, VoicePhrase, VoiceState, WordMark, WorldView,
 };
 use serde_json::json;
 use std::{
@@ -531,6 +531,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut open_turn: Option<(HearingTurn, Instant)> = None;
     // A line that has begun and whose words haven't come (a scene's `speak`).
     let mut begun: Option<HearingTurn> = None;
+    // Whether it cut what the lamp was saying (`hearing/line`'s `cut_answer`).
+    let mut cut_an_answer = false;
     let mut speaks = bus.subscribe_typed(VoiceState::TOPIC, "sim_hear_lines", VoiceState::TYPE)?;
     let mut leases = bus.subscribe_typed(
         MicrophonePrivacy::TOPIC,
@@ -542,6 +544,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     let mut looks = bus.subscribe_typed(Faces::TOPIC, "sim_hear_lines", Faces::TYPE)?;
     // When someone was turned to the lamp, for a line's `faced`, as the real voice reads it.
     let mut faced = FacedLooks::default();
+    // Whose mouth moved, for a line's `who` and `face`.
+    let mut mouths = Mouths::default();
     let mut speaking = false;
     // As the real voice: with the privacy slide closed nothing is heard, so a line said then is on no topic and answered by nobody.
     let mut shut = false;
@@ -566,6 +570,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         while let Some(look) = looks.recv(Duration::ZERO)? {
             if let Ok(faces) = look.parse::<Faces>() {
                 faced.look(&faces, now_us);
+                mouths.look(&faces, now_us);
             }
         }
         while let Some(state) = speaks.recv(Duration::ZERO)? {
@@ -582,7 +587,7 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             let Ok(verdict) = verdict.parse::<CallVerdict>() else {
                 continue;
             };
-            cut_as_judged(&verdict, speaking, now_us, say_socket);
+            cut_as_judged(&verdict, now_us, say_socket);
         }
         let Some(message) = message else {
             continue;
@@ -595,15 +600,66 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
             continue;
         }
         if !line.finished && begun.is_none() {
+            // Whoever begins over the lamp's words cuts them before any word is known, and the voice says that it is quiet
+            // just before it says the line, as the real one does. Asked of the voice itself: of an exact line
+            // `voice/state` says nothing.
+            let mut since_us = now_us;
+            cut_an_answer = stop_saying(say_socket, true).unwrap_or_else(|error| {
+                eprintln!("pai-sim: a cut did not reach the voice ({error})");
+                false
+            });
+            if cut_an_answer {
+                let quiet_by = Instant::now() + QUIET_WITHIN;
+                while speaking && Instant::now() < quiet_by {
+                    if let Some(state) = speaks.recv(Duration::from_millis(10))?
+                        && let Ok(state) = state.parse::<VoiceState>()
+                    {
+                        speaking = state.state == Voice::Speaking;
+                    }
+                }
+                since_us = bus.now().monotonic_us;
+            }
             let turn = HearingTurn {
                 line: own_id(),
                 state: TurnState::Speaking,
-                since_us: now_us.max(1),
+                since_us: since_us.max(1),
                 request: None,
                 words: None,
             };
-            turns.publish_json(now_us, &turn)?;
+            turns.publish_json(since_us, &turn)?;
             begun = Some(turn);
+        }
+        // The sound is over and no word came of it (a scene's `sound`): `pai-mind` asks what to say now if it cut an answer.
+        if line.finished
+            && line.text.trim().is_empty()
+            && let Some(turn) = begun.take()
+        {
+            let for_ms = now_us.saturating_sub(turn.since_us) / 1_000;
+            let seen = faced.during(turn.since_us, now_us);
+            let nobody = Called {
+                open: false,
+                why: None,
+            };
+            let sound = HearingLine {
+                words: None,
+                sound: Some(HeardSound {
+                    for_ms: u32::try_from(for_ms).unwrap_or(u32::MAX),
+                    over_room_db: None,
+                    heard_by: None,
+                    early: false,
+                }),
+                cut_answer: cut_an_answer,
+                ..heard_line(turn.line.clone(), "", nobody, seen, turn.since_us)
+            };
+            let ended = HearingTurn {
+                state: TurnState::Ended,
+                since_us: now_us.max(1),
+                words: Some(false),
+                ..turn
+            };
+            hearing.publish_json(now_us, &sound)?;
+            turns.publish_json(now_us, &ended)?;
+            continue;
         }
         if !line.finished || line.text.trim().is_empty() {
             continue;
@@ -621,7 +677,12 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
         };
         // What the eyes saw covers the whole line, from its beginning.
         let faced = faced.during(start_us, now_us);
-        let line = heard_line(id, &line.text, unjudged, faced, start_us);
+        let (who, face) = mouths.one_during(start_us, now_us).unzip();
+        let line = HearingLine {
+            who,
+            face,
+            ..heard_line(id, &line.text, unjudged, faced, start_us)
+        };
         if let Err(why) = line.check() {
             // Longer than `hearing/line` takes, say: that line alone is let go, never the ones after it.
             let bytes = line.words.as_deref().unwrap_or_default().len();
@@ -642,6 +703,8 @@ pub fn hear_lines(bus: &Bus, say_socket: &Path) -> io::Result<()> {
     }
 }
 
+/// How soon the voice says that it is quiet, once cut.
+const QUIET_WITHIN: Duration = Duration::from_millis(500);
 /// How long a line's turn stays open, and how often the bus is looked at.
 const TURN_OPEN: Duration = Duration::from_millis(100);
 /// The least a pause may be new to be acted on (the real voice's `pause_in`).
@@ -649,43 +712,85 @@ const PAUSE_FRESH_US: u64 = 1_000_000;
 
 /// A pause or a stop `pai-mind` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
 /// the stop from `act/request`): nothing is said back.
-fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket: &Path) {
+fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
         && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
-        && speaking
-        && let Err(error) = stop_saying(say_socket)
+        && let Err(error) = stop_saying(say_socket, false)
     {
         eprintln!("pai-sim: a cut did not reach the voice ({error})");
     }
 }
 
-/// How many characters of `text`, spaces left out, were heard in whole sentences once it was said for `said_us`, at the pace a
-/// line with no speech engine is said (`voice.rs`: 1 s, then 70 ms a character).
+/// How many characters of `text`, spaces left out, were heard, to the last word said whole, once it was said for `said_us`,
+/// at the pace a line with no speech engine is said (`voice.rs`: 1 s, then 70 ms a character).
 fn heard_of(text: &str, said_us: u64) -> u32 {
     let said = usize::try_from(said_us.saturating_sub(1_000_000) / 70_000).unwrap_or(usize::MAX);
     let (mut heard, mut whole) = (0, 0);
     let mut after = text.chars().skip(1);
     for c in text.chars().take(said) {
         heard += u32::from(!c.is_whitespace());
-        if after.next().is_none_or(char::is_whitespace) && matches!(c, '.' | '!' | '?') {
+        if after.next().is_none_or(char::is_whitespace) {
             whole = heard;
         }
     }
     whole
 }
 
-/// Asks the stand-in voice to end what it is saying, whoever asked for it.
-fn stop_saying(socket: &Path) -> io::Result<()> {
+/// Asks the stand-in voice to end what it is saying, whoever asked for it. False when it says nothing. `begins`: for somebody
+/// who begins to speak, not for a word or a button.
+fn stop_saying(socket: &Path, begins: bool) -> io::Result<bool> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
-    writeln!(stream, "{}", json!({"stop": true}))?;
-    BufReader::new(stream).read_line(&mut String::new())?;
-    Ok(())
+    writeln!(stream, "{}", json!({"stop": true, "begins": begins}))?;
+    let mut answer = String::new();
+    BufReader::new(stream).read_line(&mut answer)?;
+    let answer: serde_json::Value = serde_json::from_str(&answer)?;
+    Ok(answer["outcome"] == "stopped")
+}
+
+/// When each face was last seen speaking, and the newest look: the stand-in for the real voice's `speaking_faces`, which hears no sound here.
+#[derive(Default)]
+struct Mouths {
+    spoke: std::collections::HashMap<String, u64>,
+    newest: Option<Faces>,
+}
+
+impl Mouths {
+    fn look(&mut self, faces: &Faces, at_us: u64) {
+        for face in &faces.faces {
+            if face.speaking.as_ref().map(|speaking| speaking.state) == Some(SpeakingState::Yes) {
+                self.spoke.insert(face.id.clone(), at_us);
+            }
+        }
+        self.spoke
+            .retain(|_, last| at_us.saturating_sub(*last) < 60_000_000);
+        self.newest = Some(faces.clone());
+    }
+
+    /// The one face whose mouth moved in a line, with its place in the newest look (nearest first), none when no face's or
+    /// more than one's did or it is out of view: as the real voice has it (`hearing::who_said`, held to it by a test). A line in a scene may be one moment, so the second before it counts, as for its `faced`.
+    fn one_during(&self, start_us: u64, end_us: u64) -> Option<(PersonSlot, String)> {
+        let from = start_us.saturating_sub(FACED_BEFORE_US);
+        let mut spoke = self
+            .spoke
+            .iter()
+            .filter(|(_, last)| (from..=end_us).contains(*last));
+        let (Some((one, _)), None) = (spoke.next(), spoke.next()) else {
+            return None;
+        };
+        let mut near: Vec<_> = self.newest.as_ref()?.faces.iter().collect();
+        near.sort_by(|a, b| (b.ymax - b.ymin).total_cmp(&(a.ymax - a.ymin)));
+        let place = near
+            .iter()
+            .take(WorldView::PEOPLE_MOST)
+            .position(|face| face.id == *one)?;
+        Some((PersonSlot::try_from(place).ok()?, one.clone()))
+    }
 }
 
 /// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.
-/// The stand-ins hear no sound and see nobody say it.
+/// The stand-ins hear no sound; whose face said it is the caller's to add ([`Mouths`]).
 /// `faced`: whether someone was turned to the lamp as it was said, by the looks the sim's faces were read by.
 pub fn heard_line(
     line: String,
@@ -928,6 +1033,41 @@ mod tests {
     use pai_msgs::{CalledWhy, RobotOutcome, Went};
     use serde_json::Value;
     use std::{io::Read, net::TcpStream};
+
+    #[test]
+    fn a_line_has_the_face_of_the_one_mouth_that_moved_in_it() {
+        const S: u64 = 1_000_000;
+        let look = |mouths: &[(&str, f32, &str)]| -> Faces {
+            let faces: Vec<serde_json::Value> = mouths
+                .iter()
+                .map(|(id, bottom, state)| {
+                    json!({"id": id, "xmin": 0.3, "ymin": 0.2, "xmax": 0.6, "ymax": bottom,
+                        "confidence": 0.9, "facing": true, "speaking": {"state": state, "score": 0.0}})
+                })
+                .collect();
+            serde_json::from_value(json!({ "faces": faces })).unwrap()
+        };
+        let mut mouths = Mouths::default();
+        let seen = look(&[("f1", 0.4, "yes"), ("f2", 0.9, "no")]);
+        mouths.look(&seen, 10 * S);
+        let (who, face) = mouths.one_during(10 * S, 11 * S).unwrap();
+        let real = pai_voice::hearing::who_said(&["f1".into()], Some(&seen)).unwrap();
+        assert_eq!((who, &face), (real.at, &real.face), "as the real voice");
+        assert_eq!(who, 1, "the nearer face is first");
+        let called = Called {
+            open: false,
+            why: None,
+        };
+        let line = HearingLine {
+            who: Some(who),
+            face: Some(face),
+            ..heard_line("l1".into(), "hello", called, true, 10 * S)
+        };
+        line.check().expect("a line the contract takes");
+        assert_eq!(mouths.one_during(12 * S, 13 * S), None, "before the line");
+        mouths.look(&look(&[("f2", 0.9, "yes")]), 11 * S);
+        assert_eq!(mouths.one_during(10 * S, 11 * S), None, "two of them spoke");
+    }
 
     fn args(list: &[&str]) -> Vec<String> {
         words(list)
@@ -1382,10 +1522,10 @@ mod tests {
     }
 
     #[test]
-    fn what_was_heard_is_whole_sentences_with_no_spaces_counted() {
+    fn what_was_heard_goes_to_the_last_whole_word_with_no_spaces_counted() {
         let text = "One two. Three four! Five";
         assert_eq!(heard_of(text, 0), 0);
-        assert_eq!(heard_of(text, 1_000_000 + 7 * 70_000), 0);
+        assert_eq!(heard_of(text, 1_000_000 + 7 * 70_000), 3);
         assert_eq!(heard_of(text, 1_000_000 + 9 * 70_000), 7);
         assert_eq!(heard_of(text, 1_000_000 + 20 * 70_000), 17);
     }
@@ -1479,8 +1619,18 @@ mod tests {
                     heard.publish_json(bus.now().monotonic_us, &line).unwrap();
                     let told = outcomes.recv(Duration::from_secs(10)).unwrap().unwrap();
                     let told = told.parse::<RobotOutcome>().unwrap();
-                    // "Lamps began as shells and stones." has 28 characters, spaces left out.
-                    assert_eq!((told.outcome, told.heard), (Went::Cut, Some(28)), "{words}");
+                    // "Lamps began as shells and stones." has 28 characters, spaces left out, and some of the next sentence was said.
+                    let was_heard = told.heard.expect("what was heard");
+                    let whole_words = LONG.split(' ').scan(0, |all, word| {
+                        *all += word.chars().count();
+                        Some(*all)
+                    });
+                    let mut ends = whole_words.filter_map(|end| u32::try_from(end).ok());
+                    assert_eq!(told.outcome, Went::Cut, "{words}");
+                    assert!(
+                        was_heard > 28 && ends.any(|end| end == was_heard),
+                        "{words}: {was_heard}"
+                    );
                     let line = hearing.recv(Duration::from_secs(5)).unwrap().unwrap();
                     let line = line.parse::<HearingLine>().unwrap().line;
                     assert_eq!(ended.join().unwrap(), line);

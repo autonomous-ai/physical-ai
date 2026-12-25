@@ -1024,7 +1024,9 @@ later line 3 s.
 
 **An answer waits for a pause, not for quiet.** `pai-mind`'s exact line marked
 `answers`, its answer to a person's line, starts once no line is open and
-nobody has been heard for 0.3 s, and may wait 8 s for that. Its other words,
+nobody has been heard for 0.3 s, and may wait 8 s for that. So does what a
+person asked to be told of, as a reminder that is due (a claim at `person`,
+contract 0.177). Its other words,
 and every other say, need a full second with nobody heard; the mind gives
 its own 3 s. On the main test lamp on 23 December people talked on in the room, that
 second never came, and each answer ran out unsaid (`expired`).

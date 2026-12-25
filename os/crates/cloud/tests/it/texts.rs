@@ -19,6 +19,7 @@ fn lamp(name: &str, texting: bool) -> (Real, PathBuf) {
     std::fs::create_dir_all(&bus_root).unwrap();
     let lamp = Real {
         places: Places {
+            act: pai_cloud::lamp::act_client,
             proc: root.join("proc"),
             sys: root.join("sys"),
             etc: root.join("etc"),

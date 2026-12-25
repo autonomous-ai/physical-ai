@@ -2986,10 +2986,12 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 wins
             });
             let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
-            let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
-            // No program asks at the claims' door (`claims::CALLERS`).
-            let program = gesture_program.take() && gesture.is_some() && claimed.is_none();
-            let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
+            let by_socket = gesture.is_some() && claimed.is_none();
+            // At the claims' door `pai-act` says who asked (contract 0.194), for the ask that plays.
+            let by_act = pai_body::claims::asker(claimed.map(|(_, _, source)| source));
+            let lively = gesture_lively.take() && by_socket;
+            let program = (gesture_program.take() && by_socket) || by_act.program;
+            let app = (gesture_app.take() && by_socket) || by_act.app;
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
             let held_still = hold_in
@@ -5228,12 +5230,12 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        // The first is kept, each change leaves one of 251 frames and the
-        // name, and none is taken past 4 MiB of them.
+        // Each one kept holds its 251 frames and its name, and none is taken
+        // past 32 MiB of them.
         let left = 251 * 10 + "sway".len();
-        assert_eq!(n, 1 + pai_body::moves::MOST_REPLACED_BYTES / left);
+        assert_eq!(n, pai_body::moves::MOST_SENT_BYTES / left);
         assert_eq!(name.as_deref(), Some("sway"));
-        assert!(why.contains("4096 KB"), "{why}");
+        assert!(why.contains("32768 KB"), "{why}");
         assert_eq!(
             asker,
             Asker {

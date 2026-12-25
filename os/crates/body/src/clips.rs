@@ -18,13 +18,7 @@ mod data;
 pub use data::*;
 
 /// How a clip goes from one frame to the next ([`Clip::path`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Path {
-    /// Straight from one to the next, as a recording is played.
-    Straight,
-    /// Along a smooth path through the frames, as a drawn move is played.
-    Smooth,
-}
+pub use pai_msgs::DrawnPath as Path;
 
 /// One recorded gesture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -62,7 +56,7 @@ impl Clip {
         let mut pace = [0.0f32; 5];
         for frame in 0..self.frames.len().saturating_sub(1) {
             for (index, most) in pace.iter_mut().enumerate() {
-                *most = most.max(self.fastest_between(frame, index, path) * share);
+                *most = most.max(Self::fastest_between(self.frames, frame, index, path) * share);
             }
         }
         pace
@@ -88,13 +82,10 @@ impl Clip {
     /// and sent (`crate::moves`) is a few poses its author chose, often a
     /// quarter or half a second apart, and goes along a smooth path through
     /// them; a built-in clip is a recording, a pose every 50 ms or so,
-    /// played straight from one to the next as it was recorded.
+    /// played straight from one to the next as it was recorded. A recording
+    /// sent back to the body says so (`drawn.path`, contract 0.197).
     pub(crate) fn path(&self) -> Path {
-        if crate::moves::is_move(self) {
-            Path::Smooth
-        } else {
-            Path::Straight
-        }
+        crate::moves::path_of(self).unwrap_or(Path::Straight)
     }
 
     /// `share` of the way from frame `frame` to the next, along `path`.
@@ -107,7 +98,7 @@ impl Clip {
     /// keep holds between them too.
     pub(crate) fn between(&self, frame: usize, share: f32, path: Path) -> [f32; 5] {
         std::array::from_fn(|joint| {
-            let (from, to, leaving, arriving) = self.span(frame, joint, path);
+            let (from, to, leaving, arriving) = Self::span(self.frames, frame, joint, path);
             // A straight step, and a joint that stays put on the smooth
             // path (its slope there is none at both ends), are where they
             // always were, to the bit: a held frame is that frame.
@@ -124,10 +115,10 @@ impl Clip {
 
     /// Joint `joint` from frame `frame` to the next: where it begins and
     /// ends, and its slope at each along `path`, counts a frame.
-    fn span(&self, frame: usize, joint: usize, path: Path) -> (f32, f32, f32, f32) {
+    fn span(frames: &[[i16; 5]], frame: usize, joint: usize, path: Path) -> (f32, f32, f32, f32) {
         let (from, to) = (
-            f32::from(self.frames[frame][joint]),
-            f32::from(self.frames[frame + 1][joint]),
+            f32::from(frames[frame][joint]),
+            f32::from(frames[frame + 1][joint]),
         );
         match path {
             // A straight step is a cubic whose slope at both ends is the step.
@@ -135,8 +126,8 @@ impl Clip {
             Path::Smooth => (
                 from,
                 to,
-                self.slope(frame, joint),
-                self.slope(frame + 1, joint),
+                Self::slope(frames, frame, joint),
+                Self::slope(frames, frame + 1, joint),
             ),
         }
     }
@@ -145,12 +136,12 @@ impl Clip {
     /// frame: none at either end, where the lamp is still, nor where the
     /// joint turns or stops, else the harmonic mean of its steps either
     /// side, which is never more than the larger of them.
-    fn slope(&self, at: usize, joint: usize) -> f32 {
-        if at == 0 || at + 1 >= self.frames.len() {
+    fn slope(frames: &[[i16; 5]], at: usize, joint: usize) -> f32 {
+        if at == 0 || at + 1 >= frames.len() {
             return 0.0;
         }
-        let before = f32::from(self.frames[at][joint]) - f32::from(self.frames[at - 1][joint]);
-        let after = f32::from(self.frames[at + 1][joint]) - f32::from(self.frames[at][joint]);
+        let before = f32::from(frames[at][joint]) - f32::from(frames[at - 1][joint]);
+        let after = f32::from(frames[at + 1][joint]) - f32::from(frames[at][joint]);
         if before * after <= 0.0 {
             0.0
         } else {
@@ -162,8 +153,8 @@ impl Clip {
     /// `frame` to the next along `path`: at one of the two frames, or where
     /// its pace turns between them. Straight, it is the step itself; smooth,
     /// at most half as much again.
-    fn fastest_between(&self, frame: usize, joint: usize, path: Path) -> f32 {
-        let (from, to, leaving, arriving) = self.span(frame, joint, path);
+    fn fastest_between(frames: &[[i16; 5]], frame: usize, joint: usize, path: Path) -> f32 {
+        let (from, to, leaving, arriving) = Self::span(frames, frame, joint, path);
         let step = to - from;
         // The pace along the path is `a·u² + b·u + leaving`.
         let a = 3.0 * leaving + 3.0 * arriving - 6.0 * step;
@@ -182,11 +173,22 @@ impl Clip {
     /// would go faster than `ceiling` counts a second, so that none does;
     /// a step under it keeps its time (V1's stretch, #6893).
     pub(crate) fn step_within_us(&self, frame: usize, ceiling: f32, path: Path) -> u64 {
+        Self::step_us(self.frames, frame, self.step_ms, ceiling, path)
+    }
+
+    /// How long `frames` last at `step_ms` along `path`, each step stretched to `ceiling`.
+    pub(crate) fn played_us(frames: &[[i16; 5]], step_ms: u16, ceiling: f32, path: Path) -> u64 {
+        (0..frames.len().saturating_sub(1))
+            .map(|frame| Self::step_us(frames, frame, step_ms, ceiling, path))
+            .sum()
+    }
+
+    fn step_us(frames: &[[i16; 5]], frame: usize, step_ms: u16, ceiling: f32, path: Path) -> u64 {
         let farthest = (0..5)
-            .map(|joint| self.fastest_between(frame, joint, path))
+            .map(|joint| Self::fastest_between(frames, frame, joint, path))
             .fold(0.0f32, f32::max);
         let needed = (f64::from(farthest) / f64::from(ceiling.max(1.0)) * 1e6).ceil() as u64;
-        (u64::from(self.step_ms) * 1_000).max(needed)
+        (u64::from(step_ms) * 1_000).max(needed)
     }
 
     /// [`Self::duration_us`] with each step stretched to `ceiling`

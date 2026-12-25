@@ -1,0 +1,3 @@
+{"name": "bounce",
+ "line": "Up and down in the elbow, the shoulder keeping the balance.",
+ "swings": [{"joint": "elbow", "degrees": 9, "a_beat": 1}, {"joint": "shoulder", "degrees": 2, "a_beat": 1}]}

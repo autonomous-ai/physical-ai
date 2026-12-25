@@ -9,7 +9,7 @@ use pai_bus::Bus;
 use pai_cloud::answer::answer;
 use pai_cloud::lamp::{Places, Real, Ring, Shutdown, Texts, Wifi};
 use pai_cloud::wire::Identity;
-use pai_msgs::{Light, LightRequest};
+use pai_msgs::{ActAskReply, Light};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
@@ -121,6 +121,7 @@ fn lamp(root: &PathBuf) -> Places {
     )
     .unwrap();
     Places {
+        act: named_act,
         proc: root.join("proc"),
         sys: root.join("sys"),
         etc: root.join("etc"),
@@ -128,8 +129,37 @@ fn lamp(root: &PathBuf) -> Places {
     }
 }
 
+/// The caller on `act/ask` with each answer named as `pai-act`'s own in the kernel's place,
+/// `pai-act` as root here (`pai` is no user on a test machine).
+pub(crate) fn named_act(bus: &Bus) -> std::io::Result<pai_bus::service::Client> {
+    const SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-act.service", "root")];
+    named(bus, ActAskReply::SERVICE, ActAskReply::STEM, SERVER)
+}
+
+fn named(
+    bus: &Bus,
+    service: &str,
+    stem: &str,
+    server: &'static [pai_bus::Writer],
+) -> std::io::Result<pai_bus::service::Client> {
+    pai_bus::service::Client::new_private_from_naming(
+        bus,
+        service,
+        stem,
+        pai_cloud::lamp::SOURCE,
+        server,
+        Box::new(move |_| {
+            Some(pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some(server[0].unit.into()),
+            })
+        }),
+    )
+}
+
 /// The voice's volume and the action layer, played on `bus_root`'s bus: `reads` reads of the level
-/// and `changes` changes of it, each from `pai-cloud.service` and answered with the level.
+/// and `changes` acts (a change of it, or the light), each from `pai-cloud.service` and answered with the level.
 fn volume(
     bus_root: &std::path::Path,
     reads: usize,
@@ -164,18 +194,14 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
     let places = lamp(&root);
     let mut wifi = Wifi::default();
     wifi.program = "/nonexistent/iw".into();
-    // The ring's side of the bus: the light it shows (the lamp's first,
-    // which a save of `default` asks for again), and a ring that takes
-    // previews.
+    // The light the ring shows, and `pai-act`, which a preview and a save
+    // are asked of.
     let bus_root = root.join("bus");
     std::fs::create_dir_all(&bus_root).unwrap();
-    let served = volume(&bus_root, 1, 1);
+    let served = volume(&bus_root, 1, 3);
     std::fs::create_dir_all(places.proc.join("sys/kernel/random")).unwrap();
     std::fs::write(places.proc.join("sys/kernel/random/boot_id"), "boot\n").unwrap();
     let ring = Bus::new(&bus_root).unwrap();
-    let _previews = ring
-        .subscribe_typed(LightRequest::TOPIC, "ring", LightRequest::TYPE)
-        .unwrap();
     let mut shows = ring
         .publisher_declared(Light::TOPICS[1], &Light::declaration(), "ring")
         .unwrap();
@@ -262,8 +288,8 @@ fn each_field_the_apps_page_reads_is_there_with_the_type_it_takes() {
         assert_eq!(reply["device"], "lamp", "{kind}: {reply}");
         replies.insert(kind, reply["data"].clone());
     }
-    for part in served {
-        assert_eq!(part.join().unwrap().len(), 1);
+    for (part, calls) in served.into_iter().zip([1, 3]) {
+        assert_eq!(part.join().unwrap().len(), calls);
     }
 
     for (kind, path, kind_of_value) in READ {

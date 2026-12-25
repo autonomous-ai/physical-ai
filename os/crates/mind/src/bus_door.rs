@@ -89,13 +89,19 @@ pub struct BusSenses {
     search: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
     computers: Mutex<Option<Client>>,
+    /// `services/linked`'s client, made at the first question about the accounts.
+    accounts: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
     consents: Arc<Consents>,
     calls: AtomicU64,
     /// `skills/brief`'s client, and each skill's brief as it answered, kept until
     /// `skills/changed` says another count.
     briefs: Mutex<(Option<Client>, Briefs)>,
+    /// The skills the agent does by their page, and the mark they were listed at.
+    paged: Mutex<(SkillsMark, Vec<crate::tasks::Paged>)>,
     skills_mark: Arc<Mutex<SkillsMark>>,
+    /// `act/library`, the newest.
+    library: crate::library::Library,
     /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
     verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
     /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
@@ -130,7 +136,7 @@ pub(crate) fn subscribe_calls(bus: &Bus, name: &str) -> io::Result<pai_bus::Subs
 }
 
 /// `skills/changed`, from its one writer, checked by the kernel on a lamp.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::SkillsChanged;
     let (topic, kind) = (SkillsChanged::TOPIC, SkillsChanged::TYPE);
@@ -138,7 +144,7 @@ fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 }
 
 /// Off Linux no kernel names a writer: typed only.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_skills(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::SkillsChanged;
     bus.subscribe_typed(SkillsChanged::TOPIC, "mind", SkillsChanged::TYPE)
@@ -519,28 +525,28 @@ fn subscribe_care(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 }
 
 /// `memory/forgot`, from memory alone, checked by the kernel on a lamp.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::MemoryForgot;
     bus.subscribe_from(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE, &[MEMORY])
 }
 
 /// Off Linux no kernel names a writer: typed only.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_forgets(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::MemoryForgot;
     bus.subscribe_typed(MemoryForgot::TOPIC, "mind", MemoryForgot::TYPE)
 }
 
 /// `memory/forgot_one`, from memory alone, as [`subscribe_forgets`].
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::MemoryForgotOne;
     let (topic, kind) = (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE);
     bus.subscribe_from(topic, "mind", kind, &[MEMORY])
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::MemoryForgotOne;
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
@@ -556,7 +562,7 @@ pub fn fresh(at_us: u64, now_us: u64) -> bool {
 }
 
 /// `thought/step`, from its one writer (`pai-thought.service`), checked by the kernel on a lamp.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ThoughtStep;
     bus.subscribe_from(
@@ -568,7 +574,7 @@ fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
 }
 
 /// Off Linux no kernel names a writer: typed only, as the mind's other topics there.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe_steps(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     use pai_msgs::ThoughtStep;
     bus.subscribe_typed(ThoughtStep::TOPIC, "mind", ThoughtStep::TYPE)
@@ -654,6 +660,8 @@ impl BusSenses {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
         }
         let care = Self::caring(told.ok());
+        // A topic, so on the topics' clock: on the asks' it would be dropped on a scene without a word.
+        let library = crate::library::Library::read(&bus, SOURCE);
         Self {
             said,
             care,
@@ -662,10 +670,13 @@ impl BusSenses {
             page: Mutex::new(None),
             search: Mutex::new(None),
             computers: Mutex::new(None),
+            accounts: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
             briefs: Mutex::new((None, Briefs::default())),
+            paged: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
+            library,
             verdicts: Mutex::new((verdicts, VecDeque::new())),
             steps: Mutex::new((steps, None)),
             step_withheld: Mutex::default(),
@@ -676,7 +687,7 @@ impl BusSenses {
 
     /// On the host's clock, as `recall`: `pai-skills` judges a request's time on its own.
     fn brief_client(&self) -> io::Result<Client> {
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(
             &self.asks,
             "skills/brief",
@@ -684,7 +695,7 @@ impl BusSenses {
             SOURCE,
             &[SKILLS],
         );
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(all(target_os = "linux", not(test))))]
         let client =
             Client::new_private(&self.asks, "skills/brief", "pai_msgs/SkillsBrief", SOURCE);
         client
@@ -694,10 +705,11 @@ impl BusSenses {
     /// `pai-search`'s unit.
     fn search_client(&self) -> io::Result<Client> {
         use crate::search::{SERVER, SERVICE, TYPE};
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(&self.asks, SERVICE, TYPE, SOURCE, &[SERVER]);
-        // Off Linux no reply's sender is named, and a named server's reply is never taken.
-        #[cfg(not(target_os = "linux"))]
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
         let client = {
             let _ = SERVER;
             Client::new_private(&self.asks, SERVICE, TYPE, SOURCE)
@@ -708,14 +720,36 @@ impl BusSenses {
     /// [`crate::status::COMPUTERS`]' client: replies taken only from `pai-tasks`' unit.
     fn computers_client(&self) -> io::Result<Client> {
         use crate::status::{COMPUTERS, COMPUTERS_TYPE, TASKS};
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(test)))]
         let client =
             Client::new_private_from(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE, &[TASKS]);
-        // Off Linux no reply's sender is named, and a named server's reply is never taken.
-        #[cfg(not(target_os = "linux"))]
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
         let client = {
             let _ = TASKS;
             Client::new_private(&self.asks, COMPUTERS, COMPUTERS_TYPE, SOURCE)
+        };
+        client
+    }
+
+    /// `services/linked`'s client: replies taken only from `pai-services`' unit.
+    fn accounts_client(&self) -> io::Result<Client> {
+        use pai_msgs::{ServicesLinkedReply, ServicesLinkedRequest as Ask};
+        #[cfg(all(target_os = "linux", not(test)))]
+        let client = Client::new_private_from(
+            &self.asks,
+            Ask::SERVICE,
+            Ask::STEM,
+            SOURCE,
+            ServicesLinkedReply::WRITERS,
+        );
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let client = {
+            let _ = ServicesLinkedReply::WRITERS;
+            Client::new_private(&self.asks, Ask::SERVICE, Ask::STEM, SOURCE)
         };
         client
     }
@@ -743,6 +777,16 @@ impl BusSenses {
         #[cfg(not(target_os = "linux"))]
         let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
+    }
+}
+
+/// Why a program asked for a part of `status` gave no answer.
+fn unread(error: &io::Error) -> &'static str {
+    use crate::status::why;
+    match error.kind() {
+        io::ErrorKind::NotConnected => why::AWAY,
+        io::ErrorKind::TimedOut => why::LATE,
+        _ => why::FAILED,
     }
 }
 
@@ -889,6 +933,10 @@ impl BusSenses {
 }
 
 impl Senses for BusSenses {
+    fn acts(&self) -> Arc<pai_msgs::ActLibrary> {
+        self.library.now()
+    }
+
     fn open(&self) -> bool {
         use pai_msgs::GateSenses;
         let gate = self.bus.latest(GateSenses::TOPIC).ok().flatten();
@@ -1120,6 +1168,7 @@ impl Senses for BusSenses {
             status::SETTINGS => status::settings(
                 self.kept(pai_msgs::SpeakerVolume::TOPIC).as_ref(),
                 self.kept(pai_msgs::SetupLanguage::TOPIC).as_ref(),
+                self.kept(pai_msgs::SetupVoice::TOPIC).as_ref(),
                 self.open(),
                 self.consents().as_ref(),
             ),
@@ -1128,16 +1177,30 @@ impl Senses for BusSenses {
                 || self.computers_client(),
                 |client| match client.call(&crate::new_id("status"), &json!({}), status::WITHIN) {
                     Ok(answer) => status::computer(&answer),
-                    Err(error) => status::none(match error.kind() {
-                        io::ErrorKind::NotConnected => why::AWAY,
-                        io::ErrorKind::TimedOut => why::LATE,
-                        _ => why::FAILED,
-                    }),
+                    Err(error) => status::none(unread(&error)),
                 },
             )
             .unwrap_or_else(|| status::none(why::AWAY)),
             _ => status::none(why::UNKNOWN),
         }
+    }
+
+    fn accounts(&self, line: &str) -> Value {
+        use crate::status::{self, why};
+        use pai_msgs::ServicesLinkedReply;
+        let ask = json!({"line": line});
+        lent(
+            &self.accounts,
+            || self.accounts_client(),
+            |client| match client.call(&crate::new_id("status"), &ask, status::WITHIN) {
+                Ok(answer) => status::accounts(answer),
+                Err(error) if error.to_string() == ServicesLinkedReply::NOT_THE_OWNER => {
+                    status::none(why::NOT_THEIRS)
+                }
+                Err(error) => status::none(unread(&error)),
+            },
+        )
+        .unwrap_or_else(|| status::none(why::AWAY))
     }
 
     fn brief(&self, skill: &str) -> Option<String> {
@@ -1166,6 +1229,31 @@ impl Senses for BusSenses {
             // Not served, or late: none this time, and asked again next moment.
             Err(_) => None,
         }
+    }
+
+    /// Asked anew only once the skills have changed, so a line waits for it once.
+    fn paged(&self) -> Vec<crate::tasks::Paged> {
+        let mark = self.skills_mark.lock().ok().and_then(|mark| mark.clone());
+        let Ok(mut kept) = self.paged.lock() else {
+            return Vec::new();
+        };
+        if mark.is_some() && kept.0 == mark {
+            return kept.1.clone();
+        }
+        let Ok(mut held) = self.briefs.lock() else {
+            return Vec::new();
+        };
+        if held.0.is_none() {
+            held.0 = self.brief_client().ok();
+        }
+        let ask = json!({"skill": "", "all": true});
+        let asked = (held.0.as_mut())
+            .and_then(|client| client.call(&crate::new_id("paged"), &ask, BRIEF_LIMIT).ok());
+        let Some(reply) = asked else {
+            return Vec::new();
+        };
+        *kept = (mark, crate::tasks::paged(&reply));
+        kept.1.clone()
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
