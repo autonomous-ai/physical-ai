@@ -197,10 +197,18 @@ fn over_note(line: &Line) -> String {
         (false, true) => "You were moving, or doing a skill, when they said this.",
         (false, false) => return String::new(),
     };
-    let sound = if was.stop_sound {
-        " It sounded as if it might be a stop, so you went still: the words tell whether it was."
-    } else {
-        ""
+    // Under the lamp's own sound the words come out wrong: of 16 stops heard over a story on the test
+    // lamp, 5 were written as something else and answered (hear-m2, 26 Dec).
+    let sound = match (was.stop_sound, over(pai_msgs::OverWhat::Words)) {
+        (true, true) => {
+            " The sound itself was like somebody saying stop, so you went still. Your own voice lay \
+             over theirs, so their words may be written wrong."
+        }
+        (true, false) => {
+            " The sound itself was like somebody saying stop, so you went still. The noise of your \
+             moving lay over it, so their words may be written wrong."
+        }
+        (false, _) => "",
     };
     format!("\n\n{at}{sound}")
 }
