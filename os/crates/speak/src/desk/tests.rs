@@ -14,6 +14,7 @@ fn ask(id: &str) -> Ask {
         by_us: 5 * S,
         waits: false,
         line: None,
+        voice: None,
         gives_way: false,
     }
 }

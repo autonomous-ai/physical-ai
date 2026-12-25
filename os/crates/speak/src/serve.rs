@@ -257,10 +257,18 @@ impl Serve {
                 },
                 Ok(Read::First(ask, piece)) => {
                     let (id, marked) = (ask.id.clone(), !piece.marks.is_empty());
-                    match self.desk.ask(*ask, piece) {
-                        Ok(()) => {
+                    let voices = match ask.voice.as_deref() {
+                        None => Ok(self.voices()),
+                        Some(name) => self.named(name),
+                    };
+                    let taken = voices.and_then(|voices| {
+                        self.desk.ask(*ask, piece)?;
+                        Ok(voices)
+                    });
+                    let goals = &mut self.doors.goals;
+                    match taken {
+                        Ok(voices) => {
                             let goal = goals.accept(goal)?;
-                            let voices = self.voices();
                             let making =
                                 Making::new(&id, voices, self.news.0.clone(), self.on.clone());
                             self.takes(id, goal, Some(making), marked);
@@ -306,6 +314,17 @@ impl Serve {
         self.services = now;
         let services = self.services.iter();
         Arc::new(services.map(|(_, service)| service.clone()).collect())
+    }
+
+    /// The lamp's own service in another of its voices, and nobody in its stead: it is asked to be
+    /// heard in that voice.
+    fn named(&self, voice: &str) -> Result<Arc<Vec<Arc<Service>>>, &'static str> {
+        let own = (self.voices)().pop();
+        let own = own.filter(|own| own.provider == Provider::ElevenLabs);
+        let mut setting = own.ok_or("no_such_voice")?;
+        voice.clone_into(&mut setting.voice);
+        let service = Service::new(setting).map_err(|_| "no_such_voice")?;
+        Ok(Arc::new(vec![Arc::new(service)]))
     }
 
     /// Ask for the sound of every part that has its words.

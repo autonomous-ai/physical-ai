@@ -27,7 +27,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// Each request is answered with half a second of sound, all of one value: how many came before.
+/// Each request is answered with half a second of sound, all of one value: how many came before, and
+/// 50 in Rachel's voice.
 fn service() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = format!("http://{}", listener.local_addr().unwrap());
@@ -39,7 +40,9 @@ fn service() -> String {
                 let n = stream.read(&mut some).unwrap();
                 got.extend(&some[..n]);
             }
-            let sound = [nth as u8 + 1, 0].repeat(12_000);
+            let rachel = String::from_utf8_lossy(&got).contains("21m00Tcm4TlvDq8ikWAM");
+            let value = if rachel { 50 } else { nth as u8 + 1 };
+            let sound = [value, 0].repeat(12_000);
             let head = format!(
                 "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                 sound.len()
@@ -330,6 +333,22 @@ fn a_refused_voice_is_told_and_the_next_one_speaks() {
         .map(|fact| (fact.key.as_str(), fact.value.as_str()))
         .collect();
     assert_eq!(facts, [("voice", "elevenlabs"), ("refused", "401")]);
+}
+
+/// A line in another voice is heard in that one, also where a person's own voice speaks first; no
+/// other voice says it in its stead.
+#[test]
+fn a_named_voice_says_its_line_alone() {
+    let mut lamp = Lamp::speaking_at(vec![service(), service()]);
+    let line = |voice: &str| {
+        json!({"skill": "app-preview", "text": "Hello.", "exact": true, "voice": voice,
+            "expires_in_ms": 9_000})
+    };
+    let nobodys = lamp.goal("c-1", line("Nobody"));
+    assert_eq!(nobodys, Err("no_such_voice".to_owned()));
+    lamp.goal("c-2", line("Rachel")).unwrap();
+    assert_eq!(lamp.outcome().outcome, pai_msgs::Went::Did);
+    assert_eq!(*lamp.heard.lock().unwrap(), [100]);
 }
 
 /// A recording sounds as it is in its file; one that isn't there fails.

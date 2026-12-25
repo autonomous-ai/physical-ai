@@ -2,7 +2,8 @@
 use crate::desk::Ask;
 use pai_bus::action::Goal;
 use pai_msgs::{
-    ActFor, AnswerEnd, Claim, LineBy, LineSource, Priority, SaidLine, TalkPiece, is_id,
+    ActFor, AnswerEnd, Claim, LineBy, LineSource, Priority, SaidLine, TalkPiece,
+    chosen_voice::fit_voice, is_id,
 };
 use serde_json::Value;
 use std::path::PathBuf;
@@ -142,6 +143,13 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
     if body.get("made_only").and_then(Value::as_bool) == Some(true) {
         return Err("not_made");
     }
+    let voice = match body.get("voice").and_then(Value::as_str) {
+        None => None,
+        Some(name) => fit_voice(name).map_err(|_| "no_such_voice")?,
+    };
+    if voice.is_some() && (is_talk || file.is_some()) {
+        return Err("no_such_voice");
+    }
     let line = piece.as_ref().map(|piece| {
         let (by, app) = match text(body, "skill") {
             _ if is_talk => (LineBy::Lamp, None),
@@ -177,6 +185,7 @@ fn of(body: &Value, unit: &str, call: &str, now_us: u64) -> Result<Read, &'stati
         asked_us: now_us,
         by_us,
         waits: waits.is_some() && !gives_way,
+        voice,
         line,
         gives_way,
     };

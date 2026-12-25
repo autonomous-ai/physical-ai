@@ -26,6 +26,8 @@ pub struct Ask {
     pub waits: bool,
     /// What `voice/line` tells of it; nothing of a recording. A talk's words come as it ends.
     pub line: Option<SaidLine>,
+    /// Another of the lamp's voices than the one it speaks in, by name: heard before it is chosen.
+    pub voice: Option<String>,
     /// Its asker says that it is a sound beside something else, an act's own: any words end it.
     pub gives_way: bool,
 }
