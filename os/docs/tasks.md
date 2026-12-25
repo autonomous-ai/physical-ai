@@ -7176,7 +7176,9 @@ same as OpenClaw's skills. What is Hermes's own:
   apart while idle, and so is the one conversation an earlier version kept.
 - **The robot's own tools.** Hermes's settings name a server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, from the SDK lamp-update puts in
-  `/usr/local/lib/pai/sdk-python`), started once for all its work. The model
+  `/usr/local/lib/pai/sdk-python`), started once for all its work. It has one
+  connection to pai-control for all of it, and each call names its task there
+  ([control.md](control.md#toolcall-the-robots-tools)). The model
   sees each tool at once (`tools.tool_search` is `off`): left alone, Hermes
   keeps a server's tools back and has the model search for them. A make's own
   Hermes gets neither: its run has no task's number.

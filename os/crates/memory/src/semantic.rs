@@ -1829,11 +1829,12 @@ mod tests {
             fake(text)
         };
         let (mut store, dir) = open("backlog-panic");
-        store
-            .remember(&olivia(), NOW, "this kept line breaks the model")
-            .unwrap();
+        // The newest is made first, so the other's vector comes only after the panic.
         let kept = store
-            .remember(&olivia(), NOW + 1, "allergic to peanuts")
+            .remember(&olivia(), NOW, "allergic to peanuts")
+            .unwrap();
+        store
+            .remember(&olivia(), NOW + 1, "this kept line breaks the model")
             .unwrap();
         store
             .enable_semantic(Box::new(Local::new("breaks", Box::new(breaks))))

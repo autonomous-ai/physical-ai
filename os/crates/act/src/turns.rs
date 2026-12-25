@@ -281,16 +281,14 @@ pub enum Ask {
     Note(Note),
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
-    /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
-    /// `start`, the work that ask offered started. `line` is the person's line
-    /// it came from: a start's yes.
+    /// Work for the lamp's agent (`pai-tasks`): `work` started, unless it is a
+    /// `stop` or a `sign_in`. `line` is the person's line that asked: the yes.
     Task {
         id: String,
         line: Option<String>,
         /// When that line ended, when that is known.
         line_us: Option<u64>,
         work: String,
-        start: Option<String>,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
@@ -1111,7 +1109,7 @@ impl Turns {
 
     /// An ask of the script of `act`: a move goes inside that act's own turn, so
     /// nobody's comes between two of them, and a newer move takes the place of the one before. The gate
-    /// and a computer's lease hold it as they hold any other.
+    /// and a computer's lease hold it as they hold any other. One that waits is asked again by the act.
     pub fn step(
         &mut self,
         act: &ActRequest,
@@ -1146,8 +1144,13 @@ impl Turns {
         if kind == ActionKind::Talk && speaks {
             return Taken::Passed("busy");
         }
+        // The body's look to someone who called has the head: a move of what a person asked for waits
+        // for its end, as the ask itself does ([`Self::give`]).
         if move_ && gate.head_reflex {
-            return Taken::Passed("busy");
+            return match by_a_person(act) {
+                true => Taken::Waits,
+                false => Taken::Passed("busy"),
+            };
         }
         if move_ && gate.head_leased && gives_way(request) {
             return Taken::Passed("leased");
@@ -1997,7 +2000,6 @@ impl Turns {
                 id,
             }),
             ActionKind::Task => {
-                let start = action.args.get(ActRequest::START).and_then(Value::as_str);
                 let stop = action.args.get(ActRequest::STOP).map(|stop| {
                     let task = stop.as_u64();
                     task.map_or(Which::Only, Which::Task)
@@ -2008,17 +2010,15 @@ impl Turns {
                     Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
                     Some(_) => return None,
                 };
-                let work = request.work.as_deref().unwrap_or(what).trim();
-                // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the step
-                // for its cause.
-                let line = heard_line(request).or(cause);
-                (start.is_some() || !work.is_empty()).then(|| Ask::Task {
+                let work = request.work.as_deref().unwrap_or_default().trim();
+                let hands_over = stop.is_none() && sign_in.is_none();
+                (!hands_over || !work.is_empty()).then(|| Ask::Task {
                     id,
-                    line,
+                    // The person's line, which is the yes `pai-tasks` asks for.
+                    line: heard_line(request).or(cause),
                     // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
                     line_us: line_us.or(Some(request.at_us)),
                     work: work.to_owned(),
-                    start: start.map(str::to_owned),
                     stop,
                     sign_in,
                     person: action
@@ -2751,7 +2751,7 @@ mod tests {
     }
 
     /// Signing a computer in is the talk's alone to ask, and only as one of the three things asked of
-    /// it: anything else is taken as no act, never as work to offer.
+    /// it: anything else is taken as no act, never as work to start.
     #[test]
     fn a_sign_in_is_asked_by_the_talk_alone() {
         let asked = |from: &str, sign_in: Value| {
@@ -3360,6 +3360,33 @@ mod tests {
             matches!(given(&taken), Ask::Move { instead: Some(Some(gesture)), .. } if gesture == "p1"),
             "{taken:?}"
         );
+    }
+
+    /// The body looks to who called just after an act was given its turn: the first move of what a
+    /// person asked for waits for the look's end. One of the lamp's own is passed over, as before, and
+    /// so is a move the gate holds.
+    #[test]
+    fn a_step_of_a_persons_act_waits_for_the_look_to_a_caller() {
+        let looking = Gate {
+            head_reflex: true,
+            ..open()
+        };
+        for (asked_by, during) in [
+            (Some("line-1"), Taken::Waits),
+            (None, Taken::Passed("busy")),
+        ] {
+            let mut turns = Turns::new();
+            turns.library = std::iter::once("sway".to_owned()).collect();
+            let mut act = req("a1", "line-1", "talk", "act", "sway");
+            act.asked_by = asked_by.map(str::to_owned);
+            let given = turns.request(&act, &open(), &unjudged, 0);
+            assert!(matches!(given, Taken::Given(_)), "{given:?}");
+            let mut nod = req("act-1-0", "a1", "talk", "body", "nod");
+            nod.asked_by = act.asked_by.clone();
+            assert_eq!(turns.step(&act, &nod, &looking, 1), during);
+            let after = turns.step(&act, &nod, &open(), 2);
+            assert!(matches!(after, Taken::Given(_)), "{after:?}");
+        }
     }
 
     /// While the body looks to someone who called, the head isn't free: the dance they ask for

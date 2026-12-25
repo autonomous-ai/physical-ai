@@ -24,12 +24,12 @@ def ask(door, *calls):
         for ident, (method, params) in enumerate(calls)
     )
     out = io.BytesIO()
-    serve(AgentTools(lambda task: door), io.BytesIO(lines), out, at_once=None)
+    serve(AgentTools(lambda: door), io.BytesIO(lines), out, at_once=None)
     answers = {answer["id"]: answer for answer in map(json.loads, out.getvalue().splitlines())}
     return [answers[ident] for ident in range(len(calls))]
 
 
-def never(name, args):
+def never(task, name, args):
     raise AssertionError(f"{name} went to the door")
 
 
@@ -44,29 +44,29 @@ def test_an_agent_is_shown_its_own_tools_and_all_of_them():
 def test_a_call_goes_through_the_door_as_it_was_made():
     went = []
 
-    def door(name, args):
-        went.append((name, args))
+    def door(task, name, args):
+        went.append((task, name, args))
         return {"ok": True, "result": {"state": "done"}}
 
     args = {"moves": [{"name": "nod"}]}
     [answer] = ask(door, ("tools/call", {"name": "move", "arguments": {**args, "_task": 7}}))
-    assert went == [("move", args)]
+    assert went == [(7, "move", args)]
     assert answer["result"] == {"content": [{"type": "text", "text": '{"state": "done"}'}], "isError": False}
 
 
 def test_a_refusal_is_told_with_its_reason():
-    [answer] = ask(lambda name, args: {"ok": False, "why": "stopped"}, ("tools/call", {"name": "move", "arguments": {"_task": 7}}))
+    [answer] = ask(lambda task, name, args: {"ok": False, "why": "stopped"}, ("tools/call", {"name": "move", "arguments": {"_task": 7}}))
     assert not answer["result"]["isError"]
     assert "move wasn't done: stopped" in answer["result"]["content"][0]["text"]
 
 
 def test_an_answer_without_ok_is_no_success():
-    [answer] = ask(lambda name, args: {}, ("tools/call", {"name": "see", "arguments": {"_task": 7}}))
+    [answer] = ask(lambda task, name, args: {}, ("tools/call", {"name": "see", "arguments": {"_task": 7}}))
     assert "see wasn't done" in answer["result"]["content"][0]["text"]
 
 
 def test_a_picture_comes_as_a_picture():
-    door = lambda name, args: {"ok": True, "result": {"at": "left"}, "pictures": ["/9j/"]}
+    door = lambda task, name, args: {"ok": True, "result": {"at": "left"}, "pictures": ["/9j/"]}
     [answer] = ask(door, ("tools/call", {"name": "look", "arguments": {"at": "left", "_task": 7}}))
     assert answer["result"]["content"][1] == {"type": "image", "data": "/9j/", "mimeType": "image/jpeg"}
 
@@ -100,13 +100,13 @@ def say(ws, frame, **said):
     ws.send(json.dumps({"re": frame["id"], "ok": True, **said}))
 
 
-def test_the_door_is_told_the_work_once_and_each_call_by_name():
+def test_the_door_is_told_with_each_call_which_work_it_is_for():
     with control(lambda ws, frame: say(ws, frame, answer={"ok": True, "result": {"done": ["nod"]}})) as (path, heard):
-        door = ControlDoor(7, socket=path, token="t")
-        assert door("move", {"moves": [{"name": "nod"}]}) == {"ok": True, "result": {"done": ["nod"]}}
+        door = ControlDoor(socket=path, token="t")
+        assert door(7, "move", {"moves": [{"name": "nod"}]}) == {"ok": True, "result": {"done": ["nod"]}}
         door.close()
-    assert (heard[0]["op"], heard[0]["task"], heard[0]["token"]) == ("hello", 7, "t")
-    assert heard[1] == {"id": 2, "op": "tool.call", "name": "move", "args": {"moves": [{"name": "nod"}]}}
+    assert (heard[0]["op"], heard[0]["token"]) == ("hello", "t") and "task" not in heard[0]
+    assert heard[1] == {"id": 2, "op": "tool.call", "name": "move", "task": 7, "args": {"moves": [{"name": "nod"}]}}
 
 
 def test_a_stop_gets_through_while_a_move_plays_and_each_has_its_own_answer():
@@ -123,12 +123,12 @@ def test_a_stop_gets_through_while_a_move_plays_and_each_has_its_own_answer():
             say(ws, frame)
 
     with control(answer) as (path, _):
-        door = ControlDoor(7, socket=path)
+        door = ControlDoor(socket=path)
         came = []
-        move = threading.Thread(target=lambda: came.append(AgentTools(lambda task: door).result("move", {"_task": 7})))
+        move = threading.Thread(target=lambda: came.append(AgentTools(lambda: door).result("move", {"_task": 7})))
         move.start()
         assert moving.wait(5)
-        assert door("stop", {})["ok"] is True
+        assert door(7, "stop", {})["ok"] is True
         move.join(5)
         door.close()
     assert not came[0]["isError"]
@@ -143,8 +143,8 @@ def test_a_call_the_door_does_not_take_says_why():
             ws.send(json.dumps({"re": frame["id"], "ok": False, "error": {"code": "bad_request", "why": "no way"}}))
 
     with control(answer) as (path, _):
-        door = ControlDoor(7, socket=path)
-        assert door("move", {}) == {"ok": False, "why": "no way"}
+        door = ControlDoor(socket=path)
+        assert door(7, "move", {}) == {"ok": False, "why": "no way"}
         door.close()
 
 
@@ -153,38 +153,35 @@ def test_a_door_that_closes_leaves_no_call_waiting():
         say(ws, frame) if frame["op"] == "hello" else ws.close()
 
     with control(answer) as (path, _):
-        door = ControlDoor(7, socket=path)
+        door = ControlDoor(socket=path)
         for _ in range(2):  # the one under way, and the next
             with pytest.raises(NotConnected):
-                door("move", {})
+                door(7, "move", {})
 
 
 def test_a_refused_hello_and_no_door_at_all_are_not_connected():
     with control(lambda ws, frame: ws.send(json.dumps({"re": 1, "ok": False, "error": {"code": "auth"}}))) as (path, _):
         with pytest.raises(NotConnected, match="auth"):
-            ControlDoor(7, socket=path)
+            ControlDoor(socket=path)
     with pytest.raises(NotConnected):
-        ControlDoor(7, socket="/tmp/no-such-door.sock")
+        ControlDoor(socket="/tmp/no-such-door.sock")
 
 
-def test_each_piece_of_work_has_a_door_of_its_own_made_once():
-    opened, went = [], []
-
-    def open_door(task):
-        opened.append(task)
-        return lambda name, args: went.append((task, args)) or {"ok": True}
-
-    tools = AgentTools(open_door)
-    for task in (7, 8, 7):
-        assert not tools.result("see", {"_task": task})["isError"]
-    assert opened == [7, 8]
-    assert went == [(7, {}), (8, {}), (7, {})]
+def test_any_number_of_works_go_by_one_door():
+    # pai-control holds 16 at once: with a door for each work, the 17th had no robot.
+    with control(lambda ws, frame: say(ws, frame, answer={"ok": True, "result": {}})) as (path, heard):
+        tools = AgentTools(lambda: ControlDoor(socket=path))
+        for task in range(1, 41):
+            assert not tools.result("see", {"_task": task})["isError"]
+        tools.close()
+    assert [frame["op"] for frame in heard].count("hello") == 1
+    assert [frame["task"] for frame in heard if frame["op"] == "tool.call"] == list(range(1, 41))
 
 
 def test_a_stop_goes_past_any_number_of_acts_under_way():
     stopped = threading.Event()
 
-    def door(name, args):
+    def door(task, name, args):
         if name == "stop":
             stopped.set()
         return {"ok": stopped.wait(10)}
@@ -194,25 +191,30 @@ def test_a_stop_goes_past_any_number_of_acts_under_way():
     assert not [answer for answer in answers if "wasn't done" in answer["result"]["content"][0]["text"]]
 
 
-def test_a_door_that_does_not_answer_holds_up_its_own_work_alone_and_ends(monkeypatch):
+def test_those_who_wait_for_a_door_that_does_not_answer_hear_it_of_one_try(monkeypatch):
     monkeypatch.setattr(agent_tools, "HELLO_WITHIN", 1.0)
-    asked = threading.Event()
+    asked, tries = threading.Event(), []
 
     def answer(ws, frame):
-        if frame.get("task") == 7:
-            asked.set()
-        else:
+        tries.append(frame)
+        asked.set()
+        if len(tries) > 1:
             say(ws, frame, answer={"ok": True, "result": {}})
 
     with control(answer) as (path, _):
-        tools, came = AgentTools(lambda task: ControlDoor(task, socket=path)), []
-        hangs = threading.Thread(target=lambda: came.append(tools.result("see", {"_task": 7})))
-        hangs.start()
+        tools, came = AgentTools(lambda: ControlDoor(socket=path)), []
+        see = lambda task: came.append(tools.result("see", {"_task": task}))
+        waiting = [threading.Thread(target=see, args=(task,)) for task in (7, 8, 9)]
+        waiting[0].start()
         assert asked.wait(5)
+        for other in waiting[1:]:
+            other.start()
+        for one in waiting:
+            one.join(5)
+        assert ["didn't answer the hello" in answer["content"][0]["text"] for answer in came] == [True] * 3
+        assert len(tries) == 1
+        # The next call tries anew.
         assert not tools.result("see", {"_task": 8})["isError"]
-        assert not came
-        hangs.join(5)
-        assert "didn't answer the hello" in came[0]["content"][0]["text"]
         tools.close()
 
 
@@ -235,7 +237,7 @@ def test_a_door_that_closed_is_made_again_at_the_next_call():
             say(ws, frame, answer={"ok": True, "result": {}})
 
     with control(answer) as (path, _):
-        tools = AgentTools(lambda task: ControlDoor(task, socket=path))
+        tools = AgentTools(lambda: ControlDoor(socket=path))
         assert tools.result("see", {"_task": 7})["isError"]
         assert not tools.result("see", {"_task": 7})["isError"]
         tools.close()
