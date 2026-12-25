@@ -6040,8 +6040,7 @@ after a take-over, but now for every turn:
   file (`onboarding::owner_of`; a face saved once the step is done, a
   guest's, never changes it; the face asked for once more after a setup
   that ended with the name only sets it only when saved under the name told
-  at setup ([onboarding.md](onboarding.md), "The face asked for once more",
-  #5139), and a reset wipes it with the file), and named
+  at setup, #5139), and a reset wipes it with the file), and named
   only while the eyes still know that person (`known_faces::still_known`,
   `{"list":true}`), refreshed every 10 s on a thread of its own
   (`known_faces::keep_owner_fresh`), so no reply waits on the eyes. With

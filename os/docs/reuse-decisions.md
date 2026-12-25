@@ -2576,7 +2576,7 @@ Keep the existing V1 off-switch serialization, stop, privacy and calibration
 paths. Do not port the optional face/name-only exit: the owner's required-face
 rule remains. Do not copy per-reply-piece filesystem reads or the optional
 face-save acknowledgement cache; bounded owner snapshots and required-face
-playback already supply stronger boundaries. See the [item-by-item record](setup-benchmark-carryover.md).
+playback already supply stronger boundaries.
 
 ## Observe direct calls without changing them (#9145, 2026-11-30)
 

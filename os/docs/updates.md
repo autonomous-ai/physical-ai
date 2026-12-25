@@ -2319,8 +2319,8 @@ on lamp-e82d on 11 Nov.
 
 1. With its done marker, setup writes `/var/lib/pai-setup/first-update`,
    `{"at_unix_ms": <ms>}` (`pai_msgs::FIRST_UPDATE_FILE`). It is owed for
-   20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and the
-   voice holds the walk's beginning while it is there.
+   20 minutes from `at_unix_ms` (`pai_msgs::FirstUpdate::owed`), and
+   `setup/meeting` says `updating` while it is there.
    On a lamp not yet renamed (no `pai.target`), the old product's setup
    writes it under its own name (`first_update::LEGACY_FILE`, in the old setup folder), and
    the new updater, which runs on that product until the migration job
@@ -2399,9 +2399,8 @@ on lamp-e82d on 11 Nov.
    run once per file in each lamp-update run and said once (`… but its file
    cannot be removed: Read-only file system (os error 30); nor by a unit of
    its own: <why>`). Nothing waits on it: lamp-update owes the file no more
-   by its records (step 4), and the voice begins the walk on the round's end
-   as `update/status` says it ([onboarding.md](onboarding.md), "Held for the
-   first update").
+   by its records (step 4), and `setup/meeting` says `updating` no more once
+   the file is gone or the 20 minutes are over.
 8. Before setup is done (no `/var/lib/pai-setup/done`, with the switch
    on), a round that couldn't reach the channel is not kept as the last
    round's end: `update/status` stays as it was, so the app never shows

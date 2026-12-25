@@ -1821,8 +1821,6 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
   before ("could not hand the last task over").
 - **The sign-in on `status`** (#5488): once read, the `status` answer
   carries the same `signed_in` (`yes`, `offline` or `no`), on any route.
-  The voice's onboarding reads it for its one sentence about Harness in the
-  walk's closing (`PAI_ONBOARDING_HARNESS_LINE`, [onboarding.md](onboarding.md)).
   Not read yet, the answer has no `signed_in`, as before; every other
   answer is unchanged (`runtime::tests::status_says_harness_signed_in_once_read`).
   One failed read (`harness auth status` not answering) keeps the last
