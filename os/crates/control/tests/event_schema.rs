@@ -204,7 +204,7 @@ fn every_event_from_the_bus_validates_against_the_schema() {
         ("voice/state", json!({"state": "resting"}), 23 * S),
         ("robot/pause", json!({"paused": true}), 24 * S),
         (
-            "voice/mute",
+            "gate/muted",
             json!({"muted": true, "reason": "sleep"}),
             25 * S,
         ),

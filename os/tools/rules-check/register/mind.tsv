@@ -14,16 +14,20 @@ mind/care.rs never promise or mention secrecy;	safety	the safety read's own word
 mind/care.rs never say you are calling or telling anyone;	safety	the safety read's own words for what may mean self-harm (#7689, #7752); kept word for word, ruled c8050758809
 mind/held.rs ASKED_KEPT	plumbing	how many answered lines are kept, to look one up by its id when the voice says nobody heard its answer
 mind/held.rs OFFERS_KEPT	plumbing	how many lines offered to an app, and lines one took, are kept, to look one up by its id
+mind/lib.rs MOST_ROUNDS	plumbing	a loop's end: a model that never stops calling is let go after 8 rounds; what an ask takes is 2 to 4
 mind/lib.rs NOT_TOLD	plumbing	which fields of the world view are for other programs, so the talker's prompt leaves them out
 mind/lib.rs UNTOLD_KEPT	plumbing	the room for the ids of words with a sign-in's code or account in them; the lines they stand for are gone long before it is full
 mind/lib.rs \n\nYou didn't see who this line is from, so you don't know who is speaking.	plumbing	a fact told beside the line: the eyes saw no face saying it; it asks for nothing and forbids nothing
 mind/lib.rs \n\nYou saw who said this line, and you don't know whose face it is.	plumbing	a fact told beside the line: the eyes saw the face saying it and know it as nobody's; it asks for nothing and forbids nothing
+mind/lib.rs the model never stopped calling	plumbing	the journal's line for that end; it decides nothing
 mind/looked.rs They asked already, so you don't ask whether to.	plumbing	tells the model what it can't see at this turn: the person asked for the look-up and still waits, so no leave is missing (asked for in 11 of 100 where the answer was still missing, 26 Dec); whether it looks again is the model's own
 mind/marks.rs STORY	plumbing	not new: the example that was in the talk's text, as lines. A line is told only while the lamp has the acts it marks, so no example names an act that has no file
+mind/model.rs CALL_OPENS	plumbing	the wire's own form: how a model's template opens a call, which the service failed to read as one; never a person's or the lamp's words
 mind/moment.rs ASK_MS	plumbing	the private ask's timeout, 3 s as before; it had no name
 mind/now.rs What you don't know yet and would love to:	signal	what a new lamp has not met yet, told as its own wish (0.212); it forbids nothing and gives no order or step, and the model picks (counted 25 Dec: the name asked in 20 of 20 first talks, as bare facts in 6 of 15)
 mind/owed.rs Words that tell only of another one, however like it, don't tell this one.	plumbing	what the question "have they had it?" asks; the model answers it, and a no tells it once more (near-alike ones taken for told: 43 of 85 without it and what else was due, 0 with both)
 mind/owed.rs serve::READ_EVERY	plumbing	the reader thread's longest wait for one message
+mind/owed.rs serve_work::READ_EVERY	plumbing	the reader thread's longest wait for one message
 mind/pages.rs READ_EVERY	plumbing	how often what memory said is taken off the bus's queue while nobody talks, so that a full queue drops nothing; each line reads it anew all the same
 mind/remembered.rs days are YYYY-MM-DD, oldest first, at most 14 of them	plumbing	what pai-memory's own refusal of a span means, told to the model so it can ask again rightly; the limit is memory's
 mind/see.rs ARRIVED	plumbing	the most a picture waits for the end of a turn asked before it; the turn's own outcome ends the wait

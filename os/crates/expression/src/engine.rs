@@ -108,7 +108,7 @@ pub enum Input {
         stamp: ClockStamp,
         value: Vec<HandHeld>,
     },
-    /// The voice's mute and why (`voice/mute`, #711): while it says the lamp
+    /// The voice's mute and why (`gate/muted`, #711): while it says the lamp
     /// was put to sleep, it sleeps, and it wakes when the voice opens again.
     /// Only with `serve --head-touch`.
     VoiceMute {
@@ -171,7 +171,7 @@ impl Input {
             Self::Due { .. } => ScheduleDue::TOPIC,
             Self::HeadTouch { .. } => TouchEvent::TOPIC,
             Self::HeadHand { .. } => TouchState::TOPIC,
-            Self::VoiceMute { .. } => VoiceMute::TOPIC,
+            Self::VoiceMute { .. } => VoiceMute::GATE_TOPIC,
             Self::Turn { .. } => pai_msgs::HearingTurn::TOPIC,
         }
     }

@@ -46,7 +46,7 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept` or `inactive`, and then nothing is written |
 | `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
@@ -57,7 +57,7 @@ notifications. Callers that still use sockets need no changes.
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
-| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages"); and, to pai-mind alone, all that is told in one answer (`told`, contract 0.239) |
+| `memory/page` | `pai_msgs/MemoryPage` | pai-thought.service and pai-learn.service as root, pai-mind.service as pai | Only the page asks: yesterday's, today's, the place's, its own, one person's or a `learned` list, below ("The pages"); and, to pai-mind alone, all that is told in one answer (`told`, contract 0.239), to pai-thought that answer's one person (0.245) |
 | `memory/remember` | same | pai-thought.service as root (contract 0.103) | Only `{op: moment, at_unix_ms, feeling?, text}` with its JPEG attached, at most 512 KiB: kept for good as `Pages/moments/<unix ms>.jpg` and `.md`, never the store. Refused `no_picture`, `bad_picture`, `bad_moment`, or `full` at 512 MiB of moments |
 | `memory/remember` | same | pai-learn.service as root (contract 0.100) | Only `{op: learned, begin: true}`, answered the lists' mark, and `{op: learned, from: mark, list: [text]}`, at most 40, with `person` for one person's: that `learned` page, replaced, or refused `forgotten` when something was forgotten since the mark (below, "The pages"); never the store |
 | `memory/recall` | same | pai-learn.service as root (contracts 0.100 and 0.239) | Only `{op: said_after, after, limit, person?}`: what that person said after the line with that number in the whole store, oldest first, the room's lines of theirs among them; with no person, all that stands with the room. And `{op: said_by, back}`: everybody who said something, each with the number their newest `back` lines come after |
@@ -428,6 +428,12 @@ wrote it, and what they asked). Everything longer stays in memory, and
 - **`about`** holds their routines whole, then who they are, then the notes, in
   60 lines and 2 KiB. When that is too long, the end of the summary and the
   oldest notes give way.
+- **`last`** (contract 0.245) is the newest of what they and the lamp said to each
+  other, at most 6 lines: their own, and the room's they were seen saying. An
+  appended line of theirs is told right after its answer, on their topic alone, so no turn
+  waits on it. **`owner`** says whether they are the one the lamp lives with, and
+  **`name`** is told of everybody the eyes have a name for, asked of them
+  (`eyes/who`, `{"list":true}`) each time this is made again.
 - **Made again from the pages and the store** after each ask that may have
   changed them, and said only when it differs from what was last said. A
   recall, a search and an appended line aren't such asks, on a socket or over
@@ -440,7 +446,8 @@ wrote it, and what they asked). Everything longer stays in memory, and
   from an earlier run is looked at too, and emptied when memory no longer knows
   them.
 - **Asked for:** `memory/page` with `{page: "told", who?}` answers the same in
-  one reply, read at the ask, to `pai-mind` alone (contract 0.239).
+  one reply, read at the ask, to `pai-mind` alone (contract 0.239). `pai-thought` has of it only the one
+  person it names, and neither the day nor the week (0.245).
 - **A lamp whose clock isn't set** says no day.
 - **A bus that can't be written to:** the journal says "what is remembered could
   not all be told on the bus", and it is tried again at the next look.
@@ -5851,7 +5858,8 @@ is the owner's in the thread. Telling it to the owner's next turn is #9364's
 **Kept past the word window (#10672).** Such a line is said only (its
 `heard` empty), and the night passes said-only lines over, so after the 30
 days of word search it was gone. An agent's task news is the one kept
-longer, in its asker's scope only:
+longer, in its asker's scope only. **Since contract 0.261** the brain tells it, so the voice writes no such
+line any more: what follows is how the kept ones are read, and how they were written.
 
 - The coordinator tags the note of what became of a task (finished,
   stopped, asking, or a hand-over that never reached the agent) with the

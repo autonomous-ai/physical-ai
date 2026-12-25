@@ -111,6 +111,8 @@ pub struct Given {
     pub pattern: Option<(LightPattern, u64)>,
     pub fade_ms: Option<u32>,
     pub pixels: Option<Vec<[u8; 3]>>,
+    /// Whether it is what the lamp feels (`RingLight::feeling`).
+    pub feeling: bool,
 }
 
 impl Default for Given {
@@ -120,6 +122,7 @@ impl Default for Given {
             pattern: None,
             fade_ms: None,
             pixels: None,
+            feeling: false,
         }
     }
 }
@@ -313,6 +316,7 @@ impl Ring {
             pattern: moving.as_ref().map(|m| (m.pattern, m.since_us)),
             fade_ms: shown.and_then(|request| request.fade_ms),
             pixels: shown.and_then(|request| request.pixels.clone()),
+            feeling: shown.is_some_and(|request| request.claim.source == LightRequest::FEELING),
         };
         self.pixels = match (&moving, shown.and_then(|request| request.pixels.as_ref())) {
             (Some(m), _) => self::moving(&light, m.pattern, now.saturating_sub(m.since_us)),

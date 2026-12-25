@@ -166,6 +166,13 @@ fn told_when(synced: Option<bool>, zone: &LocalTime, unix_ms: u64) -> Option<Str
     Some(told(zone, unix_ms))
 }
 
+/// A time as a moment tells it: "09:32 on Tuesday".
+pub fn at(zone: &LocalTime, unix_ms: u64) -> String {
+    let minute = zone.minute_of_day(unix_ms);
+    let day = DAYS[zone.day(unix_ms).rem_euclid(7) as usize];
+    format!("{:02}:{:02} on {day}", minute / 60, minute % 60)
+}
+
 /// The lamp's zone and wall clock now, as [`told_now`] reads them: `None` when the kernel says
 /// the host's clock is not set and the mind runs on it, or the zone can't be read. Blocking: it
 /// reads the zone's files.

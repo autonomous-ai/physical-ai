@@ -636,7 +636,7 @@ impl Service {
     /// Also take the head's requests and state from `--touch` Controls
     /// (#711): a hand kept on the head leans the lamp into it, a hold puts it
     /// to sleep and a tap wakes it. Where the voice says its mute
-    /// (`voice/mute`), sleep follows the voice instead. Off unless asked for.
+    /// (`gate/muted`), sleep follows the voice instead. Off unless asked for.
     pub fn with_head_touch(mut self, bus: &Bus) -> io::Result<Self> {
         self.world_in.head = true;
         self.world_in.mute = true;

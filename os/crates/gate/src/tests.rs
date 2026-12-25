@@ -242,16 +242,22 @@ fn voice_mute(muted: bool, sleep: bool, control: bool) -> pai_msgs::VoiceMute {
 fn following_voice_mute_takes_its_edges_only() {
     let mut follow = mute::Follow::from(None);
     assert_eq!(
-        follow.said(&voice_mute(false, false, false), 1),
+        follow
+            .said(&voice_mute(false, false, false), 1)
+            .map(|r| r.mute()),
         None,
         "no mute, as kept"
     );
     assert_eq!(
-        follow.said(&voice_mute(true, false, false), 2),
+        follow
+            .said(&voice_mute(true, false, false), 2)
+            .map(|r| r.mute()),
         Some(Mute::Muted)
     );
     assert_eq!(
-        follow.said(&voice_mute(true, false, false), 3),
+        follow
+            .said(&voice_mute(true, false, false), 3)
+            .map(|r| r.mute()),
         None,
         "the republish"
     );
@@ -261,21 +267,32 @@ fn following_voice_mute_takes_its_edges_only() {
     // pai-voice restarted while muted: it says nothing until it has read its
     // record, then the same mute: nothing changes, nothing is kept.
     let mut after = mute::Follow::from(mute::read(dir.path()));
-    assert_eq!(after.said(&voice_mute(true, false, false), 9), None);
+    assert_eq!(
+        after
+            .said(&voice_mute(true, false, false), 9)
+            .map(|r| r.mute()),
+        None
+    );
     after.keep_in(dir.path()).unwrap();
     assert!(mute::read(dir.path()).unwrap().muted, "never a lift");
     // A paired computer's hold, and a sleep.
     assert_eq!(
-        after.said(&voice_mute(true, false, true), 10),
+        after
+            .said(&voice_mute(true, false, true), 10)
+            .map(|r| r.mute()),
         Some(Mute::Muted)
     );
     assert_eq!(
-        after.said(&voice_mute(true, true, false), 11),
+        after
+            .said(&voice_mute(true, true, false), 11)
+            .map(|r| r.mute()),
         Some(Mute::PutToSleep)
     );
     // A person's lift.
     assert_eq!(
-        after.said(&voice_mute(false, false, false), 12),
+        after
+            .said(&voice_mute(false, false, false), 12)
+            .map(|r| r.mute()),
         Some(Mute::Open)
     );
     after.keep_in(dir.path()).unwrap();
@@ -404,7 +421,7 @@ fn the_gate_follows_only_the_voices_kept_mute() {
     // The gate starts: the voice's republish is its first message.
     let said = heard_from("pai-voice.service").expect("the voice's mute");
     let mut follow = mute::Follow::from(None);
-    assert_eq!(follow.said(&said, 2), Some(Mute::Muted));
+    assert_eq!(follow.said(&said, 2).map(|r| r.mute()), Some(Mute::Muted));
     // Another writer's is never taken.
     assert_eq!(heard_from("pai-cloud.service"), None);
 }
@@ -431,6 +448,7 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        again: None,
     }
 }
 
@@ -928,6 +946,7 @@ fn a_stop_read_after_the_next_line_was_called_holds_nothing() {
     let read = CallVerdict {
         waited_ms: 2_000,
         ended_us: Some(9 * S),
+        again: None,
         ..judged("line-1", Some(CallKind::Stop), 10 * S)
     };
     for (called, quiet) in [(false, true), (true, false)] {
@@ -952,6 +971,7 @@ fn a_stop_judged_late_is_as_old_as_its_lines_end() {
     let read_late = CallVerdict {
         waited_ms: 2_000,
         ended_us: Some(9 * S),
+        again: None,
         ..judged("line-1", Some(CallKind::Stop), 10 * S)
     };
     assert_eq!(read_late.check(), Ok(()));
@@ -1046,7 +1066,7 @@ fn a_mute_shuts_at_once_and_a_lift_opens_once_kept() {
     assert!(gate.senses(10).open);
     let muted = mute::Record::of_ask(&gate_mute(true, false, GateMuteBy::Button), 1);
     let before = mute::before_kept(&muted).expect("a mute shuts before it is kept");
-    gate.muted(before);
+    gate.muted(before.mute());
     assert_eq!(shut_why(&gate, 11).as_deref(), Some("muted"));
     let lift = mute::Record::of_ask(&gate_mute(false, false, GateMuteBy::Button), 2);
     assert_eq!(mute::before_kept(&lift), None, "a lift waits for its keep");
@@ -1054,7 +1074,9 @@ fn a_mute_shuts_at_once_and_a_lift_opens_once_kept() {
     let mut follow = mute::Follow::from(None);
     // A change of voice/mute waiting to be kept, then an ask: the ask wins.
     assert_eq!(
-        follow.said(&voice_mute(true, true, false), 3),
+        follow
+            .said(&voice_mute(true, true, false), 3)
+            .map(|r| r.mute()),
         Some(Mute::PutToSleep)
     );
     follow.asked(dir.path(), muted).unwrap();
@@ -1090,22 +1112,42 @@ fn the_voice_never_lifts_a_mute_asked_of_the_gate() {
         voice_mute(false, false, false),
         voice_mute(true, false, false),
     );
-    assert_eq!(follow.said(&open, 1), None);
+    assert_eq!(follow.said(&open, 1).map(|r| r.mute()), None);
     let ask = |on: bool| mute::Record::of_ask(&gate_mute(on, false, GateMuteBy::Button), 2);
     follow.asked(dir.path(), ask(true)).unwrap();
-    assert_eq!(follow.said(&open, 3), None, "the republish");
-    assert_eq!(follow.said(&muted, 4), None);
-    assert_eq!(follow.said(&open, 5), None, "its own mute's lift");
+    assert_eq!(
+        follow.said(&open, 3).map(|r| r.mute()),
+        None,
+        "the republish"
+    );
+    assert_eq!(follow.said(&muted, 4).map(|r| r.mute()), None);
+    assert_eq!(
+        follow.said(&open, 5).map(|r| r.mute()),
+        None,
+        "its own mute's lift"
+    );
     let mut after = mute::Follow::from(mute::read(dir.path()));
-    assert_eq!(after.said(&open, 6), None, "its first word to a new gate");
+    assert_eq!(
+        after.said(&open, 6).map(|r| r.mute()),
+        None,
+        "its first word to a new gate"
+    );
     assert_eq!(mute::read(dir.path()).unwrap().mute(), Mute::Muted);
     // Lifted there while the voice says its own old mute: open, until it
     // mutes anew.
-    after.said(&muted, 7);
+    after.said(&muted, 7).map(|r| r.mute());
     after.asked(dir.path(), ask(false)).unwrap();
-    assert_eq!(after.said(&muted, 8), None, "the republish");
-    assert_eq!(after.said(&open, 9), None);
-    assert_eq!(after.said(&muted, 10), Some(Mute::Muted));
+    assert_eq!(
+        after.said(&muted, 8).map(|r| r.mute()),
+        None,
+        "the republish"
+    );
+    assert_eq!(after.said(&open, 9).map(|r| r.mute()), None);
+    assert_eq!(after.said(&muted, 10).map(|r| r.mute()), Some(Mute::Muted));
     after.keep_in(dir.path()).unwrap();
-    assert_eq!(after.said(&open, 11), Some(Mute::Open), "the voice's own");
+    assert_eq!(
+        after.said(&open, 11).map(|r| r.mute()),
+        Some(Mute::Open),
+        "the voice's own"
+    );
 }

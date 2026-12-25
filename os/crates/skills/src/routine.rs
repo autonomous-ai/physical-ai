@@ -10,7 +10,7 @@ use pai_local_time::LocalTime;
 use pai_msgs::{
     ClockStamp, ExpressionRestOp as Op, ExpressionRestPhase as Phase,
     ExpressionRestRequest as Request, ExpressionRestState as Receipt, ExpressionState, Faces,
-    MicrophonePrivacy, MutedBy, Voice, VoiceMute, VoiceState,
+    MicrophonePrivacy, Voice, VoiceMute, VoiceState,
 };
 use serde::Deserialize;
 use std::{
@@ -1024,7 +1024,7 @@ impl Manager {
 /// closed. Never said is awake: a lamp without either route.
 pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
-    if let Some(mute) = latest(VoiceMute::TOPIC)
+    if let Some(mute) = latest(VoiceMute::GATE_TOPIC)
         .and_then(|message| message.parse::<VoiceMute>().ok())
         .filter(|mute| mute.check().is_ok() && mute.muted)
     {
@@ -1045,31 +1045,6 @@ pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
         .then_some("the privacy switch is closed")
 }
 
-/// Why news refused while muted is not held for the lamp to be free
-/// ([`crate::say_held`]), or `None`: the person's privacy, the voice muted
-/// by them (or put to sleep) or the privacy switch read closed on
-/// `voice/privacy`, the newest word on each, however old. Unlike
-/// [`kept_asleep`], a reading not known (none yet, or a voice starting with
-/// the switch unread) is not privacy: a restart's wait holds the news. Nor
-/// is the restart guard's mute after a fault (`muted_by: restart_guard`,
-/// lamp-c0a4 16 Nov): not the person's choice, so its news is held. Every
-/// other mute, `muted_by` absent or unreadable included, stays private.
-pub fn private_for_news(bus: &Bus) -> Option<&'static str> {
-    let latest = |topic| bus.latest(topic).ok().flatten();
-    if latest(VoiceMute::TOPIC)
-        .and_then(|message| message.parse::<VoiceMute>().ok())
-        .is_some_and(|mute| {
-            mute.check().is_ok() && mute.muted && mute.muted_by != Some(MutedBy::RestartGuard)
-        })
-    {
-        return Some("the voice is muted");
-    }
-    latest(MicrophonePrivacy::TOPIC)
-        .and_then(|message| message.parse::<serde_json::Value>().ok())
-        .is_some_and(|privacy| privacy["physical_muted"] == serde_json::json!(true))
-        .then_some("the privacy switch is closed")
-}
-
 /// Why another program's call is not served now (#6128), or `None`: only a
 /// fresh lease that permits capture with the switch read open (or a lamp
 /// with no slide), and the voice neither muted nor put to sleep. Unlike
@@ -1077,7 +1052,7 @@ pub fn private_for_news(bus: &Bus) -> Option<&'static str> {
 /// private, not open: the voice itself treats it as closed.
 pub fn private_for_others(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
-    let mute = latest(VoiceMute::TOPIC).and_then(|message| message.parse::<VoiceMute>().ok());
+    let mute = latest(VoiceMute::GATE_TOPIC).and_then(|message| message.parse::<VoiceMute>().ok());
     let lease = latest(MicrophonePrivacy::TOPIC)
         .and_then(|message| message.parse::<MicrophonePrivacy>().ok());
     private_reading(
@@ -3154,7 +3129,7 @@ mod tests {
             let mut mute = f
                 .manager
                 .bus
-                .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+                .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
                 .unwrap();
             let mut privacy = f
                 .manager

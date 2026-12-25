@@ -33,6 +33,11 @@ pub struct WorldPerson {
     /// stand by then. An id in no list is a face no longer held.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
+    /// Their very face (contract 0.270), whoever `track` and `ids` take them for: those go on by
+    /// the time alone too, for whoever comes just after one was lost. What is written down of a
+    /// person goes by this. It stays on the lamp, and no skill or model is given it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<WorldFace>,
     /// Memory's id for them (contract 0.159; [`crate::known::is_person_id`]), while the eyes know
     /// whose this face is: what `memory/people/<person>` is told by ([`crate::person_topic`]).
     /// Never a name. It stays on the lamp, and no skill or model is given it. None is not known.
@@ -51,6 +56,19 @@ pub struct WorldPerson {
     pub speaking: bool,
     /// How long they have been there, in seconds.
     pub here_s: u32,
+    /// How long they had been out of the lamp's view before that, in seconds (contract 0.245):
+    /// only of one the eyes know, who was here before since `pai-world` began. None is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away_s: Option<u32>,
+}
+
+/// One face, for as long as the eyes hold it: by their word alone, never by a guess.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorldFace {
+    /// Its number, never given to another face, also not once the eyes begin again.
+    pub n: u64,
+    /// The passing ids it has had since the eyes began, newest last.
+    pub ids: Vec<String>,
 }
 
 /// An act under way, as `pai-world` holds it.
@@ -389,6 +407,10 @@ pub struct WorldHere {
     pub someone: bool,
     /// Since when it has been so, on the host's monotonic clock.
     pub since_us: u64,
+    /// With someone here: since when nobody had been, before they came (contract 0.271). Absent
+    /// when that isn't known: nobody left since `pai-world` started, or the eyes had stopped looking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nobody_since_us: Option<u64>,
 }
 
 /// Where the line a person is saying to the lamp is, as `hearing/turn` says
@@ -541,6 +563,8 @@ impl WorldView {
     pub const HAPPENED: &str = "happened";
     /// Memory's id for each of the people ([`WorldPerson::person`]).
     pub const PERSON: &str = "people.person";
+    /// Whose very face each one's is (contract 0.270).
+    pub const FACE: &str = "people.face";
     /// Which line the one attended to says ([`WorldFocus::line`]).
     pub const FOCUS_LINE: &str = "focus.line";
     pub const MEMORY: &str = "memory";
@@ -561,6 +585,7 @@ impl WorldView {
             Self::MEMORY,
             Self::SIGNALS,
             Self::PERSON,
+            Self::FACE,
             Self::FOCUS_LINE,
             Self::TIMERS,
             Self::TASKS,
@@ -626,6 +651,9 @@ impl WorldView {
                 .any(|before| before.track == person.track)
             {
                 return invalid(format!("track {} twice", person.track));
+            }
+            for id in person.face.iter().flat_map(|face| &face.ids) {
+                check_id("people.face.ids", id)?;
             }
             for id in &person.ids {
                 check_id("people.ids", id)?;
@@ -769,7 +797,7 @@ impl WorldEventKind {
 
     /// Whether the stream starts a step at once on it (the PM's list,
     /// #12464 c7972389981 and c7972805912): someone comes, goes or looks, a
-    /// face comes into view, a touch, its name, a laugh, a hand raised to it,
+    /// face comes into view or is known (0.245), a touch, its name, a laugh, a hand raised to it,
     /// a sudden sound. All else waits for
     /// the next step, a task's end too: the talker says its news at once.
     /// Any line heard brings several events (`talking`, `paused`,
@@ -782,6 +810,7 @@ impl WorldEventKind {
             Self::Arrived
                 | Self::Left
                 | Self::FaceCame
+                | Self::Known
                 | Self::Facing
                 | Self::Touch
                 | Self::Called

@@ -24,8 +24,6 @@ Everything the lamp remembers from one day to the next, on its own disk. No othe
 | Topic | Kind | Written by |
 |---|---|---|
 | `hearing/line` | event | `pai-voice` |
-| `memory/today` | kept | – |
-| `memory/week` | kept | – |
 | `mind/thread` (not yet) | kept | not yet: `pai-mind` |
 | `world/state` | kept | `pai-world` |
 

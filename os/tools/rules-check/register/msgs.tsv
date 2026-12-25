@@ -36,6 +36,8 @@ msgs/lib.rs VoiceState::LASTS	plumbing	how long a message is good for once its w
 msgs/memory_record.rs MOST_BYTES	plumbing	one row's size, the bus's own limit for an attachment
 msgs/memory_told.rs ABOUT_BYTES	plumbing	a bound on the message's size: a person's profile
 msgs/memory_told.rs ABOUT_LINES	plumbing	a bound on the message's size: a person's profile
+msgs/memory_told.rs LAST_BYTES	plumbing	The size of a message: each side of a line on a person's topic. Nothing the lamp does turns on it
+msgs/memory_told.rs LAST_LINES	plumbing	The size of a message: the newest lines on a person's topic; memory/recall has the rest. Nothing the lamp does turns on it
 msgs/memory_told.rs WEEK_BYTES	plumbing	a bound on the message's size: past it the older days give way
 msgs/memory_told.rs WEEK_DAYS	plumbing	what the topic is: the days before today it holds
 msgs/mood.rs MOOD_LASTS_US	plumbing	how long the mood is good for once its writer is gone, as mood/state had it
@@ -55,3 +57,5 @@ msgs/sound_classes.rs SOUND_KINDS_MOST	plumbing	the message's size: the top few 
 msgs/speaker_play.rs SpeakerPlay::SAMPLES_MOST	plumbing	a bound on the message's size: 100 ms, as a computer's sound to the speaker has
 msgs/status.rs OF	plumbing	the names of the parts the function reads; the model picks one
 msgs/tasks.rs TASK_WORK_MOST_CHARS	plumbing	How long the words of one piece of work may be on tasks/progress and in the world, sixteen of them at most; a longer one says that it is cut, and the whole answer is in tasks/read
+msgs/tasks.rs TaskWork::BEFORE_THIS_START	plumbing	the `line_us` of work from before the lamp's start, whose clock is gone
+msgs/tasks.rs TaskWork::NEVER_BEGAN	plumbing	the number `untold` has for work that never began and so has no last word

@@ -504,6 +504,7 @@ impl FixtureProvider {
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
+                ..
             }
             | ProviderInput::StopWords {
                 request,
@@ -832,7 +833,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::Cases { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::Unclear { request, .. }
-        | ProviderOutput::NewsAnswered { request, .. }        | ProviderOutput::StopAnswered { request }
+        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
@@ -841,6 +842,7 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::PieceOver { request }
         | ProviderOutput::WordsEnd { request, .. }
         | ProviderOutput::AnswerReady { request, .. }
+        | ProviderOutput::PauseJudged { request, .. }
         | ProviderOutput::StayedQuiet { request }
         | ProviderOutput::Stages { request, .. } => Some(*request),
         ProviderOutput::Transcript { request, .. } => *request,
@@ -1187,7 +1189,6 @@ mod timed_tests {
                     privacy_generation: state.microphone_generation(),
                     text: String::new(),
                     quoted: false,
-                    news: false,
                 },
             )
             .unwrap();
@@ -1228,7 +1229,6 @@ mod timed_tests {
                         privacy_generation: state.microphone_generation(),
                         text: String::new(),
                         quoted: false,
-                        news: false,
                     },
                 )
                 .is_err()
