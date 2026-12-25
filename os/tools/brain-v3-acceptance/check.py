@@ -584,7 +584,13 @@ def happened_once(messages, report):
     # A skill's words name no ask: they are known by the skill, a reminder's by what the voice calls it.
     by_skill = lambda p, s: p.get("who") == "skills" and (s.get("app") or "") == str(p.get("what")).partition(".")[2] or (
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
+    # What the lamp did is the act, never its pieces, whose ends carry the act's id as their `cause` (contract 0.197).
+    acts = {m.payload.get("id") for m in on(messages, "act/turns") if m.payload.get("kind") == "act"}
     for ask in {m.payload.get("ask"): m for m in came("robot/outcome")}.values():
+        if ask.payload.get("cause") in acts:
+            if went.count(ask.payload.get("ask")):
+                wrong.append(f"{ask.payload.get('what')}, a piece of an act, is there beside it")
+            continue
         # The body's own moves at rest, which nobody asked for, are no entry (World, #12831 c8034591135).
         if ask.payload.get("who") == "body" and not ask.payload.get("cause"):
             continue

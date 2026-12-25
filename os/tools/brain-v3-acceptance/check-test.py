@@ -2432,7 +2432,7 @@ def happened_test():
     line = {"n": 11, "kind": "heard", "at_us": 1, "ref": "l1", "heard": {"words": "I need to focus", "faced": True}}
     said = {"n": 12, "kind": "said", "at_us": 2, "ref": "a1", "said": {"text": "Okay.", "by": "lamp", "answers": "l1"}}
     nod = {"n": 13, "kind": "outcome", "at_us": 3, "ref": "b1", "went": {"who": "body", "what": "move.nod", "outcome": "did"}}
-    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None):
+    def run(*lists, reply=False, in_state=False, forget=None, reminder=False, went="did", more_heard=None, act=False):
         r = Recording().world(4.0)
         def tell(at, listed):
             state = next(row for row in r.rows if row.get("header", {}).get("topic") == "world/state")
@@ -2447,6 +2447,9 @@ def happened_test():
         if more_heard is not None:
             r.add(24.3, "robot/outcome", {"ask": "a2", "cause": "l1", "who": "voice", "what": "say", "outcome": "did", "at_us": int(24.3 * S),
                                           "took_ms": 300, "heard": more_heard}, source="voice")
+        if act:
+            r.add(24.0, "act/turns", {"id": "f1", "cause": "t1", "from": "thought", "kind": "act", "turn": "given"}, source="act")
+            r.outcome(24.4, "f1-0", "f1", who="body", what="move.bow", outcome="did").outcome(24.5, "f1", "t1", who="body", what="act.bow_twice", outcome="did")
         if forget:
             r.add(forget, "memory/forgot_one", {}, source="memory")
         if reminder:
@@ -2475,6 +2478,12 @@ def happened_test():
     expect("happened: a world that says no list fails", (int("FAIL happened-" in printed), printed), 1, "no list of what happened")
     _, printed = Recording().add(5.0, "world/state", {"people": []}, source="someone").run("thought-step")
     expect("a check that found nothing to look at says so", (0, printed), 0, "INFO nothing-to-check: no message these look at: happened-once, signals-as-said, talks-heard, turns-whole")
+    bow = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "f1", "went": {"who": "body", "what": "act.bow_twice", "outcome": "did"}}
+    piece = {"n": 15, "kind": "outcome", "at_us": 5, "ref": "f1-0", "went": {"who": "body", "what": "move.bow", "outcome": "did"}}
+    expect("happened: an act told alone, without its pieces, passes", run([line, said, nod, bow], [bow], act=True), 0, "PASS happened-once")
+    expect("happened: a piece told beside its act fails", run([line, said, nod, bow, piece], [bow, piece], act=True), 1,
+           "FAIL happened-once: move.bow, a piece of an act, is there beside it")
+    expect("happened: an act never told fails", run([line, said, nod], [nod], act=True), 1, "FAIL happened-once: body act.bow_twice did is there 0")
     expect("happened: a line told twice fails", run([line, said, nod], [line, said, nod, dict(line, n=14)]), 1, "FAIL happened-once: a line heard is there 2")
     expect("happened: a line never told fails", run([said, nod], [nod]), 1, "FAIL happened-once: a line heard is there 0")
     expect("happened: a say told by its words and by its end fails",
