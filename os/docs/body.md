@@ -4520,6 +4520,28 @@ hand on lamp-52e6 on 2026-10-15, see
 `docs/verification/give-way-hand-lamp-52e6/`). With `--give-way off` the body
 does exactly what it did before the option, write for write.
 
+**Catching a moving joint during a gesture (#12964).** A quiet motor at
+the point where it stopped gives no evidence that the hand has gone.
+A blocked turn under rising pressure, or sustained contact above the
+joint's own bound, leaves the encoder position in `Stall::grip`. Pitch
+must be above its load bound because it carries the head. The arm uses
+the same measured weight margin and firm contact load as the stall and
+lead checks. The two wrist axes yield together, as do the two arm axes.
+Base yaw yields independently. Each axis recovers on its own reading.
+
+The point of contact survives a change of goal, the end of the gesture
+and the end of ordinary easing. When the next move asks for travel,
+its goal stays within `FOLLOW_NET` of that point until the encoder moves
+beyond its jitter under light load. A lift of the arm waits at the
+contact point so that the arm taking its own weight can be felt. The
+return starts at the last written goal and advances by at most
+`FOLLOW_NET` per step until it meets the requested path. The hand signal
+reports pressure. A quiet reading can clear that signal without clearing
+the contact position. The grip keeps torque on. Range, tip, load and
+temperature checks still apply, and a protective sit-down, fold or
+shutdown takes priority. These changes have been tested in simulation
+only. A yield in the body can precede the actual drop in motor load.
+
 **Both modes: a joint that pushes without moving is told to stop.** Any
 of the five joints the body writes (the three it commands; the shoulder
 and the elbow of a lamp given `--stand`) whose goal is more than 6 counts

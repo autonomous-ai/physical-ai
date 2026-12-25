@@ -6021,9 +6021,71 @@ fn in_hand_after(steps: &mut u16, is: Sample, bound: u16, from: u16, goal: u16) 
     Some(is.position.abs_diff(from) > HAND_MOVED)
 }
 
+/// A motor stopped in flight. A quiet motor at the stopped position
+/// tells us nothing about whether the hand has gone. Only the encoder
+/// following a small part of a wanted move does.
+#[derive(Clone, Copy, Debug, Default)]
+enum Grip {
+    #[default]
+    Free,
+    Caught(u16),
+    Returning,
+}
+
+impl Grip {
+    fn caught(self) -> bool {
+        matches!(self, Self::Caught(_))
+    }
+
+    fn goal(&mut self, asked: u16, written: u16, read: Sample, fold: Option<u16>) -> u16 {
+        if let Self::Caught(at) = *self {
+            // Keep the next goal within a following step of the point of
+            // contact, even across a reversal or a change of clip. Never
+            // accumulate steps from the last goal while the encoder is still.
+            let free = read.position.abs_diff(at) > STOOD_JITTER
+                && match fold {
+                    Some(_) => read.load <= ARM_CARRIES_MOST,
+                    None => {
+                        read.load <= STALL_LOAD && read.position.abs_diff(written) <= STALL_SLACK
+                    }
+                };
+            if !free {
+                // A hand carrying the head beyond the small demand takes
+                // the point of contact with it. Do not pull it back.
+                if fold.is_none()
+                    && read.position.abs_diff(written) > STALL_SLACK
+                    && read.position.abs_diff(at) > STOOD_JITTER
+                {
+                    *self = Self::Caught(read.position);
+                    return read.position;
+                }
+                // A held arm already has its weight to take up when the
+                // hand goes away. A lead can exactly balance that weight
+                // and leave a released arm looking stuck.
+                if fold.is_some_and(|down| asked.abs_diff(down) > at.abs_diff(down)) {
+                    return at;
+                }
+                return asked.clamp(at.saturating_sub(FOLLOW_NET), at.saturating_add(FOLLOW_NET));
+            }
+            *self = Self::Returning;
+        }
+        if matches!(self, Self::Returning) {
+            if written.abs_diff(asked) > FOLLOW_NET {
+                return asked.clamp(
+                    written.saturating_sub(FOLLOW_NET),
+                    written.saturating_add(FOLLOW_NET),
+                );
+            }
+            *self = Self::Free;
+        }
+        asked
+    }
+}
+
 /// One joint pushing at a goal it does not reach, under `--give-way`.
 #[derive(Clone, Copy, Debug, Default)]
 struct Stall {
+    grip: Grip,
     /// Steps in a row it has pushed without moving, and where it was when
     /// they began.
     steps: u16,
@@ -6137,6 +6199,32 @@ impl KeptStop {
 }
 
 impl Stall {
+    fn blocked(&self, index: usize, is: Sample, before: Sample, limits: &Limits) -> bool {
+        if self.grip.caught() {
+            return false;
+        }
+        // A rise in pressure at the same encoder position is fresh
+        // evidence. A repeated read of one high load is not.
+        let rising = before.position.abs_diff(is.position) <= STOOD_JITTER && before.load < is.load;
+        let Some(&bound) = limits.load.get(index) else {
+            // The lead already knows this much load is a hand. Below
+            // that, require rising pressure above the arm's own weight.
+            return is.load >= LEAD_HAND_LOAD
+                || (self.steps != 0
+                    && is.load > ARM_CARRIES_MOST
+                    && (rising || is.load.saturating_sub(before.load) > ARM_STALL_MARGIN));
+        };
+        // A pitch can stop below a goal under its own weight. Roll and
+        // yaw carry no weight. Keep the pitch's own contact bound.
+        let firm = is.load > bound;
+        self.steps != 0
+            && (firm || COMMANDED[index] != Joint::WristPitch)
+            && (rising
+                || (firm
+                    && self.steps >= u16::from(CONTACT_STEPS)
+                    && self.at.abs_diff(is.position) <= STOOD_JITTER))
+    }
+
     /// One step of a joint whose goal is `goal` and of which `wanted` is
     /// wanted; `moving`, while a move plays, is that with the move's offset
     /// laid over. True when it has just been told to stop pushing; `again`
@@ -9042,8 +9130,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         // lamp (23 Dec) every one of the 10 stops its recording shows was
         // such a one, at 132 to 180, and a move asked within two seconds of
         // one was dropped as `a hand holds it`.
-        let in_hand_now = (0..3)
-            .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
+        let caught = stalls
+            .iter()
+            .any(|stall| stall.grip.caught() && stall.pressed);
+        let in_hand_now = caught
+            || (0..3)
+                .any(|index| easing[index] > 0 && (felt[index] || stopped_short[index].is_none()))
             || test_held;
         // An unprompted gesture, a skill's or idle life's, is an invitation:
         // whatever `--arbitration`, it ends the moment a conversation begins
@@ -12297,6 +12389,30 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 }
             }
         }
+        // Keep contact through a changing pose, before anti-tip, reach and
+        // the wire's range guards. A safety fold always owns the joints.
+        let can_yield = in_a_hand && !arm_rests && stand_velocity == 0.0 && !slumped;
+        if !can_yield {
+            for stall in &mut stalls {
+                stall.grip = Grip::Free;
+            }
+        } else if !blind && let Some(last) = report.last {
+            for (i, joint) in COMMANDED.into_iter().enumerate() {
+                goals[i] = stalls[i]
+                    .grip
+                    .goal(goals[i], written[i], last[joint.index()], None);
+            }
+            if let Some(up) = standing {
+                for (i, joint) in ARM.into_iter().enumerate() {
+                    arm_goals[i] = stalls[COMMANDED.len() + i].grip.goal(
+                        arm_goals[i],
+                        arm_written[i],
+                        last[joint.index()],
+                        Some(up.folded[i]),
+                    );
+                }
+            }
+        }
         // The pose a move is laid over, before the arm's own bounds: what the
         // move did is told against it (`crate::travel`).
         let under_move: [f32; 5] = std::array::from_fn(|index| match index {
@@ -12667,6 +12783,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         }
         // A write below that fails changes nothing and is tried again.
         let mut failed: Option<String> = None;
+        let previous_samples = report.last;
         report.last = Some(samples);
         poses.read(now, &samples);
         if stand > 0.0 && stand_velocity >= 0.0 {
@@ -12940,7 +13057,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             // A hand from the test input is said as a push too, so what
             // ends on a push (a skill's search, the voice's) can be run
             // from it (#2904).
-            hand: (0..3).any(|index| (held[index] && felt[index]) || stalled_hand[index] > 0)
+            hand: caught
+                || (0..3).any(|index| (held[index] && felt[index]) || stalled_hand[index] > 0)
                 || test_held,
             tipping: report.tipping,
             gesture_fates: std::mem::take(&mut gesture_fates),
@@ -13067,6 +13185,32 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                             report.stalls[3 + index] = report.stalls[3 + index].saturating_add(1);
                         }
                         stopped_pushing[joint.index()] = true;
+                    }
+                }
+            }
+        }
+        // The wrist and the arm each turn on two axes. If one stops
+        // against a hand, do not drive the other into the same hand on
+        // the next beat. Each axis comes back on its own encoder.
+        if can_yield
+            && gesturing
+            && let Some(previous) = previous_samples
+        {
+            let joints = [COMMANDED[0], COMMANDED[1], COMMANDED[2], ARM[0], ARM[1]];
+            for part in [0..2, 2..3, 3..5] {
+                let blocked = part.clone().find(|&i| {
+                    let joint = joints[i];
+                    stalls[i].blocked(i, samples[joint.index()], previous[joint.index()], &limits)
+                });
+                if let Some(i) = blocked {
+                    for axis in part {
+                        stalls[axis].grip = Grip::Caught(samples[joints[axis].index()].position);
+                    }
+                    stopped_pushing[joints[i].index()] = true;
+                    if i >= COMMANDED.len() {
+                        report.stalls[i] = report.stalls[i].saturating_add(1);
+                    } else {
+                        report.eased[i] = report.eased[i].saturating_add(1);
                     }
                 }
             }
@@ -13661,10 +13805,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                         load: is.load,
                     });
                 } else {
-                    commanded[index] = f32::from(is.position).clamp(
-                        low[index].min(commanded[index]),
-                        high[index].max(commanded[index]),
-                    );
+                    commanded[index] = if stalls[index].grip.caught() && !stay {
+                        f32::from(bus.hold_at(*joint, is.position))
+                    } else {
+                        f32::from(is.position).clamp(
+                            low[index].min(commanded[index]),
+                            high[index].max(commanded[index]),
+                        )
+                    };
                     velocity[index] = 0.0;
                     easing[index] = EASE_STEPS;
                     // Where it stood: one that has not moved since it last
@@ -13744,7 +13892,9 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     pinned[index] = touched;
                     eased_at.rotate_left(1);
                     eased_at[EASES_ALLOWED - 1] = report.steps;
-                    report.eased[index] = report.eased[index].saturating_add(1);
+                    if !stalls[index].grip.caught() {
+                        report.eased[index] = report.eased[index].saturating_add(1);
+                    }
                 }
             } else if rests_short(
                 &limits,

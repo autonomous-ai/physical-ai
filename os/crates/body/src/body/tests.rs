@@ -32803,3 +32803,92 @@ fn a_lamp_sitting_low_plays_every_recording_with_the_arm_it_has_room_for() {
         }
     });
 }
+
+#[test]
+fn a_quiet_grip_survives_reversals_and_lets_go_on_measured_travel() {
+    // Roll on dance_twist, #12964. The encoder is outside the resting
+    // pose. Quiet at the point of contact is no proof of release.
+    let at = 2_242_u16;
+    let mut grip = Grip::Caught(at);
+    let mut written = 2_058;
+    let mut read = Sample {
+        position: at,
+        ..Sample::default()
+    };
+    for goal in [2_058, 2_450, 2_058] {
+        for _ in 0..=EASE_STEPS {
+            written = grip.goal(goal, written, read, None);
+            assert!(written.abs_diff(at) <= STALL_SLACK);
+            assert!(grip.caught());
+            read.position = at + STOOD_JITTER;
+        }
+    }
+    // Now the servo follows. Catch up from what was written, never
+    // by all the travel the dance demanded during the grip at once.
+    read.position = written;
+    let mut next = grip.goal(2_058, written, read, None);
+    assert!(!grip.caught());
+    while written != 2_058 {
+        assert!(next < written && written - next <= FOLLOW_NET);
+        written = next;
+        read.position = written;
+        next = grip.goal(2_058, written, read, None);
+    }
+}
+
+#[test]
+fn a_caught_arm_keeps_its_support_until_it_takes_its_weight_again() {
+    for down in [2_000, 3_000] {
+        let at = 2_500_u16;
+        let up = if down < at { at + 60 } else { at - 60 };
+        let mut grip = Grip::Caught(at);
+        let mut read = Sample {
+            position: at,
+            ..Sample::default()
+        };
+        assert_eq!(grip.goal(up, up, read, Some(down)), at);
+        assert_eq!(grip.goal(up, at, read, Some(down)), at);
+        read.position = if down < at {
+            at - FOLLOW_NET
+        } else {
+            at + FOLLOW_NET
+        };
+        read.load = LEAD_HAND_LOAD;
+        assert_eq!(grip.goal(up, at, read, Some(down)), at);
+        read.load = STALL_LOAD;
+        let next = grip.goal(up, at, read, Some(down));
+        assert!(!grip.caught());
+        assert!(next.abs_diff(at) <= FOLLOW_NET && next.abs_diff(up) < at.abs_diff(up));
+    }
+}
+
+#[test]
+fn a_base_stopped_mid_turn_is_not_driven_again_when_the_load_falls() {
+    let ms = Duration::from_millis;
+    let (_, free) = held_lift_run(Some(&HELD_LIFT_TURN), |_| {});
+    let start = free
+        .iter()
+        .find(|s| s.4 == Some(HELD_LIFT_TURN.name))
+        .unwrap()
+        .0;
+    let from = start + ms(300);
+    let until = from + ms(6_000);
+    let held = free.iter().find(|s| s.0 >= from).unwrap().2[2];
+    assert!(held.abs_diff(HOME[2]) > HAND_MOVED);
+    let (report, seen) = held_lift_run(Some(&HELD_LIFT_TURN), |lamp| {
+        lamp.hand = Some((from, until, YAW, f32::from(held)));
+        lamp.strains = vec![(from, from + ms(200), YAW, 400)];
+    });
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert!(
+        seen.iter()
+            .any(|s| s.0 >= from && s.0 <= from + ms(200) && s.3)
+    );
+    for s in seen.iter().filter(|s| s.0 >= from + ms(500) && s.0 < until) {
+        assert!(s.1[2].abs_diff(s.2[2]) <= STALL_SLACK, "{s:?}");
+    }
+    assert!(
+        seen.iter()
+            .any(|s| s.0 > until && s.2[2].abs_diff(held) > HAND_MOVED)
+    );
+}
