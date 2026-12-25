@@ -176,8 +176,9 @@ impl Input {
         Input::Verdict,
         Input::Forgot,
         Input::ForgotOne,
-        Input::Outcome,
+        // An act's turn before its pieces' ends: with both waiting, a look reads one after the other.
         Input::Turns,
+        Input::Outcome,
         Input::Decision,
         Input::Mood,
         Input::Health,

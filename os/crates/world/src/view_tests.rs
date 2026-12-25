@@ -824,6 +824,40 @@ fn the_pieces_of_an_act_are_not_told_and_the_act_is_once() {
     assert!(lamp.passed.is_empty(), "{:?}", lamp.passed);
 }
 
+/// A busy lamp reads both in one look, one topic after the other: an act's turn first, so that a
+/// piece which failed at once is still known for one.
+#[test]
+fn an_acts_turn_is_read_before_a_piece_that_waits_with_it() {
+    let root = tempfile::tempdir().unwrap();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let mut ears: Vec<_> = (Input::ALL.into_iter())
+        .filter(|input| matches!(input, Input::Turns | Input::Outcome))
+        .map(|input| {
+            let topic = input.topic_and_type().0;
+            (input, bus.subscribe(topic, "world").unwrap())
+        })
+        .collect();
+    let event = |topic, by| bus.publisher(topic, pai_bus::Kind::Event, by).unwrap();
+    let (mut turns, mut outcomes) = (event("act/turns", "act"), event("robot/outcome", "body"));
+    let at = pai_bus::monotonic_us();
+    let turn = json!({"id": "d-1-0", "from": "talk", "kind": "act", "turn": "given", "at_us": at});
+    turns.publish_json(at, &turn).unwrap();
+    for (ask, cause, what, went) in [
+        ("act-7-0", "d-1-0", "move.custom", "failed"),
+        ("d-1-0", "l-1", "act.tada", "did"),
+    ] {
+        let outcome = told("body", ask, Some(cause), what, went, at);
+        outcomes.publish_json(at, &outcome).unwrap();
+    }
+    let (mut world, mut counts) = (World::default(), Counts::default());
+    let now = || (at, crate::read::unix_ms());
+    crate::read::look_on(&mut world, &mut ears, None, &mut counts, &now);
+    assert_eq!((counts.received, counts.unreadable), (3, 0));
+    let last = world.view(at, false).lamp.unwrap().last;
+    let last: Vec<_> = last.iter().map(|act| act.act.as_str()).collect();
+    assert_eq!(last, ["act.tada"]);
+}
+
 #[test]
 fn the_last_acts_keep_the_newest_eight() {
     let mut run = Replay::new();
