@@ -139,7 +139,8 @@ struct Replied {
     result: Option<Value>,
     /// Of a talk, once the talker answered.
     worded: Option<Worded>,
-    /// Of work for the agent, or a setting: how the ask ended, when its program tells no end of it.
+    /// Of work for the agent, a setting, or a move the body was never asked: how the ask ended, when
+    /// its program tells no end of it.
     ends: Option<Went>,
 }
 
@@ -161,6 +162,14 @@ impl Replied {
         Self {
             why: why.into(),
             ..Self::default()
+        }
+    }
+
+    /// Its part was never asked, so its end is told here.
+    fn ended(self, went: Went) -> Self {
+        Self {
+            ends: Some(went),
+            ..self
         }
     }
 
@@ -2035,6 +2044,13 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                         false => named_setting(args),
                     },
                 }),
+                turns::Ask::Move { cause, name, .. } => Some(Ended {
+                    ask: id.clone(),
+                    cause: cause.clone(),
+                    who: pai_msgs::Actor::Body,
+                    what: pai_msgs::RobotOutcome::act(pai_msgs::RobotOutcome::MOVE, Some(name))
+                        .unwrap_or_else(|| pai_msgs::RobotOutcome::MOVE.to_owned()),
+                }),
                 _ => None,
             };
             let clients = Clients {
@@ -2170,19 +2186,19 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if name == pai_msgs::BodyMoveRequest::STAND && drawn.is_none() {
                 let was = match height(bus) {
                     Ok(was) => was,
-                    Err(error) => return Replied::failed(&error),
+                    Err(error) => return Replied::failed(&error).ended(Went::Failed),
                 };
                 // After a restart, the height there is taken for theirs.
                 let person = *clients.theirs.get_or_insert(was);
                 // One that names no height is at the person's.
                 let to = share.unwrap_or(person);
                 if to > person && !theirs {
-                    return Replied::refused(PERSON_ASKED_LOWER);
+                    return Replied::refused(PERSON_ASKED_LOWER).ended(Went::Dropped);
                 }
                 if to != was
                     && let Err(error) = keep_height(bus, to)
                 {
-                    return Replied::failed(&error);
+                    return Replied::failed(&error).ended(Went::Failed);
                 }
                 if theirs {
                     *clients.theirs = Some(to);
@@ -4020,6 +4036,13 @@ mod tests {
             },
         )
         .unwrap();
+        let mut ends = bus
+            .subscribe_typed(
+                pai_msgs::RobotOutcome::TOPIC,
+                "test",
+                pai_msgs::RobotOutcome::TYPE,
+            )
+            .unwrap();
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let gate = turns::Gate {
             senses_open: Some(true),
@@ -4057,17 +4080,25 @@ mod tests {
             act.taken(&request, taken, 7);
             let own = !takes && from != "talk";
             if own {
-                // An earlier one's answer may still be there.
-                let answer = loop {
-                    let answer = act.answers.recv_timeout(Duration::from_secs(5)).unwrap();
-                    if answer.id == request.id {
-                        break answer;
+                // Whoever asked hears why, though the body was never asked.
+                let until = std::time::Instant::now() + Duration::from_secs(5);
+                let end: pai_msgs::RobotOutcome = loop {
+                    act.read(7);
+                    if let Some(end) = ends.recv(Duration::from_millis(20)).unwrap() {
+                        break end.parse().unwrap();
                     }
+                    assert!(std::time::Instant::now() < until, "{n}: no end told");
                 };
-                assert_eq!(answer.replied.why, PERSON_ASKED_LOWER);
-                assert!(!answer.replied.accepted);
+                assert_eq!(
+                    (&*end.ask, &*end.what, end.outcome, end.why.as_deref()),
+                    (
+                        &*request.id,
+                        "move.stand",
+                        Went::Dropped,
+                        Some(PERSON_ASKED_LOWER)
+                    )
+                );
                 assert_eq!(height(&bus).unwrap(), kept);
-                act.turns.outcome(&request.id, &Went::Dropped, &gate, 7);
                 continue;
             }
             let call = body
