@@ -352,7 +352,8 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
 - **A hand kept on the head a second** (Controls' head Stroke) is leaned
   into: the head lifts a hair and tilts toward it (`LEAN`: pitch -0.015,
   roll 0.02 rad, authored, to be looked at on a lamp), easing in over 0.5 s.
-  It lasts while the head's state says that contact is still there, and eases
+  It lasts while the head's state says that contact is still there, or that it
+  pets the head (`world/state`'s `signals.pat`), and eases
   out over 0.6 s once it is gone, or once the state has said nothing for
   0.5 s, so a stopped Controls never leaves it leaning. Only awake, and only
   with the body free.

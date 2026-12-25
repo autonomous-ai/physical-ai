@@ -6,7 +6,8 @@
 //! told what the ring's own loop tells it: the light `ring.rs` settled, its
 //! pattern, its ease and its pixels, the mood's breath and feeling, and what
 //! the voice is doing. `DIR/ring.json` stays the stand-in's plain view.
-//! Not drawn: the eye, a hand's countdown, the buttons' warnings, an update's
+//! With `--pads`, a hand on the head too, as `controls/touch_state` says it.
+//! Not drawn: the eye, the buttons' warnings, an update's
 //! breath, the night's asleep face and the output caps. Nor are the words
 //! dimmed when the lamp's own mind turned its light down (`Face::dims_words`):
 //! the film shows them brighter than the lamp draws them.
@@ -15,6 +16,7 @@ use crate::scene::{Clock, LOOK_EVERY, clock_path};
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::{Voice, VoiceLevel, VoiceState};
 use pai_ring_loop::ring_face::{Face, Mood};
+use pai_ring_loop::ring_head::RingHead;
 use pai_ring_loop::ring_light;
 use pai_ring_loop::ring_mood::RingMood;
 use serde_json::json;
@@ -35,6 +37,8 @@ pub struct RingFilm {
     out: BufWriter<File>,
     face: Face,
     mood: RingMood,
+    /// A hand on the head, read as the lamp's ring reads it.
+    head: RingHead,
     /// A scene's clock, which the mood is stamped on in a scene.
     scene: Option<SceneNow>,
     voice: Subscriber,
@@ -54,6 +58,7 @@ impl RingFilm {
                 Some(clock) => RingMood::over(clock.bus(bus_root)?)?,
                 None => RingMood::on(bus_root)?,
             },
+            head: RingHead::on(bus_root)?,
             scene: clock.map(|clock| SceneNow { clock, last: None }),
             voice: bus.subscribe_typed(VoiceState::TOPIC, SOURCE, VoiceState::TYPE)?,
             level: bus.subscribe_typed(VoiceLevel::TOPIC, SOURCE, VoiceLevel::TYPE)?,
@@ -85,6 +90,7 @@ impl RingFilm {
         let breath = self.mood.tick(mood_now);
         self.face.feels(self.mood.felt());
         self.face.breath(breath);
+        self.face.hand(self.head.tick(now_us));
         let pixels = draw(&mut self.face, given, self.doing, loud, now_us);
         if self.last.as_ref() != Some(&pixels) {
             writeln!(
