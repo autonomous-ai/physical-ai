@@ -3458,6 +3458,7 @@ dependencies = [
  "pai-model-standin",
  "pai-msgs",
  "pai-schedule",
+ "pai-services",
  "pai-volume",
  "reqwest",
  "rustix",

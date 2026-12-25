@@ -1507,17 +1507,28 @@ impl Senses for BusSenses {
     }
 
     fn read_account(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
-        use pai_msgs::ServicesReadRequest as Ask;
+        use pai_msgs::ServicesReadRequest;
         let ask = json!({"line": line, "args": args});
-        self.asked_of_the_accounts(&self.account_reads, (Ask::SERVICE, Ask::STEM), &ask)
-            .map(crate::accounts::told)
+        self.asked_of_the_accounts(
+            &self.account_reads,
+            (ServicesReadRequest::SERVICE, ServicesReadRequest::STEM),
+            &ask,
+        )
+        .map(crate::accounts::told)
     }
 
     fn prepare_change(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
-        use pai_msgs::ServicesPrepareRequest as Ask;
+        use pai_msgs::ServicesPrepareRequest;
         let ask = json!({"line": line, "args": args});
-        self.asked_of_the_accounts(&self.account_changes, (Ask::SERVICE, Ask::STEM), &ask)
-            .map(crate::accounts::prepared)
+        self.asked_of_the_accounts(
+            &self.account_changes,
+            (
+                ServicesPrepareRequest::SERVICE,
+                ServicesPrepareRequest::STEM,
+            ),
+            &ask,
+        )
+        .map(crate::accounts::prepared)
     }
 
     fn brief(&self, skill: &str) -> Option<String> {

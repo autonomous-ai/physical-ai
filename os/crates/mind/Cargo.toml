@@ -54,6 +54,8 @@ pai-bus = { path = "../bus", features = ["test-seam"] }
 # The scripted model, for the program test on the scene's clock, the first words' time and the tasks'
 # answers (tests only).
 pai-model-standin = { path = "../model-standin" }
+# What pai-services offers to read and change, for the count of os/tools/account-count: never linked.
+pai-services = { path = "../services" }
 
 [lints]
 workspace = true
