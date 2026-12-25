@@ -354,6 +354,9 @@ before that.
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
   the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
+- **What holds its loop** for 50 ms or more is a line in `/run/pai-acts/stalls-act.log`, with what the lamp did
+  then (`pai_ipc::stalls`). A line of its own log never does: the journal takes it or it is dropped and counted
+  (`pai_ipc::log_relay`).
 - **A person's stop** (on `act/request` since contract 0.151, from `pai-gate.service` alone, each `id`
   once, read before any other request): every turn ends, as every part
   ends what it has under way. A step's later moves, the talks still waiting
