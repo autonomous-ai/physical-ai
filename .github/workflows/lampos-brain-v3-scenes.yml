@@ -355,6 +355,10 @@ jobs:
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-dance-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a skill looks for a thing: down at the desk, to the left and to the right, each look made"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "work it offers by itself, in one sentence, starts on his yes (contract 0.109)"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py seam-offer-yes --root "$HOME/.lampsim" --no-build

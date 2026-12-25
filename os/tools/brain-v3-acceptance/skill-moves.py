@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""A skill's own dance, played beside a scene as an agent's script would play it (`skill-dance`, `skill-dance-stop`):
+"""A skill's own moves, played beside a scene as an agent's script would play them (`skill-dance`, `skill-dance-stop`, `skill-look`):
 
-    skill-dance.py LAMP_FOLDER PAI_BUS
+    skill-moves.py LAMP_FOLDER PAI_BUS WORD MOVE...
 
-It begins at the first line that asks for a dance, asks `pai-act` for one move at a time (`act/ask`), each once the one before it is over
-(`robot/outcome`), and ends at the first that was not done, as a stop leaves it. It prints what became of each: names and times, no words."""
+It begins at the first line with WORD in it, asks `pai-act` for one move at a time (`act/ask`), each once the one before it is over
+(`robot/outcome`), and ends at the first that is cut or refused, as a stop leaves it. After one the body drops it goes on to the next, as an
+agent would. It prints what became of each: names and times, no words."""
 import json
 import os
 import queue
@@ -13,11 +14,10 @@ import sys
 import threading
 import time
 
-MOVES = ("bob", "tilt", "music_groove", "bob")
 OVER_S = 30
 
 
-def main(folder, pai_bus):
+def main(folder, pai_bus, word, *moves):
     # Topics on the scene's clock; an ask on the host's, as every caller's.
     asks = [pai_bus, "--root", os.path.join(folder, "bus")]
     topics = asks + ["--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene"]
@@ -38,26 +38,26 @@ def main(folder, pai_bus):
     taps = [follow("hearing/line"), follow("robot/outcome")]
     try:
         lines, ends = taps[0][1], taps[1][1]
-        while "dance" not in (lines.get().get("words") or "").lower():
+        while word not in (lines.get().get("words") or "").lower():
             pass
         begun = time.monotonic()
-        for n, move in enumerate(MOVES):
-            ask, asked = f"skill-dance-{n}", time.monotonic()
+        for n, move in enumerate(moves):
+            ask, asked = f"skill-moves-{n}", time.monotonic()
             request = {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "from": "talk", "action": {"kind": "body", "what": move}}
             told = subprocess.run(asks + ["call", "act/ask", "pai_msgs/ActAsk", json.dumps(request), "--private", "on"], capture_output=True, text=True)
             if told.returncode:
                 return print(f"{move}: not asked: {told.stderr.strip().splitlines()[-1:]}", flush=True)
             answer, given = json.loads(told.stdout), time.monotonic()
             if answer.get("turn") == "refused":
-                return print(f"{move}: refused, {answer.get('why') or (answer.get('result') or {}).get('error')}: the dance ends there", flush=True)
+                return print(f"{move}: refused, {answer.get('why') or (answer.get('result') or {}).get('error')}: it ends there", flush=True)
             end = {}
             while end.get("ask") != ask:
                 end = ends.get(timeout=OVER_S)
             print(f"{move}: {end['outcome']}{', ' + str(end['why']) if end.get('why') else ''}; answered in {(given - asked) * 1000:.0f} ms, "
                   f"over after {time.monotonic() - asked:.1f} s", flush=True)
-            if end["outcome"] != "did":
-                return print("the dance ends there", flush=True)
-        print(f"danced, {time.monotonic() - begun:.1f} s from his line", flush=True)
+            if end["outcome"] == "cut":
+                return print("it ends there", flush=True)
+        print(f"all asked, {time.monotonic() - begun:.1f} s from his line", flush=True)
     except queue.Empty:
         print(f"nothing told that the move was over in {OVER_S} s", flush=True)
     finally:

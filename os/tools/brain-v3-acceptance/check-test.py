@@ -54,7 +54,7 @@ class Recording:
                                               "tasks_running": tasks_running})
 
     def outcome(self, at_s, ask, cause, took_ms=800, who="voice", outcome="did", what="say", words_s=None,
-                host_ahead_s=0):
+                host_ahead_s=0, why=None):
         """An act's end. A say's words begin at `words_s`, or as it was asked. `host_ahead_s`: stamped
         on the host's clock, that far ahead of the scene's."""
         if outcome == "did" and what.split(".")[0] in ("say", "talk"):
@@ -62,7 +62,7 @@ class Recording:
             self.add(began_s, "voice/state", {"state": "speaking"}).add(at_s, "voice/state", {"state": "resting"})
         at_s += host_ahead_s
         return self.add(at_s, "robot/outcome", {"ask": ask, "cause": cause, "who": who, "what": what,
-                                                "outcome": outcome, "why": None, "by": None,
+                                                "outcome": outcome, "why": why, "by": None,
                                                 "at_us": int(at_s * S), "took_ms": took_ms},
                         **({"clock": "9f0c-kernel-boot"} if host_ahead_s else {}))
 
@@ -1539,7 +1539,7 @@ def skill_dance_test():
         if stop:
             r.add(19.0, "voice/heard", {"text": "Hey Lamp, stop.", "finished": True})
         for n, (name, how, (start, end)) in enumerate(zip(moves, ends, over)):
-            r.outcome(end, f"skill-dance-{n}", "talk", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
+            r.outcome(end, f"skill-moves-{n}", "talk", took_ms=int((end - start) * 1000), who="body", what=f"move.{name}", outcome=how)
         return r.world(45.0).run("skill-dance-stop" if stop else "skill-dance")
     cut = dict(stop=True, ends=("did", "did", "cut"), over=((13, 14), (14.1, 16), (16.1, 19.4)))
     expect("skill-dance: four moves, one at a time, passes", run(), 0, "PASS danced-whole")
@@ -1547,14 +1547,28 @@ def skill_dance_test():
     expect("skill-dance: one dropped fails", run(ends=("did", "dropped")), 1, "FAIL danced-whole")
     expect("skill-dance: another order fails", run(moves=("tilt", "bob", "music_groove", "bob")), 1, "FAIL danced-whole")
     expect("skill-dance: two at once fails", run(over=((13, 14), (13.2, 16), (16.1, 24), (24.1, 25))), 1, "FAIL one-at-a-time: begun over the one before: ['tilt']")
-    script = open(os.path.join(HERE, "skill-dance.py")).read()
-    expect("skill-dance: the check wants the moves the script asks", (int(f"MOVES = {json.dumps(check.SKILL_MOVES)[1:-1].join('()')}" not in script), script), 0, "MOVES")
+    scenes = open(os.path.join(HERE, "run-scene.py")).read()
+    for word, moves in (("dance", check.SKILL_MOVES), ("keys", check.SKILL_LOOKS)):
+        asked = json.dumps(["skill-moves.py", word, *moves])[1:-1]
+        expect(f"skill-moves: the check wants what the script asks at {word}", (int(asked not in scenes), scenes), 0, asked)
     expect("skill-dance: no move asked fails", run(ends=()), 1, "FAIL moves-asked")
     expect("skill-dance-stop: the move is cut and no other comes, passes", run(**cut), 0, "PASS stopped-within-1s: music_groove ended cut, 400 ms")
     expect("skill-dance-stop: cut 2 s late fails", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 21))}), 1, "FAIL stopped-within-1s")
     expect("skill-dance-stop: played on to its end fails", run(**{**cut, "ends": ("did", "did", "did")}), 1, "FAIL stopped-within-1s")
     expect("skill-dance-stop: one more move fails", run(**{**cut, "ends": ("did", "did", "cut", "did"), "over": (*cut["over"], (20, 21))}), 1, "FAIL no-other")
     expect("skill-dance-stop: over before he said it is no case", run(**{**cut, "over": ((13, 14), (14.1, 16), (16.1, 18))}), 1, "FAIL case-moving")
+
+
+def skill_look_test():
+    def run(ends=("did", "did", "did"), looks=check.SKILL_LOOKS):
+        r = Recording().world(4.0).add(12.0, "voice/heard", {"text": "Hey Lamp, can you look for my keys?", "finished": True})
+        for n, (name, how) in enumerate(zip(looks, ends)):
+            r.outcome(20 + 6 * n, f"skill-moves-{n}", "talk", took_ms=5000, who="body", what=f"move.{name}", outcome=how, why=None if how == "did" else "anti_tip")
+        return r.world(50.0).run("skill-look")
+    expect("skill-look: three looks made passes", run(), 0, "PASS aim-desk")
+    expect("skill-look: the desk refused, as from the usual stand, fails and says why", run(ends=("dropped", "did", "did")), 1, "FAIL aim-desk: dropped: anti_tip")
+    expect("skill-look: and the others still count", run(ends=("dropped", "did", "did")), 1, "PASS aim-right")
+    expect("skill-look: a place never looked at fails", run(looks=check.SKILL_LOOKS[:2]), 1, "FAIL aim-right: never asked")
 
 
 def cut_then_go_on_test():
@@ -2635,6 +2649,7 @@ def main():
     cut_by_sound_test()
     cut_then_go_on_test()
     skill_dance_test()
+    skill_look_test()
     exact_lines_test()
     learned_test()
     note_test()
