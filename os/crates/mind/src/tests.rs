@@ -6359,8 +6359,8 @@ fn the_time_zone_tells_the_country_and_not_the_town() {
     let told = prompt(&library::todays(), Some(&world), None, &[]);
     assert!(
         told.contains(
-            "\nYour time zone is Asia/Ho_Chi_Minh, as a person set it. It tells you the country at \
-             most: your town may be another than the one in its name."
+            "\nYour time zone is Asia/Ho_Chi_Minh, as a person set it. From it you know the \
+             country; your town may be another than the one in its name."
         ),
         "{told}"
     );
