@@ -12963,7 +12963,6 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
                 misnamed: false,
-                unheard: String::new(),
                 at_us: crate::clock::now_us(),
             });
         }
