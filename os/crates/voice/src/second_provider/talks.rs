@@ -15,7 +15,7 @@ use pai_bus::{
     Bus,
     service::{Client, Server, Writer},
 };
-use pai_msgs::{AnswerEnd, TalkPiece};
+use pai_msgs::{AnswerEnd, MindDecision, TalkPiece};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
@@ -104,6 +104,44 @@ impl Hand {
             Err(_) => Err("unavailable".to_owned()),
         }
     }
+}
+
+/// The minds running now, as the bus lists them: each shows it is alive on
+/// `mind/decision` from its start, between decisions too. None when the bus
+/// can't be read, which tells nothing of them.
+fn minds(bus: &Bus) -> Option<Vec<(u32, String)>> {
+    let running = bus.publishers(MindDecision::TOPIC).ok()?;
+    Some(running.into_iter().map(|one| (one.pid, one.boot)).collect())
+}
+
+/// `answer`, for as long as a mind that ran as it was asked still runs. One that
+/// is gone, or has started again since, has the line no more: the answer has
+/// failed then, and the person is told, rather than waited for.
+pub(crate) fn while_its_mind_runs(
+    bus: Bus,
+    answer: BoxStream<'static, Event>,
+) -> BoxStream<'static, Event> {
+    /// How often the bus is looked at: it lists what runs, and tells no end.
+    const LOOK_EVERY: Duration = Duration::from_millis(250);
+    let asked = minds(&bus);
+    stream::unfold(Some((answer, bus, asked)), |state| async move {
+        let (mut answer, bus, asked) = state?;
+        loop {
+            // What it wrote before it went is said first.
+            tokio::select! {
+                biased;
+                event = answer.next() => return event.map(|event| (event, Some((answer, bus, asked)))),
+                () = tokio::time::sleep(LOOK_EVERY) => {}
+            }
+            let (Some(asked), Some(now)) = (&asked, minds(&bus)) else {
+                continue;
+            };
+            if !now.iter().any(|mind| asked.contains(mind)) {
+                return Some((Err(net::Error::Transport("mind")), None));
+            }
+        }
+    })
+    .boxed()
 }
 
 struct Talk {
@@ -281,6 +319,24 @@ impl Talks {
         drop(open);
         self.begun.notify_waiters();
         Ok(())
+    }
+
+    /// The mind will not answer `line`, as what it waits for never reached it:
+    /// the turn that waits for its answer, or begins to within
+    /// [`net::STALL`], has a failed one.
+    pub(crate) fn no_answer(&self, line: &str) {
+        let now_us = pai_ipc::monotonic_us();
+        let stall_us = u64::try_from(net::STALL.as_micros()).unwrap_or(u64::MAX);
+        let failed = TalkPiece {
+            talk: format!("{line}-lost"),
+            n: 1,
+            text: String::new(),
+            marks: Vec::new(),
+            ended: Some(AnswerEnd::Failed),
+            why: None,
+            back_at: None,
+        };
+        let _ = self.take(failed, Some(line), Some(now_us + stall_us), now_us);
     }
 
     /// Its writer stops the talk `id`: nothing more of it is said.

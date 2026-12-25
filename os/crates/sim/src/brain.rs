@@ -689,6 +689,8 @@ pub fn heard_line(
         sound: None,
         opened: Some(OpenedBy::Person),
         care: false,
+        harm: false,
+        cut_answer: false,
     }
 }
 

@@ -572,6 +572,22 @@ fn a_line_has_its_words_only_when_final_and_says_why_exactly_when_called() {
         ..not_called
     };
     assert_eq!(serde_json::to_value(&care).unwrap()["care"], json!(true));
+    // Words of harm are a care turn's, and only a sound that is over cut an answer.
+    let with = |change: fn(&mut HearingLine)| {
+        let mut line = care.clone();
+        change(&mut line);
+        line.check()
+    };
+    assert_eq!(with(|line| line.harm = true), Ok(()));
+    assert!(with(|line| (line.harm, line.care) = (true, false)).is_err());
+    let cut = |line: &mut HearingLine| (line.r#final, line.cut_answer) = (true, true);
+    assert_eq!(with(cut), Ok(()));
+    assert!(with(|line| line.cut_answer = true).is_err());
+    let worded = |line: &mut HearingLine| {
+        (line.r#final, line.cut_answer) = (true, true);
+        line.words = Some("wait".into());
+    };
+    assert!(with(worded).is_err());
     // A slot is a number: a name is not read as one.
     assert!(
         serde_json::from_value::<HearingLine>(json!({"line": "l", "final": true,
@@ -2907,6 +2923,13 @@ fn a_note_goes_to_the_mind_by_a_private_ask() {
             .is_err()
         );
     }
+    // The end of a line's second reading may have brought no words.
+    let none = MindHearRequest {
+        words: String::new(),
+        again: true,
+        ..ask
+    };
+    assert_eq!(none.check(), Ok(()));
     let taken: MindHearReply = contract(json!({"accepted": true}), &["accepted"]);
     assert_eq!(taken.check(), Ok(()));
 }

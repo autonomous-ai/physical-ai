@@ -798,10 +798,19 @@ pub struct HearingLine {
     /// from a writer before it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened: Option<OpenedBy>,
-    /// Its words say a person might harm themselves (contract 0.121): no
-    /// reader keeps them, or a note of them, past the moment.
+    /// It belongs to a care turn (contract 0.121): its words say a person might harm themselves, or
+    /// ask who they can call soon after such words. No reader keeps them, or a note of them, past
+    /// the moment.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub care: bool,
+    /// Its own words say a person might harm themselves (contract 0.153): it is answered at once,
+    /// whoever it was said to, so no reader waits for `call/verdict`. Then `care` is true too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub harm: bool,
+    /// Of a sound with no words (contract 0.153): it ended the mind's answer part way, and the voice
+    /// holds a turn open for what the mind says now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub cut_answer: bool,
 }
 
 /// Who opened a line (`hearing/line`'s `opened`, contract 0.114).
@@ -835,6 +844,12 @@ impl HearingLine {
         check_face(self.face.as_deref(), self.who)?;
         if !self.r#final && (self.words.is_some() || self.sound.is_some() || self.faced) {
             return invalid("a line has its words, sound and faced only once it is final".into());
+        }
+        if self.harm && !self.care {
+            return invalid("words of harm belong to a care turn".into());
+        }
+        if self.cut_answer && (!self.r#final || self.words.is_some()) {
+            return invalid("cut_answer is of a sound that is over and had no words".into());
         }
         if let Some(words) = &self.words
             && (words.trim().is_empty() || words.len() > Self::WORDS_MOST)

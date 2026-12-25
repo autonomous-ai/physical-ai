@@ -171,6 +171,63 @@ async fn an_answer_that_never_comes_or_stops_coming_has_failed() {
     assert_eq!(begun.elapsed(), net::STALL);
 }
 
+/// A line whose mind isn't there, is gone or has started again since fails in a moment, not after
+/// [`net::STALL`]; what was written before it went is said. With its mind there it is waited for.
+#[tokio::test]
+async fn an_answer_whose_mind_is_gone_fails_at_once() {
+    let root = pai_ipc::eyes_who::test_root();
+    std::fs::create_dir_all(&root).unwrap();
+    let bus = Bus::new(&root).unwrap();
+    let gone = Some(Err(net::Error::Transport("mind")));
+    let soon = Duration::from_secs(5);
+    let asked = |talks: &Talks| while_its_mind_runs(bus.clone(), answer(talks));
+    let mind = || {
+        let declared = MindDecision::declaration();
+        bus.publisher_declared(MindDecision::TOPIC, &declared, "mind")
+            .unwrap()
+    };
+    let talks = Talks::default();
+    let none = tokio::time::timeout(soon, asked(&talks).next()).await;
+    assert_eq!(none, Ok(gone.clone()), "no mind");
+
+    for starts_again in [false, true] {
+        let first = mind();
+        let talks = Talks::default();
+        let mut coming = asked(&talks);
+        let waited = tokio::time::timeout(Duration::from_millis(800), coming.next()).await;
+        assert!(waited.is_err(), "its mind is there, and thinks");
+        talks.take(piece(1, "One. "), LINE, None, 1).unwrap();
+        drop(first);
+        let _second = starts_again.then(mind);
+        assert_eq!(coming.next().await, Some(text("One. ")));
+        let after = tokio::time::timeout(soon, coming.next()).await;
+        assert_eq!(after, Ok(gone.clone()), "started again: {starts_again}");
+        assert_eq!(coming.next().await, None);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// The end of a line's second reading that never reached the mind fails the line's answer at once,
+/// whether its turn waits already or comes to it after.
+#[tokio::test]
+async fn a_second_reading_the_mind_never_had_is_a_failed_answer() {
+    for turn_first in [true, false] {
+        let talks = Talks::default();
+        let failed = [Err(net::Error::Status(502))];
+        let said: Vec<Event> = if turn_first {
+            let (said, ()) = tokio::join!(answer(&talks).collect(), async {
+                tokio::task::yield_now().await;
+                talks.no_answer("h-1.2-3");
+            });
+            said
+        } else {
+            talks.no_answer("h-1.2-3");
+            answer(&talks).collect().await
+        };
+        assert_eq!(said, failed, "turn first: {turn_first}");
+    }
+}
+
 /// A line typed on the lamp comes from the voice's other process, and is said on `hearing/line` by
 /// this one, which hears: its id goes back, beside a talk's pieces from another of its threads.
 #[test]

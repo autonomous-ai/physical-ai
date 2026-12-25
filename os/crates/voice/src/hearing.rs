@@ -300,6 +300,7 @@ impl Hearing {
             for line in &mut self.lines {
                 line.words = None;
                 line.sound = None;
+                (line.care, line.harm, line.cut_answer) = (false, false, false);
             }
             self.end(at_us);
             while let Some(mut waiting) = self.waiting.pop_front() {
@@ -539,6 +540,11 @@ impl Hearing {
             sound.heard_by = heard_by;
             sound.early = take_early(waiting.request);
         }
+        let care = take_care(waiting.request).unwrap_or_else(|| {
+            let harm = crate::care_line::said_harm(words);
+            crate::care_line::Heard { harm, turn: harm }
+        });
+        let cut_answer = take_cut_answer(waiting.request) && words.is_empty();
         let mut most = words.len().min(HearingLine::WORDS_MOST);
         while !words.is_char_boundary(most) {
             most -= 1;
@@ -556,7 +562,9 @@ impl Hearing {
             words: (most > 0).then(|| words[..most].to_owned()),
             sound,
             opened: Some(opened),
-            care: crate::care_line::said_harm(words),
+            care: care.turn && most > 0,
+            harm: care.harm && most > 0,
+            cut_answer,
         });
     }
 
@@ -618,6 +626,8 @@ impl Hearing {
             sound: None,
             opened: Some(OpenedBy::Typed),
             care: crate::care_line::said_harm(words),
+            harm: crate::care_line::said_harm(words),
+            cut_answer: false,
         });
         Some(line)
     }
@@ -643,6 +653,8 @@ impl Hearing {
             sound: None,
             opened: None,
             care: false,
+            harm: false,
+            cut_answer: false,
         });
     }
 
@@ -905,6 +917,58 @@ fn take_early(request: u64) -> bool {
     true
 }
 
+/// What each request's words are to the lamp's care, until its line is said
+/// final. Memory only.
+static CARE: std::sync::Mutex<VecDeque<(u64, crate::care_line::Heard)>> =
+    std::sync::Mutex::new(VecDeque::new());
+
+/// What `request`'s words, told next, are to the lamp's care: its final line
+/// says so in `care` and `harm`.
+pub fn care(request: u64, heard: crate::care_line::Heard) {
+    let mut kept = CARE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|(of, _)| *of != request);
+    kept.push_back((request, heard));
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+fn take_care(request: u64) -> Option<crate::care_line::Heard> {
+    let mut kept = CARE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|(of, _)| *of == request)?;
+    kept.remove(at).map(|(_, heard)| heard)
+}
+
+/// The requests that ended the mind's answer part way, until their line is
+/// said final. Memory only.
+static CUT_ANSWER: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
+
+/// `request`, a sound with no words, ended the mind's answer part way, and its
+/// turn waits for what the mind says now: its final line says so in
+/// `cut_answer`.
+pub fn cut_answer(request: u64) {
+    let mut kept = CUT_ANSWER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    kept.retain(|of| *of != request);
+    kept.push_back(request);
+    while kept.len() > PLACED_MOST {
+        kept.pop_front();
+    }
+}
+
+pub(crate) fn take_cut_answer(request: u64) -> bool {
+    let mut kept = CUT_ANSWER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let at = kept.iter().position(|of| *of == request);
+    at.and_then(|at| kept.remove(at)).is_some()
+}
+
 /// The requests whose turn a paired computer opened, until their line is
 /// said final. Memory only.
 static BY_A_COMPUTER: std::sync::Mutex<VecDeque<u64>> = std::sync::Mutex::new(VecDeque::new());
@@ -1114,6 +1178,8 @@ pub fn words(request: u64, text: &str) {
 pub fn begun(request: u64) {
     // Requests count from 1 again after a mute.
     take_early(request);
+    take_care(request);
+    take_cut_answer(request);
     TOLD.begun(request);
 }
 
@@ -1167,6 +1233,19 @@ pub fn final_of(request: u64) -> Option<Option<String>> {
         .rev()
         .find(|(of, _)| *of == request)
         .map(|(_, line)| line.clone())
+}
+
+/// [`line_of`] once it is known: `request`'s words may be told and its final
+/// line not said yet. None for a request that has no line.
+pub async fn line_known(request: u64) -> Option<String> {
+    let mut came = finals_came();
+    loop {
+        if let Some(line) = final_of(request) {
+            return line;
+        }
+        // Never an error: the sender is never dropped.
+        let _ = came.changed().await;
+    }
 }
 
 /// `pai-call` settled `line`.

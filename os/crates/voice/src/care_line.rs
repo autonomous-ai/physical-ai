@@ -99,6 +99,15 @@ impl CareLines {
     }
 }
 
+/// What a heard line is to the lamp's care ([`Care::of_words`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Heard {
+    /// Its words say a person might harm themselves.
+    pub harm: bool,
+    /// It belongs to a care turn.
+    pub turn: bool,
+}
+
 /// When the fixed line was last said, for [`AGAIN_AFTER`].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Said {
@@ -509,6 +518,18 @@ impl Care {
                         && format!(" {} ", words(line)).contains(&format!(" {heard} "))
                 })
             })
+    }
+
+    /// What a line of `words`, heard at `now`, is: whether they say a person
+    /// might harm themselves, and aren't the lamp's own care line heard back;
+    /// and whether it belongs to a care turn, by those words or by asking who
+    /// to call within the hold after one.
+    pub fn of_words(&self, words: &str, now: std::time::Instant) -> Heard {
+        let harm = said_harm(words) && !self.own_line_heard(words, now);
+        Heard {
+            harm,
+            turn: harm || (self.holds(now) && asks_who_to_call(words)),
+        }
     }
 
     /// Whether what nobody asked for is still held at `now`: within

@@ -66,12 +66,41 @@ impl Notes {
     /// Hands `line`'s words over, and gives the id its talk comes under.
     /// Blocks for as long as the mind takes to have it: a moment.
     pub(crate) fn give(&self, bus: &Bus, line: &AgentLine) -> io::Result<String> {
+        self.ask(
+            bus,
+            MindHearRequest {
+                line: own_id(),
+                words: line.words.trim().to_owned(),
+                care: line.care,
+                again: false,
+            },
+        )
+    }
+
+    /// Tells the mind that the second reading of the heard `line` is over,
+    /// with its `words` or none. Blocks as [`Self::give`] does.
+    pub(crate) fn read_again(
+        &self,
+        bus: &Bus,
+        line: String,
+        words: String,
+        care: bool,
+    ) -> io::Result<()> {
+        let words = words.trim().to_owned();
+        self.ask(
+            bus,
+            MindHearRequest {
+                line,
+                words,
+                care,
+                again: true,
+            },
+        )
+        .map(drop)
+    }
+
+    fn ask(&self, bus: &Bus, note: MindHearRequest) -> io::Result<String> {
         const WITHIN: Duration = Duration::from_secs(1);
-        let note = MindHearRequest {
-            line: own_id(),
-            words: line.words.trim().to_owned(),
-            care: line.care,
-        };
         note.check()
             .map_err(|error| io::Error::other(error.to_string()))?;
         let body = serde_json::to_value(&note)?;

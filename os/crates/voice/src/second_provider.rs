@@ -1801,9 +1801,8 @@ async fn asked_in_its_place(shared: &Shared, request: u64) -> Option<overtaken::
 /// Whether `words` say a person might harm themselves, and aren't the lamp's
 /// own care line heard back (`PAI_CARE_LINE`, #7689).
 fn harm_said(shared: &Shared, words: &str) -> bool {
-    shared.care.as_ref().is_some_and(|care| {
-        crate::care_line::said_harm(words) && !care.own_line_heard(words, Instant::now())
-    })
+    let care = shared.care.as_ref();
+    care.is_some_and(|care| care.of_words(words, Instant::now()).harm)
 }
 
 /// The overtaken line `request` to ask, once settled, if its verdict is one
@@ -1856,6 +1855,49 @@ struct WordsOwed {
     every: Owed,
     /// Told as the turn is over, however it ends.
     overtaken: Arc<overtaken::Overtaken>,
+}
+
+impl Shared {
+    /// [`Self::every_line`], which says first what the words are to the
+    /// lamp's care, as this voice itself takes them.
+    fn telling_words(&self) -> Option<EveryLine> {
+        let (every, care) = (self.every_line.clone()?, self.care.clone());
+        Some(Arc::new(move |request, words| {
+            if let Some(care) = &care {
+                crate::hearing::care(request, care.of_words(words, Instant::now()));
+            }
+            every(request, words);
+        }))
+    }
+}
+
+/// The second reading of a line Parakeet heard, owed to the mind, which
+/// answers the line once it is over: told once, and told as none when the turn
+/// ends any other way, so the mind waits for no reading that will not come.
+struct ReadingOwed {
+    shared: Arc<Shared>,
+    request: u64,
+    told: bool,
+}
+
+impl ReadingOwed {
+    fn tell(&mut self, words: Option<&str>) {
+        if std::mem::replace(&mut self.told, true) {
+            return;
+        }
+        let words = words.unwrap_or_default();
+        let care = self.shared.care.as_ref();
+        let care = care.is_some_and(|care| care.of_words(words, Instant::now()).turn);
+        self.shared
+            .services
+            .read_again(self.request, words.to_owned(), care);
+    }
+}
+
+impl Drop for ReadingOwed {
+    fn drop(&mut self) {
+        self.tell(None);
+    }
 }
 
 impl WordsOwed {
@@ -9404,7 +9446,7 @@ impl Engine {
                         marks.clone(),
                         WordsOwed {
                             request,
-                            every: Arc::new(Mutex::new(self.shared.every_line.clone())),
+                            every: Arc::new(Mutex::new(self.shared.telling_words())),
                             overtaken: self.shared.overtaken.clone(),
                         },
                     ),
@@ -11787,6 +11829,11 @@ async fn spoken(
     // When it began, on the microphone's clock.
     let mut kept_from_us: Option<u64> = None;
     let keep_sound = heard_by == Some(crate::second_config::SttModel::Parakeet);
+    let mut reading = (keep_sound && shared.services.agent_route()).then(|| ReadingOwed {
+        shared: shared.clone(),
+        request,
+        told: false,
+    });
     let mut listener = match connected {
         Ok(listener) => listener,
         Err(error) => {
@@ -13153,7 +13200,17 @@ async fn spoken(
         .as_deref()
         .filter(|_| text.trim().is_empty())
         .unwrap_or(&text);
-    owed.tell(&persons_words(&shared, request, words, &said, &marks));
+    let told = persons_words(&shared, request, words, &said, &marks);
+    // Known before it is told, so that the mind says what comes now for the
+    // sound this turn waits on, and for no other.
+    if agent
+        && told.trim().is_empty()
+        && line_words.is_none()
+        && kept_round::cut_in_part(&shared, request).is_some()
+    {
+        crate::hearing::cut_answer(request);
+    }
+    owed.tell(&told);
     if !shared
         .emit(ProviderOutput::Transcript {
             request: None,
@@ -14696,6 +14753,9 @@ async fn spoken(
             true => reread(&shared, request, &kept_sound, kept_from_us).await,
             false => None,
         };
+        if let Some(reading) = &mut reading {
+            reading.tell(again.as_deref());
+        }
         let words = again.unwrap_or(words);
         // Words of self-harm in either reading.
         let harm = care_caught || harm_said(&shared, &words);
@@ -19485,6 +19545,10 @@ impl Services for LettingGo {
         name: &str,
     ) -> futures_util::stream::BoxStream<'static, net::Result<ChatEvent>> {
         self.0.agent_talk(name)
+    }
+
+    fn read_again(&self, request: u64, words: String, care: bool) {
+        self.0.read_again(request, words, care);
     }
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {
         self.0.listen()

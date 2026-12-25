@@ -633,6 +633,8 @@ pub struct Mind {
     aloud_turn: tokio::sync::Mutex<()>,
     /// The lines with no answer heard yet.
     waiting: std::sync::Mutex<Vec<aloud::Waiting>>,
+    /// Lines kept until their second reading is over.
+    readings: std::sync::Mutex<aloud::Readings>,
     /// How many lines are being answered, whoever says the words.
     answering: AtomicU64,
     /// The words the mind's own asks last gave the voice.
@@ -993,6 +995,7 @@ impl Mind {
             aloud: AtomicU64::new(0),
             aloud_turn: tokio::sync::Mutex::default(),
             waiting: std::sync::Mutex::default(),
+            readings: std::sync::Mutex::default(),
             answering: AtomicU64::new(0),
             last_say: std::sync::Mutex::default(),
             last_cut: std::sync::Mutex::default(),
