@@ -26,6 +26,11 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 | `say` for think fast and think slow | 0.1.48 |
 | `pai program deploy` takes the library along to an older lamp | 0.1.46 |
 
+## 0.1.113rc16.dev0 · not released
+
+- Coach a home gym session with Lamp or Reachy Mini: `pai env open my-home-gym`.
+  Variation 6 has two people lifting at once.
+
 ## 0.1.113rc15 · release candidate 15
 
 - `pai env submit` ends with your run's link, not its score. Watch the run on the site for about a minute, signed in, and the site shows its score. The next run in that environment can start then. Practice has no limit.
