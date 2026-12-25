@@ -5365,14 +5365,15 @@ def microphone_result(case, events):
     mode, act = case["mode"], case["act"]
     if starts[0]["samples"] != case["word"]["samples"]:
         wrong.append("wrong clip length")
+    expected = case.get("transcript", "Stop.")
     sent, text = rows("transcript/sent"), rows("voice/heard", start)
-    if not rows("ask/end") or len(rows("voice/heard")) != 2 or len(text) != 1 or text[0]["p"].get("text") != "Stop.":
-        wrong.append("expected opening question and Stop. transcript")
+    if not rows("ask/end") or len(rows("voice/heard")) != 2 or len(text) != 1 or text[0]["p"].get("text") != expected:
+        wrong.append("expected opening question and designated transcript")
     if len(sent) != 1 or not 600_000 <= sent[0]["us"] - end <= 620_000:
         wrong.append("transcript outside the 600 ms target plus one microphone frame")
-    lines = [e for e in rows("hearing/line", start) if e["p"].get("words") == "Stop."]
+    lines = [e for e in rows("hearing/line", start) if e["p"].get("words") == expected]
     if len(lines) != 1:
-        wrong.append("missing or repeated Stop. on hearing/line")
+        wrong.append("missing or repeated transcript on hearing/line")
     if events[-1]["us"] < end + 10_000_000:
         wrong.append("less than ten seconds watched after the word")
     detections = rows("stop/heard", start)
@@ -5404,7 +5405,16 @@ def microphone_result(case, events):
         if off and any(active(e["p"]) for e in timeline if e["us"] > off[0]["us"]):
             wrong.append(f"{what} resumed")
 
-    if not act or mode == "story":
+    if mode == "waiting":
+        ended = [e for e in rows("voice/line") if e["us"] < start]
+        asks = [e for e in rows("act/request") if e["p"].get("action", {}).get("kind") == "talk"
+                and "so funny" in str(e["p"]) and e["us"] < start]
+        if not ended or not asks or asks[0]["us"] >= ended[-1]["us"]:
+            wrong.append("remark not asked during the answer")
+        if any(e["p"].get("state") == "speaking" for e in rows("voice/state", start)):
+            wrong.append("the lamp spoke again")
+        details.append(f"remark={when(asks)}")
+    elif not act or mode == "story":
         speaking = [e for e in rows("voice/state") if e["p"].get("state") == "speaking"]
         if mode == "short" and (not speaking or end - speaking[0]["us"] > 2_000_000):
             wrong.append("word outside the first two seconds")
@@ -5450,7 +5460,7 @@ def scene_made_spoken_stop(messages, report, args, requests):
         with open(os.path.join(os.path.dirname(args.cases), "audio.log")) as handle:
             events = [json.loads(line) for line in handle if line.startswith("{") and line.endswith("}\n")]
         wrong, trace = microphone_result(case, events)
-        if not any(m.payload.get("words") == "Stop." for m in on(messages, "hearing/line")):
+        if not any(m.payload.get("words") == case.get("transcript", "Stop.") for m in on(messages, "hearing/line")):
             wrong.append("no transcript in the bus recording")
         with open(os.path.join(os.path.dirname(args.cases), "detector.log")) as handle:
             log = handle.read()

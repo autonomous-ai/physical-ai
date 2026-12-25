@@ -581,17 +581,20 @@ def arrivals(draw):
 def spoken_stop(seed, folder):
     """Use the same stop clip in each setting. The audio driver sends its transcript 600 ms later."""
     pair, kind = divmod((int(seed) - 1) % 40, 4)
-    row = 2 * pair
     mode = ("short", "dance", "light", "story")[kind]
+    if int(seed) > 40:
+        pair, kind = divmod((int(seed)-41) % 20, 2)
+        mode = ("misheard", "waiting")[kind]
+    row = 2 * pair
     clips = Path(__file__).with_name("stop-audio")
     info = {c["file"]: c for c in json.loads((clips / "clips.json").read_text())}
-    ask = f"{row:02}-" + {"dance": "dance", "light": "show", "story": "story"}.get(mode, "answer") + ".pcm"
+    ask = f"{row:02}-" + {"dance": "dance", "light": "show", "story": "story", "misheard": "show"}.get(mode, "answer") + ".pcm"
     word = f"{row:02}-stop.pcm"
     for which, filename in (("ask", ask), ("stop", word)):
         data = (clips / filename).read_bytes()
         assert len(data) == 2 * info[filename]["samples"]
         (Path(folder) / f"{which}.pcm").write_bytes(data)
-    act = {"dance": "dance_body_wave", "light": "light_show", "story": "scanning"}.get(mode)
+    act = {"dance": "dance_body_wave", "light": "light_show", "story": "scanning", "misheard": "light_show"}.get(mode)
     # Stop in the opening two seconds of a short reply, or a few seconds into the act.
     delay = (2200 + 100 * row if act else 1020 + 12 * row) * 1000
     line = info[ask]["text"]
@@ -604,6 +607,18 @@ def spoken_stop(seed, folder):
     turns = [{"when": line[10:-1], "first_ms": 300, "say": answer}, {"again": True, "say": "Okay."}]
     case = dict(seed=int(seed), mode=mode, ask_us=14_000_000, delay_us=delay, act="act." + act if act else "",
                 request=info[ask], word=info[word])
+    if mode == "misheard":
+        case["transcript"] = ("So.", "Solve.")[pair % 2]
+    if mode == "waiting":
+        # pai-thought elects to make a remark while the answer has the voice.
+        # Leave the timing of its turn and any cancellation to pai-act and pai-mind.
+        case["delay_us"] = 220_000  # First audio frame spans the preceding 20 ms.
+        events.append((18, "laugh 0:19"))
+        turns.insert(0, {"when": "so funny", "first_ms": 1200, "every_ms": 5, "say": "What made you laugh?"})
+        script = Path(__file__).resolve().parents[2] / "crates/sim/scenes/seam-answer-waits.thought.json"
+        thoughts = json.loads(script.read_text())
+        thoughts["turns"] = [t for t in thoughts["turns"] if t.get("when") != "next meeting"]
+        (Path(folder) / "made.thought.json").write_text(json.dumps(thoughts))
     return events, turns, [case]
 
 
