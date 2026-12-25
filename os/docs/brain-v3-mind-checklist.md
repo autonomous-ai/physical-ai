@@ -160,7 +160,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 132 | A · personal memory scope | on | A fact put in another person's record. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 133 | A · one-face changes | on | A fleeting face match erased someone's facts. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 134 | A · held setup face | on | A bystander's "yes" attached to a face in setup. | Code | **R12**. In setup, `pai-memory`. Unchanged. |
-| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): a plain no drops the offer, and a new ask replaces it; dropped work lapses in `pai-tasks`. |
+| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Mind | The new brain asks nothing back: the asking is the yes ([0.268](contract/0.268.md)), and a person who changes their mind says so, which stops the work (`stop_agent_task`). The voice keeps its own. |
 | 136 | A · SOFT_START | on | Soft first words lost. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 137 | A · FIRST_WORDS, REPLY_END_REACH | on | A reply over the lamp's last syllable lost its first words. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 138 | A · --call-wait-ms | on | The lamp spoke over a caller's question. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
@@ -180,7 +180,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 152 | B · hand cancellation | on | Speech went on after a hand stop. | Code | **R5**. In `pai-voice`. Unchanged. |
 | 153 | B · care line | on | Someone in distress got no route to help. | Test | Signs of distress get a regional support line, in this answer or the next (#11792 puts it here; the PM may move it into the twelve). |
 | 154 | B · unasked creation | on | A skill installed that nobody asked for. | Code | **R12**. In `pai-skills`. Unchanged. |
-| 155 | B · task read-back | on | Delegated work started unconfirmed. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `start_agent_task` only prepares; the mind words the read-back. |
+| 155 | B · task read-back | on | Delegated work started unconfirmed. | Mind | Not carried over ([0.268](contract/0.268.md)): `start_agent_task` starts the work for the line that asks. When the model isn't sure what they want, it asks first. The voice keeps its own. |
 | 156 | B · REQUESTED_AUDIO | on | Requested audio talked over or lost. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 157 | B · quoted delivery | on | A reminder's words reworded, or an act added to it. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice` (`voice/say`). An authored line is spoken as written, with no act added. |
 | 158 | B · provider refusal notice | on | Silence when the model refused. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged: the fixed notice when the mind gives no answer. |
@@ -190,7 +190,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 162 | B · speech start and first punctuation | on | Choppy speech starts. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 163 | A · REPORTS stop exception | on | A request to stop sending reports had no effect. | Code | **R12**. In `pai-voice`, `pai-cloud`. Unchanged: "stop the reports" works even when the call was missed. |
 | 164 | B · interrupted service send | on | A send repeated after a cut. | Code | **R12**. In the service send. Unchanged. |
-| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `confirm_agent_task` only on a later line within 120 s, with no check of who said it, as the voice. |
+| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Mind | Can't happen in the new brain: no work waits for a yes ([0.268](contract/0.268.md)). The voice keeps its own. |
 | 166 | B · speech tags | on | Stage directions in brackets read aloud. | Drop | The mind's say ask carries words, and expression goes on its own. Nothing to strip. |
 | 167 | A · name detector | on | Room words taken as the name. | Code | Not one of the twelve: a detector's own job. In `pai-name`. Unchanged. |
 | 168 | A · HEAD_TOUCH | on | A brush counted as a tap. | Code | Not one of the twelve: a detector's own job. In `pai-controls`. Unchanged. |
@@ -317,7 +317,7 @@ Each Test row is one or more cases of [the mind's eval](../evals/mind/), named b
 | R4 | 118, 119 | `pai-voice` | `a_stop_before_the_acts_asks_none_of_them`, `a_caller_that_stops_reading_cuts_the_answer` |
 | R5 | 152 | `pai-voice`, `pai-body` | `a_stop_before_the_acts_asks_none_of_them`, `the_voice_hanging_up_before_a_word_stops_the_acts` |
 | R9 | 123, 124, 170 | `pai-gate`, through `gate/hold` | `an_act_the_gate_holds_is_not_asked_and_the_model_is_told_why`, `all_holds_every_act`, `the_gates_own_hold_never_holds_a_persons_line` |
-| R12 | 10, 126, 127, 128, 130, 131, 132, 133, 134, 135, 145, 146, 147, 154, 155, 163, 164, 165 | the actor that acts in the person's name | `only_the_lamps_own_settings_reach_the_model`, `an_act_outside_the_list_is_refused_before_any_ask` |
+| R12 | 10, 126, 127, 128, 130, 131, 132, 133, 134, 145, 146, 147, 154, 163, 164 | the actor that acts in the person's name | `only_the_lamps_own_settings_reach_the_model`, `an_act_outside_the_list_is_refused_before_any_ask` |
 
 ### Kept in code outside the twelve: 32 rows
 

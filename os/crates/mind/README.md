@@ -76,15 +76,12 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 | `set_pose` (`normal`, `lower` or `sit`: the Pose skill's function and heights, held to `skills/pose/skill.toml` by a test; the gate holds it as a move) | `act/ask`, `skill`, `pose` with `args: {pose}` (contract 0.15) | `pai-act`, which asks `pai-skills` | `skills` · `run` · `pose` |
 | each of the lamp's own settings in `pai-actions`' catalog (its crate as a library: volume and light; one it doesn't offer now is refused by it). Only the lamp's own reach the model ("The twelve rules" below) | `act/ask`, `call`, its name and `args` | `pai-act`, which asks `pai-actions` | `actions` · its name · a single short value |
 | `remember` (the person's words) | `memory/remember` | `pai-memory` | not listed: words, and memory is no actor |
-| `start_agent_task` (the work, in the person's words) | `act/ask`, a `task` with the work | `pai-act`, which asks `pai-tasks` | `tasks` · `prepare` · `accepted` or its code |
-| `confirm_agent_task` (offered only while a yes could count; "Long work" below) | `act/ask`, a `task` with `start` | `pai-act`, which asks `pai-tasks` | `tasks` · `run` · `accepted` or a code |
+| `start_agent_task` (the work, in the person's words) | `act/ask`, a `task` with the work | `pai-act`, which asks `pai-tasks` | `tasks` · `run` · `accepted` or its code |
 
-For the task acts (verbs `prepare`, `run`, `stop` and `cancel`) the setting is the answer's code, at most
+For the task acts (verbs `run`, `stop` and `sign_in`) the setting is the answer's code, at most
 32 bytes: a short code a server wrote is kept, any other text is `refused`. The decision's setting
 is one string, so the target is not in it ([the contract](../../docs/brain-v3-contract.md),
-"An ask, a claim, an outcome"; it once asked for `{target, answer}`, #11791 ask 2). The `cancel`
-act is the mind's own, on a plain no: it drops the offer and asks nothing of pai-tasks, so its
-setting is `accepted` (the offer was dropped).
+"An ask, a claim, an outcome"; it once asked for `{target, answer}`, #11791 ask 2).
 
 Every act is an `act/request` on `act/ask`: its id (`<decision>-a<n>`), and the line's id as `cause`
 and `asked_by`, so `pai-act` gives it a person's turn and claim. One that `waits` its turn is taken,
@@ -133,61 +130,19 @@ talk the mind round them:
 The rest are out of its reach by how it is built: it plays no sound (R2, R3), opens no camera or
 microphone (R6 to R8), and asks the body only for named moves, which the body bounds (R10).
 
-## Long work: offered, then started on a yes
+## Long work: started on the asking
 
-The mind hands work to the lamp's agent with the voice's two functions, through the action layer
-(`act/ask`; `pai-act` alone asks `pai-tasks`: `docs/act.md`, "Work for the agent"), only when it is given a place for it
-(`Mind::with_tasks`; `pai-mind` always is). R12's yes is checked in code (`src/tasks.rs`):
-
-- **Letting go.** Work the mind lets go (replaced, declined, never said, lapsed) is dropped here
-  and never asked for again: nobody here cancels it (contract 0.6), so
-  the prepared work lapses there after its 120 s (`CONFIRM_MS`). The voice cancels it at once.
-  Until then it stays prepared in pai-tasks (not spent), so many re-asks reach its `MAX_TASKS`
-  (16) sooner than the voice's would.
-- `start_agent_task {task}` **offers** the work. Any offer before it is let go, whatever the new
-  prepare answers. Nothing starts; told the answer, the model reads the work back and asks in its
-  second round. The new offer waits for a yes only if the line's answer ended whole and said
-  something after the prepare: a read-back cut, superseded or never said (words before the call
-  are no read-back) is let go, as the voice's `may_confirm` takes only a heard line; so is one a
-  plain no or another start revoked while its answer ran. The offer
-  holds its line, the person's slot (`who`), the ask that made it and where the work goes.
-- While an offer waits and a yes on this line could start it (the checks below, with 8 s left for
-  the model's answer), the line's model is told so with the voice's `pending_note` text (its
-  plain case, word for word), and only then is `confirm_agent_task {}` among its functions.
-- A **plain no** (the voice's `plain_no`: "No.", "No thanks.", "Don't start it.") on a line that
-  could have said yes drops the offer before the model is asked and tells the model the voice's
-  `DECLINED_NOTE`, as the voice's `declined` does. The decision has `tasks` · `cancel` ·
-  `accepted`.
-- `confirm_agent_task {}` **starts** it, naming the ask that offered it. It is taken
-  only on a later line than the offer's, within 120 s, and a lapsed offer is let go. **Who:** as the voice's `may_confirm` and the contract's consent (0.6), there is
-  no check of who said the yes; the person's slot is carried for the record. **`pai-tasks` weighs the
-  yes too:** `pai-call` must have called that line for the lamp, begun after the offer. Refusing when the
-  offer and the yes come from two placed people waits for a test with real people.
-- The confirm **takes the offer out** before the run, so a line overlapping it can't let go or start
-  the work being started. Only a refusal after which the offer still stands (the answer's `waits`) puts it back for the next yes.
-  Any other may follow a start, and so may no answer at all, so the offer is forgotten. A start or a plain no while the run is
-  in flight revokes the offer (a counter, bumped under the offer's lock even when the slot is
-  empty), so a nothing-ran refusal then lets it go instead of putting it back. Any plain no
-  revokes, whoever says it: the safe direction: a revoked offer only has to be asked for again. A
-  no said while the run is in flight revokes it but records no `tasks` · `cancel` · `accepted` and
-  gives the model no `DECLINED_NOTE` (the offer is out of the slot then): consent holds, only the
-  record is missing. A started offer is
-  gone, so a second yes starts nothing.
-- A confirm the mind refuses itself asks nothing of pai-tasks: the model is told why (`no_offer`,
-  `same_line`, `lapsed`) and words it in its second round, as the voice's model is
-  told "Not started: …", and the decision has `tasks` · `run` · that code. Words the model wrote
-  before its call, in its first round, can't be taken back: a read-back that promised more than
-  pai-tasks then took (a refused prepare) is corrected only by the second round's words.
+The mind hands work to the lamp's agent through the action layer (`act/ask`; `pai-act` alone asks
+`pai-tasks`: `docs/act.md`, "Work for the agent"), only when it is given a place for it
+(`Mind::with_tasks`; `pai-mind` always is). `start_agent_task {task, on?}` starts it for the line that
+asks: the asking is the yes (contract 0.268). The model is told that it has begun and where, or why it
+hasn't, and words it in its second round. A program's note is never offered it, and one that calls it
+anyway starts nothing.
 
 **The ask** has the act's id (`<decision>-a<n>`, carrying the process's start tag, so a restarted
 mind never reuses one), the line it answers as its cause, and `asked_by` that line when the person
 asked. The work goes whole in `work`. The answer is waited for as long as `pai-act` takes at most,
 and one ask's limit more.
-
-**Copies of the voice's**, since pai-mind doesn't depend on pai-voice: `CONFIRM_WITHIN` (120 s, also
-pai-tasks' `CONFIRM_MS`), the `pending_note` and `DECLINED_NOTE` texts, and `plain_no` with its
-`NO_WORDS` and `NO_BESIDE`. The voice's corrected-ask and new-ask notes and its other task functions
-are not here.
 
 pai-tasks ends every `tasks/run` goal with one `robot/outcome` (`who: "tasks"`, `what: "run"`,
 `ask` the goal's call id, `cause` the confirm's): refused is `dropped` with its code, then `did`, `cut` or

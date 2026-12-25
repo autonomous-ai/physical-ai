@@ -882,13 +882,7 @@ impl Act {
                 behind: self.turns.ahead_of(&request),
                 ..ActAskReply::default()
             },
-            // Refused here, so pai-tasks was never asked: an offer it was to start still stands.
-            turns::Taken::Passed(why) => ActAskReply {
-                result: (request.action.kind == ActionKind::Task
-                    && request.action.args.contains_key(ActRequest::START))
-                .then(|| json!({"waits": true})),
-                ..refused(why)
-            },
+            turns::Taken::Passed(why) => refused(why),
         };
         self.taken(&request, taken, now_us);
         if by_its_part {
@@ -1562,7 +1556,6 @@ impl Act {
                 line: self.stopped.clone(),
                 line_us: None,
                 work: String::new(),
-                start: None,
                 on: None,
                 stop: Some(turns::Which::Task(task)),
                 sign_in: None,
@@ -2040,7 +2033,6 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             let work = match &ask {
                 turns::Ask::Task {
                     line,
-                    start,
                     stop,
                     sign_in,
                     ..
@@ -2048,11 +2040,10 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (start, stop, sign_in) {
-                        (.., Some(_)) => "sign_in",
-                        (_, Some(_), None) => "stop",
-                        (Some(_), None, None) => "run",
-                        (None, None, None) => "prepare",
+                    what: match (stop, sign_in) {
+                        (_, Some(_)) => "sign_in",
+                        (Some(_), None) => "stop",
+                        (None, None) => "run",
                     }
                     .to_owned(),
                 }),
@@ -2413,7 +2404,6 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             line,
             line_us,
             work,
-            start,
             stop,
             sign_in,
             person,
@@ -2447,28 +2437,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
-            let started = match start {
-                Some(of) => tasks.start(&asked, &of),
-                None => {
-                    return match tasks.offer(&asked, &work) {
-                        // Nothing started: the asker still has to ask the person.
-                        Ok(target) => Replied {
-                            result: Some(json!({"prepared": true, "target": target})),
-                            ends: Some(Went::Did),
-                            ..Replied::taken()
-                        },
-                        Err(why) => Replied {
-                            ends: Some(Went::Dropped),
-                            ..Replied::refused(&why)
-                        },
-                    };
-                }
-            };
-            match started {
-                Ok(()) => Replied::taken(),
+            match tasks.start(&asked, &work) {
+                // `pai-tasks` tells how it goes, by this ask's id.
+                Ok(target) => Replied {
+                    result: Some(json!({"begun": true, "target": target})),
+                    ..Replied::taken()
+                },
                 Err(not) => Replied {
                     ends: (!not.sent).then_some(Went::Dropped),
-                    result: Some(json!({"waits": not.waits})),
                     ..Replied::refused(&not.why)
                 },
             }

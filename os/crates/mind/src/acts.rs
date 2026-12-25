@@ -205,6 +205,7 @@ pub fn is_a_persons(name: &str) -> bool {
         SET_SETTING,
         REMEMBER_FACE,
         FORGET_FACE,
+        crate::tasks::START_TASK,
         crate::tasks::START_SKILL,
     ]
     .contains(&name)
@@ -341,7 +342,6 @@ pub fn skill_functions(catalog: &Value, settings: &[Value]) -> Vec<SkillFunction
                     name,
                     crate::tasks::START_TASK
                         | crate::tasks::START_SKILL
-                        | crate::tasks::CONFIRM_TASK
                         | crate::tasks::STOP_TASK
                         | crate::sign_in::SIGN_IN
                 )
