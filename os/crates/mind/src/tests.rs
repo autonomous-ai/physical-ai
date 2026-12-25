@@ -11412,9 +11412,9 @@ impl Senses for ToldOf {
 async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
     use pai_msgs::CalledWhy::{Computer, Name, Typed};
     let known = "You saw who said this line: somebody whose face you know.";
-    let stranger = "You saw who said this line, and you don't know whose face it is.";
+    let stranger = "You saw who said this line, and you don't know whose face it is. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
     let seen = "You saw who said this line.";
-    let unseen = "You didn't see who this line is from, so you don't know who is speaking.";
+    let unseen = "You didn't see who this line is from, so you don't know who is speaking. Who is with you now you don't know: nobody has told you yet whose face or voice this is. Your days and your memory tell of the people you know, and this may be none of them.";
     let notes = [known, stranger, seen, unseen];
     let heard = |id: &str, person: Option<&str>| {
         json!({"n": 1, "kind": "heard", "at_us": 1, "since_us": 1, "ref": id,
