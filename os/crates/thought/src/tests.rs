@@ -4779,9 +4779,7 @@ async fn what_was_looked_up_is_told_in_the_next_step_and_stays() {
 async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
     let own = "seeing: a desk\nlistening: nothing\nactions:\n- talk: ask what the \"thud\" was";
     let told_as = |ago: &str| {
-        format!(
-            "You asked your voice, {ago} ago: \"ask what the 'thud' was\". It isn't said yet.\n"
-        )
+        format!("  - {ago}, your talk: ask what the 'thud' was (asked, not said yet)\n")
     };
     let voice = |said_us: u64, held: &[&str]| View {
         voice: Some((said_us, held.iter().map(|id| (*id).to_owned()).collect())),
@@ -4820,9 +4818,9 @@ async fn what_it_asked_its_voice_to_say_is_told_until_it_is_said() {
             tokio::time::sleep(Duration::from_millis(20)).await;
             told.push(model.asked().last().unwrap().words.clone());
         }
-        assert!(told[0].contains(&told_as("0 s")), "{}", told[0]);
-        assert!(told[1].contains(&told_as("3 s")), "{}", told[1]);
-        assert!(!told[2].contains("isn't said yet"), "{}", told[2]);
+        assert!(told[0].contains(&told_as("0 s ago")), "{}", told[0]);
+        assert!(told[1].contains(&told_as("3 s ago")), "{}", told[1]);
+        assert!(!told[2].contains("not said yet"), "{}", told[2]);
         let why = "talk ask what the 'thud' was (dropped, expired, your ask)";
         assert_eq!(told[2].contains(why), !did.is_empty(), "{}", told[2]);
     }

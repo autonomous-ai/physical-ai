@@ -1389,15 +1389,11 @@ impl Stream {
     /// What it asked its voice to say and isn't said to its end yet. The clock's next step begins before
     /// the ask is out: with nothing told of it, it asked the same question in three steps in a row, and
     /// two were heard (Pipeline's record, #12831 c8066171459).
-    fn not_said_yet(&self, now_us: u64) -> String {
-        let saying = self.saying.iter().map(|say| {
-            format!(
-                "You asked your voice, {}: \"{}\". It isn't said yet.\n",
-                ago(now_us.saturating_sub(say.at_us)),
-                quoted(&say.what)
-            )
-        });
-        saying.collect()
+    /// Told so, it asked again in 0 of 24 steps, not 8 (core-loop-m2, c8066931281). Of this moment
+    /// alone: what became of it is told when it is known.
+    fn not_said_yet(&self) -> impl Iterator<Item = (u64, String)> {
+        let told = |say: &Saying| format!("your talk: {} (asked, not said yet)", quoted(&say.what));
+        self.saying.iter().map(move |say| (say.at_us, told(say)))
     }
 
     /// What came to the stream after `after_us` (all of it for none) and by `by_us`, each thing once,
@@ -1521,7 +1517,6 @@ impl Stream {
         }
         text.push_str(&format!("The picture: {}\n", view.picture));
         text.push_str(&view.now.words(now_us));
-        text.push_str(&self.not_said_yet(now_us));
         if let Some(eyes) = self.eyes(now_us) {
             text.push_str(&eyes);
             text.push('\n');
@@ -1622,7 +1617,9 @@ impl Stream {
             }
         }
         let since = self.conversation.until_us();
-        let happened = self.happened(since, now_us);
+        let mut happened = self.happened(since, now_us);
+        happened.extend(self.not_said_yet());
+        happened.sort_by_key(|(at_us, _)| *at_us);
         if !happened.is_empty() {
             text.push_str(match since {
                 Some(_) => "What has happened since, oldest first:\n",
@@ -1808,9 +1805,13 @@ impl Stream {
             self.called.push((line, called));
         }
         keep_newest(&mut self.called, MOST_KEPT);
-        // `pai-act` has had the ask and no longer names it: it was said, or let go.
-        if let Some((said_us, held)) = &view.voice {
-            (self.saying).retain(|say| *said_us <= say.at_us || held.contains(&say.ask));
+        // `pai-act` has had the ask and no longer names it: it was said, or let go. Not heard, nobody
+        // knows, and nothing is told.
+        match &view.voice {
+            Some((said_us, held)) => {
+                (self.saying).retain(|say| *said_us <= say.at_us || held.contains(&say.ask));
+            }
+            None => self.saying.clear(),
         }
         for did in std::mem::take(&mut fresh.did) {
             self.saying.retain(|say| say.ask != did.ask);
