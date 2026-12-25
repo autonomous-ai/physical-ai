@@ -381,6 +381,12 @@ A base URL on `campaign-api.autonomous.ai` ending in `/ai` is given `/v1`
     when it has a tasks part (on lamp-4ace on 19 Oct "ask Codex" came back
     "Next to write").
 
+  **The names of the acts the lamp can do come last** (#12831), read off
+  `act/library` as they are when a line opens, an act added on the lamp too:
+  `music_chill` as "music chill". The name alone, never an act's line, which
+  may hold what a person said. All of these together are at most 49 beside
+  the lamp's name (`key_terms::MOST`), and the ones before the acts stay.
+
   Never the known faces' names. The list of everyone the lamp remembers
   would leave the house with every line, including people who asked only
   to be recognised and haven't spoken (the reviewer on #1818). A name said
@@ -8340,20 +8346,20 @@ asked, and the stream hears it.
   it over its SSH session with `sudo -n`). It hands the line to the running voice over
   `/run/pai-voice/typed.sock`, `0600` in the voice's own `0700` folder, and on Linux only a
   root peer is heard. The text is 1 to 300 characters on one line.
-- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>","request":<n>}`, or
-  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"busy"|"no_voice"|"not_root"}`. The
+- **One JSON line out:** `{"accepted":true,"line":"<hearing/line id>"}`, or
+  `{"accepted":false,"line":null,"why":"bad_text"|"muted"|"no_voice"|"not_root"}`. The
   exit code is 0 either way.
-- **Taken as a person's line:** a written turn marked typed, started when the lamp is free, as
-  any written turn is: nothing in hand, nobody heard, the speaker free. A muted or paused lamp
-  refuses at once (`muted`), and one still busy after 3 s refuses (`busy`), so typing never
-  talks over a person.
+- **Taken once it is said on `hearing/line`** (contract 0.225): final at once, called for `typed`,
+  with no `who`. The mind answers it from there, told `why: "typed"`, so nothing after that can
+  refuse it. Until 0.225 the voice then waited 3 s for the lamp to be free and said `busy`, and the
+  mind answered it all the same: typed again, it was answered twice. A muted lamp says nothing there
+  and refuses (`muted`).
+- **Its answer has a turn opened for it as its words come,** as a line only the stream called does:
+  when the lamp is free, so typing never talks over a person. One whose answer fails has no line said
+  aloud for it.
 - **A typed "stop" or "wait" stops the lamp's words at once.** Its line goes on `hearing/line` as
-  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one. It is
-  accepted with no `request`, since a stop is not answered.
-- **What it says:** its words go on `voice/heard` as one finished piece with its request, so
-  `voice/said` ties to it. Its line goes on `hearing/line`, final at once, called for `typed`,
-  with no `who`. The mind answers it from there, told `why: "typed"`.
-- **The journal:** `a typed line: taken, request N` or `not taken (why)`, never the words.
+  it comes, though the lamp speaks, and `pai-mind` judges it as it does a spoken one.
+- **The journal:** `a typed line: taken` or `not taken (why)`, never the words.
 
 ## The speech split (`stt_model: "split"`)
 

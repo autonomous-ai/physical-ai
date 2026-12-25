@@ -1105,9 +1105,13 @@ impl World {
         self.grown.settle();
     }
 
-    /// `act/turns`: an act of the library's begins.
+    /// `act/turns`: an act of the library's begins, or will once what has the body ends: `pai-act` says
+    /// `follows` of that one and no more when it does begin.
     pub fn act_turn(&mut self, turn: &pai_msgs::ActTurn) {
-        if turn.kind != pai_msgs::ActionKind::Act || turn.turn != "given" {
+        if turn.kind != pai_msgs::ActionKind::Act
+            || !matches!(turn.turn.as_str(), "given" | "follows")
+            || self.grown.acts.contains(&turn.id)
+        {
             return;
         }
         // One act plays at a time, so an older one than those told has no piece left to end.

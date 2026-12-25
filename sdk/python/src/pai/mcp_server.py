@@ -105,7 +105,7 @@ brain/turn cloud/model_calls gate/ask_stop/reply gate/ask_stop/request gate/hold
 mind/decision mind/moment/reply mind/moment/request mind/state
 robot/outcome setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events
-act/ask/reply act/ask/request act/now act/turns body/lease body/motors body/now memory/forgot_one
+act/ask/reply act/ask/request act/now act/progress act/turns body/lease body/motors body/now memory/forgot_one
 memory/pages voice/now voice/phrase voice/stt voice/set/reply voice/set/request
 services/linked/reply services/linked/request
 """.split())

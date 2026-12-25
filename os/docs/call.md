@@ -253,8 +253,7 @@ heard and the false calls over a day.
 A line typed on the lamp itself comes on `hearing/line` already called, with
 its words (`why: "typed"`, final at once, the voice's `typed_line`). It skips
 the name: `pai-call` calls it at once, for `typed`, and it opens the
-conversation as a call by name does. The voice answers it without waiting
-for that verdict.
+conversation as a call by name does.
 
 ## Not yet
 

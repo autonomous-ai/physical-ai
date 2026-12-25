@@ -305,6 +305,22 @@ fn a_line_only_the_stream_called_and_a_remark_have_a_turn_opened_for_them() {
     assert_eq!(lamp.phrases.ask_of("t-1").as_deref(), Some("g-1"));
 }
 
+/// A line typed on the lamp itself was never heard, so its answer has a turn opened for it as its
+/// words come, with no word from `pai-call`: words of self-harm are answered before that.
+#[test]
+fn a_typed_lines_answer_has_a_turn_opened_for_it() {
+    const TYPED: &str = "h-9.8-typed-7";
+    crate::typed_line::took(TYPED);
+    let (mut lamp, talks) = lamp();
+    let mut answer = first("Oh, hello.");
+    answer["answers_line"] = json!(TYPED);
+    answer["cause"] = json!(TYPED);
+    lamp.client.goal("t-1", &answer, WAIT).unwrap().unwrap();
+    assert_eq!(lamp.turn_asked(TYPED), Some(true));
+    let said = words(&mut talks.answer(TYPED));
+    assert_eq!(said.as_deref(), Some("Oh, hello."));
+}
+
 /// A due reminder is asked at a person's rank: the voice knows it as what a
 /// person asked for, and a remark of the lamp's own as none.
 #[test]

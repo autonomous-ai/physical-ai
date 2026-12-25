@@ -255,7 +255,7 @@ fn a_typed_line_is_said_by_the_process_that_hears() {
         .expect("said on hearing/line");
     let line = lines.recv(Duration::from_secs(5)).unwrap().unwrap();
     let line: pai_msgs::HearingLine = line.parse().unwrap();
-    assert_eq!((line.line, line.r#final), (said, true));
+    assert_eq!((line.line, line.r#final), (said.unwrap(), true));
     assert_eq!(line.words.as_deref(), Some("do a happy wiggle"));
     let _ = std::fs::remove_dir_all(dir);
 }

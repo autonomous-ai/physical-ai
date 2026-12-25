@@ -171,6 +171,40 @@ pub fn worst_frame_from(frames: &[[i16; 5]], pose: impl Fn(usize) -> [f32; 5]) -
     worst
 }
 
+/// A clip's frame with `share` of its shoulder and its elbow; the head and the base as they are.
+pub fn with_arm<T: Into<f32>>(frame: [T; 5], share: f32) -> [f32; 5] {
+    let [pitch, roll, yaw, shoulder, elbow] = frame.map(Into::into);
+    [pitch, roll, yaw, shoulder * share, elbow * share]
+}
+
+/// The most of its arm that `clip` can play with and stay within `ceiling_mm` all along the way it is
+/// played, and the worst of that way (both as [`worst_on_path`] has them): 1.0 when it fits as it is,
+/// 0.0 when it doesn't fit even with the arm left still.
+pub fn arm_share(
+    clip: &crate::clips::Clip,
+    ceiling: Option<f32>,
+    tick: std::time::Duration,
+    pose: impl Fn(f32) -> [f32; 5],
+    ceiling_mm: f64,
+) -> (f32, (usize, f64)) {
+    let worst = |share: f32| worst_with_arm(clip, share, ceiling, tick, &pose);
+    let whole = worst(1.0);
+    if whole.1 <= ceiling_mm {
+        return (1.0, whole);
+    }
+    let (mut low, mut high) = ((0.0f32, worst(0.0)), 1.0f32);
+    for _ in 0..10 {
+        let middle = (low.0 + high) / 2.0;
+        let at = worst(middle);
+        if at.1 <= ceiling_mm {
+            low = (middle, at);
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
 /// [`worst_frame_from`] over the way `clip` is played, not only its frames:
 /// the pose at each of the body's steps (`tick`) along its path, stretched
 /// to `ceiling` as it plays, with `pose` the pose under it that many seconds
@@ -187,6 +221,17 @@ pub fn worst_on_path(
     tick: std::time::Duration,
     pose: impl Fn(f32) -> [f32; 5],
 ) -> (usize, f64) {
+    worst_with_arm(clip, 1.0, ceiling, tick, pose)
+}
+
+/// [`worst_on_path`] with `share` of the clip's arm.
+fn worst_with_arm(
+    clip: &crate::clips::Clip,
+    share: f32,
+    ceiling: Option<f32>,
+    tick: std::time::Duration,
+    pose: impl Fn(f32) -> [f32; 5],
+) -> (usize, f64) {
     let path = clip.path();
     let tick_us = u64::try_from(tick.as_micros()).unwrap_or(u64::MAX).max(1);
     let (mut worst, mut began, mut next) = ((0, 0.0), 0u64, 0u64);
@@ -197,6 +242,7 @@ pub fn worst_on_path(
         };
         while next < began + step_us {
             let offsets = clip.between(frame, (next - began) as f32 / step_us as f32, path);
+            let offsets = with_arm(offsets, share);
             let under = pose(next as f32 / 1e6);
             let at = |slot: usize| under[slot] + offsets[slot];
             let mm = off_axis_mm([at(2), at(3), at(4), at(1), at(0)]);

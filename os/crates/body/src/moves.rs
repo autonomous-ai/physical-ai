@@ -291,8 +291,8 @@ pub(crate) enum Instead {
 pub(crate) const TURN_TAKEN: &str = "dropped: the head is another ask's turn";
 /// Said of a move whose turn came while the lamp can't stand up for it.
 pub(crate) const CANT_STAND: &str = "dropped: the lamp can't stand up now";
-/// Said of a `shift` asked of a folded lamp: it has no way of sitting to change, and doesn't stand
-/// up for one.
+/// Said of a `shift` asked of a folded lamp, which has no way of sitting to change, and of a move for
+/// the lamp as it is ([`is_as_it_is`]) asked of one folded or folding: it doesn't stand up for either.
 pub(crate) const FOLDED: &str = "dropped: the lamp is folded";
 /// Said of a move whose place an ask took by its [`Instead`], before its way home.
 pub(crate) const TURN_OVER: &str = "ended: its turn went to another ask";
@@ -509,25 +509,27 @@ impl Sent {
             .reach
             .unwrap_or_else(|| Reach::today(self.yaw_reach.unwrap_or(YAW_REACH_DEFAULT)));
         check_reach(&sent, &reach).map_err(|why| format!("move {:?}: {why}", sent.name))?;
-        self.held(sent, DrawnPath::Smooth)
+        self.held(sent, Kept::default())
     }
 
     /// The clip of positions sent on `body/move`, or why the body cannot play them
-    /// ([`check_positions`]). They are played along `path`.
+    /// ([`check_positions`]). They are played along `path`, and `as_it_is` never stands the lamp up
+    /// for them ([`is_as_it_is`]).
     pub(crate) fn keep_positions(
         &mut self,
         sent: Move,
         path: DrawnPath,
+        as_it_is: bool,
     ) -> Result<&'static Clip, String> {
         let reach = self
             .reach
             .unwrap_or_else(|| Reach::today(self.yaw_reach.unwrap_or(YAW_REACH_DEFAULT)));
         check_positions(&sent, &reach, path)
             .map_err(|why| format!("move {:?}: {why}", sent.name))?;
-        self.held(sent, path)
+        self.held(sent, Kept { path, as_it_is })
     }
 
-    fn held(&mut self, sent: Move, path: DrawnPath) -> Result<&'static Clip, String> {
+    fn held(&mut self, sent: Move, how: Kept) -> Result<&'static Clip, String> {
         if self.files.contains(&sent.name.as_str()) {
             return Err(format!(
                 "move {:?}: a --moves file's move has the name",
@@ -538,7 +540,7 @@ impl Sent {
         if let Some(kept) = same_name.map(|at| self.kept[at])
             && kept.step_ms == sent.step_ms
             && kept.frames == sent.frames
-            && kept.path() == path
+            && kept_as(kept) == Some(how)
         {
             return Ok(kept);
         }
@@ -552,7 +554,7 @@ impl Sent {
         }
         // ponytail: a move sent stays in memory, as it may still be playing; own the frames
         // (`Arc<Clip>`) if a lamp comes near 32 MiB of different ones between two starts.
-        let clip = keep(sent, path);
+        let clip = keep(sent, how);
         // Said once at each eighth from the half on, well before a new move is refused.
         let eighths = |bytes: usize| bytes / (MOST_SENT_BYTES / 8);
         let was = eighths(self.sent_bytes);
@@ -638,7 +640,7 @@ pub fn load_reach(folder: &Path, reach: &Reach) -> io::Result<Loaded> {
             if loaded.named(&file.name).is_some() {
                 return Err(format!("{:?} is already another file's move", file.name));
             }
-            Ok(keep(file, DrawnPath::Smooth))
+            Ok(keep(file, Kept::default()))
         });
         match taken {
             Ok(clip) => loaded.moves.push(clip),
@@ -814,7 +816,7 @@ fn check_speed(file: &Move) -> Result<(), String> {
 }
 
 /// A checked move as a clip that lasts as long as the body.
-fn keep(file: Move, path: DrawnPath) -> &'static Clip {
+fn keep(file: Move, how: Kept) -> &'static Clip {
     let hand_over = file.hand_over_at_ms;
     let clip: &'static Clip = Box::leak(Box::new(Clip {
         name: Box::leak(file.name.into_boxed_str()),
@@ -827,15 +829,22 @@ fn keep(file: Move, path: DrawnPath) -> &'static Clip {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(clip.frames.as_ptr() as usize, path);
+        .insert(clip.frames.as_ptr() as usize, how);
     clip
 }
 
-/// The frames of every move kept (by their address), and the path each is played along: what tells a move a skill or a computer sent from a clip the body has built in.
-fn kept() -> &'static std::sync::Mutex<std::collections::HashMap<usize, DrawnPath>> {
-    static KEPT: std::sync::OnceLock<
-        std::sync::Mutex<std::collections::HashMap<usize, DrawnPath>>,
-    > = std::sync::OnceLock::new();
+/// How a move that was sent is played.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Kept {
+    path: DrawnPath,
+    /// `DrawnMove::as_it_is`.
+    as_it_is: bool,
+}
+
+/// The frames of every move kept (by their address), and how each is played: what tells a move a skill or a computer sent from a clip the body has built in.
+fn kept() -> &'static std::sync::Mutex<std::collections::HashMap<usize, Kept>> {
+    static KEPT: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<usize, Kept>>> =
+        std::sync::OnceLock::new();
     KEPT.get_or_init(Default::default)
 }
 
@@ -845,16 +854,25 @@ pub fn kept_for_test(clip: &'static Clip) {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(clip.frames.as_ptr() as usize, DrawnPath::Smooth);
+        .insert(clip.frames.as_ptr() as usize, Kept::default());
 }
 
 /// Whether `clip` is a move that was sent (a checked move kept as a clip), not one of the body's own gestures or idle shifts.
 pub fn is_move(clip: &Clip) -> bool {
-    path_of(clip).is_some()
+    kept_as(clip).is_some()
+}
+
+/// Whether `clip` was sent for the lamp as it is: it never stands one up, nor ends a fold.
+pub(crate) fn is_as_it_is(clip: &Clip) -> bool {
+    kept_as(clip).is_some_and(|how| how.as_it_is)
 }
 
 /// The path a move that was sent is played along; none for the body's own.
 pub(crate) fn path_of(clip: &Clip) -> Option<DrawnPath> {
+    kept_as(clip).map(|how| how.path)
+}
+
+fn kept_as(clip: &Clip) -> Option<Kept> {
     kept()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)

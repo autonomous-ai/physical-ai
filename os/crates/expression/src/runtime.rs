@@ -925,7 +925,13 @@ impl Service {
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
         let free = (self.head.as_mut()).is_some_and(|head| head.free(at_us));
+        let glance = (self.engine.take_glance())
+            .map(|(heard_us, clip)| crate::startle::ask(clip, heard_us, at_us))
+            .filter(|_| output.body.is_some() && !paused);
         if let Some((asks, glow, moves)) = &mut self.feeling {
+            if let Some(ask) = glance {
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
             let moving = free && output.body.is_some() && !paused && self.engine.may_glow().begin;
             if let Some(ask) = moves.step(at_us, felt.as_ref(), moving) {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);

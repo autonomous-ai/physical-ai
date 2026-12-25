@@ -1735,7 +1735,12 @@ Expression and pai-skills (each with `energy_in::EnergyIn`, the body's reader; t
   axis (greeting 21.46, scanning 21.40, excited 20.13; level 1: 2.70 to 17.99; the lowest is
   `thinking`, head only, 24 clips), so seven clips
   come within 85% of 22 mm and are said in the journal as V1 said them (`tipping.close`), and the
-  farthest back is 13.40 mm (laugh). The fastest joint of 13 of the first 21 clips as cut reaches the
+  farthest back is 13.40 mm (laugh). **On a lamp that sits low** the arm is folded back already, and
+  a recording that throws it further back would tip: at 30% of the stand 7 of V1's 28 would, `laugh`
+  by 25.5 mm. It plays with as much of its arm as stays inside 22 mm all along its way, its head
+  and base whole (`cog::arm_share`), and the journal says the share. One that would tip with its arm
+  left still is refused, as is a move sent from outside or a look, which is never changed.
+  The fastest joint of 13 of the first 21 clips as cut reaches the
   servo's 1,000 counts a second (#8183's count, not made again for `listening`, `scared` and
   `thinking`; level 1: headshake alone). The ten clips not cut
   from a longer recording (the eight, `listening` and `thinking`) take 0.67 to 0.70 of their
@@ -2430,7 +2435,7 @@ mood socket, and says it again at least once every 1.5 s
   pulling back for two or three seconds and leaning in again (#1260
   review, 09:19). Held, the pose V1's anti-tip rule checks the gesture
   over as it begins (the lean included) is the pose it plays over: a
-  gesture that would tip over it is refused whole, as any other is, and
+  gesture that would tip over it plays with less of its arm or is refused, as any other is, and
   each step is still cut at the lean-back bound and eased at most
   `ARM_GOAL_STEP`. Speaking, a gesture still lets the lean go: that lean
   is toward a person, and the gesture is the move made at them instead.
@@ -3054,11 +3059,18 @@ and stays there, however long: `upright`, `back`, `bent` or `low`, each the
 shoulder and the elbow a little down their own way to the fold (at most 0.27 of
 it), with the breath going on under it. A feeling, a move of the arm or an
 app's hold takes it out in 2 s; when that is over it settles into another one,
-never the one it left, in 4 s. The lamp's own thinking can ask for another too:
+never the one it left, in 4 s. Asked for another height, or to fold, it goes
+there straight from where it sits: the posture and the breath go with the way
+to that height, so a lamp asked lower never rises first, and never quicker than
+in their own 2 s, so one asked only a little lower comes up out of a low posture
+slowly (`breath::Come`, `asked_lower_from_its_posture_it_never_rises_first`). The
+lamp's own thinking can ask for another too:
 `shift` on `body/move` (contract 0.148) takes it out the same way. Asked in a
 talk, it waits until the lamp is at rest again; asked of a folded lamp, it is
 dropped as `not_standing`
-(`a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps`). Which one is drawn by the energy in
+(`a_shift_asked_for_gives_the_lamp_another_posture_which_it_keeps`). So is a drawn move that says
+`as_it_is` (a glance at a sudden sound), and also on a lamp on its way down, which goes on folding
+(`a_move_for_the_lamp_as_it_is_never_stands_it_up_nor_turns_a_fold_round`). Which one is drawn by the energy in
 `self.mood`: lively it sits taller, tired lower. A talk and a move of the head
 alone leave it as it sits. With no fresh `world/state` it stands as asked. V1's
 tip rule judges a move of the arm frame by frame from where the arm will be by
@@ -5335,7 +5347,7 @@ the head's turn like any other move, and is over once the lamp is there: `did`, 
 
 - **`stand`** raises the lamp to the height in force, **`fold`** lowers it. What the body does once folded is as ever.
 - **It then stays so, whatever `--awake-seconds`, `QUIET_STAND` and a face in front of it say.** This changes it:
-  the next `stand` or `fold`; being called by name or spoken to, or any move, which stand a folded lamp, and it
+  the next `stand` or `fold`; being called by name or spoken to, or any move but one that says `as_it_is`, which stand a folded lamp, and it
   stays up; and the body's own safety.
 - **Kept down for a reason of its own** (a rest after a load or heat, its seat, the plug, a pause, a hand's sleep,
   a slump) a `stand` ends `failed` with why: `paused`, `asleep`, `hand`, or `not_standing` for the rest. It isn't

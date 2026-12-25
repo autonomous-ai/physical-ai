@@ -6,7 +6,7 @@
 //! ([`crate::Catalogue::from_json_naming`] drops it): there is no other
 //! startle than the skill's.
 use crate::{Behaviour, Error, Keyframe, Trigger};
-use pai_msgs::Voice;
+use pai_msgs::{ActFrom, ActRequest, ActionKind, Drawn, DrawnMove, DrawnPath, StepAction, Voice};
 use serde::Deserialize;
 use std::{fs::File, io::Read, path::Path};
 
@@ -30,6 +30,61 @@ pub struct Startle {
     pub stop_when_concentrating: bool,
     pub states: Vec<Voice>,
     pub keyframes: Vec<Keyframe>,
+}
+
+/// Its name in what the lamp did (`robot/outcome`).
+pub const ASKED_AS: &str = "glance_at_sound";
+/// Between two frames of the move as it is asked.
+const STEP_MS: u16 = 50;
+
+/// The glance, asked of `pai-act` as a move with its path: its script would begin too late.
+pub fn ask(clip: &Behaviour, heard_us: u64, now_us: u64) -> ActRequest {
+    let counts = |radians: f64| {
+        (radians * clip.weight * pai_body::expression_in::COUNTS_A_RADIAN).round() as i16
+    };
+    let step_us = u64::from(STEP_MS) * 1_000;
+    let lasts_us = clip.keyframes.last().map_or(0, |last| last.at_us);
+    let frames = (0..=lasts_us.div_ceil(step_us))
+        .map(|step| {
+            let sample = clip.sample((step * step_us).min(lasts_us));
+            let pose = sample.map(|(pose, _)| pose).unwrap_or_default();
+            [
+                pose.head_pitch,
+                pose.head_roll,
+                pose.base_yaw,
+                pose.shoulder,
+                pose.elbow,
+            ]
+            .map(counts)
+        })
+        .collect();
+    ActRequest {
+        id: format!("glance-{heard_us}"),
+        at_us: now_us,
+        cause: None,
+        asked_by: None,
+        from: ActFrom::Expression,
+        action: StepAction {
+            kind: ActionKind::Body,
+            what: ASKED_AS.to_owned(),
+            args: Default::default(),
+            answers: None,
+        },
+        when: None,
+        drawn: Some(Drawn::Move(DrawnMove {
+            step_ms: STEP_MS,
+            frames,
+            hand_over_at_ms: None,
+            path: DrawnPath::Straight,
+            // A knock never stands a folded lamp up.
+            as_it_is: true,
+        })),
+        said_us: None,
+        task: None,
+        work: None,
+        piece: None,
+        caller: None,
+    }
 }
 
 impl Startle {
