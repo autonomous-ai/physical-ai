@@ -397,9 +397,11 @@ impl Watch {
             "light/state" | "light/drawn" => Some(
                 json!({"on": payload["on"], "colour": payload["colour"], "level": payload["level"]}),
             ),
-            "mood/state" => Some(
-                json!({"energy": payload["energy"], "warmth": payload["warmth"], "awake": payload["awake"], "asleep": payload["asleep"]}),
-            ),
+            // What it feels stays on the lamp: the app is told its numbers.
+            "world/state" => {
+                let mood = &payload["self"]["mood"];
+                Some(json!({"energy": mood["energy"], "warmth": mood["warmth"]}))
+            }
             _ => None,
         }
     }
@@ -597,7 +599,7 @@ impl Watch {
                 self.shows = Self::kept_of(topic, payload);
                 Vec::new()
             }
-            "mood/state" => {
+            "world/state" => {
                 self.mood = Self::kept_of(topic, payload).unwrap_or_default();
                 Vec::new()
             }
@@ -1232,10 +1234,10 @@ mod tests {
                 json!({"on": true, "colour": "warm", "level": 1}),
             ),
             (
-                "mood/state",
-                json!({"energy": 0.5, "warmth": 0.4, "awake": true, "asleep": false, "at": 1}),
-                json!({"energy": 0.5, "warmth": 0.4, "awake": true, "asleep": false, "at": 2}),
-                json!({"energy": 0.6, "warmth": 0.4, "awake": true, "asleep": false}),
+                "world/state",
+                json!({"self": {"mood": {"energy": 0.5, "warmth": 0.4, "felt": {"kind": "sad"}}}, "seq": 1}),
+                json!({"self": {"mood": {"energy": 0.5, "warmth": 0.4}}, "seq": 2}),
+                json!({"self": {"mood": {"energy": 0.6, "warmth": 0.4}}}),
             ),
         ];
         for (topic, first, same, other) in pairs {

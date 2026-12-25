@@ -80,7 +80,7 @@ class Motion(unittest.TestCase):
         a.read("voice/state", {"state": "listening"}, 1)
         quiet = a.target(1)
         self.assertGreater(quiet.pitch, 0)
-        a.read("mood/state", {"energy": 0.7}, 1)
+        a.read("world/state", {"self": {"mood": {"energy": 0.7}}}, 1)
         self.assertGreater(a.target(1).perk, quiet.perk)
         a.read("voice/state", {"state": "thinking"}, 1)
         self.assertGreater(a.target(1).roll, 0)
@@ -89,8 +89,6 @@ class Motion(unittest.TestCase):
         a.read("name/heard", {"score": 0.9, "ago_ms": 20}, 1)
         self.assertLess(a.target(1).pitch, -5)
         self.assertLess(a.target(1.5).perk, a.target(1).perk)
-        a.read("mood/state", {"asleep": True, "energy": 0.2}, 1.5)
-        self.assertEqual(a.target(1.6), Pose())
         self.assertEqual(a.target(5), Pose())
 
     def test_face_lock_deadband_limits_and_loss(self):
@@ -110,7 +108,7 @@ class Motion(unittest.TestCase):
     def test_bad_input_never_drives_a_pose(self):
         a = Attention()
         a.track([None, {}, face("bad", float("nan")), face("outside", 1.0)], 0)
-        a.read("mood/state", {"energy": True}, 0)
+        a.read("world/state", {"self": {"mood": {"energy": True}}}, 0)
         a.read("voice/state", {"state": []}, 0)
         a.read("name/heard", {"score": float("inf")}, 0)
         self.assertEqual(a.target(0), Pose())
@@ -183,7 +181,7 @@ class Playback(unittest.IsolatedAsyncioTestCase):
         with patch.object(main, "report", new_callable=AsyncMock) as report, patch.object(
             mini, "goto_target", wraps=mini.goto_target
         ) as goto:
-            await main.play(mini, None, ask, Attention())
+            await main.play(mini, None, ask)
             self.assertEqual(report.await_args_list, [call(ask, "began"), call(ask, "over")])
             self.assertEqual(goto.call_count, 2)
             down = goto.call_args_list[0].kwargs["head"]
@@ -193,21 +191,9 @@ class Playback(unittest.IsolatedAsyncioTestCase):
             )
             np.testing.assert_array_equal(mini.head, start)
             self.assertEqual([s[1:] for s in mini.sent], [(None, None, 0.35)] * 2)
-            await main.play(mini, None, {"name": "wave"}, Attention())
+            await main.play(mini, None, {"name": "wave"})
             report.assert_awaited_with({"name": "wave"}, "dropped")
             self.assertEqual(goto.call_count, 2)
-
-    async def test_sleep_interrupts_offline_nod(self):
-        mini = FakeMini()
-        attention = Attention()
-        ask = {"name": "nod"}
-        with patch.object(main, "report", new_callable=AsyncMock) as report:
-            task = asyncio.create_task(main.play(mini, None, ask, attention))
-            await until(lambda: mini.sent)
-            attention.read("mood/state", {"asleep": True, "energy": 0.3}, time.monotonic())
-            await task
-            self.assertEqual(len(mini.sent), 1)
-            self.assertEqual(report.await_args_list, [call(ask, "began"), call(ask, "dropped")])
 
     async def test_completion_and_refusal(self):
         mini = FakeMini()
@@ -218,33 +204,13 @@ class Playback(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(ask, {"name": "nod", "source": "skill:test"})
         with patch.object(main, "report", new_callable=AsyncMock) as report:
-            await main.play(mini, {"yes1": clip(17)}, ask, a)
+            await main.play(mini, {"yes1": clip(17)}, ask)
             self.assertFalse(mini.sent)
-            await main.play(mini, {"yes1": clip(3)}, ask, a)
+            await main.play(mini, {"yes1": clip(3)}, ask)
             self.assertEqual(
                 report.await_args_list,
                 [call(ask, "dropped"), call(ask, "began"), call(ask, "over")],
             )
-
-    async def test_sleep_during_began_prevents_approach(self):
-        mini = FakeMini()
-        mini.stop.set()
-        attention = Attention()
-        ask = {"name": "nod"}
-        events = []
-
-        async def report(_, state):
-            events.append(state)
-            if state == "began":
-                attention.read(
-                    "mood/state", {"asleep": True, "energy": 0.3}, time.monotonic()
-                )
-
-        with patch.object(main, "report", report):
-            await main.play(mini, {"yes1": clip(3)}, ask, attention)
-        self.assertEqual(events, ["began", "dropped"])
-        self.assertEqual(mini.sent, [])
-        self.assertEqual(mini.played, [])
 
     async def test_shutdown_waits_for_issued_pose(self):
         mini = FakeMini()
@@ -342,10 +308,6 @@ class LocalBus(unittest.IsolatedAsyncioTestCase):
                     await until(lambda: mini.playing)
                     self.assertEqual(mini.played, [(move, False)])
                     self.assertEqual(mini.sent[-1][-1], 0.8)
-                    await self.publish(
-                        "mood/state", "latest", {"energy": 0.4, "asleep": True}
-                    )
-                    await until(lambda: mini.stop.is_set() and not mini.playing)
             finally:
                 body.cancel()
                 with self.assertRaises(asyncio.CancelledError):

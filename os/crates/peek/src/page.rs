@@ -12,8 +12,8 @@ use crate::{
 };
 use pai_bus::Message;
 use pai_msgs::{
-    AgentState, DecisionKind, ExpressionBody, Faces, HandStage, Health, JointState, Level, Light,
-    RoomPresence, Sign, SkillTaskStage, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision,
+    AgentState, DecisionKind, Faces, HandStage, Health, JointState, Level, Light, RoomPresence,
+    Sign, SkillTaskStage, StepKind, TaskStatus, TaskStep, TurnVerdict, VoiceDecision,
     VoiceExchange, VoiceState,
 };
 use std::fmt::Write;
@@ -60,7 +60,6 @@ pub struct Glance<'a> {
     /// The light shown (`light/state`).
     pub light: Option<&'a Message>,
     pub faces: Option<&'a Message>,
-    pub body: Option<&'a Message>,
     pub presence: Option<&'a Message>,
     /// The camera open, or what the page says instead.
     pub camera: &'a Result<(), String>,
@@ -234,15 +233,9 @@ pub fn overview(glance: &Glance) -> String {
     let seen = match glance.camera {
         Ok(()) => {
             let count = fresh::<Faces>(glance.faces).map(|faces| faces.faces.len());
-            let followed = fresh::<ExpressionBody>(glance.body)
-                .and_then(|body| body.gaze)
-                .map(|gaze| plain(&gaze.face_id));
-            match (count, followed) {
-                (Some(count), Some(face)) => {
-                    format!("camera open, {count} in view, following {face}")
-                }
-                (Some(count), None) => format!("camera open, {count} in view"),
-                (None, _) => "camera open, no look within 2 s".to_owned(),
+            match count {
+                Some(count) => format!("camera open, {count} in view"),
+                None => "camera open, no look within 2 s".to_owned(),
             }
         }
         Err(why) => why.clone(),

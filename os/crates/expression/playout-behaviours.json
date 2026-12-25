@@ -21,7 +21,7 @@
     "body_lag_us": null,
     "interrupt_us": 350000
   },
-  "gaze": {"minimum_confidence": 0.6, "quiet_only": true},
+  "gaze": {"minimum_confidence": 0.6},
   "behaviours": [
     {
       "name": "look away and back", "trigger": "thinking", "weight": 1.0,

@@ -626,11 +626,10 @@ fn frame(peek: &Peek) -> String {
         Ok(()) => view::cam_svg(
             Ok(()),
             read(pai_msgs::Faces::TOPIC).as_ref(),
-            read(pai_msgs::ExpressionBody::TOPIC).as_ref(),
             read(pai_msgs::RoomPresence::TOPIC).as_ref(),
         ),
         // With the camera not open, nothing of what it saw is read.
-        Err(why) => view::cam_svg(Err(why), None, None, None),
+        Err(why) => view::cam_svg(Err(why), None, None),
     }
 }
 
@@ -711,13 +710,12 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
         view::camera(seen.camera.as_ref(), Instant::now())
     };
     // With the camera not open, nothing of what it saw is read.
-    let (faces, body, presence) = match camera {
+    let (faces, presence) = match camera {
         Ok(()) => (
             read(pai_msgs::Faces::TOPIC),
-            read(pai_msgs::ExpressionBody::TOPIC),
             read(pai_msgs::RoomPresence::TOPIC),
         ),
-        Err(_) => (None, None, None),
+        Err(_) => (None, None),
     };
     let (voice, health, joints) = (
         read(pai_msgs::VoiceState::TOPIC),
@@ -745,7 +743,6 @@ async fn build_sections(served: &Arc<Served>) -> Sections {
         voice: voice.as_ref(),
         light: light.as_ref(),
         faces: faces.as_ref(),
-        body: body.as_ref(),
         presence: presence.as_ref(),
         camera: &camera,
         health: health.as_ref(),

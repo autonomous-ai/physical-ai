@@ -247,6 +247,7 @@ impl Fixture {
             )
             .unwrap();
         let state = ExpressionState {
+            mood: None,
             stamp: ClockStamp {
                 clock_id: CLOCK.into(),
                 at_us: if self.fresh_owner {
