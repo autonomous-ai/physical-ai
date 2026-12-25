@@ -137,7 +137,7 @@ line end, the samples), always 24 kHz, one channel, 16 bits, 20 ms a block. The 
 | `from`, `to` | Which of its samples these were |
 | `start_us`, `end_us` | When they sounded, on the lamp's clock, from how much the card still had to play. When the sound leaves the loudspeaker has never been measured |
 | `level` | How loud, 0 to 1, for the ring and the body |
-| `ended` | `whole`, `dropped` or `failed`, once an ask is over |
+| `ended` | Once an ask is over: `whole` when every sample sounded, `dropped`, or `failed`, a gap included |
 
 - **A lost message can't keep the lamp talking.** An event may be lost ([bus.md](bus.md)), so `pai-speak` says `last` and
   `drop` again until `speaker/played` says `ended`, and `pai-sound` answers each of them with `ended` again. An ask it
