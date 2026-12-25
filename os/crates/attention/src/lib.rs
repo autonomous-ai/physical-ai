@@ -103,7 +103,7 @@ pub const LINES_CALLED_KEPT: usize = 16;
 /// A face out of view this long is forgotten.
 const FORGET_US: u64 = 10 * GONE_US;
 /// A face smaller than this share of the picture's height is somebody across
-/// the room: the head is not turned to them. The eyes' own aim drew the line
+/// the room: the head is not turned to them, unless they call it. The eyes' own aim drew the line
 /// here (`pai_eyes::sight::LEAST_SIZE`).
 pub const NEAR: f32 = 0.15;
 /// Every turn's cause: one, so that to `pai-act` a turn to a second person
@@ -960,7 +960,7 @@ impl Attention {
 
     /// The head's aim at `now_us`, said after each look (`body/gaze_command`):
     /// the focused face, when the eyes' last look has it and it is
-    /// [`NEAR`]. A focused face missing from the look is held as the focus
+    /// [`NEAR`], or called the lamp from wherever they are. A focused face missing from the look is held as the focus
     /// for [`GONE_US`], but no aim is made from where it was. A look with no
     /// face in it at all, while a person near was read in the last
     /// [`PERSON_FRESH_US`]: where that person's head must be. Else no face. While
@@ -971,9 +971,11 @@ impl Attention {
         let face = self
             .held
             .as_ref()
-            .and_then(|held| self.seen.get(&held.track))
-            .filter(|seen| Some(seen.last_us) == self.looked_us && seen.height >= NEAR)
-            .map(|seen| Sight {
+            .and_then(|held| Some((held.why, self.seen.get(&held.track)?)))
+            .filter(|(why, seen)| {
+                Some(seen.last_us) == self.looked_us && (*why == Why::Called || seen.height >= NEAR)
+            })
+            .map(|(_, seen)| Sight {
                 x: seen.across * 2.0 - 1.0,
                 y: seen.aim.y * 2.0 - 1.0,
                 size: seen.height.min(1.0),

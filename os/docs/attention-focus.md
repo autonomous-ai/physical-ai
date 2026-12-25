@@ -125,7 +125,8 @@ kept, each lasting 250 ms), and `pai-body` takes it from
 `pai-eyes`, which never wrote the topic). One aim a look, as the eyes' own
 aim was:
 
-- **The focused face, when that look has it and it is near:** `{"face":{"x",
+- **The focused face, when that look has it and it is near, or called the lamp
+  from wherever they are:** `{"face":{"x",
   "y","size","turned"}}`, its middle from the picture's middle (-1 left
   or top, 1 right or bottom). Where the picture's side cuts a near face, that is
   the whole face's middle, told by its height (`Face::middle_across`, contract
@@ -158,7 +159,8 @@ aim was:
   The body still stays up for them, answers their call and turns to them for
   a look.
 - **Else no face,** `{"face":null}`: nobody in view, a focus across the room
-  (under 0.15 of the picture's height, the line the eyes' own aim drew), or a
+  that didn't call it (under 0.15 of the picture's height, the line the eyes'
+  own aim drew), or a
   focused face missing from this look. The focus holds such a face for 1 s,
   but no aim is made from where it was: the body holds its aim, and after a
   while lets it go.

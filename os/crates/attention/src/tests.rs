@@ -560,6 +560,24 @@ fn a_face_across_the_room_is_the_focus_but_the_head_is_not_turned_to_it() {
     assert!(aimed(&mut attention, T0 + 250 * MS).is_some());
 }
 
+/// Who calls the lamp from across the room is looked at, for as long as their call lasts; the look
+/// asked for it would else find nobody there, and the head would glance to any side.
+#[test]
+fn a_call_from_across_the_room_turns_the_head_to_them_while_it_lasts() {
+    let mut attention = Attention::new();
+    look(&mut attention, T0, vec![face("far", 0.7, 0.08)]);
+    assert_eq!(aimed(&mut attention, T0), None);
+    attention.name_heard(T0);
+    assert_eq!(focus(&mut attention, T0), on("far", Why::Called));
+    let sight = aimed(&mut attention, T0).unwrap();
+    assert!((sight.x - 0.4).abs() < 1e-3, "{sight:?}");
+    // The call is over, and they are somebody across the room again.
+    let later = T0 + CALLED_US + 250 * MS;
+    look(&mut attention, later, vec![face("far", 0.7, 0.08)]);
+    assert_ne!(focus(&mut attention, later).1, Some(Why::Called));
+    assert_eq!(aimed(&mut attention, later), None);
+}
+
 #[test]
 fn a_focused_face_missing_from_the_look_gives_no_aim_until_the_focus_moves() {
     let mut attention = Attention::new();
