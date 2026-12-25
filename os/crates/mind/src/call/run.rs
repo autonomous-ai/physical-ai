@@ -79,7 +79,7 @@ fn a_tap(touch: &TouchEvent) -> bool {
 
 /// The stop words heard in the sound, taken from `pai-stop` alone, as the kernel names it (Linux,
 /// every lamp): one makes the lamp go still at once.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", not(test)))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_from(
         StopHeard::TOPIC,
@@ -89,8 +89,8 @@ fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     )
 }
 
-/// Off Linux no kernel names a sender: read by its type alone.
-#[cfg(not(target_os = "linux"))]
+/// Off Linux no kernel names a sender, and no test is `pai-stop`'s unit: read by its type alone.
+#[cfg(any(not(target_os = "linux"), test))]
 fn stop_words(bus: &Bus) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(StopHeard::TOPIC, SUBSCRIBER, StopHeard::TYPE)
 }
