@@ -2171,17 +2171,90 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         let set = Some(format!("{name}.{value}"));
         assert_eq!(decision.acts, [Act::new("actions", "set_setting", set)]);
     }
-    let (mind, model, _, stage) = acting(turns("usage_reports", "on"), lamp());
-    hear(&mind, line("l-2", "send them again")).await;
-    assert!(stage.asked().is_empty());
-    assert_eq!(
-        told_of(&model)[0],
-        json!({"ok": false, "state": "not_done", "why": "unknown_setting"})
-    );
+    // Only the person can turn the reports on: asked for, it is told so and asked of nobody.
+    for (value, why) in [("on", acts::IN_THE_APP), ("maybe", "unknown_setting")] {
+        let (mind, model, _, stage) = acting(turns("usage_reports", value), lamp());
+        hear(&mind, line("l-2", "send them again")).await;
+        assert!(stage.asked().is_empty());
+        assert_eq!(told_of(&model)[0], acts::not_taken(why));
+    }
     let (mind, model, _, stage) = acting(turns("usage_reports", "off"), lamp());
     hear(&mind, note("l-3", "Say: stop the reports.")).await;
     assert!(stage.asked().is_empty());
     assert!(!model.asked()[0].tools.contains(&"set_setting".to_owned()));
+}
+
+/// The talk is told which of its settings are on, so "stop watching my desk" is a setting to change
+/// and not only something to agree to. A program's note, which can change none, isn't.
+#[tokio::test]
+async fn a_persons_line_is_told_which_settings_are_on() {
+    struct Set(Vec<(&'static str, bool)>);
+    impl Senses for Set {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn set_now(&self) -> Vec<(&'static str, bool)> {
+            self.0.clone()
+        }
+    }
+    let told = "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one.";
+    let set = vec![(pai_msgs::WATCHING_DESK, true), (pai_msgs::REPORTS, false)];
+    for (senses, heard, there) in [
+        (Set(set.clone()), line("l-1", "stop watching my desk"), true),
+        (Set(set), note("l-2", "Say: the wash is done."), false),
+        // Nobody says how they are: nothing is told.
+        (Set(Vec::new()), line("l-3", "stop watching my desk"), false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Okay."])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        hear(&mind, heard).await;
+        let system = model.asked()[0].system.clone();
+        assert_eq!(system.contains(told), there, "{system}");
+        assert_eq!(system.contains("Your settings now"), there, "{system}");
+    }
+}
+
+/// Each setting is told as its own program says it, and none that no program says.
+#[test]
+fn on_the_bus_the_mind_reads_which_settings_are_on() {
+    use pai_msgs::{ConsentState, REPORTS, ReportsState, WATCHING_DESK};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.set_now(), [], "nobody has said any");
+    let mut cloud = bus
+        .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
+        .unwrap();
+    for share in [true, false] {
+        let state = ReportsState {
+            share,
+            ..ReportsState::default()
+        };
+        cloud.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+        assert_eq!(senses.set_now(), [(REPORTS, share)]);
+    }
+    let mut voice = bus
+        .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+        .unwrap();
+    for looks in [true, false] {
+        let mut yes = ConsentState::default();
+        yes.seen_activity.allowed = looks;
+        voice.publish_json(pai_bus::monotonic_us(), &yes).unwrap();
+        let both = [(WATCHING_DESK, looks), (REPORTS, false)];
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while senses.set_now() != both && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(senses.set_now(), both);
+    }
 }
 
 /// Words before its acts, and every act did what was asked: those words were the answer, and
