@@ -219,7 +219,9 @@ light and a paired computer's moves go as before.
     is `busy`, since after it the words have moved on;
   - once its speech is over with its phrase never begun, it is
     `speech_over`. A phrase begun before the end keeps its move, so a mark at
-    the very end plays; a speech that is `cut` keeps none. Asked more than
+    the very end plays; a speech that is `cut` keeps none. One asked after that
+    end waits: it is for another answer to the same line, which the talker
+    writes after a cut. Asked more than
     0.5 s after its phrase began, it is `phrase_passed`; the two topics keep no
     order, so one asked just after still goes. With nothing more said of its
     speech for 60 s it is `no_speech`, and past 64 waiting it is `too_many`.
