@@ -54,9 +54,9 @@ pub fn tool() -> Value {
         "name": NAME,
         "description": "Read what is set up, when someone asks about it. \"computer\": whether \
             Harness is signed in, the computers and agents work can go to, and which are on. \
-            \"usage_reports\": whether you send health and crash reports to Autonomous. \"settings\": your volume, your language, \
-            whether your camera is open, and whether you may notice what people do and read their \
-            faces.",
+            \"usage_reports\": whether you send health and crash reports to Autonomous. \
+            \"settings\": your volume, your language, whether your camera is open, and whether \
+            you may notice what people do and read their faces.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string", "enum": OF}},
             "required": ["of"]},
     }})
