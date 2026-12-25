@@ -947,7 +947,7 @@ inspection evidence, not a playback grant.
 | `tasks_now` | none | With `serve --progress` only: every task being worked on or lately settled, newest first, with its last step in the agent's words marked untrusted, in under 2 KiB (["Tasks now"](#tasks-now-4342-serve---progress)) |
 | `prepare` | `guard`, `text`, `target` alias; optional `no_news` boolean, `person` | Immutable proposal; no CLI call; `no_news:true` leaves unsolicited task-news speech to the caller; `person`, memory's id of who asked for it, is kept with the task and given back by no answer |
 | `session` | `look` (the voice's id for it), `target` alias, `session` (the person's words), optional `join` | Trusted, with `serve --reply-named` only (else `reply_named_off`, #6274): a look at a named session, to open it (`join`) or to say how it is. Answers at once, `done:false`, while the look runs on its own lane; asked again with the same `look`, `done:true` with `found` (`near` when found only by a name said nearly right) or `code`. Never types or routes; with `join` the production Harness adapter tries to reopen an exactly named closed session, never one found near. The voice asks only for the lamp's owner, heard |
-| `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything"; answers `forgotten` |
+| `forget_sessions` | none | Trusted (#6274): the index of the sessions the lamp started (`sessions-started.json`) removed, for the owner's "forget everything", and with it the work records, the agents' kept conversations and what Hermes kept in its own folder; answers `forgotten` |
 | `remote_default` | `computer` alias, `agent` (an engine's name) | Trusted (#8697): the person's default agent on a paired computer kept in `remote-default.json`, apart from the lamp's own default engine; `computer_unknown`, `agent_not_there`; answers `remote_default` |
 | `remote_default_clear` | none | Trusted (#8697): back to the lamp's own agent, the file removed; answers `remote_default: null` |
 | `confirm` | `guard`, `id`, `prepared_digest`, `session_id` | Trusted person's spoken confirmation |
@@ -3512,8 +3512,13 @@ forwarded on the lamp").
   file's path in place of a tool's picture; and
   `skills.creation_nudge_interval: 0` and `memory.nudge_interval: 0`, so
   Hermes doesn't look back at its own skills and memory after some turns,
-  which asks the model beside the person's work. A `memory:` that can't be
-  merged is left as it is, and said in the journal.
+  which asks the model beside the person's work. And
+  `memory.memory_enabled: false` with `memory.user_profile_enabled: false`:
+  the lamp has one memory of a person, `pai-memory`'s, so Hermes keeps none
+  of its own and isn't given the tool for it. Last, `logging.level:
+  WARNING`: at `INFO` Hermes's `agent.log` holds how each turn's words
+  begin. A `memory:` or `logging:` that can't be merged is left as it is,
+  and said in the journal.
 - `.env`: one `PAI_HERMES_TOKEN=<token>` line, the forwarder's local
   token, never the relay's key. Provider keys are taken out
   (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`,
@@ -11101,7 +11106,14 @@ or by a restarted pai-tasks over the same store. A task only prepared at
 the forget is left out of the mark (`prepared`): a yes after the forget
 puts it on the records
 (`forget_sessions_spares_a_task_prepared_before_and_confirmed_after`). A
-mark that can't be written answers `forget_failed`. A task handed over
+mark that can't be written answers `forget_failed`. Each direct agent's
+kept conversation is ended and deleted (`Direct::forget`): at once when no
+turn is under way, else after it and before the next. One the gateway
+refuses is tried again and holds no task; a restart of pai-tasks before it
+is done loses it. What Hermes kept of the person before that was switched
+off, its own `memories/` and the words in its logs, goes too
+(`hermes_config::forget`); if it can't, the answer is `forget_failed`. A
+task handed over
 after it has its record. The voice lets go of the work it handed over
 last too (`HANDED`), whatever the tasks part answers, so no open-work note and no "lost after a restart" follow
 (`forget_all_leaves_no_record_words_or_answer` and

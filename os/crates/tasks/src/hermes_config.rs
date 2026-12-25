@@ -17,6 +17,10 @@
 //!   look back at its own skills and memory after some turns. It asks the
 //!   model beside the person's work, and what it would write isn't the
 //!   lamp's: the skills are read-only here;
+//! - `memory.memory_enabled` and `memory.user_profile_enabled` = `false`:
+//!   the lamp has one memory of a person, `pai-memory`'s;
+//! - `logging.level` = `WARNING`: at `INFO` its `agent.log` holds how each
+//!   turn's words begin;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -196,6 +200,15 @@ pub fn token_is_plain(token: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
 }
+
+/// Hermes's own memory of the person off, and its look back at it.
+const MEMORY_OFF: &[(&str, &str)] = &[
+    ("memory_enabled", "false"),
+    ("user_profile_enabled", "false"),
+    ("nudge_interval", "0"),
+];
+/// Hermes's `agent.log` writes how each turn's words begin, at `INFO`.
+const LOG_NO_WORDS: &[(&str, &str)] = &[("level", "WARNING")];
 
 /// One top-level part of the file: a `key:` line and the lines under it,
 /// or lines outside any key (comments, blanks).
@@ -654,15 +667,13 @@ fn add_shell_init(parts: &mut Vec<Part>) -> Result<(), Refused> {
     Ok(())
 }
 
-/// Hermes's `memory:` lines ([module doc](self)), all of them or none.
-fn merge_memory(parts: &mut Vec<Part>) -> Result<(), Refused> {
+/// `lines` (each a key and its bare value) set under `top`, all of them or
+/// none.
+fn set_all(parts: &mut Vec<Part>, top: &str, lines: &[(&str, &str)]) -> Result<(), Refused> {
     let mut merged = parts.clone();
-    set_child(
-        &mut merged,
-        "memory",
-        "nudge_interval",
-        Some(&["nudge_interval: 0".to_owned()]),
-    )?;
+    for (key, value) in lines {
+        set_child(&mut merged, top, key, Some(&[format!("{key}: {value}")]))?;
+    }
     *parts = merged;
     Ok(())
 }
@@ -743,11 +754,14 @@ pub fn merge_config_for(
         "creation_nudge_interval",
         Some(&["creation_nudge_interval: 0".to_owned()]),
     )?;
-    // A `memory:` it can't merge (flow style, an anchor) keeps the rest.
-    if let Err(Refused(why)) = merge_memory(&mut parts) {
-        eprintln!(
-            "[pai-tasks] Hermes's memory settings not set (it may still look back at itself): {why}"
-        );
+    // One of these it can't merge (flow style, an anchor) keeps the rest.
+    for (top, lines, left) in [
+        ("memory", MEMORY_OFF, "keep a memory of its own"),
+        ("logging", LOG_NO_WORDS, "write people's words in its log"),
+    ] {
+        if let Err(Refused(why)) = set_all(&mut parts, top, lines) {
+            eprintln!("[pai-tasks] Hermes's {top} settings not set (it may still {left}): {why}");
+        }
     }
     // A `terminal:` it can't merge (flow style, an anchor) keeps the rest:
     // only the SDK's path for a skill's run is left out, and said.
@@ -1043,6 +1057,45 @@ pub fn write_for(
         replace(&config_path, &merged_config)?;
     }
     Ok(written)
+}
+
+/// What Hermes kept of the person under `hermes_home`, gone (the owner's
+/// "forget everything"): its own memory deleted and its logs emptied (the
+/// gateway holds them open, so they aren't deleted). Whether there was any.
+/// Both are off now ([`merge_config`]); this is from before that. No link is
+/// followed. Its conversations are [`crate::direct::Direct::forget`]'s.
+pub fn forget(hermes_home: &Path) -> io::Result<bool> {
+    let missing = |error: io::Error| match error.kind() {
+        io::ErrorKind::NotFound => Ok(()),
+        _ => Err(error),
+    };
+    let mut any = false;
+    match fs::remove_dir_all(hermes_home.join("memories")) {
+        Ok(()) => any = true,
+        Err(error) => missing(error)?,
+    }
+    let logs = hermes_home.join("logs");
+    match fs::symlink_metadata(&logs) {
+        Ok(found) if found.is_dir() => {}
+        Ok(_) => return Ok(any),
+        Err(error) => return missing(error).map(|()| any),
+    }
+    for entry in fs::read_dir(&logs)? {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() || entry.metadata()?.len() == 0 {
+            continue;
+        }
+        let emptied = fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+            .open(entry.path())
+            .and_then(|file| file.set_len(0));
+        match emptied {
+            Ok(()) => any = true,
+            Err(error) => missing(error)?,
+        }
+    }
+    Ok(any)
 }
 
 /// The lamp's guidance for Hermes, `AGENTS.md` in the lamp's work folder
@@ -1426,14 +1479,16 @@ custom_providers:
 
     #[test]
     fn the_model_sees_pictures_and_hermes_does_not_review_itself() {
-        let own =
-            "model:\n  supports_vision: false\nmemory:\n  provider: \"\"\n  nudge_interval: 10\n";
+        let own = "model:\n  supports_vision: false\nmemory:\n  provider: \"\"\n  memory_enabled: true\n  nudge_interval: 10\n";
         for text in ["", HARNESS, own] {
             let merged = merge_config(text, 7741).unwrap();
             for line in [
                 "  supports_vision: true\n",
                 "  creation_nudge_interval: 0\n",
+                "  memory_enabled: false\n",
+                "  user_profile_enabled: false\n",
                 "  nudge_interval: 0\n",
+                "logging:\n  level: WARNING\n",
             ] {
                 assert_eq!(merged.matches(line).count(), 1, "{line:?} in {merged}");
             }
@@ -1447,10 +1502,46 @@ custom_providers:
     }
 
     #[test]
+    fn forgetting_leaves_nothing_hermes_kept_and_touches_nothing_behind_a_link() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path().join(".hermes");
+        assert!(!forget(&home).unwrap(), "no Hermes here");
+        fs::create_dir_all(home.join("memories")).unwrap();
+        fs::create_dir_all(home.join("logs")).unwrap();
+        fs::write(home.join("memories/USER.md"), "a dog").unwrap();
+        fs::write(home.join("logs/agent.log"), "msg='a dog'\n").unwrap();
+        fs::write(home.join("logs/agent.log.1"), "msg='a cat'\n").unwrap();
+        fs::write(home.join("config.yaml"), "x: 1\n").unwrap();
+        let mut held = fs::OpenOptions::new()
+            .append(true)
+            .open(home.join("logs/agent.log"))
+            .unwrap();
+        assert!(forget(&home).unwrap());
+        assert!(!home.join("memories").exists());
+        assert_eq!(fs::read(home.join("logs/agent.log.1")).unwrap(), b"");
+        assert!(home.join("config.yaml").exists());
+        std::io::Write::write_all(&mut held, b"on\n").unwrap();
+        assert_eq!(
+            fs::read(home.join("logs/agent.log")).unwrap(),
+            b"on\n",
+            "the gateway's open log goes on"
+        );
+        let other = folder.path().join("other");
+        fs::create_dir(&other).unwrap();
+        fs::write(other.join("kept"), "mine").unwrap();
+        std::os::unix::fs::symlink(&other, home.join("memories")).unwrap();
+        std::os::unix::fs::symlink(other.join("kept"), home.join("logs/link")).unwrap();
+        assert!(forget(&home).unwrap());
+        assert_eq!(fs::read(other.join("kept")).unwrap(), b"mine");
+        assert!(!forget(&home).unwrap(), "nothing left");
+    }
+
+    #[test]
     fn a_memory_it_cannot_merge_keeps_every_other_lamp_line() {
         for text in [
             "memory: {memory_enabled: true}\nx: 1\n",
             "memory: &m\n  nudge_interval: 10\n",
+            "logging: {level: INFO}\nx: 1\n",
         ] {
             let merged = merge_config(text, 7741).unwrap();
             assert!(merged.contains("provider: \"custom:lamp\""), "{merged}");

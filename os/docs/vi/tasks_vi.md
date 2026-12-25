@@ -725,8 +725,13 @@ lần chạy, và được trả lời khi lần chạy kết thúc
   không xem được ảnh và đưa đường dẫn file thay cho ảnh mà một tool trả về,
   cùng `skills.creation_nudge_interval: 0` và `memory.nudge_interval: 0`, để
   Hermes không tự xem lại kỹ năng và bộ nhớ của nó sau vài lượt, việc này hỏi
-  mô hình song song với việc của người dùng; một `memory:` không gộp được thì
-  để nguyên và ghi journal), quy tắc chạy
+  mô hình song song với việc của người dùng; và
+  `memory.memory_enabled: false` cùng `memory.user_profile_enabled: false`:
+  đèn chỉ có một bộ nhớ về một người, của `pai-memory`, nên Hermes không giữ
+  bộ nhớ riêng và không được trao tool cho việc đó; và `logging.level:
+  WARNING`, vì ở mức `INFO` file `agent.log` của Hermes giữ phần đầu lời của
+  mỗi lượt; một `memory:` hay `logging:` không gộp được thì để nguyên và ghi
+  journal), quy tắc chạy
   script đúng như nó là, không bao giờ sửa, chép hay viết lại file của kỹ
   năng, và đường duy nhất tới đèn (`SkillRun::prompt`), qua trait `Runner`, trait này chờ lần chạy kết thúc.
   Việc của kỹ năng được đưa vào như dữ liệu (một chuỗi JSON, "as data, not
@@ -6741,7 +6746,15 @@ lại, dù bởi lần cập nhật sau hay bởi một pai-tasks khởi động
 cùng store. Một tác vụ mới chỉ được chuẩn bị lúc quên thì không nằm trong
 dấu (`prepared`): một lời đồng ý sau khi quên đưa nó lên bản ghi
 (`forget_sessions_spares_a_task_prepared_before_and_confirmed_after`). Một
-dấu không ghi được thì trả lời `forget_failed`. Một tác vụ giao sau đó có
+dấu không ghi được thì trả lời `forget_failed`. Cuộc trò
+chuyện được giữ của mỗi agent trực tiếp được kết thúc và xóa
+(`Direct::forget`): ngay lập tức khi không có lượt nào đang chạy, nếu không
+thì sau lượt đó và trước lượt kế tiếp. Lần nào gateway từ chối thì được thử
+lại và không giữ tác vụ nào; pai-tasks khởi động lại trước khi xong thì mất
+lần đó. Những gì Hermes đã giữ về người dùng trước khi việc này bị tắt,
+`memories/` của chính nó và lời trong log, cũng bị xóa
+(`hermes_config::forget`); không xóa được thì câu trả lời là
+`forget_failed`. Một tác vụ giao sau đó có
 bản ghi của nó. Giọng nói cũng buông việc nó giao gần nhất (`HANDED`), dù
 tasks part trả lời thế nào, nên không có ghi chú việc-còn-mở nào và không có "mất sau khi
 khởi động lại" nào theo sau
