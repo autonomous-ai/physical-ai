@@ -71,6 +71,8 @@ fn decides(verdict: &CallVerdict) -> bool {
 /// The verdicts that decide the voice's part, newest last.
 pub struct Settled {
     kept: Mutex<VecDeque<CallVerdict>>,
+    /// The lines called while they were still being said, newest last.
+    called: Mutex<VecDeque<String>>,
     came: watch::Sender<()>,
 }
 
@@ -78,6 +80,7 @@ impl Default for Settled {
     fn default() -> Self {
         Self {
             kept: Mutex::default(),
+            called: Mutex::default(),
             came: watch::Sender::new(()),
         }
     }
@@ -87,7 +90,16 @@ impl Settled {
     /// Keeps `verdict`, if it decides the voice's part in its line, and wakes
     /// who waits for it.
     pub fn take(&self, verdict: CallVerdict) {
+        if verdict.called.open {
+            let mut called = self.called.lock().unwrap_or_else(PoisonError::into_inner);
+            called.retain(|line| *line != verdict.line);
+            called.push_back(verdict.line.clone());
+            while called.len() > KEPT {
+                called.pop_front();
+            }
+        }
         if !decides(&verdict) {
+            self.came.send_replace(());
             return;
         }
         if verdict.settled {
@@ -112,6 +124,22 @@ impl Settled {
             .rev()
             .find(|verdict| verdict.line == line)
             .cloned()
+    }
+
+    /// Once the line `request` is said to have called the lamp, which can be
+    /// while it is still being said; never, if it isn't.
+    pub async fn called(&self, request: u64) {
+        let mut came = self.came.subscribe();
+        loop {
+            if let Some(line) = crate::hearing::opened_line(request)
+                && let Ok(called) = self.called.lock()
+                && called.contains(&line)
+            {
+                return;
+            }
+            // Never an error: the sender outlives this.
+            let _ = came.changed().await;
+        }
     }
 
     /// What the line `request` was, once it is settled; none for a request

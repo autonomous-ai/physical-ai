@@ -6389,6 +6389,87 @@ async fn reread(
     words
 }
 
+/// Nova taking over a line that Parakeet began to hear, once the lamp is
+/// called by it.
+enum TakesOver {
+    /// Not called, or Nova could not.
+    No,
+    Opening(BoxFuture<'static, net::Result<Box<dyn Listener>>>),
+    Hears(Box<dyn Listener>, crate::hearing::SttOpen),
+    Failed,
+}
+
+impl TakesOver {
+    /// Its listener, once open; never while none is opening.
+    async fn opened(&mut self) -> net::Result<Box<dyn Listener>> {
+        match self {
+            Self::Opening(opening) => opening.await,
+            _ => std::future::pending().await,
+        }
+    }
+
+    /// The listener just `opened` for `request`, sent the line `so_far`.
+    fn hearing(opened: net::Result<Box<dyn Listener>>, request: u64, so_far: &[i16]) -> Self {
+        let sent = opened.and_then(|listener| {
+            for frame in so_far.chunks(320) {
+                listener.send(frame)?;
+            }
+            Ok(listener)
+        });
+        match sent {
+            Ok(listener) => {
+                eprintln!(
+                    "pai-voice second: request {request}: called as it is said: nova hears it, with its {} ms so far",
+                    so_far.len() * 1_000 / pai_audio::CAPTURE_RATE as usize
+                );
+                let nova = crate::hearing::SttOpen::line(request, pai_msgs::HeardBy::Nova);
+                Self::Hears(listener, nova)
+            }
+            Err(error) => {
+                eprintln!(
+                    "pai-voice second: request {request}: called as it is said, and nova could not take it over: {error}"
+                );
+                Self::Failed
+            }
+        }
+    }
+
+    /// More of the line. While Nova opens it is only kept, for as long as
+    /// there is `room`: past that Nova would miss some, so it isn't Nova's.
+    fn send(&mut self, samples: &[i16], room: usize) {
+        let missed = match self {
+            Self::Hears(listener, _) => listener.send(samples).is_err(),
+            Self::Opening(_) => samples.len() > room,
+            Self::No | Self::Failed => false,
+        };
+        if missed {
+            *self = Self::Failed;
+        }
+    }
+
+    /// When it took the line over: Nova's words of the whole of it, or none
+    /// if it is down, late or heard nothing, waited for as a re-read is.
+    /// `kept` is the line's sound, for a listener that is open only now.
+    async fn finish(self, request: u64, kept: &[i16]) -> Option<Option<String>> {
+        if matches!(self, Self::No | Self::Failed) {
+            return None;
+        }
+        let words = async {
+            let hears = match self {
+                Self::Opening(opening) => Self::hearing(opening.await, request, kept),
+                other => other,
+            };
+            let Self::Hears(listener, _nova) = hears else {
+                return None;
+            };
+            listener.finish(request).await.ok()
+        };
+        let words = tokio::time::timeout(REREAD_WITHIN, words).await;
+        let words = words.ok().flatten();
+        Some(words.filter(|words| !words.trim().is_empty()))
+    }
+}
+
 /// A spoken turn: listen until the queue closes, then answer the words.
 /// With `checked` (the sound mark, when sounds are checked), a short sound
 /// not heard as a short word is not answered; with a [`Heed`], words it
@@ -6564,6 +6645,16 @@ async fn spoken(
         }
     };
     let mut ahead = Box::pin(ahead);
+    // Called while it is still being said, a line of Parakeet's is Nova's from
+    // there: with all of it so far, and the rest as it comes.
+    let settled = shared.settled.clone().filter(|_| keep_sound);
+    let mut called = Box::pin(async move {
+        match settled {
+            Some(settled) => settled.called(request).await,
+            None => std::future::pending().await,
+        }
+    });
+    let mut takes_over = TakesOver::No;
     let mut enrollment_audio = None;
     let mut enrollment_audio_valid = true;
     let mut setup_capture_valid = crate::onboarding::walk_v2::on()
@@ -6596,6 +6687,17 @@ async fn spoken(
         }
         tokio::select! {
             () = &mut ahead, if !answer_waits => answer_waits = true,
+            // Not one whose start is no longer kept: Nova would miss it.
+            () = &mut called, if matches!(takes_over, TakesOver::No)
+                && kept_sound.len() < REREAD_MOST_SAMPLES =>
+            {
+                takes_over = TakesOver::Opening(
+                    shared.services.listen_as(crate::second_config::SttModel::Nova),
+                );
+            }
+            opened = takes_over.opened() => {
+                takes_over = TakesOver::hearing(opened, request, &kept_sound);
+            }
             Some(result) = next_listened(&mut listened) => {
                 words_heard.listened(result);
             }
@@ -6662,6 +6764,7 @@ async fn spoken(
                         }
                         let room = REREAD_MOST_SAMPLES.saturating_sub(kept_sound.len());
                         kept_sound.extend_from_slice(&samples[..samples.len().min(room)]);
+                        takes_over.send(&samples, room);
                     }
                 }
                 // Only time is lost if it can't go: the End asks anyway.
@@ -6711,7 +6814,20 @@ async fn spoken(
         drop(stt_open);
         finished
     };
-    let finished = finish.await;
+    let (finished, novas) = tokio::join!(finish, takes_over.finish(request, &kept_sound));
+    // Called as it was said, its words are Nova's: nothing is left to read
+    // again. With none of Nova's, Parakeet's stand, and it isn't asked twice.
+    let keep_sound = keep_sound && novas.is_none();
+    let finished = match novas.flatten() {
+        Some(words) => {
+            crate::hearing::heard_by(request, pai_msgs::HeardBy::Nova);
+            if let Some(reading) = &mut reading {
+                reading.told = true;
+            }
+            Ok(words)
+        }
+        None => finished,
+    };
     if shared.measure_stages
         && finished.is_ok()
         && let Ok(mut marks) = times.lock()
