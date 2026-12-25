@@ -3734,6 +3734,7 @@ impl<P: Persistence> Engine<P> {
                 waits_for,
                 line_us: asked.line_us,
                 cause: asked.cause.clone(),
+                skill: task.skill.clone(),
                 person: asked.person.clone().filter(|_| kept),
                 goal: shown(&task.launch.prompt).filter(|_| kept),
                 note: note.and_then(shown).filter(|_| kept),
@@ -4725,6 +4726,7 @@ mod tests {
             waits_for: None,
             line_us: 7,
             cause: Some("line-1".into()),
+            skill: None,
             person: Some("p-0123456789abcdef".into()),
             goal: Some("Review this project without changing files.".into()),
             note: None,
@@ -4818,6 +4820,9 @@ mod tests {
             (job.task_id, job.skill.as_deref()),
             (id, Some("look-for-things"))
         );
+        // Its work is told as a skill's: a person's stop ends it between two moves too.
+        let told = engine.progress(&clock(3), &BTreeSet::new(), None);
+        assert_eq!(told.tasks[0].skill.as_deref(), Some("look-for-things"));
         assert_eq!(job.launch.prompt, "Where are my keys?");
         assert!(engine.state.check().is_ok(), "a store with it opens again");
         assert!(engine.begin_launch(&clock(5)).unwrap().is_none(), "one run");

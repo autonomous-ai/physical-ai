@@ -108,8 +108,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
   and any skill on the robot (`args.skill`), also between two moves, before its first, or before it has
   a number. `pai-act` asks `tasks/stop` for each, by its number, and its end is told as any stop's is.
   Other work, with nothing on the robot just then, goes on.
-- An act for work that `pai-act` didn't start, or no longer knows after a restart, is refused as
-  `unknown_work`: nobody could tell whether a stop has ended it.
+- **Which work there is** `pai-act` reads on `tasks/progress`, whoever started it: the talk, a computer or
+  an agent's own tab. Work that is no longer under way there has its acts ended here, and what waits leaves
+  its queue. An act of work that `pai-tasks` doesn't say is refused as `unknown_work`: nobody could tell
+  whether a stop has ended it.
 - `kind: withdraw` from an agent with its own work's number as `what` ends that work here: its move under
   way and its light end, what waits leaves its queue, and nothing asked for it later gets a turn. Any
   other `what` is an act of the same work.
