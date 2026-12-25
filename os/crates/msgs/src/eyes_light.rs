@@ -16,7 +16,7 @@ use std::time::Duration;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct EyesLight {
     pub luma: f32,
-    /// Whether that is dark, by the eyes' own word (contract 0.282): under what they lift a picture
+    /// Whether that is dark, by the eyes' own word (contract 0.284): under what they lift a picture
     /// from. It turns only with a real change past it, so a light near it doesn't go to and fro.
     /// Absent from a writer that doesn't say.
     #[serde(default, skip_serializing_if = "Option::is_none")]

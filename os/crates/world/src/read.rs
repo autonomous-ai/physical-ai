@@ -139,7 +139,7 @@ pub enum Input {
     HandRaised,
     /// Brain v3: `ears/sudden`, a sound that rose out of the room's quiet.
     Sudden,
-    /// Brain v3: `eyes/light`, whether what the eyes see is dark (contract 0.282).
+    /// Brain v3: `eyes/light`, whether what the eyes see is dark (contract 0.284).
     EyesLight,
     /// Brain v3: `light/show`, the light at rest and who asked for it, from
     /// `pai-light` alone (contract 0.115).

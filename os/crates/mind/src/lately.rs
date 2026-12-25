@@ -487,9 +487,14 @@ mod tests {
     fn how_long_they_were_away_or_it_was_muted_and_that_a_face_has_gone_is_told() {
         let mut world = world(&[
             json!({"kind": "muted", "at_us": 100 * S}),
-            heard(150, "l-1", "Is nobody here?", json!({"face": "c"})),
-            json!({"kind": "face_gone", "at_us": 160 * S, "ref": "c"}),
             json!({"kind": "unmuted", "at_us": 400 * S}),
+            heard(
+                500,
+                "l-1",
+                "Is nobody here?",
+                json!({"face": "c", "called": {"open": false}}),
+            ),
+            json!({"kind": "face_gone", "at_us": 510 * S, "ref": "c"}),
             json!({"kind": "known", "at_us": 940 * S, "ref": "a"}),
             json!({"kind": "known", "at_us": 950 * S, "ref": "b"}),
         ]);
@@ -500,10 +505,10 @@ mod tests {
             lines,
             [
                 "- 15 min ago, you were muted",
-                "- 14 min ago, someone, whose face has gone out of view since, said, not to you: \
-                 \"Is nobody here?\"",
-                "- 14 min ago, a face went out of view",
                 "- 10 min ago, you were unmuted after 5 min",
+                "- 8 min ago, someone, whose face has gone out of view since, said, not to you: \
+                 \"Is nobody here?\"",
+                "- 8 min ago, a face went out of view",
                 "- 1 min ago, you recognised someone, back after 25 min away: the one speaking to you now",
                 "- 50 s ago, you recognised someone: not the one speaking to you now",
             ]

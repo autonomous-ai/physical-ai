@@ -1505,7 +1505,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/EyesLight` v1 · **Kind** latest · **Rate** at least every 1 s; each good for 3 s · **Seen** not seen on the lamp read
 
-How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and at once when it moves by a fifth or more (at least 3 levels), with no picture, place or person. In office light the camera holds it near 120; after a look that found no face in a picture under 70, the eyes make the next from it lifted (eyes.md, "A dark picture"). `dark` (contract 0.282): whether that is dark, by the eyes' own bound, turning only with a real change past it. Past its lifespan or absent means no light known: the camera shut or the eyes not looking
+How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and at once when it moves by a fifth or more (at least 3 levels), with no picture, place or person. In office light the camera holds it near 120; after a look that found no face in a picture under 70, the eyes make the next from it lifted (eyes.md, "A dark picture"). `dark` (contract 0.284): whether that is dark, by the eyes' own bound, turning only with a real change past it. Past its lifespan or absent means no light known: the camera shut or the eyes not looking
 
 - **Published by:** Eyes, with `PAI_BUS=on`; the eyes, with `PAI_BUS=on` (eyes.md, "A dark picture")
 - **Listened to by:** `pai-world`, its `dark` alone, for `world/state`'s `seen` and the events `went_dark` and `went_light` (world.md); a skill may read it
@@ -1515,7 +1515,7 @@ Fields of `EyesLight` (`crates/msgs/src/eyes_light.rs`):
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `luma` | number | — | — |
-| `dark` | boolean (may be absent) | — | Whether that is dark, by the eyes' own word (contract 0.282): under what they lift a picture from. |
+| `dark` | boolean (may be absent) | — | Whether that is dark, by the eyes' own word (contract 0.284): under what they lift a picture from. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -6205,7 +6205,7 @@ Example, as a lamp sent it (redacted):
 ```json
 {
   "clock_synced": true,
-  "cpu_load": 0.2825,
+  "cpu_load": 0.2845,
   "disk_free": 0.63952696,
   "memory_used": 0.30500263,
   "temperature_c": {
@@ -9766,7 +9766,7 @@ What happened or changed, as the world saw it.
 | `faced_line` | A line said by someone turned to the lamp is over (`hearing/line`, final), whoever it was for; `ref` is the line's id. |
 | `hand_raised` | Someone near raised a hand to the lamp (`humans/gestures`), after none for a few seconds. |
 | `sudden_sound` | A short sound rose suddenly out of the room's quiet (`ears/sudden`: a knock, a clap, something dropped), after none for a few seconds and not while a gesture of the lamp's own played. |
-| `went_dark` | What the eyes see got dark, or light again, while they looked (`eyes/light`'s `dark`, contract 0.282). |
+| `went_dark` | What the eyes see got dark, or light again, while they looked (`eyes/light`'s `dark`, contract 0.284). |
 | `went_light` | — |
 | `heard` | A line is over, with its words: in `world/state`'s `happened` alone, as the two after it (contract 0.149). |
 | `judged` | Whether a line told before was for the lamp. |
