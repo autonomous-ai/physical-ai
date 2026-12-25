@@ -3,29 +3,28 @@
 # A second small press at 6, a held look, then the shoulders come back.
 import random
 
-from pai_act.flow import LEAN, REAR, Flow, breathe, fill, glow
+from pai_act.flow import Flow, breathe, fill, glow
 
 
 async def lean(robot, size=1.0, speed=1.0):
     """Leans in toward them with its face kept up, holds a moment and eases back: close, I'm with you."""
     side = random.choice((-1, 1))
-    near = LEAN | {"turn": 0, "elbow": 6}
+    near = {"turn": 0, "shoulder": 24, "elbow": 3, "nod": 17}
     listen = Flow(
         body=[
-            (1.1, REAR | {"turn": 11 * side, "shoulder": -19, "nod": -13}),
-            (3.1, near),
-            (4.6, {"shoulder": 16, "elbow": 9, "nod": 14}),
-            (6, near | {"turn": -5 * side}),
-            (7.8, near | {"turn": -5 * side}),
-            (9.3, {"turn": 0, "elbow": 11, "nod": 16}),
+            (1.4, {"turn": 17 * side, "shoulder": -24, "elbow": 3, "nod": -17}),
+            (3.9, near | {"turn": 6 * side, "elbow": 10}),
+            (5.9, near), (7.9, near),
+            (9.4, {"turn": -5 * side, "shoulder": 18, "elbow": 11, "nod": 15}),
             (12.6, {}),
         ],
         light=[
-            (0, glow("warm", 0.28)),
-            (1, fill("warm", 2.2, back=0.25), 0.5),
-            (3.2, breathe("warm", 0.55, 1, 5.6), 1.4),
-            (8.5, glow("warm", 0.32), 4.1),
+            (0, glow("warm", 0.3)),
+            (0.3, glow("warm", 0.12), 1.1),
+            (1.4, fill("warm", 2.5, level=0.56, back=0.12), 0.5),
+            (3.9, breathe((1, 0.78, 0.4), 0.48, 1, 6.2), 1.6),
+            (8.3, glow("warm", 0.32), 3.8),
         ],
-        beat=random.uniform(0.48, 0.5) / speed, size=size * random.uniform(0.94, 1),
+        beat=random.uniform(0.48, 0.5) / speed, size=size,
     )
     await listen.play(robot, "warm")
