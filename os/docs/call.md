@@ -35,7 +35,7 @@ the detector missed: the bridge.
 | `controls/touch` | a tap of the head, or a press of the main button let go under its hold, with when its hand came and when it was let go |
 | `voice/state` | whether the lamp speaks, and where its words ended, played to their end or cut, by the time the voice stamps on it: a line begun over its words goes on with them, and a tap while it speaks stops it |
 | `body/now`, `body/posture`, `body/lease`, `skills/events` | whether it does what somebody or something set going: a move that plays, standing up or folding, a computer that holds the body and moves it, a skill. A stop is for that too, never for its breath (contract 0.128). The first and the third from `pai-body` alone |
-| `voice/line` | which ask a line that is no reply is said for, as it begins: a hello, a remark, a skill's words. `voice/state` never shows these as speech. Never the words |
+| `voice/line` | which ask a line that is no reply is said for, as it begins: a hello, a remark, a skill's words. `voice/state` never shows these as speech. Until its outcome, the next line, an answer that begins, or a voice that starts anew, the lamp speaks, as over an answer: a line begun over it goes on with it, a stop or a tap stops it. Never the words |
 | `robot/outcome` | that an act of the voice's was cut: it ends the carry of a call by name. And where such a line's words ended, played to their end or cut. Not where an answer's did: this comes seconds after a cut |
 | `stop/heard` | a stop or a pause, from the stop model (`word`; without one, a pause, `unsure`). From `pai-stop` alone, which holds its bar |
 | `hearing/line` | the final line's words: the backup when no model heard the name, a stop or a pause. Never kept or logged |
