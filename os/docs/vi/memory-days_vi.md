@@ -3613,7 +3613,8 @@ nó thay đổi: `memory/today` (trang của hôm nay và điều căn phòng d�
 - `last` (contract 0.245) là những câu mới nhất giữa họ và đèn, tối đa 6 câu: câu của
   chính họ, và câu nói trong phòng mà mắt thấy là họ nói. Câu vừa ghi thêm được báo
   khi một phút không có ai hỏi gì, nên không lượt nói nào phải chờ. `owner` cho biết
-  họ có phải là người đèn đang sống cùng không.
+  họ có phải là người đèn đang sống cùng không, và `name` có cho mọi người mà mắt
+  biết tên (hỏi mắt qua `eyes/who`, `{"list":true}`, mỗi lần dựng lại).
 - Được dựng lại từ các trang và kho sau mỗi yêu cầu có thể làm chúng thay đổi, và
   chỉ báo khi khác lần báo trước. Gợi lại, tìm kiếm và ghi thêm một dòng không
   thuộc loại đó, dù qua socket hay qua bus, nên lượt nói không phải chờ. Sang nửa

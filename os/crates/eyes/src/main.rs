@@ -2205,7 +2205,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                     Some(Ask::KnownWait(_)) => serde_json::json!({"error": "not_understood"}),
                     Some(Ask::List) => who
                         .people
-                        .listed(pai_eyes::who_callers::known_in_full(asker)),
+                        .listed(pai_eyes::who_callers::ids_beside_names(asker)),
                     // The one known at the lamp (#10152): the voice's in
                     // full, the skills' the name and its id alone.
                     Some(Ask::Known) => {

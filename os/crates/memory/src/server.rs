@@ -80,6 +80,11 @@ pub trait Memory {
         Ok(crate::told::Written::default())
     }
 
+    /// Memory's ids of everybody seen saying a line of the room's (`crate::told`).
+    fn heard_people(&mut self) -> io::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     /// A database a newer build wrote, set aside and still on disk (#1680).
     fn set_aside(&self) -> Option<&str> {
         None
@@ -103,6 +108,10 @@ impl Memory for crate::days::Days {
 
     fn written_of(&mut self, id: &str) -> io::Result<crate::told::Written> {
         crate::days::Days::written_of(self, id).map_err(io::Error::other)
+    }
+
+    fn heard_people(&mut self) -> io::Result<Vec<String>> {
+        crate::days::Days::heard_people(self).map_err(io::Error::other)
     }
 
     fn set_aside(&self) -> Option<&str> {

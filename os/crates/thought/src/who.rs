@@ -2,8 +2,8 @@
 //! they have been here, how long it had not seen them before that, and what it remembers of them.
 //! Facts alone: whether to say hello, and what to ask, is the model's.
 //!
-//! - **No name.** The one it lives with is told as that, another it knows as somebody it knows. The
-//!   name is the talk's, which finds the words.
+//! - **Their name,** when memory has it, and whether they are the one it lives with: both minds are
+//!   told the same facts (the PM's 8070432540 on #12964).
 //! - **What it remembers of somebody** is told only while they are alone in view, as the talk has it
 //!   (contract 0.239): with somebody else there, only who came and how long they had been away.
 //! - **Read anew for every moment** from `memory/people/<person>`, and none of it is kept here, so a
@@ -49,13 +49,16 @@ fn line(
     alone: bool,
     clock: Option<Clock>,
 ) -> String {
-    let who = if of.is_some_and(|of| of.owner) {
+    let name = of.and_then(|of| of.name.as_deref()).map(str::trim);
+    let name = name.filter(|name| !name.is_empty());
+    let known = if of.is_some_and(|of| of.owner) {
         "the person you live with"
     } else if one.person.is_some() || one.known {
         "somebody you know"
     } else {
         "somebody whose face you have not recognised"
     };
+    let who = name.map_or_else(|| known.to_owned(), |name| format!("{name}, {known}"));
     let here = for_how_long(u64::from(one.here_s) * 1_000_000);
     let mut text = format!("In view ({}): {who}, for {here}.", one.track);
     if let Some(away) = one.away_s {
@@ -138,12 +141,12 @@ mod tests {
     }
 
     #[test]
-    fn whoever_comes_back_is_told_with_how_long_and_what_was_said_last_and_no_name() {
+    fn whoever_comes_back_is_told_by_name_with_how_long_and_what_was_said_last() {
         let back = all(json!([person("f1", Some(ANA), 4, Some(57_600))]), true);
         assert_eq!(
             back,
             [
-                "In view (f1): the person you live with, for 4 s. Before that you had not seen them \
+                "In view (f1): Ana, the person you live with, for 4 s. Before that you had not seen them \
               for 16 h.\nThe last you two talked, before they came now, was 16 h ago, at 17:00 on \
               Thursday:\n  - they said: \"I see the 'dentist' tomorrow\"\n  - you said: \"Good \
               luck!\""
@@ -151,10 +154,9 @@ mod tests {
         );
         let other = all(json!([person("f1", Some(ANA), 4, None)]), false).remove(0);
         assert!(other.starts_with(
-            "In view (f1): somebody you know, for 4 s.\nWhat you \
+            "In view (f1): Ana, somebody you know, for 4 s.\nWhat you \
              know of them:\n- likes tea\n"
         ));
-        assert!(!other.contains("Ana"));
     }
 
     #[test]
@@ -166,7 +168,7 @@ mod tests {
         assert_eq!(
             all(two, false),
             [
-                "In view (f1): somebody you know, for 4 s. Before \
+                "In view (f1): Ana, somebody you know, for 4 s. Before \
                  that you had not seen them for 2 min.",
                 "In view (f2): somebody whose face you have not recognised, for 1 min."
             ]

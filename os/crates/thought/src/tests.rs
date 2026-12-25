@@ -5167,6 +5167,7 @@ async fn the_come_back_counts_requests() {
             let away = ago_s(kind);
             let of = |id: &str| {
                 (id == OWNER || id == FRIEND).then(|| pai_msgs::MemoryOfPerson {
+                    name: talk["name"].as_str().map(str::to_owned),
                     owner: id == OWNER,
                     about: match id {
                         OWNER => talk["about"].as_str().unwrap().into(),

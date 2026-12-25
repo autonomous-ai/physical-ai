@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Memory's source on the bus.
 const SOURCE: &str = "memory";
@@ -43,6 +43,23 @@ pub struct ToldOut {
     people: BTreeMap<String, Option<Said<MemoryOfPerson>>>,
     /// The day of the last look, none while the clock wasn't set.
     day: Option<String>,
+    /// The bus the eyes answer on, on the host's clock.
+    eyes: PathBuf,
+    /// Everybody the eyes have a name for, by memory's id, as they last said it.
+    names: BTreeMap<String, String>,
+}
+
+/// Everybody in the eyes' answer to `{"list": true}`, by memory's id; none when it is no such answer.
+fn named(said: &Value) -> Option<BTreeMap<String, String>> {
+    let list = |part: &str| said[part].as_array();
+    let both = list("ids")?.iter().zip(list("people")?);
+    let known = both.filter_map(|(id, name)| Some((id.as_str()?, name.as_str()?)));
+    Some(
+        known
+            .filter(|(id, _)| known::is_person_id(id))
+            .map(|(id, name)| (id.to_owned(), name.to_owned()))
+            .collect(),
+    )
 }
 
 impl ToldOut {
@@ -63,6 +80,8 @@ impl ToldOut {
             week: None,
             people,
             day: None,
+            eyes: root.to_owned(),
+            names: BTreeMap::new(),
         })
     }
 
@@ -101,7 +120,19 @@ impl ToldOut {
             failed = today.and(week);
         }
         let owner = pages.owner_name();
-        let owner = owner.map(|name| (known::person_id(&name), name));
+        let within = crate::ahead::EYES_WITHIN;
+        let said = pai_ipc::eyes_who::ask(&self.eyes, SOURCE, &json!({"list": true}), within);
+        // Eyes that don't answer have told nothing new.
+        if let Some(names) = said.ok().as_ref().and_then(named) {
+            self.names = names;
+        }
+        // The eyes keep a person's id under a new name, so theirs goes first.
+        let owner = owner.map(|name| {
+            let kept = (self.names.iter())
+                .find(|(_, of)| of.trim().to_lowercase() == name.trim().to_lowercase());
+            let id = kept.map_or_else(|| known::person_id(&name), |(id, _)| id.clone());
+            (id, name)
+        });
         match known_people(pages, store, now_unix_ms) {
             Ok(ids) => {
                 for id in ids {
@@ -115,11 +146,10 @@ impl ToldOut {
             self.people.entry(id.clone()).or_default();
         }
         for (id, said) in &mut self.people {
-            let name = owner
-                .as_ref()
-                .filter(|(owner, _)| owner == id)
-                .map(|(_, name)| name.as_str());
-            let told = person(pages, store, id, name, now_unix_ms).and_then(|now| {
+            let own = owner.as_ref().filter(|(owner, _)| owner == id);
+            let name = own.map(|(_, name)| name).or_else(|| self.names.get(id));
+            let who = (name.map(String::as_str), own.is_some());
+            let told = person(pages, store, id, who, now_unix_ms).and_then(|now| {
                 let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
                 if said.is_none() && now.nothing_known() && self.bus.latest(&topic)?.is_none() {
                     return Ok(());
@@ -186,7 +216,7 @@ fn asked(
         .ok_or_else(|| io::Error::other("what was asked could not be read"))
 }
 
-/// Memory's ids of everybody the store or a page knows.
+/// Memory's ids of everybody the store or a page knows, or who was seen saying a line.
 fn known_people(
     pages: &Pages,
     store: &mut (impl Memory + ?Sized),
@@ -198,6 +228,8 @@ fn known_people(
         .as_array()
         .ok_or_else(|| io::Error::other("the people could not be read"))?;
     let mut ids = pages.people()?;
+    // Somebody may have only talked: no page, and nothing kept of their own.
+    ids.extend(store.heard_people()?);
     ids.extend(
         people
             .iter()
@@ -208,18 +240,18 @@ fn known_people(
     Ok(ids)
 }
 
-/// What is known of `id`, whose name is `name` when memory has it. Nothing known, or all of it
-/// forgotten, is nothing at all: the name isn't told alone.
+/// What is known of `id`, whose name is `name` when there is one, and who is the owner or not.
+/// Nothing known, or all of it forgotten, is nothing at all: the name isn't told alone.
 fn person(
     pages: &Pages,
     store: &mut (impl Memory + ?Sized),
     id: &str,
-    name: Option<&str>,
+    (name, owner): (Option<&str>, bool),
     now_unix_ms: u64,
 ) -> io::Result<MemoryOfPerson> {
     let mut page = String::new();
     // The owner's page is kept as the owner's, not by their id.
-    if name.is_some() {
+    if owner {
         page.push_str(&pages.page_of("owner")?);
     }
     page.push_str(&pages.page_of(id)?);
@@ -228,7 +260,7 @@ fn person(
         about: about(&page, &written.summary),
         week: written.week,
         last: written.last,
-        owner: name.is_some(),
+        owner,
         asked: asked(store, Some(id), now_unix_ms)?,
         ..MemoryOfPerson::default()
     };

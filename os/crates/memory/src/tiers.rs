@@ -773,6 +773,10 @@ impl Memory for Tiered {
         self.days.written_of(id).map_err(std::io::Error::other)
     }
 
+    fn heard_people(&mut self) -> std::io::Result<Vec<String>> {
+        self.days.heard_people().map_err(std::io::Error::other)
+    }
+
     fn answer(&mut self, line: &[u8], now_unix_ms: u64) -> protocol::Answer {
         if self.link.is_some()
             && let Some(answer) = self.night_op(line)

@@ -517,6 +517,13 @@ impl Days {
         })
     }
 
+    /// The ids of everybody seen saying a line of the room's that is still kept.
+    pub fn heard_people(&self) -> Result<Vec<String>> {
+        let mut people = self.db.prepare("SELECT DISTINCT speaker FROM speakers")?;
+        let people = people.query_map([], |row| row.get(0))?;
+        Ok(people.collect::<std::result::Result<_, _>>()?)
+    }
+
     /// The newest lines `person` said to the lamp and what it answered, oldest first, for their own
     /// topic (`crate::told`): their own, and the room's they were seen saying (`speakers`). Not a
     /// recall, so none is marked as used, as [`Self::newest_chapter`].

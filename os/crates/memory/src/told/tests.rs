@@ -322,3 +322,27 @@ fn a_persons_last_lines_are_told_and_never_somebody_elses() {
     lamp.tell(NOW + 1);
     assert!(lamp.person(PERSON).unwrap().last.is_empty());
 }
+
+/// Somebody else it knows has a name too, from the eyes, and is not the owner; the owner under
+/// another name in the eyes keeps the id the eyes have for them (contract 0.245).
+#[test]
+fn everybody_the_eyes_have_a_name_for_is_told_by_it() {
+    const FRIEND: &str = "p-fedcba9876543210";
+    let mut lamp = Lamp::new("names");
+    fs::write(lamp.dir.join("owner"), "Ana").unwrap();
+    for id in [PERSON, FRIEND] {
+        lamp.pages.note_about(id, NOW, "plays chess").unwrap();
+    }
+    let said = json!({"people": ["ana", "Binh", "Chi"], "ids": [PERSON, FRIEND, null]});
+    lamp.told.names = named(&said).unwrap();
+    assert_eq!(lamp.told.names.len(), 2, "no id, nobody memory knows");
+    lamp.tell(NOW);
+    let of = |id| {
+        let one = lamp.person(id).unwrap();
+        (one.name, one.owner)
+    };
+    assert_eq!(of(PERSON), (Some("Ana".to_owned()), true));
+    assert_eq!(of(FRIEND), (Some("Binh".to_owned()), false));
+    assert_eq!(named(&json!({"error": "authority"})), None);
+    assert_eq!(named(&json!({"people": ["Binh"]})), None);
+}
