@@ -102,7 +102,7 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `apps/trigger` | – | `pai-control` |
 | `chat/out` | – | `pai-cloud` |
-| `consent/state` | – | `pai-skills`, `pai-world` |
+| `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
 | `hearing/line` | event | `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
 | `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |

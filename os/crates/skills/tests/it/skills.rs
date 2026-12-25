@@ -4,8 +4,8 @@
 use crate::choice_standin;
 use pai_bus::Bus;
 use pai_msgs::{
-    BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest, PatternKind,
-    Priority, SkillEvent, SkillStage, Speech, VoiceState,
+    ActAskReply, BodyGesture, Faces, GestureState, Hand, Light, LightPattern, LightRequest,
+    PatternKind, Priority, SkillEvent, SkillStage, Speech, VoiceState,
 };
 use pai_skills::{
     Admission, BODY_STEP_US, CLIP_GAP_US, Call, Engine, Permissions, SkillKind, clip_us, load,
@@ -8259,8 +8259,10 @@ struct ToolProgram {
     tools: PathBuf,
     clock: Clock,
     mood: UnixDatagram,
-    /// Each call to the actions part, in order.
+    /// Each call to the actions part, and each act asked of `pai-act`, in order.
     lights: mpsc::Receiver<String>,
+    /// `act/ask` is served while this is held.
+    _acts: Arc<()>,
     voice: pai_bus::Publisher,
     /// The voice's `voice/heard` publisher: one voice boot until
     /// [`ToolProgram::restart_voice`].
@@ -8342,6 +8344,47 @@ impl ToolProgram {
         let bus = Bus::new(root.join("bus")).unwrap();
         let actions = UnixListener::bind(root.join("actions.sock")).unwrap();
         let (called, lights) = mpsc::channel();
+        // A light the person keeps is asked of `pai-act`, which has it made
+        // and shown before it answers.
+        let mut acts = pai_bus::service::Server::bind_private_for_test(
+            &bus,
+            ActAskReply::SERVICE,
+            ActAskReply::STEM,
+            "act",
+            &[pai_bus::Writer::new("pai-skills.service", "root")],
+            pai_bus::service::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-skills.service".into()),
+            },
+        )
+        .unwrap();
+        let serving = Arc::new(());
+        let served = Arc::downgrade(&serving);
+        let (kept, showing) = (called.clone(), bus.clone());
+        std::thread::spawn(move || {
+            let mut shown = showing
+                .publisher_declared("light/state", &Light::declaration(), "ring")
+                .unwrap();
+            while served.strong_count() > 0 {
+                let Ok(Some(call)) = acts.recv(Duration::from_millis(100)) else {
+                    continue;
+                };
+                let args = call.body["action"]["args"].clone();
+                if let Some(colour) = args["to"].as_str().filter(|to| Light::is_colour(to)) {
+                    shown
+                        .publish_json(1, &Light::new(true, colour, 3).unwrap())
+                        .unwrap();
+                }
+                // Kept before it is answered: a call answered was seen.
+                let _ = kept.send(serde_json::json!({ "args": args }).to_string());
+                let given = ActAskReply {
+                    turn: "given".into(),
+                    ..ActAskReply::default()
+                };
+                acts.reply(call, Ok(serde_json::json!(given))).unwrap();
+            }
+        });
         let shown = bus.clone();
         std::thread::spawn(move || {
             let mut shown = shown
@@ -8420,6 +8463,7 @@ impl ToolProgram {
             clock,
             mood,
             lights,
+            _acts: serving,
             voice,
             heard: std::sync::Mutex::new(None),
             _running: running,
@@ -8479,7 +8523,9 @@ impl ToolProgram {
     fn colours_within(&self, least: usize, within: Duration) -> Vec<String> {
         let colour = |line: String| {
             let call: serde_json::Value = serde_json::from_str(&line).ok()?;
-            call["args"]["colour"].as_str().map(str::to_owned)
+            let args = &call["args"];
+            let to = args["to"].as_str().filter(|to| Light::is_colour(to));
+            to.or(args["colour"].as_str()).map(str::to_owned)
         };
         let deadline = Instant::now() + within;
         let mut colours = Vec::new();

@@ -38,6 +38,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `call/verdict` | kept | – |
+| `consent/state` | – | `pai-voice` |
 | `controls/touch` | – | `pai-controls` |
 | `gate/senses` | kept | `pai-gate` |
 | `hearing/line` | event | `pai-voice` |
@@ -97,6 +98,7 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `tasks/prepare` (not yet) | `pai-tasks` |
 | `tasks/run` (not yet) | `pai-tasks` |
 | `tasks/status` (not yet) | `pai-tasks` |
+| `tasks/targets` | `pai-tasks` |
 | `voice/say` | `pai-voice` |
 
 ## Its code and tests

@@ -12,9 +12,9 @@ use pai_msgs::{
     ConsentState, ControlGesture, ControlsState, Faces, FacesAged, Hand, HeadPet, Health,
     HearingLine, HumanDoingNow, HumanFamiliar, HumanGesture, Light, LightShow, MemoryForgot,
     MemoryForgotOne, MicrophonePrivacy, MindState, MoodState, NameHeard, RoomActivity,
-    RoomPresence, RoomState, SaidLine, ScheduleDue, SoundClasses, Speech, StoodUp, StopHeard,
-    SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout, VoiceState,
-    VoiceTurn,
+    RoomPresence, RoomState, SaidLine, ScheduleDue, SetupZone, SoundClasses, Speech, StoodUp,
+    StopHeard, SuddenSound, TaskStatus, TouchEvent, TouchState, VoiceMute, VoicePlayout,
+    VoiceState, VoiceTurn,
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -108,6 +108,8 @@ pub enum Input {
     /// Brain v3: `humans/doing_now`, for `open` and `world/doing` only
     /// (contract 0.5, #10529).
     DoingNow,
+    /// `setup/zone`: the time zone a person gave the lamp.
+    Zone,
     /// `consent/state`, from its one writer only: the seen-activity yes that
     /// [`Input::DoingNow`] is read under.
     Consent,
@@ -132,7 +134,7 @@ pub enum Input {
 }
 
 impl Input {
-    pub const ALL: [Input; 55] = [
+    pub const ALL: [Input; 56] = [
         Input::Faces,
         Input::Bodies,
         Input::Familiar,
@@ -179,6 +181,7 @@ impl Input {
         Input::GateHold,
         Input::Focus,
         Input::DoingNow,
+        Input::Zone,
         Input::Consent,
         Input::Hand,
         Input::Motors,
@@ -230,6 +233,7 @@ impl Input {
             Input::ForgotOne => (MemoryForgotOne::TOPIC, MemoryForgotOne::TYPE),
             Input::Mood => (MoodState::TOPIC, MoodState::TYPE),
             Input::DoingNow => (HumanDoingNow::TOPIC, HumanDoingNow::TYPE),
+            Input::Zone => (SetupZone::TOPIC, SetupZone::TYPE),
             Input::Consent => (ConsentState::TOPIC, ConsentState::TYPE),
             Input::Health => (Health::TOPIC, Health::TYPE),
             Input::Gesture => (BodyGesture::TOPIC, BodyGesture::TYPE),
@@ -524,6 +528,11 @@ pub fn feed(
         Input::DoingNow => message
             .parse::<HumanDoingNow>()
             .map(|v| world.doing_now(&v, at)),
+        Input::Zone => message.parse::<SetupZone>().map(|v| {
+            if v.check().is_ok() {
+                world.zone(v);
+            }
+        }),
         Input::Consent => match message.parse::<ConsentState>() {
             Ok(consent) if consent.check().is_ok() => {
                 world.consent(&consent, at);

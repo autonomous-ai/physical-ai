@@ -2170,7 +2170,8 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "remember",
             "forget",
             "volume_down",
-            search::NAME
+            search::NAME,
+            status::NAME
         ]
     );
     assert!(
@@ -3234,14 +3235,17 @@ async fn the_chat_door_takes_a_caller_in_no_service_only_when_opened_to_it() {
 }
 
 #[test]
-fn the_settings_are_pai_actions_own_catalog() {
+fn the_settings_are_what_each_part_offers() {
     let names: Vec<String> = acts::settings()
         .iter()
         .map(|setting| setting["name"].as_str().unwrap().to_owned())
         .collect();
-    for name in ["volume_up", "volume_down", "light_on", "light_colour"] {
+    for name in ["volume_up", "volume_down", "light", "set_timer"] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
     }
+    // The light is one tool, not a function for each thing it does.
+    let lights = names.iter().filter(|name| name.starts_with("light"));
+    assert_eq!(lights.count(), 1, "{names:?}");
 }
 
 // The mind's side of the twelve rules that stay in code (`rules.rs`,
@@ -3348,8 +3352,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
     // model through it, and is refused if the model names it anyway.
     let send = json!({"name": "send_message", "description": "Send a message.",
                       "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}});
-    let light = json!({"name": "light_off", "description": "Switch your light off.",
-                       "parameters": {"type": "object", "properties": {}}});
+    let light = json!({"name": "light", "description": "Change your own light.",
+                       "parameters": {"type": "object", "properties": {"to": {"type": "string"}}}});
     let stage = Stage {
         settings: vec![volume_down(), send, light, json!({"name": "set_timer"})],
         ..Stage::default()
@@ -3372,9 +3376,10 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "remember",
             "forget",
             "volume_down",
-            "light_off",
+            "light",
             "set_timer",
-            search::NAME
+            search::NAME,
+            status::NAME
         ]
     );
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());
@@ -3387,7 +3392,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
 
 #[test]
 fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
-    for own in ["volume_up", "light_colour", "set_timer", "snooze_reminder"] {
+    for own in ["volume_up", "light", "set_timer", "snooze_reminder"] {
         assert!(rules::lamps_own(own), "{own}");
     }
     for not_own in [
@@ -3407,7 +3412,7 @@ fn the_rules_name_the_lamps_own_settings_and_the_held_scopes() {
     assert_eq!(hold.scopes, ["move", "light", "all"]);
     assert_eq!(hold.why.as_deref(), Some("hand"));
     assert!(hold.check().is_ok());
-    for function in ["move", "light_off", "volume_down", "run_skill"] {
+    for function in ["move", "light", "volume_down", "run_skill"] {
         assert!(!rules::is_held(function, &hold), "{function}");
     }
     // The same hold does hold the lamp's own acts on those outputs: the gate's rule, not the mind's.
@@ -3518,11 +3523,11 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
         also: Vec::new(),
         told_acts: None,
         first: None,
-        aloud: false,
         rounds: Vec::new(),
         reads: None,
         started: std::time::Instant::now(),
         fresh: None,
+        aloud: false,
         read_back: false,
         which: None,
         heard: false,
@@ -4575,7 +4580,7 @@ async fn a_timer_goes_by_actions_call_never_as_a_skill() {
         "repeat_reminder",
         "move_reminder",
         "volume_down",
-        "light_on",
+        "light",
     ] {
         assert!(names.iter().any(|n| n == name), "{name} in {names:?}");
     }
@@ -7081,6 +7086,139 @@ async fn a_live_fact_is_searched_and_worded_in_the_same_answer() {
     assert_eq!(out.concat(), "It's 24 degrees and cloudy in Hanoi.");
     assert!(decision.acts.is_empty(), "{:?}", decision.acts);
     assert!(decision.said);
+}
+
+/// "How loud are you?" is read in the same answer: `status` is asked of the senses, what they say
+/// goes back to the model, and no act joins the decision. One of nothing it knows asks nobody.
+#[tokio::test]
+async fn what_is_set_up_is_read_and_worded_in_the_same_answer() {
+    struct SetUp(Given, Mutex<Vec<String>>);
+    impl Senses for SetUp {
+        fn world(&self) -> Option<Value> {
+            self.0.world()
+        }
+        fn recall(&self, line: &str, words: &str) -> Vec<String> {
+            self.0.recall(line, words)
+        }
+        fn status(&self, of: &str) -> Value {
+            self.1.lock().unwrap().push(of.to_owned());
+            json!({"ok": true, "volume": 40})
+        }
+    }
+    let model = Scripted::new(vec![
+        Turn::says(&[])
+            .calling(status::NAME, json!({"of": "settings"}))
+            .calling(status::NAME, json!({"of": "the weather"})),
+        Turn::says(&["I'm at forty."]),
+    ]);
+    let senses = Arc::new(SetUp(
+        Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        },
+        Mutex::new(Vec::new()),
+    ));
+    let mind = Mind::new(
+        model.clone(),
+        senses.clone(),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (decision, out) = hear(&mind, line("l-st", "how loud are you?")).await;
+    assert_eq!(*senses.1.lock().unwrap(), ["settings"]);
+    assert_eq!(
+        told_of_acts(&model),
+        [
+            json!({"ok": true, "volume": 40}),
+            json!({"ok": false, "why": status::why::UNKNOWN})
+        ]
+    );
+    assert_eq!(out.concat(), "I'm at forty.");
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
+}
+
+/// The settings and the reports as their programs keep them on the bus; the computer is away with
+/// no `pai-tasks` there.
+#[test]
+fn what_is_set_up_is_read_from_the_bus() {
+    use pai_msgs::{Consent, ConsentState, GateSenses, ReportsState, SetupLanguage, SpeakerVolume};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    let away = status::none(status::why::AWAY);
+    for of in [status::COMPUTER, status::REPORTS] {
+        assert_eq!(senses.status(of), away, "{of}");
+    }
+    // With no gate heard the senses are shut, and that is told.
+    assert_eq!(senses.status(status::SETTINGS)["camera"], "shut");
+    let now = pai_bus::monotonic_us();
+    let mut volume = bus
+        .publisher_declared(
+            SpeakerVolume::TOPIC,
+            &SpeakerVolume::declaration(),
+            "actions",
+        )
+        .unwrap();
+    let set = SpeakerVolume {
+        volume: 40,
+        muted: false,
+    };
+    volume.publish_json(now, &set).unwrap();
+    let mut language = bus
+        .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+        .unwrap();
+    language
+        .publish_json(now, &SetupLanguage::of_text(Some("vi")))
+        .unwrap();
+    let mut reports = bus
+        .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
+        .unwrap();
+    let sending = ReportsState {
+        share: true,
+        ..ReportsState::default()
+    };
+    reports.publish_json(now, &sending).unwrap();
+    let mut consents = bus
+        .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+        .unwrap();
+    let looking = ConsentState {
+        seen_activity: Consent {
+            allowed: true,
+            ..Consent::default()
+        },
+        ..ConsentState::default()
+    };
+    // Said again as the voice does, until the reader's thread has it.
+    let until = std::time::Instant::now() + Duration::from_secs(5);
+    let settings = loop {
+        let now = pai_bus::monotonic_us();
+        consents.publish_json(now, &looking).unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        let settings = senses.status(status::SETTINGS);
+        if settings["away"].is_null() || std::time::Instant::now() > until {
+            break settings;
+        }
+    };
+    assert_eq!(
+        settings,
+        json!({"ok": true, "volume": 40, "language": "vi", "camera": "shut",
+            "may_notice_what_people_do": true, "may_read_faces": false})
+    );
+    assert_eq!(
+        senses.status(status::REPORTS),
+        json!({"ok": true, "sending": true})
+    );
+    assert_eq!(senses.status(status::COMPUTER), away);
+    let mut gate = bus
+        .publisher_declared(GateSenses::TOPIC, &GateSenses::declaration(), "gate")
+        .unwrap();
+    let open = GateSenses {
+        open: true,
+        why: None,
+    };
+    gate.publish_json(pai_bus::monotonic_us(), &open).unwrap();
+    assert_eq!(senses.status(status::SETTINGS)["camera"], "open");
 }
 
 /// A call with no query is told so, and asks no search.
