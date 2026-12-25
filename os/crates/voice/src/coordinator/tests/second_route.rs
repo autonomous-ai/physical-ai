@@ -155,11 +155,6 @@ struct Script {
     /// Speech to text had listened to none of the line's newer speech when
     /// `answer_ready` said so.
     listened_behind: bool,
-    /// The rig's `open_name` (#2135): always on a lamp, off unless a test
-    /// asks.
-    open_name: bool,
-    /// The call taking the next line in the rig.
-    call_takes_next: bool,
     /// The second route fails each turn before any audio, as its worker
     /// does when its speech to text or chat cannot be reached.
     second_fails: Option<Fault>,
@@ -245,8 +240,6 @@ impl Script {
             second_waits_first: false,
             answer_ready: None,
             listened_behind: false,
-            open_name: false,
-            call_takes_next: false,
             second_fails: None,
             second_fails_first: None,
             second_refuses_notes: 0,
@@ -392,7 +385,6 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Audio { request, .. }
         | ProviderInput::End { request, .. }
         | ProviderInput::Called { request, .. }
-        | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::StopWords { request, .. }
         | ProviderInput::LampSaid { request, .. }
@@ -1270,10 +1262,6 @@ fn hand_stop_state(at_us: u64) -> pai_msgs::ControlsState {
 mod whole_turn;
 
 fn run(script: Script) -> Run {
-    run_with_engine(script, None)
-}
-
-fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine>) -> Run {
     let limit = script.limit;
     let notices = if script.notices {
         FailureNotices::synthetic_offline().line_again(script.repeat_outage)
@@ -1319,8 +1307,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         end_silence_blocks: None,
         early_end_blocks: script.early_end_blocks,
         early_finalize: false,
-        open_name: script.open_name,
-        call_takes_next: script.call_takes_next,
         unfinished_wait: false,
         faint_level: script.faint_level,
         speaker: spawn("speaker"),
@@ -1403,17 +1389,7 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let boot = owner.snapshot(now()).unwrap().boot();
     let mut startup = StartupEvents::default();
-    let mut talk = engine.map(|engine| {
-        let at = peers.iter().position(|peer| peer.role == "second").unwrap();
-        whole_turn::start(
-            peers.remove(at),
-            &mut rig.provider,
-            boot,
-            engine,
-            &mut startup,
-        )
-    });
-    if talk.is_none() && !script.link_never_ready {
+    if !script.link_never_ready {
         startup
             .cloud
             .observe(ready_link(1, 1), monotonic_us())
@@ -1482,9 +1458,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
                             code: "second route scenario limit".into(),
                         });
                 }
-            }
-            if let Some(worker) = &mut talk {
-                worker(deadline, &state.seen)?;
             }
             privacy.tick(Some(deadline))?;
             state.tick(Some(deadline))
@@ -4581,144 +4554,6 @@ fn with_the_switch_the_eyes_camera_is_permitted_with_the_microphone_through_the_
             assert_eq!(install.2, on && install.1, "on {on}: {installs:?}");
         }
     }
-}
-
-/// #2135 (the first builder on #1722 at 02:16): with the second route
-/// alone, a line whose words end before a name ("Hey Lamp, my name is"), its
-/// answer held, and speech again as soon as its End is sent. The new line
-/// goes on from it: its Start says so (`continues_cut_off`), so the route
-/// asks the two as one, and its record says why.
-#[test]
-fn a_name_said_just_after_a_line_that_ended_before_it_goes_on_from_it() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        turns: 2,
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let continues: Vec<(u64, bool)> = run
-        .seen
-        .second
-        .iter()
-        .filter_map(|input| match input {
-            ProviderInput::Start {
-                request,
-                continues_cut_off,
-                ..
-            } => Some((*request, *continues_cut_off)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(continues, [(1, false), (2, true)], "{}", run.summary());
-    assert_eq!(run.events("open_name").len(), 1);
-    let went_on = run
-        .events("input_admitted")
-        .into_iter()
-        .filter(|admitted| admitted["goes_on_from_its_name"] == true)
-        .count();
-    assert_eq!(went_on, 1, "{}", run.summary());
-    assert_eq!(
-        run.finished(1)["outcome"],
-        "user_interrupted",
-        "name continuation"
-    );
-}
-
-/// The call taking the next line (24 Oct): with the second route alone, a line
-/// that is only the lamp's name ("Lamp."), its answer held as the name's
-/// carry holds it, and speech again as soon as its End is sent. The new line
-/// takes the turn immediately. The second route joins the two itself.
-#[test]
-fn the_line_just_after_the_bare_name_takes_the_turn_at_once() {
-    let _one = super::pilot_faults::one_session();
-    for on in [false, true] {
-        let run = run(Script {
-            only: true,
-            call_takes_next: on,
-            second_hears: Some("Lamp."),
-            second_waits_first: true,
-            speak_again: Some(When::Ended(1)),
-            turns: 2,
-            turn_taking: TurnTaking::VadOnly,
-            ..Script::question(Live::Answer(12))
-        });
-        run.assert_clean();
-        assert_eq!(
-            run.events("call_takes_next").len(),
-            usize::from(on),
-            "on {on}: {}",
-            run.summary()
-        );
-        let continues: Vec<(u64, bool)> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::Start {
-                    request,
-                    continues_cut_off,
-                    ..
-                } => Some((*request, *continues_cut_off)),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            continues,
-            [(1, false), (2, false)],
-            "on {on}: {}",
-            run.summary()
-        );
-        assert_eq!(run.finished(1)["outcome"], "user_interrupted", "on {on}");
-    }
-}
-
-/// The reviewer's P3s on #2355: in a room busy with other people's talk, a
-/// sound begun just after a line that ended before its name is still held
-/// by the busy-room floor, as the room's next voice is, never joined to the
-/// line as its name. The colleague's "…see you at lunch" never becomes the
-/// person's name.
-#[test]
-fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_before() {
-    let _one = super::pilot_faults::one_session();
-    TEST_ROOM_BUSY.with(|busy| busy.set(true));
-    let run = run(Script {
-        only: true,
-        open_name: true,
-        second_hears: Some("Hey Lamp, my name is"),
-        second_waits_first: true,
-        speak_again: Some(When::Ended(1)),
-        mute_at_frame: Some(300),
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    TEST_ROOM_BUSY.with(|busy| busy.set(false));
-    run.assert_clean();
-    assert_eq!(run.events("open_name").len(), 1, "{}", run.summary());
-    assert!(!run.events("floor_held").is_empty(), "{}", run.summary());
-    assert!(
-        !run.events("input_admitted")
-            .iter()
-            .any(|admitted| admitted["goes_on_from_its_name"] == true),
-        "{}",
-        run.summary()
-    );
-    assert!(
-        !run.seen.second.iter().any(|input| matches!(
-            input,
-            ProviderInput::Start {
-                continues_cut_off: true,
-                ..
-            }
-        )),
-        "{}",
-        run.summary()
-    );
 }
 
 /// The production coordinator generated these records from actual provider

@@ -375,7 +375,8 @@ BRAIN = ("pai-mind", "pai-thought", "pai-memory", "pai-world")
 
 
 def timers_restarted(draw):
-    """Six timers, and twice the schedule and the mind are killed and started again: once while all of them run, once just as one falls due."""
+    """Six timers, and twice the schedule and the mind are killed and started again: once while all of them run, once around the
+    telling of one that falls due: before it, as it is asked and worded, in the middle of it, after it."""
     things = draw.sample(THINGS, 6)
     events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 14.0
     for thing in things:
@@ -386,7 +387,7 @@ def timers_restarted(draw):
         cases.append({"timer": thing, "seconds": seconds, "set_s": now, "off": False, "restarted": {"schedule/next": 2, "mind/decision": 2}})
         now += draw.choice((7, 8))
     due = sorted(case["set_s"] + case["seconds"] for case in cases)
-    for when in (now + 1, draw.choice(due[2:]) + draw.choice((-1, 0, 1))):
+    for when in (now + 1, draw.choice(due[2:]) + draw.choice((-1, 0, 0.4, 0.8, 1.2, 1.6, 2, 2.4, 3))):
         events += [(when, f"restart {program}") for program in ("pai-schedule", "pai-mind")]
     events.append((due[-1] + 25, "end"))
     had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200, "say": "yes"}
@@ -459,6 +460,8 @@ def arrivals(draw):
                        (now + 22 + gone, "another leaves"), (now + 22 + gone, "another new")]
             arrival, others, now = arrival + 1, others + 2, now + 22 + gone
             cases.append({"arrival": arrival, "what": "both lost and found", "gone_s": gone})
+            # The one beside them, whom the eyes don't know: a case of its own.
+            cases.append({"other": others - 1, "what": "a stranger lost and found", "gone_s": gone})
         else:
             arrival += 1
             gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))

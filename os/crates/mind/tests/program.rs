@@ -101,9 +101,17 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
         .subscribe_typed("mind/decision", "learn", "pai_msgs/MindDecision")
         .unwrap();
 
+    let mut requests = desk
+        .subscribe_typed(
+            pai_msgs::ActRequest::TOPIC,
+            "act",
+            pai_msgs::ActRequest::TYPE,
+        )
+        .unwrap();
+
     // The scripted model, following the same clock.
     let script = pai_model_standin::Script::parse(
-        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 50, "say": "I am standing."}]}"#,
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 50, "say": "I am standing.[feel curious]"}]}"#,
     )
     .unwrap();
     let token = pai_model_standin::fresh_token().unwrap();
@@ -177,6 +185,24 @@ fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
         })
         .collect();
     assert_eq!(words, "I am standing.", "{answer}");
+
+    // The real talker publishes the feeling even before the library arrives.
+    // No phrase or service reply is needed to finish the spoken line.
+    let feeling = requests
+        .recv(Duration::from_secs(2))
+        .unwrap()
+        .expect("the feeling")
+        .parse::<pai_msgs::ActRequest>()
+        .unwrap();
+    feeling.check().unwrap();
+    assert_eq!(feeling.from, pai_msgs::ActFrom::Talk);
+    assert_eq!(feeling.action.kind, pai_msgs::ActionKind::Feel);
+    assert_eq!(feeling.action.what, "curious");
+    assert_eq!(
+        feeling.action.strength().unwrap(),
+        pai_msgs::FeltStrength::Small
+    );
+    assert!(feeling.when.is_none());
 
     // The desk's moment reached the model: the mind took the scene's world view as this boot's.
     let asked = standin.asked();

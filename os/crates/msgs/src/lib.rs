@@ -363,6 +363,8 @@ mod action_evidence;
 pub use action_evidence::*;
 mod requested_audio;
 pub use requested_audio::*;
+mod speaker_play;
+pub use speaker_play::*;
 mod speaker_state;
 pub use speaker_state::*;
 mod world;
@@ -1020,6 +1022,12 @@ pub struct FacesAged {
     /// may be on different clocks (the virtual lamp's). Absent is not known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub age_ms: Option<u32>,
+    /// Which faces of this look were here before under another passing id, by
+    /// the eyes' own print of each: this look's id, and the one they had
+    /// (contract 0.267). The same person of this stay, and never who they
+    /// are: no name hangs on it, and nobody waits for it.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub again: BTreeMap<String, String>,
 }
 
 /// What was heard, or what was said, as text (`voice/heard`,
@@ -3712,10 +3720,13 @@ pub fn over_voice_topics() -> Vec<(&'static str, Declaration)> {
 /// Sound a computer plays through the lamp's speaker (`speaker/audio`),
 /// separate from the original seventeen: pai-control publishes it and the
 /// voice reads it only while it holds that computer's open stream.
+/// And the lamp's own sound on its way there, with what of it was heard.
 pub fn speaker_audio_topics() -> Vec<(&'static str, Declaration)> {
     vec![
         (Audio::SPEAKER_TOPIC, Audio::speaker_declaration()),
         (Audio::PLAY_TOPIC, Audio::speaker_declaration()),
+        (SpeakerPlay::TOPIC, SpeakerPlay::declaration()),
+        (SpeakerPlayed::TOPIC, SpeakerPlayed::declaration()),
     ]
 }
 
@@ -4181,6 +4192,7 @@ mod tests {
         let aged = FacesAged {
             faces: Faces { faces: vec![] },
             age_ms: Some(180),
+            again: BTreeMap::new(),
         };
         round_trip(&aged, "{\"faces\":[],\"age_ms\":180}");
         assert_eq!(
@@ -4190,6 +4202,7 @@ mod tests {
         let unknown = FacesAged {
             faces: faces.clone(),
             age_ms: None,
+            again: BTreeMap::new(),
         };
         round_trip(&unknown, text);
         // A field a later version adds to one face is passed over as well.

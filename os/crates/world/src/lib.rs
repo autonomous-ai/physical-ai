@@ -139,6 +139,9 @@ impl World {
     pub fn look(&mut self, mut look: FacesAged, at_us: u64) {
         (look.faces.faces).retain(|face| self.grown.is_someone(face));
         self.faces(&look.faces, at_us);
+        for (id, was) in &look.again {
+            self.grown.here_before(id, was);
+        }
         self.signals.faces(look, at_us);
     }
 

@@ -281,16 +281,14 @@ pub enum Ask {
     Note(Note),
     /// What the lamp feels (`expression/feel`).
     Feel { id: String, feel: pai_msgs::FeelAsk },
-    /// Work for the lamp's agent (`pai-tasks`): `work` offered, or, with
-    /// `start`, the work that ask offered started. `line` is the person's line
-    /// it came from: a start's yes.
+    /// Work for the lamp's agent (`pai-tasks`): `work` started, unless it is a
+    /// `stop` or a `sign_in`. `line` is the person's line that asked: the yes.
     Task {
         id: String,
         line: Option<String>,
         /// When that line ended, when that is known.
         line_us: Option<u64>,
         work: String,
-        start: Option<String>,
         /// Work under way to stop, for the person: which, or the only one going.
         stop: Option<Which>,
         /// Signing the person's computer in: what is asked of it.
@@ -1836,7 +1834,7 @@ impl Turns {
     }
 
     /// A request as its part's ask: None when there's nothing to send.
-    fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
+    pub(crate) fn ask(&mut self, request: &ActRequest, now_us: u64) -> Option<Ask> {
         let action = &request.action;
         let line_us = self.line_us(request);
         if let Some(line_us) = line_us {
@@ -1993,6 +1991,7 @@ impl Turns {
             }
             ActionKind::Feel => Some(Ask::Feel {
                 feel: pai_msgs::FeelAsk {
+                    from: Some(request.from),
                     // The step it is felt by.
                     id: Some(cause.unwrap_or_else(|| id.clone())),
                     kind: what.to_owned(),
@@ -2002,7 +2001,6 @@ impl Turns {
                 id,
             }),
             ActionKind::Task => {
-                let start = action.args.get(ActRequest::START).and_then(Value::as_str);
                 let stop = action.args.get(ActRequest::STOP).map(|stop| {
                     let task = stop.as_u64();
                     task.map_or(Which::Only, Which::Task)
@@ -2013,17 +2011,15 @@ impl Turns {
                     Some(asked) if request.from == ActFrom::Talk => Some(SignIn::of(asked)?),
                     Some(_) => return None,
                 };
-                let work = request.work.as_deref().unwrap_or(what).trim();
-                // The line itself, as `pai-tasks` weighs a yes by it: a step's own act has the step
-                // for its cause.
-                let line = heard_line(request).or(cause);
-                (start.is_some() || !work.is_empty()).then(|| Ask::Task {
+                let work = request.work.as_deref().unwrap_or_default().trim();
+                let hands_over = stop.is_none() && sign_in.is_none();
+                (!hands_over || !work.is_empty()).then(|| Ask::Task {
                     id,
-                    line,
+                    // The person's line, which is the yes `pai-tasks` asks for.
+                    line: heard_line(request).or(cause),
                     // Nobody said when the line ended: when it was asked for here, so a stop since ends it.
                     line_us: line_us.or(Some(request.at_us)),
                     work: work.to_owned(),
-                    start: start.map(str::to_owned),
                     stop,
                     sign_in,
                     person: action
@@ -2633,6 +2629,10 @@ mod tests {
             .flat_map(|said| code.split(said).skip(1))
             .filter_map(|rest| rest.split_once(')'))
             .flat_map(|(said, _)| asides(said));
+        // What is passed over later, each with its word.
+        let over = code.split("passed_over").skip(1);
+        let over = over.filter_map(|rest| rest.split_once(';'));
+        let whys = whys.chain(over.flat_map(|(said, _)| asides(said)));
         // `held` gives its codes back, and they are passed over with further on.
         let (_, held) = code.split_once("fn held(").unwrap();
         let (held, _) = held.split_once("\n}\n").unwrap();
@@ -2756,7 +2756,7 @@ mod tests {
     }
 
     /// Signing a computer in is the talk's alone to ask, and only as one of the three things asked of
-    /// it: anything else is taken as no act, never as work to offer.
+    /// it: anything else is taken as no act, never as work to start.
     #[test]
     fn a_sign_in_is_asked_by_the_talk_alone() {
         let asked = |from: &str, sign_in: Value| {

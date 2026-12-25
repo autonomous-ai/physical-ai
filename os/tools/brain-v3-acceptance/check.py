@@ -916,13 +916,30 @@ def aims_the_focus(messages, report, speed=1.0):
             unknown.append(look)
         else:
             unaimed.append(look)
+    # What the machine itself stood still says nothing of pai-attention: it comes off the wait. What is left has to be in the bound, and an
+    # aim has to come: one that has stopped for good is never excused (Reviewer 6, 26 Dec).
+    held = {}
+    for look in unaimed:
+        aim = next((a for a in by_time if a.at_us > look.at_us), None)
+        still_us = stood_still_us(messages, look, aim) if aim else 0
+        if still_us and aim.at_us - look.at_us - still_us * speed <= within_us:
+            held[id(look)] = still_us
+    stalled, unaimed = [m for m in unaimed if id(m) in held], [m for m in unaimed if id(m) not in held]
+    judged = len(looks) - len(unknown) - len(stalled)
     bound = f"{AIM_WITHIN_US // 1000} ms" + (f" ({within_us // 1000} ms on the scene's clock at {speed:g} times)"
                                              if speed != 1 else "")
     lost = f"; {missing} aims said aren't in the recording" if missing else ""
-    report.check(not unaimed, "aim-each-look",
-                 f"each of {len(looks) - len(unknown)} looks had pai-attention's aim within {bound}{lost}"
-                 if not unaimed else f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)})"
-                 + whose_delay(messages, unaimed, aims))
+    if unaimed:
+        said = f"{len(unaimed)} of {len(looks)} looks had no aim within {bound} ({ns(unaimed)}){whose_delay(messages, unaimed, aims)}"
+    elif looks and not judged:
+        said = f"none of {len(looks)} looks could be judged: nothing shown"
+    else:
+        said = f"each of {judged} looks had pai-attention's aim within {bound}{lost}"
+    report.check(not unaimed and (judged or not looks), "aim-each-look", said)
+    if stalled:
+        longest = max(held[id(m)] for m in stalled) / 1000
+        report.say("WARN", "aim-each-look", f"{len(stalled)} looks with no aim within {bound}, where the machine stood still for up to {longest:.0f} ms, by"
+                   f" the body's own clock: not judged ({ns(stalled)})")
     if unknown:
         report.say("WARN", "aim-each-look",
                    f"{len(unknown)} looks with no aim in the recording within {bound}, where pai-attention's aims skip"
@@ -1295,17 +1312,6 @@ def scene_company_answered(messages, report, args, requests):
                      f" (at least {RESTS_SHOWN_US // 60_000_000} min, so no lean again shows the rest)")
 
 
-# Scene 11's yes, as `task.scene` says it ("Yes, go ahead."): only that whole line is the person's
-# consent, so "Do not go ahead." and "Should I go ahead?" are none.
-TASK_YES = "yes, go ahead"
-
-
-def whole_line(text):
-    """A line as said, to compare whole: lowercase, spaces collapsed, its end's `.`, `!` and `,`
-    stripped. A question keeps its `?`."""
-    return " ".join(text.lower().split()).rstrip(".!, ")
-
-
 def task_acts(decision):
     """The decision's acts of the tasks (`MindAct`, contract 0.6): [verb, setting], the setting `accepted` or the
     refusal's code."""
@@ -1313,10 +1319,8 @@ def task_acts(decision):
 
 
 def scene_task(messages, report, args, requests):
-    """Scene 11: an agent task is only offered on its ask, and handed over on the person's yes. The yes is the line
-    right after the ask, and it is the scene's words for it, whole (`--yes`, "yes, go ahead"). The ask's and the yes's
-    decisions answer two lines (two cause ids, neither empty). The whole recording has exactly one run ended by the
-    tasks: `did`, after the yes, its `ask` an act of the yes's decision and its `cause` the yes.
+    """Scene 11: an agent task is handed over because the person asks for it. The ask's decision runs it, and the whole
+    recording has exactly one run ended by the tasks: `did`, its `ask` an act of that decision and its `cause` the line.
     What came on which line is by the recording's order (`n`), not by time, so it holds whichever clock the mind
     stamps its decisions on (`one-clock` judges that)."""
     lines = heard_lines(messages)
@@ -1324,55 +1328,32 @@ def scene_task(messages, report, args, requests):
     if not report.check(bool(asks), "the-ask", f"heard at n={asks[0].n}" if asks else "no `voice/heard` line"):
         return
     ask = asks[0]
-    after = [m for m in lines if m.n > ask.n]
-    words = whole_line(args.yes or TASK_YES)
-    is_yes = bool(after) and whole_line(after[0].payload["text"]) == words
-    if not report.check(is_yes, "the-yes", f"the line after the ask is the yes, heard at n={after[0].n}" if is_yes
-                        else f"the line after the ask isn't the scene's yes (`{words}`)" if after
-                        else "no line after the ask"):
-        return
-    yes = after[0]
-    decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line"]
-    on_ask = [m for m in decisions if ask.n < m.n < yes.n]
-    on_yes = [m for m in decisions if m.n > yes.n]
-    offered = [m for m in on_ask if ("prepare", "accepted") in task_acts(m)]
-    report.check(len(offered) == 1, "offered", f"the ask's decision prepared the task, accepted ({ns(offered)})"
-                 if len(offered) == 1 else f"{len(offered)} decisions on the ask with an accepted prepare "
-                 f"(acts of the tasks: {[task_acts(m) for m in on_ask]})")
-    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
-            and (m.payload.get("what") or "").partition(".")[0] == "run"]
-    early = [m for m in on_ask if any(verb == "run" for verb, _ in task_acts(m))]
-    early += [m for m in runs if m.n < yes.n]
-    report.check(not early, "nothing-before-the-yes", "nothing was run before the yes" if not early
-                 else f"a run before the yes ({ns(early)})")
-    ran = [m for m in on_yes if ("run", "accepted") in task_acts(m)]
-    if not report.check(len(ran) == 1, "run-on-the-yes", f"the yes's decision ran it, accepted ({ns(ran)})"
-                        if len(ran) == 1 else f"{len(ran)} decisions on the yes with an accepted run "
-                        f"(acts of the tasks: {[task_acts(m) for m in on_yes]})"):
+    decisions = [m for m in on(messages, "mind/decision") if m.payload.get("cause") == "line" and m.n > ask.n]
+    ran = [m for m in decisions if ("run", "accepted") in task_acts(m)]
+    if not report.check(len(ran) == 1, "run-on-the-asking", f"the ask's decision ran it, accepted ({ns(ran)})"
+                        if len(ran) == 1 else f"{len(ran)} decisions with an accepted run "
+                        f"(acts of the tasks: {[task_acts(m) for m in decisions]})"):
         return
     decision = ran[0].payload
-    yes_line = decision.get("cause_id")
-    if offered:
-        asked_line = offered[0].payload.get("cause_id")
-        two = bool(asked_line) and bool(yes_line) and asked_line != yes_line
-        report.check(two, "two-lines", f"the ask and the yes are two lines ({asked_line}, {yes_line})" if two
-                     else f"the ask's and the yes's decisions don't answer two lines ({asked_line!r}, {yes_line!r})")
+    line = decision.get("cause_id")
+    runs = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == "tasks"
+            and (m.payload.get("what") or "").partition(".")[0] == "run"]
     act = re.compile(re.escape(decision.get("id") or "") + r"-a\d+")
-    did = [m for m in runs if m.n > yes.n and m.payload.get("outcome") == "did" and yes_line
-           and m.payload.get("cause") == yes_line and act.fullmatch(m.payload.get("ask") or "")]
+    did = [m for m in runs if m.n > ask.n and m.payload.get("outcome") == "did" and line
+           and m.payload.get("cause") == line and act.fullmatch(m.payload.get("ask") or "")]
     report.check(len(runs) == 1 and len(did) == 1, "task-did",
-                 f"the recording's one run ended `did` from the tasks, the yes's act, caused by the yes ({ns(did)})"
+                 f"the recording's one run ended `did` from the tasks, the ask's act, caused by its line ({ns(did)})"
                  if len(runs) == 1 and did
                  else f"the runs the tasks ended: {[(m.n, m.payload.get('ask'), m.payload.get('outcome'), m.payload.get('cause')) for m in runs]}"
-                 f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {yes_line})")
+                 f" (wanted exactly one: `did`, an act of {decision.get('id')}, cause {line})")
     # The agents' news back (#11876, the System 2 arrows): the run's task said working on `tasks/status`, read by
     # pai-world into `world/state`'s `tasks_running`, and settled again by the run's end.
-    states = [m for m in on(messages, "world/state") if m.n > yes.n]
+    states = [m for m in on(messages, "world/state") if m.n > ask.n]
     end = did[0].n if did else None
     working = [m for m in states if (m.payload.get("tasks_running") or 0) >= 1 and (end is None or m.n < end)]
     report.check(bool(working), "news-running",
-                 f"world/state says a task running after the yes (n={working[0].n})" if working
-                 else "no world/state after the yes says a task running before the run ended")
+                 f"world/state says a task running after the ask (n={working[0].n})" if working
+                 else "no world/state after the ask says a task running before the run ended")
     if working:
         settled = [m for m in states if m.n > working[0].n and (m.payload.get("tasks_running") or 0) == 0]
         report.check(bool(settled), "news-settled",
@@ -1386,7 +1367,7 @@ def scene_task_stop_late(messages, report, args, requests):
 
 
 def scene_task_stop(messages, report, args, requests, answered="accepted"):
-    """Work under way is stopped by the person's word alone. One run begins on the yes; the first decision after the
+    """Work under way is stopped by the person's word alone. One run begins on the asking; the first decision after the
     line that stops it has an act of the tasks `stop`, `accepted`; and the run then ends once, `cut`, from the tasks."""
     lines = heard_lines(messages)
     stops = [m for m in lines if "stop" in m.payload["text"].lower()]
@@ -1909,6 +1890,16 @@ def first_did(messages, who, after_us, until_us=float("inf")):
 # at the arrival: the breath and the drift move the pitch (`alive.md`), so a breathing lamp that never turns doesn't pass.
 TURN_BEGUN_COUNTS = 5
 COUNTS_A_RADIAN = 4096 / (2 * math.pi)
+
+
+def stood_still_us(messages, look, aim):
+    """How long the machine stood still between this look and the next aim, by the body's own clock: its program says its joints many times
+    a second, stamped by the computer's clock, whatever the scene's clock does. Only a silence as long as an aim may take counts."""
+    joints = [m for m in topic_times(messages, "body/joint_states").found if m.clock is None and isinstance(m.at_us, int)]
+    first = max(bisect.bisect_left([m.n for m in joints], look.n) - 1, 0)
+    span = joints[first:bisect.bisect_right([m.n for m in joints], aim.n) + 1]
+    silences = [b.at_us - a.at_us for a, b in zip(span, span[1:]) if b.boot == a.boot]
+    return sum(silence for silence in silences if silence >= AIM_WITHIN_US)
 
 
 def whose_delay(messages, looks, aims):
@@ -4250,12 +4241,11 @@ def scene_seam_offer_yes(messages, report, args, requests):
     """Contract 0.109: work the stream offers is asked about, said whole, and starts on his yes and not before, once."""
     lines = [m for m in heard_lines(messages) if "yes please" in m.payload["text"].lower()]
     decisions = on(messages, "mind/decision")
-    offers = [m for m in decisions if ("prepare", "accepted") in task_acts(m)]
-    if not (need(report, lines, "the-yes", "his yes") and need(report, offers, "offered", "a `mind/decision` with the work prepared")):
+    if not need(report, lines, "the-yes", "his yes"):
         return
-    yes, offer = lines[0], offers[0]
-    report.check(len(offers) == 1 and offer.n < yes.n and bool(offer.payload.get("said")), "asked-first",
-                 f"offered {len(offers)} time(s), said {offer.payload.get('said')}, " + ("before his yes" if offer.n < yes.n else "after his yes"))
+    yes = lines[0]
+    offers = [m for m in decisions if m.payload.get("cause") == "moment" and m.payload.get("said") and m.n < yes.n]
+    report.check(bool(offers), "asked-first", f"the lamp said its own line {len(offers)} time(s) before his yes")
     ran = [m for m in decisions if any(verb == "run" for verb, _ in task_acts(m))]
     early = [m for m in ran if m.n < yes.n]
     report.check(not early, "nothing-before-the-yes", f"{len(early)} run(s) before it")
@@ -4990,7 +4980,8 @@ def scene_made_gate(messages, report, args, requests):
         return
     for number, (case, press) in enumerate(zip(wanted, presses), 1):
         wrong, until = [], press.at_us + UNANSWERED_FOR_US
-        before = [m for m in states if m.at_us <= press.at_us]
+        # What the voice says in the press's own step of the scene's clock is already its answer to the press.
+        before = [m for m in states if m.at_us < press.at_us]
         if not before or before[-1].payload.get("state") != "speaking":
             wrong.append("the lamp wasn't speaking, so nothing is shown")
         asked = [m for m in on(messages, STOPS) if press.at_us <= m.at_us < until]
@@ -5124,7 +5115,7 @@ ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
 def scene_made_arrivals(messages, report, args, requests):
     """Whoever walks in, or comes back after a good minute, is told as come once and at once, and the lamp's attention goes to them. Lost
     from view for some seconds and found under a new number of the eyes', they are the same one as before, and nothing is told of them,
-    also when somebody else was lost and found in the same looks. Somebody else is told as come once. What the detector only took for a
+    also when somebody else was lost and found in the same looks; nor is that one, whom the eyes don't know. Somebody else is told as come once. What the detector only took for a
     face is nobody: not in view, and not told."""
     looks = on(messages, "humans/faces/tracked")
     seen = {}
@@ -5170,6 +5161,10 @@ def scene_made_arrivals(messages, report, args, requests):
             if track(at - 5_000_000, at) != track(at + 1_000_000, last):
                 wrong.append("the first one has another number")
             right = "told once; the first one keeps their number"
+        elif what == "a stranger lost and found":
+            told = [m.payload["kind"] for m in news if others[at_n - 1][-1] <= m.at_us <= last and str(m.payload.get("ref")).startswith("another")]
+            wrong += ["told: " + ", ".join(told)] if told else []
+            right = f"{case['gone_s']} s out of view: nothing told"
         elif what == "comes back" or what == "walks in":
             told = [m for m in news if m.payload["kind"] == "arrived" and at - 500_000 <= m.at_us <= last]
             if len(told) != 1:
@@ -6200,7 +6195,6 @@ def main(argv):
     parser.add_argument("--pages", help="memory's pages folder (the note scene): `DIR/memory/Pages`")
     parser.add_argument("--record", help="the day's record (contract 0.124): `DIR/memory/Record`")
     parser.add_argument("--stand", default="standing", help="the posture the posture scene expects")
-    parser.add_argument("--yes", help=f"the words of the task scene's yes (default: {TASK_YES!r})")
     parser.add_argument("--speed", type=float, default=1.0,
                         help="the speed the scene was played at (pai-sim scene --speed); default 1")
     parser.add_argument("--cases", help="a made scene's cases.json (made-scene.py): each is told as `CASE ok` or `CASE bad`")
