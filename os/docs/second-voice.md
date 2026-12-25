@@ -8355,9 +8355,10 @@ route's spoken turn:
   a new one costs 0.15 s in the middle and 0.5 s in the slowest tenth (32 each, from a Mac). The journal says
   `re-read by nova: N words in T ms`, never the words.
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
-  Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
-  if it is nobody's, or as the camera or the microphone is closed. The mind waits for that reading as
-  for any other. When it was made whole and found no words, the mind is told so (`none_heard`, contract
+  Its sound is kept until it is settled for good, and is read again while the stream is asked, so the
+  answer waits for no reading after the yes. The mind is told the words only after that yes. The sound
+  and the words are let go if it is nobody's, or as the camera or the microphone is closed. A line
+  nobody asks about is never read again. When it was made whole and found no words, the mind is told so (`none_heard`, contract
   0.232), and that line is not answered: a click that Parakeet wrote as "Yeah" is nobody's.
 - **A call no words came of** (its name, a touch), whichever model heard it, is read again too. Words
   found so are the line's: "Hey Lamp." is then only the name, as ever. With none again, the mind is

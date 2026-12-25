@@ -1061,23 +1061,25 @@ async fn under_the_split_a_line_called_as_it_is_said_is_novas_from_there() {
     }
 }
 
-/// Under the split, a line of the room that the stream takes as for the lamp only
-/// after its turn is read again then, and the mind is told the better words. One
-/// settled as nobody's never leaves for Nova, nor does one whose sound a mute let
-/// go: the mind is told that no reading comes. Its turn over (no owner), which the
-/// voice is told again and again, takes nothing.
+/// Under the split, a line of the room is read again while the stream is asked whether it was for
+/// the lamp, and the mind is told the better words only after its yes. Settled as nobody's, or its
+/// sound let go by a mute, the mind is told that no reading comes. One nobody asks about, as it was
+/// settled within its turn, never leaves for Nova. Its turn over (no owner), which the voice is
+/// told again and again, takes nothing.
 #[tokio::test]
-async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
+async fn under_the_split_a_line_is_read_again_beside_the_question_and_told_after_the_yes() {
     use crate::second_config::SttModel;
     enum Then {
         Called,
         Nobodys,
         Muted,
+        NotAsked,
     }
     for (request, then) in [
         (9_961, Then::Called),
         (9_962, Then::Nobodys),
         (9_963, Then::Muted),
+        (9_964, Then::NotAsked),
     ] {
         let _thread = thread_held();
         let script = Arc::new(Script {
@@ -1095,12 +1097,13 @@ async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
         let judge = settled.clone();
         let line = format!("settled-line-{request}");
         let said = line.clone();
+        let asked = !matches!(then, Then::NotAsked);
         let mut engine = engine
             .telling_every_line(Arc::new(move |request, _| {
                 crate::hearing::line_is(request, Some(&said));
                 // Not called, as far as `pai-call` can tell: the stream is asked.
                 told.take(CallVerdict {
-                    settled: false,
+                    settled: !asked,
                     ..verdict(&said, None, None)
                 });
             }))
@@ -1116,8 +1119,11 @@ async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
         engine.submit(audio(request, 1));
         engine.submit(end(request));
         turn(&mut engine).await;
-        assert_eq!(*script.models.lock().unwrap(), [SttModel::Parakeet]);
-        assert!(script.read_again.lock().unwrap().is_empty(), "still owed");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let read = script.models.lock().unwrap().contains(&SttModel::Nova);
+        assert_eq!(read, asked, "{request}");
+        let told_yet = !script.read_again.lock().unwrap().is_empty();
+        assert_eq!(told_yet, !asked, "{request}: still owed");
         engine.privacy((true, 1, true, 1));
         for _ in 0..2 {
             engine.stop_through(request);
@@ -1126,6 +1132,7 @@ async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
         match then {
             Then::Called => settled.take(verdict(&line, Some(CalledWhy::ForMe), None)),
             Then::Nobodys => settled.take(verdict(&line, None, None)),
+            Then::NotAsked => {}
             Then::Muted => {
                 engine.privacy((true, 1, false, 2));
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -1133,12 +1140,10 @@ async fn under_the_split_a_line_the_stream_takes_late_is_read_again_then() {
             }
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let models = script.models.lock().unwrap().clone();
-        let (nova, words) = match then {
-            Then::Called => (true, "Could you dim the light?"),
-            Then::Nobodys | Then::Muted => (false, ""),
+        let words = match then {
+            Then::Called => "Could you dim the light?",
+            Then::Nobodys | Then::Muted | Then::NotAsked => "",
         };
-        assert_eq!(models.contains(&SttModel::Nova), nova, "{request}");
         assert_eq!(
             *script.read_again.lock().unwrap(),
             [(request, brought(words), false)]

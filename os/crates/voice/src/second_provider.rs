@@ -788,8 +788,10 @@ impl Shared {
         name && self.name_carries && name_alone_held(self).is_some()
     }
 
-    /// `sound`, the line of `reading`, is read again if it is settled as
-    /// called after its turn, and let go if it isn't.
+    /// `sound`, the line of `reading`, is read again while the model is asked
+    /// whether it was for the lamp, so a yes waits for no second reading. The
+    /// words are told only after that yes, and let go, read or not, with
+    /// anything else. One settled already is read only if it was called.
     fn read_once_called(
         &self,
         settled: Arc<crate::settled::Settled>,
@@ -798,12 +800,26 @@ impl Shared {
         (window, marks): (Arc<Mutex<(u64, u64)>>, Arc<Marks>),
     ) {
         let task = tokio::spawn(async move {
-            let said = settled.for_good(reading.request).await;
+            let shared = reading.shared.clone();
+            let sound = (&sound[..], from_us);
+            let read = reread(&shared, reading.request, sound, &window, &marks);
+            let said = settled.for_good(reading.request);
+            tokio::pin!(read, said);
+            let mut words = None;
+            let said = loop {
+                tokio::select! {
+                    // First: a line nobody asks about is never read.
+                    biased;
+                    said = &mut said => break said,
+                    done = &mut read, if words.is_none() => words = Some(done),
+                }
+            };
             if said.is_some_and(|said| said.called.open && said.kind.is_none()) {
-                let shared = reading.shared.clone();
-                let sound = (&sound[..], from_us);
-                let read = reread(&shared, reading.request, sound, &window, &marks).await;
-                reading.tell(read);
+                let words = match words {
+                    Some(words) => words,
+                    None => read.await,
+                };
+                reading.tell(words);
             }
         });
         if let Ok(mut kept) = self.may_be_called.lock() {
