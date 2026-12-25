@@ -363,6 +363,14 @@ jobs:
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-start-stop --root "$HOME/.lampsim" --no-build
         continue-on-error: true
+      - name: "a skill the lamp starts by itself: nobody asked, and its four moves are made"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-skill --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
+      - name: "a nod asked for into that skill: the lamp's own move gives way, and a stop ends the work"
+        if: matrix.part == 2 && (success() || failure())
+        run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-skill-asked --root "$HOME/.lampsim" --no-build
+        continue-on-error: true
       - name: "a skill looks for a thing: down at the desk, to the left and to the right, each look made"
         if: matrix.part == 2 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py skill-look --root "$HOME/.lampsim" --no-build
