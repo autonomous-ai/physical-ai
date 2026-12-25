@@ -1164,7 +1164,7 @@ fn a_subscriber_that_binds_later_is_found_at_the_publishers_next_look() {
 }
 
 /// `act/request`, `controls/touch`: said once and kept nowhere, so a part that has just started had
-/// none of the first 200 ms of them (8 of 6,006 in five plays of the virtual lamp, 25 Dec).
+/// none of the first 200 ms of them (3 of 6,477 `act/request` in six plays of the virtual lamp, 25 Dec).
 #[test]
 fn a_subscriber_hears_the_very_next_event_after_it_binds() {
     let root = Root::new();
