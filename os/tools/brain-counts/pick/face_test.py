@@ -1,7 +1,7 @@
 """A person's own face, asked for by voice (contract 0.202, Builder #3's `third/own-face` 35cc2a9710): `remember_face {name, spelled, new_name}`, `forget_face`, and the setting `tell_others_i_was_here`.
 Sides: `without` (the list of Build B, no face functions, that setting left out) and `with`. The words of the functions, the setting and the eyes' answers are copied from robot_tools.rs, setting.rs and act/src/own_face.rs.
 A second ask is a second line: as on the lamp, that line carries only what was SAID in the last ten minutes (`own_lines_note`), never the eyes' answer. The lamp's first words are the model's own of that run.
-RUNS (6), AT_ONCE (8), OUT, SIDES2 (without, with, said: the name they give for themselves, open: said and the unfinished ask among the last lines, leave: the name may be left out, and the unfinished ask, glue: the same with the ask as it was made and its own answer, mend1: the name may be left out and nothing more, as in 0d0ecf90da, head: the joined head as it is, brain-loop/last-lines 3616cb8885 over it: the call stands before the reply, where it was made, and until the function is called again), ONLY. Written on 25 Dec at 14:05, before any run."""
+RUNS (6), AT_ONCE (8), OUT, SIDES2 (without, with, said: the name they give for themselves, open: said and the unfinished ask among the last lines, leave: the name may be left out, and the unfinished ask, glue: the same with the ask as it was made and its own answer, mend1: the name may be left out and nothing more, as in 0d0ecf90da, head: the joined head as it is, brain-loop/last-lines 3616cb8885 over it: the call stands before the reply, where it was made, and until the function is called again, named: head, and the answer to a new name says "with the same name and new_name true", added on 25 Dec at 16:00), ONLY. Written on 25 Dec at 14:05, before any run."""
 import collections, concurrent.futures as cf, json, os, random, re, statistics as st
 os.environ["MIND"] = "talk"; os.environ["SIDES"] = "today,mind more"; import pick16 as K, sixteen as S, built_work as B
 ABOUT = [("volume", 'how loud you speak: a step for "speak up" or "turn yourself down". "Softer" alone, and turning the light up or down, are your light', "louder, quieter, mute, unmute, 0 to 100"), ("usage_reports", "the health and crash reports you send to Autonomous: stopped, and what was waiting is deleted. They are turned on in the app alone", "off"),
@@ -17,7 +17,7 @@ def words(t, a, b): x = json.dumps(t); assert x.count(a) == 1, (x.count(a), a); 
 SAID = [words(t, "You need their name: ask for it if you don't have it.", "You need the name they give for themselves: ask for it if they haven't said it. A name you know is somebody's you know already.") if t["function"]["name"] == "remember_face" else t for t in SIDES["with"]]
 SIDES["said"] = SIDES["open"] = SAID
 LEAVE = [words(words(words(t, " You need their name: ask for it if you don't have it.", ""), "Their own name, as they said it.", "Their own name, as they said it. Leave it out if they haven't said it."), '"required": ["name"]', '"required": []') if t["function"]["name"] == "remember_face" else t for t in SIDES["with"]]
-SIDES["leave"] = SIDES["glue"] = SIDES["mend1"] = SIDES["head"] = LEAVE; NO_NAME = {"error": "They haven't told you their name. Ask for it, then call this again with it."}
+SIDES["leave"] = SIDES["glue"] = SIDES["mend1"] = SIDES["head"] = SIDES["named"] = LEAVE; NO_NAME = {"error": "They haven't told you their name. Ask for it, then call this again with it."}
 KNOWN = B.SY.replace(S.FACTS[3], "\n" + B.told([], True)); STRANGER = KNOWN.replace(B.SAW, "You saw who said this line: somebody you don't know."); 
 def swap(t, *rows):
     for a, b in rows: assert t.count(a) == 1, (t.count(a), a); t = t.replace(a, b)
@@ -46,6 +46,7 @@ for i, l in enumerate(("I'd like you to know me next time I come.", "Learn my fa
 CASES["spelled, a longer name"] = (STRANGER, [("Hi, I'm Joana, please remember me.", NEAR, one_face("joh?ann?a")), ("J, O, A, N, A.", {"name": "Joana"}, one_face("joana", spelled=1))])
 def play(j):
     side, name, run = j; system, turns = CASES[name]; said, out = [], []
+    if side == "named": turns = [(l, {k: v.replace("call this again with new_name true", "call this again with the same name and new_name true") if k == "error" else v for k, v in a.items()}, r) for l, a, r in turns]
     for n, (line, answer, right) in enumerate(turns):
         own = "" if not said else "\n\nWhat was said in the last 10 minutes, oldest first:" + "".join(f"\n- {12 * (len(said) - i)} s ago, " + (w if who == 2 else f"{('you said', 'they said')[who]}: \"{w[:300]}\"") for i, (who, w) in enumerate(said))
         sy = system.replace(AWARE, own + AWARE).replace(B.VIEW, f"{B.VIEW}\n{{\"seq\":{random.randrange(10**9)}}}"); ms = [{"role": "system", "content": sy}, {"role": "user", "content": line}]; seen, text = [], ""
@@ -61,7 +62,7 @@ def play(j):
         if side == "glue":  # any ask that wasn't done, as it was asked and as it was answered
             asks = calls_of(seen, "remember_face"); back = NO_NAME if asks and nameless(asks[-1]) else answer
             if asks and "error" in back: said += [(2, f"you called remember_face {json.dumps(asks[-1])}. Not done yet: {back['error']}")]
-        if side == "head" and calls_of(seen, "remember_face"):
+        if side in ("head", "named") and calls_of(seen, "remember_face"):
             asks = calls_of(seen, "remember_face"); back = NO_NAME if nameless(asks[-1]) else answer; said = [x for x in said if x[0] != 2]
             if "error" in back: said.insert(len(said) - 1, (2, f"you called remember_face {json.dumps(asks[-1], separators=(',', ':'))}. Not done yet: {back['error']}"))
         if not ok: break

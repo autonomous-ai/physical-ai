@@ -13,14 +13,14 @@ def text(item, heard, after):
     return f"What is due: {due}\nHeard of the lamp's words: " + (f"\"{heard}\" (cut short)" if heard else "nothing") + ("" if DUE_ASKS == "heard" else "\nSaid after: " + (f"they said \"{D.AFTER[after]}\"" if D.AFTER[after] else "nothing"))
 def one(j):
     route, (n, item, heard, had), after, _ = j; ms = [{"role": "system", "content": Q2 if DUE_ASKS == "heard" else Q}, {"role": "user", "content": text(item, heard, after)}]; t = D.K.time.monotonic()
-    body = {"model": "qwen/qwen4-35b-a3b", "messages": ms, "temperature": 0, "reasoning_effort": "none"} if route == "qwen" else {"model": "deepseek-flash", "messages": ms, "temperature": 0, "thinking": {"type": "disabled"}}
+    body = {"model": "qwen/qwen4-35b-a3b", "messages": ms, "temperature": 0, "reasoning_effort": "none"} if route == "qwen" else {"model": "deepseek-flash", "messages": ms, "temperature": float(os.environ.get("TEMP", "0")), "thinking": {"type": "disabled"}}
     a = P.post(P.STREAM if route == "qwen" else P.BASE, body)["content"] or ""; return dict(route=route, n=n, heard=heard, had=had, after=after, a=a.strip().lower()[:12], took=D.K.time.monotonic() - t)
 if __name__ == "__main__":
-    J = [(q, c, a, r) for r in range(int(os.environ.get("RUNS", "2"))) for q in ("qwen", "deepseek") for c in CASES for a in D.AFTER]
+    J = [(q, c, a, r) for r in range(int(os.environ.get("RUNS", "2"))) for q in os.environ.get("ROUTES", "qwen,deepseek").split(",") for c in CASES for a in D.AFTER]
     if os.environ.get("DRY"): print(len(J)); print(text(D.TEA, "Your tea's", "thanks")); raise SystemExit
     with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8"))) as p: R = list(p.map(one, J))
     json.dump(R, open(os.environ.get("OUT", "due_judge.json"), "w")); ok = lambda r: r["a"].startswith("yes") == bool(r["had"])
-    for q in ("qwen", "deepseek"):
+    for q in os.environ.get("ROUTES", "qwen,deepseek").split(","):
         for had in (1, 0): x = [r for r in R if (r["route"], r["had"]) == (q, had)]; print(q, "had it" if had else "had not", sum(map(ok, x)), "of", len(x), "· took", f"{st.median(r['took'] for r in x):.2f}", f"{max(r['took'] for r in x):.2f}")
         for c in CASES:
             b = [r for r in R if (r["route"], r["n"]) == (q, c[0]) and not ok(r)]
