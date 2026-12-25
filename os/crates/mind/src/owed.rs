@@ -5,7 +5,8 @@
 //! - It is what a person asked for, so its ask says so (`asked_by`), and no hold of the lamp's own
 //!   acts keeps it.
 //! - Each heartbeat of `schedule/due` sends the same ask again: `pai-act` passes over an id it has,
-//!   and one that began again meanwhile takes it. So neither a lost event nor a restart loses it.
+//!   and one that began again meanwhile takes it. So neither a lost event nor a restart loses it. A
+//!   mind that began again takes over the ask `pai-act` still has (`act/now`), and doesn't tell twice.
 //! - `pai-schedule` is told it was said once it was heard to its end, or ended by the person's stop,
 //!   and then lets it go. Cut or never begun, it is still due, and is asked under a new id.
 //! - Begun and cut, whether they have had it is the model's to judge: from the words that were heard,
@@ -140,7 +141,11 @@ fn begins(due: &ScheduleDue) -> Option<String> {
 }
 
 fn request(begins: &str) -> ActRequest {
-    let at_us = clock::now_us().max(1);
+    asked(begins, clock::now_us().max(1))
+}
+
+/// The ask of what `begins` stands for, made at `at_us`.
+fn asked(begins: &str, at_us: u64) -> ActRequest {
     let id = format!("{begins}{at_us}");
     ActRequest {
         cause: Some(id.clone()),
@@ -536,6 +541,14 @@ impl Mind {
                     one.ended(end);
                 }
             }
+            // The mind before this one asked it, and `pai-act` still has that ask: it may be half
+            // said. So this mind waits on the same ask, whose end tells how it went.
+            let theirs = self.senses.voice_asks().into_iter();
+            let theirs =
+                theirs.filter_map(|ask| ask.strip_prefix(&one.begins)?.parse::<u64>().ok());
+            if let Some(at_us) = theirs.max().filter(|_| !one.said) {
+                one.request = asked(&one.begins, at_us);
+            }
             // What was said before it answers none of it.
             self.owed_line_us
                 .fetch_max(self.person_line_us.load(Ordering::SeqCst), Ordering::SeqCst);
@@ -683,6 +696,8 @@ mod tests {
         /// The voice's newest line, and its verdict on it.
         line: Mutex<Option<pai_msgs::HearingTurn>>,
         verdict: Mutex<Option<pai_msgs::TurnVerdict>>,
+        /// What `pai-act` says has the voice's turn or waits for it.
+        voice_asks: Mutex<Vec<String>>,
     }
 
     struct Eyes(Arc<Room>);
@@ -710,6 +725,9 @@ mod tests {
         }
         fn doing(&self) -> Option<(String, f32)> {
             Some(("on_a_call".into(), 1.0))
+        }
+        fn voice_asks(&self) -> Vec<String> {
+            self.0.voice_asks.lock().unwrap().clone()
         }
     }
 
@@ -1490,6 +1508,33 @@ mod tests {
         // The next time it comes round is another.
         mind.due(&one(2));
         assert_eq!(room.asked.lock().unwrap().len(), 1);
+    }
+
+    /// The mind that began it is gone, and the voice still says it: this one waits for that end, and
+    /// asks for no second telling. Cut then, it is asked anew.
+    #[test]
+    fn half_said_as_the_mind_began_again_it_is_waited_for() {
+        const THEIRS: &str = "due-0a1b2c3d-4-1-99";
+        for (went, told) in [(Went::Did, true), (Went::Cut, false)] {
+            let (room, mind, _) = lamp(Vec::new());
+            *room.voice_asks.lock().unwrap() = vec![
+                "due-0a1b2c3d-9-1-98".into(),
+                THEIRS.into(),
+                "sim-voice-1".into(),
+            ];
+            mind.due(&one(1));
+            mind.due(&one(1));
+            let asks = || {
+                let asked = room.asked.lock().unwrap().clone();
+                asked.into_iter().map(|ask| ask.id).collect::<Vec<_>>()
+            };
+            assert_eq!(asks(), [THEIRS, THEIRS], "{went:?}");
+            room.voice_asks.lock().unwrap().clear();
+            *room.end.lock().unwrap() = Some((went, None));
+            mind.due(&one(1));
+            assert_eq!(acks(&room) == 1, told, "{went:?}");
+            assert_eq!(owed_id(&mind) == THEIRS, told, "{went:?}");
+        }
     }
 
     /// The mind that ran before was cut once, and then said it whole; or was cut, and then the model
