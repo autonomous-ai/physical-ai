@@ -555,7 +555,11 @@ def happened_once(messages, report):
         there = sum(1 for ref, s in said if ref == ask and s.get("text") == text)
         if there != times:
             wrong.append(f"what the lamp said {times} time(s) is there {there}")
-    went = [ref for ref, _ in of("outcome", "went")]
+    # The end of a cut answer comes before its words, and gives way to them (World, #12831 c8054479675): it isn't there twice
+    # when no list has both.
+    refs = lambda listed, kind: {e.get("ref") for e in listed.get("entries") or [] if e.get("kind") == kind}
+    both = {ref for _, listed in lists for ref in refs(listed, "outcome") & refs(listed, "said")}
+    went = [ref for ref, _ in of("outcome", "went") if ref in both or ref not in {r for r, _ in said}]
     # A skill's words name no ask: they are known by the skill, a reminder's by what the voice calls it.
     by_skill = lambda p, s: p.get("who") == "skills" and (s.get("app") or "") == str(p.get("what")).partition(".")[2] or (
         p.get("what") == "say.reminders" and s.get("own") == "reminder")
@@ -1328,7 +1332,7 @@ def light_shown(m, ident):
     return request.get("cause") == ident or str(request.get("id") or "").startswith(f"{ident}-")
 
 
-def acts_reach_actors(messages, report, step, speed):
+def acts_reach_actors(messages, report, step, speed, kinds):
     """Each body and light action of `step` reaches its actor (the PM's 01:34 ruling, c7962976286):
     - the body: a `robot/outcome` `did` naming the step (pai-choice's ask `<step>-<n>`, cause `<step>`) within the bound,
       as a move ends in about a second;
@@ -1337,9 +1341,10 @@ def acts_reach_actors(messages, report, step, speed):
     Spans are scene time: the scene's clock already runs at its speed."""
     ident = step_id(step)
     end_us = max((m.at_us for m in messages), default=step.at_us)
-    for kind, who in ACTORS.items():
+    for kind in kinds:
+        who = ACTORS[kind]
         if not [a for a in step.payload.get("actions") or [] if a.get("kind") == kind]:
-            report.say("WARN", f"{kind}-reached", f"step {ident} asks nothing of the {kind}")
+            report.check(False, f"{kind}-reached", f"step {ident} asks nothing of the {kind}")
             continue
         mine = [m for m in on(messages, "robot/outcome") if m.payload.get("who") == who and m.at_us >= step.at_us]
         named = [m for m in mine if names_step(m, ident)]
@@ -1390,13 +1395,20 @@ def talk_worded(messages, report, step, speed, requests):
 
 
 def scene_thought_step(messages, report, args, requests):
-    """A person arrives: the stream steps at once on the change, and its body and light actions reach the actors."""
+    """A person arrives, and laughs once the head is on them: the stream steps at once on each change; the arrival's light and
+    the laugh's move reach the actors. A move asked while the head turns to who came is passed over as `busy`, as designed
+    (Builder 4, #12831 c8055153622)."""
     steps_well_made(messages, report)
     came = events(messages, "arrived", "face_came")
     if need(report, came, "arrived", "`world/events` arrival"):
         step = step_on_change(messages, report, came[0], args.speed, "step-on-arrival")
         if step:
-            acts_reach_actors(messages, report, step, args.speed)
+            acts_reach_actors(messages, report, step, args.speed, ("light",))
+    laughs = events(messages, "laughed")
+    if need(report, laughs, "laughed", "`world/events` laughed"):
+        step = step_on_change(messages, report, laughs[0], args.speed, "step-on-laugh")
+        if step:
+            acts_reach_actors(messages, report, step, args.speed, ("body",))
     if args.thought_requests is not None:
         report.check(bool(args.thought_requests), "stream-asked", f"the stream's model was asked {len(args.thought_requests)} time(s)")
 

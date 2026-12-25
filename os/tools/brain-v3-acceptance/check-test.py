@@ -403,8 +403,8 @@ def step(r, at_s, ident, cause="change", actions=()):
 
 def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind=False, shown=True, light_went="did",
                        end_s=25.0, host_ahead_s=0.0):
-    """A person arrives at 5 s; the stream steps on it. The body's move ends within a second, naming the step; the light
-    shows the step's ask at once (`light/show`) and ends it with one outcome when its 10 s claim lapses."""
+    """A person arrives at 5 s and laughs at 14 s; the stream steps on each. The light shows the first step's ask at once
+    (`light/show`) and ends it with one outcome when its 10 s claim lapses; the second's move ends within a second. Each names its step."""
     r = Recording().world(4.0)
     r.add(5.0, "world/events", {"kind": "arrived", "track": 1, "at_us": int(5 * S)})
     step(r, 2.0, "s1", cause="clock")
@@ -412,11 +412,14 @@ def thought_step_scene(late_s=0.5, named=True, kinds=("body", "light"), bad_kind
     if bad_kind:
         acts.append(("dance", "spin"))
     at = 5.0 + late_s
-    step(r, at, "s2", actions=acts)
+    step(r, at, "s2", actions=[a for a in acts if a[0] != "body"])
+    r.add(14.0, "world/events", {"kind": "laughed", "track": 1, "at_us": int(14 * S)})
+    step(r, 14.5, "s3", actions=[a for a in acts if a[0] == "body"])
     for i, (kind, what) in enumerate(acts[:len(kinds)]):
-        ident, cause = (f"s2-{i}", "s2") if named else (f"x9-{i}", "x9")
+        its = "s3" if kind == "body" else "s2"
+        ident, cause = (f"{its}-{i}", its) if named else (f"x9-{i}", "x9")
         if kind == "body":
-            r.outcome(at + 0.5 + i * 0.1, ident, cause, who=kind, what=what, took_ms=100)
+            r.outcome(15.0, ident, cause, who=kind, what=what, took_ms=100)
             continue
         if shown:
             # Stamped on the host's clock, `host_ahead_s` off the scene's; the recorder took it at the scene's moment.
@@ -526,6 +529,7 @@ def thought_test():
            "PASS light-ended")
     expect("thought-step: a recording that ends inside the claim only warns",
            thought_step_scene(light_went=None, end_s=9.0).run("thought-step"), 0, "WARN light-ended")
+    expect("thought-step: a step that asks nothing of the body fails", thought_step_scene(kinds=("light",)).run("thought-step"), 1, "FAIL body-reached")
     expect("thought-step: a late step fails", thought_step_scene(late_s=4.0).run("thought-step"), 1, "FAIL step-on-arrival")
     expect("thought-step: an outcome not naming the step fails", thought_step_scene(named=False).run("thought-step"), 1,
            "FAIL body-reached")
@@ -2353,6 +2357,8 @@ def happened_test():
     ended = {"n": 14, "kind": "outcome", "at_us": 4, "ref": "a1", "went": {"who": "voice", "what": "say", "outcome": "cut"}}
     told_cut = {**said, "said": {**said["said"], "cut": True}}
     expect("happened: words told as they began, and that they were cut, passes", run([line, said, nod, ended], [nod, ended], went="cut"), 0, "PASS happened-once")
+    expect("happened: a cut's end that gives way to its words, told later, passes",
+           run([line, ended], [line, told_cut, nod], [nod], went="cut"), 0, "PASS happened-once")
     expect("happened: words told as cut pass", run([line, told_cut, nod], [nod], went="cut"), 0, "PASS happened-once")
     expect("happened: words told as cut, and cut again, fails", run([line, told_cut, nod, ended], [nod, ended], went="cut"), 1, "FAIL happened-once: voice say cut is there 2")
     expect("happened: inside `world/state`, a line never told fails", run([said, nod], [nod], in_state=True), 1, "FAIL happened-once: a line heard is there 0")
