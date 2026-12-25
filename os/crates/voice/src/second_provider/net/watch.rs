@@ -26,13 +26,6 @@ struct OpensState {
 }
 
 impl Opens {
-    pub(crate) fn telling(told: OpeningTold) -> Self {
-        Self(Arc::new(OpensState {
-            told: Some(told),
-            ..OpensState::default()
-        }))
-    }
-
     /// How many connections the client has begun to open.
     pub(crate) fn began(&self) -> u64 {
         self.0.began.load(Ordering::SeqCst)

@@ -67,7 +67,8 @@ impl Rig {
     fn call(&self, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
         let (told, answer) = mpsc::channel();
         let mut client = Client::new_private(&self.bus, SERVICE, TYPE, "act").unwrap();
-        let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1"});
+        let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1",
+            "claim": {"priority": "conversation"}, "said_us": 7});
         let id = id.to_owned();
         std::thread::spawn(move || {
             let _ = told.send(client.call(&id, &body, Duration::from_secs(5)).unwrap());
@@ -248,4 +249,28 @@ fn what_changes_nothing_is_answered_at_once_and_another_name_is_dropped() {
         rig.bus.latest(Light::TOPICS[0]).unwrap().is_none(),
         "nothing was asked"
     );
+}
+
+/// A light for a while is answered as it begins, is no change of the person's own light, and its
+/// end is not told here.
+#[test]
+fn a_light_for_a_while_is_answered_at_once_and_handed_on() {
+    let mut rig = Rig::new();
+    rig.ring.publish_json(1, &light("warm", 2)).unwrap();
+    let args = json!({"to": "blue", "seconds": 10, "pattern": "breathe"});
+    let answer = rig.call("ask-1", jobs::LIGHT, args);
+    let told = rig.until(|_, _| answer.try_recv().ok());
+    assert_eq!(told["ok"], true);
+    assert_eq!(told["result"]["light"], json!(light("warm", 2)));
+    let lit = rig.calls.for_a_while().unwrap();
+    assert_eq!((lit.id.as_str(), lit.seconds), ("ask-1", 10));
+    assert_eq!(lit.light, light("blue", 2));
+    assert!(lit.pattern.is_some());
+    assert_eq!(
+        (lit.priority, lit.said_us),
+        (Priority::Conversation, Some(7))
+    );
+    assert_eq!(rig.calls.for_a_while(), None);
+    assert!(rig.bus.latest(Light::TOPICS[0]).unwrap().is_none());
+    assert!(rig.ends.recv(Duration::from_millis(50)).unwrap().is_none());
 }

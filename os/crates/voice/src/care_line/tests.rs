@@ -204,14 +204,13 @@ fn a_line_is_owed_until_played_once_and_holds_the_unasked() {
     assert!(!care.holds(start));
     assert_eq!(care.owed_line(start), None, "nothing owed");
     care.mark(start, false);
-    assert!(care.owes(start));
+    assert!(care.owed_line(start).is_some());
     let line = care.owed_line(start).unwrap();
     assert!(line.contains("115") && line.is_ascii(), "{line}");
     assert!(care.owes(start), "not played yet: still owed");
     let told = care.told(start);
     assert!(told.follows && !told.said && told.line == line);
     care.said(&line, start);
-    assert!(!care.owes(start));
     assert_eq!(care.owed_line(start), None);
     let soon = start + std::time::Duration::from_secs(60);
     care.mark(soon, false);

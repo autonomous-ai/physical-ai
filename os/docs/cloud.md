@@ -4029,8 +4029,8 @@ adds the key itself (`pai_cloud::hermes_llm`).
   files, the model list). **Context:** Gemini CLI compresses its history
   only at `model.compressionThreshold` (default 0.5) of its model's
   context, 1,048,576 tokens for any Gemini model name, about 524K tokens,
-  while DeepSeek's chat holds about 128K (`HERMES_CONTEXT_TOKENS`,
-  `crates/tasks/src/direct.rs`) and the forwarder takes a body
+  while DeepSeek's chat holds about 128K (`CONTEXT_TOKENS`,
+  `crates/tasks/src/one_session.rs`) and the forwarder takes a body
   of at most 2 MiB; so a long session's request would be refused before
   Gemini CLI compresses. The lamp's Gemini CLI settings (`settings.json`,
   #10685) set `"model": {"compressionThreshold": 0.1}` (about 104,858
