@@ -1121,9 +1121,12 @@ impl World {
         }
     }
 
-    /// `act/progress`: how the lamp's own acts go.
+    /// `act/progress`: how each of the lamp's own acts goes, and what it came to.
     pub fn act_goes(&mut self, act: &pai_msgs::ActProgress) {
         self.grown.outcomes.act_goes(act);
+        if let Some(end) = act.end() {
+            self.outcome(&end);
+        }
     }
 
     /// `pai-act` began again.
@@ -1136,7 +1139,7 @@ impl World {
         self.grown.outcomes.decision(decision);
     }
 
-    /// An actor's own `robot/outcome`.
+    /// What an act came to, or a skill's run, work or an app's tool, which `robot/outcome` tells.
     pub fn outcome(&mut self, outcome: &RobotOutcome) {
         self.grown.outcomes.moved(outcome);
         self.grown.outcome(outcome);
