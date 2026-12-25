@@ -103,10 +103,10 @@ Today the voice brings the better words on `mind/hear`, with `again` or `none_he
 - **Said again is not said twice:** the line and its verdict come more than once. `pai-mind` answers the line once.
   `pai-world`, `pai-tasks`, `pai-act` and the thinking pass over a verdict with `again`: it tells of an older call.
   The thinking tells its model nothing of `again`, and `pai-memory` opens no older line by it.
-- **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so
-  `pai-mind` sees that who wrote `coming` is gone. The line is then answered by its first words, as with `not_read`.
   World counts nobody as speaking, `pai-tasks` dates no "yes" later, and words of harm are answered once. A forget
   since the line lets go of its better words too.
+- **`pai-hear` stopped before a reading was over:** it shows itself on `hearing/line` between lines too, so
+  `pai-mind` sees that who wrote `coming` is gone. The line is then answered by its first words, as with `not_read`.
 
 **The words speech to text is told to listen for** are the lamp's name and its acts' names, as many as the service takes
 (100), and the journal says how many it had no room for.
