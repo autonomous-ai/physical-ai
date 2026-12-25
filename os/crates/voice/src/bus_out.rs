@@ -1335,6 +1335,8 @@ pub struct BusOut {
     line: Publisher,
     /// `voice/phrase`: when the marked phrases of the lamp's words play.
     phrase: Publisher,
+    /// `voice/sentence`: where each sentence lies in its answer's sound.
+    sentence: Publisher,
     /// `voice/now`: the line of a person's the voice answers now.
     now: Publisher,
     last_now: Option<pai_msgs::VoiceNow>,
@@ -1441,6 +1443,11 @@ impl BusOut {
             heard: bus.publisher_declared(heard, &Speech::declaration(), SOURCE)?,
             said: bus.publisher_declared(said, &Speech::declaration(), SOURCE)?,
             line: bus.publisher_declared(SaidLine::TOPIC, &SaidLine::declaration(), SOURCE)?,
+            sentence: bus.publisher_declared(
+                pai_msgs::VoiceSentence::TOPIC,
+                &pai_msgs::VoiceSentence::declaration(),
+                SOURCE,
+            )?,
             phrase: bus.publisher_declared(
                 pai_msgs::VoicePhrase::TOPIC,
                 &pai_msgs::VoicePhrase::declaration(),
@@ -1743,6 +1750,16 @@ impl BusOut {
             crate::bus_out::loud(
                 self.phrase.publish_json(now_us, &phrase),
                 self.phrase.topic(),
+            );
+        }
+    }
+
+    /// Where the sentences of the lamp's words lie in their answer's sound (`voice/sentence`).
+    pub fn sentences(&mut self, told: Vec<pai_msgs::VoiceSentence>, now_us: u64) {
+        for sentence in told {
+            crate::bus_out::loud(
+                self.sentence.publish_json(now_us, &sentence),
+                self.sentence.topic(),
             );
         }
     }
