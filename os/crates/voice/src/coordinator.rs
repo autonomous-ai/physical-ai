@@ -3132,7 +3132,8 @@ fn observe_provider_output(
         // About the line still heard, for the detector, taken by the loop.
         ProviderOutput::WordsEnd { .. }
         | ProviderOutput::AnswerReady { .. }
-        | ProviderOutput::PauseJudged { .. } => {}
+        | ProviderOutput::PauseJudged { .. }
+        | ProviderOutput::AskerFinished { .. } => {}
         // Only a provider configured to take a silent earlier response as
         // over reports this. It grants nothing here: the request still needs
         // its own Started before any of its output is usable.
@@ -4521,6 +4522,8 @@ thread_local! {
     /// hold, as `TEST_CAMERA_FOLLOWS_EYES`: the fixture plays no three
     /// unanswered lines.
     static TEST_ROOM_BUSY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The lamp is called once an answer over another voice is heard.
+    static TEST_CALLED_OVER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// A loop test's answers are all kept from a voice over them, as those
     /// asked in a busy room are for [`KEEP_ANSWER_US`].
     static TEST_ANSWER_KEPT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
@@ -4766,6 +4769,10 @@ fn conversation_with_gate_inner(
     let mut floor_held_for: Option<u64> = None;
     // The turn ended for an answer that is ready, till that answer begins.
     let mut answer_ready: Option<u64> = None;
+    // That answer's own turn, once it is opened.
+    let mut answer_turn: Option<u64> = None;
+    // Since when that sound is known for another voice's, not the asker's.
+    let mut others_since_us: Option<u64> = None;
     // The newest line that waits for the mind's answer (`ProviderOutput::AnswersOwed`).
     let mut answer_owed: Option<u64> = None;
     // The turn the lamp last ended, for speech that goes on with it
@@ -6644,6 +6651,14 @@ fn conversation_with_gate_inner(
                         detector.pause_judged(until_us, finished);
                     }
                 }
+                ProviderOutput::AskerFinished { request } => {
+                    if reply
+                        .as_ref()
+                        .is_some_and(|current| current.owner.turn() == request)
+                    {
+                        detector.asker_finished();
+                    }
+                }
                 // A sound with no words so far is still heard, and the answer
                 // to the line before it can be said: the sound ends here, unless
                 // someone spoke in it after what was listened to.
@@ -6651,6 +6666,7 @@ fn conversation_with_gate_inner(
                     request,
                     ready,
                     listened_us,
+                    others,
                 } => {
                     if let Some(current) = reply
                         .as_ref()
@@ -6664,6 +6680,7 @@ fn conversation_with_gate_inner(
                         let ends = ready
                             && (current.local_input_ended || detector.answer_ready(listened_us));
                         answer_ready = ends.then_some(request);
+                        others_since_us = (ends && others).then(monotonic_us);
                     }
                 }
                 ProviderOutput::RequestedAudio {
@@ -7237,6 +7254,15 @@ fn conversation_with_gate_inner(
                     .and_then(|current| rule.level_of(current.owner.turn()))
                     .map(crate::asker_first::level_db)
             }));
+            // Another voice talks on through the answer, till the lamp is called.
+            let others_talk_on =
+                others_since_us.is_some_and(|since| name_began_us.is_none_or(|name| name <= since));
+            playback_mask.others_talk_on(
+                others_talk_on
+                    && reply
+                        .as_ref()
+                        .is_some_and(|current| answer_turn == Some(current.owner.turn())),
+            );
             let (heard, yielded) = hear_capture_block(
                 &mut playback_mask,
                 reply,
@@ -7552,12 +7578,18 @@ fn conversation_with_gate_inner(
                     // Nor for a sound that goes on where one was ended for an
                     // answer that is ready, until that answer begins.
                     // It is not dropped: the next line begins with it.
+                    // One known for another voice's takes none while that
+                    // answer is heard, either: it talked before the lamp did,
+                    // and is not cutting in. Whoever calls the lamp is heard.
+                    let called = others_since_us.is_some() && !others_talk_on;
                     let for_the_answer = answer_ready.is_some()
+                        && !called
                         && match reply.as_ref() {
                             Some(current) => {
-                                answer_ready == Some(current.owner.turn())
+                                let turn = Some(current.owner.turn());
+                                (answer_ready == turn || answer_turn == turn)
                                     && current.local_input_ended
-                                    && current.playback.is_none()
+                                    && (current.playback.is_none() || others_talk_on)
                             }
                             // That sound's turn is over, the answer's not begun.
                             None => says.as_ref().is_some_and(crate::say::Says::mind_answers),
@@ -9151,6 +9183,20 @@ fn conversation_with_gate_inner(
             )?
         {
             name_began_us = name_began_us.max(Some(began));
+            // Called while another voice's sound was held back for an answer.
+            if others_since_us.is_some_and(|since| began > since) {
+                detector.begin_held();
+            }
+        }
+        #[cfg(test)]
+        if others_since_us.is_some()
+            && reply
+                .as_ref()
+                .is_some_and(|current| current.playback.is_some())
+            && TEST_CALLED_OVER.with(|called| called.replace(false))
+        {
+            name_began_us = Some(clock);
+            detector.begin_held();
         }
         if fixture_due_us.is_some() {
             let at_rest = reply.is_none()
@@ -9737,10 +9783,12 @@ fn conversation_with_gate_inner(
             // A sound with no words was ended for an answer: that answer waits
             // for no pause in it.
             if answer_ready.is_some() && reply.is_none() {
+                answer_turn = None;
                 if says.mind_answers() {
                     now_is.talked_over = false;
                 } else {
                     answer_ready = None;
+                    others_since_us = None;
                 }
             }
             // A paired computer's exact line first: it waits while the
@@ -9777,6 +9825,11 @@ fn conversation_with_gate_inner(
                 bus_out.as_mut(),
                 |state| rig.publish(state),
             )? {
+                // Its first sound is still to come.
+                answer_turn = reply
+                    .as_ref()
+                    .map(|current| current.owner.turn())
+                    .filter(|_| answer_ready.is_some());
                 snapshot = now_state;
                 last_publish = monotonic_us();
             } else if let Some(now_state) = play_skill_sound(

@@ -146,10 +146,14 @@ struct Script {
     /// The second route's first request is answered this many capture
     /// frames after its End, as a model that takes its time.
     second_answers_after: Option<u64>,
+    /// The mind's talk is heard this many capture frames after its turn began.
+    talk_heard_after: Option<u64>,
     /// The second route says at this capture frame that its first request is
     /// a sound with no words and its answer can be said, and at the second
     /// frame, if any, that it had words after all.
     answer_ready: Option<(u64, Option<u64>)>,
+    /// That sound is another voice's, which talks on.
+    others: bool,
     /// Speech to text had listened to none of the line's newer speech when
     /// `answer_ready` said so.
     listened_behind: bool,
@@ -236,6 +240,8 @@ impl Script {
             second_holds: false,
             second_answers_after: None,
             second_waits_first: false,
+            talk_heard_after: None,
+            others: false,
             answer_ready: None,
             listened_behind: false,
             second_fails: None,
@@ -538,6 +544,7 @@ impl Peers {
                 .queued
                 .push_back(ProviderOutput::AnswerReady {
                     request: 1,
+                    others: self.script.others,
                     ready,
                     listened_us: if self.script.listened_behind {
                         0
@@ -900,6 +907,18 @@ impl Peers {
                     {
                         self.hears(index, text);
                     }
+                }
+                // The mind's talk: its first sound is some way behind its turn.
+                ProviderInput::Talk {
+                    request, session, ..
+                } if self.script.talk_heard_after.is_some() => {
+                    let after = self.script.talk_heard_after.unwrap();
+                    self.peers[index].queued.push_back(ProviderOutput::Started {
+                        request,
+                        session,
+                        waiting_for_barrier: false,
+                    });
+                    self.answer_due = Some((self.frames + after, index, request));
                 }
                 // Alone, the second route answers the lamp's own turns as
                 // the Live route would, with its own samples.
@@ -3498,6 +3517,70 @@ fn a_sound_after_one_that_ended_by_itself_does_not_cut_a_ready_answer() {
         assert_eq!(second, !told, "at {begins}: {}", run.summary());
         let held = run.events("floor_held").len();
         assert_eq!(held, usize::from(told), "at {begins}: {}", run.summary());
+    }
+}
+
+/// The mind's answer has a turn of its own, whose first sound is a moment
+/// behind: what goes on where a sound was ended for it takes no turn until it
+/// is heard (the radio of 26 Dec: 0 of 5 answers were heard, each turn cut
+/// after 50 ms by the radio's next words). Known for another voice's, it takes
+/// none while the answer is heard, either; after a sound of nobody's, whoever
+/// speaks over the answer cuts in. Told nothing, the answer comes after the
+/// sound.
+#[test]
+fn a_sound_that_goes_on_does_not_cut_a_ready_answer() {
+    let _one = super::pilot_faults::one_session();
+    // Heard from frame 20, and ended for the answer at 100, whose first sound
+    // comes at about 140: over by then, or going on past the answer's end.
+    for (told, others, called, until, whole) in [
+        (true, false, false, 130, true),
+        (true, true, false, 130, true),
+        (false, false, false, 130, true),
+        (true, false, false, 400, false),
+        (true, true, false, 400, true),
+        // Whoever calls the lamp over it is heard at once.
+        (true, true, true, 400, false),
+    ] {
+        let at = format!("told {told}, others {others}, called {called}, until {until}");
+        TEST_CALLED_OVER.with(|slot| slot.set(called));
+        let (says, line, answered) = crate::say::Says::talk_for_test("radio-1");
+        TEST_SAYS.with(|given| *given.borrow_mut() = Some(says));
+        let run = run(Script {
+            only: true,
+            speech_frames: until - 20,
+            second_unheard: &[1],
+            say_at_frame: Some((90, line)),
+            answer_ready: told.then_some((100, None)),
+            others,
+            talk_heard_after: Some(40),
+            mute_at_frame: Some(500),
+            limit: Duration::from_secs(20),
+            turn_taking: TurnTaking::VadOnly,
+            ..Script::question(Live::Answer(12))
+        });
+        TEST_SAYS.with(|given| given.borrow_mut().take());
+        let answered: Vec<_> = answered.try_iter().collect();
+        assert_eq!(
+            matches!(
+                answered.as_slice(),
+                [
+                    crate::say::Answer::Begun(_),
+                    crate::say::Answer::Done(crate::say::Outcome::Spoken)
+                ]
+            ),
+            whole,
+            "{at}: {answered:?} {}",
+            run.summary()
+        );
+        let held = run.events("floor_held").len();
+        assert_eq!(held > 0, told, "{at}: {}", run.summary());
+        // What went on is not lost: once the answer is over, it is a line.
+        let next = run
+            .seen
+            .second
+            .iter()
+            .any(|input| matches!(input, ProviderInput::Audio { request, .. } if *request > 2));
+        assert_eq!(next, until == 400, "{at}: {}", run.summary());
     }
 }
 
