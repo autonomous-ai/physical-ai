@@ -3444,6 +3444,7 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                             && let Some(bus) = bus_out.as_mut()
                             && let Some(index) = bus.unprinted(&heights)
                             && near.is_some_and(|(nearest, _)| nearest != index)
+                            && let began = Instant::now()
                             && let Some(print) = faces
                                 .get(index)
                                 .and_then(|face| {
@@ -3452,6 +3453,10 @@ fn run(arguments: Arguments) -> Result<(), Box<dyn std::error::Error + Send + Sy
                                 .and_then(|aligned| who.recogniser.print(&aligned).ok())
                         {
                             bus.printed(index, &print);
+                            eprintln!(
+                                "pai-eyes: a face beside the nearest printed once, {} ms",
+                                began.elapsed().as_millis()
+                            );
                         }
                         // No print, no remembering and no check from a
                         // lifted look (`dark::look`): a dark face's print is
