@@ -2742,7 +2742,7 @@ def nobody_test():
     expect("seam-nobody-told: the talker never asked fails", run(nobody_scene(asked=False)), 1, "FAIL talker-asked")
 
 
-def stand_scene(asked="folded, 0%", low=0, own="because you chose to", raised=False, sinks=False, cause="unanswered",
+def stand_scene(asked="folded, 0%", low=0, whose=", because a person asked you to", own="because you chose to", raised=False, sinks=False, cause="unanswered",
                 twice=False, last="did", early=False):
     """Asked down at 21 s, a knock at 55 s has it stand, he is gone at 157 s, and with no model it is asked down at 160 s."""
     r = Recording().world(4.0)
@@ -2765,7 +2765,7 @@ def stand_scene(asked="folded, 0%", low=0, own="because you chose to", raised=Fa
     if twice:
         end(180.0, "act-fold-2", "move.fold", "did", "nobody-can-choose-" + cause)
     r.world(200.0, stand="folded")
-    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: " + asked + " up, for 8 s."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
+    r.files = {"thought.jsonl": stream_asked([ask(35, "Your body: " + asked + " up, for 8 s" + whose + "."), ask(90, "Your body: standing, 100% up, for 28 s, " + own + ".")])}
     return r
 
 
@@ -2774,6 +2774,8 @@ def stand_test():
     expect("seam-stand-fold: passes", run(stand_scene()), 0, "PASS ends-down")
     expect("seam-stand-fold: a face raises it fails", run(stand_scene(raised=True)), 1, "FAIL stays-down")
     expect("seam-stand-fold: the clocks fold it fails", run(stand_scene(sinks=True)), 1, "FAIL stays-up")
+    expect("seam-stand-fold: not told that he asked fails", run(stand_scene(whose="")), 1, "FAIL told-he-asked")
+    expect("seam-stand-fold: a height he asked for, passes", run(stand_scene(asked="standing, 22%", low=22, whose=" (holding the 30% a person asked for)")), 0, "PASS told-he-asked")
     expect("seam-stand-fold: sitting is a height, passes", run(stand_scene(asked="standing, 22%", low=22)), 0, "PASS asked-down: from 66% to 22%")
     expect("seam-stand-fold: it stays as tall fails", run(stand_scene(asked="standing, 60%", low=60)), 1, "FAIL asked-down")
     expect("seam-stand-fold: told it is tall while it sits fails", run(stand_scene(asked="standing, 66%")), 1, "FAIL told-low")
