@@ -744,9 +744,8 @@ fn check_ends(file: &Move, shortest_step_ms: u16, longest_us: u64) -> Result<(),
 }
 
 fn check_far(file: &Move, reach: &Reach) -> Result<(), String> {
-    for (at, pair) in file.frames.windows(2).enumerate() {
-        for joint in 0..5 {
-            let offset = pair[1][joint];
+    for (at, frame) in file.frames.iter().enumerate() {
+        for (joint, offset) in frame.iter().copied().enumerate() {
             let side = if offset < 0 {
                 reach.low[joint]
             } else {
@@ -754,10 +753,7 @@ fn check_far(file: &Move, reach: &Reach) -> Result<(), String> {
             };
             if offset.unsigned_abs() > side {
                 return Err(format!(
-                    "frame {} takes joint {joint} {} counts, farther than {}{}",
-                    at + 1,
-                    pair[1][joint],
-                    side,
+                    "frame {at} takes joint {joint} {offset} counts, farther than {side}{}",
                     if joint == 2 {
                         ", this lamp's yaw reach (--reach)"
                     } else {
