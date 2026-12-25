@@ -266,7 +266,7 @@ pub fn told(heard: &Heard) -> String {
         let sure = crate::call::LEAST_SCORE * 100.0;
         let _ = writeln!(
             text,
-            "What was just said began with a sound near your name: {near} of 100, and from {sure} you are sure. Your name heard badly sounds so, and so do other names, such as Helen."
+            "The start of what was just said sounded much like your name: {near} of 100, and from {sure} you are sure. Either its words have another word there in place of your name, or it was somebody's name that sounds like yours."
         );
     }
     let who = voices.told(&heard.who);
@@ -574,8 +574,9 @@ mod tests {
     fn a_sound_near_its_name_is_told_and_no_other_line_changes() {
         let line = |nearly| Heard { nearly, ..logo() };
         let (without, with) = (told(&line(None)), told(&line(Some(0.59))));
-        let near = "What was just said began with a sound near your name: 59 of 100, and from 90 you \
-                    are sure. Your name heard badly sounds so, and so do other names, such as Helen.\n";
+        let near = "The start of what was just said sounded much like your name: 59 of 100, and from \
+                    90 you are sure. Either its words have another word there in place of your name, or \
+                    it was somebody's name that sounds like yours.\n";
         assert!(with.contains(near), "{with}");
         assert_eq!(with.replace(near, ""), without);
     }
