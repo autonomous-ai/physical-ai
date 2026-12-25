@@ -108,3 +108,10 @@ An arm's own calls go to a path with its name (`/hindsight/v1`), so
 `calls.jsonl` tells its tokens apart. `OUT` of the lamp's record is a folder
 on a disk that is encrypted and keeps other users out, never one shared or
 backed up, and it goes when the bench is over.
+
+## The harder month
+
+`harder.py OUT` writes a second made-up record: about 8,000 lines, 54 questions. On the first month plain search did as well as
+the whole record in the prompt, so no arm had anything to win. Here a fact is said once, in passing, and asked for in other
+words, from two talks together, after a change nobody announced, or by whose it is. Its questions and keys were committed
+before any arm or model had seen them; a key found wrong later is named with the results, and the score is given both ways.
