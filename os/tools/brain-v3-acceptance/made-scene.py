@@ -228,14 +228,79 @@ def reminders(draw, now_s=None):
     return events, turns, cases
 
 
-KINDS = {"timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
+POWER_CUTS = ("waiting", "answering", "two waiting", "one already told")
+QUESTIONS = (("how many legs does a spider have", "Eight legs"),
+             ("what colour is grass", "Green"),
+             ("how many sides does a square have", "Four sides"),
+             ("what planet do we live on", "Earth"),
+             ("what day comes after Monday", "Tuesday"),
+             ("how many minutes are in an hour", "Sixty minutes"))
+
+
+def power(draw, seed):
+    """One real cut per number. Each four consecutive numbers cover all four points of interruption."""
+    cut = POWER_CUTS[(int(seed) - 1) % len(POWER_CUTS)]
+    thing, other = draw.sample(TOLD, 2)
+    question, answer = draw.choice(QUESTIONS)
+    when = draw.randint(11, 16)
+    before = [(2, "arrive"), (5, "sit")]
+    waiting, done = [thing], []
+    turns = []
+    if cut == "answering":
+        before.append((when, "say Hey Lamp, tell me about the sea."))
+        turns.append({"when": "tell me about the sea", "first_ms": 500, "every_ms": 30,
+                      "say": "The sea covers most of the world. The waves follow the wind and the tides follow the moon. "
+                             "Down in the deep water it is so dark that some fish make their own light."})
+        when += draw.choice((3, 3.5, 4))
+    elif cut == "one already told":
+        done.append(other)
+        before.append((3, f"remind {at(when)} {other}"))
+        when += draw.randint(13, 16)
+    elif cut == "two waiting":
+        waiting.append(other)
+    # The schedule keeps the host's time during the two startups. Allow for the recorder
+    # and for the person to come back and ask a new question before the next reminder.
+    due = int(when) + draw.randint(50, 56)
+    for i, text in enumerate(waiting):
+        if i:
+            due += draw.randint(13, 17)
+        before.append((draw.randint(6, 8) + 2 * i, f"remind {at(due)} {text}"))
+    before.append((when, "end"))
+    events = [(draw.randint(2, 4), "arrive"), (7, "sit"), (draw.randint(10, 13), f"say Hey Lamp, {question}?"),
+              (due - int(when), "end")]
+    turns.append({"when": question, "again": True, "first_ms": draw.choice((300, 500, 700)), "say": answer + "."})
+    for text in waiting + done:
+        turns.append({"when": f'What is due: a reminder: "{text}"', "holds": [f"Time for the {text}"],
+                      "again": True, "say": "yes"})
+    turns += [{"when": "Heard of the lamp's words", "again": True, "say": "no"},
+              {"when": "you to tell them is due now", "again": True, "each": [
+                  {"when": f'"text":"{text}"', "say": f"Time for the {text}."} for text in waiting + done]},
+              {"again": True, "say": "Okay."}]
+    case = {"cut": cut, "question": question, "answer": answer, "waiting": waiting, "done": done}
+    return events, turns, [case], before
+
+
+KINDS = {"power": power, "timers": timers, "mutes": mutes, "forgets": forgets, "forgets-more": forgets_more, "reminders": reminders}
+
+
+def write_scene(folder, kind, seed, events):
+    with open(os.path.join(folder, "made.scene"), "w") as out:
+        out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n")
+        for when, what in sorted(events, key=lambda event: event[0]):
+            out.write(f"{at(when)} {what}\n")
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
-    events.sort(key=lambda event: event[0])
-    with open(os.path.join(folder, "made.scene"), "w") as out:
-        out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
+    draw = random.Random(f"{kind}-{seed}")
+    if kind == "power":
+        events, turns, cases, before = power(draw, seed)
+        first = os.path.join(folder, "before")
+        os.mkdir(first)
+        write_scene(first, kind, seed, before)
+        yesterday = []
+    else:
+        events, turns, cases, *yesterday = KINDS[kind](draw)
+    write_scene(folder, kind, seed, events)
     with open(os.path.join(folder, "made.model.json"), "w") as out:
         json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
     with open(os.path.join(folder, "cases.json"), "w") as out:

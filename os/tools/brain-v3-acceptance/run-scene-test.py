@@ -38,7 +38,7 @@ run) echo "$*" > "$2/run-args"; env > "$2/run-env"
      [ -n "$STUB_SIM_EXITS" ] && { echo "cannot listen on 127.0.0.1:7731: Address already in use" >&2; exit 1; }
      [ -n "$STUB_NO_LINE" ] || echo "pai-bus: built for the virtual lamp (sim-paths): a stand-in"
      exec sleep 600 ;;
-scene) echo "$*" > "$3/scene-args"; echo "played" ; exit "${STUB_SCENE_RC:-0}" ;;
+scene) echo "$*" >> "$3/scene-args"; echo "played" ; exit "${STUB_SCENE_RC:-0}" ;;
 esac
 exit 3
 """
@@ -272,6 +272,19 @@ class Runs(Bench):
         self.assertIn("power-gone.scene", slurp(os.path.join(folder, "scene-args")))
         names = [line.split()[0] for line in slurp(os.path.join(folder, "pids")).splitlines()]
         self.assertEqual(names, ["lamp-before", "lamp", "recorder"])
+
+    def test_made_power_plays_both_halves_and_keeps_two_recordings(self):
+        code, said = self.go("made-power", "--seed", "17", STUB_PARTS="1")
+        folder = self.only_folder()
+        self.addCleanup(lambda: [os.kill(int(pid), 9) for pid in slurp(os.path.join(folder, "parts")).split()[1:]])
+        self.assertEqual(code, 0, said)
+        commands = slurp(os.path.join(folder, "scene-args")).splitlines()
+        self.assertEqual([line.split()[1] for line in commands], [os.path.join(folder, f) for f in ("before/made.scene", "made.scene")])
+        for name in ("before/rec.jsonl", "rec.jsonl"):
+            self.assertTrue(slurp(os.path.join(folder, name)))
+        for line in slurp(os.path.join(folder, "pids")).splitlines():
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(line.split()[1]), 0)
 
     def test_a_made_scene_is_made_from_its_number_and_played_with_its_own_script(self):
         code, said = self.go("made-timers", "--seed", "7")

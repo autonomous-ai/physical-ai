@@ -43,7 +43,7 @@ HELLO_ANSWERED = "good to be back"
 SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", "thought-reply-over",
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
-           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
+           "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-power", "made-timers", "made-reminders", "made-mutes", "made-forgets", "made-forgets-more",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4829,6 +4829,49 @@ def scene_made_forgets(messages, report, args, requests):
 
 
 scene_made_forgets_more = scene_made_forgets
+
+
+def scene_made_power(messages, report, args, requests):
+    """Prove the cut's preconditions too. A boot is one case, even if two promises survive it."""
+    case, = the_cases(report, args)
+    before = read(os.path.join(os.path.dirname(args.cases), "before", "rec.jsonl"))
+    wrong = []
+    if case["cut"] == "answering":
+        states = on(before, "voice/state")
+        if not states or states[-1].payload.get("state") != "speaking":
+            wrong.append("the cut missed the answer")
+        if any("sea" in m.payload["text"].lower() for m in lines_of_its_own(messages)):
+            wrong.append("the old answer came back")
+    heard = [m for m in heard_lines(messages) if case["question"] in m.payload["text"].lower()]
+    answers = [m for m in lines_of_its_own(messages) if case["answer"].lower() in m.payload["text"].lower()]
+    if len(heard) != 1 or len(answers) != 1:
+        wrong.append(f"new question heard {len(heard)} time(s), answered {len(answers)} time(s)")
+    elif answers[0].at_us < heard[0].at_us:
+        wrong.append("answered before the new question")
+
+    def ahead(rows):
+        return {item["text"]: item for m in on(rows, "schedule/next") for item in m.payload.get("items", [])}
+
+    pending = on(messages, "schedule/due")
+    first, second = ahead(before), ahead(messages)
+    for text in case["waiting"] + case["done"]:
+        waiting = text in case["waiting"]
+        counts = [sum(m.payload["text"].lower().count(f"time for the {text}") for m in lines_of_its_own(rows))
+                  for rows in (before, messages)]
+        if counts != ([0, 1] if waiting else [1, 0]):
+            wrong.append(f"{text} told {counts[0]} before, {counts[1]} after")
+        if text not in first:
+            wrong.append(f"{text} not seen before the cut")
+        elif waiting:
+            if text not in second or first[text]["due_unix_ms"] != second[text]["due_unix_ms"]:
+                wrong.append(f"{text} missing or moved after restart")
+            if not any((m.payload.get("oldest") or {}).get("id") == first[text]["id"] for m in pending):
+                wrong.append(f"{text} never fell due after restart")
+        elif text in second:
+            wrong.append(f"{text} scheduled again after delivery")
+    if not pending or pending[-1].payload.get("pending"):
+        wrong.append("no settled schedule at the end")
+    one_case(report, case["cut"], wrong, "answered once and kept each promise exactly once")
 
 
 def scene_power_gone(messages, report, args, requests):

@@ -252,6 +252,7 @@ SCENES = {
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
     # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
     # Made from a number (made-scene.py), for a count: `--seed` says which.
+    "made-power": dict(made="power", before="before/made.scene", at="10:00", speed=1, run=LOOP),
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-reminders": dict(made="reminders", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
@@ -597,21 +598,14 @@ def run(arguments):
             raise Failed("the scene's clock was not made: " + (made.stderr or made.stdout).strip())
         kit_port, listen_port = free_ports(2)
         if spec.get("before"):
-            play_and_cut(arguments, spec["before"], [sim] + run_command(scene, folder, kit_port, listen_port), pids, environment, folder)
+            before = os.path.join(folder if spec.get("made") else SCENE_FILES, spec["before"])
+            play_and_cut(arguments, before, [sim] + run_command(scene, folder, kit_port, listen_port) + script, pids, environment, folder)
             kit_port, listen_port = free_ports(2)
         lamp = start(pids, "lamp", [sim] + run_command(scene, folder, kit_port, listen_port) + script
                      + (["--ring-film"] if arguments.film else []), "sim.log",
                      environment, folder)
         wait_alive(lamp, arguments.settle, "the lamp (pai-sim run)", folder, "sim.log")
-        recorder = start(pids, "recorder", [
-            os.path.join(release_dir, "pai-bus"), "--root", os.path.join(folder, "bus"), "--clock-file",
-            os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "700",
-            recording], "rec.log", environment, folder)
-        wait_alive(recorder, arguments.recorder_wait, "the recorder (pai-bus record-all)", folder, "rec.log")
-        # Its file is its first act: on a loaded computer, play nothing before it is there.
-        until = time.monotonic() + RECORDER_FILE_WITHIN_S
-        while not os.path.isfile(recording) and recorder.poll() is None and time.monotonic() < until:
-            time.sleep(0.05)
+        start_recorder(arguments, sim, pids, environment, folder, recording)
         if SIM_PATHS_LINE not in read(folder, "sim.log") + read(folder, "rec.log"):
             raise Failed("these programs are not a sim-paths build (pai-bus says nothing of it): "
                          f"build with --features {FEATURES}, as this script does without --no-build")
@@ -642,17 +636,40 @@ def run(arguments):
     return check(arguments, scene, folder, recording, speed, load_note(loads, os.cpu_count() or 1))
 
 
+def start_recorder(arguments, sim, pids, environment, folder, recording, name="recorder", log="rec.log"):
+    recorder = start(pids, name, [
+        os.path.join(os.path.dirname(sim), "pai-bus"), "--root", os.path.join(folder, "bus"), "--clock-file",
+        os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene", "record-all", "--max-mb", "700",
+        recording], log, environment, folder)
+    wait_alive(recorder, arguments.recorder_wait, "the recorder (pai-bus record-all)", folder, log)
+    # Its file is its first act: on a loaded computer, play nothing before it is there.
+    until = time.monotonic() + RECORDER_FILE_WITHIN_S
+    while not os.path.isfile(recording) and recorder.poll() is None and time.monotonic() < until:
+        time.sleep(0.05)
+    if not os.path.isfile(recording):
+        raise Failed("the recorder wrote no file")
+
+
 def play_and_cut(arguments, before, command, pids, environment, folder):
     """The scene file `before` on a lamp of its own in this folder, which then loses its power: every program of it ends at once. What it
     had written stays, and its bus goes, as a lamp's `/run` does. The scene's clock goes on from there."""
-    lamp = start(pids, "lamp-before", command, "sim-before.log", environment, folder)
-    wait_alive(lamp, arguments.settle, "the lamp before the cut (pai-sim run)", folder, "sim-before.log")
+    record_before = SCENES[arguments.scene].get("made")
+    log_name = "before/sim.log" if record_before else "sim-before.log"
+    lamp = start(pids, "lamp-before", command, log_name, environment, folder)
+    wait_alive(lamp, arguments.settle, "the lamp before the cut (pai-sim run)", folder, log_name)
+    # For generated cuts the checker also needs proof of the state just before power went.
+    if record_before:
+        first = os.path.join(folder, "before")
+        start_recorder(arguments, command[0], pids, environment, folder, os.path.join(first, "rec.jsonl"),
+                       "recorder-before", "rec-before.log")
     with open(os.path.join(folder, "scene-before.log"), "w") as log:
-        played = subprocess.run([command[0], "scene", os.path.join(SCENE_FILES, before), folder, "--speed", "1"], env=environment,
+        played = subprocess.run([command[0], "scene", before, folder, "--speed", "1"], env=environment,
                                 stdout=log, stderr=subprocess.STDOUT, timeout=arguments.timeout)
     if played.returncode != 0:
         raise Failed("the scene before the cut did not play: " + (read(folder, "scene-before.log").strip().splitlines() or ["no word of it"])[-1])
     pids.cut("lamp-before")
+    if record_before:
+        pids.stop("recorder-before")
     os.rename(os.path.join(folder, "bus"), os.path.join(folder, "bus-before"))
     say("the lamp lost its power, and starts again")
 
