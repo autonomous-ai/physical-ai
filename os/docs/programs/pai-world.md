@@ -75,6 +75,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `setup/zone` | – | `pai-setup` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |
+| `tasks/progress` | kept | `pai-tasks` |
 | `tasks/status` | – | `pai-tasks` |
 | `voice/camera_permit` | – | `pai-voice` |
 | `voice/heard` | – | `pai-voice` |
@@ -91,7 +92,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `robot/outcome` | event | `pai-act`, `pai-mind`, `pai-skills`, `pai-thought` |
+| `robot/outcome` | event | `pai-act`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought` |
 | `world/doing` | kept | `pai-mind` |
 | `world/events` | event | `pai-thought`; not yet: `pai-skills` |
 | `world/state` | kept | `pai-act`, `pai-attention`, `pai-body`, `pai-control`, `pai-expression`, `pai-learn`, `pai-memory`, `pai-mind`, `pai-skills`, `pai-tasks`, `pai-thought` |

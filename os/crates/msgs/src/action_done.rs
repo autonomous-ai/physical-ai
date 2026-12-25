@@ -91,6 +91,7 @@ impl ActionServer {
                 "work_list",
                 "prepare",
                 "confirm",
+                "skill",
                 "session",
                 "forget_sessions",
                 "cancel",
@@ -176,6 +177,7 @@ impl ActionServer {
                 "service.write",
                 "speaker.stream",
                 "agent.task",
+                "tool.call",
             ],
             Self::Controls | Self::Voice => &[],
         };

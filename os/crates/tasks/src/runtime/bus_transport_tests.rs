@@ -209,7 +209,7 @@ fn delayed_confirmation(started: bool) {
     let deadline = goal.deadline;
     // Time in the adapter must also count against the original call.
     thread::sleep(Duration::from_millis(25));
-    bridge.goal(&owner, goal).unwrap();
+    bridge.goal(&owner, &current, goal).unwrap();
     let work = rx.recv_timeout(WAIT).unwrap();
     assert_eq!(work.deadline, deadline);
     if started {
@@ -448,4 +448,65 @@ fn a_yes_the_owner_could_not_take_leaves_the_offer_for_the_next_one() {
     assert_eq!(second, Ok(Outcome::Succeeded));
     assert_eq!(third, Err("not_offered".to_owned()));
     assert_eq!(asked, ["line-9", "line-10"], "the owner is asked twice");
+}
+
+/// The action layer starts a skill by its name with no offer and no yes, and follows it to its end:
+/// a report older than its start doesn't end it.
+#[test]
+fn the_action_layer_starts_a_skill_with_no_offer() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let (mut bridge, current) = act_fixture(&bus);
+    let (owner, rx) = mpsc::sync_channel(1);
+    let asker = thread::spawn(move || {
+        let mut run =
+            action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
+        let goal = json!({"skill":"look-for-things","words":"Where are my keys?","cause":"line-9",
+            "line_us":7});
+        run.goal("ask-1", &goal, WAIT).unwrap().unwrap();
+        let mut refused = goal;
+        refused["word"] = json!("x");
+        assert_eq!(
+            run.goal("ask-2", &refused, WAIT).unwrap().unwrap_err(),
+            "bad_request"
+        );
+        run.result(WAIT).unwrap().unwrap()
+    });
+    let mut asked = 0;
+    while !asker.is_finished() {
+        bridge.tick(&owner, &current);
+        if let Ok(work) = rx.try_recv() {
+            asked += 1;
+            let Request::Skill {
+                guard,
+                skill,
+                words,
+                ..
+            } = &work.request
+            else {
+                panic!("unexpected {}", work.request.name())
+            };
+            assert_eq!(work.route, Route::Voice);
+            assert_eq!(
+                (guard.store_id.as_str(), guard.request_id.as_str()),
+                ("store", "ask-1")
+            );
+            assert_eq!(
+                (skill.as_str(), words.as_str()),
+                ("look-for-things", "Where are my keys?")
+            );
+            let began = json!({"ok":true,"id":12,"revision":3});
+            work.response.send(Ok(began)).unwrap();
+            for _ in 0..5 {
+                bridge.tick(&owner, &current);
+            }
+            assert_eq!(bridge.active.len(), 1, "the report doesn't know it yet");
+            let mut report = current.lock().unwrap();
+            report.summary["revision"] = json!(3);
+            report.actions.insert(12, ("answered", Some(1)));
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(asker.join().unwrap().outcome, Outcome::Succeeded);
+    assert_eq!(asked, 1);
 }

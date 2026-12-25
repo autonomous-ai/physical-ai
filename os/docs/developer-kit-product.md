@@ -35,8 +35,13 @@ same check. Neither `/etc/pai/kit/on` nor an environment variable overrides it.
 
 With the kit installed, the app and organiser command enter the same
 updater-locked transition before reporting success. It stops Bridge first,
-atomically saves the choice in `developer.conf`, reloads systemd, restores previously
-active Eyes/Tasks, restarts Control, and starts Bridge last for On. Off also
+atomically saves the choice in `developer.conf`, reloads systemd, has the running
+Control read the choice again (`systemctl reload pai-control`, which ends well
+only once its network door is open or shut as the choice says), and starts
+Bridge last for On. No part of the robot is restarted, so its own agent keeps
+its body and its work. Only with something left from before (a pending record,
+an old link, the local-agent drop-in), or when a step of this fails, does it
+restart: it restores previously active Eyes/Tasks and restarts Control. Off also
 removes the local-agent drop-in, as Connect SDK did before. Control keeps its
 product-local sockets with the network door shut. Repeated On makes no changes
 when Bridge is already running; a stopped Bridge is brought back. Off always
@@ -172,8 +177,8 @@ closures, and retain recovery debt. The next updater round attempts recovery
 before fetching. If recovery fails, or before the normal rollback the record
 cannot be read or a state query fails, the round closes only the kit: it
 records Off, removes the local-agent choice and stops Bridge. Control reads
-these choices at startup. A change on disk alone cannot close a running
-listener. Unless Control already restarted with the new settings in this
+these choices at startup and at a reload. A change on disk alone cannot close a
+running listener. Unless Control already restarted with the new settings in this
 round, the updater reloads systemd and restarts Control without its network
 listener, keeping local product sockets. Control stops only when closure
 cannot be confirmed (for example, a reload failure),

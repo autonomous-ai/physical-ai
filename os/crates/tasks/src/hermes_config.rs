@@ -23,8 +23,10 @@
 //!   turn's words begin;
 //! - `auxiliary.title_generation` off: a session's name is one more ask of
 //!   the model, written late and made from the person's words;
-//! - `plugins.enabled` with [`PLUGIN`], written beside it: it tells the
-//!   robot's tools which task a call is for;
+//! - `mcp_servers.robot` ([`robot_entry`]), the robot's own tools, and
+//!   `plugins.enabled` with [`PLUGIN`], written beside it: it tells them
+//!   which task a call is for; `tools.tool_search` off, so that the model
+//!   sees each of them at once;
 //! - `approvals.mode` = `manual`: Hermes asks before a dangerous command;
 //! - [`SKILLS_DIR`] in `skills.external_dirs`: Hermes reads the lamp's own
 //!   skills where they are, read-only, never copied into `HERMES_HOME`;
@@ -215,6 +217,9 @@ const MEMORY_OFF: &[(&str, &str)] = &[
 /// write brings a session already deleted back, named after the person's
 /// words.
 const NO_TITLES: &[(&str, &str)] = &[("title_generation", "{enabled: false}")];
+/// The robot's own tools in `mcp_servers`: Hermes names each
+/// `mcp__robot__<tool>`, as [`PLUGIN`] knows them.
+const ROBOT: &str = "robot";
 /// The lamp's plugin in Hermes (`plugins/<name>`): Hermes keeps one server
 /// of tools for all its sessions and tells it nothing of whose a call is,
 /// so its hook puts the task's number, from the session's id
@@ -787,7 +792,6 @@ pub fn merge_config_for(
         "creation_nudge_interval",
         Some(&["creation_nudge_interval: 0".to_owned()]),
     )?;
-    add_to_list(&mut parts, "plugins", "enabled", PLUGIN)?;
     // One of these it can't merge (flow style, an anchor) keeps the rest.
     for (top, lines, left) in [
         ("memory", MEMORY_OFF, "keep a memory of its own"),
@@ -831,14 +835,47 @@ pub fn merge_config_for(
         // the keyless pool; the rest of `web:` is kept.
         set_child(&mut parts, "web", "search_backend", None)?;
     }
-    let mut out = String::new();
-    for part in &parts {
-        for line in &part.lines {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    Ok(out)
+    Ok(whole(&parts))
+}
+
+fn whole(parts: &[Part]) -> String {
+    let lines = parts.iter().flat_map(|part| &part.lines);
+    lines.flat_map(|line| [line, "\n"]).collect()
+}
+
+/// `config.yaml`'s `text` with the robot's own tools for the agent
+/// ([`robot_entry`]) and [`PLUGIN`], which tells them whose a call is. The
+/// gateway's alone: a make's own Hermes ([`merge_config_for`]) has no work's
+/// number, so no tool would answer it.
+fn with_robot(text: &str) -> Result<String, Refused> {
+    let mut parts = parts(text)?;
+    add_to_list(&mut parts, "plugins", "enabled", PLUGIN)?;
+    set_child(&mut parts, "mcp_servers", ROBOT, Some(&robot_entry()))?;
+    // Each tool is shown to the model as itself: left alone, Hermes keeps a
+    // server's tools back for the model to search for first.
+    let shown = [
+        "tool_search:".to_owned(),
+        format!("  enabled: {}", quoted("off")),
+    ];
+    set_child(&mut parts, "tools", "tool_search", Some(&shown))?;
+    Ok(whole(&parts))
+}
+
+/// The server of the robot's tools (`pai.agent_tools`, in the SDK
+/// lamp-update puts on the lamp), which Hermes starts once for all its work.
+fn robot_entry() -> Vec<String> {
+    vec![
+        format!("{ROBOT}:"),
+        format!("  command: {}", quoted("/usr/bin/python3")),
+        "  args:".to_owned(),
+        format!("  - {}", quoted("-m")),
+        format!("  - {}", quoted("pai.agent_tools")),
+        "  env:".to_owned(),
+        format!(
+            "    PYTHONPATH: {}",
+            quoted(crate::skill_task::SDK_PYTHONPATH)
+        ),
+    ]
 }
 
 /// What `mcp_servers` is in the file, for the lamp's entry.
@@ -1077,6 +1114,12 @@ pub fn write_for(
         .filter(|search| token_is_plain(search))
         .map(|search| search_url(port, search));
     let merged_config = merge_config_for(&config, port, agent_services, search.is_some())
+        .and_then(|merged| {
+            with_robot(&merged).or_else(|Refused(why)| {
+                eprintln!("[pai-tasks] Hermes doesn't get the robot's tools: {why}");
+                Ok(merged)
+            })
+        })
         .map_err(io::Error::other)?;
     let merged_env = merge_env(&env, token, search.as_deref())
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the token is not plain"))?;
@@ -1561,10 +1604,16 @@ custom_providers:
         assert!(write().config_changed, "the gateway reads it at its start");
         assert_eq!(fs::read_to_string(&file).unwrap(), PLUGIN_PY);
         let config = fs::read_to_string(home.path().join("config.yaml")).unwrap();
-        for item in ["  - theirs\n", "  - \"lamp-task\"\n"] {
+        for item in [
+            "  - theirs\n",
+            "  - \"lamp-task\"\n",
+            "\n  robot:\n    command: \"/usr/bin/python3\"\n",
+            "\ntools:\n  tool_search:\n    enabled: \"off\"\n",
+        ] {
             assert!(config.contains(item), "{config}");
         }
         assert!(PLUGIN_PY.contains(pai_agent_gateway::hermes::WORK_SESSION));
+        assert!(PLUGIN_PY.contains(&format!("mcp__{ROBOT}__")));
     }
 
     #[test]
@@ -2213,7 +2262,7 @@ skills:
         assert!(!env.contains(SEARCH_ENV), "{env}");
         assert!(!config.contains("search_backend"), "{config}");
         assert!(
-            config.ends_with("web:\n  extract_backend: \"exa\"\n  keyless_fallback: true\n  keyless_rescue: true\n"),
+            config.contains("\nweb:\n  extract_backend: \"exa\"\n  keyless_fallback: true\n  keyless_rescue: true\n"),
             "{config}"
         );
         let still = write_for(home.path(), 7741, TOKEN, false, None).unwrap();

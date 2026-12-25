@@ -161,6 +161,7 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
+    TasksProgress::TOPIC,
     VoiceCare::TOPIC,
     ScheduleNext::TOPIC,
 ];
@@ -181,6 +182,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::PERSON),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
+    (WorldView::TOPIC, WorldView::TASKS),
 ];
 
 /// A JSON message on `topic` as it may leave the lamp: the fields
@@ -3746,6 +3748,7 @@ mod tests {
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
+                super::TasksProgress::TOPIC,
                 super::VoiceCare::TOPIC,
                 super::ScheduleNext::TOPIC,
             ]
@@ -3781,6 +3784,7 @@ mod tests {
                 ("world/state", "people.person"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
+                ("world/state", "self.tasks"),
             ]
         );
         let felt = br#"{"mood":{"energy":0.4,"felt":{"kind":"low","until_us":9},"warmth":0.6}}"#;

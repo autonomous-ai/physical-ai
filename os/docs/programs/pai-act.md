@@ -34,6 +34,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `mind/decision` | event | `pai-mind` |
 | `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
+| `tasks/progress` (the design's; not seen in the code) | kept | `pai-tasks` |
 | `voice/line` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
 | `voice/phrase` | event | `pai-voice` |
@@ -44,17 +45,17 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/library` | – | no program |
-| `act/now` | – | `pai-body`, `pai-thought` |
+| `act/now` | – | `pai-body`, `pai-control`, `pai-thought` |
 | `act/turns` | event | no program |
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
-| `robot/outcome` | event | `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-cloud`, `pai-mind`, `pai-skills` |
+| `act/ask` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills` |
 
 | It asks | Answered by |
 |---|---|

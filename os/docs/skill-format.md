@@ -149,6 +149,7 @@ outside ASCII can pass the schema and still be too long on the lamp.
 |---|---|---|
 | `kind` | `"installable"` (default), `"addon"` or `"core"` | `core` comes with the lamp and only it may use the core grants. An `addon` only proposes (see "Add-ons") |
 | `version` | string | `MAJOR.MINOR.PATCH` |
+| `page` | `true` | the lamp's agent does the skill by its page (below) |
 | `enabled` | bool, default `true` | |
 | `needs` | list of strings | what the skill needs of the lamp (for the Store's listing) |
 | `tool` | `[a-z][a-z0-9_]{0,47}` | a function the model may call to run the steps. Its description is `SKILL.md`'s, at most 1024 bytes |
@@ -173,7 +174,25 @@ outside ASCII can pass the schema and still be too long on the lamp.
 | `[watch]` | `{ every, asked_within, if_heard, most, mark, words }` | a watch the skill's tool turns on and off, with a faint `mark` light while on (guard-mode). Needs `light`, `messages` and `known_faces`; no trigger and no steps |
 | `[[do]]` | list | the steps |
 
-A skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
+**A skill that is a page** (`page = true`, contract 0.200). The lamp's agent does it: it is given
+`SKILL.md` as the page to go by, the person's words, and the robot's own tools (`move`, `look`,
+`light` and the rest). `SKILL.md`'s `description` says when the skill is for, and what stands
+below the front matter says how to do it, in plain words. `skill.toml` then has only `format`,
+`enabled`, `needs`, `kind`, `version`, `page` and `permissions`. With `camera = true` it waits for
+the owner's yes to its camera, as any skill that looks. It is started as work (`tasks/run
+{skill}`), and `skills/run` answers `not_runnable`.
+
+```toml
+page = true
+needs = ["eyes", "body"]
+kind = "installable"
+version = "1.0.0"
+
+[permissions]
+camera = true
+```
+
+Any other skill needs a trigger or a tool, and at least one step (a core `own_move` skill has
 neither: the lamp's choice starts it). It says, sounds
 or cues at most once a run. Its `[[do]]` steps all start together, never one
 after another: a light's `for` holds that light and does not wait. Colours in

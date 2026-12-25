@@ -40,6 +40,10 @@
       "type": "string",
       "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})$"
     },
+    "page": {
+      "type": "boolean",
+      "description": "The lamp's agent does the skill by its page, SKILL.md, with the robot's own tools. Beside it only format, enabled, needs, kind, version and permissions."
+    },
     "permissions": {
       "$ref": "#/$defs/permissions"
     },

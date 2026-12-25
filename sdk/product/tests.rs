@@ -47,7 +47,7 @@ fn developer_untouched_product_defaults_on_and_off_survives_a_new_reader() {
 }
 
 #[test]
-fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart() {
+fn developer_on_off_and_repeated_on_have_one_atomic_choice() {
     let (_root, p) = lamp();
     p.write(&p.flag, OFF.as_bytes()).unwrap();
     assert!(!p.needs_reconcile());
@@ -64,13 +64,14 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
     assert_eq!(fs::read_to_string(&p.flag).unwrap(), ON);
     assert_unwired(&p);
     assert_eq!(
-        calls
-            .iter()
-            .filter(|c| c.as_str() == "restart pai-tasks.service")
-            .count(),
-        1
+        calls,
+        [
+            "stop pai-bridge.service",
+            "daemon-reload",
+            "reload pai-control.service",
+            "restart pai-bridge.service"
+        ]
     );
-    assert_eq!(calls.last().unwrap(), "restart pai-bridge.service");
     calls.clear();
     p.change(true, &mut |args| {
         calls.push(args.join(" "));
@@ -111,6 +112,63 @@ fn developer_on_off_and_repeated_on_have_one_atomic_choice_and_one_tasks_restart
     .unwrap();
     assert_eq!(calls, ["stop pai-bridge.service"]);
 }
+/// The robot's own agent has its body by Control's own socket, and its work in
+/// Tasks: the owner's switch restarts neither, nor Eyes.
+#[test]
+fn the_owners_switch_restarts_no_part_of_the_robot() {
+    let (_root, p) = lamp();
+    p.write(&p.flag, ON.as_bytes()).unwrap();
+    let mut units = Units::running();
+    for on in [false, true, false] {
+        units.calls.clear();
+        p.change(on, &mut |args| {
+            if args == ["reload", CONTROL] {
+                // Control reads the choice as it is on the disk now.
+                assert_eq!(p.enabled().unwrap(), on);
+            }
+            units.run(args)
+        })
+        .unwrap();
+        let mut expected = vec![
+            "stop pai-bridge.service",
+            "daemon-reload",
+            "reload pai-control.service",
+        ];
+        expected.extend(on.then_some("restart pai-bridge.service"));
+        assert_eq!(units.calls, expected);
+        assert_eq!(units.active[BRIDGE], on);
+        assert!(!p.pending.exists());
+    }
+}
+
+/// Where the short way fails at any step, the restarts do the same change.
+#[test]
+fn a_switch_that_cannot_go_without_restarts_goes_with_them() {
+    for refused in [
+        "stop pai-bridge.service",
+        "daemon-reload",
+        "reload pai-control.service",
+        "restart pai-bridge.service",
+    ] {
+        let (_root, p) = lamp();
+        p.write(&p.flag, OFF.as_bytes()).unwrap();
+        let mut units = Units::running();
+        units.refuse.push(refused.into());
+        p.change(true, &mut |args| units.run(args)).unwrap();
+        assert!(units.calls.contains(&format!("restart {CONTROL}")));
+        assert!(units.active[BRIDGE] && p.enabled().unwrap(), "{refused}");
+        assert!(!p.pending.exists(), "{refused}");
+        units.kept(refused);
+    }
+    // Control wasn't running: it is started, with the choice.
+    let (_root, p) = lamp();
+    let mut units = Units::running();
+    units.active.insert(CONTROL.into(), false);
+    p.change(false, &mut |args| units.run(args)).unwrap();
+    assert!(units.active[CONTROL]);
+    assert_off(&p);
+}
+
 #[test]
 fn developer_upgrade_uses_existing_connect_sdk_choice_and_removes_old_links() {
     for choice in [None, Some(ON), Some(OFF)] {
@@ -149,7 +207,8 @@ fn developer_failed_enable_closes_every_reader_and_retry_clears_debt() {
         let result = p.change(true, &mut |args| {
             let call = args.join(" ");
             calls.push(call.clone());
-            if call == fault {
+            // Without the reload, the change goes by restarts.
+            if call == fault || args[0] == "reload" {
                 Err("injected".into())
             } else {
                 Ok(true)
@@ -619,6 +678,7 @@ fn developer_retry_restores_only_readers_the_transition_stopped() {
         let mut apply = |on, fail_tasks: bool| {
             p.change(on, &mut |args| match args {
                 ["active", unit] => Ok(active[*unit]),
+                ["reload", _] => Err("a unit from before has no reload".into()),
                 ["stop", unit] => {
                     active.insert((*unit).into(), false);
                     Ok(true)
@@ -894,6 +954,8 @@ impl Units {
                 Ok(true)
             }
             ["try-restart", _] | ["daemon-reload"] => Ok(true),
+            ["reload", CONTROL] if self.active[CONTROL] => Ok(true),
+            ["reload", unit] => Err(format!("{unit} is not running")),
             _ => panic!("unexpected {args:?}"),
         }
     }

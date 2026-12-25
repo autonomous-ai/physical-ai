@@ -37,8 +37,13 @@ và biến môi trường không thể ghi đè lựa chọn này.
 
 Khi đã cài kit, ứng dụng và lệnh của ban tổ chức dùng chung thao tác dưới
 khóa updater, hoàn tất rồi mới báo thành công: dừng Bridge trước, ghi lựa chọn
-vào `developer.conf` bằng thao tác nguyên tử, tải lại systemd, khôi phục Eyes/Tasks vốn đang chạy,
-khởi động lại Control, cuối cùng khởi động Bridge nếu bật. Tắt cũng xóa lựa
+vào `developer.conf` bằng thao tác nguyên tử, tải lại systemd, bảo Control đang chạy
+đọc lại lựa chọn (`systemctl reload pai-control`, chỉ thành công khi cửa mạng đã
+mở hoặc đóng đúng như lựa chọn), cuối cùng khởi động Bridge nếu bật. Không phần nào
+của robot bị khởi động lại, nên agent của chính robot vẫn giữ thân và việc đang
+làm. Chỉ khi còn sót gì từ trước (marker đang chờ, liên kết cũ, drop-in của local
+agent) hoặc một bước trên bị lỗi thì mới khởi động lại: khôi phục Eyes/Tasks vốn
+đang chạy và khởi động lại Control. Tắt cũng xóa lựa
 chọn local agent như Connect SDK trước đây. Control tiếp tục phục vụ socket
 nội bộ của sản phẩm khi cửa mạng đóng. Bật lại không đổi gì nếu Bridge đang
 chạy; Bridge đã dừng được khởi động lại. Tắt luôn dừng Bridge còn sót. Khi
@@ -171,7 +176,7 @@ local agent, thử đóng mọi reader rồi giữ nợ phục hồi. Vòng upda
 hồi về tắt trước khi tải cập nhật. Nếu phục hồi lỗi, hoặc trước rollback thường
 không đọc được marker hay lỗi đọc trạng thái, vòng chỉ đóng kit: ghi trạng thái tắt,
 xóa lựa chọn local agent và dừng Bridge. Control chỉ đọc lựa chọn khi
-khởi động. Chỉ thay đổi tệp trên đĩa không thể đóng cổng mạng đang mở.
+khởi động và khi được tải lại (reload). Chỉ thay đổi tệp trên đĩa không thể đóng cổng mạng đang mở.
 Nếu Control chưa khởi động lại với thiết lập mới trong vòng này, trình cập nhật
 tải lại systemd và khởi động lại Control với cổng mạng đóng, vẫn giữ các socket
 nội bộ. Chỉ dừng Control khi không xác nhận được việc đóng cổng, chẳng hạn khi

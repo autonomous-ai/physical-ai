@@ -1892,7 +1892,9 @@ As root, on a lamp with the base image (`crates/update/src/install.rs`):
      from the checkout's hash-locked `uv.lock`. `hermes` is published at
      `/var/lib/pai-hermes/.local/bin/hermes`, on no `PATH`.
      The build's own **lampos SDK** is written beside it, once for every
-     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos` and the
+     agent (#6507): `sdk_tree` embeds `crates/tasks/script-helper/src/lampos`, the
+     SDK's `pai` (`sdk/python/src/pai`: Hermes starts its `pai.agent_tools`, the
+     robot's own tools for the agent) and the
      pure-Python `websockets` (`crates/tasks/script-helper/runtime/`, 15.0.1) in
      lamp-update, and the same one-shot that writes Hermes's entry points
      writes them to `/usr/local/lib/pai/sdk-python` (root's, files 0644:
