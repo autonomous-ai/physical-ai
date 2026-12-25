@@ -8,7 +8,7 @@
 //! nearest, taking turns with one that is as near.
 //!
 //! None goes further than its file draws it, which is as far as every lamp goes: asked for more, a
-//! `tilt` or a `peek` would pass the reach of some (`sdk/python/tests/test_acts.py`).
+//! `lean` or a `peek` would pass the reach of some (`sdk/python/tests/test_acts.py`).
 //!
 //! It is asked of `pai-act` as every act is, by the name of its file (contract 0.197), and a look as
 //! every look is, of the body. At the lowest rank there is: whatever a person, the

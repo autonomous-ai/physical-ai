@@ -322,15 +322,14 @@ begins (`crates/expression/src/moves.rs`, the living lamp, #12872). A `small` on
   have one drawn for each (`droop`, `startle`, `delight` and `cower`, contract 0.164: `gesture::OURS`): v1's
   for joy was read as a machine's, the others' as something else.
 - **Which, at `medium`:** the nearest of a few smaller moves (`gesture::AT_MEDIUM`), and no two of the
-  design's feelings make the same one: `lean` for curious (a `peek` was read as a flinch), `tilt` for
-  confused, and `recoil`, `shrink` and `hide` (contract 0.164) for surprised, scared and shy, told apart
+  design's feelings make the same one: `lean` for curious (a `peek` was read as a flinch), and `recoil`, `shrink` and `hide` (contract 0.164) for surprised, scared and shy, told apart
   by how they go: a jolt and then still, away at once with a quick look back, and slowly aside. Five
   more are the ones readers who weren't told took for that feeling (pictures of the 3D lamp, 26 Dec):
   `happy_wiggle` at half its size for happy, `delight` smaller and quicker for excited, `bob` for amused,
-  `droop` at half its size for sad and v1's `sad` made smaller for sleepy. Playful has `playful`, which
-  is read as happy as often, and `tilt` is read as curious: nothing drawn so far is read as confused.
-  (`look_up`, which happy and excited shared, was read as surprised.) On a lamp whose roll has no reach,
-  only the lift of `tilt` shows. Each is asked as its file in `os/acts/acts` draws it, or smaller or
+  `droop` at half its size for sad and v1's `sad` made smaller for sleepy. Playful has `playful` and
+  confused `confused`, the animation designer's, whole as drawn (the PM, 26 Dec, #12964). By the movement
+  alone the readers mostly took them for happy and curious: the ring and the words tell them apart.
+  (`look_up`, which happy and excited shared, was read as surprised.) Each is asked as its file in `os/acts/acts` draws it, or smaller or
   quicker (`size`, `speed`), never further: the files go as far as every lamp does.
 - **When:** once for each feeling (`since_us`), as the head may first begin to show it at
   rest. Begun under the lamp's words, it waits for their end, and while another's move has

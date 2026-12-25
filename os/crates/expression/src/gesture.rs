@@ -81,8 +81,9 @@ impl Move {
 /// What a feeling of medium strength does, with what each looks like: energy, warmth, direction. Those
 /// of a joy, an excitement, an amusement, a sadness and a sleepiness are the ones that readers who
 /// weren't told took for it (pictures of the 3D lamp, 26 Dec); the others are authored from the design's
-/// table. `playful` is read as happy as often as playful, and `tilt` as curious: nothing drawn so far is
-/// read as confused. None goes further than its file draws it.
+/// table. `confused` and `playful` are the animation designer's and are made whole, as drawn (the PM,
+/// 26 Dec, #12964). By the movement alone those readers mostly took them for curious and happy: the
+/// ring and the words tell them apart. None goes further than its file draws it.
 const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::new("delight", 0.6, 1.6), [1.0, 1.0, 1.0]),
     (Move::new("happy_wiggle", 0.5, 1.0), [0.9, 1.0, 1.0]),
@@ -90,7 +91,7 @@ const AT_MEDIUM: [(Move, [f32; 3]); 12] = [
     (Move::whole("lean"), [0.5, 1.0, 1.0]),
     (Move::whole("playful"), [0.7, 1.0, 0.4]),
     (Move::whole("bob"), [0.7, 1.0, 0.0]),
-    (Move::whole("tilt"), [0.5, 0.0, 0.0]),
+    (Move::whole("confused"), [0.5, 0.0, 0.0]),
     (Move::new("droop", 0.5, 1.0), [0.15, -1.0, 0.0]),
     // v1's `sad` is read as nodding off, small as well as whole.
     (Move::new("sad", 0.6, 1.0), [0.0, 1.0, 0.0]),
@@ -262,7 +263,7 @@ mod tests {
             (Kind::Shy, "hide"),
             (Kind::Sad, "droop"),
             (Kind::Sleepy, "sad"),
-            (Kind::Confused, "tilt"),
+            (Kind::Confused, "confused"),
         ];
         assert_eq!(designed.len(), Kind::NAMED.len());
         for (kind, name) in designed {
