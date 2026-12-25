@@ -3584,7 +3584,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let bus = Bus::new(&root).unwrap();
-        let mut body = Server::bind_private_for_test(
+        let mut body = Server::bind_for_test(
             &bus,
             "body/move",
             "pai_msgs/BodyMove",
