@@ -15,7 +15,6 @@ import json
 import os
 import random
 import signal
-import socket
 import subprocess
 import sys
 import threading
@@ -63,8 +62,8 @@ class Script:
 
 
 def situation(events, script, draw, words, begin, name, taken):
-    """The same things happen in each situation, so that the rows can be told apart by it. Returns when it is over. `taken`: what somebody has
-    memory forget by its own door while the lamp talks or dances, and when: that changes the week's page and the person's in the middle of it."""
+    """The same things happen in each situation, so that the rows can be told apart by it. Returns when it is over. `taken`: what the app has
+    memory forget while the lamp talks or dances, and when: that changes the week's page and the person's in the middle of it."""
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
@@ -297,16 +296,11 @@ class Lamp:
                 pass
 
     def forget(self, word):
-        """One thing forgotten by memory's own door, not by a line said to the lamp."""
-        try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as door:
-                door.settimeout(5)
-                door.connect(os.path.join(self.folder, "memory", "memory.sock"))
-                door.sendall(json.dumps({"op": "forget_about", "about": [[word]]}).encode() + b"\n")
-                said = door.recv(4096).decode(errors="replace").strip()
-        except OSError as error:
-            said = str(error)
-        self.mark(forget=word, said=said[:200])
+        """One thing forgotten at the wish of the lamp's own app, with no line said to the lamp: asked of memory as pai-control may."""
+        self.start([self.program("pai-bus"), "--root", self.bus, "--clock-file", os.path.join(self.folder, "scene-clock"), "--boot-id", "pai-sim-scene",
+                    "call", "--private", "on", "memory/forget", "pai_msgs/Forget", json.dumps({"op": "forget_about", "about": [[word]]})],
+                   "forget.log", "pai-control")
+        self.mark(forget=word)
 
     def hands(self):
         """What the scene has no word for: a tap on the head, and the air's reading, a new one each time."""
