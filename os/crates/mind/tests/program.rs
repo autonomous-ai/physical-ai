@@ -12,6 +12,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+/// The scripted desk's boot, whose clock is a file's.
+const BOOT: &str = "pai-sim-scene";
+
 /// The running program, ended if a test fails before it stops it.
 struct Running(Child);
 
@@ -432,6 +435,7 @@ fn requests_with_a_picture(case: &serde_json::Value, saw: Option<&str>) -> serde
         r#"{"model": "lamp-mind", "turns": [
             {"first_ms": 10, "say": "", "calls": [{"name": "see", "arguments": {}}]},
             {"role": "tool", "again": true, "first_ms": 10, "say": "There."}]}"#,
+        None,
     );
     // As `pai-voice` says a line: `mind/hear` has programs' notes alone. Each says the lamp's name,
     // so the judge asks no model whom it was said to.
@@ -505,6 +509,219 @@ fn requests_with_a_picture(case: &serde_json::Value, saw: Option<&str>) -> serde
         "first": first, "second": second})
 }
 
+/// Not a check: writes to `$NOW_ASKS` the first request the running `pai-mind` sends its model on
+/// each page of `$NOW_PAGES`, which `pai-world`'s `the_pages_for_the_now_count` makes. The questions
+/// of a page (`os/tools/now-count/questions.json`) change its last message alone.
+#[test]
+#[ignore = "writes the requests os/tools/now-count sends"]
+fn the_requests_for_the_now_count() {
+    let pages = std::fs::read_to_string(std::env::var("NOW_PAGES").expect("the pages")).unwrap();
+    let pages: Vec<serde_json::Value> = (pages.lines())
+        .map(|page| serde_json::from_str(page).unwrap())
+        .collect();
+    let mut out =
+        std::fs::File::create_new(std::env::var("NOW_ASKS").expect("a new file")).unwrap();
+    for some in pages.chunks(5) {
+        let rows = std::thread::scope(|scope| {
+            let running: Vec<_> = (some.iter())
+                .map(|page| scope.spawn(|| request_on(page)))
+                .collect();
+            let ended = running.into_iter().map(|row| row.join().unwrap());
+            ended.collect::<Vec<_>>()
+        });
+        for row in rows {
+            writeln!(out, "{row}").unwrap();
+        }
+    }
+}
+
+/// Does something again and again until it is dropped.
+struct Ticking(
+    std::sync::Arc<std::sync::atomic::AtomicBool>,
+    Option<std::thread::JoinHandle<()>>,
+);
+
+impl Ticking {
+    fn every(wait: Duration, tick: impl Fn() + Send + 'static) -> Self {
+        let over = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let ends = over.clone();
+        let running = std::thread::spawn(move || {
+            while !ends.load(std::sync::atomic::Ordering::Relaxed) {
+                tick();
+                std::thread::sleep(wait);
+            }
+        });
+        Self(over, Some(running))
+    }
+}
+
+impl Drop for Ticking {
+    fn drop(&mut self) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(running) = self.1.take() {
+            let _ = running.join();
+        }
+    }
+}
+
+/// The first request for a question on `page`, by a mind that was there: it runs on the page's clock,
+/// from before the first line in it, hears each as the voice said it then, and answers as the lamp did.
+fn request_on(page: &serde_json::Value) -> serde_json::Value {
+    use pai_msgs::SaidLine;
+    const ASKED: &str = "Hey Lamp, what is it like here right now?";
+    let root = tempfile::Builder::new()
+        .prefix("pmn")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let clock = root.path().join("scene-clock");
+    let (now, wall_ms) = (
+        page["now_us"].as_u64().unwrap(),
+        page["wall_ms"].as_u64().unwrap(),
+    );
+    // Set to a time, it runs on from there: what the mind and the model wait for has to come.
+    let from = std::sync::Arc::new(std::sync::Mutex::new((now, Instant::now())));
+    let write = {
+        let (from, next) = (from.clone(), root.path().join("scene-clock.next"));
+        let clock = clock.clone();
+        move || {
+            let from = from.lock().unwrap();
+            let at_us = from.0 + from.1.elapsed().as_micros() as u64;
+            let then_ms = wall_ms - now / 1_000 + at_us / 1_000;
+            std::fs::write(&next, format!("{at_us} {then_ms}\n")).unwrap();
+            std::fs::rename(&next, &clock).unwrap();
+        }
+    };
+    let set = |at_us: u64| {
+        *from.lock().unwrap() = (at_us, Instant::now());
+        write();
+    };
+    let view = &page["world"];
+    let entries = view["happened"]["entries"].as_array().unwrap();
+    let lines: Vec<_> = (entries.iter())
+        .filter(|entry| entry["heard"].is_object() || entry["said"].is_object())
+        .collect();
+    let said_to = |line: &serde_json::Value| {
+        (lines.iter()).find(|one| one["said"]["answers"] == line["ref"] && line["ref"].is_string())
+    };
+    // The model says what the lamp said then, and whom a line that wasn't for it was said to.
+    let mut turns: Vec<_> = (lines.iter())
+        .filter(|line| line["heard"].is_object())
+        .map(|line| {
+            let say = said_to(line).map_or("person", |said| said["said"]["text"].as_str().unwrap());
+            serde_json::json!({"when": line["heard"]["words"], "again": true, "first_ms": 10, "say": say})
+        })
+        .collect();
+    turns.push(serde_json::json!({"again": true, "first_ms": 10, "say": "[quiet]"}));
+    // Early enough for the mind to be up before the first: the clock never goes back.
+    let began = lines
+        .first()
+        .map_or(now, |line| line["since_us"].as_u64().unwrap())
+        - 60_000_000;
+    set(began);
+    // Ends before `root` goes, as it is made after it.
+    let running = Ticking::every(Duration::from_millis(20), write.clone());
+    let reading = clock.clone();
+    let monotonic = move || -> u64 {
+        let read = std::fs::read_to_string(&reading).unwrap();
+        read.split(' ').next().unwrap().parse().unwrap()
+    };
+    let bus = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(move || wall_ms, monotonic)
+        .boot_id(Some(BOOT));
+    let publisher = |topic: &str, declaration: &Declaration, source: &str| {
+        let mut publisher = bus.publisher_declared(topic, declaration, source).unwrap();
+        publisher.stamp_monotonic_clock();
+        publisher
+    };
+    let kept = Declaration::new("pai_msgs/WorldState", 1, Kind::Latest);
+    let mut world = publisher("world/state", &kept, "world");
+    let script = serde_json::json!({"model": "lamp-mind", "turns": turns}).to_string();
+    let (_mind, standin, _) = mind_beside(root.path(), &script, Some(&clock));
+    let mut heard = publisher(HearingLine::TOPIC, &HearingLine::declaration(), "voice");
+    let mut said = publisher(SaidLine::TOPIC, &SaidLine::declaration(), "voice");
+    let mut steps = publisher(ThoughtStep::TOPIC, &ThoughtStep::declaration(), "thought");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let reads = |topic: &str, who: &str| {
+        let readers = bus.subscribers(topic).unwrap();
+        (readers.iter()).any(|one| one.socket.starts_with(&format!("{who}.")))
+    };
+    while !(reads(HearingLine::TOPIC, "mind")
+        && reads(HearingLine::TOPIC, pai_mind::call::SUBSCRIBER)
+        && reads(SaidLine::TOPIC, "mind")
+        && reads(CallVerdict::TOPIC, "mind_answers")
+        && reads(ThoughtStep::TOPIC, "mind"))
+    {
+        assert!(Instant::now() < deadline, "the mind never listened");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let asked = |words: &str| {
+        standin.asked().into_iter().find(|asked| {
+            let last = asked.body["messages"].as_array().and_then(|all| all.last());
+            last.is_some_and(|last| last["content"].to_string().contains(words))
+        })
+    };
+    let wait_for = |words: &str| loop {
+        if let Some(asked) = asked(words) {
+            // Its answer is read before the clock goes on.
+            std::thread::sleep(Duration::from_millis(200));
+            break asked.body;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "{}: {words:?} never asked",
+            page["page"]
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    for entry in &lines {
+        let at = entry["at_us"].as_u64().unwrap();
+        set(at);
+        world.publish_json(at, view).unwrap();
+        if let Some(line) = entry["heard"].as_object() {
+            let to_it = line["called"]["open"] == true;
+            let called = if to_it {
+                serde_json::json!({"open": true, "why": "name"})
+            } else {
+                serde_json::json!({"open": false})
+            };
+            let line = serde_json::json!({"line": entry["ref"], "final": true, "words": line["words"],
+                "called": called, "who": line["who"], "face": line["face"], "faced": true,
+                "opened": "person", "start_us": entry["since_us"]});
+            heard.publish_json(at, &line).unwrap();
+            if said_to(entry).is_some() || !to_it {
+                wait_for(line["words"].as_str().unwrap());
+            }
+        } else {
+            let line = serde_json::json!({"text": entry["said"]["text"], "by": "lamp",
+                "source": "reply", "answers": entry["said"]["answers"], "ask": entry["ref"]});
+            said.publish_json(at, &line).unwrap();
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+    set(now);
+    world.publish_json(now, view).unwrap();
+    let step = serde_json::json!({"id": "t-7f3a.12", "at_us": now - 2_000_000, "cause": "clock",
+        "last_saw": {"at_us": now - 20_000_000, "what": "A desk, and somebody at it."},
+        "answers": {"seeing": "", "listening": "", "people": "", "mood": "Calm, small.",
+            "awareness": "", "thought": "", "habits": "", "selection": "", "learning": ""},
+        "actions": []});
+    steps.publish_json(now, &step).unwrap();
+    // Who asks: the one the eyes know, by the id of their face now.
+    let asks = (view["people"].as_array().unwrap().iter())
+        .find(|person| person["person"].is_string())
+        .expect("somebody the eyes know");
+    let line = serde_json::json!({"line": "line-now", "final": true, "words": ASKED,
+        "called": {"open": true, "why": "name"}, "who": 1, "opened": "person", "faced": true,
+        "face": asks["ids"].as_array().unwrap().last().unwrap(), "start_us": now - 1_500_000});
+    heard.publish_json(now, &line).unwrap();
+    let body = wait_for(ASKED);
+    drop(running);
+    let offered = body["tools"].as_array().unwrap();
+    assert!((offered.iter()).any(|tool| tool["function"]["name"] == "see"));
+    serde_json::json!({"page": page["page"], "body": body})
+}
+
 /// Adds the first request for each of `cases` to the file the variable `to` names.
 fn write_requests(cases: &str, to: &str) {
     use std::os::unix::fs::OpenOptionsExt;
@@ -535,11 +752,15 @@ fn write_requests(cases: &str, to: &str) {
 fn mind_beside(
     root: &std::path::Path,
     script: &str,
+    clock: Option<&std::path::Path>,
 ) -> (Running, pai_model_standin::Standin, SocketAddr) {
     let script = pai_model_standin::Script::parse(script).unwrap();
     let token = pai_model_standin::fresh_token().unwrap();
     let at = SocketAddr::from(([127, 0, 0, 1], 0));
     let standin = pai_model_standin::Standin::start_at(script, at, token.clone(), None).unwrap();
+    if let Some(clock) = clock {
+        standin.follow_clock(clock.to_owned()).unwrap();
+    }
     let (key, settings) = (root.join("token"), root.join("second.json"));
     std::fs::write(&key, &token).unwrap();
     // As on a lamp, whose talk has the model's thinking off.
@@ -561,6 +782,10 @@ fn mind_beside(
             .arg(root.join("bus"))
             .args(["--listen", &listen.to_string(), "--second-config"])
             .arg(&settings)
+            .args(clock.iter().flat_map(|clock| {
+                let clock = clock.to_str().unwrap();
+                ["--clock-file", clock, "--boot-id", BOOT]
+            }))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -581,6 +806,7 @@ fn request_for(case: &serde_json::Value) -> serde_json::Value {
     let (_mind, standin, _) = mind_beside(
         root.path(),
         r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 10, "say": "[quiet]"}]}"#,
+        None,
     );
     let before = standin.asked().len();
     let now = pai_bus::monotonic_us();

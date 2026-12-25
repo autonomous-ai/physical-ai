@@ -22,6 +22,8 @@ struct Moment {
 
 const MINH: &str = "p-00000000000000a1";
 const MIN: u64 = 60;
+const AFTERNOON: u64 = 1_798_446_000_000;
+const MORNING: u64 = 1_798_420_200_000;
 
 impl Moment {
     fn new() -> Self {
@@ -103,6 +105,7 @@ impl Moment {
             }
             self.run.feed(Input::Sound, "ears", at, heard);
             let light = self.light.clone();
+            self.run.feed(Input::LightShow, "light", at, json!({}));
             self.run.feed(Input::LightState, "ring", at, light.clone());
             self.run.feed(Input::LightDrawn, "ring", at, light);
             self.run.world.view(at, false);
@@ -125,7 +128,13 @@ impl Moment {
     fn says(&mut self, face: &str, words: &str, to_the_lamp: bool) -> String {
         self.lines += 1;
         let id = format!("l-{}", self.lines);
-        let mut line = over(&id, Some(words), self.at);
+        // By its name, as the judge then asks nobody whom it was said to.
+        let words = if to_the_lamp {
+            format!("Hey Lamp, {words}")
+        } else {
+            words.to_owned()
+        };
+        let mut line = over(&id, Some(&words), self.at);
         line["who"] = json!(1);
         line["face"] = json!(face);
         line["faced"] = json!(true);
@@ -177,7 +186,13 @@ impl Moment {
         view.check().unwrap();
         let mut world = serde_json::to_value(&view).unwrap();
         world["happened"] = serde_json::to_value(happened).unwrap();
-        json!({"page": name, "now_us": self.at, "world": world})
+        // Twenty past three in the afternoon, or ten past eight in the morning, in Vietnam.
+        let wall_ms = if name == "the morning" {
+            MORNING
+        } else {
+            AFTERNOON
+        };
+        json!({"page": name, "now_us": self.at, "wall_ms": wall_ms, "world": world})
     }
 }
 
@@ -188,9 +203,9 @@ fn at_the_desk() -> Value {
     now.comes("f1", 0.3, Some(MINH)).wait(5);
     now.goes("f1").wait(3 * 60 * MIN);
     now.comes("f2", 0.3, Some(MINH)).wait(28 * MIN);
-    let line = now.says("f2", "The deck has to go out at five.", true);
+    let line = now.says("f2", "the deck has to go out at five.", true);
     now.answers(&line, "At five. Got it.").wait(9 * MIN);
-    let line = now.says("f2", "Do a little dance for me.", true);
+    let line = now.says("f2", "do a little dance for me.", true);
     now.answers(&line, "Here we go!").wait(6);
     now.did("act.dance", &line, "did", None).wait(84);
     now.did("act.curious", "t-1.40", "did", None).wait(90);
@@ -255,15 +270,15 @@ fn music_on() -> Value {
 fn asked_to() -> Value {
     let mut now = Moment::new();
     now.comes("f1", 0.3, Some(MINH)).wait(20 * MIN);
-    let line = now.says("f1", "Make your light blue.", true);
+    let line = now.says("f1", "make your light blue.", true);
     now.light = json!({"on": true, "colour": "blue", "level": 3});
     now.answers(&line, "Blue it is.").wait(2);
     now.did("light.blue", &line, "did", None).wait(5 * MIN);
-    let line = now.says("f1", "Dance for me.", true);
+    let line = now.says("f1", "dance for me.", true);
     now.answers(&line, "Watch this!").wait(4);
-    let stop = now.says("f1", "Stop.", true);
+    let stop = now.says("f1", "stop.", true);
     now.did("act.dance", &line, "cut", Some("person")).wait(MIN);
-    let line = now.says("f1", "Fold up, please.", true);
+    let line = now.says("f1", "fold up, please.", true);
     now.answers(&line, "Okay, down I go.").wait(4);
     now.stand = ("folded", 0, now.at);
     now.did("move.fold", &line, "did", None).wait(2 * MIN);
@@ -299,7 +314,7 @@ fn was_muted() -> Value {
     now.wait(15 * MIN);
     now.muted = false;
     now.wait(MIN);
-    let line = now.says("f1", "Okay, you can listen again.", true);
+    let line = now.says("f1", "you can listen again.", true);
     now.answers(&line, "I'm all ears.").wait(4 * MIN);
     now.page("was muted")
 }
@@ -317,10 +332,10 @@ fn it_said() -> Value {
     now.comes("f1", 0.3, Some(MINH))
         .comes("f2", 0.25, None)
         .wait(15 * MIN);
-    let line = now.says("f2", "When is the meeting?", true);
+    let line = now.says("f2", "when is the meeting?", true);
     now.answers(&line, "You told me it's at three.").wait(MIN);
     now.goes("f2").wait(MIN);
-    let line = now.says("f1", "Give me a wiggle.", true);
+    let line = now.says("f1", "give me a wiggle.", true);
     now.answers(&line, "Like this!").wait(2);
     now.did("act.happy_wiggle", &line, "failed", None).wait(50);
     now.page("it said")
