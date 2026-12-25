@@ -509,7 +509,7 @@ fn written(request: u64, words: &str) -> ProviderInput {
         text: words.into(),
         quoted: false,
         news: false,
-        typed: false,
+        typed: None,
     }
 }
 
@@ -6924,7 +6924,7 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         text: crate::say::made_turn("Here is your daily brief."),
         quoted: true,
         news: false,
-        typed: false,
+        typed: None,
     });
     let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
     let said: Vec<_> = labels
@@ -6973,7 +6973,7 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
             text: crate::say::made_turn("Time for a stretch."),
             quoted: true,
             news: false,
-            typed: false,
+            typed: None,
         });
         let first_audio = tokio::time::timeout(Duration::from_secs(3), async {
             loop {

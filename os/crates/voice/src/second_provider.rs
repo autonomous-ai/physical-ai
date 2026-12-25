@@ -5320,7 +5320,7 @@ impl Engine {
                 // a yes is held for it from now ([`a_yes_held`]), known from the
                 // turn alone.
                 if !quoted
-                    && !typed
+                    && typed.is_none()
                     && crate::photo_faces::is_ask(&text)
                     && let Ok(mut asked) = shared.photo_asked_at.lock()
                 {
@@ -5334,7 +5334,9 @@ impl Engine {
                     }
                     // So too a line the lamp says itself (`onboarding::own_line`):
                     // no person said it.
-                    if !typed && let Some(words) = crate::onboarding::own_words(&text) {
+                    if typed.is_none()
+                        && let Some(words) = crate::onboarding::own_words(&text)
+                    {
                         return agent_reply::say_own(&shared, request, words).await;
                     }
                     // A line typed on the lamp itself (`crate::typed_line`): its words are what
