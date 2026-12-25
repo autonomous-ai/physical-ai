@@ -418,7 +418,10 @@ impl PlaybackMask {
     /// render explains none of a person over the lamp and their every block
     /// is `Unknown`; with [`Self::room_talk`] nothing yields to them, and
     /// without this they reached the detector as silence and opened no line
-    /// for the veto to judge by its first word. Set for every block.
+    /// for the veto to judge by its first word. And a line's retained
+    /// prefix older than the read history is not refused for its age
+    /// ([`Self::retained_frame`]): the veto judges that line too. Set for
+    /// every block.
     pub fn unknown_scored(&mut self, on: bool) {
         if let Some(duplex) = self.duplex.as_mut() {
             duplex.unknown_scored = on;
@@ -1223,7 +1226,17 @@ impl PlaybackMask {
                 ));
             }
         };
-        if self.last_now.saturating_sub(read.first) > HISTORY_US {
+        // On the ReSpeaker Lite with its veto (#12837) the line is judged by
+        // its first word whatever its age. After a Stop the canceller warms
+        // with no evidence until the next answer, and a soft start's 600 ms
+        // of prefix outlived this history: on lamp-9e5f every line for 41 s
+        // and 70 s after a stop word was refused so, and none was heard.
+        if self.last_now.saturating_sub(read.first) > HISTORY_US
+            && !self
+                .duplex
+                .as_ref()
+                .is_some_and(|duplex| duplex.unknown_scored)
+        {
             return Err(io::Error::other(RetainedHistoryLoss::Expired));
         }
         Ok(self.read_disposition(*read))

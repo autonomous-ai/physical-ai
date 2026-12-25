@@ -353,6 +353,11 @@ struct Script {
     /// lamp (`duplex.rs`): `OVER`, or None, no echo of its own found, as on
     /// the ReSpeaker Lite, which takes the echo out on its chip (#12837).
     person_echo: Option<(u8, u8)>,
+    /// With it, none once the first turn is over: the canceller warming
+    /// after a Stop resets the speaker's clock, with no evidence until the
+    /// next answer, as on lamp-9e5f (#12837). Each block's read then begins
+    /// where the last one's ended, as the lamp's do.
+    warms_after_stop: bool,
 }
 
 impl Script {
@@ -427,6 +432,7 @@ impl Script {
             speech_from: 20,
             echo_evidence: false,
             person_echo: super::duplex::OVER,
+            warms_after_stop: false,
         }
     }
 }
@@ -682,6 +688,8 @@ struct Peers {
     /// A call's words held back until the next line begins
     /// (`Script::heard_as_call_late`).
     call_words_held: Option<(usize, u64)>,
+    /// When the last capture block's read ended (`Script::warms_after_stop`).
+    last_read_at: Option<u64>,
 }
 
 impl Peers {
@@ -1085,6 +1093,10 @@ impl Peers {
                     .send(WorkerEvent::ProviderLink { link });
             }
             let at = monotonic_us();
+            let first_read = match self.last_read_at.replace(at) {
+                Some(last) if self.script.warms_after_stop => last,
+                _ => at,
+            };
             let speech = self.speech(frame);
             let peer = &mut self.peers[index];
             let sent = peer.channels.data.send(MicrophoneFrame {
@@ -1096,20 +1108,22 @@ impl Peers {
                 frame_sequence: frame,
                 read_completed_at_us: at,
                 probability: if speech { 0.99 } else { 0.0 },
-                echo: self.script.echo_evidence.then(|| {
-                    super::duplex::evidence(
-                        0,
-                        if speech {
-                            self.script.person_echo
-                        } else {
-                            super::duplex::OWN
-                        },
-                    )
-                }),
+                echo: (self.script.echo_evidence
+                    && !(self.script.warms_after_stop && self.settled > 0))
+                    .then(|| {
+                        super::duplex::evidence(
+                            0,
+                            if speech {
+                                self.script.person_echo
+                            } else {
+                                super::duplex::OWN
+                            },
+                        )
+                    }),
                 reference: Default::default(),
                 samples: vec![if speech { 2_000 } else { 7 }; 160],
                 timing: CaptureTiming {
-                    first_read_started_at_us: at,
+                    first_read_started_at_us: first_read,
                     last_read_started_at_us: at,
                     successful_reads: 1,
                     alsa_status_monotonic_us: None,
@@ -2203,6 +2217,7 @@ fn run(script: Script) -> Run {
         hand,
         near_opens,
         call_words_held: None,
+        last_read_at: None,
     };
     let started = crate::scenario_clock::instant();
     let mut reported = false;
@@ -9202,6 +9217,60 @@ fn on_the_lite_a_stop_over_the_lamps_voice_stops_it_with_no_yield() {
         "{played}: {}",
         run.summary()
     );
+}
+
+/// #12837 on the Lite, as lamp-9e5f runs (`PAI_FIRST_WORDS=kept`): after
+/// "Lamp, stop." over the answer the canceller warms with no evidence until
+/// the next answer, and the next ask, a soft start whose 600 ms of prefix
+/// outlives the mask's read history, is still held and judged by its first
+/// word. It was refused for that age (`retained_history_unavailable`), and
+/// no line was heard for 41 s and 70 s after a stop word on lamp-9e5f.
+#[test]
+fn on_the_lite_the_ask_after_a_stop_over_the_lamps_voice_is_judged() {
+    let _one = super::pilot_faults::one_session();
+    let (veto, begun) = lite_veto_12837(crate::coordinator::lite_veto::Heard::Never);
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| *kept.borrow_mut() = Some(veto));
+    super::super::TEST_STOP_WORDS.with(|given| {
+        *given.borrow_mut() = Some(crate::stop_words::StopWords::always_counted(
+            Box::new(StopEars12837 {
+                words: "Lamp, stop.",
+                flushed: false,
+                given: false,
+            }),
+            None,
+        ))
+    });
+    crate::activity::TEST_FIRST_WORDS.with(|kept| kept.set(Some(true)));
+    let run = run(Script {
+        second: false,
+        only: true,
+        second_packets: 300,
+        speak_again: Some(When::Accepted(8)),
+        speak_again_bursts: Some((200, 200, 200)),
+        speak_at: &[900],
+        turn_taking: TurnTaking::Duplex,
+        echo_evidence: true,
+        warms_after_stop: true,
+        mute_at_frame: Some(1_200),
+        ..Script::question(Live::Answer(60))
+    });
+    crate::activity::TEST_FIRST_WORDS.with(|kept| kept.set(None));
+    super::super::TEST_STOP_WORDS.with(|given| given.borrow_mut().take());
+    crate::coordinator::lite_veto::TEST_VETO.with(|kept| kept.borrow_mut().take());
+    run.assert_clean();
+    assert_eq!(
+        cancelled_for_12837(&run),
+        ["spoken_stop"],
+        "{}",
+        run.summary()
+    );
+    assert!(
+        run.events("input_candidate_rejected").is_empty(),
+        "{}",
+        run.summary()
+    );
+    assert_eq!(begun.load(Ordering::SeqCst), 3, "{}", run.summary());
+    assert_eq!(started_12837(&run), [1, 2], "{}", run.summary());
 }
 
 /// #12837 on the Lite, with its stop words heard always: a line over the
