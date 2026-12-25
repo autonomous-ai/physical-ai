@@ -15,6 +15,7 @@ import json
 import os
 import random
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -61,8 +62,9 @@ class Script:
             json.dump({"model": "lamp-mind", "turns": turns}, out, indent=1)
 
 
-def situation(events, script, draw, words, begin, name):
-    """The same things happen in each situation, so that the rows can be told apart by it. Returns when it is over."""
+def situation(events, script, draw, words, begin, name, taken):
+    """The same things happen in each situation, so that the rows can be told apart by it. Returns when it is over. `taken`: what somebody has
+    memory forget by its own door while the lamp talks or dances, and when: that changes the week's page and the person's in the middle of it."""
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
@@ -79,6 +81,8 @@ def situation(events, script, draw, words, begin, name):
         return at + 4.5
 
     for turn in range(4):
+        if name in ("talk", "dance") and words:
+            taken.append((now + (3.0 if name == "talk" else 2.0), words.pop()))
         if name == "talk":
             events.append((now, call("tell me about the sea", long)))
             now += 3.0
@@ -90,7 +94,7 @@ def situation(events, script, draw, words, begin, name):
         events.append((now, call(f"a timer for the {text}", over, [{"name": "set_timer", "arguments": {"text": f"{text} {script.number}",
                                                                                                               "seconds": 15}}])))
         now = again(now + 3.5)
-        gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
+        gone = [words.pop() for _ in range(1 if name in ("talk", "dance") else 2) if words]
         events.append((now, call("look up the tide", over, [{"name": "web_search", "arguments": {"query": f"tide {script.number}"}}])))
         now = again(now + 3.5)
         if gone:
@@ -111,13 +115,14 @@ def scenes(folder, seed):
     """Two scenes, so that the second's senses are a new writer: quiet, talk and dance; and then the starts anew."""
     draw = random.Random(f"bus-{seed}")
     script, words = Script(), draw.sample(WORDS, len(WORDS))
-    spans = []
+    spans, taken = [], []
     for number, names in enumerate((("quiet", "talk", "dance"), ("anew", "anew", "anew"))):
-        events, now = [(2.0, "arrive"), (4.0, "sit"), (5.0, "camera open")], 8.0
+        events, now = [(2.0, "arrive"), (3.0, f"known {PERSON}"), (4.0, "sit"), (5.0, "camera open")], 8.0
         for name in names:
             begun = now
-            now = situation(events, script, draw, words, now, name) + 2.0
-            spans.append({"scene": number, "name": name, "from_s": begun, "to_s": now})
+            now = situation(events, script, draw, words, now, name, taken) + 2.0
+            spans.append({"scene": number, "name": name, "from_s": begun, "to_s": now, "taken": [one for one in taken if begun <= one[0] < now]})
+            taken.clear()
         events.append((now + 4, "end"))
         events.sort(key=lambda event: event[0])
         with open(os.path.join(folder, f"{number}.scene"), "w") as out:
@@ -291,6 +296,18 @@ class Lamp:
             with open(os.path.join(self.folder, "camera.wanted"), "w"):
                 pass
 
+    def forget(self, word):
+        """One thing forgotten by memory's own door, not by a line said to the lamp."""
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as door:
+                door.settimeout(5)
+                door.connect(os.path.join(self.folder, "memory", "memory.sock"))
+                door.sendall(json.dumps({"op": "forget_about", "about": [[word]]}).encode() + b"\n")
+                said = door.recv(4096).decode(errors="replace").strip()
+        except OSError as error:
+            said = str(error)
+        self.mark(forget=word, said=said[:200])
+
     def hands(self):
         """What the scene has no word for: a tap on the head, and the air's reading, a new one each time."""
         number = 0
@@ -361,6 +378,8 @@ def run(arguments):
             lamp.mark(scene=number, began=began)
             for span in its:
                 lamp.mark(situation=span["name"], **{"from": began + span["from_s"], "to": began + span["to_s"]})
+                for at, word in span["taken"]:
+                    threading.Timer(max(0.0, began + at - time.time()), lamp.forget, (word,)).start()
             if number == 1:
                 # Each program once, at even steps over the scene.
                 step = (its[-1]["to_s"] - its[0]["from_s"]) / (len(ANEW) + 1)
