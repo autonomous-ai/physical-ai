@@ -55,7 +55,18 @@ Mỗi yêu cầu `tasks/run` kết thúc bằng đúng một `robot/outcome` (Br
 #11875): `who` là `tasks`, `what` là `run`, `ask` là `call_id` của yêu
 cầu, và `cause` là `cause` của bước xác nhận nếu có. `prepare` và `confirm`
 nhận thêm `cause` và `claim` không bắt buộc (hợp đồng 0.6); hai trường này
-không đổi việc; một `claim` sai dạng bị từ chối `bad_request`. pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
+không đổi việc; một `claim` sai dạng bị từ chối `bad_request`.
+
+Kỹ năng trên robot được yêu cầu qua topic `tasks/request`, chỉ từ pai-mind và
+pai-thought ([hợp đồng 0.217](../contract/0.217.md)): `{id, at_us, from, skill,
+words, cause?, line_us?, person?}`. Nó bắt đầu ngay. Yêu cầu của luồng suy nghĩ
+chờ `call/verdict` về câu nói của nó; câu không nói với đèn, hoặc không có câu
+nào, thì đó là việc của chính đèn, và bị từ chối khi `gate/hold` hoặc world
+đang giữ chuyển động (`held`, `world_holds`). Việc đã bắt đầu có trên
+`tasks/progress`, với `ask` là id của yêu cầu; kết thúc duy nhất của nó, hoặc
+lý do nó không bắt đầu, có trên `robot/outcome` như của một yêu cầu `tasks/run`.
+
+pai-act (lớp hành động, bên ghi duy nhất các lệnh của các phần, cho cả hai nửa của mind) được gọi `tasks/status`, `tasks/prepare` và
 `tasks/run` bên cạnh Voice, theo đường của Voice; không gọi `tasks/cancel`.
 pai-mind chỉ được đọc `tasks/targets`, không gì khác, cho `status` của nó.
 Voice tự giữ lời đồng ý trước một confirm. Với pai-act (chuyển điều

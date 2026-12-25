@@ -102,6 +102,9 @@ ACT_ADDED = os.path.join(SCENE_FILES, "act-added.model.json")
 SKILL_DANCE = ("--brain", "--tasks", "--tasks-for", "60", "--mind-script", os.path.join(SCENE_FILES, "skill-dance.model.json"))
 SKILL_LOOK = (*SKILL_DANCE[:-1], os.path.join(SCENE_FILES, "skill-look.model.json"))
 # With `--kit`: the talk is offered the skills `pai-skills` lists, and the virtual lamp runs it for the kit alone.
+THOUGHT_SKILL = ("--kit", "--brain", "--tasks", "--tasks-for", "60", "--thought-script", os.path.join(SCENE_FILES, "thought-skill.thought.json"))
+THOUGHT_SKILL_ASKED = (*THOUGHT_SKILL, "--mind-script", os.path.join(SCENE_FILES, "thought-skill-asked.model.json"))
+THOUGHT_SKILL_TWICE = (*THOUGHT_SKILL[:-1], os.path.join(SCENE_FILES, "thought-skill-twice.thought.json"))
 ANSWER_NOISE = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "answer-noise.model.json"))
 ACT_TWO_MARKS = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-two-marks.model.json"))
 ACT_NOD_CALLED = ("--brain", "--mind-script", os.path.join(SCENE_FILES, "act-nod-called.model.json"),
@@ -241,6 +244,10 @@ SCENES = {
     # The one record of what the lamp does and why (contract 0.124), read from memory's own folder.
     "seam-need-focus": dict(file="seam-need-focus.scene", at="10:00", speed=1,
                             run=LOOP + ("--thought-script", SEAM_FOCUS_THOUGHT, "--mind-script", SEAM_FOCUS_MIND)),
+    # A line for the lamp that the talk answers, and the thinking wanted to answer too: its wish is left out, and it is told why.
+    "seam-wish-left": dict(file="seam-wish-left.scene", at="10:00", speed=1,
+                           run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "seam-wish-left.model.json"),
+                                       "--thought-script", os.path.join(SCENE_FILES, "seam-wish-left.thought.json"))),
     "seam-same-ask": dict(file="seam-same-ask.scene", at="10:00", speed=1,
                           run=LOOP + ("--thought-script", SEAM_SAME_THOUGHT, "--mind-script", SEAM_SAME_MIND)),
     "seam-forget": dict(file="seam-forget.scene", at="10:00", speed=1, record=True,
@@ -324,6 +331,9 @@ SCENES = {
     "split-conversation": dict(file="split-conversation.scene", at="10:00", speed=1, run=("--brain",)),
     "act-turns": dict(file="act-turns.scene", at="10:00", speed=1, run=("--brain", "--thought-script", ACT_TURNS)),
     "thought-feelings": dict(file="thought-feelings.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELINGS)),
+    "thought-skill": dict(file="thought-skill.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL),
+    "thought-skill-asked": dict(file="thought-skill-asked.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL_ASKED),
+    "thought-skill-twice": dict(file="thought-skill-twice.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=THOUGHT_SKILL_TWICE),
     "thought-feeling-acts": dict(file="thought-feeling-acts.scene", at="10:00", speed=1, run=("--brain", "--thought-script", THOUGHT_FEELING_ACTS)),
     "thought-reply": dict(file="thought-reply.scene", at="10:00", speed=1,
                           run=("--brain", "--thought-script", THOUGHT_TALK, "--mind-script", THOUGHT_REPLY)),

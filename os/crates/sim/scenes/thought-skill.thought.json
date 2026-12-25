@@ -1,0 +1,17 @@
+{
+  "model": "lamp-stream",
+  "turns": [
+    {
+      "when": ": sudden_sound",
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: a knock\nthe people: one, alone\nthe mood: playful\nawareness: something knocked\nthought: that woke the cat in me\nhabits: nothing\naction selection: play the cat\nlearning: nothing\nactions:\n- task: be a cat waking up {\"skill\": \"act-it-out\"}"
+    },
+    {
+      "again": true,
+      "first_ms": 300,
+      "every_ms": 5,
+      "say": "seeing: someone at the desk\nlistening: nothing\nthe people: one, alone\nthe mood: calm\nawareness: nothing new\nthought: nothing\nhabits: nothing\naction selection: nothing\nlearning: nothing\nactions: nothing"
+    }
+  ]
+}
