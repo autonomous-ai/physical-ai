@@ -1,3 +1,5 @@
-control/tools.rs ASK_WAIT	plumbing	how long pai-act has to say what becomes of an ask; no limit on the act itself, which is waited for while pai-act says it is there
-control/tools.rs LOOK	plumbing	how often a wait for an act's end looks up to see that pai-act is still there
+control/acts.rs ASK_WAIT	plumbing	how long pai-act has to say what becomes of an ask; no limit on the act itself, which is waited for while pai-act says it is there
+control/acts.rs LANE	plumbing	how many asks wait for pai-act to answer the one before them: a queue's size, and a full one is told to who asks
+control/acts.rs LOOK	plumbing	how often a wait for an act's end looks up to see that pai-act is still there
+control/parts.rs PAIR_CUE_HOLD_MS	signal	how long the pairing light is asked for: its one pulse and the way out, as before the light went through pai-act
 control/tools.rs SEARCH_WAIT	plumbing	how long pai-search has to answer: its own 1.5 s and the way there and back, as the mind's
