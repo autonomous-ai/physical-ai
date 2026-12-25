@@ -157,9 +157,9 @@ impl Fake {
         self.dir.path().join("hermes-direct.json")
     }
 
-    /// Hermes' own folder.
-    pub fn home(&self) -> std::path::PathBuf {
-        self.dir.path().join(".hermes")
+    /// The folder its tools' pictures are in.
+    pub fn pictures(&self) -> std::path::PathBuf {
+        self.dir.path().join("pictures")
     }
 
     pub fn knobs(&self, f: impl FnOnce(&mut Knobs)) {

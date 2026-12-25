@@ -36,6 +36,8 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `reports/state` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
+| `setup/language` | – | `pai-setup` |
+| `setup/voice` | – | `pai-setup` |
 | `tasks/progress` | kept | `pai-tasks` |
 | `voice/line` | – | `pai-voice` |
 | `voice/now` | – | `pai-voice` |
@@ -85,7 +87,7 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 - **Code:** `os/crates/act`
 - **On a lamp:** `os/deploy/product/pai-act.service`
-- **Tests:** beside the code
+- **Tests:** beside the code and in `os/crates/act/tests/full_log.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-act`
 - **Scenes that check a topic it writes:** `act-added`, `act-nod-called`, `act-turns`, `act-two-marks`, `answer-noise`, `company-answered`, `company-unanswered`, `first-joke`, `first-rest`, `first-two-talking`, `idle-shift`, `mind-both-know`, `reminder`, `seam-asked-stop`, `seam-asks-end`, `seam-looks-line`, `seam-offer-yes`, `seam-one-giver`, `seam-record`, `seam-stand-fold`, `skill-look`, `skill-start-stop`, `task`, `task-stop`, `thought-feeling-acts`, `thought-knock`, `thought-learned`, `thought-look-stays`, `thought-looks-alone`, `thought-nonstop`, `thought-saw`, `thought-tools`, `thought-welcome`
 

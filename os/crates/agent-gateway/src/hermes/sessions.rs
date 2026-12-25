@@ -92,13 +92,13 @@ pub(crate) enum Kept {
 /// Deletes session `id` with every session Hermes went on in when it made
 /// the conversation shorter: Hermes deletes the one it is asked for and
 /// leaves the others, so the newest goes first. Before that the pictures its
-/// tools gave it, in Hermes' own folder `home`: only the conversation says
-/// which files are its own.
+/// tools gave it, in `folders`: only the conversation says which files are
+/// its own.
 pub(crate) fn delete(
     base: &str,
     key: &str,
     id: &str,
-    home: &Path,
+    folders: &[PathBuf],
     within: Duration,
 ) -> Result<(), Kept> {
     let deadline = Instant::now() + within;
@@ -120,9 +120,9 @@ pub(crate) fn delete(
         }
         let page = page.json();
         for name in pictures(&page.to_string()) {
-            for folder in super::PICTURES {
-                // Not there: gone already, or in the other folder.
-                let _ = std::fs::remove_file(home.join(folder).join(name));
+            for folder in folders {
+                // Not there: gone already, or in another folder.
+                let _ = std::fs::remove_file(folder.join(name));
             }
         }
         let returned = page["data"].as_array().map_or(0, Vec::len);

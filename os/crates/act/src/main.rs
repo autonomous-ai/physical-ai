@@ -189,6 +189,8 @@ fn main() -> ExitCode {
         eprintln!("pai-act: the act isn't played: {error}");
         return ExitCode::FAILURE;
     }
+    // A line of its log never holds up the loop, which the body takes for gone after 3 s without `act/now`.
+    let _log = pai_ipc::log_relay::guard();
     let args = match parse(said) {
         Ok(args) => args,
         Err(why) => {
@@ -204,6 +206,7 @@ fn main() -> ExitCode {
         }
     }
     eprintln!("pai-act: started, one turn per device by rank");
+    let mut stalls = pai_ipc::stalls::Stalls::from_environment("act");
     while !stop.load(Ordering::Relaxed) {
         let opened = open_bus(&args).and_then(|(bus, asks, now)| {
             Act::open_on(&bus, &asks, Box::new(|line| eprintln!("pai-act: {line}")))
@@ -226,7 +229,9 @@ fn main() -> ExitCode {
             }
         };
         while !stop.load(Ordering::Relaxed) {
+            let pass = stalls.begin();
             act.poll(now());
+            pass.done();
             act.wait(TICK);
         }
     }

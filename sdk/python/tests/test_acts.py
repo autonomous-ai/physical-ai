@@ -313,7 +313,7 @@ def test_a_move_cut_ends_the_act_there():
             pass
         script.say({"id": ask["id"], "went": "cut", "why": "hand"})
         lines = [json.loads(line) for line in script.run.stdout]
-        assert lines[-1] == {"failed": "cut: hand"} and len(lines) <= 2
+        assert lines[-1] == {"failed": "cut: hand", "id": "1"} and len(lines) <= 2
         assert not any("drawn" in line for line in lines)
         assert script.run.wait(10) == 1
 

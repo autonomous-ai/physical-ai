@@ -13,7 +13,7 @@ use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, status, tasks, timed, timers, who_note, work,
+    rules, search, set_note, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -418,6 +418,10 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));
         }
+        // A program's note can't change one.
+        if !line.is_note() {
+            system.push_str(&set_note(&self.senses.set_now()));
+        }
         system.push_str(&learned_note(&read.learned));
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
@@ -448,6 +452,7 @@ impl Mind {
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
         tools.push(status::tool());
+        tools.push(crate::time::tool());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();
