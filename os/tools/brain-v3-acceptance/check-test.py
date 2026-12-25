@@ -2764,14 +2764,14 @@ def stand_test():
     expect("seam-stand-fold: asked down before he left fails", run(stand_scene(early=True)), 1, "FAIL not-before-he-left")
 
 
-def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False):
+def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.0, said="Ha! That got me!", at_once=False, kind="act"):
     """His joke at 22 s; the talker's laugh at its first words and its nod at 30 s, each with its phrase."""
     r = Recording().world(4.0)
     r.add(22.0, "voice/heard", {"text": "Why don't scientists trust atoms? They make up everything.", "finished": True})
     r.add(23.0, "voice/said", {"text": said, "finished": True, "request": 2})
     for at, mark, what in ((23.0, "m1", "laugh"), (30.0, "m2", "nod")):
         ident = f"d2-{mark}"
-        request = {"id": ident, "cause": "l-2", "from": "talk", "action": {"kind": "body", "what": what}}
+        request = {"id": ident, "cause": "l-2", "from": "talk", "action": {"kind": kind, "what": what}}
         r.add(22.9, "act/request", request if at_once else dict(request, when={"of": "l-2", "mark": mark}))
         if told and not at_once:
             r.add(at, "voice/phrase", {"of": "l-2", "mark": mark, "at_us": int(at * S)})
@@ -2785,6 +2785,7 @@ def first_joke_scene(turn="given", why=None, outcome="did", told=True, late_s=0.
 def first_joke_test():
     run = lambda r: r.run("first-joke")
     expect("first-joke: passes", run(first_joke_scene()), 0, "PASS laugh-played")
+    expect("first-joke: asked as moves of the body, as before 0.197, passes", run(first_joke_scene(kind="body")), 0, "PASS laugh-played")
     expect("first-joke: the laugh passed busy fails and says why", run(first_joke_scene(turn="passed", why="busy")), 1,
            "FAIL laugh-given: the laugh's turn: passed (busy)")
     expect("first-joke: a phrase never told fails", run(first_joke_scene(told=False)), 1, "FAIL laugh-phrase")

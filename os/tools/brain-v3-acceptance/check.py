@@ -4602,7 +4602,7 @@ def scene_first_joke(messages, report, args, requests):
     if not need(report, lines, "the-joke", "his joke"):
         return
     t0 = lines[0].at_us
-    asks = [m for m in on(messages, "act/request") if m.at_us >= t0 and m.payload.get("from") == "talk" and act_kind(m) == "body"]
+    asks = [m for m in on(messages, "act/request") if m.at_us >= t0 and m.payload.get("from") == "talk" and act_kind(m) in ("act", "body")]
     turns = {}
     for m in on(messages, "act/turns"):
         turns.setdefault(m.payload.get("id"), []).append(m)
