@@ -972,7 +972,10 @@ impl Mind {
                 self.take_back(&first).await;
                 let by = Instant::now() + crate::acts::ASK_LIMIT;
                 let went = self.how_it_went(&first, by).await;
-                if matches!(went, Some((Went::Cut, _))) {
+                // One the person cut in that same moment is theirs, and has no more to say.
+                let theirs = (self.actors.outcome(&first, Instant::now()))
+                    .is_some_and(|end| crate::repair::cut_by_the_person(&end));
+                if matches!(went, Some((Went::Cut, _))) && !theirs {
                     return Part::GaveWay(left.go_on_from(&given, at, marks));
                 }
                 went

@@ -174,6 +174,8 @@ struct Stage {
     heard: Option<u32>,
     /// A talk's first part goes on until it is taken back, `heard` so far.
     first_is_long: bool,
+    /// A person cuts it just as it is taken back.
+    cut_by_them: bool,
     /// Each piece of a talk the voice took, or refused as `cut`, with the line it answers.
     pieces: Mutex<Vec<(pai_msgs::TalkPiece, Option<String>)>>,
 }
@@ -383,7 +385,7 @@ impl acts::Actors for Stage {
                 what: "say".into(),
                 outcome: Went::Cut,
                 why: Some("asker_stopped".into()),
-                by: None,
+                by: self.cut_by_them.then(|| "person".into()),
                 by_ask: None,
                 from: None,
                 at_us: 1,
@@ -9390,6 +9392,10 @@ async fn a_long_answer_is_said_whole_in_pieces_until_it_is_cut() {
 
 /// A story of three sentences, told in a room where a person's tea is ready as its first one ends.
 fn a_story_with_the_tea_ready(beside: bool) -> (InARoom, &'static str, &'static str) {
+    a_story_told(beside, false)
+}
+
+fn a_story_told(beside: bool, cut_by_them: bool) -> (InARoom, &'static str, &'static str) {
     let (first, rest) = (
         "The boat left the harbour. ",
         "[nod] It sailed all night. Then a whale sang.",
@@ -9403,6 +9409,7 @@ fn a_story_with_the_tea_ready(beside: bool) -> (InARoom, &'static str, &'static 
     let stage = Arc::new(Stage {
         says_end: Some(Went::Did),
         first_is_long: true,
+        cut_by_them,
         heard: Some(22),
         ..Stage::default()
     });
@@ -9524,6 +9531,12 @@ async fn a_story_that_made_room_ends_with_a_newer_line_and_else_goes_on() {
     assert_eq!(stage.said.lock().unwrap().len(), 1);
     let cut = mind.last_cut.lock().unwrap().clone().expect("cut");
     assert_eq!((cut.heard, cut.unheard), (22, false));
+
+    // So it does when they cut it in the moment it made room.
+    let ((mind, _, _, stage, _), ..) = a_story_told(true, true);
+    mind.hear_aloud(said_ago("h-1.2-3", "tell me a long story", 2))
+        .await;
+    assert_eq!(stage.said.lock().unwrap().len(), 1);
 
     for (beside, up_to) in [(false, 26), (true, 100)] {
         let ((mind, _, room, stage, _), ..) = a_story_with_the_tea_ready(beside);
