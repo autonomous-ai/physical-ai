@@ -14,11 +14,11 @@ fn brought(words: &str) -> ReadAgain {
     }
 }
 
-type Lines = Arc<Mutex<Vec<(u64, String)>>>;
+pub(super) type Lines = Arc<Mutex<Vec<(u64, String)>>>;
 
 /// An engine whose lines are settled as `of` says as soon as their words are
 /// told, and those words.
-fn judged_as(
+pub(super) fn judged_as(
     script: &Arc<Script>,
     of: impl Fn(u64) -> (Option<CalledWhy>, Option<CallKind>) + Send + Sync + 'static,
 ) -> (Engine, Lines) {
@@ -39,7 +39,7 @@ fn judged_as(
 }
 
 /// What is told once the turns are over.
-async fn afterwards(engine: &mut Engine) -> Vec<ProviderOutput> {
+pub(super) async fn afterwards(engine: &mut Engine) -> Vec<ProviderOutput> {
     let mut told = Vec::new();
     while let Ok(event) = tokio::time::timeout(Duration::from_millis(200), engine.next()).await {
         told.push(event);
@@ -48,7 +48,7 @@ async fn afterwards(engine: &mut Engine) -> Vec<ProviderOutput> {
 }
 
 /// The lines that waited for the mind's answer.
-fn waited(script: &Script) -> Vec<u64> {
+pub(super) fn waited(script: &Script) -> Vec<u64> {
     let mut waited = script.waited.lock().unwrap().clone();
     waited.sort_unstable();
     waited
