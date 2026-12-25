@@ -3509,7 +3509,6 @@ async fn each_ask_of_the_model_is_timed_for_the_journal() {
     let mut answer = Answer {
         out,
         said: false,
-        aloud: false,
         acts: Vec::new(),
         spaced: true,
         after_acts: false,
