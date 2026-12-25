@@ -19,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCENES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "crates", "sim", "scenes")
@@ -51,8 +52,12 @@ class Script:
         """A line with a word of its own at its end, so that this turn answers it and no other."""
         self.number += 1
         own = f"number {self.number}."
-        self.turns.append({"when": own, "first_ms": 300, "every_ms": 50, "say": answer or "Okay.", **({"calls": list(calls)} if calls else {})})
+        self.turns.append({"when": own, "first_ms": 300, "every_ms": 20, "say": answer or "Okay.", **({"calls": list(calls)} if calls else {})})
         return f"say {says} {own}"
+
+    def then(self, found, calls):
+        """What it asks for once it has read `found` in a tool's answer: by then the words it said with that first call are being spoken."""
+        self.turns.append({"when": found, "role": "tool", "first_ms": 700, "say": "", "calls": list(calls)})
 
     def write(self, path):
         turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}, *self.turns,
@@ -66,8 +71,8 @@ def situation(events, script, draw, words, begin, name):
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
-    # What a tool is asked for while it talks or dances: at the end of an answer whose words are being said by then, as the line that asks ends
-    # what went on before it.
+    # A line of the person's ends what goes on, and an answer is spoken once it is whole. So what is asked for while it talks or dances is asked
+    # for after a look-up, whose first answer is being said, or danced, by then.
     dance = "[dance_529] Here I go."
     over = {"talk": SEA, "dance": f"{dance} {SEA}"}.get(name, "")
 
@@ -90,9 +95,15 @@ def situation(events, script, draw, words, begin, name):
         events.append((now, call(f"a timer for the {text}", over, [{"name": "set_timer", "arguments": {"text": f"{text} {script.number}",
                                                                                                               "seconds": 15}}])))
         now = again(now + 3.5)
-        events.append((now, call("look up the tide", over, [{"name": "web_search", "arguments": {"query": f"tide {script.number}"}}])))
-        now = again(now + 3.5)
         gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
+        found = f"tide-{script.number}."
+        events.append((now, call("look up the tide", over, [{"name": "web_search", "arguments": {"query": found}}])))
+        if over:
+            script.then(found, [{"name": "web_search", "arguments": {"query": f"moon-{script.number}."}},
+                                {"name": "start_skill", "arguments": {"skill": "act-it-out", "task": "be a cat waking up"}},
+                                *({"name": "forget", "arguments": {"words": [word]}} for word in gone)])
+            now, gone = now + 1.0, []
+        now = again(now + 3.5)
         if gone:
             events.append((now, call("forget these", over, [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
             now = again(now + 3.5)
@@ -156,7 +167,9 @@ class Found(http.server.BaseHTTPRequestHandler):
     """In pai-cloud's place: every search finds one page."""
 
     def do_GET(self):
-        body = json.dumps({"results": [{"title": "Tides", "url": "https://example.org/tides", "content": "High at six."}]}).encode()
+        asked = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        content = "High at six. " + " ".join(value for values in asked.values() for value in values)
+        body = json.dumps({"results": [{"title": "Tides", "url": "https://example.org/tides", "content": content}]}).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
