@@ -3521,8 +3521,11 @@ def act_run(messages, report, name):
         return None
     report.check(bool(lines.get(name)), "act-listed", f"the library tells the minds of {name}, with its line" if lines.get(name)
                  else f"{name} is not on `act/library`, or has no line")
-    asks = [m for m in on(messages, "act/request") if act_kind(m) == "act" and act_what(m) == name]
-    if not need(report, asks, "act-asked", f"an `act/request` for {name}"):
+    # One the talk calls with its tool goes to `pai-act` as a service, so it is found by the turn of the act that began.
+    called = {m.payload.get("id") for m in on(messages, "act/progress") if m.payload.get("what") == "act." + name}
+    asks = [m for m in on(messages, "act/request") if act_kind(m) == "act" and act_what(m) == name] \
+        or [m for m in on(messages, "act/turns") if m.payload.get("id") in called]
+    if not need(report, asks, "act-asked", f"an ask for {name}, on `act/request` or by its turn on `act/turns`"):
         return None
     ident = asks[0].payload.get("id")
     outcomes = on(messages, "robot/outcome")
@@ -3583,7 +3586,7 @@ def scene_act_asks_doing(messages, report, args, requests):
                      else f"the dance he asked for ended {end.payload.get('outcome')}, {end.payload.get('why')} by {end.payload.get('by')}, {(end.at_us - line.at_us) / 1e6:.1f} s after his line, which doesn't call the lamp")
         report.check("dance_529" in doing, "told-the-act", f"it was told: {doing}")
         report.check("drawn" not in doing, "no-piece-told", "no piece is told beside it" if "drawn" not in doing else "it was told of a piece by the name it is played under")
-        report.say("INFO", "told-who-asked", f"that a person asked for it {'is' if 'a person asked for it' in doing else 'is not'} told")
+        report.check("a person asked for it" in doing, "told-who-asked", f"that a person asked for it {'is' if 'a person asked for it' in doing else 'is not'} told")
     at, doing = told("what are you doing now")
     if report.check(bool(at) and at > end.at_us, "case-over", "the talk was asked again once the dance was over" if at and at > end.at_us
                     else "the talk wasn't asked again after the dance: the scene's case never came"):
