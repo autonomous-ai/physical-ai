@@ -1975,7 +1975,7 @@ pub fn ask_of(line: &[u8]) -> Option<Ask> {
 /// A face this tall, as a share of the picture's height, is someone at the
 /// lamp: people at it were 0.12 to 0.27 on lamp-4ace. Smaller faces are not
 /// recognised and not remembered.
-pub const NEAR_ENOUGH: f32 = 0.10;
+pub const NEAR_ENOUGH: f32 = pai_msgs::SOMEONE_TALL;
 
 /// The journal's line on each check (#3126): the best likeness and how many
 /// seconds ago the closest person's prints were added (#7424), then of

@@ -100,7 +100,9 @@ when it calls `Publisher::alive()` with nothing to publish, and removes it
 when it ends. An entry not refreshed for a lease (3 s unless the `Bus` is
 told another, the same for every process on a root) is a dead publisher's:
 whoever lists the publishers removes it. A publisher that was only silent
-puts its entry back with its next message.
+puts its entry back with its next message. An entry that says what was dropped
+(below) stays while its process runs, however long it is silent: it is not
+listed as a publisher after the lease, but its losses are still told.
 
 ### Publisher cadence in local fixtures
 
@@ -213,10 +215,17 @@ and keeps totals, for each subscriber too. It is an error only for a message
 too large or badly labelled, and once, not with every message, for a root it
 cannot use or more than 64 live subscribers, with how many were found.
 Past the cap a read tries at most 64 more, so a flood of live sockets costs
-it a bounded number of connects. `subs/` is read at most every 200 ms
-and when a subscriber is found dead (`body/gesture`'s publisher reads it with
-every message, so a listener that has just subscribed gets the next one); between reads, an event with nobody
-subscribed costs no system call but the publisher's own entry, once a second.
+it a bounded number of connects. `subs/` is read when somebody has come or gone
+since the last read, when a subscriber is found dead, and every 200 ms in any
+case, for a folder put in another's place. Whether somebody came the folder's
+own time says, asked with every message (one `fstat` on the handle held): a
+subscriber that has bound is sent the very next message. Until 25 Dec it waited
+for the next 200 ms look, so a part that had just started was never given an
+`act/request` or a `controls/touch` said in between, and an event is kept
+nowhere (8 of 6,006 in five plays of the virtual lamp). Where nobody has ever
+subscribed there is no `subs/` to ask: an event's publisher asks the topic's
+own folder, where the first subscriber makes it, and a `latest` value waits for
+the 200 ms look, since whoever comes finds it in its file.
 A publisher that declares its topic is the one case that fails at the start:
 it has to write the declaration, so it needs a root it can use.
 
@@ -224,8 +233,8 @@ A subscriber is not promised delivery. It is promised order within one
 publisher, none between two, and that loss shows: each message has `gap`, how
 many of its publisher's were missed since the last one received, and
 `publisher_restarted` when that publisher is a new instance whose count began
-again. A new subscriber waits up to 200 ms to be found, and what was sent
-before is not a gap. On a `latest` topic, `recv` with nothing waiting returns
+again. A new subscriber is sent the next message, and what was sent before it
+bound is not a gap. On a `latest` topic, `recv` with nothing waiting returns
 the file's value if the subscriber has not had it, so the newest value
 arrives though its datagram was dropped.
 
@@ -353,7 +362,8 @@ never a payload:
   for each subscriber it has dropped for. A publisher that never drops
   keeps the empty entry it always had, touched as before. `Bus::drops`
   and `pai-bus drops` read it; a subscriber that has gone may be listed
-  until its publisher next drops, and the totals go with the publisher.
+  until its publisher next drops, and the totals go with the publisher: not when
+it falls silent, but when its process ends.
 
 Nothing about delivery changes: the same non-blocking send and the same
 queues. The cost on the publish path is a comparison per message, a scan of
@@ -487,7 +497,9 @@ and type before opening either service. Use at least two path components
 
 The client subscribes before submitting. Reuse the service call ID on a
 retry. Filter events by the returned goal ID. A client can observe other
-goals too. Events have the usual loss and queue limits. A late observer
+goals too. A caller that never reads feedback or results opens
+`asking_private`, which subscribes to neither: a queue nobody reads stays full,
+and every later event counts as lost. Events have the usual loss and queue limits. A late observer
 can read the last snapshot, which can be stale after a crash. A new server
 starts a fresh ID sequence under a new publisher boot ID.
 
@@ -555,7 +567,7 @@ whose process died is `stale`. What is missing is `declaration none`,
 
 `drops [TOPIC]` prints one line for each subscriber of every topic, or of
 TOPIC: `<topic> <subscriber> dropped=<n>`, the sum of what the topic's live
-publishers say they dropped for it since each found it (above), `0` for a
+publishers, silent ones too, say they dropped for it since each found it (above), `0` for a
 subscriber none dropped for. It exits 1 for a TOPIC that is not on the bus.
 
 `hz` listens for `--seconds` (5) and prints one line, and exits 1 if no

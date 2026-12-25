@@ -421,8 +421,17 @@ impl Attention {
 
     /// Whose the faces of the next look are (`world/state`'s `people`), read at
     /// `now_us`. The world keeps one track for somebody whose face the eyes lose
-    /// and find under another id, also beside somebody else.
+    /// and find under another id, also beside somebody else. Once the eyes know who somebody is who
+    /// came back, it gives them the track they had before: what is held of them goes on under it.
     pub fn people(&mut self, people: &[WorldPerson], now_us: u64) {
+        for person in people {
+            for id in &person.ids {
+                let was = self.track_of(id);
+                if !people.iter().any(|other| other.track == was) {
+                    self.renamed(&was, &person.track);
+                }
+            }
+        }
         self.whose = people
             .iter()
             .flat_map(|person| {
@@ -451,6 +460,34 @@ impl Attention {
             .map_or_else(|| id.to_owned(), |(track, _)| track.clone())
     }
 
+    /// Who was `old` is `new` from now on: seen since the earlier of the two, and still the focus,
+    /// the caller, the one speaking and the one turned to, whichever they were.
+    fn renamed(&mut self, old: &str, new: &str) {
+        if let Some(mut was) = self.seen.remove(old) {
+            if let Some(seen) = self.seen.get(new) {
+                was.first_us = was.first_us.min(seen.first_us);
+            }
+            self.seen.insert(new.to_owned(), was);
+        }
+        let held = self.held.iter_mut().map(|held| &mut held.track);
+        let asked = self.asked.iter_mut().map(|(asked, _)| asked);
+        let called = self.called.iter_mut().chain(self.rising.iter_mut());
+        let speaker = self.speaker.iter_mut().map(|speaker| &mut speaker.track);
+        for track in (held.chain(asked))
+            .chain(called.map(|(caller, _)| caller))
+            .chain(speaker)
+        {
+            if track == old {
+                new.clone_into(track);
+            }
+        }
+        for kept in [&mut self.stay, &mut self.arrivals] {
+            if kept.remove(old) {
+                kept.insert(new.to_owned());
+            }
+        }
+    }
+
     /// A look of the eyes at `at_us`: every face in it is seen now, and kept by
     /// its track ([`Self::people`]). Where the world says none, a face that
     /// follows an earlier one (`follows`) keeps that one's first sight, and the
@@ -470,25 +507,8 @@ impl Attention {
                 .or_else(|| self.whose.get(&face.id).map(|(_, since_us)| *since_us));
             let was = face.follows.as_deref().map(|old| self.track_of(old));
             if let Some(old) = was.as_ref().filter(|old| **old != track) {
-                if let Some(was) = self.seen.remove(old) {
-                    first = Some(first.map_or(was.first_us, |f| f.min(was.first_us)));
-                }
-                if let Some(held) = self.held.as_mut()
-                    && held.track == *old
-                {
-                    held.track.clone_from(&track);
-                }
-                if let Some((asked, _)) = self.asked.as_mut().filter(|(asked, _)| asked == old) {
-                    asked.clone_from(&track);
-                }
-                for (caller, _) in self.called.iter_mut().chain(self.rising.iter_mut()) {
-                    if caller == old {
-                        caller.clone_from(&track);
-                    }
-                }
-                if let Some(speaker) = self.speaker.as_mut().filter(|who| who.track == *old) {
-                    speaker.track.clone_from(&track);
-                }
+                self.renamed(old, &track);
+                first = self.seen.get(&track).map(|seen| seen.first_us).or(first);
             }
             let seen = Seen::of(face, first.unwrap_or(at_us), at_us);
             self.seen.insert(track, seen);
