@@ -1712,15 +1712,13 @@ mod tests {
         // All three came as datagrams.
         assert_eq!(subscriber.statistics().datagrams, 3);
 
-        // With the queue empty the file is all there is. This publisher
-        // looks once, before the other subscriber is there, and its second
-        // value is sent to the first subscriber only.
+        // With the queue empty the file is all there is: the other
+        // subscriber comes after the second value was sent.
         drop(publisher);
-        let seldom = bus.clone().rescan_every(Duration::from_secs(3_600));
-        let mut publisher = seldom.publisher("servos", Kind::Latest, "eyes").unwrap();
+        let mut publisher = bus.publisher("servos", Kind::Latest, "eyes").unwrap();
         assert_eq!(publisher.publish_json(4, &4).unwrap().delivered, 1);
-        let mut other = bus.subscribe("servos", "other").unwrap();
         assert_eq!(publisher.publish_json(5, &5).unwrap().delivered, 1);
+        let mut other = bus.subscribe("servos", "other").unwrap();
         let kept = other.kept_news().expect("the value, in the file");
         let message = other
             .queued_or(kept, None)

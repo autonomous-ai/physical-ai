@@ -105,6 +105,7 @@ impl ActionServer {
                 "sign_in_take_code",
                 "sign_in_asked",
                 "sign_in_answer",
+                "sign_in_confirm",
                 "app_sign_in_start",
                 "app_sign_in_state",
                 "app_sign_in_answer",

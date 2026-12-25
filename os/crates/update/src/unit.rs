@@ -291,12 +291,11 @@ mod tests {
 
     /// The product's "who it answers" switches, and the bus they read the
     /// name and the faces from.
-    const WHO_IT_ANSWERS: [&str; 12] = [
+    const WHO_IT_ANSWERS: [&str; 11] = [
         "PAI_BUS",
         "PAI_BUS_AUDIO",
         "PAI_ATTENTION",
         "PAI_SPOKEN_TO",
-        "PAI_ONE_AS_LAMP",
         "PAI_NAME_IN_PASSING",
         "PAI_NAME_NOTE",
         "PAI_NAME_NOTE_BUSY",
@@ -328,17 +327,14 @@ mod tests {
         // the clock group or here, outside the attention group: a new attention switch can't be
         // forgotten (the Reviewer-lead's P3 on #2883). Head touch goes on with the product's
         // own pins and its try (#1362).
-        // Reports decide nothing about whom the voice answers: a held line naming reports
-        // gets one round for `reports_stop`, the product's only (#2862). The product's voice
+        // The product's voice
         // print is for the linked services alone (`PAI_SAME_VOICE_FOR=services`): no rule on
-        // whom the voice answers reads it but `PAI_FOLLOW_UPS`'s window, inert without
-        // `PAI_SAID_TO_ME` (docs/same-voice.md, "For the services only").
+        // whom the voice answers reads it (docs/same-voice.md, "For the services only").
         // `PAI_TASKS_AFTER_NEWS` only picks the tool the first round must call on the line after
         // the lamp's own task news; it decides nothing about whom the voice answers (#8809).
-        const NOT_THE_GROUP: [&str; 7] = [
+        const NOT_THE_GROUP: [&str; 6] = [
             "PAI_FIRST_OUTPUT",
             "PAI_HEAD_TOUCH",
-            "PAI_REPORTS",
             "PAI_SAME_VOICE_FOR",
             "PAI_SAME_VOICE_MODEL",
             "PAI_TASKS_AFTER_NEWS",

@@ -1,5 +1,6 @@
 //! The mind on the bus: what it reads (`world/state`, `memory/recall`), and where its decisions go
 //! (`mind/decision`). No topic carries a word of the person's, or of the answer.
+use crate::remembered::{Asked, Found, Remembered};
 use crate::{DECISION_TOPIC, Decision, Decisions};
 use crate::{Senses, WORLD_TOPIC};
 use pai_bus::service::{Client, Writer};
@@ -70,9 +71,13 @@ pub fn brief_of(reply: &Value) -> Option<String> {
 
 /// How long memory has to answer a recall, inside [`crate::RECALL_WITHIN`].
 pub const RECALL_LIMIT: Duration = Duration::from_millis(350);
-/// The most recalled entries the model is told, and their bytes of text.
-pub const RECALL_ENTRIES: u64 = 6;
-pub const RECALL_BYTES: u64 = 1_500;
+/// How long it has when the model itself thinks back, which it says as a person would: only a memory
+/// that is stuck is let go by it.
+pub const THINK_WITHIN: Duration = Duration::from_secs(2);
+/// The most entries asked for, and their bytes of text: 200 lines are about 27 KB, and with their
+/// names and times they fit one message of the bus (contract 0.239).
+pub const RECALL_ENTRIES: u64 = 200;
+pub const RECALL_BYTES: u64 = 32 * 1024;
 
 /// The world view and memory, read on the bus.
 pub struct BusSenses {
@@ -85,6 +90,10 @@ pub struct BusSenses {
     /// `memory/page`'s client, for the learned list, apart from the recall's: they are asked at
     /// once.
     page: Mutex<Option<Client>>,
+    /// `memory/page`'s client, for all that memory tells before the talk.
+    told: Mutex<Option<Client>>,
+    /// The same as memory says each change of it since.
+    pages: Arc<Mutex<crate::pages::Pages>>,
     /// `search/ask`'s client, made at the first search.
     search: Mutex<Option<Client>>,
     /// `tasks/targets`' client, made at the first question about the computer.
@@ -104,13 +113,8 @@ pub struct BusSenses {
     skills_mark: Arc<Mutex<SkillsMark>>,
     /// `act/library`, the newest.
     library: crate::library::Library,
-    /// `voice/turn`, read as an answer's acts wait on a newer line, and the newest verdicts.
-    verdicts: Mutex<(Option<pai_bus::Subscriber>, Verdicts)>,
-    /// `thought/step`, read as a line is answered, and the newest step's awareness with when its
-    /// step began.
-    steps: Mutex<(Option<pai_bus::Subscriber>, Option<Aware>)>,
-    /// The newest step the stream marked `withheld` (contract 0.124): when, and why.
-    step_withheld: Mutex<Option<(u64, Withheld)>>,
+    verdicts: Arc<Mutex<Verdicts>>,
+    steps: Arc<Mutex<Steps>>,
     /// `call/verdict`'s last pause or stop, read by a thread of its own as they come: there is
     /// one for every line heard, far more than reach the mind.
     judged: Arc<crate::held::Calls>,
@@ -251,6 +255,54 @@ fn keep_senses(senses: pai_bus::Subscriber, calls: Arc<crate::held::Calls>) {
     });
 }
 
+/// The lines the voice offers to an app (`apps/trigger`) and those one took (`apps/took`), each from
+/// its one writer, checked by the kernel on a lamp.
+#[cfg(all(target_os = "linux", not(test)))]
+fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
+    use pai_msgs::{AppTook, AppTrigger};
+    Ok((
+        bus.subscribe_from(AppTrigger::TOPIC, "mind", AppTrigger::TYPE, &[VOICE])?,
+        bus.subscribe_from(AppTook::TOPIC, "mind", AppTook::TYPE, AppTook::WRITERS)?,
+    ))
+}
+
+/// Off Linux no kernel names a writer: typed only.
+#[cfg(not(all(target_os = "linux", not(test))))]
+fn subscribe_apps(bus: &Bus) -> io::Result<(pai_bus::Subscriber, pai_bus::Subscriber)> {
+    use pai_msgs::{AppTook, AppTrigger};
+    Ok((
+        bus.subscribe_typed(AppTrigger::TOPIC, "mind", AppTrigger::TYPE)?,
+        bus.subscribe_typed(AppTook::TOPIC, "mind", AppTook::TYPE)?,
+    ))
+}
+
+/// Reads `offers` and `took` into `calls`, as [`keep_calls`].
+fn keep_apps(
+    offers: pai_bus::Subscriber,
+    took: pai_bus::Subscriber,
+    calls: &Arc<crate::held::Calls>,
+) {
+    keep(
+        offers,
+        "mind-offers",
+        Arc::clone(calls),
+        |calls, message| {
+            if let Ok(trigger) = message.parse::<pai_msgs::AppTrigger>()
+                && trigger.check().is_ok()
+            {
+                calls.keep_offer(trigger, message.header.at_us);
+            }
+        },
+    );
+    keep(took, "mind-took", Arc::clone(calls), |calls, message| {
+        if let Ok(took) = message.parse::<pai_msgs::AppTook>()
+            && took.check().is_ok()
+        {
+            calls.keep_taken(took, message.header.at_us);
+        }
+    });
+}
+
 /// The person's yeses as `pai-voice` last said them, and when that came.
 type Consents = Mutex<Option<(Instant, pai_msgs::ConsentState)>>;
 
@@ -280,6 +332,9 @@ fn keep_consents(said: pai_bus::Subscriber, consents: Arc<Consents>) {
     });
 }
 
+/// How often a thread that keeps a topic read looks at it, or whether anyone still needs it.
+const READ_EVERY: Duration = Duration::from_millis(500);
+
 /// Hands `take` each message of `topic` as it comes, on a thread of its own, for as long as anyone
 /// holds `held`.
 fn keep<T: Send + Sync + 'static>(
@@ -288,7 +343,6 @@ fn keep<T: Send + Sync + 'static>(
     held: Arc<T>,
     take: fn(&T, &pai_bus::Message),
 ) {
-    const READ_EVERY: Duration = Duration::from_millis(500);
     let held = Arc::downgrade(&held);
     let named = topic.topic().to_owned();
     let reading = std::thread::Builder::new()
@@ -315,7 +369,7 @@ fn keep<T: Send + Sync + 'static>(
 }
 
 /// `voice/line`, `hearing/line` and memory's forgets, read as a line is answered and by a thread of
-/// its own ([`keep_said`]), and the lamp's lines of the last [`crate::OWN_KEEPS`]: when each was
+/// its own ([`keep_reading`]), and the lamp's lines of the last [`crate::OWN_KEEPS`]: when each was
 /// told, its words, and whether it was cut.
 struct SaidLately {
     lines: Option<pai_bus::Subscriber>,
@@ -346,6 +400,8 @@ struct Kept {
     of_us: u64,
     text: String,
     cut: bool,
+    /// The line it answers and the ask it was said for.
+    of: Vec<String>,
 }
 
 impl SaidLately {
@@ -376,7 +432,7 @@ impl SaidLately {
     }
 
     /// Takes in what waits on the topics.
-    fn read(&mut self) {
+    fn take_in(&mut self) {
         let Self {
             lines,
             heard,
@@ -399,7 +455,22 @@ impl SaidLately {
                     if !heard_at.iter().any(|(id, _)| *id == line.line) {
                         heard_at.push_back((line.line.clone(), at_us));
                     }
-                    if line.r#final && line.words.is_some() {
+                    let known = heard_kept.iter().chain(&*wordless);
+                    let known = known.rev().find(|(_, known)| known.line == line.line);
+                    let known_us = known.map(|(at_us, _)| *at_us);
+                    // Its second reading (contract 0.265) is the same line, as old as it was: only better
+                    // words are news of it, and a forget since then has let go of them too.
+                    let at_us = match line.again {
+                        Some(_) => known_us.unwrap_or(line.start_us),
+                        None => at_us,
+                    };
+                    if line.again.is_some() && known_us.is_some() {
+                        if line.again == Some(pai_msgs::ReadAgain::Better) {
+                            heard_kept.retain(|(_, known)| known.line != line.line);
+                            wordless.retain(|(_, known)| known.line != line.line);
+                            heard_kept.push_back((at_us, line));
+                        }
+                    } else if line.r#final && line.words.is_some() {
                         heard_kept.push_back((at_us, line));
                     } else if line.r#final {
                         wordless.push_back((at_us, line));
@@ -420,6 +491,7 @@ impl SaidLately {
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
+                        of: line.answers.iter().chain(&line.ask).cloned().collect(),
                     });
                 }
             }
@@ -454,36 +526,49 @@ impl SaidLately {
     }
 }
 
-/// Reads `said`'s topics as they come, for as long as anyone else holds it: every line heard in the
-/// room is one, and a talk between people, with nothing for the lamp to answer, would fill the queue.
-/// The bus then drops the newest, the very line a late answer is for.
-fn keep_said(said: &Arc<Mutex<SaidLately>>) {
-    const READ_EVERY: Duration = Duration::from_millis(500);
-    let said = Arc::downgrade(said);
+/// What reads its topics when asked, and as they come ([`keep_reading`]).
+trait Reads: Send + 'static {
+    /// Takes in what waits on the topics.
+    fn read(&mut self);
+}
+
+impl Reads for SaidLately {
+    fn read(&mut self) {
+        self.take_in();
+    }
+}
+
+/// Reads `kept`'s topics as they come, for as long as anyone else holds it, by a thread of its own.
+/// Read only as a line is answered, their messages fill the queue while nobody speaks to the lamp
+/// or while people talk to each other, and the bus then drops the newest: the very line a late
+/// answer is for, or what the lamp thought last (248 of 413 steps in ten quiet minutes on the test
+/// lamp, 26 Dec).
+fn keep_reading<T: Reads>(kept: &Arc<Mutex<T>>, name: &str) {
+    let kept = Arc::downgrade(kept);
     let reading = std::thread::Builder::new()
-        .name("mind-said".into())
+        .name(name.into())
         .spawn(move || {
-            while let Some(said) = said.upgrade() {
-                if let Ok(mut said) = said.lock() {
-                    said.read();
+            while let Some(kept) = kept.upgrade() {
+                if let Ok(mut kept) = kept.lock() {
+                    kept.read();
                 }
-                drop(said);
+                drop(kept);
                 std::thread::sleep(READ_EVERY);
             }
         });
     if let Err(error) = reading {
-        eprintln!("pai-mind: lines are read only as one is answered: {error}");
+        eprintln!("pai-mind: {name}: read only as a line is answered: {error}");
     }
 }
 
-/// `voice/care`, and the newest it said. Read as a line is answered, and by a thread of its own
-/// ([`keep_care`]): it is said each second, and a full queue loses the newest.
+/// `voice/care`, and the newest it said. Read as a line is answered, and as it comes
+/// ([`keep_reading`]): it is said each second.
 struct Care {
     told: Option<pai_bus::Subscriber>,
     newest: Option<pai_msgs::VoiceCare>,
 }
 
-impl Care {
+impl Reads for Care {
     fn read(&mut self) {
         let Some(told) = &mut self.told else { return };
         while let Ok(Some(message)) = told.recv(Duration::ZERO) {
@@ -496,22 +581,52 @@ impl Care {
     }
 }
 
-/// Reads `care` for as long as anyone else holds it.
-fn keep_care(care: &Arc<Mutex<Care>>) {
-    let care = Arc::downgrade(care);
-    let reading = std::thread::Builder::new()
-        .name("mind-care".into())
-        .spawn(move || {
-            while let Some(care) = care.upgrade() {
-                if let Ok(mut care) = care.lock() {
-                    care.read();
-                }
-                drop(care);
-                std::thread::sleep(pai_msgs::VoiceCare::EVERY);
+/// `thought/step`, and what the newest steps said.
+struct Steps {
+    told: Option<pai_bus::Subscriber>,
+    /// The newest that said what it is aware of.
+    newest: Option<pai_msgs::ThoughtStep>,
+    /// The newest the stream marked `withheld` (contract 0.124): when, and why.
+    withheld: Option<(u64, Withheld)>,
+}
+
+impl Reads for Steps {
+    fn read(&mut self) {
+        let Some(told) = &mut self.told else { return };
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            // Held to the contract's checks, as every step a reader takes.
+            let step = message.parse::<pai_msgs::ThoughtStep>().ok();
+            let Some(step) = step.filter(|step| step.check().is_ok()) else {
+                continue;
+            };
+            // Also a step with nothing to be aware of: the talk it asks comes after it.
+            if let Some(why) = step.withheld {
+                self.withheld = Some((step.at_us, why));
             }
-        });
-    if let Err(error) = reading {
-        eprintln!("pai-mind: the care line is read only as a line is answered: {error}");
+            if crate::awareness(&step, step.at_us).is_some() {
+                self.newest = Some(step);
+            }
+        }
+    }
+}
+
+/// `voice/turn`, and its newest verdicts by request, newest last.
+struct Verdicts {
+    told: Option<pai_bus::Subscriber>,
+    kept: VecDeque<(u64, pai_msgs::TurnVerdict)>,
+}
+
+impl Reads for Verdicts {
+    fn read(&mut self) {
+        let Some(told) = &mut self.told else { return };
+        while let Ok(Some(message)) = told.recv(Duration::ZERO) {
+            if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
+                self.kept.push_back((turn.request, turn.verdict));
+                while self.kept.len() > VERDICTS_KEPT {
+                    self.kept.pop_front();
+                }
+            }
+        }
     }
 }
 
@@ -558,9 +673,6 @@ fn subscribe_forgets_one(bus: &Bus) -> io::Result<pai_bus::Subscriber> {
     bus.subscribe_typed(MemoryForgotOne::TOPIC, "mind", MemoryForgotOne::TYPE)
 }
 
-/// The newest of the stream's steps that said what it is aware of.
-type Aware = pai_msgs::ThoughtStep;
-
 /// Whether a step that began at `at_us` is still current at `now_us`, both on the mind's own
 /// clock ([`crate::clock`]): younger than [`AWARE_FRESH`]. One stamped ahead of now counts as current.
 pub fn fresh(at_us: u64, now_us: u64) -> bool {
@@ -593,9 +705,6 @@ pub const AWARE_FRESH: Duration = Duration::from_secs(60);
 /// The voice's verdicts kept, newest last.
 const VERDICTS_KEPT: usize = 16;
 
-/// The voice's verdicts read, by request, newest last.
-type Verdicts = VecDeque<(u64, pai_msgs::TurnVerdict)>;
-
 impl BusSenses {
     /// Topics on `bus`, and asks on the same bus.
     pub fn new(bus: Bus) -> Self {
@@ -607,14 +716,24 @@ impl BusSenses {
     #[cfg(test)]
     pub(crate) fn with_steps(self, steps: pai_bus::Subscriber) -> Self {
         Self {
-            steps: Mutex::new((Some(steps), None)),
+            steps: Self::stepping(Some(steps)),
             ..self
         }
     }
 
+    fn stepping(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Steps>> {
+        let steps = Arc::new(Mutex::new(Steps {
+            told,
+            newest: None,
+            withheld: None,
+        }));
+        keep_reading(&steps, "mind-steps");
+        steps
+    }
+
     fn caring(told: Option<pai_bus::Subscriber>) -> Arc<Mutex<Care>> {
         let care = Arc::new(Mutex::new(Care { told, newest: None }));
-        keep_care(&care);
+        keep_reading(&care, "mind-care");
         care
     }
 
@@ -654,13 +773,24 @@ impl BusSenses {
             Ok(senses) => keep_senses(senses, Arc::clone(&judged)),
             Err(error) => eprintln!("pai-mind: a mute is not known: {error}"),
         }
+        match subscribe_apps(&bus) {
+            Ok((offers, took)) => keep_apps(offers, took, &judged),
+            Err(error) => eprintln!("pai-mind: the lines apps take are not known: {error}"),
+        }
         let consents = Arc::default();
         match subscribe_consents(&bus) {
             Ok(said) => keep_consents(said, Arc::clone(&consents)),
             Err(error) => eprintln!("pai-mind: whether it may look is not known: {error}"),
         }
         let said = Arc::new(Mutex::new(SaidLately::new(&bus)));
-        keep_said(&said);
+        keep_reading(&said, "mind-said");
+        let verdicts = Arc::new(Mutex::new(Verdicts {
+            told: verdicts,
+            kept: VecDeque::new(),
+        }));
+        keep_reading(&verdicts, "mind-verdicts");
+        let pages = Arc::new(Mutex::new(crate::pages::Pages::new(&bus)));
+        crate::pages::keep(&pages);
         let told = subscribe_care(&bus);
         if let Err(error) = &told {
             eprintln!("pai-mind: the voice's care line is not read: {error}");
@@ -674,6 +804,8 @@ impl BusSenses {
             bus,
             recall: Mutex::new(None),
             page: Mutex::new(None),
+            told: Mutex::new(None),
+            pages,
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
@@ -684,9 +816,8 @@ impl BusSenses {
             paged: Mutex::default(),
             skills_mark: keep_skills_mark(&asks),
             library,
-            verdicts: Mutex::new((verdicts, VecDeque::new())),
-            steps: Mutex::new((steps, None)),
-            step_withheld: Mutex::default(),
+            verdicts,
+            steps: Self::stepping(steps),
             judged,
             asks,
         }
@@ -793,10 +924,10 @@ impl BusSenses {
     }
 
     fn memory(&self, service: &str, kind: &str) -> io::Result<Client> {
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", not(test)))]
         let client = Client::new_private_from(&self.asks, service, kind, SOURCE, &[MEMORY]);
         // Off Linux no reply's sender is named, and a named server's reply is never taken.
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(all(target_os = "linux", not(test))))]
         let client = Client::new_private(&self.asks, service, kind, SOURCE);
         client
     }
@@ -832,60 +963,101 @@ pub fn lent<C, R>(
     Some(done)
 }
 
-/// A recall's entries as lines for the model, oldest first: an exchange's two sides, with the day
-/// they were said, the day before and the day after it ([`crate::time::said_day`]) when the
-/// lamp's zone and clock are known (`now`), or a kept thing. Each says whose it is when memory does (`speaker`).
+/// A recall's entries for the model, oldest first: each day once, with the day before it and the
+/// day after it ([`crate::time::said_day`]) when the lamp's zone and clock are known (`now`), and
+/// under it what was said and kept that day. Told with each entry, the days were a third of all
+/// the model was given (Bench M2, 25 Dec). Each says whose it is when memory does (`speaker`).
 /// The lamp's own side is told as what it answered then: told as a plain "said", an old "I don't
 /// know that yet" was said again with the answer in the line beside it (24 Dec).
 pub fn recalled_lines(reply: &Value, now: Option<(&LocalTime, u64)>) -> Vec<String> {
-    let Some(entries) = reply["entries"].as_array() else {
-        return Vec::new();
-    };
-    entries
-        .iter()
-        .filter_map(|entry| match entry["kind"].as_str() {
-            Some("kept") => entry["text"]
-                .as_str()
-                .map(|text| format!("kept{}: {text}", whose(entry))),
-            Some("exchange") => {
-                let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
-                let sides = match (side("heard"), side("said")) {
-                    (None, None) => return None,
-                    (Some(heard), None) => format!("they said: {heard}"),
-                    (None, Some(said)) => format!("you said: {said}"),
-                    (Some(heard), Some(said)) => {
-                        format!("they said: {heard} (you answered then: {said})")
-                    }
-                };
-                Some(format!(
-                    "earlier{}{}, {sides}",
-                    whose(entry),
-                    now.zip(entry["at_unix_ms"].as_u64())
-                        .map(|((zone, now_ms), at)| format!(
-                            ", on {}",
-                            crate::time::said_day(zone, now_ms, at)
-                        ))
-                        .unwrap_or_default(),
-                ))
-            }
-            _ => None,
-        })
-        .collect()
+    let mut lines: Vec<String> = Vec::new();
+    let mut under = None;
+    for entry in reply["entries"].as_array().into_iter().flatten() {
+        let Some(line) = recalled_line(entry) else {
+            continue;
+        };
+        let day = now
+            .zip(entry["at_unix_ms"].as_u64())
+            .map(|((zone, now_ms), at)| crate::time::said_day(zone, now_ms, at));
+        match (&day, lines.last_mut()) {
+            (Some(_), Some(last)) if day == under => last.push_str(&format!("\n  - {line}")),
+            (Some(day), _) => lines.push(format!("on {day}:\n  - {line}")),
+            (None, _) if entry["kind"] == "kept" => lines.push(line),
+            (None, _) => lines.push(format!("earlier, {line}")),
+        }
+        under = day;
+    }
+    lines
 }
 
-/// The recall by a line's words. As the voice asks it: a question's common words ("what", "my")
+fn recalled_line(entry: &Value) -> Option<String> {
+    if entry["kind"] == "kept" {
+        let whose = match whose(entry) {
+            "they" => String::new(),
+            whose => format!(", from {whose}"),
+        };
+        let text = entry["text"].as_str()?;
+        return Some(format!("kept{}{whose}: {text}", number(entry)));
+    }
+    if entry["kind"] != "exchange" {
+        return None;
+    }
+    let side = |name: &str| entry[name].as_str().filter(|text| !text.is_empty());
+    match (side("heard"), side("said")) {
+        (None, None) => None,
+        (Some(heard), None) => Some(format!("{} said: {heard}", whose(entry))),
+        (None, Some(said)) => Some(format!("you said: {said}")),
+        (Some(heard), Some(said)) => Some(format!(
+            "{} said: {heard} (you answered then: {said})",
+            whose(entry)
+        )),
+    }
+}
+
+/// A kept entry's number, which a correction names it by.
+fn number(entry: &Value) -> String {
+    let id = entry["id"].as_u64();
+    id.map_or_else(String::new, |id| format!(" (number {id})"))
+}
+
+/// Memory's answer to a recall: its lines, and the numbers of the kept ones.
+pub fn found(reply: &Value, now: Option<(&LocalTime, u64)>) -> Found {
+    let entries = reply["entries"].as_array().into_iter().flatten();
+    Found {
+        lines: recalled_lines(reply, now),
+        kept: entries
+            .filter(|entry| entry["kind"] == "kept")
+            .filter_map(|entry| entry["id"].as_u64())
+            .collect(),
+    }
+}
+
+/// The recall by a line's words, by meaning, words and names together, of the room's and of whoever
+/// speaks when the lamp knows them (contract 0.239). As the voice asks it: a question's common words ("what", "my")
 /// find nothing on their own, and a word is found in its other forms ("chew" in "chewed"). What was
 /// told comes before what was asked, so a question asked often doesn't find only itself.
-pub fn recall_ask(words: &str) -> Value {
-    json!({
+pub fn recall_ask(asked: &Asked) -> Value {
+    let mut ask = json!({
         "op": "recall",
-        "query": words,
+        "with_room": true,
+        "fused": true,
         "limit": RECALL_ENTRIES,
         "max_bytes": RECALL_BYTES,
         "recall_v2": true,
         "stem": true,
         "told_first": true,
-    })
+    });
+    if !asked.words.is_empty() {
+        ask["query"] = asked.words.clone().into();
+    }
+    if let Some(person) = &asked.person {
+        ask["person"] = person.clone().into();
+    }
+    if let Some((from, to)) = &asked.days {
+        ask["day_from"] = from.clone().into();
+        ask["day_to"] = to.clone().into();
+    }
+    ask
 }
 
 /// The `learned` page's sentences, one a line.
@@ -900,12 +1072,12 @@ pub fn learned_lines(reply: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Whose a recalled entry is, against the person of this line: told only when memory knows.
+/// Whose a recalled entry is, against the person of this line: "they" when memory doesn't know.
 fn whose(entry: &Value) -> &'static str {
     match entry["speaker"].as_str() {
-        Some("this") => ", from the person here now",
-        Some("other") => ", from somebody else",
-        _ => "",
+        Some("this") => "the person here now",
+        Some("other") => "somebody else",
+        _ => "they",
     }
 }
 
@@ -992,6 +1164,15 @@ impl Senses for BusSenses {
         let good = Duration::from_micros(age) <= VoiceNow::GOOD_FOR;
         now.answers.filter(|_| good)
     }
+    fn voice_asks(&self) -> Vec<String> {
+        use pai_msgs::ActNow;
+        let said = self.bus.latest(ActNow::TOPIC).ok().flatten();
+        let now = said.filter(|message| !message.expired);
+        let now = now.and_then(|message| message.parse::<ActNow>().ok());
+        let voice = now.filter(|now| now.check().is_ok()).map(|now| now.voice);
+        let asks = voice.map(|voice| voice.now.into_iter().chain(voice.waiting));
+        asks.into_iter().flatten().map(|ask| ask.id).collect()
+    }
     fn judged(&self) -> Option<crate::held::Judged> {
         self.judged.last()
     }
@@ -1001,20 +1182,15 @@ impl Senses for BusSenses {
     fn shut_us(&self) -> u64 {
         self.judged.shut_us()
     }
+    fn taken(&self, line: &str) -> bool {
+        self.judged.taken(line)
+    }
     fn voice_verdict(&self, request: u64) -> Option<pai_msgs::TurnVerdict> {
-        let mut held = self.verdicts.lock().ok()?;
-        let (subscriber, kept) = &mut *held;
-        if let Some(subscriber) = subscriber {
-            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
-                if let Ok(turn) = message.parse::<pai_msgs::VoiceTurn>() {
-                    kept.push_back((turn.request, turn.verdict));
-                    while kept.len() > VERDICTS_KEPT {
-                        kept.pop_front();
-                    }
-                }
-            }
-        }
-        kept.iter()
+        let mut verdicts = self.verdicts.lock().ok()?;
+        verdicts.read();
+        verdicts
+            .kept
+            .iter()
             .rev()
             .find(|(of, _)| *of == request)
             .map(|(_, verdict)| *verdict)
@@ -1083,6 +1259,8 @@ impl Senses for BusSenses {
                 text: line.text.clone(),
                 cut: line.cut,
                 as_is: false,
+                of: line.of.clone(),
+                misnamed: false,
             })
             .collect()
     }
@@ -1121,32 +1299,16 @@ impl Senses for BusSenses {
     }
 
     fn step_withheld(&self) -> Option<(u64, Withheld)> {
-        self.step_withheld.lock().ok().and_then(|marked| *marked)
+        self.steps.lock().ok().and_then(|steps| steps.withheld)
     }
 
     fn aware(&self) -> Option<String> {
-        let mut held = self.steps.lock().ok()?;
-        let (subscriber, newest) = &mut *held;
-        if let Some(subscriber) = subscriber {
-            while let Ok(Some(message)) = subscriber.recv(Duration::ZERO) {
-                // Held to the contract's checks, as every step a reader takes.
-                let step = message.parse::<pai_msgs::ThoughtStep>().ok();
-                let Some(step) = step.filter(|step| step.check().is_ok()) else {
-                    continue;
-                };
-                // Also a step with nothing to be aware of: the talk it asks comes after it.
-                if let Some(why) = step.withheld
-                    && let Ok(mut marked) = self.step_withheld.lock()
-                {
-                    *marked = Some((step.at_us, why));
-                }
-                if crate::awareness(&step, step.at_us).is_some() {
-                    *newest = Some(step);
-                }
-            }
-        }
-        // Aged by the step's own time, not by when it was read: steps are read only as a line is
-        // answered, so one from before a quiet spell is read late (Reviewer 4 on #12365). On this
+        let newest = {
+            let mut steps = self.steps.lock().ok()?;
+            steps.read();
+            steps.newest.clone()
+        };
+        // Aged by the step's own time, not by when it was read (Reviewer 4 on #12365). On this
         // process's clock, as the stream stamps it: the host's on a lamp, the scene's on the
         // virtual lamp, where the host's told every step as 25 s old (24 Dec).
         let now = crate::clock::now_us();
@@ -1340,39 +1502,105 @@ impl Senses for BusSenses {
     }
 
     fn recall(&self, line: &str, words: &str) -> Vec<String> {
-        let Ok(mut held) = self.recall.lock() else {
-            return Vec::new();
+        let asked = Asked {
+            line: line.to_owned(),
+            words: words.to_owned(),
+            ..Asked::default()
         };
-        if held.is_none() {
-            *held = self.client().ok();
-        }
-        let Some(client) = held.as_mut() else {
-            return Vec::new();
-        };
+        self.find(&asked).lines
+    }
+
+    fn find(&self, asked: &Asked) -> Found {
         let _ = self.calls.fetch_add(1, Ordering::SeqCst);
+        // What memory recalled when this line opened, taken at once: no search on the answer's
+        // path, asked by the line's own id. Left out of the call for now ([`AHEAD_IN_THE_CALL`]).
+        let mut ahead = Vec::new();
+        if AHEAD_IN_THE_CALL && self.ahead_ready() {
+            let ask = ahead_ask(&asked.line);
+            let reply = self.memory_told(&crate::new_id("ahead"), &ask, RECALL_LIMIT);
+            let zone_now = crate::time::zone_now();
+            let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
+            ahead = reply.map_or_else(|_| Vec::new(), |reply| ahead_lines(&reply, now));
+        }
+        // Refused, away or late: answered without it.
+        let mut found = self.found_for(asked, RECALL_LIMIT).unwrap_or_default();
+        found.lines.splice(0..0, ahead);
+        found
+    }
+
+    fn think_back(&self, asked: &Asked) -> Result<Found, &'static str> {
+        self.found_for(asked, THINK_WITHIN)
+    }
+
+    /// As memory last said it ([`crate::pages`]): asked only for what isn't held.
+    fn remembered(&self, person: Option<&str>) -> Remembered {
+        use pai_msgs::memory_page::{SERVICE, TYPE};
+        let ask = || {
+            let told = lent(
+                &self.told,
+                || self.memory(SERVICE, TYPE),
+                |client| {
+                    let ask = pai_msgs::MemoryTold::ask(person);
+                    client.call(&crate::new_id("told"), &ask, RECALL_LIMIT)
+                },
+            );
+            serde_json::from_value(told?.ok()?).ok()
+        };
+        // The newest forget there is by now, not the one last read off the queue.
+        let forgot_us = self.knows_us();
+        let pages = self.pages.lock().ok();
+        pages.map_or_else(Remembered::default, |mut pages| {
+            pages.told(person, forgot_us, ask)
+        })
+    }
+}
+
+impl BusSenses {
+    /// Memory's answer to `ask`, with a client no other call waits behind.
+    fn memory_told(&self, id: &str, ask: &Value, within: Duration) -> Result<Value, &'static str> {
+        use crate::remembered::why;
+        let told = lent(
+            &self.recall,
+            || self.client(),
+            |client| client.call(id, ask, within),
+        );
+        match told {
+            Some(Ok(reply)) => Ok(reply),
+            _ => Err(why::AWAY),
+        }
+    }
+
+    fn found_for(&self, asked: &Asked, within: Duration) -> Result<Found, &'static str> {
+        use crate::remembered::why;
+        let began = std::time::Instant::now();
+        let mut ask = recall_ask(asked);
+        let told = |ask: &Value, within| self.memory_told(&crate::new_id("recall"), ask, within);
+        // What words find is there at once, and begins the question's meaning; the second ask
+        // brings that. Late or refused, the words' answer stands.
+        let by_words = if asked.words.is_empty() {
+            None
+        } else {
+            ask["words_first"] = true.into();
+            let reply = told(&ask, within)?;
+            ask["words_first"] = false.into();
+            Some(reply)
+        };
+        let reply = match (told(&ask, within.saturating_sub(began.elapsed())), by_words) {
+            (Ok(reply), Some(by_words)) if reply["ok"] == false => by_words,
+            (Ok(reply), _) => reply,
+            (Err(_), Some(by_words)) => by_words,
+            (Err(why), None) => return Err(why),
+        };
+        if reply["ok"] == false {
+            return Err(match reply["error"].as_str() {
+                Some("bad_day") => why::DAYS,
+                _ => why::AWAY,
+            });
+        }
         // Each recalled line says the day it was said, in the lamp's zone.
         let zone_now = crate::time::zone_now();
         let now = zone_now.as_ref().map(|(zone, now_ms)| (zone, *now_ms));
-        // What memory recalled when this line opened, taken at once: no search
-        // on the answer's path, asked by the line's own id. Left out of the call
-        // for now ([`AHEAD_IN_THE_CALL`]).
-        let mut lines = Vec::new();
-        if AHEAD_IN_THE_CALL
-            && self.ahead_ready()
-            && let Ok(reply) = client.call(&crate::new_id("ahead"), &ahead_ask(line), RECALL_LIMIT)
-        {
-            lines = ahead_lines(&reply, now);
-        }
-        let id = crate::new_id("recall");
-        let ask = recall_ask(words);
-        // Refused, away or late: answered without it.
-        lines.extend(
-            client
-                .call(&id, &ask, RECALL_LIMIT)
-                .map(|reply| recalled_lines(&reply, now))
-                .unwrap_or_default(),
-        );
-        lines
+        Ok(found(&reply, now))
     }
 }
 
@@ -1416,6 +1644,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
         said: decision.said,
         says: decision.says.clone(),
         quiet: decision.quiet.clone(),
+        withheld: decision.withheld,
     })
 }
 

@@ -887,7 +887,6 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `expression/rest_state` | expression | — | kept value |
 | `expression/sleep_claim` | — | — | kept value |
 | `expression/state` | expression | lamp_seen, skills | kept value |
-| `eyes/camera_closed` | eyes | — | kept value |
 | `eyes/light` | eyes | — | kept value |
 | `eyes/near` | — | — | kept value |
 | `humans/bodies/tracked` | — | eyes_presence | kept value |
@@ -925,6 +924,7 @@ From lamp-dbda on the feed build 22656 (`b4d2d6b3b4`) on 20 Dec 2026 at 11:03 GM
 | `mood/nudge` | — | mood | — |
 | `name/heard` | name | body, control, expression, mood, onboarding, policy, second, second_wordless, world | events |
 | `name/near` | name | — | events |
+| `name/nearing` | name | world | events |
 | `name/rising` | name | voice | events |
 | `output/caps` | actions | — | kept value |
 | `peek/monitor` | — | — | kept value |

@@ -721,11 +721,9 @@ and under `cargo nextest` each test is its own process.
 [#7772](https://github.com/autonomous-ai/physical-ai/issues/7772): a row on a lamp
 waits for the lamp; a replay of what a row kit already saved runs in seconds
 in CI. `crates/voice/src/replay.rs` (test only) reads every case in
-`crates/voice/tests/replay/*.json` and feeds it the way the second route's
-worker does (`Heeding::not_said_to_me`): the eyes' looks into a
-`SpeakingFaces`, `said_to_me::Line::with_eyes` over the line's window (the
-worker builds its own line through `with_eyes` too, so the replay runs the
-product's reads, not a copy), then `said_to_me::judge` inside
+`crates/voice/tests/replay/*.json` and feeds it through: the eyes' looks into a
+`SpeakingFaces`, `said_to_me::Line::with_eyes` over the line's window, then
+`said_to_me::judge` inside
 `said_to_me::awaiting_yes`. Run it with `cargo test -p pai-voice --lib replay`.
 It holds 38 cases: `said-to-me.json` 12 (#7442's rows, head down and facing),
 `short-yes.json` 14 (rows 7422c and 7422f, #7964), `read-back-yes.json` 10 and

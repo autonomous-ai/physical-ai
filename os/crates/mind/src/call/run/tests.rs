@@ -65,7 +65,8 @@ impl Lamp {
         });
         let judge = {
             let (bus, stop) = (bus.clone(), Arc::clone(&stop));
-            std::thread::spawn(move || serve(&bus, asking.as_ref(), &stop))
+            let answering = (mind.clone()).map(|mind| (mind, tokio::runtime::Handle::current()));
+            std::thread::spawn(move || serve(&bus, asking.as_ref(), answering.as_ref(), &stop))
         };
         let up_by = Instant::now() + Duration::from_secs(10);
         // The mind reads the lines too: the judge is there once its own name is.
@@ -117,6 +118,37 @@ impl Lamp {
         self.lines.publish_json(monotonic_us(), &over).unwrap();
     }
 
+    /// A line of the first reader's as `pai-hear` says it (contract 0.265): `again` is how its second
+    /// reading goes.
+    fn reads(&mut self, line: &str, words: Option<&str>, again: Option<&str>) {
+        let by = match again {
+            Some("better" | "none") => "nova",
+            _ => "parakeet",
+        };
+        let over = json!({"line": line, "final": true, "called": {"open": false, "why": null},
+            "who": null, "start_us": monotonic_us(), "words": words, "again": again,
+            "sound": {"for_ms": 900, "heard_by": by}});
+        self.lines.publish_json(monotonic_us(), &over).unwrap();
+    }
+
+    /// How a line's second reading went, said every 20 ms until the judge has it, as `pai-hear` does.
+    async fn read_until_had(&mut self, line: &str, words: Option<&str>, again: &str) {
+        let by = Instant::now() + Duration::from_secs(10);
+        loop {
+            assert!(Instant::now() < by, "never had: {line}");
+            self.reads(line, words, Some(again));
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            while let Some(message) = self.verdicts.recv(Duration::ZERO).unwrap() {
+                let verdict: CallVerdict = message.parse().unwrap();
+                if verdict.line == line && verdict.again.is_some() {
+                    verdict.check().unwrap();
+                    assert!(verdict.settled && verdict.called.open, "{verdict:?}");
+                    return;
+                }
+            }
+        }
+    }
+
     /// The settled verdict on `line`, whatever is said of others before it.
     async fn settled(&mut self, line: &str) -> CallVerdict {
         let by = Instant::now() + Duration::from_secs(10);
@@ -159,6 +191,37 @@ async fn a_line_with_no_name_is_called_when_the_model_says_it_was_for_the_lamp()
     let asked = model.asked();
     assert_eq!(asked.len(), 2);
     assert!(asked[0].words.ends_with("said: \"And tomorrow?\""));
+}
+
+/// A sound near the name, not near enough to call, is told to the model with the line it opened, and
+/// with no other.
+#[tokio::test]
+async fn how_near_its_name_was_heard_is_told_with_the_question() {
+    let model = Scripted::new(vec![Turn::says(&["lamp"]), Turn::says(&["person"])]);
+    let mut lamp = Lamp::new("near", Some(model.clone()));
+    lamp.room();
+    let mut nears = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::NameHeard::NEAR_TOPIC,
+            &pai_msgs::NameHeard::declaration(),
+            "name",
+        )
+        .unwrap();
+    nears
+        .publish_json(monotonic_us(), &json!({"score": 0.59, "ago_ms": 0}))
+        .unwrap();
+    // Read first in each look: 100 ms is ten of them.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    lamp.says("l-1", "Calen, how many people live in India?");
+    let called = lamp.settled("l-1").await.called;
+    assert_eq!(called.why, Some(CalledWhy::ForMe));
+    lamp.says("l-2", "Can you pass me that?");
+    lamp.settled("l-2").await;
+    let near = "sounded much like your name: 59 of 100";
+    let told: Vec<bool> = (model.asked().iter())
+        .map(|ask| ask.words.contains(near))
+        .collect();
+    assert_eq!(told, [true, false]);
 }
 
 /// The name decides at once, with nobody asked, while the model still thinks about the line before.
@@ -315,4 +378,107 @@ async fn a_mute_ends_the_question_and_the_talk_beside_it() {
     assert!(muted.elapsed() < Duration::from_secs(2), "{muted:?}");
     let mind = lamp.mind.clone().unwrap();
     assert!(!mind.has_a_talk_begun("l-1"));
+}
+
+/// What the talker was asked, once it was asked `count` times and a moment more has passed.
+async fn asked_of(talker: &Scripted, count: usize) -> Vec<String> {
+    let by = Instant::now() + Duration::from_secs(10);
+    while talker.asked().len() < count {
+        assert!(Instant::now() < by, "asked {} times", talker.asked().len());
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    (talker.asked().into_iter()).map(|ask| ask.words).collect()
+}
+
+/// A line of the first reader's is answered once, by what its second reading brought, however often
+/// that is said and also when it is said before the line is settled (contract 0.265).
+#[tokio::test]
+async fn a_line_is_answered_once_by_its_second_reading_on_the_line_itself() {
+    for (n, (again, words, answered)) in [
+        (
+            "better",
+            Some("Hey Lamp, what time is it?"),
+            "Hey Lamp, what time is it?",
+        ),
+        (
+            "not_read",
+            Some("Hey Lamp, what dime is it?"),
+            "Hey Lamp, what dime is it?",
+        ),
+        // It was called by its name: what the first reader made of it is all there is.
+        ("none", None, "Hey Lamp, what dime is it?"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let talker = Scripted::new(vec![Turn::says(&["Ten."]), Turn::says(&["Twice."])]);
+        // With no model to ask whom a line was said to, one with its name is still answered.
+        let mut lamp = Lamp::with_talker(&format!("again{n}"), None, Some(talker.clone()));
+        let answering = lamp.answering();
+        lamp.room();
+        let first = Some("Hey Lamp, what dime is it?");
+        lamp.reads("l-1", first, None);
+        lamp.settled("l-1").await;
+        lamp.reads("l-1", first, Some("coming"));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(talker.asked().is_empty(), "it waits for the better words");
+        lamp.read_until_had("l-1", words, again).await;
+        // The word that it is had was lost: it is said again, and nothing else happens.
+        lamp.read_until_had("l-1", words, again).await;
+        assert_eq!(asked_of(&talker, 1).await, [answered], "{again}");
+        assert_eq!(lamp.mind.as_ref().unwrap().readings_waiting(), (0, 0));
+        lamp.stop.store(true, Ordering::Relaxed);
+        answering.join().unwrap().unwrap();
+    }
+}
+
+/// A judge that began after the line was judged: nobody had how its reading went, so it is judged by the
+/// better words, answered, and had. The answerer began later still, and finds the verdict that says so.
+#[tokio::test]
+async fn a_judge_that_began_since_judges_the_line_by_its_second_reading() {
+    let talker = Scripted::new(vec![Turn::says(&["Ten."]), Turn::says(&["Twice."])]);
+    let mut lamp = Lamp::with_talker("since", None, Some(talker.clone()));
+    lamp.room();
+    let words = "Hey Lamp, what time is it?";
+    lamp.read_until_had("l-1", Some(words), "better").await;
+    let answering = lamp.answering();
+    assert_eq!(asked_of(&talker, 1).await, [words]);
+    lamp.stop.store(true, Ordering::Relaxed);
+    answering.join().unwrap().unwrap();
+}
+
+/// Words let go of by a forget don't come back with the line's second reading.
+#[tokio::test]
+async fn a_second_reading_brings_no_words_back_that_were_forgotten() {
+    let talker = Scripted::new(Vec::new());
+    let mut lamp = Lamp::with_talker("forgot", None, Some(talker));
+    let mut forgets = (lamp.bus)
+        .publisher_declared(
+            pai_msgs::MemoryForgot::TOPIC,
+            &pai_msgs::MemoryForgot::declaration(),
+            "memory",
+        )
+        .unwrap();
+    let senses = lamp.mind.clone().unwrap().senses.clone();
+    let words = |line: &str| senses.heard_words(line);
+    lamp.reads("l-1", Some("I am Halen."), None);
+    assert_eq!(words("l-1").as_deref(), Some("I am Halen."));
+    lamp.reads("l-1", Some("I am Helen."), Some("better"));
+    assert_eq!(words("l-1").as_deref(), Some("I am Helen."));
+    lamp.reads("l-1", None, Some("none"));
+    assert_eq!(words("l-1").as_deref(), Some("I am Helen."));
+    let line = json!({"line": "l-2", "final": true, "called": {"open": false}, "start_us": monotonic_us(),
+        "words": "I am Peter.", "again": "coming", "sound": {"for_ms": 900, "heard_by": "parakeet"}});
+    lamp.lines.publish_json(monotonic_us(), &line).unwrap();
+    assert!(words("l-2").is_some());
+    forgets
+        .publish_json(monotonic_us(), &pai_msgs::MemoryForgot { person: None })
+        .unwrap();
+    assert_eq!(words("l-2"), None);
+    let mut better = line;
+    better["again"] = json!("better");
+    better["sound"]["heard_by"] = json!("nova");
+    lamp.lines.publish_json(monotonic_us(), &better).unwrap();
+    assert_eq!((words("l-1"), words("l-2")), (None, None));
 }

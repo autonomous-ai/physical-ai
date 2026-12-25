@@ -222,15 +222,15 @@ impl AudioProcessingImpl {
 
     /// Applies a new configuration, selectively reinitializing submodules.
     pub(crate) fn apply_config(&mut self, config: Config) {
-        // lampOS patch: exporting the linear output is set up with AEC3.
-        let export = |c: &Config| {
+        // lampOS patch: these are set up with AEC3.
+        let set_up = |c: &Config| {
             c.echo_canceller
                 .as_ref()
-                .map(|ec| ec.export_linear_aec_output)
+                .map(|ec| (ec.export_linear_aec_output, ec.keep_voice_over_echo))
         };
         let aec_config_changed = self.config.echo_canceller.is_some()
             != config.echo_canceller.is_some()
-            || export(&self.config) != export(&config);
+            || set_up(&self.config) != set_up(&config);
 
         let agc2_config_changed = self.config.gain_controller2 != config.gain_controller2;
 
@@ -1302,6 +1302,17 @@ impl AudioProcessingImpl {
         // lampOS patch: AEC3 requires both configs to agree on this.
         config.filter.export_linear_aec_output = ec.export_linear_aec_output;
         multichannel_config.filter.export_linear_aec_output = ec.export_linear_aec_output;
+        if ec.keep_voice_over_echo {
+            // lampOS patch: no limit on how fast a band opens, nor on the
+            // bands above 2 kHz by the one at it.
+            for config in [&mut config, &mut multichannel_config] {
+                config.suppressor.floor_first_increase = 1.0;
+                config
+                    .suppressor
+                    .high_frequency_suppression
+                    .bands_in_limiting_gain = 0;
+            }
+        }
         let multichannel_config = Some(multichannel_config);
         if ec.export_linear_aec_output {
             // The linear output is the lowest split band: 16 kHz.

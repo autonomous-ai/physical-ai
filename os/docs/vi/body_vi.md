@@ -20,6 +20,15 @@ sau 3 phút, rồi cứ 5 phút một lần, bộ điều khiển thử gập l�
 Khi có người nhấc tay đèn, khớp vẫn trở về mục tiêu nghỉ trước đó sau
 2 giây và tiếp tục nhường nếu còn lực cản. Tư thế đã lưu không thay đổi.
 
+Hai loại tải là của chính thân đèn, không bao giờ là tay người:
+
+- **Tải do đế tự xoay.** Động cơ chạy càng nhanh thì càng tốn lực, nên mỗi đơn vị (count) một giây mà đế thật sự xoay về
+  phía đích được trừ 0,25 trước khi xét tải (`left_over`, `BASE_TURNING_COST`). Tính theo tốc độ thật, không theo tốc độ
+  được yêu cầu: tay làm đế chậm lại thì phần còn dư càng lớn. Khi đế bị xoay ra xa đích thì không trừ gì.
+- **Trọng lượng của chính đầu đèn.** Trục gật kết thúc động tác **đi lên** khi còn thiếu khoảng 32 count, tải đọc được khoảng 130. Khi
+  đầu ở dưới đích không quá 50 (`WAKE_SETTLE`), dưới ngưỡng tải, và không có gì kéo đầu ra xa đích, đầu nghỉ ở đó (`rests_short`)
+  và không bị coi là có tay. Nếu bị dừng trên đường đi xuống, nơi trọng lượng giúp nó đi, thì đó là tay. Tay chỉ chặn đầu tại chỗ, không làm nó dịch chuyển, được báo khi đầu thiếu hơn 50 hoặc tải vượt ngưỡng.
+
 ## Tư thế đứng thấp (lamp body v2)
 
 Một đèn có cánh tay v2 (giới hạn lưu trong servo pitch đầu chứa được tư thế đứng thấp) nhưng để ở tư thế đứng v1 nhận tư thế đứng
@@ -64,6 +73,16 @@ tiêu của đầu được ghi khi mô-men đang bật đều được giữ tr
 đầu. Sau khi đèn sụp xuống, một khớp chỉ được giữ lại ở đầu dải nếu nó vượt không quá 12 đơn vị; xa hơn thì bị từ chối như trước.
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
+
+## Đèn nghe, nghĩ, nói theo `voice/state`
+
+Thân đèn lấy việc giọng nói đang làm (`resting`, `listening`, `thinking`, `speaking`) từ `voice/state`, như vòng sáng
+(`src/voice_in.rs`), và chỉ từ `pai-voice.service` chạy bằng `root`. Vì vậy câu nói có dành cho đèn hay không chỉ được
+xét một lần, trong giọng nói: câu không ai gọi đèn thì không báo ở cả hai nơi, và tiếng động cơ của chính đèn bị nghe
+nhầm thành giọng người không cắt động tác nào. Trước 26/12 giọng nói báo thẳng cho thân đèn mỗi 40 ms bằng datagram;
+trên lamp-dbda, không có ai ở gần, 15 trên 48 động tác đã bị cắt vì thế (#12964). Ba giây không nghe gì là giọng nói đã
+tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). `{"quiet":true}` (giữ yên vì
+một người) vẫn đi qua mood socket.
 
 ## Chuyển động trong Brain v3
 
@@ -140,7 +159,7 @@ Chúng chỉ có một cỡ và không nhận `level`. Các bài kiểm thử gi
 - **`robot/outcome`** báo theo đúng tên được yêu cầu (`move.fear`).
 - **Các giới hạn:** khi chạy, Body vẫn giữ mỗi động tác trong tốc độ của servo, tầm với và quy tắc chống đổ của V1. Từ tư thế đứng của bài kiểm thử, `greeting` và `scanning` như bản ghi bị quy tắc chống đổ từ chối nguyên vẹn; `level` thấp hơn thì chạy được.
 - **`goodbye` và `playful`** (hợp đồng 0.69) được cắt từ bản ghi bằng cùng bộ sinh clip nhưng nằm ngoài `clips::ALL` (`clips::V1_ONLY`), nên danh sách cử chỉ của socket và các tên mà động tác của ứng dụng không được dùng vẫn như của rc12. Các mức năng lượng chỉnh cỡ chúng như các động tác khác.
-- **`nod` và `headshake`** cũng nhận `level` theo các tên này; không có `level` thì chạy như trong hội thoại xưa nay (mức 1).
+- **`nod` và `headshake`** không có `level` cũng chạy như bản ghi (chủ sản phẩm, 26/12); trước đó chạy nhỏ, ở mức 1.
 - **`idle`** (hợp đồng 0.86, động tác của cảm xúc bình yên) được yêu cầu theo tên như các động tác khác, không có `level` thì chạy như bản ghi. Động tác lúc nghỉ của chính Body cắt từ cùng bản ghi và mang cùng tên. Cái được yêu cầu được nhận ra bằng chính clip của nó (`v1_moves::is_asked_idle`), nên có `robot/outcome` riêng và chỉ nhường chỗ như một động tác được yêu cầu.
 - **Tám điệu nhảy của v1** (hợp đồng 0.107) chạy theo tên bản ghi của nó: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` và `music_waltz`.
   - Năm điệu là clip của socket (`music_chill` là `dance_chill`, v.v.). `classical`, `hiphop` và `rock` được cắt riêng cho các tên này (`clips::V1_ONLY`).

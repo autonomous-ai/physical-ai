@@ -9,7 +9,8 @@
 //! ([`WorldIn::going_on`]).
 use crate::Input;
 use pai_msgs::{
-    ClockStamp, HearingTurn, Light, NameHeard, RoomState, TurnState, WorldSignals, WorldView,
+    ClockStamp, HandHeld, HearingTurn, Light, NameHeard, RoomState, TouchSource, TurnState,
+    WorldSignals, WorldView,
 };
 
 /// What was taken from the pictures so far.
@@ -173,9 +174,18 @@ impl WorldIn {
             });
         }
         if self.head {
+            let mut value = signals.held.clone();
+            // A hand told apart as a pet has no time of its own any more, so that nothing counts it down to
+            // sleep, and is not among the held; it is there all the same until the pet ends.
+            value.extend(signals.pat.map(|pat| HandHeld {
+                source: TouchSource::Head,
+                name: "head".into(),
+                contact_id: Some(pat.contact_id),
+                began_us: Some(pat.began_us),
+            }));
             inputs.push(Input::Held {
                 stamp: stamp.clone(),
-                value: signals.held.clone(),
+                value,
             });
         }
         if let Some(mute) = signals.mute.filter(|_| self.mute) {

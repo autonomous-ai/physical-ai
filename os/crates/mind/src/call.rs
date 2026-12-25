@@ -255,6 +255,11 @@ impl Call {
         self.take_back_pauses();
     }
 
+    /// Whether `line` is one of those remembered.
+    pub fn knows(&self, line: &str) -> bool {
+        self.lines.iter().any(|known| known.id == line)
+    }
+
     /// The lines to ask the model about, each once: their words are in, and neither the name nor a
     /// hand calls them. Drained, so ask after each [`Call::take`].
     pub fn to_ask(&mut self) -> Vec<String> {
@@ -483,6 +488,7 @@ impl Call {
             over: Vec::new(),
             stop_sound: false,
             ended_us,
+            again: None,
         });
     }
 
@@ -707,6 +713,7 @@ impl Call {
                 over: Vec::new(),
                 stop_sound: false,
                 ended_us: None,
+                again: None,
             });
         }
         for index in 0..self.lines.len() {
@@ -801,6 +808,11 @@ impl Call {
     }
 }
 
+/// Whether the lamp's name, as speech to text writes it, is anywhere among `words`.
+pub(crate) fn names_the_lamp(words: &str) -> bool {
+    asked::has_the_name(words)
+}
+
 impl Line {
     /// Whether a name begun at `began_us` can be this line's opening: not one
     /// begun once the line was over.
@@ -843,6 +855,7 @@ fn verdict_on(line: &Line, settled: bool, now_us: u64) -> CallVerdict {
         over,
         stop_sound: settled && line.stop_at_us.is_some(),
         ended_us: line.ended_us.filter(|_| settled),
+        again: None,
     }
 }
 

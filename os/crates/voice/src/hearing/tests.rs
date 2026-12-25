@@ -117,6 +117,11 @@ fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
     assert_eq!(ended(&mut h), [(line(1), 2 * S, None)]);
     h.words(1, " . ", 2_300 * MS);
     assert_eq!(ended(&mut h), [(line(1), 2 * S, Some(false))]);
+    // No answer is owed to it: the lamp listens again as the next one begins.
+    let listening = VoiceState {
+        state: Voice::Listening,
+    };
+    h.voice_state(&listening, 2_350 * MS);
     h.activity(&activity(7, true, 2_400 * MS), 2_400 * MS);
     h.voice_state(&thinking, 2_500 * MS);
     assert_eq!(ended(&mut h), [(line(2), 2_500 * MS, None)]);
@@ -127,6 +132,7 @@ fn the_ended_turn_says_whether_the_line_had_words_once_they_are_heard_whole() {
     h.words(2, "set a timer", 4 * S);
     assert_eq!(ended(&mut h), [(line(3), 4 * S, Some(true))]);
     // A newer line has begun: its turn is the one kept, never said over.
+    h.voice_state(&listening, 4_500 * MS);
     h.activity(&activity(3, true, 5 * S), 5 * S);
     h.voice_state(&thinking, 6 * S);
     h.activity(&activity(4, true, 6_100 * MS), 6_100 * MS);
@@ -1731,6 +1737,7 @@ fn when_a_line_began_is_known_by_its_id() {
         harm: false,
         cut_answer: false,
         words_unknown: false,
+        again: None,
     };
     let id = format!("began{}-line-1", std::process::id());
     assert_eq!(began(&id), None);

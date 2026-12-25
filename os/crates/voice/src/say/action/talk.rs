@@ -6,11 +6,10 @@
 //! ([`crate::phrases::Phrases::talk`]), with how much of them was heard. A
 //! later piece's goal ends as soon as its words are taken.
 //!
-//! The voice has a turn open for a line it heard and took as for the lamp,
-//! and its talk is said in that. A line only the stream could call has none
-//! (`call/verdict`'s `for_me`), nor has one typed on the lamp itself
-//! ([`crate::typed_line`]), nor a remark, which answers no line: a
-//! turn is opened for their talk, as an exact line's is.
+//! Every talk is said in a turn of its own, opened for it as an exact line's
+//! is: the turn a line was heard in is over once its words are out, and holds
+//! no answer. Only a note of the lamp's own still has its turn open for the
+//! answer, which is then said there.
 use super::{
     Answer, Cancel, Lines, POLL, Pending, STOPPED_BY_ASKER, Slot, TOO_LATE,
     ask::{self, ACT, Ask, End, MIND, Teller},
@@ -23,14 +22,13 @@ use crate::{
     second_provider::{Hand, Handed},
 };
 use pai_bus::{
-    Bus, Subscriber,
+    Bus,
     action::{Goal, Outcome as ResultKind, Server},
 };
-use pai_msgs::{AnswerEnd, CallVerdict, CalledWhy, PhrasesEnd, Priority, TalkPiece};
+use pai_msgs::{AnswerEnd, PhrasesEnd, Priority, TalkPiece};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
-    collections::VecDeque,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU32, AtomicU64, Ordering},
@@ -56,20 +54,22 @@ struct Open {
     talk: String,
     /// Some of its words came.
     worded: bool,
+    /// It answers nobody.
+    remark: bool,
     /// It ended with no word, which no speaker will tell of.
-    quiet: Arc<Mutex<Option<Outcome>>>,
+    quiet: Arc<Mutex<Option<Quiet>>>,
     /// Its goal has not ended.
     watched: mpsc::Receiver<()>,
 }
+
+/// How a talk with no word ended, and whether its turn is still to say so: a
+/// line's answer that failed.
+type Quiet = (Outcome, bool);
 
 pub(super) struct Talks {
     hand: Option<Arc<Mutex<Hand>>>,
     phrases: Arc<Phrases>,
     open: Vec<Open>,
-    verdicts: Option<Subscriber>,
-    /// The newest lines only the stream called: the voice's turn for each is
-    /// over.
-    streams: VecDeque<String>,
 }
 
 /// Whether `body` is a piece of a talk.
@@ -99,40 +99,11 @@ impl Talks {
             .inspect_err(|error| eprintln!("pai-voice: talks in pieces unavailable: {error}"))
             .ok()
             .map(|hand| Arc::new(Mutex::new(hand)));
-        let verdicts = crate::settled::verdicts(bus, "voice_talk")
-            .inspect_err(|error| eprintln!("pai-voice: a talk can't tell whose line: {error}"))
-            .ok();
         Self {
             hand,
             phrases,
             open: Vec::new(),
-            verdicts,
-            streams: VecDeque::new(),
         }
-    }
-
-    /// Keeps the lines only the stream called. Read as they come, on every
-    /// round of the door: a full queue would lose the newest.
-    pub fn read_verdicts(&mut self) {
-        while let Some(Ok(Some(message))) = self.verdicts.as_mut().map(|v| v.recv(Duration::ZERO)) {
-            let Ok(verdict) = message.parse::<CallVerdict>() else {
-                continue;
-            };
-            self.streams.retain(|of| *of != verdict.line);
-            if verdict.called.why == Some(CalledWhy::ForMe) {
-                self.streams.push_back(verdict.line);
-            }
-            if self.streams.len() > crate::settled::KEPT {
-                self.streams.pop_front();
-            }
-        }
-    }
-
-    /// Whether only the stream called `line`. Its verdict came before the
-    /// mind began an answer, so before any piece of one.
-    fn only_streams(&mut self, line: &str) -> bool {
-        self.read_verdicts();
-        self.streams.iter().any(|of| of == line)
     }
 
     /// Takes a piece's goal, or refuses it: a talk to watch for its first.
@@ -213,7 +184,11 @@ impl Talks {
             }
         };
         let claim = ask.as_ref().and_then(|ask| ask.claim.as_ref());
-        let refused = if gate.keeps(unit, claim.map(|claim| claim.priority)) {
+        // One with no words makes no sound for a hold or a claim to keep back: it tells that its
+        // line gets no answer, which is so just after a stop most of all.
+        let refused = if piece.has_nothing() {
+            None
+        } else if gate.keeps(unit, claim.map(|claim| claim.priority)) {
             Some((gate::HELD, End::held()))
         } else {
             let above = held.iter().filter_map(|pending| pending.ask.as_ref());
@@ -243,6 +218,7 @@ impl Talks {
         let mut open = Open {
             talk: piece.talk.clone(),
             worded: false,
+            remark,
             quiet: Arc::default(),
             watched,
         };
@@ -256,21 +232,18 @@ impl Talks {
             return None;
         }
         let cancel = Cancel::default();
-        let no_turn = remark || crate::typed_line::is_one(&line) || self.only_streams(&line);
-        let turn = no_turn.then(|| {
-            let (answer, turn) = mpsc::channel();
-            let mut request = Request::for_talk(line.clone(), !remark, by_us);
-            request.line.for_person = priority_of(ask.as_ref()) == Some(Priority::Person);
-            let _ = lines.ask.send(Asked {
-                expires_at_us: request.expires_at_us(asked_us),
-                read_at_us: asked_us,
-                request,
-                answer,
-                cancel: cancel.clone(),
-                gone: None,
-                guard: None,
-            });
-            turn
+        let own = Own::default();
+        let (answer, turn) = mpsc::channel();
+        let mut request = Request::for_talk(line.clone(), !remark, by_us);
+        request.line.for_person = priority_of(ask.as_ref()) == Some(Priority::Person);
+        let _ = lines.ask.send(Asked {
+            expires_at_us: request.expires_at_us(asked_us),
+            read_at_us: asked_us,
+            request,
+            answer,
+            cancel: own.0.clone(),
+            gone: None,
+            guard: None,
         });
         let heard = Arc::new(AtomicU32::new(0));
         let (send, receive) = mpsc::channel();
@@ -281,6 +254,7 @@ impl Talks {
             line,
             by_us,
             turn,
+            own,
             quiet: open.quiet.clone(),
             cancel: cancel.clone(),
             heard: heard.clone(),
@@ -333,15 +307,21 @@ impl Open {
         if !self.worded
             && let Some(ended) = ended
         {
-            let outcome = match ended {
-                AnswerEnd::Whole => Outcome::Spoken,
-                AnswerEnd::Cut | AnswerEnd::Failed => Outcome::Dropped("no_answer".into()),
+            let quiet = match ended {
+                AnswerEnd::Whole => (Outcome::Spoken, false),
+                AnswerEnd::Cut => (Outcome::Dropped("no_answer".into()), false),
+                AnswerEnd::Failed => (Outcome::Dropped("no_answer".into()), !self.remark),
             };
-            *self.quiet.lock().unwrap_or_else(PoisonError::into_inner) = Some(outcome);
+            *self.quiet.lock().unwrap_or_else(PoisonError::into_inner) = Some(quiet);
         }
         Ok(())
     }
 }
+
+/// Takes back the turn asked for a talk: one that waits is never opened, and
+/// one that says it is cut.
+#[derive(Default)]
+struct Own(Cancel);
 
 /// One talk's goal, from its first piece until its words are over.
 struct Watch {
@@ -350,9 +330,10 @@ struct Watch {
     talk: String,
     line: String,
     by_us: Option<u64>,
-    /// How the turn opened for it goes, if it has one of its own.
-    turn: Option<mpsc::Receiver<Answer>>,
-    quiet: Arc<Mutex<Option<Outcome>>>,
+    /// How the turn asked for it goes.
+    turn: mpsc::Receiver<Answer>,
+    own: Own,
+    quiet: Arc<Mutex<Option<Quiet>>>,
     cancel: Cancel,
     heard: Arc<AtomicU32>,
     send: mpsc::Sender<Answer>,
@@ -368,9 +349,14 @@ impl Watch {
 
     fn run(self) {
         let (mut begun, mut stopped) = (false, false);
+        // Its turn has begun, and how it ended, once it has.
+        let (mut opened, mut turn) = (false, None);
+        // It is still to say that a line has no answer.
+        let mut says_so = false;
         let outcome = loop {
             if !stopped && self.cancel.load(Ordering::Acquire) {
                 stopped = true;
+                self.own.0.store(true, Ordering::Release);
                 // The route has nothing left to stop of one written whole: the turn saying it is cut.
                 self.phrases.take_back(&self.line);
                 self.stop();
@@ -378,25 +364,47 @@ impl Watch {
             let Some(talk) = self.phrases.talk(&self.line) else {
                 break None;
             };
+            // Read after the talk: its own turn says that it begins before it
+            // takes the talk.
+            for told in self.turn.try_iter() {
+                match told {
+                    Answer::Done(outcome) => turn = Some(outcome),
+                    _ => opened = true,
+                }
+            }
             if let (Some(at_us), false) = (talk.begun_us, begun) {
                 begun = true;
                 let _ = self.send.send(Answer::Begun(at_us));
                 // A talk is said to begin as its sound plays.
                 let _ = self.send.send(Answer::Sounded(at_us));
             }
-            if let Some(outcome) = self.over(&talk, stopped) {
+            // Said in the note's own turn: the one asked for it stays shut.
+            if talk.taken && !opened {
+                self.own.0.store(true, Ordering::Release);
+            }
+            if let Some(outcome) = self.over(&talk, stopped, turn.take(), &mut says_so) {
                 break Some(outcome);
             }
             thread::sleep(POLL);
         };
         self.phrases.talk_closed(&self.line);
+        if !opened && !says_so {
+            self.own.0.store(true, Ordering::Release);
+        }
         if let Some(outcome) = outcome {
             let _ = self.send.send(Answer::Done(outcome));
         }
     }
 
-    /// How it went, once it is over.
-    fn over(&self, talk: &Talk, stopped: bool) -> Option<Outcome> {
+    /// How it went, once it is over; `turn` is how its own turn ended, if that
+    /// is told now.
+    fn over(
+        &self,
+        talk: &Talk,
+        stopped: bool,
+        turn: Option<Outcome>,
+        says_so: &mut bool,
+    ) -> Option<Outcome> {
         if let Some(end) = talk.ended {
             self.heard.store(end.heard, Ordering::Release);
             return Some(match end.how {
@@ -406,22 +414,22 @@ impl Watch {
             });
         }
         let mut quiet = self.quiet.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(quiet) = quiet.take() {
+        if let Some((quiet, says)) = quiet.take() {
+            *says_so = says && !stopped;
             return Some(quiet);
         }
         if talk.taken {
             return None;
         }
         // Its own turn was never begun, or ended before a word of it.
-        let turn = self.turn.as_ref().and_then(|turn| turn.try_iter().last());
-        if let Some(Answer::Done(outcome)) = turn {
+        if let Some(outcome) = turn {
             self.stop();
             return Some(outcome);
         }
         if stopped {
             return Some(Outcome::Dropped(STOPPED_BY_ASKER.into()));
         }
-        // No turn of the voice took it in time.
+        // Its turn was not opened in time.
         self.by_us
             .is_some_and(|by_us| by_us <= pai_ipc::monotonic_us())
             .then(|| {

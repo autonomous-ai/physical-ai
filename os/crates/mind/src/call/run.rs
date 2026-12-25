@@ -12,9 +12,10 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
-    Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic, HearingLine,
-    HearingTurn, Level, LineSource, NameHeard, RobotOutcome, SaidLine, SkillEvent, StopHeard,
-    StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState, WorldState, WorldView,
+    Acting, Actor, AgainHad, BodyLease, BodyNow, BodyPosture, CallKind, CallVerdict, Diagnostic,
+    HearingLine, HearingTurn, Level, LineSource, MindHearRequest, NameHeard, RobotOutcome,
+    SaidLine, SkillEvent, StopHeard, StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState,
+    WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -107,6 +108,38 @@ fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subsc
     bus.subscribe_typed(topic, SUBSCRIBER, type_name)
 }
 
+/// Who answers the lines, and the runtime that is done on.
+pub type Answering = (Arc<Mind>, tokio::runtime::Handle);
+
+/// The last word on each line the judge remembers, for the second reading of those that have one
+/// (contract 0.265).
+#[derive(Default)]
+struct Settled {
+    /// With each, whether how its second reading went was handed on.
+    verdicts: Vec<(CallVerdict, bool)>,
+    /// To be said now: the mind has how the reading went.
+    had: Vec<CallVerdict>,
+}
+
+impl Settled {
+    /// How a line's second reading went, said until it is had. One that isn't settled yet is said again, and
+    /// had then: the talk begins on its settled verdict.
+    fn read_again(&mut self, read: MindHearRequest, answering: Option<&Answering>) {
+        let of = (self.verdicts.iter_mut()).find(|(verdict, _)| verdict.line == read.line);
+        let Some((verdict, handed)) = of else { return };
+        // Handed on first: once it is said to be had, nobody says it again.
+        if !std::mem::replace(handed, true)
+            && let Some((mind, runtime)) = answering
+        {
+            aloud::goes_on(mind, runtime, read);
+        }
+        self.had.push(CallVerdict {
+            again: Some(AgainHad::Had),
+            ..verdict.clone()
+        });
+    }
+}
+
 /// How a line nothing called is asked about: the model, and the runtime its answers come on.
 pub struct Asking {
     pub model: Arc<dyn Model>,
@@ -127,6 +160,7 @@ impl Asking {
         now_us: u64,
         told: &mpsc::Sender<(String, Answer)>,
         talk: Option<Line>,
+        nearly: Option<f32>,
     ) -> bool {
         let world = bus
             .latest(WorldState::TOPIC)
@@ -137,6 +171,7 @@ impl Asking {
         let Some(heard) = world.and_then(|world| Heard::of(line, now_us, &world)) else {
             return false;
         };
+        let heard = Heard { nearly, ..heard };
         let (model, line, told) = (Arc::clone(&self.model), line.line.clone(), told.clone());
         let talk = self.talk.clone().zip(talk);
         self.runtime.spawn(async move {
@@ -184,8 +219,13 @@ impl Asking {
 }
 
 /// Judges every line until `stop`, and then says that it stops on purpose. `bus` is the program's,
-/// on the scene's clock when it runs on one.
-pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::Result<()> {
+/// on the scene's clock when it runs on one. `answering` is handed how a line's second reading went.
+pub fn serve(
+    bus: &Bus,
+    asking: Option<&Asking>,
+    answering: Option<&Answering>,
+    stop: &AtomicBool,
+) -> std::io::Result<()> {
     let mut turns = bus.subscribe_typed(HearingTurn::TOPIC, SUBSCRIBER, HearingTurn::TYPE)?;
     let mut names = bus.subscribe_typed(NameHeard::TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
     let mut nears = bus.subscribe_typed(NameHeard::NEAR_TOPIC, SUBSCRIBER, NameHeard::TYPE)?;
@@ -202,6 +242,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
     let mut lines = bus.subscribe_typed(HearingLine::TOPIC, SUBSCRIBER, HearingLine::TYPE)?;
     // The lines just over, until the look they came in has asked about them.
     let mut over: Vec<HearingLine> = Vec::new();
+    let mut settled = Settled::default();
     let (told, answers) = mpsc::channel::<(String, Answer)>();
     let mut out =
         bus.publisher_declared(CallVerdict::TOPIC, &CallVerdict::declaration(), PUBLISHER)?;
@@ -357,6 +398,12 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
         any |= take(&mut lines, &mut counts, |message| {
             match message.parse::<HearingLine>() {
                 Ok(line) if line.check().is_ok() => {
+                    if let Some(read) = aloud::how_it_went(&line)
+                        && call.knows(&line.line)
+                    {
+                        settled.read_again(read, answering);
+                        return true;
+                    }
                     let before = call.stop_stands(&line.line).filter(|_| line.r#final);
                     call.words(&line, clock_now());
                     // Why a near hearing called or didn't: how its words open, by
@@ -421,9 +468,10 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             let talk = line
                 .zip(call.if_for_me(&id, now_us))
                 .and_then(|(line, yes)| aloud::line_of(line.clone(), &yes));
-            let asked = asking
-                .zip(line)
-                .filter(|(asking, line)| asking.ask(bus, line, now_us, &told, talk.clone()));
+            let nearly = call.nearly_named(&id);
+            let asked = asking.zip(line).filter(|(asking, line)| {
+                asking.ask(bus, line, now_us, &told, talk.clone(), nearly)
+            });
             if let Some((asking, _)) = asked {
                 if let Some((mind, talk)) = asking.talk.as_ref().zip(talk) {
                     mind.begin(talk, &asking.runtime);
@@ -434,9 +482,16 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             }
         }
         over.clear();
+        for had in settled.had.drain(..) {
+            let _ = out.publish_json(now_us, &had);
+        }
         for verdict in verdicts {
             if verdict.check().is_err() {
                 continue;
+            }
+            if verdict.settled {
+                settled.verdicts.retain(|(of, _)| call.knows(&of.line));
+                settled.verdicts.push((verdict.clone(), false));
             }
             // Each line once, by its settled verdict.
             if verdict.settled && verdict.called.open {

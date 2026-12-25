@@ -1,30 +1,23 @@
-//! Long work for the lamp's agent (`pai-tasks`), handed over by the action layer (`pai-act`), with R12's yes checked in code
-//! (`docs/brain-v3-mind-checklist.md`, rows 33, 135 and 155): a task handed to an agent always
-//! gets its own yes.
+//! Long work for the lamp's agent (`pai-tasks`), handed over by the action layer (`pai-act`).
 //!
-//! - [`START_TASK`] offers the work, by `act/ask` (`crates/act/src/tasks.rs`). Nothing starts; the
-//!   model reads the work back and asks.
-//! - [`CONFIRM_TASK`] starts it on a later line's yes, by `act/ask` too, naming the ask that
-//!   offered it. `pai-tasks` weighs that yes itself.
-//! - [`STOP_TASK`] stops work under way, by `act/ask` too, on the person's word alone: a stop needs no
-//!   yes. With several going, the model is given them and asks which.
-//! - A plain no ([`plain_no`]) drops it. Work the mind lets go (declined, replaced, lapsed) is
-//!   never asked again: it lapses in pai-tasks after `CONFIRM_MS`.
-//!
-//! The mind keeps the one offer waiting ([`Offer`]) and decides in code whether a yes may start
-//! it ([`unconfirmable`]); the model is offered [`CONFIRM_TASK`] only while one could.
+//! - [`START_TASK`] starts the work, by `act/ask` (`crates/act/src/tasks.rs`): the person's asking is
+//!   the yes, as for a skill ([`START_SKILL`]). The model is told that it has begun, or why it hasn't.
+//! - [`STOP_TASK`] stops work under way, by `act/ask` too, on the person's word alone. With several
+//!   going, the model is given them and asks which.
 use crate::bus_door::SOURCE;
 use pai_bus::Bus;
 use pai_bus::service::Writer;
-use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, PersonSlot, TasksRequest};
+use pai_msgs::{ActAskReply, ActFrom, ActRequest, Claim, TasksRequest};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Long work offered to the lamp's agent: prepared by pai-tasks, read back, not started.
+/// Long work handed to the lamp's agent: it starts at once.
 pub const START_TASK: &str = "start_agent_task";
-/// Starts a skill the agent does by its page (contracts 0.200 and 0.217), on the asking alone: it does
-/// only what the lamp itself may do, so R12's yes is for the open work of [`START_TASK`].
+/// What the talk is told of work it has just handed over.
+pub const WORK_BEGUN: &str = "Your agent is doing it now. You are told when it is over, with what \
+                              came of it.";
+/// Starts a skill the agent does by its page (contracts 0.200 and 0.217).
 pub const START_SKILL: &str = "start_skill";
 /// What the talk is told of a skill it has just started. With "ok" alone it played its own version
 /// beside the agent (the PM's test on the lamp, 25 Dec 17:21 to 17:48).
@@ -34,27 +27,11 @@ pub const SKILL_BEGUN: &str = "Your agent is doing it now, as you. You are told 
 /// the acts the talk marks beside its agent (core-loop-m2's count, 25 Dec).
 pub const SKILL_HAS: &str = "busy with it until it is over: a move of yours now is lost, and a \
                              light of yours hides its own";
-/// The prepared work started, on the person's yes, by `tasks/run`.
-pub const CONFIRM_TASK: &str = "confirm_agent_task";
 /// Work under way stopped, when the person asks.
 pub const STOP_TASK: &str = "stop_agent_task";
-/// A yes counts this long after the work was prepared: a copy of the voice's `CONFIRM_WITHIN`
-/// and pai-tasks' `CONFIRM_MS`, past which the prepared work has expired.
-pub const CONFIRM_WITHIN: Duration = Duration::from_secs(120);
-/// Time the model's answer is given before the offer lapses: a yes is offered [`CONFIRM_TASK`]
-/// only with this much left. The fast model's first-piece ceiling.
-pub const ANSWER_MARGIN: Duration = crate::model::FIRST_WITHIN;
 /// The action layer, the one server whose answers about work are taken
 /// (`deploy/product/pai-act.service`).
 const ACT: &[Writer] = &[Writer::new("pai-act.service", "pai")];
-
-/// The note the model is given beside a later line while prepared work waits for its yes: the
-/// voice's `pending_note` text, word for word (its plain case), `who` the one doing the work.
-pub fn pending_note(who: &str) -> String {
-    format!(
-        "(For you to know, not to answer: you have prepared a task for {who} and asked the person whether to start it. If they say yes now, call {CONFIRM_TASK}; do not call {START_TASK} again for that work.)"
-    )
-}
 
 /// The work going, as a person who said "stop that" was asked which.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,27 +64,22 @@ pub fn which_note(asked: &AskedWhich, person: Option<&str>, now_us: u64) -> Stri
     )
 }
 
-/// The voice's note when the person said a plain no to the work read back
-/// (`crates/voice/src/agent_tasks.rs`, `DECLINED_NOTE`), word for word.
-pub const DECLINED_NOTE: &str = "(For you to know: they said no to the task you read back. It is dropped and nothing was started. Say only, in the conversation's language, that you won't start it. Call nothing.)";
-
 fn function(name: &str, description: &str, parameters: Value) -> Value {
     json!({"type": "function", "function": {
         "name": name, "description": description, "parameters": parameters,
     }})
 }
 
-/// The task functions the model is offered, with the voice's names and wire: [`CONFIRM_TASK`]
-/// only while prepared work waits for a yes this line could give.
-pub fn tools(waiting: bool) -> Vec<Value> {
-    let mut tools = vec![
+/// The task functions the model is offered, with the voice's names and wire.
+pub fn tools() -> Vec<Value> {
+    vec![
         function(
             START_TASK,
-            "Prepare long work the person asks for (writing or changing code, research, making a \
-         file or an app) for the lamp's agent, which does it and tells them when it is done. \
-         Call it only when they ask for such work, with the work in their words, whole. It does \
-         not start the work: read the work back in a few words and ask if you should hand it \
-         over. Never do the work yourself.",
+            "Start long work the person asks for (writing or changing code, research, making a \
+         file or an app): the lamp's agent does it, and they are told when it is done. Call it \
+         when they ask for such work, or say yes to it, with the work in their words, whole. It \
+         starts at once: say in a few words what your agent is doing. If you aren't sure what \
+         they want, ask first. Never do the work yourself.",
             json!({"type": "object", "properties": {
                 "task": {"type": "string", "description": "The work, as the person asked for it."},
                 "on": {"type": "string", "description": "Only when they said where this work is to be \
@@ -131,17 +103,7 @@ pub fn tools(waiting: bool) -> Vec<Value> {
                 "description": "The work's number, once you know which they mean, from what you are \
                                 told of the work or from this. Leave it out otherwise."}}}),
         ),
-    ];
-    if waiting {
-        tools.push(function(
-            CONFIRM_TASK,
-            "Start the work you prepared with start_agent_task. Call it only when the person has \
-             just said yes to the work you read back; never on your own, and not if they said no \
-             or something else. Say in a few words that you are handing it over.",
-            json!({"type": "object", "properties": {}}),
-        ));
-    }
-    tools
+    ]
 }
 
 /// A skill the lamp's agent does by its page (contract 0.200), as `skills/brief` lists it.
@@ -219,7 +181,10 @@ pub fn every_tool() -> Vec<Value> {
         does: String::new(),
         camera_waits: false,
     };
-    tools(true).into_iter().chain(skill_tool(&[any])).collect()
+    (tools().into_iter())
+        .chain(skill_tool(&[any]))
+        .chain([crate::sign_in::tool()])
+        .collect()
 }
 
 /// One ask about work: its id, its cause (the line it answers, or the lamp's own act it goes
@@ -237,21 +202,6 @@ pub struct TaskAsk {
     pub claim: Claim,
 }
 
-/// Work pai-tasks prepared: the ask that offered it, which its start names, and where it goes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Prepared {
-    pub offer: String,
-    pub target: String,
-}
-
-/// Why work was not started, or may not have been.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NotRun {
-    pub why: String,
-    /// Whether the offer still waits: it surely did not start, and a later yes may start it.
-    pub waits: bool,
-}
-
 /// Why no work was stopped, or isn't known to have been.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NotStopped {
@@ -263,51 +213,17 @@ pub struct NotStopped {
 /// Where long work goes: the action layer on the bus, or a test's list. Blocking: the mind calls it
 /// off its answer's task. Each answer is Ok, or a short refusal code.
 pub trait Tasks: Send + Sync + 'static {
-    /// The work, in the person's words (private: only on the ask), prepared and not started.
-    fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String>;
+    /// The work, in the person's words (private: only on the ask), started under the ask's id: where
+    /// it goes.
+    fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String>;
     /// `skill` started for what the person asked, `task`, in their words.
     fn skill(&self, ask: &TaskAsk, skill: &str, task: &str) -> Result<(), String>;
-    /// The prepared work started, under the ask's id.
-    fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun>;
     /// Work under way stopped: the one numbered `task`, or the only one going. What came of it, or a
     /// short code, with the work going when the person has to say which.
     fn stop(&self, ask: &TaskAsk, task: Option<u64>) -> Result<Value, NotStopped>;
-}
-
-/// Work prepared and read back, waiting for its person's yes.
-#[derive(Debug, Clone)]
-pub(crate) struct Offer {
-    /// The offer's line, and the person who said it.
-    pub line: String,
-    pub who: Option<PersonSlot>,
-    pub prepared: Prepared,
-    pub at: Instant,
-    /// The revocation counter right after its start: kept only if no no or start moved it since.
-    pub generation: u64,
-}
-
-/// Codes of a [`CONFIRM_TASK`] the mind refused itself, told to the model and in the decision.
-pub mod confirm_refused {
-    /// No prepared work waits.
-    pub const NO_OFFER: &str = "no_offer";
-    /// The confirm came in the offer's own answer, before any yes.
-    pub const SAME_LINE: &str = "same_line";
-    /// Past [`super::CONFIRM_WITHIN`].
-    pub const LAPSED: &str = "lapsed";
-}
-
-/// Why a yes on `line` could not start `offer`, `margin` before its time is up; None when it
-/// could. As the voice's `may_confirm`, and contract 0.6's consent: a later line within the time
-/// allowed, with no check of who said it. The offer's `who` is kept for the record (the journal
-/// line of each start): refusing two placed people waits for a test with real people.
-pub(crate) fn unconfirmable(offer: &Offer, line: &str, margin: Duration) -> Option<&'static str> {
-    if offer.line == line {
-        Some(confirm_refused::SAME_LINE)
-    } else if offer.at.elapsed() + margin > CONFIRM_WITHIN {
-        Some(confirm_refused::LAPSED)
-    } else {
-        None
-    }
+    /// The person's computer signed in ([`ActRequest::SIGN_IN`]): what `pai-tasks` says of it now, the
+    /// code or the account with it, or a short code.
+    fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String>;
 }
 
 /// The most bytes of a code the decision and the model are given, as a decision's setting holds.
@@ -324,60 +240,10 @@ pub fn short_code(code: &str) -> String {
     }
 }
 
-/// The words a plain no is made of, at least one of them, and the words it may have beside them:
-/// copies of the voice's `NO_WORDS` and `NO_BESIDE` (`crates/voice/src/services.rs`), its
-/// Vietnamese words with them.
-pub(crate) const NO_WORDS: [&str; 13] = [
-    "no", "nope", "nah", "don't", "dont", "cancel", "stop", "không", "đừng", "thôi", "hủy", "huỷ",
-    "never",
-];
-const NO_BESIDE: [&str; 9] = [
-    "please", "lamp", "hey", "it", "that", "thanks", "mind", "now", "đi",
-];
-
-/// Whether `words` are a plain no and nothing else ("No.", "Don't start it.", "Cancel."): a copy
-/// of the voice's `plain_no` (`crates/voice/src/services.rs`). At most six words, no question, a
-/// no word in it, and "send", "start", "begin", "do" or "run" only after "don't", "dont" or
-/// "đừng", so "no, start it" is never a no.
-pub fn plain_no(words: &str) -> bool {
-    if words.trim_end().ends_with('?') {
-        return false;
-    }
-    let words: Vec<String> = words
-        .split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’'))
-        .map(|word| {
-            word.trim_matches(['\'', '’'])
-                .replace('’', "'")
-                .to_lowercase()
-        })
-        .filter(|word| !word.is_empty())
-        .collect();
-    if words.is_empty() || words.len() > 6 {
-        return false;
-    }
-    let mut no = false;
-    let mut negated = false;
-    for word in &words {
-        let word = word.as_str();
-        if NO_WORDS.contains(&word) {
-            no = true;
-            negated |= matches!(word, "don't" | "dont" | "đừng");
-        } else if matches!(word, "send" | "gửi" | "start" | "begin" | "do" | "run") {
-            if !negated {
-                return false;
-            }
-        } else if !NO_BESIDE.contains(&word) {
-            return false;
-        }
-    }
-    no
-}
-
 /// The longest `pai-act` takes for one ask about work: a copy of its `tasks::TASK_LIMIT`.
 const TASK_LIMIT: Duration = Duration::from_millis(3_500);
 
-/// Long work asked of `pai-act` (`act/ask`), which asks pai-tasks: a `task` with the work is an
-/// offer, one with `start` starts what that ask offered. The ask's id is the act's, so
+/// Long work asked of `pai-act` (`act/ask`), which asks pai-tasks. The ask's id is the act's, so
 /// `robot/outcome` names it. A skill is asked of pai-tasks itself (`tasks/request`).
 pub struct ActTasks {
     bus: Bus,
@@ -457,7 +323,7 @@ fn by(ask: &TaskAsk) -> Value {
 }
 
 impl Tasks for ActTasks {
-    fn prepare(&self, ask: &TaskAsk, task: &str) -> Result<Prepared, String> {
+    fn start(&self, ask: &TaskAsk, task: &str) -> Result<String, String> {
         let mut args = by(ask);
         if let Some(on) = &ask.on {
             args[ActRequest::ON] = json!(on);
@@ -465,18 +331,13 @@ impl Tasks for ActTasks {
         // `work` holds it whole, however long; `what` only names it.
         let reply = self.ask(
             ask,
-            json!({"action": {"kind": "task", "what": "offer", "args": args}, "work": task}),
+            json!({"action": {"kind": "task", "what": "start", "args": args}, "work": task}),
         )?;
         match reply.turn.as_str() {
-            "given" => Ok(Prepared {
-                offer: ask.id.clone(),
-                target: reply
-                    .result
-                    .as_ref()
-                    .and_then(|result| result["target"].as_str())
-                    .ok_or_else(|| "no_answer".to_owned())?
-                    .to_owned(),
-            }),
+            "given" => (reply.result.as_ref())
+                .and_then(|result| result["target"].as_str())
+                .map(str::to_owned)
+                .ok_or_else(|| "no_answer".to_owned()),
             _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }
@@ -504,20 +365,14 @@ impl Tasks for ActTasks {
         (self.outcomes.began(&ask.id, until)).unwrap_or_else(|| Err("no_answer".to_owned()))
     }
 
-    fn run(&self, ask: &TaskAsk, prepared: &Prepared) -> Result<(), NotRun> {
-        let args = json!({ActRequest::START: prepared.offer});
-        let request = json!({"action": {"kind": "task", "what": "start", "args": args}});
-        let reply = self.ask(ask, request).map_err(|why| NotRun {
-            // Nobody there, or not let in: nothing was asked. With no answer it may have been.
-            waits: why != "no_answer",
-            why,
-        })?;
+    fn sign_in(&self, ask: &TaskAsk, what: Value) -> Result<Value, String> {
+        let mut args = by(ask);
+        args[ActRequest::SIGN_IN] = what;
+        let action = json!({"kind": "task", "what": "sign_in", "args": args});
+        let reply = self.ask(ask, json!({"action": action}))?;
         match reply.turn.as_str() {
-            "given" => Ok(()),
-            _ => Err(NotRun {
-                waits: reply.result.is_some_and(|result| result["waits"] == true),
-                why: reply.why.unwrap_or_else(|| "refused".to_owned()),
-            }),
+            "given" => reply.result.ok_or_else(|| "no_answer".to_owned()),
+            _ => Err(reply.why.unwrap_or_else(|| "refused".to_owned())),
         }
     }
 

@@ -296,6 +296,7 @@ mod tests {
                 listening: false,
                 accent: 0,
                 accent_at_us: 0,
+                own_light: false,
             })
         } else {
             None

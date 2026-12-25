@@ -525,6 +525,48 @@ mod tests {
         }
     }
 
+    /// Somebody comes back under a new id and is the focus. A look later the eyes know who it is, and
+    /// the world gives them the track they had before. They are looked at all the while, and whoever
+    /// is beside them isn't taken for them.
+    #[test]
+    fn who_is_known_again_stays_the_focus() {
+        for beside in [false, true] {
+            let (mut attention, mut world) = (Attention::new(), WorldIn::default());
+            let mut looks = |track: &str, ids: &[&str], now_us: u64| {
+                let face = |id: &str, x: f64, facing: bool| {
+                    json!({ "id": id, "xmin": x - 0.1, "ymin": 0.3, "xmax": x + 0.1, "ymax": 0.6,
+                            "confidence": 0.9, "facing": facing })
+                };
+                let person = |track: &str, ids: &[&str], facing: bool| {
+                    json!({ "track": track, "ids": ids, "known": false, "near": true,
+                            "facing": facing, "speaking": false, "here_s": 1 })
+                };
+                let mut faces = vec![face("f2", 0.3, true)];
+                let mut people = vec![person(track, ids, true)];
+                if beside {
+                    faces.push(face("f9", 0.7, false));
+                    people.push(person("f9", &["f9"], false));
+                }
+                let mut view = picture(json!({ "faces": { "at_us": now_us, "faces": faces } }));
+                view.people = serde_json::from_value(json!(people)).unwrap();
+                world.feed(&mut attention, &view, now_us);
+                let focus = attention.focus(now_us);
+                let aim = focus.aim.map(|aim| (aim.x * 10.0).round());
+                (focus.track, focus.why, aim)
+            };
+            let facing = Some(crate::Why::Facing);
+            let aim = Some(3.0);
+            for ms in [0, 200] {
+                let seen = looks("f2", &["f2"], T0 + ms * 1_000);
+                assert_eq!(seen, (Some("f2".to_owned()), facing, aim), "{beside} {ms}");
+            }
+            for ms in [400, 600, 800, 1_000, 1_200] {
+                let seen = looks("f1", &["f1", "f2"], T0 + ms * 1_000);
+                assert_eq!(seen, (Some("f1".to_owned()), facing, aim), "{beside} {ms}");
+            }
+        }
+    }
+
     /// Two people at the desk, neither looking at the lamp. One reads, their
     /// face is lost, and the eyes find it under another id: the world says it is
     /// the same person's, so nobody has come and the head isn't turned. Somebody

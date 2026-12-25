@@ -2003,38 +2003,32 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
     );
 }
 
-/// #1144: the ring asks for no frame while a skill's sound plays; the loop
-/// tells it so (`tell_ring_of_turn`), and only the head tap's "hm?" is shown.
+/// #1144: a skill's sound shows no face; the loop tells the ring so
+/// (`tell_ring_of_turn`), which goes on in the lamp's own light. Only the
+/// head tap's "hm?" is shown.
 #[test]
-fn the_ring_prepares_no_frame_for_a_skill_sound() {
-    // Without telling the ring, a skill's sound turn gets a frame: the
-    // control.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    assert!(
-        ring.prepare(&mut owner, now()).unwrap().is_some(),
-        "the control shows the frame the sound must not have"
-    );
-    // Told as the loop tells it: nothing, in that pass and after.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let origin = reply.as_ref().unwrap().notice.origin();
-    assert_eq!(origin, SpeechOrigin::SkillSound);
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false, false);
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
+fn a_skill_sound_leaves_the_ring_in_the_lamps_own_light() {
+    // Told as the loop tells it, and not told: the control.
+    for told in [true, false] {
+        let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![4_000; 4_800]);
+        let mut owner = resting_owner();
+        let (mut reply, mut pending, mut trace) = (None, None, SessionState::default());
+        let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
+        assert!(take_sound(
+            &mut says, &now_is, &mut owner, &mut reply, &mut trace
+        ));
+        let origin = reply.as_ref().unwrap().notice.origin();
+        assert_eq!(origin, SpeechOrigin::SkillSound);
+        let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
+        let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+        if told {
+            tell_ring_of_turn(&mut ring, Some(origin), false);
+        }
+        let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+        assert_eq!(frame.phase, crate::ring_wire::RingPhase::Speaking);
+        assert_eq!(frame.own_light, told);
+        assert_eq!(ring.shown(frame.snapshot, 1).face.is_none(), told);
+    }
 }
 
 /// The local leader's lamp-29e7 finding, 4 Nov: a computer's exact line
@@ -2068,14 +2062,8 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     let bus = pai_bus::Bus::new(&folder).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
-    tell_voice_of_turn(
-        &mut out,
-        owner.snapshot(now()).unwrap(),
-        Some(origin),
-        false,
-        false,
-        monotonic_us(),
-    );
+    let phase = voice_phase(owner.snapshot(now()).unwrap(), Some(origin), false, false);
+    out.state(phase, monotonic_us());
     let message = bus.latest(pai_msgs::VoiceState::TOPIC).unwrap().unwrap();
     assert_eq!(
         message.parse::<pai_msgs::VoiceState>().unwrap().state,
@@ -2084,7 +2072,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     // Told as the loop tells it: a frame, and another later in the line.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false, false);
+    tell_ring_of_turn(&mut ring, Some(origin), false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_some());
     // Played, the line's own level is what the speaking face follows.
     let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
@@ -2111,7 +2099,7 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
                     signs: quiet_line::Signs,
                     snapshot: Snapshot| {
         let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
-        tell_voice_of_turn(&mut out, snapshot, None, held, false, monotonic_us());
+        out.state(voice_phase(snapshot, None, held, false), monotonic_us());
         bus.latest(pai_msgs::VoiceState::TOPIC)
             .unwrap()
             .unwrap()
@@ -2147,21 +2135,15 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
         pai_msgs::Voice::Listening
     );
     let _ = std::fs::remove_dir_all(&folder);
-    // The ring as the loop tells it: no frame for a held line, the
-    // listening face once it is shown.
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, None, true, false);
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
-    tell_ring_of_turn(&mut ring, None, false, false);
-    let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
-    assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
-    assert!(!frame.listening);
-    // A call shown late (the first builder on #9042): the ring's face is
-    // the listening one, as for the head tap's "hm?", by the same gate.
-    let mut late = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut late, None, false, true);
-    let frame = late.prepare(&mut owner, now()).unwrap().unwrap();
-    assert!(frame.listening);
+    // The ring as the loop tells it: the lamp's own light for a held line,
+    // and still once it is called, as `pai-expression` lifts it for the call.
+    for held in [true, false] {
+        let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+        tell_ring_of_turn(&mut ring, None, held);
+        let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+        assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
+        assert!(frame.own_light && !frame.listening);
+    }
 }
 
 /// #8773 beside #8875: the talk a skill's say waits out
@@ -2214,34 +2196,6 @@ fn an_add_ons_quoted_say_is_taken_by_the_second_route_alone() {
     assert_eq!(quoted_refused(false, "second"), None);
 }
 
-/// "Lamp, go to sleep" (#3748, the reviewer-lead's P2 on #3835): its sleep
-/// is asked only once its line was heard whole, through the same turn's end
-/// a say's `spoken` takes.
-#[test]
-fn a_sleep_asked_aloud_is_asked_once_its_line_is_heard_whole() {
-    let mut test = Test::new();
-    let turn = test.reply.as_ref().unwrap().owner.turn();
-    let mut sleep = SleepOwed::default();
-    sleep.asked(turn, monotonic_us());
-    let first = test.generation(17);
-    test.accept(&first, 240);
-    assert_eq!(
-        sleep.due(test.reply.as_ref(), monotonic_us()),
-        None,
-        "playing"
-    );
-    test.provider_complete();
-    test.retire(&first);
-    let current = test.reply.as_mut().unwrap();
-    assert!(current.settled(&test.pending));
-    test.owner.complete_turn(now(), current.owner).unwrap();
-    test.snapshot = test.owner.snapshot(now()).unwrap();
-    sleep.turn_ended(current, &test.pending, test.snapshot);
-    test.reply = None;
-    assert_eq!(sleep.due(None, monotonic_us()), Some(turn));
-    assert_eq!(sleep.due(None, monotonic_us()), None, "once");
-}
-
 /// lamp-52e6, 28 Oct (#4035): a line played to its end through a yield that resumed, with a playback gap and nobody's
 /// turn taken over it, is heard through: not heard whole.
 #[test]
@@ -2264,68 +2218,6 @@ fn a_line_played_through_with_a_gap_is_heard_through_but_not_whole() {
             "a gap is still no whole line for every other reader"
         );
     }
-}
-
-/// The person cuts in ("wait, no") while the lamp says its line: the turn
-/// is cancelled, and no sleep is ever asked.
-#[test]
-fn a_sleep_asked_aloud_is_dropped_when_the_person_cuts_in() {
-    let mut test = Test::new();
-    let turn = test.reply.as_ref().unwrap().owner.turn();
-    let mut sleep = SleepOwed::default();
-    sleep.asked(turn, monotonic_us());
-    let first = test.generation(17);
-    test.accept(&first, 120);
-    cancel_reply(
-        &mut test.owner,
-        &mut test.reply,
-        &mut test.trace,
-        "user_interrupted",
-    )
-    .unwrap();
-    assert_eq!(sleep.due(test.reply.as_ref(), monotonic_us()), None);
-    // Nor later, past its cap.
-    let later = monotonic_us() + crate::sleep_asked::LINE_PLAYED_WITHIN_US + 1;
-    assert_eq!(sleep.due(None, later), None);
-}
-
-/// A turn that ends with nothing played closes no microphone.
-#[test]
-fn a_sleep_asked_aloud_is_dropped_when_its_turn_has_no_audio() {
-    let mut test = Test::new();
-    let turn = test.reply.as_ref().unwrap().owner.turn();
-    let mut sleep = SleepOwed::default();
-    sleep.asked(turn, monotonic_us());
-    test.provider_complete();
-    let current = test.reply.as_mut().unwrap();
-    assert!(current.settled(&test.pending));
-    test.owner.complete_turn(now(), current.owner).unwrap();
-    test.snapshot = test.owner.snapshot(now()).unwrap();
-    sleep.turn_ended(current, &test.pending, test.snapshot);
-    test.reply = None;
-    assert_eq!(sleep.due(None, monotonic_us()), None);
-}
-
-/// Its cap passed with the line still sounding: asked; passed with nothing
-/// sounded yet: dropped.
-#[test]
-fn at_its_cap_a_sleep_is_asked_only_if_its_line_has_sounded() {
-    let mut test = Test::new();
-    let turn = test.reply.as_ref().unwrap().owner.turn();
-    let at = monotonic_us();
-    let cap = at + crate::sleep_asked::LINE_PLAYED_WITHIN_US;
-    let mut sleep = SleepOwed::default();
-    sleep.asked(turn, at);
-    assert_eq!(sleep.due(test.reply.as_ref(), cap), None, "nothing sounded");
-    sleep.asked(turn, at);
-    let first = test.generation(17);
-    test.accept(&first, 240);
-    assert_eq!(
-        sleep.due(test.reply.as_ref(), cap - 1),
-        None,
-        "before the cap"
-    );
-    assert_eq!(sleep.due(test.reply.as_ref(), cap), Some(turn));
 }
 
 /// The speaker's ownership ledger, given each authority the coordinator
@@ -2409,8 +2301,8 @@ impl LedgerSpeaker {
     }
 }
 
-/// lamp-52e6, 30 Oct (#3748 part 3): "Lamp, go to sleep" while the model's
-/// turn still had audio queued at the speaker. Its turn is cut for the
+/// lamp-52e6, 30 Oct (#3748 part 3): asked to sleep while the model's
+/// turn still had audio queued at the speaker (the button's hold does it now). Its turn is cut for the
 /// cached sleep line, which plays as a turn of its own; then the person
 /// speaks over the line. The cut's audio was kept as a cancelled tail
 /// superseded by the line's turn, which only a person's interruption may
@@ -2418,7 +2310,7 @@ impl LedgerSpeaker {
 /// audio an expected discard, and the person's line over the sleep line
 /// supersedes it as any interruption does.
 #[test]
-fn a_sleep_asked_aloud_over_queued_audio_cuts_it_and_the_person_may_speak_over_its_line() {
+fn a_sleep_line_over_queued_audio_cuts_it_and_the_person_may_speak_over_it() {
     let (mut owner, current, permit) = active_reply();
     let mut trace = SessionState::default();
     let asked = current.owner;
@@ -2452,7 +2344,7 @@ fn a_sleep_asked_aloud_over_queued_audio_cuts_it_and_the_person_may_speak_over_i
         &mut owner,
         &mut reply,
         NoticeDelivery::sound(SpeechOrigin::SleepBreath, vec![1_234; 480]),
-        "asked_sleep_line",
+        "button_sleep_line",
         "test",
         0,
         PlayoutStart::default(),

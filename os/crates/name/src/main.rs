@@ -5,6 +5,7 @@ use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
 use pai_name::{
     follows::{Follows, Source},
     hear::Hearer,
+    own,
     quiet::{self, Loudness, Quiet},
     said::{GAP, Hearings},
 };
@@ -15,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const USAGE: &str = "usage: pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--steps SCORE] [--bus-root ABSOLUTE_DIR]\n       pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
+const USAGE: &str = "usage: pai-name --models ABSOLUTE_DIR [--name-model ABSOLUTE_FILE] [--microphone mic1|mic2] [--least SCORE] [--step-ms 80|40|20|10] [--near SCORE] [--nearing SCORE] [--bus-root ABSOLUTE_DIR]\n       pai-name check MODELS_DIR [--name-model ABSOLUTE_FILE] [--step-ms 80|40|20|10 [--wake SCORE]] FILE...";
 const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs/name.md.
 
   --models      a directory holding melspectrogram.onnx, embedding_model.onnx and name.onnx
@@ -27,14 +28,13 @@ const HELP: &str = "Hears the lamp's name in what its microphone hears. See docs
                 scored where it lies (#694); the models' work grows as many times (80)
   --near        also say each hearing that reaches this lower bar, 0.05 to under --least,
                 on name/near when it is over, with its highest score; nothing else changes.
-  --steps       also say every step's score at this or over, 0.05 to under 1, on name/step
-                as it comes, with the time of its sound: what the voice's words rule reads
-                (PAI_NAME_WORDS, #9697).
-                Nothing else changes. Off unless set
+  --nearing     also say the first sign of each hearing that reaches this score, 0.05 to
+                under --least, on name/nearing, while the word is still being said.
   --bus-root    the bus's directory (PAI_BUS_ROOT, or /run/pai-bus)
 
 It listens to MICROPHONE/audio and publishes name/rising as each hearing begins,
-name/heard when it is over, name/near with --near, and how it is on diagnostics.
+name/heard when it is over, name/near with --near, name/nearing with --nearing, and how
+it is on diagnostics.
 It keeps no sound and writes none down.
 
 pai-name check MODELS_DIR FILE... runs the same models over files of sound (16 kHz, one
@@ -68,8 +68,8 @@ struct Arguments {
     step_ms: usize,
     /// `--near`: the lower bar of the hearings said on `name/near`.
     near: Option<f32>,
-    /// `--steps`: the lowest score of the steps said on `name/step`.
-    steps: Option<f32>,
+    /// `--nearing`: the bar of the first signs said on `name/nearing`.
+    nearing: Option<f32>,
     bus: Option<PathBuf>,
 }
 
@@ -85,7 +85,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
     let mut name_model = None;
     let mut step_ms = None;
     let mut near = None;
-    let mut steps = None;
+    let mut nearing = None;
     while let Some(option) = arguments.next() {
         if option == "--help" || option == "-h" {
             return Ok(None);
@@ -116,9 +116,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
             }
             "--step-ms" => step_ms.replace(step_of(&value)?).is_some(),
             "--near" => near.replace(near_of(&value)?).is_some(),
-            "--steps" => steps
-                .replace(near_of(&value).map_err(|_| "--steps is a score from 0.05 to under 1")?)
-                .is_some(),
+            "--nearing" => nearing.replace(near_of(&value)?).is_some(),
             other => return Err(format!("unknown option {other}")),
         };
         if twice {
@@ -127,8 +125,12 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
     }
     let step_ms = step_ms.unwrap_or(80);
     let least = least.unwrap_or(DEFAULT_LEAST);
-    if near.is_some_and(|near| near >= least) {
-        return Err("--near is under --least".into());
+    if [near, nearing]
+        .into_iter()
+        .flatten()
+        .any(|bar| bar >= least)
+    {
+        return Err("--near and --nearing are under --least".into());
     }
     Ok(Some(Arguments {
         name_model,
@@ -137,7 +139,7 @@ fn parse(mut arguments: impl Iterator<Item = String>) -> Result<Option<Arguments
         least,
         step_ms,
         near,
-        steps,
+        nearing,
         bus,
     }))
 }
@@ -252,6 +254,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let topic = format!("{}/audio", arguments.microphone);
     let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
+    let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
     // The first sign of each hearing, as soon as the score reaches the bar
@@ -268,14 +271,13 @@ fn run(arguments: &Arguments) -> io::Result<()> {
         }
         None => None,
     };
-    // Each step at `--steps` or over, for the voice's words rule (#9697).
-    let mut step_heard: Option<Publisher> = match arguments.steps {
-        Some(least) => {
-            log(&format!(
-                "steps={least}: each step's score at that or over is said on {}",
-                NameHeard::STEP_TOPIC
-            ));
-            Some(bus.publisher_declared(NameHeard::STEP_TOPIC, &NameHeard::declaration(), NAME)?)
+    // The first sign of something so like the name that it may be it, while
+    // the word is still being said (`--nearing`).
+    let mut nearing = match arguments.nearing {
+        Some(bar) => {
+            let declared = NameHeard::declaration();
+            let said = bus.publisher_declared(NameHeard::NEARING_TOPIC, &declared, NAME)?;
+            Some((Hearings::new(bar), said))
         }
         None => None,
     };
@@ -319,6 +321,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     loop {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
+        voice.read();
         // Behind, it hears sound that waited in its queue. What it hears is
         // dated by when the sound was made, not by when its turn came.
         if let Some(message) = &message {
@@ -339,6 +342,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 _ => {}
             }
         }
+        // Whether a hearing told now is of the lamp's own word (`own.rs`).
+        let its_own = |name: &NameHeard| {
+            voice
+                .own
+                .is_saying(at_us(now).saturating_sub(u64::from(name.ago_ms) * 1000))
+        };
         // A late batch can contain more than one call. Save the near
         // run at each fall, before the next call can change it.
         let mut finished = Vec::new();
@@ -347,8 +356,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 finished.push((name, near));
             }
         };
-        // This pass's steps at `--steps` or over: each sound's time and score.
-        let mut steps_said: Vec<(Instant, f32)> = Vec::new();
         if let Some(message) = message
             && failed.is_none()
         {
@@ -371,6 +378,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     if follows != Follows::On {
                         counted.lost += u64::from(lost);
                         hearer.forget();
+                        if let Some((signs, _)) = &mut nearing {
+                            signs.cut(made);
+                        }
                         record(
                             hearings.cut(made),
                             nears.as_mut().and_then(|nears| nears.cut(made)),
@@ -404,9 +414,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 // sound that much older.
                                 let of = sound_at(made, newest - step + u64::from(score.late));
                                 let judged = score.name;
-                                if arguments.steps.is_some_and(|least| judged >= least) {
-                                    steps_said.push((of, judged));
-                                }
                                 record(
                                     hearings.score_of(judged, of, made),
                                     nears
@@ -416,8 +423,18 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                 if let Some(line) = under_bars.score(judged, made) {
                                     log(&line);
                                 }
+                                if let Some((signs, said)) = &mut nearing {
+                                    signs.score_of(judged, of, made);
+                                    if let Some(first) = signs.rising(made) {
+                                        let first = older(first, behind);
+                                        let _ = said.publish_json(at_us(now), &first);
+                                    }
+                                }
                                 if let Some(first) = hearings.rising(made) {
-                                    let _ = rising.publish_json(at_us(now), &older(first, behind));
+                                    let first = older(first, behind);
+                                    if !its_own(&first) {
+                                        let _ = rising.publish_json(at_us(now), &first);
+                                    }
                                 }
                             }
                         }
@@ -431,6 +448,9 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 _ => counted.lost += 1,
             }
         }
+        if let Some((signs, _)) = &mut nearing {
+            signs.tick(made);
+        }
         record(
             hearings.tick(made),
             nears.as_mut().and_then(|near| near.tick(made)),
@@ -439,8 +459,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             log(&line);
         }
         for (name_said, near_said) in finished {
-            if let (Some(near), Some(publisher)) = (near_said, near_heard.as_mut()) {
-                let near = older(near, behind);
+            let near_said = near_said.map(|near| older(near, behind));
+            if let (Some(near), Some(publisher)) =
+                (near_said.filter(|near| !its_own(near)), near_heard.as_mut())
+            {
                 let _ = publisher.publish_json(at_us(now), &near);
                 log(&format!(
                     "near its name: score={:.3} began_ms_ago={}",
@@ -449,6 +471,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             }
             if let Some(name) = name_said {
                 let name = older(name, behind);
+                if its_own(&name) {
+                    log(&format!("its own name: score={:.3}", name.score));
+                    continue;
+                }
                 total_heard += 1;
                 counted.heard += 1;
                 let _ = heard.publish_json(at_us(now), &name);
@@ -456,16 +482,6 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                     "heard its name: score={:.3} began_ms_ago={}",
                     name.score, name.ago_ms,
                 ));
-            }
-        }
-        if let Some(publisher) = step_heard.as_mut() {
-            for (of, score) in steps_said {
-                let step = NameHeard {
-                    score: score.clamp(0.0, 1.0),
-                    ago_ms: u32::try_from(now.saturating_duration_since(of).as_millis())
-                        .unwrap_or(u32::MAX),
-                };
-                let _ = publisher.publish_json(at_us(now), &step);
             }
         }
         if now.duration_since(reported) >= Duration::from_millis(950) {
@@ -485,7 +501,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             if let Some(publisher) = near_heard.as_mut() {
                 let _ = publisher.alive();
             }
-            if let Some(publisher) = step_heard.as_mut() {
+            if let Some((_, publisher)) = nearing.as_mut() {
                 let _ = publisher.alive();
             }
         }
@@ -880,21 +896,30 @@ mod tests {
         }
     }
 
-    /// `--steps` (#9697): off unless set, a score from 0.05 to under 1, once.
+    /// `--nearing`: off unless set, under the bar, apart from `--near`; its sign comes while the word is
+    /// still being said, before the name's own.
     #[test]
-    fn steps_observe_their_threshold() {
-        let steps = |text: &str| of(text).map(|read| read.unwrap().steps);
-        assert_eq!(steps("--models /m"), Ok(None));
-        assert_eq!(steps("--models /m --steps 0.1"), Ok(Some(0.1)));
-        assert_eq!(steps("--models /m --near 0.5 --steps 0.05"), Ok(Some(0.05)));
-        for refused in [
-            "--models /m --steps 0.01",
-            "--models /m --steps 1",
-            "--models /m --steps on",
-            "--models /m --steps 0.1 --steps 0.2",
-        ] {
-            assert!(of(refused).is_err(), "{refused}");
+    fn a_nearing_bar_says_the_first_sign_under_the_bar() {
+        let bars = |text: &str| of(text).map(|read| read.map(|read| (read.near, read.nearing)));
+        assert_eq!(bars("--models /m --near 0.5"), Ok(Some((Some(0.5), None))));
+        assert_eq!(
+            bars("--models /m --near 0.5 --nearing 0.85"),
+            Ok(Some((Some(0.5), Some(0.85))))
+        );
+        for refused in ["0.9", "0.01", "x", "0.85 --nearing 0.8"] {
+            assert!(of(&format!("--models /m --nearing {refused}")).is_err());
         }
+        let start = Instant::now();
+        let (mut name, mut signs) = (Hearings::new(0.9), Hearings::new(0.85));
+        let mut said = Vec::new();
+        for (step, score) in [0.6, 0.87, 0.88, 0.93, 0.95].into_iter().enumerate() {
+            let at = start + Duration::from_millis(10 * step as u64);
+            signs.score_of(score, at, at);
+            name.score_of(score, at, at);
+            said.extend(signs.rising(at).map(|_| ("near", step)));
+            said.extend(name.rising(at).map(|_| ("name", step)));
+        }
+        assert_eq!(said, [("near", 1), ("name", 3)]);
     }
 
     #[test]
@@ -1019,7 +1044,7 @@ mod tests {
                 least: 0.9,
                 step_ms: 80,
                 near: None,
-                steps: None,
+                nearing: None,
                 bus: None,
             }
         );
@@ -1034,7 +1059,7 @@ mod tests {
                 least: 0.999,
                 step_ms: 80,
                 near: None,
-                steps: None,
+                nearing: None,
                 bus: Some("/run/pai-bus".into()),
             }
         );

@@ -33,6 +33,8 @@ impl Telling {
 
     /// No words of it are kept from here on.
     pub fn withhold(&mut self, why: Withheld) {
+        // A sign-in's stays: its decision and memory go by it too.
+        let why = (self.withheld.filter(|had| *had == Withheld::SignIn)).unwrap_or(why);
         self.withheld = Some(why);
         if let Some(about) = &mut self.about {
             about.withhold(why);
@@ -51,6 +53,11 @@ impl Telling {
         self.withheld
     }
 
+    /// Set when it was given a sign-in's code or account: its decision and memory go by it too.
+    pub fn sign_in(&self) -> Option<Withheld> {
+        self.withheld.filter(|why| *why == Withheld::SignIn)
+    }
+
     fn row(&self, what: &str, facts: Value, words: Value, parts: Vec<Part>) {
         let Some(about) = &self.about else { return };
         let mut all = fields(self.cause.clone());
@@ -58,10 +65,24 @@ impl Telling {
         about.row(what, clock::now_us(), Value::Object(all), words, parts);
     }
 
-    /// The world view it is told from, whole, and which of its first reads ([`crate::READS`]) gave
-    /// nothing.
+    /// The world view it is told from, whole but for the words of a line of care and of an answer no
+    /// record may have, and which of its first reads ([`crate::READS`]) gave nothing.
     pub fn facts(&self, world: Option<&Value>, none: &[bool]) {
         if self.about.is_some() {
+            let mut world = world.cloned();
+            let entries = world.as_mut().and_then(|world| {
+                let entries = world.pointer_mut("/happened/entries")?;
+                entries.as_array_mut()
+            });
+            for entry in entries.into_iter().flatten() {
+                for (part, words) in [("heard", "words"), ("said", "text")] {
+                    if let Some(told) = entry.get_mut(part).and_then(Value::as_object_mut)
+                        && (told.contains_key("withheld") || told.contains_key("care"))
+                    {
+                        told.remove(words);
+                    }
+                }
+            }
             let missing: Vec<&str> = none
                 .iter()
                 .zip(crate::READS)
@@ -262,6 +283,8 @@ mod tests {
             text: "I'm here.".to_owned(),
             cut: false,
             as_is: false,
+            of: Vec::new(),
+            misnamed: false,
         };
         assert_eq!(
             carried_to(at, &[line(9)], at + 11 * minute),

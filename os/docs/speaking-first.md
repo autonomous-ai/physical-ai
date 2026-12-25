@@ -734,13 +734,8 @@ not the voice's. Then:
 - **The window**: the next line the person begins within 8 s
   (`control_turn::OPEN_FOR_US`) is answered as spoken to the lamp. The
   coordinator follows its Start with `TurnOpened` on the provider worker's
-  input, and the busy-room rule takes it as a call, as a tap
-  (`attention::Attention::turn_opened`; the reason "a computer opened a
-  turn for it to answer"), on either route: the Live worker's rule, and on
-  the second route (the product's) the rule its worker keeps
-  (`Heeding`, told through `Engine::opening`), before the line's words are
-  judged, with `PAI_SPOKEN_TO` and in a busy room too. The tap's own
-  window stays 2 s.
+  input, and the line says so in its `opened`, so `pai-call` takes it as a
+  call ([call.md](call.md)).
 - **Answers**: as the window opens, `{"event":"begun","at_us":…,"id":N}`,
   the turn's id, unique for the voice's life. Then `{"outcome":"spoken"}`
   once the person spoke and the lamp's answer sounded (heard whole or cut),
@@ -899,8 +894,8 @@ news), or 1 s from priority 8 up (as a reminder). With
 asked for also waits out a person's talk with the lamp and a minute after
 it ends (`say::HOLD_AFTER_TALK_US`; open while `voice/state` says a
 person's turn is under way, ended as it rests; the lamp's own line opens
-none), told nothing meanwhile, its life paused while held and never past an
-hour from its ask ([skills.md](skills.md), "A say's priority"). It is a
+none), told nothing meanwhile, and no longer than the time its asker gave it
+([skills.md](skills.md), "A say's priority"). It is a
 written turn like
 the others (`skill_says` in the record, with the skill, the priority, `told_who`
 and `familiar` (above); never the words), the lamp's own turn to the attention rule and the

@@ -186,6 +186,7 @@ impl Day {
             Some(match why {
                 Withheld::Care => "care",
                 Withheld::Forgot => "forgot",
+                Withheld::SignIn => "sign_in",
             })
         } else if row.began_us <= self.forgot_us
             || (row.forgot_us).is_some_and(|knows_us| self.untold || knows_us < self.told_us)

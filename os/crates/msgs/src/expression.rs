@@ -320,7 +320,7 @@ impl ClockStamp {
     }
 }
 
-fn identifier(value: &str, field: &str) -> Result<(), Invalid> {
+pub(crate) fn identifier(value: &str, field: &str) -> Result<(), Invalid> {
     if value.is_empty() || value.len() > 128 || value.chars().any(char::is_control) {
         return Err(Invalid(format!(
             "{field} must have 1..128 bytes without controls"
@@ -540,8 +540,9 @@ pub struct RingAccent {
 /// voice that shows no face writes the message as before.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RingTurn {
-    /// The face as it is drawn: `listening` too while the lamp gives way to
-    /// someone. None, and the ring rests in the lamp's own light.
+    /// The face as it is drawn: `listening` only while the lamp gives way to
+    /// someone, on a tap's "hm?" and offline. None, as while it listens to a
+    /// line (contract 0.258), and the ring is in the lamp's own light.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<RingFace>,
     /// The internet can't be reached (#830): a listening face is drawn as

@@ -8,10 +8,12 @@
 use crate::acts::{self, SkillFunction};
 use crate::held::{self, Cut};
 use crate::model::{Ask, Piece};
+use crate::remembered::{Found, Remembered};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
-    earlier_note, early_note, learned_note, over_note, own_lines_note, person_of, prompt, repair,
-    rules, search, set_note, status, tasks, timed, timers, who_note, work,
+    earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
+    prompt_remembering, repair, rules, search, set_note, sign_in, status, tasks, timed, timers,
+    who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -22,8 +24,12 @@ use tokio::task::JoinHandle;
 /// What the talker reads before its first ask of the model.
 struct Read {
     world: Option<Value>,
+    /// Memory's id of who said the line, as the world had them when it came.
+    person: Option<String>,
+    forgot_us: u64,
     time: Option<String>,
-    recalled: Vec<String>,
+    recalled: Found,
+    remembered: Remembered,
     settings: Vec<Value>,
     skills: Vec<SkillFunction>,
     paged: Vec<tasks::Paged>,
@@ -41,6 +47,12 @@ pub(crate) struct First {
     pub skills: Vec<SkillFunction>,
     pub apps: Vec<app_tools::Offered>,
     pub world: Option<Value>,
+    /// Who said the line ([`Answer::person`]).
+    pub person: Option<String>,
+    /// The newest forget as that was read.
+    pub forgot_us: u64,
+    /// Memory's numbers of the kept things it tells.
+    pub kept: Vec<u64>,
     /// Which of the first reads gave nothing.
     pub missing: [bool; 3],
     pub took: [Duration; READS.len()],
@@ -53,10 +65,6 @@ struct Left {
     cut: bool,
     /// What they heard of them, and what they did not.
     held: Option<Held>,
-    /// Work waited for a yes, and this line says no.
-    declined: bool,
-    /// Work waits for a yes, and this line may be one.
-    waiting: Option<String>,
     /// The work going, when somebody was asked which to stop, and who says this line.
     which: Option<(tasks::AskedWhich, Option<String>)>,
 }
@@ -221,10 +229,16 @@ impl Mind {
     /// All the talker reads before it asks its model about `line`.
     async fn read_for(&self, line: &Line) -> Read {
         let (answering, words) = (of(line), line.all_words());
-        let (world, time, recalled, offered, aware, own, learned) = tokio::join!(
-            timed(self.world()),
+        // Who speaks is asked of the world first: theirs is found beside the room's.
+        let forgot_us = self.senses.forgot_us();
+        let world = timed(self.world()).await;
+        let person = person_of(line, world.0.as_ref());
+        let (time, (remembered, recalled), offered, aware, own, learned) = tokio::join!(
             timed(self.time()),
-            timed(self.recall(&line.line, &words)),
+            self.remembered_and(
+                person.clone(),
+                timed(self.recall(&line.line, &words, person.clone()))
+            ),
             timed(async {
                 tokio::join!(
                     self.settings(),
@@ -243,8 +257,11 @@ impl Mind {
         let settings = rules::settings(&offered);
         Read {
             world: world.0,
+            person,
+            forgot_us,
             time: time.0,
             recalled: recalled.0,
+            remembered,
             skills: acts::skill_functions(&catalog, &settings),
             settings,
             running,
@@ -265,8 +282,15 @@ impl Mind {
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
         let stopped_us = self.senses.stopped_us();
+        // Taken with it.
+        let last = self.held.decision();
         let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
-        let declined = self.tasks.is_some() && self.declined(line, answer);
+        // Told of the words a person cut, to go on with them.
+        if held.is_some()
+            && let Some(secret) = self.untold(&last)
+        {
+            self.may_say_a_sign_in(secret, answer);
+        }
         let which = self.asked_which(line);
         // Words that didn't come may be the answer to that: they can be said again.
         if !line.is_note()
@@ -275,17 +299,7 @@ impl Mind {
         {
             *asked = None;
         }
-        Left {
-            which,
-            cut,
-            held,
-            declined,
-            waiting: self
-                .tasks
-                .as_ref()
-                .filter(|_| !declined)
-                .and_then(|_| self.waiting(line)),
-        }
+        Left { which, cut, held }
     }
 
     /// The same, only looked at.
@@ -302,17 +316,10 @@ impl Mind {
             judged.as_ref(),
             self.senses.stopped_us(),
         );
-        let declined = self.tasks.is_some() && self.declines(line);
         Left {
             which: self.asked_which(line),
             cut: cut.is_some(),
             held: Held::of(held, unheard),
-            declined,
-            waiting: self
-                .tasks
-                .as_ref()
-                .filter(|_| !declined)
-                .and_then(|_| self.waiting(line)),
         }
     }
 
@@ -349,12 +356,18 @@ impl Mind {
         let missing = [
             read.world.is_none(),
             time.is_none(),
-            read.recalled.is_empty(),
+            read.recalled.lines.is_empty(),
         ];
         let world = read.world.as_ref();
         let acts = self.senses.acts();
-        let mut system = prompt(&acts, world, time.as_deref(), &read.recalled);
-        let person = person_of(line, world);
+        let mut system = prompt_remembering(
+            &acts,
+            &read.remembered,
+            world,
+            time.as_deref(),
+            &read.recalled.lines,
+        );
+        let person = read.person.clone();
         let to = match self.senses.private_room() {
             true => timers::To::Room,
             false => timers::To::One(person.as_deref()),
@@ -367,6 +380,10 @@ impl Mind {
             system.push_str("\n\n");
             system.push_str(&due);
         }
+        if let Some(looked) = self.looked_note(&line.line, to) {
+            system.push_str("\n\n");
+            system.push_str(&looked);
+        }
         if let Some(work) = world.and_then(work::of) {
             system.push_str("\n\n");
             system.push_str(&work::told(&work, to, clock::now_us()));
@@ -375,12 +392,18 @@ impl Mind {
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
         }
+        let open = world.and_then(sign_in::of);
+        if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
+            system.push_str("\n\n");
+            system.push_str(&told);
+        }
         system.push_str(&learned_note(&read.learned));
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
+        system.push_str(name_note(line));
         system.push_str(early_note(line));
         system.push_str(care);
         // The person cut in on the last words: this line is answered knowing it, once. Paused by
@@ -401,14 +424,19 @@ impl Mind {
                 name != acts::STOP && !acts::is_a_persons(name)
             });
         }
-        // What the lamp can't know itself (the weather, the news) is looked up in this answer,
-        // through pai-cloud's search, and worded in the next round: never an agent's task.
+        // What the lamp can't know itself (the weather, the news) is looked up through pai-cloud's
+        // search, and told in a turn of its own (`looked`): never an agent's task.
         tools.push(search::tool());
         tools.push(status::tool());
+        tools.push(crate::remembered::tool());
         tools.push(crate::time::tool());
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             tools.extend(crate::see::tool());
+            // A call with nothing in it that can be read is offered nothing, below.
+            if !line.all_words().trim().is_empty() {
+                system.push_str(crate::see::TOLD);
+            }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
@@ -422,13 +450,6 @@ impl Mind {
         };
         tools.extend(app_tools::functions(&apps));
         if self.tasks.is_some() {
-            if left.declined {
-                system.push_str("\n\n");
-                system.push_str(tasks::DECLINED_NOTE);
-            } else if let Some(target) = &left.waiting {
-                system.push_str("\n\n");
-                system.push_str(&tasks::pending_note(target));
-            }
             if let Some((asked, person)) = &left.which {
                 system.push_str("\n\n");
                 system.push_str(&tasks::which_note(
@@ -437,14 +458,12 @@ impl Mind {
                     clock::now_us(),
                 ));
             }
-            tools.extend(tasks::tools(left.waiting.is_some()));
-            // Only a person's line starts one: their ask is the yes.
+            // Only a person's line hands work over, starts a skill or a sign-in, or stops one: their ask
+            // is the yes.
             if !line.is_note() {
+                tools.extend(tasks::tools());
+                tools.push(sign_in::tool());
                 tools.extend(tasks::skill_tool(&read.paged));
-            }
-            // Nobody asked for anything to be stopped.
-            if line.is_note() {
-                tools.retain(|tool| tool["function"]["name"] != tasks::STOP_TASK);
             }
         }
         let words = if line.worded() {
@@ -464,6 +483,9 @@ impl Mind {
             apps,
             missing,
             world: read.world,
+            person,
+            forgot_us: read.forgot_us,
+            kept: read.recalled.kept,
             took: read.took,
         }
     }

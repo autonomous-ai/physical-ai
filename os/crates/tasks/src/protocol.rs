@@ -223,6 +223,13 @@ pub enum Request {
         answer: Answer,
         request: u64,
     },
+    /// The person's yes or no to sign-in `id`'s "Sign in as …?", from the action layer: `cause` is
+    /// the line they said it in, checked before it comes here (`runtime/bus_yes.rs`).
+    SignInConfirm {
+        id: u64,
+        answer: Answer,
+        cause: String,
+    },
     /// The owner's app starts Harness's sign-in (#5198, `serve
     /// --app-socket`), by its code or its QR (`"method":"qr"`), or is given
     /// back the one it started that is open, whatever its method. Only on
@@ -326,6 +333,7 @@ impl Request {
                 | Self::SignInTakeCode { .. }
                 | Self::SignInAsked { .. }
                 | Self::SignInAnswer { .. }
+                | Self::SignInConfirm { .. }
                 | Self::RemoteDefault { .. }
                 | Self::RemoteDefaultClear {}
                 // A person's stop aborts running work: the voice's route
@@ -386,6 +394,7 @@ impl Request {
             Self::SignInTakeCode { .. } => "sign_in_take_code",
             Self::SignInAsked { .. } => "sign_in_asked",
             Self::SignInAnswer { .. } => "sign_in_answer",
+            Self::SignInConfirm { .. } => "sign_in_confirm",
             Self::AppSignInStart { .. } => "app_sign_in_start",
             Self::AppSignInState {} => "app_sign_in_state",
             Self::AppSignInAnswer { .. } => "app_sign_in_answer",
