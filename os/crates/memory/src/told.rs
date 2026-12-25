@@ -151,26 +151,47 @@ impl ToldOut {
         }
         for (id, said) in &mut self.people {
             let who = who_is(id, owner.as_ref(), &self.names);
-            let told = person(pages, store, id, who, now_unix_ms).and_then(|now| {
-                let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
-                if said.is_none() && now.nothing_known() && self.bus.latest(&topic)?.is_none() {
-                    return Ok(());
-                }
-                let forgot = forgot.clone();
-                let now = MemoryOfPerson { forgot, ..now };
-                say(
-                    &self.bus,
-                    &topic,
-                    &MemoryOfPerson::declaration(),
-                    said,
-                    now,
-                    at,
-                )
-            });
+            let now = person(pages, store, id, who, now_unix_ms);
+            let told = now.and_then(|now| say_of(&self.bus, id, said, now, forgot.clone(), at));
             failed = failed.and(told);
         }
         failed
     }
+
+    /// Says `id`'s topic alone, if it is no longer what is known of them: after a line of theirs was
+    /// kept, which changes nothing else that is told. The eyes aren't asked.
+    pub fn tell_of(
+        &mut self,
+        id: &str,
+        pages: &Pages,
+        store: &mut (impl Memory + ?Sized),
+        now_unix_ms: u64,
+    ) -> io::Result<()> {
+        let at = self.clock.now_us();
+        let forgot = pages.forgot();
+        let owner = owner_of(pages, &self.names);
+        let who = who_is(id, owner.as_ref(), &self.names);
+        let now = person(pages, store, id, who, now_unix_ms)?;
+        let said = self.people.entry(id.to_owned()).or_default();
+        say_of(&self.bus, id, said, now, forgot, at)
+    }
+}
+
+/// Says `now` on `id`'s topic, unless it is what was last said there or nothing ever was known.
+fn say_of(
+    bus: &Bus,
+    id: &str,
+    said: &mut Option<Said<MemoryOfPerson>>,
+    now: MemoryOfPerson,
+    forgot: String,
+    at: u64,
+) -> io::Result<()> {
+    let topic = pai_msgs::person_topic(id).ok_or(io::ErrorKind::InvalidInput)?;
+    if said.is_none() && now.nothing_known() && bus.latest(&topic)?.is_none() {
+        return Ok(());
+    }
+    let now = MemoryOfPerson { forgot, ..now };
+    say(bus, &topic, &MemoryOfPerson::declaration(), said, now, at)
 }
 
 /// Everybody the eyes have a name for, by memory's id.

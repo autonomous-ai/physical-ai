@@ -547,6 +547,15 @@ fn a_line_kept_reads_nothing_again_and_the_first_ask_of_a_day_tells_it() {
     assert_eq!(remember.call("line1", &line, WAIT).unwrap()["ok"], true);
     settled(&mut recall, "after a line");
     assert_eq!(looked(), 1, "a line kept changes nothing of it");
+    // Whoever said one has it on their own topic at once, and nothing else is read for it.
+    let line = json!({"op":"append","at_unix_ms":NOW,"heard":"my test is tomorrow","said":"Good luck!",
+        "speaker":PERSON});
+    assert_eq!(remember.call("line2", &line, WAIT).unwrap()["ok"], true);
+    settled(&mut recall, "after a line of somebody's");
+    assert_eq!(looked(), 1, "their topic alone");
+    let theirs = bus.latest(&pai_msgs::person_topic(PERSON).unwrap());
+    let theirs = theirs.unwrap().unwrap().json().unwrap();
+    assert_eq!(theirs["last"][0]["heard"], "my test is tomorrow");
     let keep = json!({"person":PERSON,"at_unix_ms":NOW,"text":"takes tea with honey"});
     assert_eq!(remember.call("keep1", &keep, WAIT).unwrap()["ok"], true);
     settled(&mut recall, "after a thing kept");

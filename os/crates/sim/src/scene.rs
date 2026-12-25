@@ -2152,7 +2152,6 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         assert_eq!(now_us, 5_000_000 + 3_721_000_000);
         assert!(looks < 25, "{looks} looks");
-        assert_eq!(5_000_000 + 3_721_000_000);
         let told = pai_msgs::known::known_answer(&asked.to_string()).unwrap();
         assert_eq!(
             (told.id.as_deref(), told.face.as_deref()),

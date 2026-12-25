@@ -430,7 +430,7 @@ wrote it, and what they asked). Everything longer stays in memory, and
   oldest notes give way.
 - **`last`** (contract 0.245) is the newest of what they and the lamp said to each
   other, at most 6 lines: their own, and the room's they were seen saying. An
-  appended line waits until nobody has asked anything for a minute, so no turn
+  appended line of theirs is told right after its answer, on their topic alone, so no turn
   waits on it. **`owner`** says whether they are the one the lamp lives with, and
   **`name`** is told of everybody the eyes have a name for, asked of them
   (`eyes/who`, `{"list":true}`) each time this is made again.

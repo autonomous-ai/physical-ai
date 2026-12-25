@@ -589,6 +589,7 @@ impl Server {
             .line(request.caller.unit.as_deref(), request.body.take())
             .and_then(|line| {
                 changes = op == Operation::Remember && super::may_change_what_is_told(&line);
+                self.spoke = super::said_by(&line);
                 let answer = self.answer(&line, store, clock, health);
                 if op != Operation::Recall {
                     self.clear_recalls();
