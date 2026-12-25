@@ -11864,17 +11864,10 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             kept = [0.0; 3];
             stalls.iter_mut().for_each(|stall| stall.hold = None);
         }
-        // A gesture is laid over the pose, outside what follows the mood.
-        // A head that does not tilt when it stands does not tilt in a
-        // gesture either: on lamp-4ace that joint turns a round head about
-        // its own axis, which nobody sees.
-        let over_of: [f32; 3] = std::array::from_fn(|index| {
-            if index == 1 && limits.stand_roll <= limits.roll && app.is_none() {
-                0.0
-            } else {
-                gesture_now[index]
-            }
-        });
+        // A gesture is laid over the pose, outside what follows the mood,
+        // and whole: its tilt too, whatever the head's own reach at this
+        // energy level (filmed on a lamp, 26 Dec, #12964: it reads well).
+        let over_of: [f32; 3] = std::array::from_fn(|index| gesture_now[index]);
         // What is wanted of each joint with the move laid over, while one
         // plays: a stall in a move is held against this (`Stall::with_move`).
         let yaw_home = home_now[2];

@@ -4800,7 +4800,7 @@ struct Knobs {
     /// `--rest-glance` is on and Expression is asking something small all the time, as it does on a lamp
     /// at rest (a glance under way).
     glancing: bool,
-    /// The head tilts, as from energy level 3 on; else a gesture's roll is left out. The level is then
+    /// The head tilts, as from energy level 3 on. The level is then
     /// on, as on every lamp: a step faster than the servo is slowed, not asked of it as drawn.
     tilts: bool,
 }
@@ -8157,8 +8157,7 @@ fn with_the_app_reach_a_yaw_sway_of_a_thousand_counts_is_dropped_until_the_map_c
     );
 }
 
-/// The head's roll: a lamp whose `--reach` roll is 1 does not tilt in a gesture (its round head
-/// turns about its own axis, which nobody sees); an app's move could roll it 90% of the range.
+/// The head's roll: an app's move could roll it 90% of the range.
 /// Since #7513's switch-on the roll keeps today's reach until the map covers it (PR 2): a roll of
 /// 900 is dropped whole.
 #[test]
@@ -26744,33 +26743,28 @@ fn rolled_in_a_gesture(level: u8) -> (BodyReport, Vec<u16>) {
     (report, rolls)
 }
 
-/// Level 5 unlocks a gesture's head roll (its `stand_roll` over the unit's
-/// 1 count), played no faster than the servo's 1,000 counts a second (20 a
-/// 20 ms step); level 1 drops it as today.
+/// A gesture's head roll is played whole at every energy level, the lowest
+/// too, whose own head doesn't tilt (`stand_roll` 0), and no faster than the
+/// servo's 1,000 counts a second (20 a 20 ms step).
 #[test]
-fn a_gestures_roll_at_level_five_plays_under_the_servos_speed() {
-    let (report, today) = rolled_in_a_gesture(1);
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(report.gestures, 1, "{report:?}");
-    assert!(
-        today.iter().all(|roll| roll.abs_diff(HOME[1]) <= 1),
-        "{today:?}"
-    );
-    let (report, lively) = rolled_in_a_gesture(5);
-    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
-    assert_eq!(report.gestures, 1, "{report:?}");
-    let farthest = lively
-        .iter()
-        .map(|roll| roll.abs_diff(HOME[1]))
-        .max()
-        .unwrap();
-    assert!(farthest >= 120, "{farthest}");
-    let fastest = lively
-        .windows(2)
-        .map(|pair| pair[1].abs_diff(pair[0]))
-        .max()
-        .unwrap();
-    assert!(fastest <= 21, "{fastest}");
+fn a_gestures_roll_plays_at_every_level_under_the_servos_speed() {
+    for level in 1..=5 {
+        let (report, rolls) = rolled_in_a_gesture(level);
+        assert_eq!(report.stop, Stop::Cancelled, "{level}: {report:?}");
+        assert_eq!(report.gestures, 1, "{level}: {report:?}");
+        let farthest = rolls
+            .iter()
+            .map(|roll| roll.abs_diff(HOME[1]))
+            .max()
+            .unwrap();
+        assert!(farthest >= 120, "{level}: {farthest}");
+        let fastest = rolls
+            .windows(2)
+            .map(|pair| pair[1].abs_diff(pair[0]))
+            .max()
+            .unwrap();
+        assert!(fastest <= 21, "{level}: {fastest}");
+    }
 }
 
 /// The built-in nod asked at 8 s while it speaks, at `level` with
