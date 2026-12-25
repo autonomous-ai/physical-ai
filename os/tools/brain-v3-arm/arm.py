@@ -39,7 +39,7 @@ BIN = "/opt/pai-brain-trial/bin"
 # lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
 SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
-        "pai-name"]
+        "pai-name", "pai-schedule"]
 # pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
 # hearing/line, and asks its model through the relay credential pai-mind uses.
 # pai-mind judges whether a line was for the lamp too, on call/verdict: without that every talk the stream

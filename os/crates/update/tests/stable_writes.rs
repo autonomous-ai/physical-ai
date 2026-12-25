@@ -318,7 +318,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
         }
         // The mind's web look-ups, from its crate's folder (#12578).
         "product/pai-search.service" => {
-            Some("f120965f8429c451a5118c9806d99ae351accc7d89b700f5cca1405b1a5b10e7")
+            Some("8ba59b1b8a14816ef2d2734f9817e1c4028bd08187c8e6c61ac4369e885ea519")
         }
         // #10709's A41: setup's one-shot that publishes the owner's
         // language on the bus at each start of the lamp, added as Brain
@@ -401,7 +401,7 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the mind has a due reminder said.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "8dad4b4a766bd23f0e808e9593b5a09eded44085b61a0d6e8e7a7472a2eaa2a7",
+            "b3b55a398dcf2f586b6e73fba323b4bf02ba8a3f9d450a46b0d5b993a53e0c60",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.

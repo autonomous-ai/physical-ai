@@ -79,7 +79,7 @@ At most two model rounds a line: one that may ask acts (at most four), one that 
 | `start_agent_task` (the work, in the person's words) | `act/ask`, a `task` with the work | `pai-act`, which asks `pai-tasks` | `tasks` · `prepare` · `accepted` or its code |
 | `confirm_agent_task` (offered only while a yes could count; "Long work" below) | `act/ask`, a `task` with `start` | `pai-act`, which asks `pai-tasks` | `tasks` · `run` · `accepted` or a code |
 
-For the task acts (verbs `prepare`, `run` and `cancel`) the setting is the answer's code, at most
+For the task acts (verbs `prepare`, `run`, `stop` and `cancel`) the setting is the answer's code, at most
 32 bytes: a short code a server wrote is kept, any other text is `refused`. The decision's setting
 is one string, so the target is not in it ([the contract](../../docs/brain-v3-contract.md),
 "An ask, a claim, an outcome"; it once asked for `{target, answer}`, #11791 ask 2). The `cancel`

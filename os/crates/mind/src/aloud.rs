@@ -403,7 +403,9 @@ impl Mind {
         lines.retain(|one| one.line != line.line && one.start_us < line.start_us);
         lines.push(line.clone());
         let mut line = together(&lines).unwrap_or(line);
-        line.cut = self.last_cut.lock().ok().and_then(|cut| cut.clone());
+        if let Ok(Some(cut)) = self.last_cut.lock().as_deref() {
+            line.cut = Some(cut.clone());
+        }
         self.held.told_unheard(line.cut.as_ref());
         line
     }
