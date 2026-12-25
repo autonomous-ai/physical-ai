@@ -73,7 +73,6 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
-        | ProviderOutput::SleepAsked { request }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
