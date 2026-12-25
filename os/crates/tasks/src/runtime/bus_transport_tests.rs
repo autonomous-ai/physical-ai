@@ -54,6 +54,7 @@ fn fixture_for(bus: &Bus, who: service::Caller, allowed: &[Writer]) -> (Bridge, 
             .ok(),
         asks: BTreeMap::new(),
         yeses: yes::Yeses::none(),
+        starts: starts(bus),
     };
     let current = Mutex::new(Report {
         actions: BTreeMap::from([(3, ("question", Some(9))), (4, ("answered", Some(10)))]),
@@ -209,7 +210,7 @@ fn delayed_confirmation(started: bool) {
     let deadline = goal.deadline;
     // Time in the adapter must also count against the original call.
     thread::sleep(Duration::from_millis(25));
-    bridge.goal(&owner, &current, goal).unwrap();
+    bridge.goal(&owner, goal).unwrap();
     let work = rx.recv_timeout(WAIT).unwrap();
     assert_eq!(work.deadline, deadline);
     if started {
@@ -450,63 +451,178 @@ fn a_yes_the_owner_could_not_take_leaves_the_offer_for_the_next_one() {
     assert_eq!(asked, ["line-9", "line-10"], "the owner is asked twice");
 }
 
-/// The action layer starts a skill by its name with no offer and no yes, and follows it to its end:
-/// a report older than its start doesn't end it.
+/// What a start is weighed by, said as its writers say it.
+struct Around {
+    verdicts: Publisher,
+    senses: Publisher,
+    hold: Publisher,
+    asks: Publisher,
+}
+
+impl Around {
+    fn on(bus: &Bus) -> Self {
+        use pai_msgs::{CallVerdict, GateHold, GateSenses};
+        let open = |topic, declared| bus.publisher_declared(topic, &declared, "test").unwrap();
+        Self {
+            verdicts: open(CallVerdict::TOPIC, CallVerdict::declaration()),
+            senses: open(GateSenses::TOPIC, GateSenses::declaration()),
+            hold: open(GateHold::TOPIC, GateHold::declaration()),
+            asks: open(TasksRequest::TOPIC, TasksRequest::declaration()),
+        }
+    }
+
+    fn gate(&mut self, scopes: &[&str]) {
+        let now = pai_bus::monotonic_us();
+        let why = (!scopes.is_empty()).then_some("asleep");
+        let hold = json!({"scopes": scopes, "why": why});
+        self.senses
+            .publish_json(now, &json!({"open": true}))
+            .unwrap();
+        self.hold.publish_json(now, &hold).unwrap();
+    }
+
+    fn judged(&mut self, line: &str, called: bool) {
+        let open = match called {
+            true => json!({"open": true, "why": "name"}),
+            false => json!({"open": false}),
+        };
+        let verdict = json!({"line": line, "called": open, "waited_ms": 250, "at_us": 5,
+            "settled": true, "ended_us": 4});
+        self.verdicts
+            .publish_json(pai_bus::monotonic_us(), &verdict)
+            .unwrap();
+    }
+
+    fn ask(&mut self, id: &str, from: &str, cause: Option<&str>) {
+        let ask = json!({"id": id, "at_us": 9, "from": from, "skill": "look-for-things",
+            "words": "Where are my keys?", "cause": cause});
+        let sent = self.asks.publish_json(pai_bus::monotonic_us(), &ask);
+        assert_eq!(sent.unwrap().delivered, 1);
+    }
+}
+
+/// Either mind asks for a skill on `tasks/request`. The talk's is the person's at once. The
+/// thinking's waits for the verdict on its line: called, it is that person's; else the lamp's own,
+/// as one that names no line is.
 #[test]
-fn the_action_layer_starts_a_skill_with_no_offer() {
+fn a_skill_asked_for_is_a_persons_or_the_lamps_own_by_the_verdict_on_its_line() {
     let dir = tempfile::tempdir_in("/tmp").unwrap();
     let bus = Bus::new(dir.path()).unwrap();
-    let (mut bridge, current) = act_fixture(&bus);
-    let (owner, rx) = mpsc::sync_channel(1);
-    let asker = thread::spawn(move || {
-        let mut run =
-            action::Client::new_private(&bus, "tasks/run", "pai_msgs/TasksRun", "act").unwrap();
-        let goal = json!({"skill":"look-for-things","words":"Where are my keys?","cause":"line-9",
-            "line_us":7});
-        run.goal("ask-1", &goal, WAIT).unwrap().unwrap();
-        let mut refused = goal;
-        refused["word"] = json!("x");
-        assert_eq!(
-            run.goal("ask-2", &refused, WAIT).unwrap().unwrap_err(),
-            "bad_request"
-        );
-        run.result(WAIT).unwrap().unwrap()
-    });
-    let mut asked = 0;
-    while !asker.is_finished() {
+    let (mut bridge, current) = fixture(&bus);
+    let (owner, rx) = mpsc::sync_channel(8);
+    let mut around = Around::on(&bus);
+    around.gate(&[]);
+    let began = |bridge: &mut Bridge| {
         bridge.tick(&owner, &current);
-        if let Ok(work) = rx.try_recv() {
-            asked += 1;
+        let mut all = Vec::new();
+        while let Ok(work) = rx.try_recv() {
             let Request::Skill {
                 guard,
                 skill,
-                words,
+                cause,
+                line_us,
                 ..
-            } = &work.request
+            } = work.request
             else {
-                panic!("unexpected {}", work.request.name())
+                panic!("not a skill")
             };
             assert_eq!(work.route, Route::Voice);
             assert_eq!(
-                (guard.store_id.as_str(), guard.request_id.as_str()),
-                ("store", "ask-1")
+                (guard.store_id.as_str(), skill.as_str()),
+                ("store", "look-for-things")
             );
-            assert_eq!(
-                (skill.as_str(), words.as_str()),
-                ("look-for-things", "Where are my keys?")
-            );
-            let began = json!({"ok":true,"id":12,"revision":3});
-            work.response.send(Ok(began)).unwrap();
-            for _ in 0..5 {
-                bridge.tick(&owner, &current);
-            }
-            assert_eq!(bridge.active.len(), 1, "the report doesn't know it yet");
-            let mut report = current.lock().unwrap();
-            report.summary["revision"] = json!(3);
-            report.actions.insert(12, ("answered", Some(1)));
+            all.push((guard.request_id, cause, line_us));
         }
-        thread::sleep(Duration::from_millis(2));
+        all
+    };
+    let start = |id: &str, cause: Option<&str>, line_us: u64| {
+        (id.to_owned(), cause.map(str::to_owned), Some(line_us))
+    };
+    around.ask("d-1", "talk", Some("l-1"));
+    around.ask("s-1", "thought", None);
+    around.ask("s-2", "thought", Some("l-2"));
+    around.ask("s-3", "thought", Some("l-3"));
+    // Nobody said when the line of the talk's ended: when it was asked for stands for it.
+    let first = began(&mut bridge);
+    assert_eq!(first, [start("d-1", Some("l-1"), 9), start("s-1", None, 9)]);
+    around.judged("l-2", true);
+    around.judged("l-3", false);
+    let then = began(&mut bridge);
+    assert_eq!(then, [start("s-2", Some("l-2"), 4), start("s-3", None, 9)]);
+}
+
+/// A start of the lamp's own is refused while the gate holds its moves, and one while nothing says
+/// what the gate holds. A person's goes. Each refusal is the ask's one end.
+#[test]
+fn a_hold_refuses_the_lamps_own_start_and_never_a_persons() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
+        .unwrap();
+    let (mut bridge, current) = fixture(&bus);
+    let (owner, rx) = mpsc::sync_channel(8);
+    let mut around = Around::on(&bus);
+    around.ask("s-1", "thought", None);
+    bridge.tick(&owner, &current);
+    around.gate(&["move"]);
+    around.ask("s-2", "thought", None);
+    around.ask("d-1", "talk", Some("l-1"));
+    bridge.tick(&owner, &current);
+    let begun: Vec<_> = rx.try_iter().map(|work| work.request.name()).collect();
+    assert_eq!(begun, ["skill"], "the person's");
+    for ask in ["s-1", "s-2"] {
+        let end: RobotOutcome = outcomes.recv(WAIT).unwrap().unwrap().parse().unwrap();
+        assert_eq!((end.ask.as_str(), end.what.as_str()), (ask, "run"));
+        assert_eq!(
+            (end.outcome, end.why.as_deref()),
+            (Went::Dropped, Some("held"))
+        );
     }
-    assert_eq!(asker.join().unwrap().outcome, Outcome::Succeeded);
-    assert_eq!(asked, 1);
+    assert!(outcomes.recv(Duration::from_millis(20)).unwrap().is_none());
+}
+
+/// A skill begun is followed to its end, and its asker is told of it once: a report older than its
+/// start doesn't end it. One the owner refuses never began.
+#[test]
+fn a_skill_asked_for_ends_once_as_its_work_does() {
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
+    let bus = Bus::new(dir.path()).unwrap();
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "world", RobotOutcome::TYPE)
+        .unwrap();
+    let mut end = |within: Duration| {
+        let message = outcomes.recv(within).unwrap()?;
+        let end: RobotOutcome = message.parse().unwrap();
+        Some((end.ask, end.outcome, end.why))
+    };
+    let (mut bridge, current) = fixture(&bus);
+    let (owner, rx) = mpsc::sync_channel(8);
+    let mut around = Around::on(&bus);
+    around.gate(&[]);
+    around.ask("d-1", "talk", Some("l-1"));
+    around.ask("d-2", "talk", Some("l-2"));
+    bridge.tick(&owner, &current);
+    let began = json!({"ok": true, "id": 12, "revision": 3});
+    rx.recv().unwrap().response.send(Ok(began)).unwrap();
+    let refused = EngineError {
+        code: "skill_off",
+        message: "private words",
+    };
+    rx.recv().unwrap().response.send(Err(refused)).unwrap();
+    for _ in 0..5 {
+        bridge.tick(&owner, &current);
+    }
+    let skill_off = Some("skill_off".to_owned());
+    assert_eq!(end(WAIT), Some(("d-2".into(), Went::Dropped, skill_off)));
+    assert_eq!(bridge.active.len(), 1, "the report doesn't know it yet");
+    {
+        let mut report = current.lock().unwrap();
+        report.summary["revision"] = json!(3);
+        report.actions.insert(12, ("answered", Some(1)));
+    }
+    bridge.tick(&owner, &current);
+    bridge.tick(&owner, &current);
+    assert_eq!(end(WAIT), Some(("d-1".into(), Went::Did, None)));
+    assert_eq!(end(Duration::from_millis(20)), None);
 }

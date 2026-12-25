@@ -85,6 +85,7 @@ impl Changes {
             self.told = now;
             return Vec::new();
         }
+        self.known_again(view);
         for (key, _) in self.told.range((Fact::Face, None)..(Fact::Known, None)) {
             now.entry(key.clone()).or_insert(Value::Is(false));
         }
@@ -140,6 +141,27 @@ impl Changes {
             }
         }
         events
+    }
+
+    /// Somebody told under a number of their own is the one from before (`people[].ids` has both):
+    /// what was told of them stands under the number they have now, and the other one isn't gone.
+    fn known_again(&mut self, view: &WorldView) {
+        for person in &view.people {
+            let old = |track: &Option<String>| {
+                (track.as_ref()).is_some_and(|old| *old != person.track && person.ids.contains(old))
+            };
+            let told: Vec<Key> = (self.told.keys())
+                .filter(|(_, track)| old(track))
+                .cloned()
+                .collect();
+            for key in told {
+                let value = self.told.remove(&key);
+                if let Some(value) = value {
+                    let now = (key.0, Some(person.track.clone()));
+                    self.told.entry(now).or_insert(value);
+                }
+            }
+        }
     }
 }
 

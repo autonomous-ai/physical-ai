@@ -316,8 +316,9 @@ pub struct BodyPosture {
     pub moving: bool,
     pub at_us: u64,
     /// When `stand` became what it is, on the same clock as `at_us`
-    /// (contract 0.82): standing since then, folded since then. 0 from a
-    /// writer before 0.82.
+    /// (contract 0.82): standing since then, folded since then; a lamp stands
+    /// until it is folded, whatever its arm does meanwhile. 0 from a writer
+    /// before 0.82.
     #[serde(default)]
     pub since_us: u64,
     /// The stand a person asked, which the body holds in place of its own
@@ -1656,6 +1657,10 @@ pub fn brain_v3_topics() -> Vec<(&'static str, Declaration)> {
         (SttUse::TOPIC, SttUse::declaration()),
         (CallVerdict::TOPIC, CallVerdict::declaration()),
         (crate::VoicePhrase::TOPIC, crate::VoicePhrase::declaration()),
+        (
+            crate::VoiceSentence::TOPIC,
+            crate::VoiceSentence::declaration(),
+        ),
         (crate::VoiceNow::TOPIC, crate::VoiceNow::declaration()),
         (crate::VoiceCare::TOPIC, crate::VoiceCare::declaration()),
         (Impulses::TOPIC, Impulses::declaration()),

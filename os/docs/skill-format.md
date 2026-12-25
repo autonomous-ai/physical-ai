@@ -179,8 +179,8 @@ outside ASCII can pass the schema and still be too long on the lamp.
 `light` and the rest). `SKILL.md`'s `description` says when the skill is for, and what stands
 below the front matter says how to do it, in plain words. `skill.toml` then has only `format`,
 `enabled`, `needs`, `kind`, `version`, `page` and `permissions`. With `camera = true` it waits for
-the owner's yes to its camera, as any skill that looks. It is started as work (`tasks/run
-{skill}`), and `skills/run` answers `not_runnable`.
+the owner's yes to its camera, as any skill that looks. It is started as work
+(`tasks/request {skill}`), and `skills/run` answers `not_runnable`.
 
 ```toml
 page = true
