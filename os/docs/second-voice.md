@@ -1145,6 +1145,8 @@ order is kept. A written turn is the same from the chat on.
      may still say yes. **`not_known`**: the sound decides, as before.
      A `no` or `yes` that comes after a `not_known` still counts.
   4. Speech makes an answer about the pause before it say nothing.
+     Only the lamp's name so far, and the rest waited for (`--call-wait-ms`, `TurnDetector::name_heard`):
+     nobody is asked. The name alone is whole, and a question after it would come over the lamp's answer.
   5. Answered `no` to the last, a line is over at the longest one may be, as today (120 s).
 
   Every pause taken gets an answer. The worker says `not_known` itself when the line has no words,
