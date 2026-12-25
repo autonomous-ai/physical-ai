@@ -2102,15 +2102,16 @@ def scene_new_lamp(messages, report, args, requests):
     if not (need(report, met, "said-new", "`setup/meeting`") and need(report, lines[1:], "second-line", "a second heard line")):
         return
     one, two = lines[0], lines[1]
-    before = [m for m in met if m.n < one.n]
+    # By the scene's time: the recorder writes two topics of one moment in either order.
+    before = [m for m in met if m.at_us < one.at_us]
     new = bool(before) and not any(m.payload.get("began_ms") or m.payload.get("called_ms") for m in before)
     report.check(new, "new-at-first", "before the first line it had talked with nobody" if new
                  else "nothing said before the first line that it had talked with nobody")
     began = next((m for m in met if m.payload.get("began_ms")), None)
-    report.check(began is not None and began.n > one.n and not began.payload.get("ended_ms"), "talk-began",
+    report.check(began is not None and began.at_us >= one.at_us and not began.payload.get("ended_ms"), "talk-began",
                  f"the first talk's beginning at n={began.n}" if began else "the first talk's beginning was never said")
     ended = next((m for m in met if m.payload.get("ended_ms")), None)
-    report.check(ended is not None and ended.n < two.n, "talk-ended",
+    report.check(ended is not None and ended.at_us < two.at_us, "talk-ended",
                  f"its end at n={ended.n}, before the next talk" if ended else "its end was never said")
     last = met[-1].payload
     left = [name for name in ("face_ms", "petted_ms") if not last.get(name)]
