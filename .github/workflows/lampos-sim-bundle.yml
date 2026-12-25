@@ -12,7 +12,7 @@ jobs:
     runs-on: ${{ matrix.on }}
     strategy:
       matrix:
-        include: [{on: macos-15, name: arm64}]
+        include: [{on: macos-15, name: arm64}, {on: macos-15-intel, name: x86_64}]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -29,10 +29,10 @@ jobs:
           cargo build --locked --features pai-bus/sim-paths -p pai-sim -p pai-body -p pai-control -p pai-controls -p pai-skills \
             -p pai-expression -p pai-world -p pai-posture -p pai-gate -p pai-light -p pai-attention -p pai-mind -p pai-thought \
             -p pai-act -p pai-bus -p pai-actions -p pai-schedule -p pai-memory -p pai-learn -p lamp-bridge -p pai-tasks
-          cargo build --locked --features pai-bus/sim-paths -p pai-tasks -p pai-bus --example q2_ask_skill
+          cargo build --locked --features pai-bus/sim-paths -p pai-tasks -p pai-bus --example q2_ask_skill --example q2_eyes
           mkdir programs
           find target/debug -maxdepth 1 -type f -name 'pai-*' ! -name '*.d' -exec cp {} programs/ \;
-          cp target/debug/examples/q2_ask_skill programs/
+          cp target/debug/examples/q2_ask_skill target/debug/examples/q2_eyes programs/
           git rev-parse HEAD > programs/COMMIT
           tar -czf programs.tar.gz programs
       - uses: actions/upload-artifact@v4
