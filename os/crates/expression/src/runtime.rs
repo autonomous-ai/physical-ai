@@ -106,8 +106,8 @@ impl GateHeld {
 }
 
 /// What is asked of the body at `at_us` on the service's clock, as it goes: on
-/// a scene, its lease and gaze taken over to the host's clock, the same time
-/// left (`pai-body` judges both on the host's); otherwise as it is.
+/// a scene, its lease taken over to the host's clock, the same time
+/// left (`pai-body` judges it on the host's); otherwise as it is.
 fn body_on_host(
     host_now: Option<fn() -> u64>,
     at_us: u64,
@@ -122,10 +122,6 @@ fn body_on_host(
     over(&mut body.lease.issued_us);
     over(&mut body.lease.apply_us);
     over(&mut body.lease.valid_until_us);
-    if let Some(gaze) = &mut body.gaze {
-        over(&mut gaze.observed_us);
-        over(&mut gaze.valid_until_us);
-    }
     (host, std::borrow::Cow::Owned(body))
 }
 

@@ -581,7 +581,6 @@ Fields of `ExpressionBody` (`crates/msgs/src/expression.rs`):
 | `lease` | object, see [`ExpressionLease`](#type-expressionlease) | — | — |
 | `offsets` | object, see [`BodyOffsets`](#type-bodyoffsets) | — | — |
 | `hold` | boolean | — | Capture/hold the body's actual safe pose once on entering this mode. |
-| `gaze` | object, see [`ExpressionGaze`](#type-expressiongaze) (may be absent) | — | — |
 
 Example values (made up from the type, not from a lamp):
 
@@ -605,14 +604,7 @@ Example values (made up from the type, not from a lamp):
     "head_roll": 0.5,
     "head_pitch": 0.5
   },
-  "hold": true,
-  "gaze": {
-    "face_id": "example",
-    "x": 0.5,
-    "y": 0.5,
-    "observed_us": 1,
-    "valid_until_us": 1
-  }
+  "hold": true
 }
 ```
 
@@ -8240,20 +8232,6 @@ Words on `voice/exchange`: at most `EXCHANGE_MOST_BYTES`, cut on a whole charact
 |---|---|---|---|
 | `text` | string | — | — |
 | `cut` | boolean (may be absent) | — | — |
-
-<a id="type-expressiongaze"></a>
-
-### `ExpressionGaze`
-
-A normalized target, not a fabricated camera-to-joint calibration.
-
-| Field | Type | Unit | Meaning |
-|---|---|---|---|
-| `face_id` | string | — | — |
-| `x` | number | — | — |
-| `y` | number | — | — |
-| `observed_us` | integer | µs | — |
-| `valid_until_us` | integer | µs | — |
 
 <a id="type-expressionlease"></a>
 

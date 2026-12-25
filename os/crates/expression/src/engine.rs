@@ -2,9 +2,9 @@ use crate::alive::{self, Life};
 use crate::catalogue::{add, blend, clamp, ease};
 use crate::{Catalogue, Error, LEASE_US, Trigger};
 use pai_msgs::{
-    BodyOffsets, ClockStamp, ControlGesture, ExpressionBody, ExpressionFace, ExpressionGaze,
-    ExpressionLease, ExpressionLight, ExpressionState, Faces, HandHeld, JointState, Light,
-    NameHeard, PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
+    BodyOffsets, ClockStamp, ControlGesture, ExpressionBody, ExpressionFace, ExpressionLease,
+    ExpressionLight, ExpressionState, Faces, HandHeld, JointState, Light, NameHeard,
+    PersonActivity, Room, RoomActivity, RoomState, ScheduleDue, SuddenSound, TouchEvent,
     TouchState, Voice, VoiceEvent, VoiceMute, VoicePlayout, VoiceProgress, VoiceSound, VoiceState,
     VoiceTiming, WorldView,
 };
@@ -1988,20 +1988,10 @@ impl Engine {
             apply_us: now_us,
             valid_until_us: now_us + LEASE_US,
         };
-        let gaze = if !concentrating
-            && (self.interruption.is_none() || held)
-            && matches!(mode, Voice::Listening | Voice::Speaking)
-            && (held || !self.catalogue.gaze.quiet_only || room == Room::Quiet)
-        {
-            self.gaze(now_us, &lease)
-        } else {
-            None
-        };
         let body = (self.enabled && joints_fresh).then(|| ExpressionBody {
             lease: lease.clone(),
             offsets,
             hold: concentrating,
-            gaze,
         });
         let light = if self.enabled {
             self.light.clone().map(|setting| ExpressionLight {
@@ -2031,31 +2021,5 @@ impl Engine {
             Voice::Thinking => (ExpressionFace::Thinking, levels.thinking),
             Voice::Speaking => (ExpressionFace::Speaking, levels.speaking),
         }
-    }
-
-    fn gaze(&self, now_us: u64, lease: &ExpressionLease) -> Option<ExpressionGaze> {
-        let (stamp, faces) = self.faces.as_ref()?;
-        let until = stamp
-            .at_us
-            .saturating_add(self.catalogue.timing.faces_stale_us)
-            .min(lease.valid_until_us);
-        if until <= now_us {
-            return None;
-        }
-        let face = faces
-            .faces
-            .iter()
-            .filter(|face| face.confidence >= self.catalogue.gaze.minimum_confidence)
-            .max_by(|a, b| {
-                let area = |f: &pai_msgs::Face| (f.xmax - f.xmin) * (f.ymax - f.ymin);
-                area(a).total_cmp(&area(b)).then_with(|| b.id.cmp(&a.id))
-            })?;
-        Some(ExpressionGaze {
-            face_id: face.id.clone(),
-            x: face.xmin + face.xmax - 1.0,
-            y: face.ymin + face.ymax - 1.0,
-            observed_us: stamp.at_us,
-            valid_until_us: until,
-        })
     }
 }

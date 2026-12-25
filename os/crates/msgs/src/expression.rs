@@ -776,42 +776,13 @@ impl ExpressionLease {
     }
 }
 
-/// A normalized target, not a fabricated camera-to-joint calibration. The
-/// body keeps its own stable-sight, camera geometry and velocity policy.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct ExpressionGaze {
-    pub face_id: String,
-    pub x: f32,
-    pub y: f32,
-    pub observed_us: u64,
-    pub valid_until_us: u64,
-}
-
-impl ExpressionGaze {
-    pub fn check(&self) -> Result<(), Invalid> {
-        identifier(&self.face_id, "face_id")?;
-        if !(-1.0..=1.0).contains(&self.x)
-            || !(-1.0..=1.0).contains(&self.y)
-            || self.valid_until_us <= self.observed_us
-            || self.valid_until_us - self.observed_us > EXPRESSION_MAX_FUTURE_US
-        {
-            return Err(Invalid(
-                "gaze needs normalized coordinates and a bounded fresh interval".into(),
-            ));
-        }
-        Ok(())
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ExpressionBody {
     pub lease: ExpressionLease,
     pub offsets: BodyOffsets,
     /// Capture/hold the body's actual safe pose once on entering this mode.
-    /// Ignore offsets and gaze while held; do not return to a guessed home.
+    /// Ignore offsets while held; do not return to a guessed home.
     pub hold: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gaze: Option<ExpressionGaze>,
 }
 
 impl ExpressionBody {
@@ -828,18 +799,6 @@ impl ExpressionBody {
     pub fn check(&self) -> Result<(), Invalid> {
         self.lease.check()?;
         self.offsets.check()?;
-        if let Some(gaze) = &self.gaze {
-            gaze.check()?;
-            if self.hold
-                || gaze.observed_us > self.lease.issued_us
-                || gaze.valid_until_us <= self.lease.apply_us
-                || gaze.valid_until_us > self.lease.valid_until_us
-            {
-                return Err(Invalid(
-                    "a held body has no gaze; gaze must fit the lease".into(),
-                ));
-            }
-        }
         Ok(())
     }
 }

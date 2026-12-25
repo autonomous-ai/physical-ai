@@ -1,6 +1,6 @@
 # Expression
 
-`pai-expression` (`crates/expression`) plans posture, gaze, small gestures
+`pai-expression` (`crates/expression`) plans posture, small gestures
 and the light on one injected clock. It opens no hardware. It starts in
 **shadow mode**; only `serve --enable` publishes actuator requests. Body has
 an opt-in consumer, `PAI_EXPRESSION_BODY=on`, used by First on lamp-4ace
@@ -54,8 +54,8 @@ thermal limits. Actions owns deliberate requests and lasting settings.
 Expression supplies an optional plan, with deliberate Actions taking priority
 for any actuator they need. No model is asked to calculate joint positions.
 
-The planner combines a base posture, authored offset clips, a normalized gaze
-request for the body's calibrated solver, and a face/brightness envelope.
+The planner combines a base posture, authored offset clips and a
+face/brightness envelope.
 Offsets are in radians relative to the owner's calibrated safe posture and
 attended heading. They are **not** absolute `JointState` positions, encoder
 counts or shares of the body's configured reach. Every sum is clamped before
@@ -617,7 +617,7 @@ legacy observation age; it does not convert transcripts into audio timing.
 | `voice/privacy` / `MicrophonePrivacy` | With `serve --head-touch` or rest requests, read at intake and final planning, never subscribed: the last lease said is the switch open only when it is valid and says `physical_muted: false`, or `no_slide` (a lamp with no slide has no switch to close); anything else, however late, is the privacy switch closed, and a tap gets no look up. A successful read with nothing ever said is open; an envelope or I/O read error is closed, including at the final planning boundary. Said only on the Controls privacy route (`PAI_PRIVACY_CONTROLS=on` or `no-slide`) ([alive.md](alive.md); #711; [privacy-switch.md](privacy-switch.md)) |
 | `expression/feel` / `FeelAsk` (a private service it answers) | `pai-act`, for the mind, and a person's own root shell for a test: what the lamp is to feel ([mood.md](mood.md)) |
 | `robot/pause` / `Pause` | The keeper, read as the body reads it ([keeper.md](keeper.md)): paused, nothing new is sent (below) |
-| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway, unsolicited gaze and rest, and whose unknown, busy or expired state suppresses them (a held turn's reactive face target is the gaze exception); `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
+| `world/state` / `WorldView` | `pai-world`, taken from it alone: `room`, whose fresh quiet permits optional nods, sway and rest, and whose unknown, busy or expired state suppresses them; `hold`, what the gate holds, asked of `GateHold::holds` for the lamp's own acts by output (`own` and `all` hold its own moves and light, `move` its moves, `light` its light; what a person does is never held, and the requests go on, below); and `here.someone`, whose turn from no to yes is an arrival, for the light's first answer ([alive.md](alive.md)); and its `signals`, where every sense comes from (below) |
 | `expression/rest_request` | A skill's rest asked for |
 | `body/unplug_request`, `body/unplug_state` | Only with `PAI_UNPLUG=on`: the unplug's ask and the body's state ([unplug.md](unplug.md)) |
 
@@ -627,7 +627,7 @@ Expression subscribes to no sense itself; what stays direct is the actors' own r
 
 | In `signals` | For |
 |---|---|
-| `faces` | The largest fresh confident face can supply normalized gaze; the body still owns camera calibration and its stillness/observation filter |
+| `faces` | A fresh confident face lets the light answer a person and the lamp wake for them. Where to look is `pai-attention`'s, never asked here |
 | `turn` | The person's turn ([below](#the-persons-turn-hearingturn-brain-v3)): given with every picture while the line is open, and once as it ends |
 | `name`, once `sure` | Contextual evidence only, never proof of admission or readiness; its first sign is `pai-attention`'s |
 | `sudden` | A short sound that rose suddenly out of the room's quiet starts the optional `sudden` clip; a sound that went on starts nothing |
@@ -704,11 +704,7 @@ The producer and planner must agree on these boundaries:
    Repeated held heartbeats do not restart it. The next planner tick requests
    a Listening face only when `accepting_input=true`; otherwise it requests
    Unavailable. The 20 ms planner cadence supports a requested-face target
-   within 100 ms, but does not measure bus or optical latency. Fresh face
-   evidence can supply a normalized gaze request even in a busy room because
-   the hold is a response to someone. Missing/stale face evidence gives no
-   guessed target. Body currently ignores this request and keeps its own
-   face tracking.
+   within 100 ms, but does not measure bus or optical latency.
 3. To resume, publish active progress with `held=false` in the same generation,
    and only then publish newly committed matching `VoiceSound`. The interval
    and its creation stamp must not predate the accepted generation/resume
@@ -953,7 +949,7 @@ light's asks (`act/request`, the feeling's glow and the first answer to a person
 are on the scene's too, where `pai-act` reads them; it claims the ring on the
 host's clock, and takes a feeling asked for (`expression/feel`) on it, as every service does. The body is the host's: its
 `body/joint_states` are read and aged on the host's clock, and
-`expression/body` goes out on it, its lease and gaze taken over the same way.
+`expression/body` goes out on it, its lease taken over the same way.
 `pai-sim` gives it the pair on a
 scene (`SCENE_CLOCK_PARTS`). A skill's rest request on the host's clock isn't
 taken over yet. A lamp has no scene, and nothing changes there.
@@ -965,7 +961,7 @@ channel and does not change type or ownership.
 
 | Topic / type | Subscriber and action |
 |---|---|
-| `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms and the optional normalized gaze, and stirs settled rest only with `--rest-glance on` (the product's) |
+| `expression/body` / `ExpressionBody` | Body: bounded relative offsets or a stillness request. The current consumer takes head pitch/roll and base yaw, ignores arms, and stirs settled rest only with `--rest-glance on` (the product's) |
 | `expression/light` / `ExpressionLight` | **No longer published (Brain v3):** no program read it. Expression still plans the face and the brightness multiplier (`Output::light`, `expression/state`'s `light`), and asks for light on `act/request` |
 | `expression/rest_state` / `ExpressionRestState` | The receipt for each rest asked for, taken or refused with a reason |
 | `expression/unplug_state` | With `PAI_UNPLUG=on`: Expression's answer to the unplug ([unplug.md](unplug.md)) |

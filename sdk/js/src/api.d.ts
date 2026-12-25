@@ -757,10 +757,7 @@ export type ExchangeCall = { name: string; args?: ExchangeWords | null; result?:
 /** Words on `voice/exchange`: at most `EXCHANGE_MOST_BYTES`, cut on a whole character; `cut` says they were. */
 export type ExchangeWords = { text: string; cut?: boolean };
 
-export type ExpressionBody = { lease: ExpressionLease; offsets: BodyOffsets; hold: boolean; gaze?: ExpressionGaze | null };
-
-/** A normalized target, not a fabricated camera-to-joint calibration. */
-export type ExpressionGaze = { face_id: string; x: number; y: number; observed_us: number; valid_until_us: number };
+export type ExpressionBody = { lease: ExpressionLease; offsets: BodyOffsets; hold: boolean };
 
 /** Receivers compare all times to their own CLOCK_MONOTONIC for this boot, reject older sequence/session/turns and expired leases at the hardware boundary, and stop expression when renewal ceases. */
 export type ExpressionLease = { clock_id: string; session_id: string; voice_session_id: string; sequence: number; turn: number; request: number; issued_us: number; apply_us: number; valid_until_us: number };

@@ -90,20 +90,10 @@ fn every_new_wire_type_round_trips_and_ignores_future_fields() {
     };
     played.check().unwrap();
     roundtrip(&played);
-    let gaze = ExpressionGaze {
-        face_id: "face-one".into(),
-        x: -0.3,
-        y: 0.2,
-        observed_us: 90_000,
-        valid_until_us: 200_000,
-    };
-    gaze.check().unwrap();
-    roundtrip(&gaze);
     let body = ExpressionBody {
         lease: lease(),
         offsets: BodyOffsets::ZERO,
         hold: false,
-        gaze: Some(gaze),
     };
     body.check().unwrap();
     roundtrip(&body);
@@ -246,32 +236,6 @@ fn finite_si_offsets_and_normalized_gaze_are_checked_at_the_boundary() {
         .check()
         .is_ok()
     );
-    let mut body = ExpressionBody {
-        lease: lease(),
-        offsets: BodyOffsets::ZERO,
-        hold: false,
-        gaze: Some(ExpressionGaze {
-            face_id: "one".into(),
-            x: 0.5,
-            y: -0.5,
-            observed_us: 0,
-            valid_until_us: 99_999,
-        }),
-    };
-    assert!(
-        body.check().is_err(),
-        "gaze already expired before the command applies"
-    );
-    body.gaze.as_mut().unwrap().valid_until_us = 200_000;
-    body.check().unwrap();
-    body.hold = true;
-    assert!(body.check().is_err());
-    body.hold = false;
-    body.gaze.as_mut().unwrap().x = f32::NAN;
-    assert!(body.check().is_err());
-    body.gaze.as_mut().unwrap().x = 0.0;
-    body.gaze.as_mut().unwrap().valid_until_us = 300_001;
-    assert!(body.check().is_err());
 }
 
 #[test]
