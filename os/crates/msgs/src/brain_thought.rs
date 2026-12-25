@@ -865,7 +865,10 @@ impl ActRequest {
             .get(Self::SHARE)
             .filter(|_| self.is_body(crate::BodyMoveRequest::STAND))?;
         let share = u8::try_from(share.as_u64()?).ok()?;
-        crate::StandAsked { share }.check().ok().map(|()| share)
+        crate::StandAsked::theirs(share)
+            .check()
+            .ok()
+            .map(|()| share)
     }
 
     /// Whether it is a light that is owed ([`crate::ActFor::Owed`]): the sign that the lamp keeps

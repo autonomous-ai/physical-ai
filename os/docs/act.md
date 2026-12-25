@@ -469,8 +469,9 @@ them into the parts' names. That is translation, not meaning:
   another (contract 0.222): the lamp's own `stand`, its minds' and an agent's, may be lower, and one over it is
   refused, `person_asked_lower`. So after "sit down" the lamp doesn't come up by itself. A `stand` with no height is
   at theirs, or at the lamp's own when nobody asked for one. A person's is one that names the line, the touch or the
-  app's ask it came from, whoever carries it but an agent. A fold and sleep leave it. A power-up ends it; after a
-  restart of `pai-act` alone, the height it finds kept is taken for theirs.
+  app's ask it came from, whoever carries it but an agent. It is kept beside the height, as `person`, so
+  that `body/posture` tells a person's as theirs and not the lamp's own. A fold and sleep leave it, and a restart of
+  `pai-act` too. A power-up ends it.
   A `pose` (`args.name`, `reading`, with `toward` and `lasts_ms`; contract 0.213) takes no turn and moves are
   made over it: `poses.rs` says it to the body on `body/request` each second, until its time is over, its asker
   takes it back, a stop, or another's pose. The same id again renews it.

@@ -3679,7 +3679,7 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     }}});
     assert_eq!(
         Now::of(&held).words(now),
-        "Your body: standing, 30% up, for 3 h 5 min (holding the 30% a person asked for).\n"
+        "Your body: standing, 30% up, for 3 h 5 min (a person asked you to stand at 30%).\n"
     );
     // As `world/state` says it before #12703: no since, nothing asked.
     let today = json!({"self": {"posture": {"stand": "folded", "share": 0}}});
