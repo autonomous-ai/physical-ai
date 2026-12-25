@@ -4927,22 +4927,12 @@ cả hai người viết.
   `MakeWaiting`), nên phần phát dừng lại, vòng đèn và thân đèn chuyển sang
   dáng suy nghĩ (`ring_wire::RingPhase::Waiting`) cho tới khi có âm thanh
   tiếp theo; sau đó câu trả lời phát hết dưới một lần phát mới và lượt kết
-  thúc. Micro bị nghẽn cắt lượt giữa lúc chờ không còn làm thân đèn rũ về
-  dáng nghỉ (#7418), và một lần tạo đã chờ tới lượt trong hàng đợi
-  (`run_queued_with`, câu của nó đi qua dịch vụ nói, không có lượt nào chờ
-  nó) cũng suy nghĩ như vậy trong lúc chạy: cả hai trường hợp người dùng
-  đều đang chờ. Worker báo cho coordinator số lần tạo đang chạy
-  (`ProviderOutput::MakesUnderWay`, tính từ lúc công việc bắt đầu tới khi
-  nó trả về, không tính lúc câu của nó chờ trong dịch vụ nói, không tính
-  lần tạo được để chạy tiếp), và khi không có lượt nào thân đèn vẫn suy
-  nghĩ cho tới khi lượt của chính câu đó nói, tối đa `MAKE_WITHIN` từ lần
-  báo bắt đầu nó (chỉ lùi thêm khi số tăng, tức một lần tạo mới); dừng, tắt
-  tiếng, dừng bằng đầu hoặc bằng lời, thân bị đẩy, máy tính kết thúc lượt,
-  micro không được phép và worker của đường thứ hai mất đi thì kết thúc nó
-  (một lần cắt do nghẽn thì không), và sau một lần dừng không số nào bật
-  lại nó cho tới khi số về 0; lượt nào cũng giành lại ngay, kể cả lượt của
-  người nói. Mỗi lần kết thúc đều có trong trace là `make_held_ended` kèm
-  `why`, hết hạn thì là `"bound"`. Qua dáng sâu của nó, đầu đèn trôi chậm
+  thúc. Thân đèn theo `voice/state` như vòng sáng ([body.md](../body.md),
+  "What moves it"), nên khi không có lượt nào thì nó nghỉ: sau khi micro bị
+  nghẽn cắt lượt giữa lúc chờ, và trong lúc một lần tạo đã chờ tới lượt
+  trong hàng đợi (`run_queued_with`) đang chạy. Trước 26/12 giọng nói chỉ
+  giữ riêng thân đèn ở dáng suy nghĩ lúc đó (#7418), còn vòng sáng thì
+  không. Qua dáng sâu của nó, đầu đèn trôi chậm
   quanh dáng đó theo góc ngẩng (pitch), góc nghiêng (roll) và góc xoay của
   đế (yaw), không bao giờ đứng yên quá khoảng 6 giây ở mọi mức năng lượng,
   mỗi bước do một trục mà giới hạn của thân còn chừa chỗ để chuyển động dẫn
