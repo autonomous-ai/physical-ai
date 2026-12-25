@@ -3510,7 +3510,7 @@ def turns_test():
 
 
 def signals_test():
-    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None):
+    def run(lose=None, change=False, late=0.05, quick=False, stop=None, speed=1, small=None, saw=None, forget=None):
         said = [(10.0, "turn", "hearing/turn", {"line": "l1", "state": "begun"}), (12.0, "turn", "hearing/turn", {"line": "l1", "state": "ended", "words": True}),
                 (12.4, "verdict", "call/verdict", {"line": "l1", "settled": True}), (14.0, "touch", "controls/touch", {"name": "head", "contact_id": 3}),
                 (15.0, "faces", "humans/faces/tracked", {"faces": [{"id": "scene0"}], "age_ms": 0})]
@@ -3518,6 +3518,8 @@ def signals_test():
             said.insert(1, (10.1, "turn", "hearing/turn", {"line": "l1", "state": "goes_on"}))
         if stop:
             said.append((16.0, "stop_heard", "stop/heard", {"score": stop[0], "ago_ms": 0}))
+        if saw:
+            said.append((17.0, "mind", "mind/state", {"at_us": int(17.0 * S), "thinking": True, "saw": {"at_us": int(saw * S), "what": "a red mug"}}))
         r, now = Recording(), {}
         if speed != 1:   # the world said before the first message, or those before its first word aren't judged
             r.add(5.0, "world/state", {"signals": {"turn": {"line": "l0", "state": "ended"}}, "happened": {"n": 0, "entries": []}}, source="lamp_world")
@@ -3531,8 +3533,12 @@ def signals_test():
             held = {**payload, "line": "l9"} if change and name == "turn" else kept
             if name == "stop_heard":
                 held = {**payload, "score": stop[1]}
+            if name == "mind":   # the world leaves out what it noticed, as after a forget
+                held = {k: v for k, v in payload.items() if k != "saw"}
             now = {**now, name: {**held, "at_us": 1} if name in ("faces", "stop_heard") else held}
             r.add(at + late, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
+        if forget:
+            r.add(forget, "memory/forgot_one", {"at_us": int(forget * S)}, source="memory")
         r.add(20.0 * speed, "world/state", {"signals": now, "happened": {"n": 0, "entries": []}}, source="lamp_world")
         _, printed = r.run("thought-step", *(("--speed", str(speed)) if speed != 1 else ()))   # any scene: this check runs in all of them
         return int("FAIL signals-" in printed), printed
@@ -3545,6 +3551,9 @@ def signals_test():
     expect("signals-as-said: another number fails", run(stop=(0.95, 0.94)), 1, "1 of `stop/heard` never came")
     expect("signals-as-said: a face that shows nobody is left out of the look, passes", run(small=0.62), 0, "PASS signals-as-said: 4 message(s)")
     expect("signals-as-said: a sure one left out of the look fails", run(small=0.80), 1, "1 of `humans/faces/tracked` never came")
+    expect("signals-as-said: what the mind noticed before a forget goes with it, passes", run(saw=15.5, forget=16.5), 0, "PASS signals-as-said: 5 message(s)")
+    expect("signals-as-said: what it noticed after the forget must be there", run(saw=16.8, forget=16.5), 1, "1 of `mind/state` never came")
+    expect("signals-as-said: with no forget what it noticed must be there", run(saw=15.5), 1, "1 of `mind/state` never came")
     expect("signals-as-said: told three seconds late fails", run(late=3.0), 1, "FAIL signals-as-said")
     expect("signals-as-said: three of the scene's seconds at 10 times speed are 0.3 s of the lamp's, passes", run(late=3.0, speed=10), 0, "PASS signals-as-said")
     expect("signals-as-said: 25 of them at 10 times speed fails", run(late=25.0, speed=10), 1, "FAIL signals-as-said")

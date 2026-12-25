@@ -253,7 +253,7 @@ impl Mind {
         let forgot_us = self.senses.forgot_us();
         let world = timed(self.world()).await;
         let person = person_of(line, world.0.as_ref());
-        let (time, (remembered, recalled), offered, aware, own, learned) = tokio::join!(
+        let (time, (remembered, recalled), offered, own, learned) = tokio::join!(
             timed(self.time()),
             self.remembered_and(
                 person.clone(),
@@ -267,15 +267,15 @@ impl Mind {
                     self.paged()
                 )
             }),
-            timed(self.aware()),
             timed(self.last_lines(&answering)),
             self.learned()
         );
-        let took = [world.1, time.1, recalled.1, offered.1, aware.1, own.1];
+        let took = [world.1, time.1, recalled.1, offered.1, own.1];
         // Only the lamp's own settings reach the model, and only they may be asked (R11, R12).
         let (offered, catalog, running, paged) = offered.0;
         let settings = rules::settings(&offered);
         Read {
+            aware: self.aware(world.0.as_ref()),
             world: world.0,
             person,
             forgot_us,
@@ -286,7 +286,6 @@ impl Mind {
             settings,
             running,
             paged,
-            aware: aware.0,
             own: own.0,
             learned,
             took,
