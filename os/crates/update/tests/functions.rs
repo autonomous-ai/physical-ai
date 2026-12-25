@@ -87,19 +87,18 @@ const SERVICES: &str = "services";
 /// the product, #5750, and Harness's `harness_status` since
 /// `PAI_TASKS_HARNESS_STATUS` is on in the product, #6061, and the asked
 /// sleep's `go_to_sleep` since `PAI_SLEEP_ASKED` is on in the product,
-/// #6853, and `stop_agent_task` since stopping work by voice is always on
-/// with the tasks part, #8995), the
+/// #6853), the
 /// actions part's 18 (`move_reminder` among them) and the skills' 1: `use_skill`, which reaches every
 /// skill's function (`PAI_USE_SKILL=on` since #2826; Dance's `dance`,
 /// Pose's `set_pose` and the wellbeing skills' `[stop]`, `wellbeing_nudges`,
 /// were 3 before it; the FAQ's `lamp_help` since #5790, Light show's
 /// `light_show` since #5745, Light scenes' `light_scene` and Point the
-/// light's `point_light` since #5744): 56, within the bound of 64.
+/// light's `point_light` since #5744): 55, within the bound of 64.
 /// However many skills
 /// are installed, the skills' stay 1. The test prints this split. A change
 /// to it is a change to what every session is told: say in its pull
 /// request what is left out past the bound, if anything.
-const PRODUCT_FUNCTIONS: usize = 56;
+const PRODUCT_FUNCTIONS: usize = 55;
 
 /// Every `Environment=` of a voice unit's `[Service]`.
 fn voice_environment(unit: &str) -> Vec<(String, String)> {

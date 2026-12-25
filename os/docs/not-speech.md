@@ -552,7 +552,7 @@ one is chosen) and kept in the thread as the lamp's:
   last words played out went to the model, or was held as a word of the
   room's (`Heeding::began_just_after`). A stop that names the agent's work
   goes to the model instead, but only while the model can stop it:
-  with the tasks part set up, `stop_agent_task` is always offered (tasks.md, "Stop that
+  with the tasks part set up, the talk has `stop_agent_task` (tasks.md, "Stop that
   task"), and work this voice handed over may still be going
   (`agent_tasks::work_handed`, kept in memory, so the check reads nothing).
   Such a stop names the work (`spoken_stop::names_agent_work`): "the",

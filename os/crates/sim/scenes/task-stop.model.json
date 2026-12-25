@@ -1,0 +1,12 @@
+{
+  "model": "lamp-mind",
+  "turns": [
+    {"when": "stop that task", "calls": [{"name": "stop_agent_task", "arguments": {}}]},
+    {"when": "tidy my notes", "calls": [{"name": "start_agent_task", "arguments": {"task": "tidy my notes"}}]},
+    {"role": "tool", "say": "Should I hand tidying your notes to the agent?"},
+    {"when": "go ahead", "calls": [{"name": "confirm_agent_task", "arguments": {}}]},
+    {"role": "tool", "say": "Handing it over."},
+    {"role": "tool", "say": "I stopped it."},
+    {"again": true, "say": "Okay."}
+  ]
+}

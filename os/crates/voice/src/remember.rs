@@ -29775,19 +29775,19 @@ mod tests {
         const NOT_THEIRS: u64 = 10_672_004;
         const NO_HAND_OFF: u64 = 10_672_005;
         const HAND_OFF: u64 = 10_672_000;
-        crate::task_stop::keep_handed_by(
+        crate::task_asked::keep_handed_by(
             "s10672w",
             1,
             Some("p-a"),
             ("Claude Code: sum up my inbox", HAND_OFF),
         );
-        crate::task_stop::keep_handed_by(
+        crate::task_asked::keep_handed_by(
             "s10672w",
             2,
             Some("p-b"),
             ("Codex: fix the build", HAND_OFF),
         );
-        crate::task_stop::keep_handed_by(
+        crate::task_asked::keep_handed_by(
             "s10672w",
             3,
             Some("p-a"),

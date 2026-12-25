@@ -1739,10 +1739,9 @@ pub fn serve(
     let another_voice = Arc::new(std::sync::atomic::AtomicBool::new(false));
     // Whether anything tracks it: set where the one-face rule takes the flag.
     let another_voice_tracked = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    // Whether the model is offered `stop_agent_task` (`PAI_TASKS_STOP` or
-    // `PAI_TASKS_NOW`, #8995): a spoken stop naming the agent's work is its
-    // only then (#8996).
-    let task_stops = tools.tasks.as_ref().is_some_and(|place| place.stops());
+    // Whether work can be handed over: a spoken stop naming the agent's work is the model's then,
+    // which has `stop_task` (0.185).
+    let has_tasks = tools.tasks.is_some();
     let declines = tools.decline;
     let remember_speaker = tools.remember_speaker;
     let app_start = app_taker.map(|taker| crate::app_triggers::AppStart(taker));
@@ -1754,7 +1753,7 @@ pub fn serve(
         .with_memory_scope(boots.own, face_cache.clone())
         .checking_sounds(checked)
         .ending_spoken_stops(files.spoken_stop_ends)
-        .offering_task_stops(task_stops)
+        .offering_task_stops(has_tasks)
         .holding_hand_on(files.said_as_heard)
         .saying_the_limit()
         // Words cut short in talk between people are never answered in a held
@@ -12610,7 +12609,7 @@ mod tests {
     /// its tasks kept for its request, so its line is its asker's.
     #[test]
     fn an_agent_task_news_note_reaches_the_engine_untagged() {
-        crate::task_stop::keep_handed_by(
+        crate::task_asked::keep_handed_by(
             "s10672r",
             8,
             Some("p-owner"),

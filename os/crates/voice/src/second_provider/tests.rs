@@ -4399,7 +4399,7 @@ async fn a_stop_said_again_to_a_lamp_a_stop_made_quiet_is_silent() {
 /// answered "Okay, I'll stop there.", the model never asked, and the task
 /// kept working. A stop that names the agent's work goes to the model,
 /// which has `stop_agent_task`, just after the answer and over it, while
-/// that tool is offered (`PAI_TASKS_STOP` or `PAI_TASKS_NOW`) and work handed over may be
+/// there is a tasks part and work handed over may be
 /// going; "Stop it." there is still the voice's own. Without the tool, or
 /// with no work going, it is a stop as any (the Reviewer-lead's P2 on
 /// #8996): the line, the conversation closed.
@@ -4449,7 +4449,7 @@ async fn a_stop_that_names_the_agents_work_just_after_the_answer_reaches_the_mod
         assert!(out.iter().any(|o| o == "stop:1"), "{work}: {out:?}");
         assert!(closed, "{work} (over {over}): not closed");
     };
-    // `PAI_TASKS_STOP` and `PAI_TASKS_NOW` off: no stop tool, so the fixed path, work going or
+    // No tasks part: no stop tool, so the fixed path, work going or
     // not ("Stop the agent." while the lamp asks its agent).
     crate::agent_tasks::handed_over("w3", "Look up solar panels", None, String::new());
     for over in [false, true] {

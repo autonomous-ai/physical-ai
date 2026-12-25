@@ -296,10 +296,15 @@ impl Started {
         }
     }
 
+    /// Lets go of the starts older than a minute.
+    fn prune(&mut self, now: Instant) {
+        self.at.retain(|at| *at + Duration::from_secs(60) > now);
+    }
+
     /// The wait before the next call may start, its start kept; none when
     /// the minute's `most` are used or another call already waits its turn.
     fn take(&mut self, now: Instant) -> Option<Duration> {
-        self.at.retain(|at| *at + Duration::from_secs(60) > now);
+        self.prune(now);
         if self.at.len() >= self.most {
             return None;
         }
@@ -1217,6 +1222,7 @@ impl Forwarder {
         let (mut length, mut bearer, mut chunked, mut expects) = (None, None, false, false);
         let mut api_keys: Vec<String> = vec![];
         let mut think_fast = None;
+        let mut own = None;
         for line in lines {
             let Some((name, value)) = line.split_once(':') else {
                 return Err(Refusal::Bad);
@@ -1246,6 +1252,11 @@ impl Forwarder {
                         return Err(Refusal::Bad);
                     }
                 }
+                search::OWN => {
+                    if value != "1" || own.replace(true).is_some() {
+                        return Err(Refusal::Bad);
+                    }
+                }
                 "expect" => expects = value.eq_ignore_ascii_case("100-continue"),
                 _ => {}
             }
@@ -1254,7 +1265,7 @@ impl Forwarder {
         if let Some(rest) = path.strip_prefix(search::PREFIX) {
             let search = self.search.as_ref().ok_or(Refusal::NotFound)?;
             return search
-                .ask(method, target, rest, bearer.as_deref())
+                .ask(method, target, rest, bearer.as_deref(), own.is_some())
                 .map(Asked::Search);
         }
         // Hermes' token, or an engine's, which names the engine (#10758

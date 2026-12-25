@@ -257,6 +257,19 @@ fn one_person(theirs: Option<&str>, now: Option<&str>, world: Option<&Value>) ->
     Some(of(theirs)? == of(now)?)
 }
 
+/// Memory's id of the known person whose face said `line`; none when the lamp can't tell who did.
+/// For asking the lamp's own programs alone: no model is given it.
+fn person_of(line: &Line, world: Option<&Value>) -> Option<String> {
+    let face = line.face.as_deref()?;
+    let people = world?["people"].as_array()?;
+    let has = |person: &&Value| {
+        let ids = person["ids"].as_array();
+        person["track"] == face || ids.is_some_and(|ids| ids.iter().any(|id| id == face))
+    };
+    let person = people.iter().find(has)?["person"].as_str()?;
+    pai_msgs::known::is_person_id(person).then(|| person.to_owned())
+}
+
 /// What the model is told of a line whose words are early ones (contract 0.133); nothing for any
 /// other.
 fn early_note(line: &Line) -> &'static str {
@@ -715,6 +728,9 @@ pub struct Mind {
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
+    /// The work going, for the next line, once somebody was asked which to stop
+    /// ([`tasks::which_note`]).
+    which: std::sync::Mutex<Option<tasks::AskedWhich>>,
     /// The reminder or timer that is due ([`owed`]).
     owed: std::sync::Mutex<Option<owed::Owed>>,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
@@ -758,26 +774,34 @@ my desk. Is it raining?\"\n\
 );
 
 /// What the world view says of the moment that a model can't read from its numbers, in plain words:
-/// how long someone has been here (`here.since_us` is a clock's count), with no face in view
+/// how long someone has been here (`here.since_us` is a clock's count) and has sat at the desk
+/// (`signals.desk`), with no face in view
 /// how long ago a face was last seen and someone last heard, and how the lamp stands now
 /// (`self.posture`, which a long view cut to [`MOST_WORLD_BYTES`] may lose), and what its light
 /// shows and whose it is ([`light_now`]). Facts only; nothing for what the view doesn't know.
 pub fn now_note(world: &Value) -> String {
     let mut text = String::new();
+    let since = |since_us: &Value| {
+        let (since_us, at_ms) = since_us.as_u64().zip(world["at_ms"].as_u64())?;
+        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
+        Some(match minutes {
+            0 => "less than a minute".to_owned(),
+            1..60 => format!("{minutes} min"),
+            _ => format!("{} h {} min", minutes / 60, minutes % 60),
+        })
+    };
     let here = &world["here"];
     if here["someone"] == true
-        && let Some((since_us, at_ms)) = here["since_us"].as_u64().zip(world["at_ms"].as_u64())
+        && let Some(long) = since(&here["since_us"])
     {
-        let minutes = at_ms.saturating_mul(1_000).saturating_sub(since_us) / 60_000_000;
-        text.push_str(&match minutes {
-            0 => "\nSomeone has been here with you for less than a minute.".to_owned(),
-            1..60 => format!("\nSomeone has been here with you for {minutes} min."),
-            _ => format!(
-                "\nSomeone has been here with you for {} h {} min.",
-                minutes / 60,
-                minutes % 60
-            ),
-        });
+        text.push_str(&format!("\nSomeone has been here with you for {long}."));
+    }
+    // How long they sit, which the lamp is asked for: a short look away is forgiven by the eyes.
+    // Never whose sitting it is, as `signals` doesn't say (contract 0.170).
+    if let Some(long) = since(&world["signals"]["desk"]["sitting_since_us"]) {
+        text.push_str(&format!(
+            "\nSomeone has been sitting at the desk for {long}."
+        ));
     }
     if let Some(unseen) = unseen(world) {
         text.push_str(&format!("\n{unseen}"));
@@ -1065,6 +1089,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
+            which: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
             person_line_us: AtomicU64::new(0),
@@ -1276,6 +1301,7 @@ impl Mind {
             started: asked,
             fresh: None,
             read_back: false,
+            which: None,
             heard: false,
             aloud: aloud.is_some(),
             stopped: None,
@@ -1331,6 +1357,14 @@ impl Mind {
             && answer.read_back
         {
             self.keep(fresh);
+        }
+        // So too for which work to stop: nobody was asked until it was said whole.
+        if let Some(asked) = answer.which.take()
+            && ended == ended::WHOLE
+            && asked.said
+            && let Ok(mut which) = self.which.lock()
+        {
+            *which = Some(asked);
         }
         // Said by the mind's own asks, it is said only once the voice has: words nobody heard are no
         // answer, and memory doesn't keep them as one.
@@ -1719,6 +1753,9 @@ impl Mind {
         if visible && answer.fresh.is_some() {
             answer.read_back = true;
         }
+        if visible && let Some(which) = &mut answer.which {
+            which.said = true;
+        }
         let begins = visible && !answer.said;
         answer.said |= visible;
         // Before its words go: the voice and the body each have the mark no later than its phrase.
@@ -1916,7 +1953,10 @@ impl Mind {
                 continue;
             }
             if let Some(tasks) = &self.tasks
-                && matches!(call.name.as_str(), tasks::START_TASK | tasks::CONFIRM_TASK)
+                && matches!(
+                    call.name.as_str(),
+                    tasks::START_TASK | tasks::CONFIRM_TASK | tasks::STOP_TASK
+                )
             {
                 let ask = format!("{id}-a{}", at + 1);
                 let (act, result) = self.task_call(tasks, call, ask, line, answer).await;
@@ -2093,6 +2133,8 @@ impl Mind {
         let ask = TaskAsk {
             id: format!("{id}-a1"),
             cause: Some(cause.to_owned()),
+            // The lamp's own idea: nobody asked for it.
+            person: None,
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Conversation,
@@ -2119,6 +2161,8 @@ impl Mind {
         Some((act("accepted"), Some(offer)))
     }
 
+    /// [`tasks::STOP_TASK`] is asked at once, on the person's word alone.
+    ///
     /// A task function the model called: its act for the decision (the answer's code as its
     /// setting) and what the model is told. [`tasks::START_TASK`] with its work is prepared by
     /// pai-tasks; any offer before it is let go first, whatever the prepare's answer, and the new
@@ -2139,10 +2183,12 @@ impl Mind {
         line: &Line,
         answer: &mut Answer,
     ) -> (Option<Act>, Value) {
+        let person = person_of(line, self.senses.world().as_ref());
         let (now, clock_id) = self.actors.clock();
         let ask = TaskAsk {
             id,
             cause: Some(line.line.clone()),
+            person: person.clone(),
             claim: pai_msgs::Claim {
                 source: "pai-mind".to_owned(),
                 priority: pai_msgs::Priority::Person,
@@ -2151,6 +2197,52 @@ impl Mind {
             },
         };
         let tasks = tasks.clone();
+        if call.name == tasks::STOP_TASK {
+            // A number that is none is never taken as "the only one going".
+            let task = match &call.args["task"] {
+                Value::Null => None,
+                given => match given.as_u64().filter(|task| *task > 0) {
+                    Some(task) => Some(task),
+                    None => {
+                        return (
+                            None,
+                            serde_json::json!({"ok": false, "why": "no_such_work"}),
+                        );
+                    }
+                },
+            };
+            let stopped = tokio::task::spawn_blocking(move || tasks.stop(&ask, task)).await;
+            let (setting, told) = match stopped {
+                Ok(Ok(result)) => {
+                    let mut told = serde_json::json!({"ok": true});
+                    for key in ["stop", "asked_by", "work"] {
+                        if let Some(said) = result.get(key) {
+                            told[key] = said.clone();
+                        }
+                    }
+                    ("accepted".to_owned(), told)
+                }
+                Ok(Err(not)) => {
+                    let why = tasks::short_code(&not.why);
+                    let mut told = serde_json::json!({"ok": false, "why": why});
+                    if let Some(going) = not.going {
+                        told["going"] = going.clone();
+                        answer.which = Some(tasks::AskedWhich {
+                            going,
+                            person,
+                            at_us: clock::now_us(),
+                            said: false,
+                        });
+                    }
+                    (why, told)
+                }
+                Err(_) => (
+                    "failed".to_owned(),
+                    serde_json::json!({"ok": false, "why": "failed"}),
+                ),
+            };
+            return (Some(Act::new("tasks", "stop", Some(setting))), told);
+        }
         let (verb, outcome) = if call.name == tasks::START_TASK {
             let Some(task) = call.args["task"]
                 .as_str()
@@ -2464,6 +2556,8 @@ struct Answer {
     fresh: Option<Offer>,
     /// Visible words went out after `fresh` was prepared: its read-back.
     read_back: bool,
+    /// The work going, when a stop in this answer has to be told which.
+    which: Option<tasks::AskedWhich>,
     /// The words that reached the door, as sent: what the line is journalled as answered with.
     text: String,
     /// Visible words reached the door: the person heard what the answer was doing.
