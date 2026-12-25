@@ -291,7 +291,8 @@ light and a paired computer's moves go as before.
   `light/call`, any other to `pai-actions` on `actions/call`. `set_setting {name, value}` goes to the program
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-actions`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
-  language and the voice to `pai-voice` on `voice/set`. It
+  language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
+  `tasks/remote_default`. It
   takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
@@ -322,8 +323,8 @@ turn: `pai-tasks` keeps its own queue.
   (`args.person`, memory's id, kept by `pai-tasks`; [0.185](contract/0.185.md)).
   Its end is told by `pai-act`, `what: stop`: `failed`, `unconfirmed` when it was sent and isn't
   known to have stopped anything.
-- **The target** is `PAI_TASKS_TARGET`, else `office`; a lamp with no computer paired refuses that,
-  and its own (`lamp`) is asked from then on.
+- **The target** is `pai-tasks`' to choose, by what the person set (`work_goes_to`, contract
+  [0.167](contract/0.167.md)): the ask names none, and the answer says where the work goes.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id. A
   start is tried once, under the ask's own id, which its `robot/outcome` names.
 - A person's stop ends the lamp's own acts, not work already with the agent.

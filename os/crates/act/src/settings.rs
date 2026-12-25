@@ -4,9 +4,11 @@
 //! - `usage_reports`: `pai-cloud`, on `reports/request`. It can only be asked to stop, and it has stopped
 //!   once its own `reports/state` says so.
 //! - `watching_desk`, `language`, `voice`: `pai-voice`, on `voice/set`.
+//! - `work_goes_to`: `pai-tasks` ([`Work::goes_to`]).
 //!
 //! The volume goes to `pai-actions` as every other call of its own does.
 use crate::Replied;
+use crate::tasks::Work;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 use pai_msgs::{
@@ -37,6 +39,7 @@ pub(crate) fn is_asked_here(name: &str, args: &Value) -> bool {
 pub(crate) fn set(
     bus: &Bus,
     voice: &mut Option<Client>,
+    tasks: &mut Option<Work>,
     id: &str,
     cause: Option<&str>,
     args: &Value,
@@ -54,6 +57,10 @@ pub(crate) fn set(
                 *voice = None;
             }
             came
+        }
+        Some((setting, value)) if setting.owner == SettingOwner::Tasks => {
+            let tasks = tasks.get_or_insert_with(|| Work::new(bus.clone()));
+            tasks.goes_to(id, &value).map_err(io::Error::other)
         }
         _ => Err(io::Error::other("unknown_setting")),
     };
@@ -184,7 +191,16 @@ mod tests {
                 .publish_json(pai_ipc::monotonic_us(), &state_now)
                 .unwrap();
         };
-        let set = |bus: &Bus| set(bus, &mut None, "s-1", Some("l-1"), &off("usage_reports"));
+        let set = |bus: &Bus| {
+            set(
+                bus,
+                &mut None,
+                &mut None,
+                "s-1",
+                Some("l-1"),
+                &off("usage_reports"),
+            )
+        };
         says(true);
         // Nobody takes the ask: not there, and never told as stopped.
         let gone = set(&bus);
@@ -243,7 +259,16 @@ mod tests {
             }
         });
         let mut client = None;
-        let mut set = |id: &str| set(&bus, &mut client, id, Some("l-1"), &off("watching_desk"));
+        let mut set = |id: &str| {
+            set(
+                &bus,
+                &mut client,
+                &mut None,
+                id,
+                Some("l-1"),
+                &off("watching_desk"),
+            )
+        };
         assert_eq!(set("s-1").result, Some(off("watching_desk")));
         let not = set("s-2");
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_kept"));

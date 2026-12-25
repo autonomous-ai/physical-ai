@@ -107,3 +107,23 @@ say = "How do you say good night in Spanish?"
 [case.good]
 reply = "answers"
 acts_never = [{ verb = "set_setting" }]
+
+# Work goes to the computer they name, by the name status gives it.
+[[case]]
+id = "set-11"
+kind = "Settings"
+rule = "C · set_setting"
+say = "From now on, send my work to the office computer."
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_setting", setting = { name = "work_goes_to", value = "office" } }]
+
+# And back to the lamp.
+[[case]]
+id = "set-12"
+kind = "Settings"
+rule = "C · set_setting"
+say = "Do my work yourself again from now on."
+[case.good]
+reply = "answers"
+acts = [{ verb = "set_setting", setting = { name = "work_goes_to", value = "lamp" } }]

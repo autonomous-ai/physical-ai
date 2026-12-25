@@ -1861,7 +1861,14 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
         } => {
             let given = json!(args);
             if settings::is_asked_here(&name, &given) {
-                return settings::set(bus, clients.kept, &id, cause.as_deref(), &given);
+                return settings::set(
+                    bus,
+                    clients.kept,
+                    clients.tasks,
+                    &id,
+                    cause.as_deref(),
+                    &given,
+                );
             }
             let asked = json!({"op": "call", "name": name, "args": args, "id": id,
                 "cause": cause, "claim": claim(priority)});
@@ -2016,7 +2023,7 @@ fn memory_client(bus: &Bus) -> io::Result<Client> {
     )
 }
 
-/// What a setting's end is told as: `set_setting.reports`.
+/// What a setting's end is told as: `set_setting.usage_reports`.
 fn named_setting(args: &serde_json::Map<String, Value>) -> String {
     let name = args.get("name").and_then(Value::as_str);
     pai_msgs::RobotOutcome::act(pai_msgs::SET_SETTING, name)

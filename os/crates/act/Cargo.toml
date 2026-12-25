@@ -19,7 +19,6 @@ name = "pai-act"
 path = "src/main.rs"
 
 [dependencies]
-pai-env = { path = "../pai-env" }
 pai-ipc = { path = "../ipc" }
 pai-bus = { path = "../bus" }
 pai-msgs = { path = "../msgs" }

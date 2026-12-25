@@ -3,6 +3,7 @@
 //! and `pai-act` asks each one's own program; both read it here, so neither keeps a list.
 use crate::Invalid;
 use crate::chosen_voice::ELEVENLABS_VOICES;
+use crate::computers::{OFFICE, OWN_TARGET, is_word};
 use pai_bus::{Declaration, Kind, Writer};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -19,6 +20,8 @@ pub enum SettingOwner {
     Cloud,
     /// `pai-voice`, on `voice/set` ([`VoiceSetRequest`]).
     Voice,
+    /// `pai-tasks`, on `tasks/remote_default` and `tasks/remote_default_clear`.
+    Tasks,
 }
 
 /// One setting.
@@ -46,6 +49,9 @@ pub const LANGUAGE: &str = "language";
 /// Which of its voices the lamp speaks in.
 pub const VOICE: &str = "voice";
 
+/// Where work goes that a person asks for with no agent or computer named.
+pub const WORK_GOES_TO: &str = "work_goes_to";
+
 /// The languages the lamp speaks: setup's codes, as `setup/language` says them, and their names.
 pub const LANGUAGES: [(&str, &str); 8] = [
     ("en", "English"),
@@ -72,7 +78,7 @@ const fn firsts<const N: usize>(of: &[(&'static str, &'static str)]) -> [&'stati
 const CODES: [&str; LANGUAGES.len()] = firsts(&LANGUAGES);
 const VOICES: [&str; ELEVENLABS_VOICES.len()] = firsts(ELEVENLABS_VOICES);
 
-pub const SETTINGS: [Setting; 5] = [
+pub const SETTINGS: [Setting; 6] = [
     Setting {
         name: VOLUME,
         owner: SettingOwner::Actions,
@@ -114,6 +120,14 @@ pub const SETTINGS: [Setting; 5] = [
         about: "which of your voices you speak in from now on, never how loud or how fast. Asked \
                 for another voice and no name, offer two or three of these first",
     },
+    Setting {
+        name: WORK_GOES_TO,
+        owner: SettingOwner::Tasks,
+        words: &[OWN_TARGET],
+        level: false,
+        about: "who does the work they hand over from now on, when they name nobody: \"lamp\" for \
+                yourself, or a computer of theirs. Read your status first for which there are",
+    },
 ];
 
 impl Setting {
@@ -142,6 +156,9 @@ impl Setting {
             .or(named);
         match word {
             Some(word) => Some((setting, word.to_owned())),
+            None if setting.name == WORK_GOES_TO => {
+                GoesTo::said(&value).map(|to| (setting, to.to_string()))
+            }
             None => level().then_some((setting, value)),
         }
     }
@@ -157,6 +174,11 @@ impl Setting {
         };
         if self.level {
             words.push("0 to 100".to_owned());
+        }
+        if self.name == WORK_GOES_TO {
+            words
+                .push("a computer as your status names it (\"office\", \"computer 2\")".to_owned());
+            words.push("one agent on it (\"claude on office\")".to_owned());
         }
         words.join(", ")
     }
@@ -184,6 +206,44 @@ impl Setting {
                    "name": {"type": "string", "enum": names},
                    "value": {"type": "string"}},
                "required": ["name", "value"]})
+    }
+}
+
+/// A computer that work is to go to, by the name [`crate::computers()`] gives it, and the agent on it
+/// when one was named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoesTo {
+    pub agent: Option<String>,
+    pub computer: String,
+}
+
+impl GoesTo {
+    /// `office`, `computer 2`, or either with an agent before it (`claude on office`).
+    pub fn said(value: &str) -> Option<Self> {
+        let value = value.trim().to_ascii_lowercase();
+        let (agent, computer) = match value.split_once(" on ") {
+            Some((agent, computer)) => (Some(agent), computer),
+            None => (None, value.as_str()),
+        };
+        let numbered = |computer: &str| {
+            let number = computer.strip_prefix("computer ");
+            number.is_some_and(|number| {
+                (1..=3).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit())
+            })
+        };
+        (agent.is_none_or(is_word) && (computer == OFFICE || numbered(computer))).then(|| Self {
+            agent: agent.map(str::to_owned),
+            computer: computer.to_owned(),
+        })
+    }
+}
+
+impl std::fmt::Display for GoesTo {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.agent {
+            Some(agent) => write!(out, "{agent} on {}", self.computer),
+            None => out.write_str(&self.computer),
+        }
     }
 }
 
@@ -267,6 +327,19 @@ mod tests {
             ("language", json!("es"), SettingOwner::Voice, "es"),
             ("language", json!("Spanish"), SettingOwner::Voice, "es"),
             ("voice", json!("brian"), SettingOwner::Voice, "Brian"),
+            ("work_goes_to", json!("lamp"), SettingOwner::Tasks, "lamp"),
+            (
+                "work_goes_to",
+                json!("office"),
+                SettingOwner::Tasks,
+                "office",
+            ),
+            (
+                "work_goes_to",
+                json!("Claude on computer 2"),
+                SettingOwner::Tasks,
+                "claude on computer 2",
+            ),
         ] {
             assert_eq!(asked(name, value), Some((owner, word.to_owned())), "{name}");
         }
@@ -281,6 +354,10 @@ mod tests {
             ("watching_desk", json!("40")),
             ("language", json!("Klingon")),
             ("voice", json!("a woman's")),
+            // A computer is never named by its own name, which status doesn't tell.
+            ("work_goes_to", json!("Ana's Mac")),
+            ("work_goes_to", json!("claude on lamp")),
+            ("work_goes_to", json!("computer ")),
             ("sleep", json!("on")),
         ] {
             assert_eq!(asked(name, value.clone()), None, "{name} {value}");

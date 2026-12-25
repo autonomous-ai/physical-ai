@@ -31,11 +31,6 @@ pub const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// The computer's whole wait: `pai-tasks` answers from what it holds.
 pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
 
-/// The robot's own target, which is no computer.
-const OWN_TARGET: &str = "lamp";
-/// The first computer's alias, the one made from no name.
-const OFFICE: &str = "office";
-
 /// Why there is nothing to tell, as the journal says it ([`told`] words it for the model).
 pub mod why {
     /// The call named none of [`super::OF`].
@@ -53,7 +48,8 @@ pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
         "description": "Read what is set up, when someone asks about it. \"computer\": whether \
-            Harness is signed in, the computers and agents work can go to, and which are on. \
+            Harness is signed in, the computers and agents work can go to, which are on, and where \
+            new work goes now. \
             \"usage_reports\": whether you send health and crash reports to Autonomous. \
             \"settings\": your volume, your language, whether your camera is open, and whether \
             you may notice what people do and read their faces.",
@@ -138,9 +134,8 @@ pub fn settings(
 }
 
 /// `pai-tasks`' targets as the model is told them: whether Harness is signed in, and each computer,
-/// with the agents on it and whether it is online, when that is known. The first is `office`; the
-/// others are numbered after it. Their aliases are made from their names, and neither is told: a
-/// computer's name often holds a person's.
+/// with the agents on it and whether it is online, when that is known, by the names
+/// [`pai_msgs::computers`] gives them, and where new work goes.
 pub fn computer(answer: &Value) -> Value {
     let mut told = json!({"ok": true, "signed_in": match answer["signed_in"].as_str() {
         Some("yes") => "yes",
@@ -148,47 +143,21 @@ pub fn computer(answer: &Value) -> Value {
         Some("offline") => "yes, but Harness can't be reached just now",
         _ => "not known yet",
     }});
-    let targets = answer["targets"].as_array().into_iter().flatten();
-    let mut targets: Vec<&Value> = targets
-        .filter(|target| target["alias"] != OWN_TARGET)
-        .collect();
-    targets.sort_by_key(|target| target["alias"] != OFFICE);
-    let mut computers = Vec::new();
-    for (at, target) in targets.into_iter().enumerate() {
-        // Its default agent, unless it isn't installed there, then the others known on it.
-        let first = word(&target["engine"]).filter(|_| target["installed"] != false);
-        let others = target["agents"].as_array().into_iter().flatten();
-        let mut agents: Vec<&str> = Vec::new();
-        for agent in first.into_iter().chain(others.filter_map(word)) {
-            if !agents.contains(&agent) {
-                agents.push(agent);
+    let computers: Vec<Value> = pai_msgs::computers(answer)
+        .into_iter()
+        .map(|computer| {
+            let mut told = json!({"computer": computer.name, "agents": computer.agents});
+            if let Some(online) = computer.online {
+                told["online"] = json!(online);
             }
-        }
-        let name = if target["alias"] == OFFICE {
-            OFFICE.to_owned()
-        } else {
-            format!("computer {}", at + 1)
-        };
-        let mut computer = json!({"computer": name, "agents": agents});
-        match target["status"].as_str() {
-            Some("online") => computer["online"] = json!(true),
-            Some("offline") => computer["online"] = json!(false),
-            _ => {}
-        }
-        computers.push(computer);
-    }
+            told
+        })
+        .collect();
     told["computers"] = json!(computers);
+    told["work_goes_to"] = json!(
+        pai_msgs::work_goes_to(answer).unwrap_or_else(|| "a computer that is gone".to_owned())
+    );
     told
-}
-
-/// An engine as `pai-tasks` has it: one short word.
-fn word(value: &Value) -> Option<&str> {
-    value.as_str().filter(|word| {
-        (1..=64).contains(&word.len())
-            && word
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-    })
 }
 
 #[cfg(test)]
@@ -280,7 +249,7 @@ mod tests {
                 {"computer": "computer 2", "agents": ["claude"], "online": false},
                 {"computer": "computer 3", "agents": ["claude", "opencode"], "online": true},
                 {"computer": "computer 4", "agents": ["claude"]},
-            ]})
+            ], "work_goes_to": "lamp"})
         );
         let told = told.to_string().to_lowercase();
         for name in ["sam", "macbook", "studio"] {
@@ -305,7 +274,7 @@ mod tests {
             computer(
                 &json!({"signed_in": "no", "targets": [{"alias": "lamp", "engine": "hermes"}]})
             ),
-            json!({"ok": true, "signed_in": "no", "computers": []})
+            json!({"ok": true, "signed_in": "no", "computers": [], "work_goes_to": "lamp"})
         );
         assert_eq!(computer(&json!({}))["signed_in"], "not known yet");
     }

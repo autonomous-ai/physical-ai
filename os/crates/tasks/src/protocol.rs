@@ -64,6 +64,9 @@ pub enum Request {
     Prepare {
         guard: Guard,
         text: String,
+        /// One of the targets' aliases. Left out: where the person's work goes now
+        /// (`Engine::goes_to`).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
         target: String,
         /// The caller owns presentation (developer kit): suppress unsolicited
         /// product task news without hiding results or changing execution.

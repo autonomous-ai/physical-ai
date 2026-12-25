@@ -1,0 +1,117 @@
+//! The computers a person's work can go to, as `pai-tasks` answers them on `tasks/targets`, and the
+//! name each is called by. `pai-mind` tells the model of them and `pai-act` finds the one a person
+//! chose; both read this, so "computer 2" is the same one to both.
+use serde_json::Value;
+
+/// The robot's own target, which is no computer.
+pub const OWN_TARGET: &str = "lamp";
+/// The first computer's alias, the one made from no name.
+pub const OFFICE: &str = "office";
+
+/// One computer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Computer<'a> {
+    /// What the model calls it: `office`, or its number. Its alias is made from its own name, which
+    /// often holds a person's, so neither is told.
+    pub name: String,
+    /// `pai-tasks`' own name for it.
+    pub alias: &'a str,
+    /// Its own agent first, unless that isn't installed there, then the others known on it.
+    pub agents: Vec<&'a str>,
+    /// Whether it is on, when that is known.
+    pub online: Option<bool>,
+}
+
+/// Every computer in a `tasks/targets` answer: the first is `office`, the others are numbered after
+/// it.
+pub fn computers(answer: &Value) -> Vec<Computer<'_>> {
+    let targets = answer["targets"].as_array().into_iter().flatten();
+    let mut targets: Vec<(&str, &Value)> = targets
+        .filter_map(|target| Some((target["alias"].as_str()?, target)))
+        .filter(|(alias, _)| *alias != OWN_TARGET)
+        .collect();
+    targets.sort_by_key(|(alias, _)| *alias != OFFICE);
+    targets
+        .into_iter()
+        .enumerate()
+        .map(|(at, (alias, target))| {
+            let first = word(&target["engine"]).filter(|_| target["installed"] != false);
+            let others = target["agents"].as_array().into_iter().flatten();
+            let mut agents: Vec<&str> = Vec::new();
+            for agent in first.into_iter().chain(others.filter_map(word)) {
+                if !agents.contains(&agent) {
+                    agents.push(agent);
+                }
+            }
+            Computer {
+                name: match alias {
+                    OFFICE => OFFICE.to_owned(),
+                    _ => format!("computer {}", at + 1),
+                },
+                alias,
+                agents,
+                online: match target["status"].as_str() {
+                    Some("online") => Some(true),
+                    Some("offline") => Some(false),
+                    _ => None,
+                },
+            }
+        })
+        .collect()
+}
+
+/// Where new work goes now, as [`crate::Setting`]'s `work_goes_to` names it: the agent and computer a
+/// person chose, or the robot itself. None when the one chosen is no longer among the computers.
+pub fn work_goes_to(answer: &Value) -> Option<String> {
+    let chosen = &answer["remote_default"];
+    let Some(alias) = chosen["computer"].as_str() else {
+        return Some(OWN_TARGET.to_owned());
+    };
+    let computers = computers(answer);
+    let computer = computers.iter().find(|computer| computer.alias == alias)?;
+    Some(match word(&chosen["agent"]) {
+        Some(agent) => format!("{agent} on {}", computer.name),
+        None => computer.name.clone(),
+    })
+}
+
+/// An agent as `pai-tasks` has it: one short word.
+fn word(value: &Value) -> Option<&str> {
+    value.as_str().filter(|word| is_word(word))
+}
+
+/// Whether `word` could be an agent's name: one short word.
+pub(crate) fn is_word(word: &str) -> bool {
+    (1..=64).contains(&word.len())
+        && word
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn where_work_goes_is_told_by_the_name_the_computer_is_listed_under() {
+        let mut answer = json!({"targets": [
+            {"alias": "lamp", "engine": "hermes"},
+            {"alias": "ana-s-mac", "engine": "codex", "agents": ["codex", "claude"]},
+            {"alias": "office", "engine": "codex", "status": "online"},
+        ]});
+        let listed = computers(&answer);
+        assert_eq!(listed[0].name, OFFICE);
+        assert_eq!(listed[1].name, "computer 2");
+        assert_eq!(listed[1].alias, "ana-s-mac");
+        assert_eq!(work_goes_to(&answer).as_deref(), Some("lamp"));
+        answer["remote_default"] = json!({"computer": "ana-s-mac", "agent": "claude"});
+        assert_eq!(
+            work_goes_to(&answer).as_deref(),
+            Some("claude on computer 2")
+        );
+        // One that is paired no more is not told as another.
+        answer["remote_default"]["computer"] = json!("gone");
+        assert_eq!(work_goes_to(&answer), None);
+    }
+}
