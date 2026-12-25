@@ -208,9 +208,12 @@ before that.
 - **Each move says which one it takes the place of** (`body/move`'s `instead`):
   the last one sent whose end isn't told yet, else the one `body/now` says
   plays, else null for none. The body checks that against what really plays and
-  weighs no rank. Attention's turn to a caller says nothing of it and cuts by
-  its claim. Nor does a move asked while one plays that a sender asked of the
-  body itself, as the skills still do: their claims rank the two.
+  weighs no rank. Attention's turn to a caller says it too: by its claim alone
+  the body kept a program's gesture asked at a talk's level, or a person's
+  dance, and dropped the look (the laptop team on #12831, 8061082778). An app's
+  own move says nothing of it, nor does a move asked while one plays that a
+  sender asked of the body itself, as the skills still do: their claims rank
+  the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
   people change their minds: it cuts the move that plays, and what still waited
   of the older line is told `withdrawn`. Newer is the line that ended later
