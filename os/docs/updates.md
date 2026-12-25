@@ -1710,8 +1710,13 @@ pai-skills, for good. `crates/update/src/product_skills.rs`:
   (`/var/lib/pai-skills-state/off`) and a skill's state there
   (`daily.json`), never read or written by a round; and a folder the build's
   bundle doesn't name (a skill the person installed), never read or written
-  but by the guard's copy. A skill the build no longer carries is left as
-  it is.
+  but by the guard's copy. **A skill the build no longer carries is taken
+  away:** the files `settings` has of it, with its folder, said (`took away
+  PATH: this build no longer brings its skill`), and written again by a
+  put-back. If anything in its folder is not as a build wrote it (a file
+  changed or added, or a Store skill by the same name), the folder stays whole.
+  The first move to the renamed product does the same with the old product's
+  records, which it carries over to the folder's new name.
 - **When:** judged staged before the quiet moment (step 6), written at the
   switch after the units and links and before any restart (step 8), put
   back with the units (step 10), and recorded in `settings` only once the
@@ -2230,6 +2235,7 @@ are by the step that says them, with `…` for what changes (`round.rs`'s
 | **The product skills** | |
 | `build N skips skills for parts this lamp lacks: …` | the build's `pai-skills` would stop loading a skill that loads now, and only because the lamp lacks a part the skill needs (`needs`): the build is taken all the same, and the line names each such skill with its part. Any other reason, or a part this build does not know, still refuses the build (`refused, nothing switched: … would not load these skills …`) |
 | `put back …: …; a core skill's files are the build's` | a core skill's file the lamp changed, put back once it's written |
+| `took away …: this build no longer brings its skill` | a file of a core skill a build before wrote and this one doesn't carry, once it's gone |
 | `placed N files of the product skills` | the build's skills written: in the switch, or alone when the build changes no part (`place_alone`). N counts the files written or put back this round (`product_skills::backs`), not the bundle's: one already the build's is only recorded, and a switch that writes none says nothing (9063 to 9276, 31 Oct: 4, `pose`'s two and `welcome-back`'s two) |
 | **The switch** (`switch`) | |
 | `waiting for a quiet moment: …` | once per wait, with why it isn't quiet yet |

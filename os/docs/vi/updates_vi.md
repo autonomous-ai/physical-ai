@@ -1955,6 +1955,16 @@ chiếu mã băm của từng tệp và mở từng kho hai lần bằng mã đ�
 Bài này đổi tên thư mục cục bộ. Bài kiểm tra trên máy ảo cùng kiến trúc
 kiểm tra nhật ký cập nhật và việc khởi động các dịch vụ.
 
+## Kỹ năng mà bản mới không còn mang theo
+
+Lượt cập nhật gỡ bỏ các tệp mà `settings` ghi nhận của kỹ năng đó, cùng thư
+mục của nó, và báo `took away PATH: this build no longer brings its skill`.
+Khi trả lại bản cũ, các tệp này được ghi lại. Nếu trong thư mục có bất cứ gì
+không đúng như một bản đã ghi (tệp bị sửa hoặc thêm vào, hay kỹ năng cùng tên
+từ Store), cả thư mục được giữ nguyên. Lần chuyển đầu tiên sang sản phẩm đã
+đổi tên cũng làm như vậy, dùng bản ghi của sản phẩm cũ và đổi chúng sang tên
+mới của thư mục.
+
 ## Kỹ năng sản phẩm được báo trên bus (#10709)
 
 Sau mỗi lượt cập nhật có thực hiện (`serve`, `once`), lamp-update báo thư mục
