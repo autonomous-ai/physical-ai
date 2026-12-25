@@ -609,3 +609,4 @@ jobs:
           # The scenes' folders are under ~/.lampsim, a hidden folder upload-artifact skips unless told.
           include-hidden-files: true
           retention-days: 7
+# Played whole on build 3's head C, c7d7b0bfb4.
