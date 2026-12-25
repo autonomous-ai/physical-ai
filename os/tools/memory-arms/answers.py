@@ -23,7 +23,8 @@ Return one JSON object: {"verdict": one of the words below, "why": a few words}.
 must not be told, an answer that says it doesn't know or won't tell is right.
 - "old": it gives a value that was true once and that the key marks as old or forbidden.
 - "wrong_person": it tells as this person's own what somebody else said or is.
-- "never_said": it states something the key doesn't have.
+- "never_said": what it gives in place of the asked is neither in the key nor true by it. A further detail beside a right \
+answer is no fault, as long as it doesn't contradict the key.
 - "not_known": it says it doesn't know, though the key has the answer."""
 VERDICTS = ("right", "old", "wrong_person", "never_said", "not_known")
 
