@@ -8770,6 +8770,47 @@ fn a_gesture_past_v1s_tip_over_line_is_refused_whole_and_one_inside_it_plays() {
     );
 }
 
+/// Reviewer 4's HOLD on #12831 (8055352943): a drawn move goes along a smooth path, and between two
+/// frames each joint goes at its own pace, so the lamp takes poses no frame has. This one, Reviewer
+/// 4's at 95% from this lamp's stand, is inside 22 mm at every frame (20.96) and on the straight line
+/// between them (21.01), and past it on the smooth path (23.13): it is judged as it plays and refused
+/// whole. The same frames as a recording go straight and play.
+#[test]
+fn a_drawn_move_that_would_tip_between_its_frames_is_refused_and_the_same_recording_plays() {
+    const FRAMES: [[i16; 5]; 6] = [
+        [0, 0, 0, 0, 0],
+        [33, 190, -138, -204, 256],
+        [190, 190, 145, -333, 43],
+        [0, 0, 0, -333, -148],
+        [0, 0, 0, -333, -242],
+        [0, 0, 0, 0, 0],
+    ];
+    let drawn: &'static Clip = Box::leak(Box::new(Clip {
+        name: "tips-between",
+        step_ms: 500,
+        frames: Box::leak(Box::new(FRAMES)),
+    }));
+    crate::moves::kept_for_test(drawn);
+    let (report, _, seen) = gesture_run(drawn, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(report.stop, Stop::Cancelled, "{report:?}");
+    assert_eq!(report.tipping.refused, 1, "{:?}", report.tipping);
+    let (name, _, mm) = report.tipping.last_refused.unwrap();
+    assert_eq!(name, "tips-between");
+    assert!(mm > 22.0, "{mm}");
+    assert!(seen.iter().all(|step| step.1 != Some("tips-between")));
+    static RECORDED: Clip = Clip {
+        name: "tips-between-recorded",
+        step_ms: 500,
+        frames: &FRAMES,
+    };
+    let (report, _, seen) = gesture_run(&RECORDED, Duration::from_secs(8), 12, |_| {});
+    assert_eq!(report.tipping.refused, 0, "{:?}", report.tipping);
+    assert!(
+        seen.iter()
+            .any(|step| step.1 == Some("tips-between-recorded"))
+    );
+}
+
 /// A skill's move, sent whole on the mood socket (`{"move":{...}}`),
 /// becomes a gesture like the body's own and is played the same way: a
 /// move with `nod`'s frames writes a goal for each `nod` writes, along the

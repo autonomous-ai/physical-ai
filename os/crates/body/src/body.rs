@@ -10766,25 +10766,31 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let leaves = !stays
                 && !idle::is_move(clip)
                 && clip.frames.iter().any(|frame| frame[3..] != [0, 0]);
-            let back_up = |frame: usize| -> [f32; 2] {
+            // The pose under the clip this many seconds after it began.
+            let under = |after: f32| -> [f32; 5] {
+                let mut then = pose.map(f32::from);
                 let Some(up) = standing.filter(|_| leaves) else {
-                    return [0.0; 2];
+                    return then;
                 };
-                let after = frame as f32 * f32::from(clip.step_ms) / 1_000.0;
                 let (now_down, then_down) = (rest.down(), rest.down_after(after));
                 let breath_left = breath.under() - breath.under_after(after);
-                std::array::from_fn(|joint| {
+                for (joint, count) in then[3..].iter_mut().enumerate() {
                     let way = f32::from(up.pose[3 + joint]) - f32::from(up.folded[joint]);
-                    way * (now_down[joint] - then_down[joint] + breath_left)
-                })
-            };
-            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
-                let mut then = pose.map(f32::from);
-                for (count, back) in then[3..].iter_mut().zip(back_up(frame)) {
-                    *count += back;
+                    *count += way * (now_down[joint] - then_down[joint] + breath_left);
                 }
                 then
+            };
+            let (frame, mm) = cog::worst_frame_from(clip.frames, |frame| {
+                under(frame as f32 * f32::from(clip.step_ms) / 1_000.0)
             });
+            // A drawn move is judged along the smooth path it plays, too.
+            let (frame, mm) = match clip.path() {
+                crate::clips::Path::Smooth => {
+                    let played = cog::worst_on_path(clip, limits.clip_ceiling(), TICK, under);
+                    if played.1 > mm { played } else { (frame, mm) }
+                }
+                crate::clips::Path::Straight => (frame, mm),
+            };
             let at = Some((clip.name, frame.try_into().unwrap_or(u16::MAX), mm as f32));
             if mm > cog::CLIP_MM {
                 playing = None;
