@@ -21,15 +21,17 @@ pai-actions = { path = "../actions" }
 pai-volume = { path = "../volume" }
 # pai-schedule's catalog of timers and reminders, and the names of its service.
 pai-schedule = { path = "../schedule" }
+# The check for words of self-harm and the line with a place to turn: the voice's own, one for both.
+pai-care = { path = "../care" }
 # The light's own, the same way.
 pai-light = { path = "../light" }
 # The lamp's zone for the time in the model's call, and the kernel's word on whether the clock is
 # set: both already built for pai-actions and pai-world, so no new package.
 pai-local-time = { path = "../local-time" }
 pai-ipc = { path = "../ipc" }
-# The process's user for the settings' owner check, O_NOFOLLOW, and the wait for memory's pages: the
-# version and features pai-bus builds, so no new package.
-rustix = { version = "1.1", features = ["event", "fs", "process"] }
+# The process's user for the settings' owner check, O_NOFOLLOW, the wait for memory's pages, and whose a socket's
+# peer is: the version and features pai-bus builds, so no new package.
+rustix = { version = "1.1", features = ["event", "fs", "net", "process"] }
 # How the program ends on SIGTERM, as every part that says it stops on purpose.
 signal-hook = "0.4"
 serde.workspace = true

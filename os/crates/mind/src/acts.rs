@@ -483,7 +483,8 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
              not for something about them, which is remember. For a time is for good until then: \
              asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
              would speak again at the next thing you notice. When it changes one they asked before, \
-             take that one back as well. Then tell them in a few words that you will, also when you \
+             give that one's number: this takes its place, and without it the old one still holds. \
+             Then tell them in a few words that you will, also when you \
              are to be quiet.",
             json!({"type": "object", "properties": {
                 "text": {"type": "string",
@@ -491,6 +492,9 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
                 UNTIL: {"type": "string",
                     "description": "only when they said for how long: the day and time it ends, by \
                                     your clock, as YYYY-MM-DDTHH:MM"},
+                "number": {"type": "integer",
+                    "description": "the number, under \"What they asked of you\", of the one this \
+                                    takes the place of; left out when it takes nobody's place"},
             }, "required": ["text"]}),
         ),
         function(
@@ -834,10 +838,20 @@ pub fn act(
             let ends = until.and(call.args[UNTIL].as_str()).map(str::trim);
             let text = ends.map_or(text.to_owned(), |ends| format!("{text} (until {ends})"));
             let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, &text);
-            match keep.map(|keep| keep.until(until)) {
-                Ok(keep) => (None, told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)))),
-                Err(why) => refused(why),
+            let keep = match keep {
+                Ok(keep) => keep.until(until),
+                Err(why) => return refused(why),
+            };
+            let mut result = told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)));
+            // The one it takes the place of goes once the new one is there, so a failure loses neither.
+            // A number that isn't on the list ([`TAKES`]) takes nobody's place.
+            if result["ok"] == true
+                && let Ok(old) = serde_json::from_value::<TakeBack>(call.args[TAKES].clone())
+                && told(actors.ask(MEMORY_FORGET, &format!("{ask}-n"), &json!(old)))["ok"] != true
+            {
+                result["the_old_one"] = "still_holds".into();
             }
+            (None, result)
         }
         NOT_ANY_MORE => {
             // Which one was meant, by the mind's own list ([`TAKES`]).

@@ -650,46 +650,6 @@ impl Hearing {
         }
     }
 
-    /// A line typed on the lamp itself, begun at `at_us` (`crate::typed_line`): said once,
-    /// final, with its `words`, called for `typed` and with no `who`, since nobody was
-    /// heard. Its id, from the same count as a heard line's. None while the microphones are
-    /// shut: a muted lamp takes no typed line either.
-    pub fn typed(&mut self, at_us: u64, words: &str) -> Option<String> {
-        if self.shut {
-            return None;
-        }
-        self.serial += 1;
-        let tag = if self.tag.is_empty() {
-            "world"
-        } else {
-            &self.tag
-        };
-        let line = format!("{tag}-typed-{}", self.serial);
-        let called = Called {
-            open: true,
-            why: Some(CalledWhy::Typed),
-        };
-        self.push(HearingLine {
-            line: line.clone(),
-            r#final: true,
-            called,
-            who: None,
-            face: None,
-            faced: false,
-            start_us: at_us.max(1),
-            words: Some(words.to_owned()),
-            until_us: None,
-            sound: None,
-            opened: Some(OpenedBy::Typed),
-            care: crate::care_line::said_harm(words),
-            harm: crate::care_line::said_harm(words),
-            cut_answer: false,
-            words_unknown: false,
-            again: None,
-        });
-        Some(line)
-    }
-
     /// A line still being said, with its words so far if it has any.
     fn say_line(
         &mut self,
@@ -1126,8 +1086,6 @@ pub struct Told {
     unsettled: std::sync::Mutex<VecDeque<HearingLine>>,
     /// A new `pai-call` runs, and hasn't heard them.
     again: std::sync::atomic::AtomicBool,
-    /// The typed lines the thread hasn't come to ([`typed_line`]).
-    typed: std::sync::Mutex<Vec<TypedWaits>>,
 }
 
 impl Told {
@@ -1304,7 +1262,6 @@ static TOLD: Told = Told {
     wake: std::sync::OnceLock::new(),
     unsettled: std::sync::Mutex::new(VecDeque::new()),
     again: std::sync::atomic::AtomicBool::new(false),
-    typed: std::sync::Mutex::new(Vec::new()),
 };
 
 /// `request`'s words, whole and only the person's, told by the voice's engine
@@ -1563,53 +1520,6 @@ pub const SUBSCRIBER: &str = "voice_hearing";
 /// How often the thread looks when nothing can wake it.
 pub const LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(20);
 
-/// A typed line waiting for the thread ([`typed_line`]).
-struct TypedWaits {
-    /// Which ask it is, for the asker to take it back.
-    ask: u64,
-    start_us: u64,
-    words: String,
-    /// Where its id goes, or none.
-    id: std::sync::mpsc::Sender<Option<String>>,
-}
-
-/// The longest a typed line waits for the thread to say it.
-pub const TYPED_WAIT: std::time::Duration = std::time::Duration::from_millis(250);
-
-/// Says a line typed on the lamp itself, `words` begun at `start_us`, on `hearing/line`
-/// ([`Hearing::typed`]), and gives its id; none while the lamp is muted. One the thread didn't
-/// come to in [`TYPED_WAIT`] is taken back and never said, as its asker is told so: an error.
-/// Not for the coordinator: it waits.
-pub fn typed_line(start_us: u64, words: &str) -> Result<Option<String>, &'static str> {
-    typed_line_by(&TOLD, start_us, words)
-}
-
-/// [`typed_line`], by the thread that reads `told`.
-fn typed_line_by(told: &Told, start_us: u64, words: &str) -> Result<Option<String>, &'static str> {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static ASKS: AtomicU64 = AtomicU64::new(0);
-    const UNSAID: &str = "unavailable";
-    let ask = ASKS.fetch_add(1, Ordering::Relaxed);
-    let (id, said) = std::sync::mpsc::channel();
-    told.typed.lock().map_err(|_| UNSAID)?.push(TypedWaits {
-        ask,
-        start_us,
-        words: words.to_owned(),
-        id,
-    });
-    told.wake();
-    if let Ok(line) = said.recv_timeout(TYPED_WAIT) {
-        return Ok(line);
-    }
-    // The thread says a line and gives its id with the list held: one no
-    // longer there was said just now, and its id has come.
-    told.typed
-        .lock()
-        .map_err(|_| UNSAID)?
-        .retain(|waits| waits.ask != ask);
-    said.try_recv().map_err(|_| UNSAID)
-}
-
 /// Says `hearing/turn` and `hearing/line` on `bus_root`, on a thread of the
 /// voice's own, once per process. A bus that can't be opened leaves them
 /// unsaid, with one journal line; the voice goes on.
@@ -1774,11 +1684,6 @@ pub fn run(
         }
         hearing.tick(now);
         let now = microphones.settle(&mut mute, &mut lease, &mut hearing);
-        if let Ok(mut typed) = told.typed.lock() {
-            for waits in typed.drain(..) {
-                let _ = waits.id.send(hearing.typed(waits.start_us, &waits.words));
-            }
-        }
         let (said_turns, said_lines) = hearing.take();
         for turn in said_turns {
             // Kept before it is said: its verdict may be back at once.

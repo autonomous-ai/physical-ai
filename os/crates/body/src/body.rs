@@ -216,10 +216,10 @@ const CONTACT_FLOOR: [u16; 3] = [650, 750, 550];
 /// V1's 550 is 55% of full drive.
 const CONTACT_YAW_SHARE: u16 = 55;
 const CONTACT_STEPS: u8 = 3;
-/// What turning the base costs its own motor, in load for each count a second it really turns: a motor drives harder the
-/// faster it goes, with nothing in its way. Measured on lamp-dbda over 113 minutes with nobody near (25 Dec, #12964): 0.31
-/// and 0.25 in its two hours. The lower one, so that no hand is taken for turning.
-const BASE_TURNING_COST: f32 = 0.25;
+/// What turning costs a joint's own motor, in load for each count a second it really turns: a motor drives harder the
+/// faster it goes, with nothing in its way. Measured on lamp-dbda with nobody near (#12964): the base 0.31 and 0.25 in two
+/// hours of 25 Dec, the head on its way up 0.29 in 31 minutes of 26 Dec. The lowest, so that no hand is taken for turning.
+const TURNING_COST: f32 = 0.25;
 const HAND_STEPS: u16 = 50;
 use crate::HAND_MOVED;
 const LIMP_LAG: u16 = 11;
@@ -821,7 +821,7 @@ fn note_turn(
     goal.abs_diff(position) + net <= goal.abs_diff(then)
 }
 
-/// What is left of the base's `load` once what turning costs it is taken off: something other than its own motion.
+/// What is left of a joint's `load` once what turning costs it is taken off: something other than its own motion.
 /// Read `now` and, two steps before, `then`. By how fast it really turned, not how fast it was asked to, so a hand that
 /// slows it leaves more over, not less; and only toward its `goal`: turned away from it, it is a hand that turns it.
 fn left_over(
@@ -837,7 +837,7 @@ fn left_over(
     };
     // A step that came late turned it farther, not faster.
     let speed = f32::from(turned) / now.saturating_sub(then).max(TICK).as_secs_f32();
-    load.saturating_sub((speed * BASE_TURNING_COST) as u16)
+    load.saturating_sub((speed * TURNING_COST) as u16)
 }
 
 /// The window a head or base goal must be inside for a joint whose servo
@@ -8345,7 +8345,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     // Each joint's steps off its track not following it (the tracking stop).
     let mut stuck = [0u8; 3];
     // When and where the base was read one and two steps ago ([`left_over`]).
-    let mut base_was: Option<[(Duration, u16); 2]> = None;
+    let mut turned_from: [Option<[(Duration, u16); 2]>; 3] = [None; 3];
 
     let mut held_from = [0u16; 3];
     let mut in_hand = [0u16; 3];
@@ -13391,11 +13391,12 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         for (index, joint) in COMMANDED.iter().enumerate() {
             let mut is = samples[joint.index()];
             report.peak_load[index] = report.peak_load[index].max(is.load);
-            if *joint == Joint::BaseYaw {
-                // From here on a load is judged, and only what its own turning doesn't explain can be a hand.
-                let read = (read_at, is.position);
-                let [one, two] = base_was.unwrap_or([read; 2]);
-                base_was = Some([read, one]);
+            // From here on a load is judged, and only what its own turning doesn't explain can be a hand. The head's
+            // motor lifts its weight on the way up; on the way down the weight does its work.
+            let read = (read_at, is.position);
+            let [one, two] = turned_from[index].unwrap_or([read; 2]);
+            turned_from[index] = Some([read, one]);
+            if *joint == Joint::BaseYaw || (index == 0 && written[index] < is.position) {
                 is.load = left_over(is.load, written[index], read, two);
             }
             if !held[index] {
