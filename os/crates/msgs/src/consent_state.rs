@@ -1190,7 +1190,7 @@ mod tests {
         for (unit, uid, taken) in [
             ("pai-voice.service", 0, true),
             ("pai-skills.service", 999, false),
-            ("pai-seen.service", 0, false),
+            ("pai-eyes.service", 0, false),
             ("pai-voice.service", 999, false),
         ] {
             let (heard, refused) = yes_heard(&format!("{}{uid}", &unit[4..8]), |bus| {

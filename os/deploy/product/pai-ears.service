@@ -28,8 +28,8 @@ Environment=PAI_PRIVACY_CONTROLS=on
 # lead's ask on #5748, 9 Nov). YAMNet's two files, our own conversion (#6232, tools/yamnet-convert.sh), are pinned in
 # classes.rs and placed by models.json; a lamp without them publishes `invalid_model`.
 Environment=PAI_EARS_CLASSES_MODEL=/opt/pai/ears/models/yamnet.onnx
-# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
-# pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-eyes,
+# pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 # mic1's capture level, pinned (#694, 21 Oct): --rise-db 30 and the quiet in docs/ears.md were measured at the C-Media
 # card's `Mic` capture 4 (-8 dB), lamp-4ace's. lamp-75c9 was left at 20 (+8 dB) and its quiet read 16 dB louder,

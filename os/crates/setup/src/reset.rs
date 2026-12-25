@@ -1527,7 +1527,7 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// set-aside words and the room, the records', pai-controls', with only
 /// the touch strip's device claim, the eyes', made at boot by the
 /// tmpfiles too and kept across
-/// their stop so pai-seen's and pai-npu's hides hold, #10243: its frames,
+/// their stop so pai-npu's hide holds, #10243: its frames,
 /// full look, known name and sockets, which the eyes' unit empties at each
 /// start and stop, and the camera helper's, with only the time it last
 /// re-authorized the camera, kept so its minute holds across its restarts,

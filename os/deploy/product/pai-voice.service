@@ -45,8 +45,8 @@ Slice=pai-voice.slice
 MemoryMin=256M
 WorkingDirectory=/
 UMask=0077
-# camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes and
-# pai-seen: take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
+# camera/image's folder (/run/pai-eyes-image) is not hidden here, as it is from every other part but the eyes:
+# take a look's picture is the frame camera/image names (#10152, the topic rule). The voice runs as root, so
 # this unit, its workers included, can read every frame while the camera is open; it subscribes only while a look waits.
 ExecStart=/opt/pai/voice/current/pai-voice serve /etc/pai/voice/provider.json /var/lib/pai/voice/sessions/${INVOCATION_ID} --noise-suppression off --turn-taking duplex --microphone mic2 --reference-clock capture --reference-recovery bounded --provider-continuation kept-start --playout-start-ms 350 --ring-channel-ceiling 30 --end-silence-ms 600 --controls-stop --endpoint smart-turn-fast --call-wait-ms 2000 --controls-mute /var/lib/pai/voice/mute/record.json --failure-notice-dir /opt/pai/voice/notices --failure-notice-language en-US
 # The lines recorded in the lamp's own voice, loaded once at start (lampOS/docs/failure-notices.md): the offline line,
@@ -173,7 +173,7 @@ Environment=PAI_HEAD_TOUCH=on
 # #6028): the speech cache's kept line at the hold's 2 s mark, the breath in the quiet hours (22:00 to 07:00) or
 # while the line is not kept yet. The mute comes once the cue has played, at most 6 s after the hold.
 Environment=PAI_SLEEP_LINE=on
-# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in pai-seen,
+# PAI_NOTICING_BY_DEFAULT: its why and rules are its row in docs/switches.md (#7767). The same line in
 # pai-eyes, pai-ears, pai-skills, pai-cloud, pai-setup, lamp-setup-change@ and pai-voice.
 Environment=PAI_NOTICING_BY_DEFAULT=on
 # The privacy slide is the lamp's sleep and wake (migrate-P4, #5182): closing it lays the lamp down, and open for 1 s
