@@ -4,7 +4,7 @@ use crate::time::When;
 pub use pai_msgs::ScheduleAsker as Asker;
 use serde::{Deserialize, Serialize};
 
-pub const MAX_LINE_BYTES: usize = 8192;
+pub const MAX_LINE_BYTES: usize = pai_msgs::Actor::SCHEDULE_CHANGE_MOST;
 pub const MAX_REPLY_BYTES: usize = 8192;
 pub const DEFAULT_PAGE_SIZE: u16 = 8;
 pub const MAX_PAGE_SIZE: u16 = 8;
@@ -124,6 +124,11 @@ impl Request {
             | Self::Ack { guard, .. } => Some(guard),
             _ => None,
         }
+    }
+
+    /// Whether it only tells what is set.
+    pub fn reads(&self) -> bool {
+        matches!(self.name(), "status" | "list" | "list_set" | "get")
     }
 
     pub fn name(&self) -> &'static str {

@@ -2944,6 +2944,32 @@ fn a_thought_steps_text_and_actions_are_bounded() {
     assert!(big_args.check().is_err());
 }
 
+/// A program's own line for the schedule is an app's to ask, without a caller beside it, and as long
+/// as the schedule takes one; any other call keeps the act's own limit.
+#[test]
+fn a_line_for_the_schedule_is_an_apps_and_as_long_as_the_schedule_takes() {
+    let ask = |what: &str, from: &str, text: usize, caller: serde_json::Value| {
+        let request: pai_msgs::ActRequest = serde_json::from_value(json!({
+            "id": "k1", "at_us": 1, "cause": "k1", "asked_by": "k1", "from": from,
+            "caller": caller,
+            "action": {"kind": "call", "what": what, "args": {"text": "x".repeat(text)}}}))
+        .unwrap();
+        request.check().is_ok()
+    };
+    let most = pai_msgs::Actor::SCHEDULE_CHANGE_MOST - r#"{"text":""}"#.len();
+    assert!(ask("schedule_change", "app", most, json!(null)));
+    assert!(!ask("schedule_change", "app", most + 1, json!(null)));
+    assert!(!ask("schedule_change", "talk", 1, json!(null)));
+    assert!(!ask("schedule_change", "app", 1, json!({})));
+    assert!(ask("set_timer", "app", 1, json!({})));
+    assert!(!ask(
+        "set_timer",
+        "app",
+        ThoughtStep::ARGS_BYTES_MOST,
+        json!(null)
+    ));
+}
+
 /// `act/ask` says given, waits or refused: only what waits is behind another act, and a refusal
 /// says why. A setting is the talker's to ask, never a step's.
 #[test]

@@ -2342,6 +2342,8 @@ mod tests {
             "set_reminder",
             "set_timer",
             "snooze_reminder",
+            // A program's own guarded request of `schedule/call`, whole.
+            "schedule_change",
         ]);
         assert_eq!(taken, pinned);
     }

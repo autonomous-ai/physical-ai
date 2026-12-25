@@ -337,13 +337,18 @@ fn tell(ask: &Ask, reply: &Value, began_us: u64) {
     let Some(act) = ask.act() else { return };
     use pai_msgs::Went;
     // Asked by words that name no one item, or an item with no clock time: nothing was changed.
-    let nothing = |done: &str| reply["result"][done] == false;
+    // A program's own line has its whole reply as the result, so its result is one further in.
+    let inner = &reply["result"]["result"];
+    let result = if inner.is_object() {
+        inner
+    } else {
+        &reply["result"]
+    };
+    let nothing = |done: &str| result[done] == false;
     let (went, why) = match reply["code"].as_str() {
         _ if nothing("cancelled") => (Went::Dropped, Some("no_one_match")),
         // Set again at the new time, with the old one still there.
-        _ if nothing("moved") && reply["result"]["old_kept"] == true => {
-            (Went::Failed, Some("old_kept"))
-        }
+        _ if nothing("moved") && result["old_kept"] == true => (Went::Failed, Some("old_kept")),
         _ if nothing("moved") => (Went::Dropped, Some("not_moved")),
         _ if reply["ok"] == true => (Went::Did, None),
         Some(why @ ("unavailable" | "uncertain")) => (Went::Failed, Some(why)),

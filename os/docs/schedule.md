@@ -24,6 +24,7 @@ Until 25 December 2026 `pai-actions` did.
 |---|---|---|
 | A change: `set_timer`, `set_reminder`, `repeat_reminder`, `cancel_reminder`, `snooze_reminder`, `move_reminder` | `act/ask`; `pai-act` asks `schedule/call` | the tool's own result, and one `robot/outcome` from `pai-schedule` (`who: "schedule"`) |
 | A developer's program, through `pai-bridge`: a change | `act/ask`, as an app asks, for nobody by name | the same |
+| A developer's program, written for the kit's `schedule/call`: any line but a read | `act/ask`, `call` `schedule_change`, the line whole in `args`; `pai-bridge` puts it there | the reply the line has on `schedule/call`, whole as the act's `result`, and one `robot/outcome` named `schedule_change` |
 | The list: `list_reminders` | `schedule/call` | in the same turn; it is no act, so it has no outcome |
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
@@ -32,6 +33,9 @@ Until 25 December 2026 `pai-actions` did.
   `pai-voice` (root).
 - **The voice, the app and a skill's step** ask through `pai_schedule::door`, which picks the way. It
   asks once: when no answer comes, the change may have been made, and it says so.
+- **`schedule_change`** is for such programs alone: an app's ask, never a model's, and without a `caller`
+  beside it, as the line inside says whose it is. It takes up to 8192 bytes, as a line here does. A read inside it
+  (`status`, `list`, `list_set`, `get`, `list_reminders`) is refused with `bad_request`.
 - **`caller`** (`pai_msgs::ScheduleCaller`, `{"asker":{"person","owner"},"setter","everyone"}`) is whose
   reminders the line hears and changes, and who one it sets is kept as. Without one it is the room's.
   The app, and the voice in the private room, say `everyone`.

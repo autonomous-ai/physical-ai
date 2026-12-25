@@ -403,6 +403,14 @@ impl Actor {
         "move_reminder",
     ];
 
+    /// A line of the schedule's own door that isn't a read, whole in the ask's `args`: for a program
+    /// written for the developer kit's `schedule/call`. Only an app asks it, and no model is
+    /// offered it.
+    pub const SCHEDULE_CHANGE: &str = "schedule_change";
+    /// The longest line the schedule takes, in bytes, and so the most a [`Self::SCHEDULE_CHANGE`]
+    /// carries.
+    pub const SCHEDULE_CHANGE_MOST: usize = 8192;
+
     /// The changes of the speaker's volume, each asked by its name (an ask's `call`) and done by
     /// `pai-voice`: the talker's, then the app's and a paired computer's.
     pub const VOLUME_CALLS: [&str; 7] = [
@@ -419,7 +427,7 @@ impl Actor {
     pub fn of_call(name: &str) -> Self {
         if Self::VOLUME_CALLS.contains(&name) {
             Self::Voice
-        } else if Self::SCHEDULE_CALLS.contains(&name) {
+        } else if Self::SCHEDULE_CALLS.contains(&name) || name == Self::SCHEDULE_CHANGE {
             Self::Schedule
         } else {
             Self::Actions

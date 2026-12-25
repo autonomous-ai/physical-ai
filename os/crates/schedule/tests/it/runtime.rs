@@ -351,6 +351,76 @@ fn a_reminder_set_by_the_old_way_is_kept_and_rings_once_through_the_new() {
     let bus = Bus::new(&s.config.bus_root).unwrap();
     assert!(receive_due(&bus, |_| true).oldest.is_none(), "rang once");
 }
+/// A developer's program's own request, carried by an act: done as on the schedule's socket, its
+/// guard and all, and answered with the store's own reply whole; so is a tool's call with its
+/// caller. A read, a change in a change, a request no store takes, or one with a caller beside it, is
+/// refused and changes nothing.
+#[test]
+fn a_programs_own_request_is_done_as_an_act_with_the_stores_own_reply() {
+    let s = Running::new();
+    let act = |request: &Value| {
+        s.ask(
+            json!({"op": "call", "name": "schedule_change", "args": request, "id": "k1",
+            "cause": "k1", "claim": {"priority": 2, "for_us": 1}}),
+        )
+    };
+    let set = json!({"op": "set", "guard": s.guard(), "text": "Tea",
+        "when": {"kind": "after", "seconds": 600}});
+    let done = act(&set);
+    assert_eq!(done["ok"], true, "{done}");
+    let first = done["result"].clone();
+    assert_eq!(first["ok"], true, "{done}");
+    // Sent again as it was, on the socket: the same receipt, not a second timer.
+    assert_eq!(s.ask(set.clone()), first);
+    assert_eq!(act(&set)["result"], first);
+    // Out of date: refused in the store's own words, as on the socket.
+    let mut late = set.clone();
+    late["guard"]["request_id"] = json!("another");
+    let refused = act(&late);
+    assert_eq!(refused["ok"], false, "{refused}");
+    assert_eq!(refused["result"], s.ask(late), "{refused}");
+    assert_eq!(refused["code"], refused["result"]["error"]);
+    let guard = s.guard();
+    for other in [
+        json!({"op": "status"}),
+        json!({"op": "list", "after": 0, "limit": 5}),
+        json!({"op": "call", "name": "list_reminders", "args": {}}),
+        json!({"op": "call", "name": "schedule_change", "args": {"op": "cancel",
+            "guard": guard, "id": first["id"]}}),
+        json!({"op": "cancel", "id": first["id"]}),
+        json!({}),
+    ] {
+        let refused = act(&other);
+        assert_eq!(
+            refused["result"]["error"], "bad_request",
+            "{other}: {refused}"
+        );
+    }
+    let beside = s.ask(
+        json!({"op": "call", "name": "schedule_change", "caller": {},
+        "args": {"op": "cancel", "guard": s.guard(), "id": first["id"]}}),
+    );
+    assert_eq!(beside["code"], "bad_request", "{beside}");
+    assert_eq!(s.ask(json!({"op": "status"}))["items"], 1);
+    let cancelled = act(&json!({"op": "cancel", "guard": s.guard(), "id": first["id"]}));
+    assert_eq!(cancelled["result"]["cancelled"], true, "{cancelled}");
+    assert_eq!(s.ask(json!({"op": "status"}))["items"], 0);
+    let tool = json!({"op": "call", "name": "set_timer", "id": "p1", "cause": "p1",
+        "caller": {}, "args": {"text": "Tea", "seconds": 600}});
+    let set = act(&tool);
+    assert_eq!(
+        (&set["ok"], &set["result"]["ok"]),
+        (&json!(true), &json!(true)),
+        "{set}"
+    );
+    assert_eq!(set["result"]["result"]["status"], "committed", "{set}");
+    let mut wrong = tool;
+    wrong["args"] = json!({"text": "Tea"});
+    let refused = act(&wrong);
+    assert_eq!(refused["result"], s.ask(wrong), "{refused}");
+    assert_eq!(refused["code"], refused["result"]["code"], "{refused}");
+    assert_eq!(s.ask(json!({"op": "status"}))["items"], 1);
+}
 #[test]
 fn cancellation_and_ack_update_the_retained_notice() {
     let s = Running::new();

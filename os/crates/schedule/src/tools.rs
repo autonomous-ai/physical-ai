@@ -4,7 +4,7 @@
 //! own thread does a whole call at a time ([`crate::runtime`]), so nothing changes between its
 //! reads and its change. A change the store didn't confirm is unknown, and never asked again.
 use crate::{
-    protocol::{Asker, Guard, Request},
+    protocol::{Asker, Guard, Request, refusal},
     time::{
         Deadline, Fold, MAX_AFTER_SECONDS, MAX_EVERY_MINUTES, MIN_EVERY_MINUTES, Repeat, Weekday,
         When, validate_zone,
@@ -716,6 +716,39 @@ impl Tools<'_> {
 /// exactly. Every reminder they set goes. Never a model's call: an op of its own.
 pub const FORGET_OP: &str = "schedule_forget";
 
+/// A developer's program's line of `schedule/call`, whole in the call's `args`: any but a read, and
+/// never a model's call. Its `result` is the line's own reply, whole.
+pub const CHANGE: &str = pai_msgs::Actor::SCHEDULE_CHANGE;
+
+/// A line's own reply, as the answer to the act that carried it.
+fn own(reply: &Value) -> Value {
+    let code = reply.get("code").or_else(|| reply.get("error"));
+    json!({"ok": reply["ok"] == true, "code": code, "result": reply})
+}
+
+/// What a [`CHANGE`] carries.
+#[derive(Clone, Debug)]
+enum Carried {
+    Store(Request),
+    Ask(Ask),
+}
+
+impl Carried {
+    /// The line in `args`; none for a read, for another [`CHANGE`] and for what no line is.
+    fn of(args: &Value) -> Option<Self> {
+        match Ask::of(args) {
+            Some(ask) => match (&ask.what, ask.act()) {
+                (What::Own(_), _) | (_, None | Some(CHANGE)) => None,
+                _ => Some(Self::Ask(ask)),
+            },
+            None => serde_json::from_value::<Request>(args.clone())
+                .ok()
+                .filter(|request| !request.reads())
+                .map(Self::Store),
+        }
+    }
+}
+
 /// One line of `schedule/call` asked in a person's terms: a tool by its name (`op` `call`), or
 /// [`FORGET_OP`]. Every other line is the store's own ([`Request`]).
 #[derive(Clone, Debug)]
@@ -734,6 +767,8 @@ enum What {
         caller: Caller,
     },
     Forget(String),
+    /// A program's own line, sent as an act ([`CHANGE`]).
+    Own(Box<Carried>),
     /// Not a tool's name, or fields no ask has: refused, and nothing is read or changed.
     Malformed(&'static str),
 }
@@ -755,9 +790,12 @@ impl Ask {
                 _ => What::Malformed(FORGET_OP),
             },
             "call" => {
-                let name = line["name"]
-                    .as_str()
-                    .and_then(|name| NAMES.into_iter().chain([MOVE]).find(|known| *known == name));
+                let name = line["name"].as_str().and_then(|name| {
+                    NAMES
+                        .into_iter()
+                        .chain([MOVE, CHANGE])
+                        .find(|known| *known == name)
+                });
                 let exact = fields.keys().all(|key| {
                     matches!(
                         key.as_str(),
@@ -769,6 +807,11 @@ impl Ask {
                     |caller| serde_json::from_value(caller.clone()),
                 );
                 match (name, line.get("args"), caller) {
+                    (Some(CHANGE), Some(args), _) if exact && line.get("caller").is_none() => {
+                        Carried::of(args)
+                            .map_or(What::Malformed(CHANGE), |line| What::Own(Box::new(line)))
+                    }
+                    (Some(CHANGE), ..) => What::Malformed(CHANGE),
                     (Some(name), Some(args), Ok(caller)) if exact => What::Tool {
                         name,
                         args: args.clone(),
@@ -791,6 +834,7 @@ impl Ask {
         match &self.what {
             What::Tool { name, .. } | What::Malformed(name) => changes(name).then_some(*name),
             What::Forget(_) => Some(FORGET_OP),
+            What::Own(_) => Some(CHANGE),
         }
     }
 
@@ -800,13 +844,32 @@ impl Ask {
         match &self.what {
             What::Tool { name, args, caller } => tools.call_for(name, args, caller),
             What::Forget(person) => tools.forget_person(person),
+            What::Own(line) => own(&match &**line {
+                Carried::Store(request) => ask(request),
+                Carried::Ask(line) => line.answer(ask),
+            }),
+            What::Malformed(CHANGE) => own(&refusal(
+                "bad_request",
+                "Send one bounded JSON object with a recognized operation and fields. A read is asked of schedule/call itself.",
+            )),
             What::Malformed(_) => failure(Failure::BadArguments),
         }
     }
 
     /// The answer when none came from the store: `started`, it may have been done all the same.
     pub fn unanswered(&self, started: bool) -> Value {
-        unanswered(started && self.act().is_some())
+        match &self.what {
+            What::Own(line) if matches!(**line, Carried::Ask(_)) => own(&unanswered(started)),
+            What::Own(_) if started => own(&refusal(
+                "uncertain",
+                "No receipt arrived. Read status and retry only the exact guarded request; it may have committed.",
+            )),
+            What::Own(_) => own(&refusal(
+                "unavailable",
+                "Schedule did not start this request; nothing changed.",
+            )),
+            _ => unanswered(started && self.act().is_some()),
+        }
     }
 }
 

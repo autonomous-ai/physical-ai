@@ -175,11 +175,13 @@ impl StepAction {
             }
         }
         let bytes = serde_json::to_vec(&self.args).map_or(usize::MAX, |args| args.len());
-        if bytes > ThoughtStep::ARGS_BYTES_MOST {
-            return invalid(format!(
-                "args are {bytes} bytes: at most {}",
-                ThoughtStep::ARGS_BYTES_MOST
-            ));
+        let most = if self.kind == ActionKind::Call && self.what == crate::Actor::SCHEDULE_CHANGE {
+            crate::Actor::SCHEDULE_CHANGE_MOST
+        } else {
+            ThoughtStep::ARGS_BYTES_MOST
+        };
+        if bytes > most {
+            return invalid(format!("args are {bytes} bytes: at most {most}"));
         }
         Ok(())
     }
@@ -735,6 +737,12 @@ impl ActRequest {
                 return invalid("only a change of a timer or reminder has a caller".into());
             }
             caller.check()?;
+        }
+        if self.action.kind == ActionKind::Call
+            && self.action.what == crate::Actor::SCHEDULE_CHANGE
+            && (self.from != ActFrom::App || self.caller.is_some())
+        {
+            return invalid("the schedule's own request is an app's, and says itself whose".into());
         }
         self.action.check()
     }
