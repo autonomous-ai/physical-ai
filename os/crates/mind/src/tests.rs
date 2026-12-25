@@ -592,7 +592,7 @@ async fn nothing_a_visitor_said_becomes_theirs_who_sits_down_after_them() {
             "face": {"n": 1, "ids": ["f1"]}}]});
         let ana = json!({"people": [{"track": "f1", "ids": ids, "person": ANA,
             "face": {"n": 2, "ids": [own]}}]});
-        *senses.0.lock().unwrap() = ben;
+        *senses.0.lock().unwrap() = ben.clone();
         let bens = Line {
             face: Some("f1".into()),
             ..line("l-1", "I keep bees")
@@ -601,7 +601,8 @@ async fn nothing_a_visitor_said_becomes_theirs_who_sits_down_after_them() {
         journalled(&stage, 1).await;
         *senses.0.lock().unwrap() = ana;
         // He was answered only once she was there.
-        mind.journal(&bens, None, Some(1), "I see.");
+        let his = by_speaker(&bens, Some(&ben));
+        mind.journal(&bens, his, "I see.");
         journalled(&stage, 2).await;
         let anas = Line {
             face: Some(own.into()),
@@ -3229,20 +3230,20 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     hear(&mind, line("l-62", "hi")).await;
     let asked = model.asked();
     assert!(
-        !asked[0].system.contains("they said: "),
+        !asked[0].system.contains("I got a new plant"),
         "{}",
         asked[0].system
     );
     assert!(
         asked[1].system.contains(
-            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, they said: \"I got a new plant\""
+            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, someone said: \"I got a new plant\""
         ),
         "{}",
         asked[1].system
     );
     assert!(!asked[1].system.contains("a big one"));
     assert!(
-        !asked[2].system.contains("they said: "),
+        !asked[2].system.contains("I got a new plant"),
         "{}",
         asked[2].system
     );
@@ -12031,6 +12032,81 @@ async fn a_line_with_an_earlier_one_answers_both() {
     assert!(kept.all().iter().all(|kept| kept.also == ["l-1"]));
 }
 
+/// Two people's lines with one answer are two lines in memory, each its own speaker's, and the answer
+/// stands with the newest. What nobody was seen saying is nobody's beside a known one's, and one
+/// person's lines, or lines said with no face seen at all, stay one.
+#[tokio::test]
+async fn two_peoples_lines_with_one_answer_are_kept_as_each_ones_own() {
+    let (ana, ben) = ("p-00000000000000a1", "p-00000000000000b2");
+    let (cat, dog) = ("I have a cat", "I have a dog");
+    let both = "I have a cat\nI have a dog";
+    let cases: [(Option<&str>, Option<&str>, Vec<Value>); 6] = [
+        (
+            Some("f1"),
+            Some("f2"),
+            vec![json!([cat, ana, ""]), json!([dog, ben, "Both!"])],
+        ),
+        (
+            Some("f2"),
+            Some("f1"),
+            vec![json!([cat, ben, ""]), json!([dog, ana, "Both!"])],
+        ),
+        (
+            Some("f1"),
+            None,
+            vec![json!([cat, ana, ""]), json!([dog, null, "Both!"])],
+        ),
+        (
+            None,
+            Some("f1"),
+            vec![json!([cat, null, ""]), json!([dog, ana, "Both!"])],
+        ),
+        (Some("f1"), Some("f1"), vec![json!([both, ana, "Both!"])]),
+        (None, None, vec![json!([both, null, "Both!"])]),
+    ];
+    for (theirs, now, kept) in cases {
+        let mut world = standing();
+        world["people"] = json!([{"track": "f1", "ids": ["f1"], "person": ana, "face": {"n": 1, "ids": ["f1"]}},
+                {"track": "f2", "ids": ["f2"], "person": ben, "face": {"n": 2, "ids": ["f2"]}}]);
+        let stage = Stage::none();
+        let senses = Given {
+            world: Some(world),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        };
+        let model = Scripted::new(vec![Turn::says(&["Both!"])]);
+        let mind = Mind::new(
+            model,
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            stage.clone(),
+        );
+        let line = Line {
+            face: now.map(str::to_owned),
+            earlier: vec![EarlierLine {
+                line: "l-1".into(),
+                words: cat.into(),
+                who: None,
+                face: theirs.map(str::to_owned),
+                called: pai_msgs::Called {
+                    open: true,
+                    why: Some(pai_msgs::CalledWhy::Name),
+                },
+                start_us: clock::now_us(),
+                early: false,
+            }],
+            ..line("l-2", dog)
+        };
+        hear(&mind, line).await;
+        let rows: Vec<Value> = journalled(&stage, kept.len())
+            .await
+            .iter()
+            .map(|row| json!([row["heard"], row[acts::SPEAKER], row["said"]]))
+            .collect();
+        assert_eq!(rows, kept, "{theirs:?} {now:?}");
+    }
+}
+
 /// Who said an earlier line is told by the face, never by the place in the room: one id, or two the
 /// world has under one person, is the same person wherever they stand by now; two it has under two
 /// people in view are two; and of anything else nothing is said.
@@ -12191,17 +12267,21 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
 }
 
 /// What was said before is told as another person's only when both faces are under two people the
-/// world has: with either unseen, or out of view, it is "they said", as nobody can tell.
+/// world has: with either unseen, or out of view, it is "someone"'s, as nobody can tell. "They" is the
+/// one speaking now, and nobody else.
 #[tokio::test]
 async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
     let another = "another person, not the one speaking to you now, said: \"I have a cat\"";
     let they = "they said: \"I have a cat\"";
+    let someone = "someone said: \"I have a cat\"";
     for (theirs, now, told) in [
         (Some("f1"), Some("f2"), another),
+        (Some("f1"), Some("f1"), they),
         (Some("f1"), Some("f4"), they),
-        (Some("f1"), Some("f9"), they),
-        (Some("f1"), None, they),
-        (None, Some("f1"), they),
+        (Some("f1"), Some("f9"), someone),
+        (Some("f1"), None, someone),
+        (None, Some("f1"), someone),
+        (None, None, someone),
     ] {
         let mut world = standing();
         world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},
@@ -12221,7 +12301,12 @@ async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
             hear(&mind, said).await;
         }
         let system = &model.asked()[1].system;
-        for note in [another, they] {
+        assert_eq!(
+            system.contains("(\"someone\" is whoever you can't tell"),
+            told == someone,
+            "{theirs:?} {now:?}: {system}"
+        );
+        for note in [another, they, someone] {
             assert_eq!(
                 system.contains(note),
                 note == told,
