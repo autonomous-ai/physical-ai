@@ -373,8 +373,7 @@ before that.
   - A move the body took and can't tell the end of any more: `failed`, `not_known`, once `body/now`
     comes from another body than the one that took it, or has not been said for as long as it is
     good for. A body that is stopped ends its moves itself; one that dies doesn't.
-  - Work offered: `did`, `prepare`, once `pai-tasks` has prepared it, else `dropped` with its
-    code. A start that never reached `pai-tasks` too; one that did, it tells.
+  - Work that never reached `pai-tasks`' run: `dropped`, `run`, with its code. Work that did, it tells.
   - What `pai-skills`, `pai-actions` and `pai-body` take or refuse, they tell:
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
@@ -414,7 +413,7 @@ before that.
   timer or a reminder to `pai-schedule` on `schedule/call`, any other to
   `pai-actions` on `actions/call`. `remember_face` and `forget_face` go to `pai-eyes` on
   `eyes/who`, the forget by memory's id of who said the line (contract 0.202); so does `keep_photo_face`, for the face
-  they asked about (0.268). `set_setting {name, value}` goes to the program
+  they asked about (0.269). `set_setting {name, value}` goes to the program
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
@@ -437,15 +436,12 @@ before that.
 `pai-act` alone asks `pai-tasks`, for either half of the mind (`act/src/tasks.rs`). It takes no
 turn: `pai-tasks` keeps its own queue.
 
-- **An offer** is a `task` with the work (`what`, or `work`): `tasks/status` for the store's guard,
-  then `tasks/prepare`. Nothing starts. `act/ask` answers `result: {prepared, target}`, and whoever
-  asked reads the work back and asks the person.
-- **A start** is a `task` with `args.start`, the id of the ask that offered it, from the line with
-  the person's yes (`answers` or `asked_by`): `tasks/run`. `pai-tasks` weighs that yes itself: the
-  line must be another than the offer's, called for the lamp by `pai-call`, begun after the offer,
-  and within its 120 s. Refused, `result: {waits}` says whether the offer still stands; if not, the
-  work has to be offered again. One that may
-  have started is spent, so no work starts twice.
+- **A start** is a `task` with the `work`, from the talk, for the person's line that asked for it
+  (`asked_by`): the asking is the yes ([0.269](contract/0.269.md)). For one ask `pai-act` asks
+  `tasks/status` for the store's guard, `tasks/prepare`, and `tasks/run` with that line as its
+  `cause`. `act/ask` answers `result: {begun, target}`, or is refused with the code of what went
+  wrong, so what the lamp says of it is true. From nobody's line, or from anybody but the talk, it is
+  no request.
 - **A skill on the robot** is no act: either mind asks `pai-tasks` for it on `tasks/request`
   ([0.217](contract/0.217.md)), and a `task` with `args.skill` is refused here. Its work is on
   `tasks/progress`, which lets the skill's own acts through.
@@ -459,11 +455,11 @@ turn: `pai-tasks` keeps its own queue.
   known to have stopped anything.
 - **The target** is `pai-tasks`' to choose, by what the person set (`work_goes_to`, contract
   [0.167](contract/0.167.md)), and the answer says where the work goes. When a person said where
-  this one piece is to be done, the offer has `args.on`: `robot`, or a computer as `status` names it,
+  this one piece is to be done, the start has `args.on`: `robot`, or a computer as `status` names it,
   with an agent before it if they named one (`claude on computer 2`). It goes there, or is refused
   (`no_such_computer`, `no_agent_there`, or `pai-tasks`' own code) and prepared nowhere else.
-- An answer that can't say whether a change was made is asked again, whole, under a new call id. A
-  start is tried once, under the ask's own id, which its `robot/outcome` names.
+- An answer that can't say whether a change was made is asked again, whole, under a new call id. The
+  run is tried once, under the ask's own id, which its `robot/outcome` names.
 - A person's stop ends the lamp's own acts, a skill on the robot, and the work whose act it cut. Other work with an
   agent goes on, until somebody asks for that work to stop.
 
