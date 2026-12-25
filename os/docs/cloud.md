@@ -4247,8 +4247,9 @@ adds the key itself (`pai_cloud::hermes_llm`).
     search waits behind one. They have one place of their own, and their
     starts count for them alone: they keep to a second after every other
     start and to what is left of the minute's 30, and an asked search looks
-    only at the asked ones. One whose asker has closed the connection ends
-    at once.
+    only at the asked ones. So when the thinking has used the minute's 30,
+    people can still start 30 more: at most 60 a minute to each engine. One
+    whose asker has closed the connection ends at once.
   - **Logs:** one line a search, of the engine, the count and why an
     engine failed; never the query, the token or the key.
 
