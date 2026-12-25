@@ -48,7 +48,7 @@ Nothing says what to ask, in which order, or when to stop.
 
 **Why as its own curiosity (counted 25 Dec, two models, invented people):** told the open things as bare facts, the lamp asked the person's name in 6 of 15 first talks and kept a face in none; told them as what it would love to know, 20 of 20 and 8 of 20. Both ways it said nothing to an empty room, and after "not now" it said one line and was quiet.
 
-**`remember_face` changes with it:** its line today, "Only when they ask", forbids the lamp's own question. It becomes "When they ask, or said yes when you asked if you may", and says that what is kept of a face stays on the lamp: asked, the lamp said so unprompted, with nothing to go by. That line goes in where a person's own face (0.202) and this one are joined.
+**`remember_face` changes with it:** its line today, "Only when they ask", forbids the lamp's own question. It becomes "When they ask, or said yes when you asked if you may", and says that what is kept of a face stays on the lamp, which is true and which nobody had told it when a person asked. That line goes in where a person's own face (0.202) and this one are joined.
 
 ## Who reads the walk today, and what each gets
 
