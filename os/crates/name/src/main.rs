@@ -5,6 +5,7 @@ use pai_msgs::{Audio, Diagnostic, Level, NameHeard};
 use pai_name::{
     follows::{Follows, Source},
     hear::Hearer,
+    own,
     quiet::{self, Loudness, Quiet},
     said::{GAP, Hearings},
 };
@@ -252,6 +253,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     };
     let topic = format!("{}/audio", arguments.microphone);
     let mut sound = bus.subscribe_typed(&topic, NAME, Audio::TYPE)?;
+    let mut voice = own::Voice::on(&bus, NAME, own::its_name)?;
     let mut heard: Publisher =
         bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), NAME)?;
     // The first sign of each hearing, as soon as the score reaches the bar
@@ -319,6 +321,7 @@ fn run(arguments: &Arguments) -> io::Result<()> {
     loop {
         let message = sound.recv(Duration::from_millis(100))?;
         let now = Instant::now();
+        voice.read();
         // Behind, it hears sound that waited in its queue. What it hears is
         // dated by when the sound was made, not by when its turn came.
         if let Some(message) = &message {
@@ -339,6 +342,12 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                 _ => {}
             }
         }
+        // Whether a hearing told now is of the lamp's own word (`own.rs`).
+        let its_own = |name: &NameHeard| {
+            voice
+                .own
+                .is_saying(at_us(now).saturating_sub(u64::from(name.ago_ms) * 1000))
+        };
         // A late batch can contain more than one call. Save the near
         // run at each fall, before the next call can change it.
         let mut finished = Vec::new();
@@ -417,7 +426,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
                                     log(&line);
                                 }
                                 if let Some(first) = hearings.rising(made) {
-                                    let _ = rising.publish_json(at_us(now), &older(first, behind));
+                                    let first = older(first, behind);
+                                    if !its_own(&first) {
+                                        let _ = rising.publish_json(at_us(now), &first);
+                                    }
                                 }
                             }
                         }
@@ -439,8 +451,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             log(&line);
         }
         for (name_said, near_said) in finished {
-            if let (Some(near), Some(publisher)) = (near_said, near_heard.as_mut()) {
-                let near = older(near, behind);
+            let near_said = near_said.map(|near| older(near, behind));
+            if let (Some(near), Some(publisher)) =
+                (near_said.filter(|near| !its_own(near)), near_heard.as_mut())
+            {
                 let _ = publisher.publish_json(at_us(now), &near);
                 log(&format!(
                     "near its name: score={:.3} began_ms_ago={}",
@@ -449,6 +463,10 @@ fn run(arguments: &Arguments) -> io::Result<()> {
             }
             if let Some(name) = name_said {
                 let name = older(name, behind);
+                if its_own(&name) {
+                    log(&format!("its own name: score={:.3}", name.score));
+                    continue;
+                }
                 total_heard += 1;
                 counted.heard += 1;
                 let _ = heard.publish_json(at_us(now), &name);

@@ -203,6 +203,16 @@ stayed over 30 off for 10 steps, ended on tracking (joint 1, goal 1,908, at
 servo stuck short of its goal still ends on tracking
 (`a_base_stuck_short_of_its_goal_still_ends_on_tracking`).
 
+Two loads are the body's own, and never a hand:
+
+- **What turning costs the base.** Its motor drives harder the faster it goes, so 0.25 for each count a second it really
+  turns toward its goal is taken off before the load is judged (`left_over`, `BASE_TURNING_COST`). By the real speed, not
+  the asked one: a hand that slows it leaves more over. Turned away from its goal, nothing is taken off. On lamp-dbda the
+  quick turns said 59 hands in two hours with nobody near (25 Dec).
+- **The head's own weight.** The pitch ends a move **up** some 32 counts short, reading about 130. While it stands
+  below its goal by no more than that (`WAKE_SETTLE`, 50) and under its load bound, and nothing took it away from its goal,
+  it rests short (`rests_short`) and is not in a hand. Stopped short on its way down, where its weight helps it, it is. A hand that only blocks it there, moving nothing, is said once it is over 50 behind or over the bound.
+
 The bounds for the head and the base were 170 and 150 until 2026-10-13.
 With everything above in place the head still gave way now and then when
 it began to lift from rest, reading 173 to 203 for a little over 120 ms
@@ -2063,7 +2073,7 @@ The declarations are
 
 | Topic and type | Example | Effect |
 |---|---|---|
-| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. Send `{"face":null}` for no face. `"let_go":true` beside a face: they are there (the lamp stays up for them, answers a call and can look at them), but the head doesn't follow them now and goes back as after talk (contract 0.143). `"thing":{"x":-0.1,"y":0.6,"age_ms":1500,"look":1}`: a thing to look at instead, placed as a face is and with its own picture's age (contract 0.134). The head turns to it once, from where it pointed as that picture was taken (`src/placed.rs`, which keeps the joints for 8 s), and stays while it is said (`Gaze::look_at_thing`); another `look` is another turn. `named_ms` in it says how long ago the stream turned to it: one it turned to while the lamp rested isn't looked at once the lamp wakes, unless it got up for the stream's own act (contract 0.241). Subscribed only with the gaze socket configured; pai-attention sends the head's aim here after each look of the eyes, as `pai-attention.service` as `pai` ([attention-focus.md](attention-focus.md)); a skill's `look_at` is asked of `pai-act`; pai-skills reads pai-body's own live subscriber here (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
+| `body/gaze_command` · `pai_msgs/BodyGazeCommand` | `{"face":{"x":0.25,"y":-0.5,"size":0.2,"turned":0.0}}` | One observation for the existing gaze filter. `x` goes past -1 or 1 for a face more than half out of the picture (contract 0.260); the reach bounds the turn. Send `{"face":null}` for no face. `"let_go":true` beside a face: they are there (the lamp stays up for them, answers a call and can look at them), but the head doesn't follow them now and goes back as after talk (contract 0.143). `"thing":{"x":-0.1,"y":0.6,"age_ms":1500,"look":1}`: a thing to look at instead, placed as a face is and with its own picture's age (contract 0.134). The head turns to it once, from where it pointed as that picture was taken (`src/placed.rs`, which keeps the joints for 8 s), and stays while it is said (`Gaze::look_at_thing`); another `look` is another turn. `named_ms` in it says how long ago the stream turned to it: one it turned to while the lamp rested isn't looked at once the lamp wakes, unless it got up for the stream's own act (contract 0.241). Subscribed only with the gaze socket configured; pai-attention sends the head's aim here after each look of the eyes, as `pai-attention.service` as `pai` ([attention-focus.md](attention-focus.md)); a skill's `look_at` is asked of `pai-act`; pai-skills reads pai-body's own live subscriber here (socket named `body`, `pai_body::ask::SOURCE`) as a measured gaze; a tap, a recording or the bridge does not count (#10709). |
 | `body/mood_command` · `pai_msgs/BodyMoodCommand` | `{"mood":"reading","level":0,"toward":-0.5}` | `resting`, `listening`, `thinking`, `speaking` or `reading`, level 0–255. Only reading uses an optional horizontal target in −1 to 1. |
 
 The body checks each datagram's kernel credentials against both the systemd
@@ -2192,6 +2202,9 @@ between them:
 - It lets go 2.5 s after the lamp last listened, thought or spoke, even with
   the face still in view: the offset goes back at 60 counts a second, so a
   person who sits there quietly is not stared at. Not yet run on a lamp.
+- **While the gate holds the head still** (a person's stop) it turns nothing, but still sees who is there. A call
+  that ends the hold asks for a look, and the head stays with them. Test:
+  `a_call_as_a_stops_hold_ends_keeps_the_head_on_them`. Not yet run on a lamp.
 - After three such sights in a row with a face in them it takes the middle
   one, across and down separately (their mean until 2026-10-13, when one
   stray face at the corner of a picture moved lamp-4ace's head).
@@ -5300,7 +5313,7 @@ They have one size and take no `level`. The tests hold them to the generator's b
 - **Its outcome** is reported under the name asked (`move.fear`).
 - **The guards:** the body holds each to the servo's speed, its reach and V1's anti-tip rule as it plays. From the tests' stood-up pose, `greeting` and `scanning` as recorded are refused whole by the anti-tip rule; a lower `level` plays them.
 - **`goodbye` and `playful`** (contract 0.69) are cut from their recordings by the same generator but kept out of `clips::ALL` (`clips::V1_ONLY`), so the mood socket's gestures and the names an app's own move may not take stay rc12's. The energy levels size them as the others.
-- **`nod` and `headshake`** take a `level` by these names too; without one they play as the conversation's always have (level 1).
+- **`nod` and `headshake`** play as recorded without a `level` too (the product owner, 26 Dec); until then they played small, at level 1. The acts `nod`, `headshake`, `confused` and `laugh` play files of their own, made by `crates/body/tools/as_drawn.py` from the designer's recordings frame by frame: at their size and pace, less only where a joint's reach, a motor's speed or the balance would not follow.
 - **`idle`** (contract 0.86, the calm feeling's move) is asked by name as the others are, as recorded without a `level`. The body's own shift at rest is cut from the same recording and has the same name. The asked one is told apart by which clip it is (`v1_moves::is_asked_idle`), so it gets its `robot/outcome` and gives way only as an asked move does.
 - **v1's eight dances** (contract 0.107) play by its files' names: `music_chill`, `music_classical`, `music_groove`, `music_hiphop`, `music_hype`, `music_jazz`, `music_rock` and `music_waltz`.
   - Five are the mood socket's clips (`music_chill` is `dance_chill`, and so on). `classical`, `hiphop` and `rock` are cut for these names alone (`clips::V1_ONLY`).

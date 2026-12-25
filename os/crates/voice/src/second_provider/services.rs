@@ -34,6 +34,18 @@ pub trait Services: Send + Sync + 'static {
         no_answer("no talks route")
     }
 
+    /// Done once the mind's answer to the line `request` has come, however it
+    /// went. The line's id when none will: the mind that had it is gone, or was
+    /// never told its words. Told nothing of it for [`net::STALL`], it is lost when `sure`.
+    fn answer_lost(&self, _request: u64, _sure: bool) -> BoxFuture<'static, Option<String>> {
+        Box::pin(std::future::ready(None))
+    }
+
+    /// Done once words of an answer wait for a turn to say them.
+    fn answer_waits(&self) -> BoxFuture<'static, ()> {
+        Box::pin(std::future::pending())
+    }
+
     /// Open speech-to-text for one utterance.
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>>;
     /// [`Self::listen`] with `model`'s speech to text, for the speech split
@@ -1290,7 +1302,26 @@ impl Services for Net {
     }
 
     fn agent_talk(&self, name: &str) -> BoxStream<'static, net::Result<ChatEvent>> {
-        self.agent.0.answer(name)
+        let answer = self.agent.0.answer(name);
+        match &self.agent.1 {
+            Some(bus) => while_its_mind_runs(bus.clone(), answer),
+            None => answer,
+        }
+    }
+
+    fn answer_lost(&self, request: u64, sure: bool) -> BoxFuture<'static, Option<String>> {
+        let Agent(talks, Some(bus), _) = self.agent.clone() else {
+            return Box::pin(std::future::ready(None));
+        };
+        Box::pin(async move {
+            let line = crate::hearing::line_known(request).await?;
+            talks.lost(&bus, &line, sure).await.then_some(line)
+        })
+    }
+
+    fn answer_waits(&self) -> BoxFuture<'static, ()> {
+        let talks = self.agent.0.clone();
+        Box::pin(async move { talks.answer_waits().await })
     }
 
     fn listen(&self) -> BoxFuture<'static, net::Result<Box<dyn Listener>>> {

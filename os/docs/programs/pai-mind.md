@@ -34,7 +34,9 @@ The lamp's words, what it does because a person asked, and whether each line was
 | `act/library` | – | `pai-act` |
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-thought` |
 | `apps/called` | – | `pai-control` |
+| `apps/took` | – | `pai-control` |
 | `apps/tools` | – | `pai-control` |
+| `apps/trigger` | – | `pai-voice` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |

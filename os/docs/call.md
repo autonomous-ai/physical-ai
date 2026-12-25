@@ -115,32 +115,15 @@ never the words.
 The numbers of the first two are the voice's own. A turn a paired computer opened, and one the
 lamp opened itself, are told by the line's `opened`.
 
-**The voice answers by it, and by nothing else** (contract 0.114; `pai-voice`'s
-`settled.rs`). The voice says a line's words first, then the turn waits for the
-line's settled verdict. A line called by its name, a touch or a
-computer goes to the mind. A stop ends what the lamp was saying or doing; a
-stop, a pause and a line not called go no further. A line called `for_me` is
-answered by `pai-mind`, which starts on the settled verdict by itself, so once `pai-call` has only the model's answer to wait for
-(an early verdict, not called, with no `kind`), its turn ends
-and leaves the lamp's voice free. A sound with no words that opened no line is
-no line, and waits for nothing. While `pai-call` is not running nobody else
-judges: the turn waits, and the voice says every line not settled yet again as
-soon as a new `pai-call` is on `diagnostics`. A mute or the slide drops them.
-
-A line whose words or verdict come after a newer one has begun is still asked if
-it was called, once, in the newer line's turn (`second_provider/overtaken.rs`):
-beside it as a line of its own (the mind's `earlier`), or alone when that one
-isn't called or had none. It is asked while the newer sound is still open, and
-said over it once the answer can begin, if that sound has no word of its own so
-far. A line in a care turn waits for the newer line's end. A stop, a pause or a
-mute lets the older one go.
-A sound that cut an answer in its middle, and is itself overtaken before it is
-judged, hands the rest on: the newer line asks the mind what is said now. If
-the first sound had words after all, the rest is let go. The mind is asked while the
-noise is still heard, once speech to text has listened to it and found no word,
-and goes on over it.
-Words of self-harm are asked whatever their verdict, and the turn that asks them
-is a care turn.
+**The voice goes by it, and by nothing else** (contract 0.114; `pai-voice`'s
+`settled.rs`). A heard line's turn is over as soon as its words are out on
+`hearing/line`: it answers nothing and holds nothing. `pai-mind` answers a
+line that is for the lamp, on the verdict, by a talk (`voice/say`) that opens a
+turn of its own. Once the verdict comes, the voice takes a stop, starts an app
+whose trigger the line was, and tells that the lamp owes an answer until it
+comes. While `pai-call` is not running nobody else judges: the voice says every
+line not settled yet again as soon as a new `pai-call` is on `diagnostics`.
+Words of self-harm wait for no verdict.
 
 The voice also keeps its own stop by words until this one is shown on a lamp.
 

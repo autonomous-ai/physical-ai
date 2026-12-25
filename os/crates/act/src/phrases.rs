@@ -17,8 +17,9 @@ pub const LATE_US: u64 = 500_000;
 /// A phrase told later than this has its move at once. A light has no such
 /// delay.
 pub const MOVE_LEAD_US: u64 = 200_000;
-/// A speech the voice says nothing more of for this long never came, or its
-/// voice went away before it was over.
+/// A speech the voice says nothing more of for this long: its end was lost, or
+/// its voice went away before it was over. One given up before its first word
+/// ends with its ask ([`Phrases::speech_of_ask`]).
 pub const SPEECH_WITHIN_US: u64 = 60_000_000;
 /// The most requests waiting at once; the phrases and speeches remembered.
 const WAITING_MOST: usize = 64;
@@ -42,6 +43,8 @@ pub struct Phrases {
     over: Vec<ActRequest>,
     /// When the voice last began a phrase of each speech, as read here.
     heard: VecDeque<(String, u64)>,
+    /// The newest talks given here: each one's ask, and the speech its phrases are of.
+    talks: VecDeque<(String, String)>,
 }
 
 impl Phrases {
@@ -92,6 +95,23 @@ impl Phrases {
                 self.waiting.push_back((request, since_us));
             }
         }
+    }
+
+    /// The talk asked as `ask` says the speech `of`.
+    pub fn says(&mut self, ask: &str, of: &str) {
+        remember(&mut self.talks, (ask.to_owned(), of.to_owned()));
+    }
+
+    /// The speech that ends with the voice's ask `ask`: the line its talk answers, or its own. None
+    /// for a talk whose line a newer one answers since: what waits is that one's.
+    pub fn speech_of_ask(&self, ask: &str) -> Option<String> {
+        let Some((_, of)) = self.talks.iter().find(|(talk, _)| talk == ask) else {
+            return Some(ask.to_owned());
+        };
+        let newest = self.talks.iter().rfind(|(_, speech)| speech == of);
+        newest
+            .is_some_and(|(talk, _)| talk == ask)
+            .then(|| of.clone())
     }
 
     /// What goes, and what goes no further, at `now_us`, in the order asked.

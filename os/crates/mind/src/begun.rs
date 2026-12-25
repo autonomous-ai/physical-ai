@@ -12,7 +12,7 @@ use crate::model::{Ask, Piece};
 use crate::{
     Answer, LINES_KEPT, Line, Mind, Own, READS, SEES_NOTHING, app_tools, aware_note, care, clock,
     earlier_note, early_note, learned_note, name_note, over_note, own_lines_note, person_of,
-    prompt, repair, rules, search, set_note, status, tasks, timed, timers, who_note, work,
+    prompt, repair, rules, search, set_note, sign_in, status, tasks, timed, timers, who_note, work,
 };
 use serde_json::Value;
 use std::sync::Arc;
@@ -268,7 +268,15 @@ impl Mind {
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
         let stopped_us = self.senses.stopped_us();
+        // Taken with it.
+        let last = self.held.decision();
         let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
+        // Told of the words a person cut, to go on with them.
+        if held.is_some()
+            && let Some(secret) = self.untold(&last)
+        {
+            self.may_say_a_sign_in(secret, answer);
+        }
         let declined = self.tasks.is_some() && self.declined(line, answer);
         let which = self.asked_which(line);
         // Words that didn't come may be the answer to that: they can be said again.
@@ -378,6 +386,11 @@ impl Mind {
         if !line.is_note() {
             system.push_str(&set_note(&self.senses.set_now()));
         }
+        let open = world.and_then(sign_in::of);
+        if let Some(told) = open.and_then(|open| sign_in::told(&open, clock::now_us())) {
+            system.push_str("\n\n");
+            system.push_str(&told);
+        }
         system.push_str(&learned_note(&read.learned));
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
@@ -413,6 +426,10 @@ impl Mind {
         // A program's note has no question that eyes could answer: the thinking saw for itself.
         if !line.is_note() {
             tools.extend(crate::see::tool());
+            // A call with nothing in it that can be read is offered nothing, below.
+            if !line.all_words().trim().is_empty() {
+                system.push_str(crate::see::TOLD);
+            }
         }
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
@@ -444,6 +461,7 @@ impl Mind {
             tools.extend(tasks::tools(left.waiting.is_some()));
             // Only a person's line starts one: their ask is the yes.
             if !line.is_note() {
+                tools.push(sign_in::tool());
                 tools.extend(tasks::skill_tool(&read.paged));
             }
             // Nobody asked for anything to be stopped.

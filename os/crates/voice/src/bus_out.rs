@@ -84,7 +84,7 @@ pub fn take_root(flags: &[String]) -> io::Result<(Option<PathBuf>, &[String])> {
 /// How the room is, from the process that judges it.
 pub struct RoomOut {
     room: Publisher,
-    last: Option<(crate::room_told::Room, Option<bool>, u64)>,
+    last: Option<(crate::room_told::Room, u64)>,
 }
 
 impl RoomOut {
@@ -102,23 +102,13 @@ impl RoomOut {
     /// a few seconds old as no judgement, and the room is judged all the
     /// time whether or not it changes.
     pub fn tell(&mut self, room: crate::room_told::Room, now_us: u64) {
-        self.tell_with(room, None, now_us);
-    }
-
-    /// [`Self::tell`] with the one-face rule's record of another voice in the
-    /// conversation, when something tracks it (`None`: nothing does).
-    pub fn tell_with(
-        &mut self,
-        room: crate::room_told::Room,
-        another_voice: Option<bool>,
-        now_us: u64,
-    ) {
-        if self.last.is_some_and(|(told, voice, at)| {
-            told == room && voice == another_voice && now_us.saturating_sub(at) < REPEAT_US
-        }) {
+        if self
+            .last
+            .is_some_and(|(told, at)| told == room && now_us.saturating_sub(at) < REPEAT_US)
+        {
             return;
         }
-        self.last = Some((room, another_voice, now_us));
+        self.last = Some((room, now_us));
         let state = match room {
             crate::room_told::Room::Unknown => Room::Unknown,
             crate::room_told::Room::Quiet => Room::Quiet,
@@ -129,7 +119,8 @@ impl RoomOut {
                 now_us,
                 &RoomState {
                     state,
-                    another_voice,
+                    // Nothing in the voice tells one voice from another.
+                    another_voice: None,
                 },
             ),
             self.room.topic(),
@@ -290,13 +281,57 @@ const AUDIO_BLOCK_BYTES: usize = 640;
 /// What the microphone hears, for a part of the lamp that listens for
 /// itself (`mic1/audio` or `mic2/audio`, `pai_msgs::Audio`): the sound as
 /// the voice hears it, after its echo canceller, 16 kHz, one channel,
-/// 20 ms to a message. Only what the voice was given: with the microphone
-/// closed there is nothing to publish, and nothing is.
+/// 20 ms to a message. Beside `mic2/audio` goes `mic2/over_voice`, the same
+/// 20 ms with a person over the lamp's voice kept. Only what the voice was
+/// given: with the microphone closed there is nothing to publish, and
+/// nothing is.
 pub struct MicOut {
-    audio: Publisher,
+    audio: SoundOut,
+    over_voice: Option<SoundOut>,
+    alive_at_us: u64,
+}
+
+/// One topic of sound, 20 ms to a message.
+struct SoundOut {
+    to: Publisher,
     held: Vec<u8>,
     sequence: u64,
-    alive_at_us: u64,
+}
+
+impl SoundOut {
+    fn new(to: Publisher) -> Self {
+        Self {
+            to,
+            held: Vec::with_capacity(AUDIO_BLOCK_BYTES * 2),
+            sequence: 0,
+        }
+    }
+
+    /// Nothing waits for a listener, and a bus that fails costs the sound
+    /// of that message and nothing else. Whether a message was made.
+    fn block(&mut self, samples: &[i16], now_us: u64) -> bool {
+        for sample in samples {
+            self.held.extend_from_slice(&sample.to_le_bytes());
+        }
+        let mut made = false;
+        while self.held.len() >= AUDIO_BLOCK_BYTES {
+            let header = pai_msgs::Audio {
+                sample_rate: 16_000,
+                channels: 1,
+                sample_format: pai_msgs::Audio::S16LE.into(),
+                sequence: self.sequence,
+            };
+            self.sequence += 1;
+            if let Ok(payload) = header.block(&self.held[..AUDIO_BLOCK_BYTES]) {
+                let _ = self
+                    .to
+                    .publish_bytes(now_us, pai_msgs::Audio::ENCODING, &payload);
+            }
+            self.held.drain(..AUDIO_BLOCK_BYTES);
+            made = true;
+        }
+        made
+    }
 }
 
 impl MicOut {
@@ -322,35 +357,27 @@ impl MicOut {
             .into_iter()
             .find(|topic| topic.strip_suffix("/audio") == Some(microphone))
             .ok_or_else(|| io::Error::other("no audio topic for that microphone"))?;
+        let sound = pai_msgs::Audio::declaration();
         Ok(Self {
-            audio: bus.publisher_declared(topic, &pai_msgs::Audio::declaration(), SOURCE)?,
-            held: Vec::with_capacity(AUDIO_BLOCK_BYTES * 2),
-            sequence: 0,
+            audio: SoundOut::new(bus.publisher_declared(topic, &sound, SOURCE)?),
+            // Only microphone 2 passes the canceller.
+            over_voice: (microphone == "mic2")
+                .then(|| {
+                    bus.publisher_declared(pai_msgs::Audio::OVER_VOICE_TOPIC, &sound, SOURCE)
+                        .map(SoundOut::new)
+                })
+                .transpose()?,
             alive_at_us: 0,
         })
     }
 
-    /// One block the voice was given, 10 ms of it. Every second block
-    /// makes a message. Nothing waits for a listener, and a bus that
-    /// fails costs the sound of that message and nothing else.
-    pub fn block(&mut self, samples: &[i16], now_us: u64) {
-        for sample in samples {
-            self.held.extend_from_slice(&sample.to_le_bytes());
+    /// One block the voice was given, 10 ms of it, and the same block with a
+    /// person over the lamp's voice kept. Every second block makes a message.
+    pub fn block(&mut self, samples: &[i16], over_voice: &[i16], now_us: u64) {
+        if let Some(out) = self.over_voice.as_mut() {
+            out.block(over_voice, now_us);
         }
-        while self.held.len() >= AUDIO_BLOCK_BYTES {
-            let header = pai_msgs::Audio {
-                sample_rate: 16_000,
-                channels: 1,
-                sample_format: pai_msgs::Audio::S16LE.into(),
-                sequence: self.sequence,
-            };
-            self.sequence += 1;
-            if let Ok(payload) = header.block(&self.held[..AUDIO_BLOCK_BYTES]) {
-                let _ = self
-                    .audio
-                    .publish_bytes(now_us, pai_msgs::Audio::ENCODING, &payload);
-            }
-            self.held.drain(..AUDIO_BLOCK_BYTES);
+        if self.audio.block(samples, now_us) {
             self.alive_at_us = now_us;
         }
     }
@@ -360,7 +387,10 @@ impl MicOut {
     pub fn tick(&mut self, now_us: u64) {
         if now_us.saturating_sub(self.alive_at_us) >= 1_000_000 {
             self.alive_at_us = now_us;
-            let _ = self.audio.alive();
+            let _ = self.audio.to.alive();
+            if let Some(out) = self.over_voice.as_mut() {
+                let _ = out.to.alive();
+            }
         }
     }
 }
@@ -616,15 +646,6 @@ pub(crate) fn test_button_press(
     press
 }
 
-/// How the room is, as the provider worker last published it
-/// (`room/state`, [`RoomOut`]): unknown when nothing was in the last
-/// [`ROOM_FRESH_MS`]. `room/state` carries no expiry, and a worker that has
-/// stopped (when the second route stands in for Gemini's) leaves its last
-/// room kept however old.
-pub fn room_now(bus: &Bus) -> crate::room_told::Room {
-    room_and_voice_now(bus).0
-}
-
 /// [`room_now`] with the tracker's word on another voice in the conversation
 /// (`RoomState::another_voice`), aged the same way: `None` when it is old,
 /// absent, or the room is unknown.
@@ -661,42 +682,6 @@ fn room_at(state: Room, at_ms: u64, now_ms: u64) -> crate::room_told::Room {
         Room::Quiet => crate::room_told::Room::Quiet,
         Room::Busy => crate::room_told::Room::Busy,
     }
-}
-
-/// Whether the eyes see someone turned to the lamp now
-/// (`humans/faces/tracked`, `docs/eyes.md`): true when a face in their
-/// newest look is, false when that look saw nobody turned to it, nothing
-/// when they have said nothing still fresh (not running, the camera closed,
-/// the look older than its two seconds).
-pub fn someone_turned_to_lamp(bus: &Bus) -> Option<bool> {
-    let message = bus.latest(pai_msgs::Faces::TOPIC).ok()??;
-    turned_in(&message)
-}
-
-fn turned_in(message: &pai_bus::Message) -> Option<bool> {
-    if message.expired {
-        return None;
-    }
-    let faces = message.parse::<pai_msgs::Faces>().ok()?;
-    Some(faces.faces.iter().any(|face| face.facing == Some(true)))
-}
-
-/// Whether the eyes' newest fresh look has someone in view and nobody turned
-/// to the lamp: a face seen turned away, none turned to it. A line said to
-/// nobody then is people talking to each other (`PAI_NAME_OR_FOLLOW_UP`,
-/// `room_told::RoomTold::seen_talking`); with nobody in view it may be one
-/// person whose face the eyes don't see.
-pub fn someone_in_view_turned_away(bus: &Bus) -> bool {
-    let Ok(Some(message)) = bus.latest(pai_msgs::Faces::TOPIC) else {
-        return false;
-    };
-    if message.expired {
-        return false;
-    }
-    message.parse::<pai_msgs::Faces>().is_ok_and(|faces| {
-        faces.faces.iter().any(|face| face.facing == Some(false))
-            && !faces.faces.iter().any(|face| face.facing == Some(true))
-    })
 }
 
 /// How many faces the eyes see now (`humans/faces/tracked`), turned to the
@@ -2687,46 +2672,6 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    #[test]
-    fn someone_is_turned_to_the_lamp_only_when_the_eyes_newest_fresh_look_says_so() {
-        use pai_msgs::{Face, Faces};
-        let (bus, root) = bus("faces");
-        // No eyes: nothing known.
-        assert_eq!(someone_turned_to_lamp(&bus), None);
-        let mut eyes = bus
-            .publisher_declared(Faces::TOPIC, &Faces::declaration(), "eyes")
-            .unwrap();
-        eyes.expires_after(Some(Duration::from_millis(300)));
-        let face = |facing: Option<bool>| Face {
-            pitch: None,
-            looking: None,
-            speaking: None,
-            id: "f1".into(),
-            xmin: 0.4,
-            ymin: 0.3,
-            xmax: 0.6,
-            ymax: 0.6,
-            confidence: 1.0,
-            yaw: facing.map(|_| 0.1),
-            facing,
-            follows: None,
-        };
-        let say = |eyes: &mut pai_bus::Publisher, faces: Vec<Face>| {
-            eyes.publish_json(pai_ipc::monotonic_us(), &Faces { faces })
-                .unwrap();
-        };
-        say(&mut eyes, vec![]);
-        assert_eq!(someone_turned_to_lamp(&bus), Some(false));
-        say(&mut eyes, vec![face(Some(false)), face(None)]);
-        assert_eq!(someone_turned_to_lamp(&bus), Some(false));
-        say(&mut eyes, vec![face(None), face(Some(true))]);
-        assert_eq!(someone_turned_to_lamp(&bus), Some(true));
-        // A look older than its life says nothing.
-        std::thread::sleep(Duration::from_millis(400));
-        assert_eq!(someone_turned_to_lamp(&bus), None);
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
     /// `PAI_NAME_OR_FOLLOW_UP` and `PAI_JOIN_CUT_WORDS`: the faces in the
     /// eyes' newest fresh look, turned to the lamp or not, are counted; none
     /// fresh, none known.
@@ -3087,6 +3032,9 @@ mod tests {
         let mut hears = bus
             .subscribe_typed("mic2/audio", "test", Audio::TYPE)
             .unwrap();
+        let mut over_voice = bus
+            .subscribe_typed(Audio::OVER_VOICE_TOPIC, "test", Audio::TYPE)
+            .unwrap();
         let mut out = MicOut::on(&bus, "mic2").unwrap();
         assert_eq!(
             bus.declaration("mic2/audio").unwrap(),
@@ -3096,7 +3044,8 @@ mod tests {
         // half of a third kept for the next block.
         for block in 0..5i16 {
             let samples: Vec<i16> = (0..160).map(|n| block * 1_000 + n - 80).collect();
-            out.block(&samples, 10_000 * u64::from(block as u16));
+            let louder: Vec<i16> = samples.iter().map(|sample| sample + 5_000).collect();
+            out.block(&samples, &louder, 10_000 * u64::from(block as u16));
         }
         for expected in 0..2u64 {
             let message = hears.recv(WAIT).unwrap().expect("a message");
@@ -3113,6 +3062,15 @@ mod tests {
                 }
             );
             assert_eq!(samples.len(), 640);
+            // The other sound beside it: the same count, the same moment.
+            let other = over_voice.recv(WAIT).unwrap().expect("the other sound");
+            assert_eq!(other.header.at_us, message.header.at_us);
+            let (beside, louder) = Audio::split(&other.payload).unwrap();
+            assert_eq!(beside, header);
+            for (one, two) in samples.chunks_exact(2).zip(louder.chunks_exact(2)) {
+                let [one, two] = [one, two].map(|two| i16::from_le_bytes([two[0], two[1]]));
+                assert_eq!(two, one + 5_000);
+            }
             // The samples as they were, low byte first, in order.
             let first = i16::from_le_bytes([samples[0], samples[1]]);
             let last = i16::from_le_bytes([samples[638], samples[639]]);
@@ -3123,14 +3081,14 @@ mod tests {
             );
         }
         assert!(hears.recv(Duration::from_millis(50)).unwrap().is_none());
-        out.block(&[7; 160], 60_000);
+        out.block(&[7; 160], &[9; 160], 60_000);
         let third = hears.recv(WAIT).unwrap().expect("the third");
         assert_eq!(Audio::split(&third.payload).unwrap().0.sequence, 2);
         // A microphone the bus has no topic for is refused, and with the
         // bus gone nothing fails.
         assert!(MicOut::on(&bus, "mic3").is_err());
         std::fs::remove_dir_all(root).unwrap();
-        out.block(&[0; 320], 80_000);
+        out.block(&[0; 320], &[0; 320], 80_000);
         out.tick(2_000_000);
     }
 

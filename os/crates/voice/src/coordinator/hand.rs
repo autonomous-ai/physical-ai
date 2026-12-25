@@ -72,7 +72,6 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::Unclear { request, .. }
         | ProviderOutput::RequestedAudio { request, .. }
         | ProviderOutput::NewsAnswered { request, .. }
-        | ProviderOutput::StopAnswered { request }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
@@ -94,6 +93,10 @@ pub(super) fn cancelled_output(event: &ProviderOutput, through: Option<u64>) -> 
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no turn (#7418).
         | ProviderOutput::MakesUnderWay { .. }
+        // What a line was is judged after its turn is over.
+        | ProviderOutput::StopAnswered { .. }
+        | ProviderOutput::AnswersOwed { .. }
+        | ProviderOutput::AnswerLost { .. }
         | ProviderOutput::Stages { .. } => None,
     };
     through

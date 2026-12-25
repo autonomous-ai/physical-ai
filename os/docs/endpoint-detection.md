@@ -298,8 +298,7 @@ Each `Activity::End` records an `EndpointDecision`:
 back for 1.5 s, so speech set off in that grace could join it. The
 coordinator never turned it on, so it never ran in the product, and Brain
 v3 removed it with its trace kinds (`pause_join`, `pause_join_taken`) and
-`turn_end_replay --pause-join`. A line cut at a thinking pause is still
-joined to the next by the second route's own join (`PAI_JOIN_CUT_WORDS`).
+`turn_end_replay --pause-join`. The voice joins no two lines.
 
 ## Evidence
 

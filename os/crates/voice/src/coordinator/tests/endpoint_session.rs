@@ -262,6 +262,7 @@ fn capture_peer(
             let frame = MicrophoneFrame {
                 raw: None,
                 linear: None,
+                over_voice: None,
                 epoch: 1,
                 dsp_epoch: 1,
                 privacy_generation: generation,
@@ -694,7 +695,6 @@ fn provider_peer(
                 ProviderInput::Written { .. } => seen.provider.push("written"),
                 ProviderInput::Talk { .. } => seen.provider.push("talk"),
                 ProviderInput::Called { .. } => seen.provider.push("called"),
-                ProviderInput::Voiced { .. } => seen.provider.push("voiced"),
                 ProviderInput::Paused {
                     request, until_us, ..
                 } => {
@@ -1245,8 +1245,6 @@ fn run_policy_with_peers_held(
         end_silence_blocks: lamp.end_silence_blocks,
         early_end_blocks: None,
         early_finalize: lamp.early_finalize,
-        open_name: false,
-        call_takes_next: false,
         unfinished_wait: lamp.unfinished_wait,
         faint_level: None,
         provider,
@@ -1956,8 +1954,6 @@ fn run_with_endpoint(
         end_silence_blocks: None,
         early_end_blocks: None,
         early_finalize: false,
-        open_name: false,
-        call_takes_next: false,
         unfinished_wait: false,
         faint_level: None,
         speaker,

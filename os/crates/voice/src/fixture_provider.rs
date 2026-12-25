@@ -501,11 +501,6 @@ impl FixtureProvider {
                 request,
                 privacy_generation,
             }
-            | ProviderInput::Voiced {
-                request,
-                privacy_generation,
-                ..
-            }
             | ProviderInput::Paused {
                 request,
                 privacy_generation,
@@ -605,7 +600,6 @@ impl FixtureProvider {
             }
             // A note beside the request: the fixture has no model to tell.
             ProviderInput::Called { .. }
-            | ProviderInput::Voiced { .. }
             | ProviderInput::Paused { .. }
             | ProviderInput::StopWords { .. }
             | ProviderInput::LampSaid { .. }
@@ -828,6 +822,8 @@ fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::OwnershipAssumed { .. }
         | ProviderOutput::MadeRunNow { .. }
         | ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::AnswersOwed { .. }
+        | ProviderOutput::AnswerLost { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }

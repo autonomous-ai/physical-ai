@@ -855,9 +855,21 @@ impl Act {
                 self.more(call, request.id, piece, now_us);
                 return;
             }
+            // An answer that ends with no words is no act: it tells the voice that its line gets
+            // none. It takes no turn, so a stop, which leaves many lines so, never holds it back.
+            if piece.has_nothing()
+                && let Some(ask) = self.turns.ask(&request, now_us)
+            {
+                self.parts.send(ask);
+                self.asking.push((request.id, call));
+                return;
+            }
             if !self.pieces.first(&request.id, piece) {
                 self.reply(call, given());
                 return;
+            }
+            if let Some(line) = &request.action.answers {
+                self.phrases.says(&request.id, line);
             }
         }
         if request.action.kind == ActionKind::Withdraw {
@@ -1395,10 +1407,12 @@ impl Act {
             match message.parse::<Value>() {
                 Ok(said) => {
                     phrase(&mut self.phrases, &said);
-                    if said["ended"] == "cut"
-                        && let Some(of) = said["of"].as_str()
-                    {
-                        self.turns.speech_cut(of);
+                    if let Some(of) = said["of"].as_str() {
+                        match said["ended"].as_str() {
+                            Some("cut") => self.turns.speech_cut(of),
+                            Some(_) => self.turns.speech_said(of),
+                            None => {}
+                        }
                     }
                 }
                 Err(error) => (self.note)(format!("voice/phrase not read: {error}")),
@@ -1424,6 +1438,15 @@ impl Act {
                 self.pieces.over(&outcome.ask);
                 self.moves.over(&outcome.ask);
                 self.talks.ended(&outcome);
+                // Of a talk given up before its first word the voice begins no phrase, so it tells no
+                // end of one: this is its end.
+                if outcome.who == pai_msgs::Actor::Voice
+                    && outcome.outcome != Went::Did
+                    && let Some(of) = self.phrases.speech_of_ask(&outcome.ask)
+                {
+                    self.phrases.ends(&of, true);
+                    self.turns.speech_cut(&of);
+                }
             }
         }
         while let Ok(Some(message)) = self.minds.recv(Duration::ZERO) {
@@ -1551,6 +1574,7 @@ impl Act {
                 start: None,
                 on: None,
                 stop: Some(turns::Which::Task(task)),
+                sign_in: None,
                 person: None,
                 priority: Priority::Person,
             });
@@ -2024,15 +2048,20 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
             };
             let work = match &ask {
                 turns::Ask::Task {
-                    line, start, stop, ..
+                    line,
+                    start,
+                    stop,
+                    sign_in,
+                    ..
                 } => Some(Ended {
                     ask: id.clone(),
                     cause: line.clone(),
                     who: pai_msgs::Actor::Tasks,
-                    what: match (start, stop) {
-                        (_, Some(_)) => "stop",
-                        (Some(_), None) => "run",
-                        (None, None) => "prepare",
+                    what: match (start, stop, sign_in) {
+                        (.., Some(_)) => "sign_in",
+                        (_, Some(_), None) => "stop",
+                        (Some(_), None, None) => "run",
+                        (None, None, None) => "prepare",
                     }
                     .to_owned(),
                 }),
@@ -2395,6 +2424,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             work,
             start,
             stop,
+            sign_in,
             person,
             on,
             priority,
@@ -2410,6 +2440,19 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             let tasks = clients
                 .tasks
                 .get_or_insert_with(|| tasks::Work::new(bus.clone()));
+            if let Some(sign_in) = sign_in {
+                return match tasks.sign_in(&asked, sign_in) {
+                    Ok(told) => Replied {
+                        result: Some(told),
+                        ends: Some(Went::Did),
+                        ..Replied::taken()
+                    },
+                    Err(why) => Replied {
+                        ends: Some(Went::Dropped),
+                        ..Replied::refused(&why)
+                    },
+                };
+            }
             if let Some(which) = stop {
                 return stopped(tasks.stop(&asked, which));
             }
@@ -3337,6 +3380,8 @@ mod tests {
         assert_eq!(said, [("refused", Some("cut")), yes, yes, yes], "{heard:?}");
         let ids: Vec<_> = heard.iter().map(|(id, _)| id.as_str()).collect();
         assert_eq!(ids, ["p1", "p2", "stopped"]);
+        // What is marked in it ends with that ask.
+        assert_eq!(act.phrases.speech_of_ask("p1").as_deref(), Some("l1"));
         let first = &heard[0].1;
         assert_eq!(
             (&first["talk"], &first["text"], &first["answers_line"]),

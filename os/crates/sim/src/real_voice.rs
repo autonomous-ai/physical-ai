@@ -190,8 +190,8 @@ pub fn same_voice_model(bin: &Path, models: &Path) -> Result<PathBuf, String> {
 /// The program the voice starts beside itself (`pai-voice`'s `same_voice::EXECUTABLE`; pai-sim does not link the voice).
 pub const SAME_VOICE_PROGRAM: &str = "pai-same-voice";
 
-/// What the voice is set to for the check: the three the product's pai-voice.service sets for the check
-/// (`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`, and `PAI_JOIN_SAME_VOICE=on`, which joins one person's cut words). The
+/// What the voice is set to for the check: the two the product's pai-voice.service sets for the check
+/// (`PAI_SAME_VOICE_MODEL` and `PAI_SAME_VOICE_FOR=services`). The
 /// prints it makes stay in the voice's memory and are never written.
 pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
     vec![
@@ -200,7 +200,6 @@ pub fn same_voice_environment(model: &Path) -> Vec<(String, String)> {
             model.display().to_string(),
         ),
         ("PAI_SAME_VOICE_FOR".to_owned(), "services".to_owned()),
-        ("PAI_JOIN_SAME_VOICE".to_owned(), "on".to_owned()),
     ]
 }
 
@@ -546,7 +545,7 @@ pub fn prepare(setup: &Setup, key: &Key) -> io::Result<Launch> {
     Ok(launch(setup, &provider, &language, Vec::new()))
 }
 
-/// The product unit's switches for what the lamp keeps (deploy/product/pai-voice.service: every `PAI_MEMORY_*` line, `PAI_SESSION_PERSON`,
+/// The product unit's switches for what the lamp keeps (deploy/product/pai-voice.service: every `PAI_MEMORY_*` line,
 /// `PAI_SECOND_MEMORY_HITS`, `PAI_NIGHTLY_ANY_QUIET`, and the memory stack's (#9390) `PAI_DESK_OWNER_HOLD`, `PAI_LAMP_LINES_OWNER`,
 /// `PAI_NIGHTLY_RETRY_ONCE`, `PAI_REFUSED_KEEP_KEEPS_EXCHANGE` and
 /// `PAI_TOLD_DATES`, with `PAI_NEXT_WEEKDAY_NEXT_WEEK`), the same values, for a virtual lamp that runs the product's own pai-memory
@@ -567,7 +566,6 @@ const MEMORY_SWITCHES: &[(&str, &str)] = &[
     ("PAI_MEMORY_REMEMBER_ONCE", "on"),
     ("PAI_MEMORY_ROOM_NOT_ASKER", "on"),
     ("PAI_MEMORY_FOLLOWS_FACE", "on"),
-    ("PAI_SESSION_PERSON", "on"),
     ("PAI_MEMORY_STABLE_ID", "on"),
     ("PAI_MEMORY_KEEP_HEARD", "on"),
     ("PAI_MEMORY_ABOUT_ME_TOLD", "on"),
@@ -694,15 +692,12 @@ pub fn say_environment(dir: &Path) -> Vec<(String, String)> {
 /// has (its behaviour always on) is not set. They matter only when pai-name says `name/heard`, `name/rising` and `name/near` on the bus, which the virtual lamp
 /// has with its microphone on (sounds.rs), and are set then only: with the stand-in default the voice is as it was.
 const NAME_SWITCHES: &[&str] = &[
-    "PAI_SECOND_NAME_CARRIES",
     "PAI_CALL_TAKES_NEXT_LINE",
-    "PAI_CALL_WORDS_OVER_WAIT",
     "PAI_NAME_SECOND_SIGN",
     "PAI_NAME_SIGN_TIED",
     "PAI_NAME_HEY_ONLY",
     "PAI_SIMPLE_CALL",
     "PAI_NAME_GREETED_STAND_IN",
-    "PAI_NAME_SAID_TO_A_PERSON",
     "PAI_NAME_SURE_OVER_A_PERSON_WORD",
     "PAI_NAMED_ALWAYS",
     "PAI_NAME_STAYS_IN_ITS_LINE",
@@ -1622,14 +1617,13 @@ mod tests {
     use crate::keys::{self, Origin};
 
     #[test]
-    fn same_voice_is_the_products_three_switches() {
+    fn same_voice_is_the_products_two_switches() {
         let model = Path::new("/models/campplus.onnx");
         let set = same_voice_environment(model);
         let get = |name: &str| set.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str());
         assert_eq!(get("PAI_SAME_VOICE_MODEL"), Some("/models/campplus.onnx"));
         assert_eq!(get("PAI_SAME_VOICE_FOR"), Some("services"));
-        assert_eq!(get("PAI_JOIN_SAME_VOICE"), Some("on"));
-        assert_eq!(set.len(), 3);
+        assert_eq!(set.len(), 2);
     }
 
     #[test]
@@ -3744,7 +3738,6 @@ mod tests {
             .filter(|(name, _)| {
                 (name.starts_with("PAI_MEMORY_") && *name != "PAI_MEMORY_SOCKET")
                     || [
-                        "PAI_SESSION_PERSON",
                         "PAI_SECOND_MEMORY_HITS",
                         "PAI_DESK_OWNER_HOLD",
                         "PAI_LAMP_LINES_OWNER",

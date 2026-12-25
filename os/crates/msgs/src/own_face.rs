@@ -7,6 +7,8 @@ use serde_json::Value;
 pub const REMEMBER_FACE: &str = "remember_face";
 /// Forgets the face of whoever said the line.
 pub const FORGET_FACE: &str = "forget_face";
+/// Their yes or no, once the lamp asked whether it may keep the face somebody added from a photo of them.
+pub const KEEP_PHOTO_FACE: &str = "keep_photo_face";
 
 /// What is asked for the person whose line it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,7 +47,7 @@ pub fn asks_their_face(name: &str, args: &Value) -> bool {
 }
 
 pub fn is_their_face(name: &str) -> bool {
-    [REMEMBER_FACE, FORGET_FACE].contains(&name)
+    [REMEMBER_FACE, FORGET_FACE, KEEP_PHOTO_FACE].contains(&name)
 }
 
 #[cfg(test)]
@@ -97,5 +99,11 @@ mod tests {
         assert!(!ask("talk", Some("l-1"), FORGET_FACE, named()));
         // They may not have said their name yet: that is for the lamp to ask, not for a model to fill in.
         assert!(ask("talk", Some("l-1"), REMEMBER_FACE, json!({})));
+        for keep in [true, false] {
+            let answer = json!({"keep": keep});
+            assert!(ask("talk", Some("l-1"), KEEP_PHOTO_FACE, answer.clone()));
+            assert!(!ask("talk", None, KEEP_PHOTO_FACE, answer));
+        }
+        assert!(!ask("talk", Some("l-1"), KEEP_PHOTO_FACE, json!({})));
     }
 }

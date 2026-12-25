@@ -311,9 +311,8 @@ spoken turn needs the real key and a browser microphone: not tried.
 Multi-arch (`linux/amd64`, `linux/arm64`), each built natively. Not run on macOS by its author.
 
 Same voice (with `--real-voice=second`, so in the container): the real voice's same-voice check, set as the product's pai-voice.service sets it
-(`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`, `PAI_JOIN_SAME_VOICE=on`). The voice starts `pai-same-voice` beside itself, which
-prints each line it answered (CAM++, 3D-Speaker, pure Rust), and a line whose voice is plainly not the conversation's is no part of it; one
-person's cut words join. It shows only with two voices in the room: with one speaker the lamp answers as without it. The model (about 30 MB) is
+(`PAI_SAME_VOICE_MODEL`, `PAI_SAME_VOICE_FOR=services`). The voice starts `pai-same-voice` beside itself for the linked services only: it
+prints a heard line while a service is linked (CAM++, 3D-Speaker, pure Rust), and decides no line. The model (about 30 MB) is
 not in the image or the repository: it is fetched once, on first use, from the product's pinned release (`deploy/product/models.json`: size and
 SHA-256 checked) into the lamp's `models` folder (`--models DIR`; the launcher keeps it in `$LAMPOS_VIRTUAL_HOME/models`). If the model or the program cannot be had, the lamp says so and the voice runs without the check. Nothing about a voice is
 written: the prints stay in the voice's memory and go with it.
@@ -357,7 +356,7 @@ caller's move against both columns: a part that moves must still answer under `p
 |---|---|---|
 | `pai-body`, `pai-control` (the door) | always (`main.rs`) | through `pai-sim run` |
 | `pai-world`, `pai-posture`, `pai-gate`, `pai-attention`, `pai-choice` (Brain v3) | always, when the binary is beside pai-sim; without one the lamp goes on and says so (`kit_parts.rs` `world_view`, `posture`, `gate`, `attention`, `choice`) | through `pai-sim run` |
-| `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); also as a `--kit` part | through `pai-sim run` |
+| `pai-controls` | with `--controls` or `--real-voice` (`controls.rs`); with `--pads` its head can be touched: it reads the product's four pads from `DIR/pads`, by their names, and `tools/touch-plays` plays hands on them; also as a `--kit` part | through `pai-sim run` |
 | `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
 | `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |

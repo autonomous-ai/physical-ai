@@ -149,6 +149,11 @@ pub(crate) fn while_its_mind_runs(
     .boxed()
 }
 
+/// The failed talk that stands for an answer to `line` nobody will write.
+fn lost_of(line: &str) -> String {
+    format!("{line}-lost")
+}
+
 struct Talk {
     id: String,
     /// The heard line it answers.
@@ -300,6 +305,9 @@ impl Talks {
         }
         talk.next += 1;
         let ended = piece.ended;
+        if piece.withheld.is_some() {
+            let _ = talk.out.send(Ok(ChatEvent::Withheld));
+        }
         // Before the words they stand in, so that none of these plays untold.
         for mark in piece.marks {
             let _ = talk.out.send(Ok(ChatEvent::Mark(talk.line.clone(), mark)));
@@ -333,13 +341,14 @@ impl Talks {
         let now_us = pai_ipc::monotonic_us();
         let stall_us = u64::try_from(net::STALL.as_micros()).unwrap_or(u64::MAX);
         let failed = TalkPiece {
-            talk: format!("{line}-lost"),
+            talk: lost_of(line),
             n: 1,
             text: String::new(),
             marks: Vec::new(),
             ended: Some(AnswerEnd::Failed),
             why: None,
             back_at: None,
+            withheld: None,
         };
         let _ = self.take(failed, Some(line), Some(now_us + stall_us), now_us);
     }
@@ -415,6 +424,72 @@ impl Talks {
             begun.as_mut().enable();
             if let Some(events) = self.waiting(line) {
                 return events;
+            }
+            begun.await;
+        }
+    }
+
+    /// Whether the answer to `line` is lost, once that is known: false when its
+    /// talk has come, or a newer line's, which it goes along with, and when the
+    /// mind tells nothing of it for [`net::STALL`], unless it is `sure` that it would have. The turn
+    /// opened to say so finds a failed answer.
+    pub(crate) async fn lost(&self, bus: &Bus, line: &str, sure: bool) -> bool {
+        const LOOK_EVERY: Duration = Duration::from_millis(250);
+        let asked = minds(bus);
+        let by = Instant::now() + net::STALL;
+        // What is being said to older lines. A remark is kept under its own name.
+        let older: Vec<String> = self
+            .open()
+            .iter()
+            .filter(|talk| talk.line != line)
+            .map(|talk| talk.id.clone())
+            .collect();
+        loop {
+            let begun = self.begun.notified();
+            tokio::pin!(begun);
+            begun.as_mut().enable();
+            let come = self
+                .open()
+                .iter()
+                .find(|talk| talk.id != talk.line && !older.contains(&talk.id))
+                .map(|talk| talk.id == lost_of(line));
+            if let Some(lost) = come {
+                return lost;
+            }
+            tokio::select! {
+                () = begun => continue,
+                () = tokio::time::sleep_until(by) => {
+                    if sure {
+                        self.no_answer(line);
+                    }
+                    return sure;
+                }
+                () = tokio::time::sleep(LOOK_EVERY) => {}
+            }
+            if let (Some(asked), Some(now)) = (&asked, minds(bus))
+                && !now.iter().any(|mind| asked.contains(mind))
+            {
+                self.no_answer(line);
+            }
+        }
+    }
+
+    /// Done once words of an answer to a person wait for their turn.
+    pub(crate) async fn answer_waits(&self) {
+        loop {
+            let begun = self.begun.notified();
+            tokio::pin!(begun);
+            begun.as_mut().enable();
+            let now_us = pai_ipc::monotonic_us();
+            // A remark, which answers nobody, is kept under its own name.
+            let waits = self.open().iter().any(|talk| {
+                talk.worded
+                    && talk.waiting.is_some()
+                    && talk.line != talk.id
+                    && !talk.let_go(now_us)
+            });
+            if waits {
+                return;
             }
             begun.await;
         }
