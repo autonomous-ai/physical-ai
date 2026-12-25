@@ -9620,7 +9620,8 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     lamp.read_again("h-1.2-6", "And tomorrow?", false).await;
     lamp.read_again("h-1.2-7", "", false).await;
     lamp.settled("h-1.2-6", Some("for_me"));
-    assert!(lamp.asked(4).await.contains("And tomorrow?"));
+    // Judged by its first words, so answered by them.
+    assert!(lamp.asked(4).await.contains("what's the whether"));
 
     // One the better reader heard no words in, called by its name.
     let none = json!({"sound": {"for_ms": 900, "heard_by": "nova"}});
@@ -10816,18 +10817,17 @@ async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() 
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
 }
 
-/// The second reading writes the same words another way: the talk begun by the first is the answer.
-/// Other words, or the same as a question, are asked anew.
+/// A line judged by its words is answered by them, with the talk begun for it, whatever words the
+/// second reading brought.
 #[tokio::test]
-async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
-    for (read, asks) in [
-        ("Wheres my keys", 1),
-        ("Where's my keys?", 2),
-        ("Where's my tea", 2),
-    ] {
-        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+async fn a_second_reading_with_words_keeps_the_talk_begun() {
+    for read in ["Wheres my keys", "Where's my tea?"] {
+        let turns = vec![Turn::says(&["On the shelf."])];
         let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
-        let keys = said_ago("h-1.2-3", "where's my keys.", 1);
+        let keys = Line {
+            why: Some(pai_msgs::CalledWhy::ForMe),
+            ..said_ago("h-1.2-3", "where's my keys?", 1)
+        };
         mind.begin(keys.clone(), &tokio::runtime::Handle::current());
         asked_times(&model, 1).await;
         let read = pai_msgs::MindHearRequest {
@@ -10839,7 +10839,7 @@ async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
         };
         let line = aloud::read_better(keys, read).expect("a line");
         mind.hear_aloud(line).await.expect("answered");
-        assert_eq!(model.asked().len(), asks);
+        assert_eq!(model.asked().len(), 1);
     }
 }
 

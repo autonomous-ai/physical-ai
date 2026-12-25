@@ -8401,7 +8401,8 @@ route's spoken turn:
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
   if it is nobody's, or as the camera or the microphone is closed. The mind waits for that reading as
   for any other. When it was made whole and found no words, the mind is told so (`none_heard`, contract
-  0.232), and that line is not answered: a click that Parakeet wrote as "Yeah" is nobody's.
+  0.232), and that line is not answered: a click that Parakeet wrote as "Yeah" is nobody's. With words found,
+  it is answered by its first ones, by which it was judged.
 - **A call no words came of** (its name, a touch), whichever model heard it, is read again too. Words
   found so are the line's: "Hey Lamp." is then only the name, as ever. With none again, the mind is
   asked with none, and told so (contract 0.198): it asks for them again, or stays quiet. The voice no

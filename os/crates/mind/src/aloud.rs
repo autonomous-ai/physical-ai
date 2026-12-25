@@ -289,35 +289,20 @@ pub(crate) struct Readings {
     early: VecDeque<MindHearRequest>,
 }
 
-/// `line` with the words its second reading brought. With none brought it keeps its first ones, but
-/// for a line only the stream took as for the lamp, by its words, when that reading found that there
-/// were none in its sound: it is no line, as by a first reading ([`line_of`]). The same words in
-/// another spelling change nothing, so the talk begun for the line is its answer still.
+/// `line` with the words its second reading brought; with none brought it keeps its first ones. A line
+/// only the stream took as for the lamp was judged by its first words, and is answered by them: of
+/// the second reading it asks only whether there were words in its sound. With none it is no line, as
+/// by a first reading ([`line_of`]).
 pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
-    if read.none_heard && line.why == Some(CalledWhy::ForMe) {
+    let judged_by_words = line.why == Some(CalledWhy::ForMe);
+    if read.none_heard && judged_by_words {
         return None;
     }
     line.care |= read.care;
-    if !read.words.trim().is_empty() && !same_words(&line.words, &read.words) {
+    if !read.words.trim().is_empty() && !judged_by_words {
         line.words = read.words;
     }
     Some(line)
-}
-
-/// Whether `one` and `other` differ in case and marks alone. A question mark is told: it asks.
-fn same_words(one: &str, other: &str) -> bool {
-    let words = |text: &str| {
-        text.split_whitespace()
-            .map(|word| {
-                word.chars()
-                    .filter(|char| char.is_alphanumeric() || *char == '?')
-                    .flat_map(char::to_lowercase)
-                    .collect::<String>()
-            })
-            .filter(|word| !word.is_empty())
-            .collect::<Vec<_>>()
-    };
-    words(one) == words(other)
 }
 
 /// Words the voice took whole: the ask, when, and how long they are.
