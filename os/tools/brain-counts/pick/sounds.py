@@ -15,7 +15,7 @@ def one(j):
 if __name__ == "__main__":
     J = [(k, l, r) for r in range(int(os.environ.get("RUNS", "4"))) for k, ls in {**FITS, "plain": PLAIN}.items() for l in ls]; random.shuffle(J); print("in the library:", [n for n in SOUND if n in K.ACTS])
     if os.environ.get("DRY"): [print("  ", n, K.ACTS[n]) for n in SOUND if n in K.ACTS]; print(len(J)); raise SystemExit
-    with cf.ThreadPoolExecutor(8) as p: R = [r for r in p.map(one, J) if r]
+    with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8"))) as p: R = [r for r in p.map(one, J) if r]
     json.dump(R, open(os.environ["OUT"], "w")); print(len(R), "of", len(J))
     for k in [*FITS, "plain"]:
         q = [r for r in R if r["kind"] == k]; n = lambda r: set(r["marks"] + r["acts"]); print(f"{k:15}", "the sound that fits" if k != "plain" else "any sound", sum(bool(n(r) & (WANT.get(k) or set(SOUND))) for r in q), "of", len(q), "· sounds:", dict(collections.Counter(m for r in q for m in r["marks"] + r["acts"] if m in SOUND)), "· two or more in one answer", sum(sum(m in SOUND for m in r["marks"] + r["acts"]) > 1 for r in q))

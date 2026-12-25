@@ -44,5 +44,5 @@ def told(R):
 if __name__ == "__main__":
     J = [(s, n, r) for r in range(int(os.environ.get("RUNS", "6"))) for n in TALKS for s in os.environ.get("SHOW", "clean,marks").split(",")]; random.shuffle(J)
     if os.environ.get("DRY"): print(len(J), "talks", shown("[laugh] Ha! That one! [nod] It made it.", "marks"), "|", shown("[laugh] Ha! That one! [nod] It made it.", "clean")); raise SystemExit
-    with cf.ThreadPoolExecutor(8) as p: R = [r for r in p.map(talk, J) if r]
+    with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8"))) as p: R = [r for r in p.map(talk, J) if r]
     json.dump(R, open(os.environ["OUT"], "w")); print(len(R), "of", len(J)); told(R)

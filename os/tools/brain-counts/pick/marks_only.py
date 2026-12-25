@@ -12,7 +12,7 @@ def one(j):
     return a and dict(side=side, line=line, text=a[0], marks=M.marks(a[0]), calls=[(c["name"], X.K.load(c["args"])) for c in a[1]], word=a[2], act=a[3])
 if __name__ == "__main__":
     J = [(s, l, r) for r in range(int(os.environ.get("RUNS", "3"))) for l in list(WANT) + QUIET for s in LISTS]; random.shuffle(J)
-    with cf.ThreadPoolExecutor(8) as p: R = [r for r in p.map(one, J) if r]
+    with cf.ThreadPoolExecutor(int(os.environ.get("AT_ONCE", "8"))) as p: R = [r for r in p.map(one, J) if r]
     json.dump(R, open(os.environ["OUT"], "w")); BIG = {"dance_529", "bumblebee", "light_show", "light_show_music", "light_show_calm"} | {n for n in X.K.ACTS if n.startswith("music_")}
     for s in LISTS:
         q = [r for r in R if r["side"] == s and r["line"] in WANT]; n = lambda r: r["marks"] + [c[1].get("name") for c in r["calls"] if c[0] == "act"]; ok = [bool(set(n(r)) & WANT[r["line"]]) for r in q]
