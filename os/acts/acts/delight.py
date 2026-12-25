@@ -27,7 +27,7 @@ async def delight(robot, size=1.0, speed=1.0):
             (5.6, over(glow("warm", 0.95), twinkle("white", beats=1.8)), 1),
             (7.2, breathe("warm", 0.4, 0.7), 1.5),
         ],
-        beat=0.5 / speed,
+        beat=0.5 / min(speed, 1.9),  # any quicker and the head falls behind its rocks
         size=size,
         follow=0.45,
     ).play(robot)

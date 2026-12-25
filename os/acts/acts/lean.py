@@ -10,12 +10,12 @@ async def lean(robot, size=1.0, speed=1.0):
     """Leans in toward them, tips its head and stays close a moment, its light warming: I'm with you."""
     side = random.choice((-1, 1))
     # Forward and down to the person's own height. The turn goes against the tilt, so the face stays with them.
-    near = {"shoulder": 23, "elbow": -9, "nod": 16, "turn": 9 * side, "tilt": -23 * side}
+    near = {"shoulder": 21, "elbow": -9, "nod": 16, "turn": 9 * side, "tilt": -23 * side}
     listen = Flow(
         body=[
             (1, {"shoulder": -7, "elbow": 9, "nod": 3}),
             (3.4, near),
-            (5.2, near | {"shoulder": 20, "elbow": -6, "tilt": -19 * side}),
+            (5.2, near | {"shoulder": 18, "elbow": -6, "tilt": -19 * side}),
             (7, near | {"tilt": -25 * side}),
             (8, near | {"tilt": -25 * side}),
             (11.4, {}),

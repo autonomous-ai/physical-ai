@@ -35,7 +35,7 @@ async def dance_skeleton(robot, size=1.0, speed=1.0):
             (13.6, {"turn": 20 * side, "shoulder": 16, "elbow": 14, "nod": 15, "tilt": -18 * side}),
             (16.1, {"turn": -12 * side, "shoulder": -22, "elbow": -30, "nod": -10, "tilt": 16 * side}),
             (18.54, {"turn": 7 * side, "shoulder": 20, "elbow": 22, "nod": 16, "tilt": -12 * side}),
-            (20, {}),
+            (19.7, {}),
         ],
         light=[
             (0, ribs), (10, glow("purple"), 0.7),
