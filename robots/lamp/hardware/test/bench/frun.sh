@@ -35,8 +35,10 @@ sshpass -p orangepi ssh $O $H "$G"'; P(){ echo orangepi | sudo -S -p "" "$@"; };
 [ -n "$FRUN_AFTER_REBOOT" ] && exit 0
 # The run's first step can wait up to 15 min for an update of the lamp's own: not counted in the 12 looks, but only while the
 # run is there, and 17 min at most.
-st=; n=0; off=0; end=$(( $(date +%s) + ${HOLD_WAIT_S:-1020} )); while [ $n -lt 12 ]; do
+st=; n=0; off=0; warned=; end=$(( $(date +%s) + ${HOLD_WAIT_S:-1020} )); while [ $n -lt 12 ]; do
   st=$(bash $D/run-look.sh $ID $2)
+  # what the run warns of in its checks is over before anyone watches (run-watch.sh starts after this)
+  case $st in *"; WARN "*) [ -n "$warned" ] || echo "WARN lamp-$ID: ${st#*; WARN }"; warned=yes ;; esac
   case $st in
     *"REBOOTING for the fan"*) break;; *"speaker level"*|*"|PASS"*|*"|FAIL"*) exit 0;;
     off\|*) off=$((off+1)); [ $off -lt 3 ] || { echo "lamp-$ID's factory run is gone, its last word: ${st#off|} (the plug pulled, or a stop). Start it again"; bash $D/run-look.sh $ID $2 held; exit 1; };;

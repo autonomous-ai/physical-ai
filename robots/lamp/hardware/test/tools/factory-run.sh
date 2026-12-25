@@ -183,7 +183,7 @@ rec "RESULT_${MODE^^}=FAIL: interrupted (this run did not finish)" "RESULT_${MOD
 # What the run before found is not this run's, which may stop before it looks: a fan that passed, then a new HAT and a run that
 # stopped at the camera, read as a passed fan. Its own copy is in history/.
 if [[ $MODE == unset ]]; then
-  for k in CAMERA_4B UPDATE_CHANNEL_4F V1_UNITS_4G CARD_4I FAN_TEST FAN_RPM_100 FAN_RPM_50 FAN_RPM_0 FACTORY_FAN \
+  for k in CAMERA_4B USB_HAT UPDATE_CHANNEL_4F V1_UNITS_4G CARD_4I FAN_TEST FAN_RPM_100 FAN_RPM_50 FAN_RPM_0 FACTORY_FAN \
            INPUTS HEAD_PAD_LINES HEAD_PADS HEAD_PAD_DROPOUT BUTTON_PRIMARY RESET_BUTTON PRIVACY_SWITCH BUTTON_BT3 SLIDE_SWITCH PRIVACY_LEFT \
            SERVO_STRESS SERVO_STRESS_CPU_RESULT SERVO_RELEASED HATV2_SETUP FACTORY_4C1 FACTORY_4C2 FACTORY_4C3 FACTORY_4D FACTORY_4H; do
     grep -q "^$k=" "$REC" && rec "$k=not run in this run"
@@ -342,6 +342,29 @@ v2_wiring() {
     own_off lamp-dev-privacy; systemctl daemon-reload; systemctl stop lamp-dev-privacy
   fi
   [[ -z $V2_WHY ]]
+}
+# Which of the Orange Pi's sockets the HAT v2's one USB cable is in: its camera, microphone and servo board all hang on it. The
+# OTG socket (bus 5, or 6 at full speed) is no host until the image's own script makes it one, 10 to 12 s after the start, and
+# the others have the servo board at 3 to 6 s. lampOS's body looks for it at about 11 s and gives up after three starts, so
+# there each power-on is a race: one lamp lost both of its two (25 Dec). 8 of the 37 HAT v2 lamps tested so far are in it. Said
+# and recorded, and the run goes on: at once, for 10 s, as the bench looks every 4 and a look takes its time, and again with
+# the PASS, before the lamp is reset and packed.
+usb_late=""
+hat_usb() {
+  local d
+  for d in /sys/bus/usb/devices/*; do
+    [[ $(cat "$d/idVendor" 2>/dev/null):$(cat "$d/idProduct" 2>/dev/null) == 1a86:55d3 ]] || continue
+    case $(readlink -f "$d") in
+      */4101000.ehci0*|*/4101400.ohci0*)
+        rec "USB_HAT=LATE ${d##*/} (the OTG socket: camera, microphone and servo board come up 10 s late at every power-on)"
+        usb_late="; WARN the HAT's USB cable is in the late socket (${d##*/}): move it to the USB 3.0 one, usually blue"
+        status "RUNNING checks$usb_late"
+        sleep 10 ;;
+      *) rec "USB_HAT=ok ${d##*/}" ;;
+    esac
+    return 0
+  done
+  rec "USB_HAT=not read: no servo board 1a86:55d3 on USB"
 }
 # HAT v1 with HAT v2's wiring, or only lampOS's mark of such a lamp: a card that was in a HAT v2 lamp, or was made for one, or a
 # HAT changed back. The slide reads backwards there too, neither its button nor its reset has a name, and the mark holds its
@@ -611,6 +634,7 @@ rec "$(grep -m1 '^HAT=' <<<"$out")"
 # round at every power-on, and lampOS's updater knows it for a HAT v2 lamp.
 if [[ $HAT == v2 ]]; then
   v2_wiring || fail "HAT v2: $V2_WHY"
+  hat_usb
   # lampOS's updater takes a HAT v2 lamp nowhere while it holds them, not even the step to 21233: it asks for the mark first
   # (migration/job/automatic.rs). One on an older build would stay on it at its customer's. Said now, before the arm moves or
   # anyone touches the lamp. V2_ANY_BUILD=yes tests it all the same, and never passes it.
@@ -1233,5 +1257,5 @@ rec "RESULT_UNSET=PASS" "RESULT_UNSET_AT=$at" "RESULT_UNSET_KIT=${KIT:-not sent}
 # What would stop its reset now, said with the PASS, not when the person has left: the slide closed, for one.
 why=$(LAMP_GUARD_OWN=factory-run bash "$HOME_DIR/lamp-guard.sh" pass 2>&1 | tail -1)
 [[ $why == "GUARD|ok" ]] && why="" || why=": it would not be reset now: ${why#GUARD|refused|}"
-status "PASS unset$why"
+status "PASS unset$why$usb_late"
 [[ $spoke_done == yes ]] || speak factory_all_done
