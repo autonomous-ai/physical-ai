@@ -14,7 +14,8 @@ Four sides (SIDES):
   both    rest, with the fact beside it
 Kept as Conversation::keep does it: a step with nothing new that does what the entry before did takes that entry's place;
 another act begins one. An act of its own is told in the next moment as begun and over.
-OPDIR (next): the opening, with acts.txt, from first/next ebec64fc3a. RUNS (1), ATONCE (1), OUT. 2 x 4 x 30 x RUNS asks.
+OPDIR (next): the opening, with acts.txt, from first/next ebec64fc3a. next-alone: the same with Quiet's words
+of 24 Dec for being alone (9c0d597d05), as far as today's record takes them. RUNS (1), ATONCE (1), OUT. 2 x 4 x 30 x RUNS asks.
 FAKE=1 asks a stand-in that copies the newest record it can see; DRY=1 prints two moments of each side. Neither needs a key.
 """
 import base64
