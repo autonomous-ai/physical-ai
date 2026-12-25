@@ -107,7 +107,7 @@ pub fn played(name: &str, level: Option<u8>) -> Option<&'static Clip> {
     }))
 }
 
-/// The dance `name` danced twice at `level` (contract 0.195), as one clip: the second laid over the
+/// The dance `name` danced twice at `level` (contract 0.194), as one clip: the second laid over the
 /// end of the first where the mood socket's repeat is ([`crate::blend::REPEAT_TAILS`]). None for a move
 /// that has no such point. Each made once and kept.
 pub fn twice(name: &str, level: Option<u8>) -> Option<&'static Clip> {
