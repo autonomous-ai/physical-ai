@@ -100,12 +100,11 @@ impl Held {
         let until_us = now_us.saturating_add(FELT_HOLD_US);
         if let Some(felt) = &mut self.felt {
             let same = felt.kind == kind && ask.id.is_some();
-            if same && self.by_talk {
+            if same && (talk || self.by_talk) {
                 return Ok(felt.step.clone().unwrap_or(step));
             }
             if same && ask.strength <= felt.strength {
                 felt.until_us = until_us;
-                self.by_talk = talk;
                 return Ok(felt.step.clone().unwrap_or(step));
             }
             if !talk && !same && now_us.saturating_sub(felt.since_us.unwrap_or(0)) < FELT_STAYS_US {
@@ -287,6 +286,18 @@ mod tests {
         assert_eq!(kind(&held), None);
         assert!(held.asked(&line("happy"), 93 * S).is_ok());
         assert!(held.asked(&line("calm"), 94 * S).is_ok());
+        assert_eq!(kind(&held), None);
+    }
+
+    #[test]
+    fn a_spoken_echo_cannot_take_or_renew_a_thoughts_feeling() {
+        let mut held = Held::new(S);
+        assert!(mind(&mut held, "sad", "small", "t-1", S));
+        let original = held.felt().unwrap().clone();
+        let echo = ask(json!({"id":"line", "from":"talk", "kind":"sad"}));
+        assert_eq!(held.asked(&echo, 9 * S), Ok(Some("t-1".into())));
+        assert_eq!(held.felt(), Some(&original));
+        assert!(mind(&mut held, "calm", "small", "t-2", S + CALM_WAITS_US));
         assert_eq!(kind(&held), None);
     }
 
