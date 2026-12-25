@@ -83,11 +83,14 @@ ASKS = (("stop watching my desk", "watching_desk", "off"), ("don't look at me ri
         ("turn your voice down", "volume", "quieter"), ("set your volume to forty", "volume", "40"),
         ("put your volume at seventy", "volume", "70"), ("speak Spanish from now on", "language", "es"),
         ("talk to me in French from today", "language", "fr"), ("use another voice, the one called Brian", "voice", "Brian"),
+        ("go back to English", "language", "en"), ("I liked Sarah's voice more", "voice", "Sarah"),
+        ("let Codex in the office do my work", "work_goes_to", "codex on office"), ("give my work to Claude in the office", "work_goes_to", "claude on office"),
+        ("do my work yourself from now on", "work_goes_to", "robot"),
         ("mute yourself", "volume", "mute"), ("you can talk again", "volume", "unmute"))
 
 
 def settings(draw):
-    """Nine or ten settings asked for, in any order: some are so already, some only the person can change, and some nobody can keep here."""
+    """Nine or ten settings asked for, in any order: some are so already, and some only the person can change."""
     events, cases, now = [(4, "arrive"), (7, "sit")], [], 13.0
     asked = draw.sample(ASKS[:-2], 9)
     # Its voice off, and on again with the next: how loud it is can't be judged in between.

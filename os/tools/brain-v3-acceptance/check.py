@@ -2166,7 +2166,8 @@ def setting_now(messages, name, before_us):
     """What the keeper of the setting `name` said last before `before_us`, by receipt: its state is on the host's clock."""
     topic, of = {"watching_desk": ("consent/state", lambda p: (p.get("seen_activity") or {}).get("allowed")),
                  "usage_reports": ("reports/state", lambda p: p.get("share")),
-                 "volume": ("speaker/volume", lambda p: p.get("volume")), "muted": ("speaker/volume", lambda p: p.get("muted"))}[name]
+                 "volume": ("speaker/volume", lambda p: p.get("volume")), "muted": ("speaker/volume", lambda p: p.get("muted")),
+                 "language": ("setup/language", lambda p: p.get("language") or "en"), "voice": ("setup/voice", lambda p: p.get("voice"))}[name]
     said = [m for m in on(messages, topic) if m.recv_us <= before_us]
     return of(said[-1].payload) if said else None
 
@@ -4690,11 +4691,22 @@ def scene_made_mutes(messages, report, args, requests):
         report.say("INFO", "shut-after", f"longest {max(shut_after):.1f} s")
 
 
+def result_value(result):
+    """The value a `set_setting`'s result says, wherever it stands in it."""
+    if isinstance(result, dict):
+        if result.get("name") == "work_goes_to":
+            return result.get("value")
+        return next((value for value in map(result_value, result.values()) if value), None)
+    return None
+
+
 def scene_made_settings(messages, report, args, requests):
-    """Each setting asked for reaches its keeper and is so there, or stays as it was where it can't be changed; the talk is told which, once,
+    """Each setting asked for reaches its keeper and is so there, or stays as it was where only the person can change it; the talk is told which, once,
     and what the lamp says after it is that."""
     lines, said = heard_lines(messages), lines_of_its_own(messages)
     ends = [m for m in on(messages, "robot/outcome") if str(m.payload.get("what")).startswith("set_setting.")]
+    # Where work goes is said on no topic: `pai-tasks` answers it to the act, whose result the talk is given. At first the robot does it.
+    work = "robot"
     for number, case in enumerate(the_cases(report, args), 1):
         words, name, value, wrong = case["words"].lower(), case["name"], case["value"], []
         line = next((m for m in lines if words in m.payload["text"].lower()), None)
@@ -4702,17 +4714,19 @@ def scene_made_settings(messages, report, args, requests):
             one_case(report, f"setting-{number}", [f"{name} {value}: the line was never heard"], "")
             continue
         until = min((m.recv_us for m in lines if m.recv_us > line.recv_us), default=float("inf"))
-        kept, state = name not in ("language", "voice"), "muted" if value in ("mute", "unmute") else name
-        was = setting_now(messages, state, line.recv_us) if kept else None
-        now = setting_now(messages, state, min(until, line.recv_us + SETTING_KEPT_US * args.speed)) if kept else None
+        state = "muted" if value in ("mute", "unmute") else name
+        if name == "work_goes_to":
+            results = [json.loads(t) for r in requests or [] if asked_last(r, "tool", words) for t in texts(r, newest=True) if t.startswith("{")]
+            was = work
+            work = now = next((result_value(result) for result in results if result_value(result)), None)
+        else:
+            was, now = setting_now(messages, state, line.recv_us), setting_now(messages, state, min(until, line.recv_us + SETTING_KEPT_US * args.speed))
         # In words: what the keeper must say then, what the act's end is, and what the lamp says of it.
         if name == "usage_reports" and value == "on":
             right, end, tells = now == was, [], "only you can do that"
-        elif not kept:
-            right, end, tells = True, ["failed"], "i couldn't change that"
         else:
-            want = {"on": True, "off": False, "mute": True, "unmute": False, "louder": min(100, (was or 0) + 20), "quieter": None}.get(value, value)
-            right = was is not None and (now < was if value == "quieter" else now == (int(want) if state == "volume" else want))
+            want = {"on": True, "off": False, "mute": True, "unmute": False, "louder": min(100, was + 20) if isinstance(was, int) else None, "quieter": None}.get(value, value)
+            right = None not in (was, now) and (now < was if value == "quieter" else now == (int(want) if state == "volume" else want))
             end, tells = ["did"], "it was so already" if now == was else "that's done"
         if not right:
             wrong.append(f"it went from {was} to {now}")
@@ -4723,7 +4737,7 @@ def scene_made_settings(messages, report, args, requests):
         answers = [text for text in after if any(t in text.lower() for t in ("only you can do that", "i couldn't change that", "it was so already", "that's done"))]
         if len(answers) != 1 or tells not in answers[0].lower():
             wrong.append(f"the lamp said {answers or after or 'nothing'}")
-        one_case(report, f"setting-{number}", [f"{name} {value}: {why}" for why in wrong], f"{name} {value}: {was} to {now}, and it said so" if kept else f"{name} {value}: not changed, and it said so")
+        one_case(report, f"setting-{number}", [f"{name} {value}: {why}" for why in wrong], f"{name} {value}: {was} to {now}, and it said so")
 
 
 def scene_made_new_lamp(messages, report, args, requests):

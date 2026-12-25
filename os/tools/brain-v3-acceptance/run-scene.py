@@ -251,7 +251,7 @@ SCENES = {
     # Made from a number (made-scene.py), for a count: `--seed` says which.
     "made-timers": dict(made="timers", at="10:00", speed=1, run=LOOP),
     "made-mutes": dict(made="mutes", at="10:00", speed=1, run=LOOP),
-    "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--settings",)),
+    "made-settings": dict(made="settings", at="10:00", speed=1, run=LOOP + ("--tasks", "--settings", "--setup-helper")),
     "made-new-lamp": dict(made="new-lamp", at="10:00", speed=1, run=("--brain", "--new")),
     "power-gone": dict(file="power-gone.scene", before="power-gone-before.scene", at="10:00", speed=1,
                        run=LOOP + ("--mind-script", os.path.join(SCENE_FILES, "power-gone.model.json"))),
