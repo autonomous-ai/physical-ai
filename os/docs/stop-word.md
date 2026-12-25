@@ -680,7 +680,9 @@ On Brain v3's branch the model runs in a program of its own,
 `crates/stop`, not in `pai-name` as proposed above. `pai-name` loads no
 stop model; the offline replay example below still does.
 
-- **It hears** `mic2/audio`, through `pai-name`'s own listener code: the
+- **It hears** `mic2/over_voice`: microphone 2 with the lamp's own voice taken
+  out and a person who speaks over it kept ([name.md](name.md), "Where the
+  sound comes from"). It hears it through `pai-name`'s own listener code: the
   same front end, steps and leading silence. The two front-end files are
   the ones installed for the name. `stop.onnx` is built into the program.
 - **Two grids of 80 ms steps, 40 ms apart.** Over 20 of the Mac's voices

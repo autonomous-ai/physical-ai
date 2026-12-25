@@ -25,8 +25,9 @@ use std::time::{Duration, Instant};
 
 /// The name it publishes under, and reports as.
 const NAME: &str = "stop";
-/// What it listens to: the microphone with the lamp's own voice taken out.
-const SOUND: &str = "mic2/audio";
+/// What it listens to: the microphone with the lamp's own voice taken out,
+/// and a person who speaks over it kept.
+const SOUND: &str = Audio::OVER_VOICE_TOPIC;
 /// The voice's text topic.
 const SAID: &str = "voice/said";
 const USAGE: &str = "usage: pai-stop --models ABSOLUTE_DIR [--bus-root ABSOLUTE_DIR]\n\

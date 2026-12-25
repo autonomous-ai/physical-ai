@@ -30,7 +30,7 @@ of the lines addressed to a similar name.
 |---|---|---|
 | `--models` | A directory holding `melspectrogram.onnx`, `embedding_model.onnx` and, by default, `name.onnx` | required |
 | `--name-model` | Absolute path to one robot’s ONNX wake classifier, also accepted by `check` before the sound files | `name.onnx` in the models directory |
-| `--microphone` | Whose sound to listen to: the topic `mic1/audio` or `mic2/audio` | `mic2` |
+| `--microphone` | Whose sound to listen to: `mic2` is the topic `mic2/over_voice`, `mic1` is `mic1/audio` | `mic2` |
 | `--least` | The score from which the name counts as heard, from 0.5 to 1 | 0.9 |
 | `--step-ms` | 80, 40, 20 or 10: a step's score is the highest of 80 / `--step-ms` grids of steps, each this much later than the one before, so a name that falls between two steps of 80 ms is scored where it lies ("Where the steps fall", #694). The models' work grows about as many times | 80: one grid, as always |
 | `--wake` (offline `check` only) | With `--step-ms` under 80, a score from 0.01 to 0.5: the later grids run their models only while the first grid's name score is over it, and briefly after, scoring the steps just before as they wake, so a name they hear best comes up to 0.4 s late ("Woken grids", #694). Refused at 80 | off: every grid always runs |
@@ -54,7 +54,7 @@ end it with 1 before it listens to anything.
 
 | Topic | Type | |
 |---|---|---|
-| `mic2/audio` (or `mic1/audio`) | `pai_msgs/Audio` | Reads: what the microphone hears, as the voice publishes it |
+| `mic2/over_voice` (or `mic1/audio`) | `pai_msgs/Audio` | Reads: what the microphone hears, as the voice publishes it |
 | `name/rising` | `pai_msgs/NameHeard` | Publishes: each hearing's first sign, as soon as the score reaches its bar, with the score so far (#782) |
 | `name/heard` | `pai_msgs/NameHeard` | Publishes: a score and how long ago the name began, once for each hearing, when it is over |
 | `name/near` | `pai_msgs/NameHeard` | Publishes, with `--near`: each hearing that reached the lower bar, when it is over, its highest score and how long before it reached that bar; its window is from then to the message's time. Never a call alone: `pai-mind` takes it with words that nearly open with the call |
@@ -107,8 +107,20 @@ that shows when a message was lost. With the microphone closed (the
 privacy switch, or a voice that is not permitted to listen) there is no
 sound to publish and none is.
 
+`pai-name` and `pai-stop` read the same sound cleaned a second way, on
+`mic2/over_voice`, block for block beside it. The canceller's last stage is
+made for a phone call, where no scrap of echo may come through: after each
+sound of the lamp's own it takes about 70 ms to open again, and above 2 kHz
+it opens no wider than at 2 kHz. A short word said over the lamp loses its
+beginning, its "s" and its "t". Without those two limits
+(`EchoCanceller::keep_voice_over_echo`, `os/third_party/sonora/PATCH.md`) the
+word stays, and more of the lamp's voice with it. That is right for a
+listener that knows the word it waits for, and wrong for one that asks
+whether anybody speaks at all, so the voice's own turn-taking and the eyes
+stay with `mic2/audio`.
+
 That switch is the voice's own and is off unless someone sets it. It is
-the one topic that carries sound: with it on, any program that runs in
+the switch of the topics that carry the room's sound: with it on, any program that runs in
 the lamp's group can hear the room. The always-on voice writes no sound
 down (it refuses its recording option), and this does not change that: a
 topic is not a file, and nothing on the lamp records it. But it is a door
@@ -117,7 +129,7 @@ that was not there, and it is why it has a switch of its own.
 ## Sleep
 
 A hand's sleep closes the microphones. The voice stops publishing on
-`mic2/audio`, the only audio topic pai-name listens to. Neither service
+`mic2/audio` and `mic2/over_voice`, the only audio topic pai-name listens to. Neither service
 uses the legacy `mic2/sleep_audio` topic.
 
 ## How it hears
