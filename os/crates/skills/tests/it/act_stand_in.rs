@@ -150,6 +150,7 @@ fn light(ask: &ActRequest) -> LightRequest {
             .map(|pattern| serde_json::from_value(pattern.clone()).unwrap()),
         fade_ms: number("fade_ms").map(|ms| ms as u32),
         pixels: None,
+        drawn: None,
         id: Some(ask.id.clone()),
         cause: ask.cause.clone(),
     }
