@@ -734,8 +734,8 @@ impl Act {
                 return;
             }
         };
-        if call.caller.unit.as_deref() == Some(KIT) && !the_kit_may(&request) {
-            (self.note)("act/ask: more than the developer kit may ask, refused".into());
+        if !its_asker_may(call.caller.unit.as_deref(), &request) {
+            (self.note)("act/ask: more than its asker may ask, refused".into());
             self.reply(call, refused("not_allowed"));
             return;
         }
@@ -1547,6 +1547,19 @@ fn the_kit_may(request: &ActRequest) -> bool {
         && request.said_us.is_none()
 }
 
+/// Whether `unit` may ask `request`: the developer kit its few, and a program's whole line for the
+/// schedule from the developer kit alone. No unit is named off a lamp.
+fn its_asker_may(unit: Option<&str>, request: &ActRequest) -> bool {
+    match unit {
+        None => true,
+        Some(KIT) => the_kit_may(request),
+        Some(_) => {
+            request.action.kind != ActionKind::Call
+                || request.action.what != pai_msgs::Actor::SCHEDULE_CHANGE
+        }
+    }
+}
+
 /// `act/ask`'s refusal, with its short code.
 fn refused(why: &str) -> ActAskReply {
     ActAskReply {
@@ -2346,6 +2359,27 @@ mod tests {
             "schedule_change",
         ]);
         assert_eq!(taken, pinned);
+    }
+
+    /// A program's whole line for the schedule comes from the bridge alone; the app and a paired
+    /// computer have the timers' own names.
+    #[test]
+    fn a_programs_line_for_the_schedule_is_the_bridges_alone() {
+        let ask = |unit: &str, what: &str| {
+            let request = serde_json::from_value(json!({"id": "k1", "at_us": 1, "cause": "k1",
+                "asked_by": "k1", "from": "app", "action": {"kind": "call", "what": what}}))
+            .unwrap();
+            its_asker_may(Some(unit), &request)
+        };
+        assert!(ask(KIT, "schedule_change"));
+        for other in [
+            "pai-cloud.service",
+            "pai-control.service",
+            "pai-voice.service",
+        ] {
+            assert!(!ask(other, "schedule_change"), "{other}");
+            assert!(ask(other, "set_timer"), "{other}");
+        }
     }
 
     /// The developer kit's bridge asks the volume's and the timers' changes as an app's own and
