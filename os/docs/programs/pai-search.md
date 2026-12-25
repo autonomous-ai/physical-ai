@@ -2,11 +2,11 @@
 
 ## What it owns
 
-One quick web lookup at a time, for `pai-mind`, `pai-voice` and `pai-thought`, on the private service `search/ask`.
+One quick web lookup at a time, for `pai-mind`, `pai-voice`, `pai-thought` and an agent at its work (through `pai-control`), on the private service `search/ask`.
 
 - **The answer's shape:** at most three results, each a title, a link and a short text, or one short reason why not: `no_query`, `busy`, `late` or `failed`.
 - **The deadline:** a lookup is cut at 1.4 s, or sooner if the asker's own time runs out. A second question during a lookup gets `busy`; it never waits in a queue.
-- **Whose comes first:** someone waits for the answer of `pai-mind` or `pai-voice`, and nobody for the thinking's own. A question of the first two takes the place of one of `pai-thought`'s, which gets `busy`.
+- **Whose comes first:** someone waits for the answer of `pai-mind` or `pai-voice`, and nobody for the thinking's own or an agent's. A question of the first two takes the place of one of theirs, which gets `busy`.
 
 It keeps nothing between questions.
 
@@ -31,7 +31,7 @@ No topic.
 
 | It answers | Asked by |
 |---|---|
-| `search/ask` | `pai-mind`, `pai-thought`, `pai-voice` |
+| `search/ask` | `pai-control`, `pai-mind`, `pai-thought`, `pai-voice` |
 
 ## Its code and tests
 

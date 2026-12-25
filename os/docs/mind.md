@@ -378,7 +378,7 @@ care turn can still come by that, until the stream marks it.
 
 ## Quick web searches
 
-For current facts, only `pai-mind.service` (pai), `pai-voice.service` (root) and `pai-thought.service` (root, for the thinking itself) may ask `pai-search.service` (pai) over the private
+For current facts, only `pai-mind.service` (pai), `pai-voice.service` (root), `pai-thought.service` (root, for the thinking itself) and `pai-control.service` (pai, for an agent at its work) may ask `pai-search.service` (pai) over the private
 `search/ask` service. The unit uses a search-only credential from `pai-cloud`. Requests go to
 `127.0.0.1:7741/v1/search/search` with a bearer header. The proxy owns the relay key, DeepSeek
 request, rate limits and fallback. The service logs neither questions nor results.
