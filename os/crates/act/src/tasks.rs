@@ -866,6 +866,45 @@ mod tests {
         assert_eq!(told, [stop]);
     }
 
+    /// An act of work that is over is passed over, and its end names the work; work nobody knows is
+    /// named on none. One that can't go yet is told to wait, and that is no end.
+    #[test]
+    fn an_acts_end_names_the_work_it_was_for() {
+        use pai_msgs::{ActProgress, ActStatus, TasksProgress};
+        let agent = Agent::new("named", |_, _| Err("conflict"));
+        let mut act = crate::Act::open(&agent.bus, Box::new(|_| {})).unwrap();
+        let (topic, kind) = (ActProgress::TOPIC, ActProgress::TYPE);
+        let mut ends = agent.bus.subscribe_typed(topic, "world", kind).unwrap();
+        let now = pai_ipc::monotonic_us();
+        let said: TasksProgress = serde_json::from_value(json!({"store_id": "a".repeat(32),
+            "tasks": [{"id": 7, "status": "done", "line_us": now, "cause": "l-1"}]}))
+        .unwrap();
+        act.turns.works_are(said);
+        for (id, task) in [("n-1", 7), ("n-2", 8)] {
+            let nod: pai_msgs::ActRequest = serde_json::from_value(json!({"id": id, "at_us": now,
+                "cause": "l-1", "from": "agent", "task": task,
+                "action": {"kind": "body", "what": "nod"}}))
+            .unwrap();
+            let gate = act.gate(now);
+            let taken = act.turns.request(&nod, &gate, &|_| Some(true), now);
+            act.taken(&nod, taken, now);
+        }
+        let nod: pai_msgs::ActRequest = serde_json::from_value(json!({"id": "n-3", "at_us": now,
+            "cause": "l-1", "from": "talk", "action": {"kind": "body", "what": "nod"}}))
+        .unwrap();
+        act.taken(&nod, crate::turns::Taken::Waits, now);
+        let mut next = || {
+            let end = ends.recv(Duration::from_secs(2)).unwrap().unwrap();
+            let end: ActProgress = end.parse().unwrap();
+            end.check().unwrap();
+            (end.id, end.status, end.began, end.task)
+        };
+        let let_go = |id: &str, task| (id.to_owned(), ActStatus::Stopped, false, task);
+        assert_eq!(next(), let_go("n-1", Some(7)));
+        assert_eq!(next(), let_go("n-2", None));
+        assert_eq!(next(), ("n-3".to_owned(), ActStatus::Waits, false, None));
+    }
+
     /// An offer pai-tasks no longer has waits for no yes: the lamp can only offer the work again.
     /// One whose owner refused before anything began waits on.
     #[test]

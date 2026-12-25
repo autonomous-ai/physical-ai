@@ -722,6 +722,7 @@ const BUS_TOPICS: &[&str] = &[
     "act/ask/request",
     "act/library",
     "act/now",
+    "act/progress",
     "act/request",
     "act/turns",
     "actions/coverage",

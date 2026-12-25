@@ -513,6 +513,7 @@ fn child(
             return Ended::Closed;
         };
         let asked = Instant::now();
+        let heard_lately = crate::voices_lately::asked();
         let mut frame = Vec::with_capacity(12 + samples.len() * 2);
         frame.extend(request.to_le_bytes());
         frame.extend((samples.len() as u32).to_le_bytes());
@@ -531,6 +532,14 @@ fn child(
                 asked.elapsed().as_millis(),
                 samples.len() as f32 / RATE as f32
             ));
+        }
+        // Told as it comes, for the line's words may be back at any moment.
+        if let Some(voice) = answer
+            .as_ref()
+            .ok()
+            .and_then(|print| crate::voices_lately::number(heard_lately, print))
+        {
+            crate::hearing::voice(request, voice);
         }
         let failed = answer.as_ref().err().cloned();
         if told
