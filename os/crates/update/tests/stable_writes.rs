@@ -509,6 +509,23 @@ const OLD_NAMES: &str = concat!(
 /// piece of its replayed historical bytes, and what replaces it. Each piece
 /// is there exactly once, so an edit never matches by accident.
 const EDITED: &[(&str, &str, &str)] = &[
+    // Brain v3 (contract 0.191): which accounts are linked, by name alone,
+    // answered to pai-mind on the bus, for whoever speaks in the private room.
+    (
+        "product/pai-services.service",
+        "Environment=PAI_SKILL_SECRETS=on\n",
+        "Environment=PAI_SKILL_SECRETS=on\n\
+         # Which accounts are linked, by name alone, answered to pai-mind on the bus (services/linked, docs/contract/0.191.md).\n\
+         # In the private room whoever asks is the owner, as in pai-voice.service.\n\
+         Environment=PAI_PRIVATE_ROOM=on\n",
+    ),
+    (
+        "product/pai-services.service",
+        "ProtectSystem=strict\n",
+        "ProtectSystem=strict\n\
+         # The bus, for services/linked alone.\n\
+         ReadWritePaths=-/run/pai-bus\n",
+    ),
     // Brain v3 (contract 0.19, #12188): the gate's state folder, a person's
     // mute, closed to the bridge as every part's is.
     (

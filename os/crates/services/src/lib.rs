@@ -18,7 +18,11 @@
 //! `PAI_SKILL_SECRETS=on`, an uploaded skill's keys given in the app are
 //! kept here too, and `pai-tasks.service` may ask for a run's
 //! ([`skill_secrets`]).
+//!
+//! On the bus it serves one thing, `services/linked`: which services are linked, by name alone, for
+//! `pai-mind` ([`linked_asked`]).
 pub mod catalog;
+pub mod linked_asked;
 pub mod mail;
 pub mod mcp;
 pub mod mcp_server;

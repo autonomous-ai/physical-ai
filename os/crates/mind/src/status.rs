@@ -1,18 +1,23 @@
 //! `status`: what is set up on this robot, read when a person asks about it (contract 0.188): the
-//! computer work goes to, the health and crash reports, the settings. A read, as a search is: it
+//! computer work goes to, the linked accounts, the health and crash reports, the settings. A read, as a search is: it
 //! changes nothing, so it is no act of the decision and has no outcome. Each part is told by the
 //! program that holds it, and one that doesn't answer is told as not known ([`told`]): the model
 //! never guesses it.
 //!
 //! - `usage_reports`: `pai-cloud`'s kept `reports/state`.
-//! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language (`setup/language`,
-//!   setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
+//! - `settings`: the volume (`speaker/volume`, `pai-actions`), the language and the voice
+//!   (`setup/language`, `setup/voice`, setup), whether the camera is open (`gate/senses`, `pai-gate`), and the two yeses about
 //!   looking (`consent/state`, `pai-voice`), each as what it allows.
+//! - `accounts`: asked of `pai-services` (`services/linked`), which keeps the links and says no when
+//!   nobody can tell that it is their owner who asks. For a person's line alone.
 //! - `computer`: asked of `pai-tasks` ([`COMPUTERS`]), which knows the sign-in and each computer.
 //!
 //! The facts alone go to the model, and it words them.
 use pai_bus::service::Writer;
-use pai_msgs::{ConsentState, ReportsBy, ReportsState, SetupLanguage, SpeakerVolume};
+use pai_msgs::{
+    ConsentState, ReportsBy, ReportsState, ServicesLinkedReply, SetupLanguage, SetupVoice,
+    SpeakerVolume,
+};
 use serde_json::{Value, json};
 use std::time::Duration;
 
@@ -22,7 +27,8 @@ pub const NAME: &str = "status";
 pub const REPORTS: &str = "usage_reports";
 pub const SETTINGS: &str = "settings";
 pub const COMPUTER: &str = "computer";
-pub const OF: [&str; 3] = [COMPUTER, REPORTS, SETTINGS];
+pub const ACCOUNTS: &str = "accounts";
+pub const OF: [&str; 4] = [ACCOUNTS, COMPUTER, REPORTS, SETTINGS];
 
 /// `pai-tasks`' service for the computers, its messages' type stem, and its unit.
 pub const COMPUTERS: &str = "tasks/targets";
@@ -30,11 +36,6 @@ pub const COMPUTERS_TYPE: &str = "pai_msgs/TasksTargets";
 pub const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// The computer's whole wait: `pai-tasks` answers from what it holds.
 pub const WITHIN: Duration = crate::acts::ASK_LIMIT;
-
-/// The robot's own target, which is no computer.
-const OWN_TARGET: &str = "lamp";
-/// The first computer's alias, the one made from no name.
-const OFFICE: &str = "office";
 
 /// Why there is nothing to tell, as the journal says it ([`told`] words it for the model).
 pub mod why {
@@ -46,16 +47,21 @@ pub mod why {
     pub const LATE: &str = "late";
     /// It said it couldn't.
     pub const FAILED: &str = "failed";
+    /// The accounts are for their owner, and nobody can tell that this is them.
+    pub const NOT_THEIRS: &str =
+        "for their owner alone, and you can't tell that it is them who asks";
 }
 
 /// The function as the model is given it.
 pub fn tool() -> Value {
     json!({"type": "function", "function": {
         "name": NAME,
-        "description": "Read what is set up, when someone asks about it. \"computer\": whether \
-            Harness is signed in, the computers and agents work can go to, and which are on. \
+        "description": "Read what is set up, when someone asks about it. \"accounts\": which of their \
+            accounts are linked to you, as mail, calendar or notes; they link one in the app. \"computer\": whether \
+            Harness is signed in, the computers and agents work can go to, which are on, and where \
+            new work goes now. \
             \"usage_reports\": whether you send health and crash reports to Autonomous. \
-            \"settings\": your volume, your language, whether your camera is open, and whether \
+            \"settings\": your volume, your language, which voice you speak in, whether your camera is open, and whether \
             you may notice what people do and read their faces.",
         "parameters": {"type": "object", "properties": {"of": {"type": "string", "enum": OF}},
             "required": ["of"]},
@@ -80,6 +86,22 @@ pub fn told(mut answer: Value) -> Value {
         answer["why"] = json!(NOT_KNOWN);
     }
     answer
+}
+
+/// The linked accounts by name, and which have to be linked again.
+pub fn accounts(answer: Value) -> Value {
+    let Ok(answer) = serde_json::from_value::<ServicesLinkedReply>(answer) else {
+        return none(why::FAILED);
+    };
+    let (ended, linked): (Vec<_>, Vec<_>) = answer.linked.into_iter().partition(|one| one.ended);
+    let names = |of: Vec<pai_msgs::LinkedAccount>| -> Vec<String> {
+        of.into_iter().map(|one| one.name).collect()
+    };
+    let mut told = json!({"ok": true, "linked": names(linked)});
+    if !ended.is_empty() {
+        told["have_to_be_linked_again"] = json!(names(ended));
+    }
+    told
 }
 
 /// Whether the reports are sent, and who stopped them and when.
@@ -110,6 +132,7 @@ pub fn reports(state: Option<&ReportsState>, now_s: u64) -> Value {
 pub fn settings(
     volume: Option<&SpeakerVolume>,
     language: Option<&SetupLanguage>,
+    voice: Option<&SetupVoice>,
     camera: bool,
     consents: Option<&ConsentState>,
 ) -> Value {
@@ -123,6 +146,16 @@ pub fn settings(
         // None kept is English, as the voice takes it.
         Some(language) => told["language"] = json!(language.language.as_deref().unwrap_or("en")),
         None => away.push("language"),
+    }
+    match voice.filter(|voice| voice.check().is_ok()) {
+        Some(voice) => {
+            told["voice"] = json!(match (&voice.voice, &voice.own) {
+                (Some(name), None) => name.clone(),
+                (Some(name), Some(own)) => format!("{name}, their own voice from {own}"),
+                (None, own) => format!("their own voice from {}", own.as_deref().unwrap_or("")),
+            });
+        }
+        None => away.push("voice"),
     }
     match consents.filter(|consents| consents.check().is_ok()) {
         Some(consents) => {
@@ -138,9 +171,8 @@ pub fn settings(
 }
 
 /// `pai-tasks`' targets as the model is told them: whether Harness is signed in, and each computer,
-/// with the agents on it and whether it is online, when that is known. The first is `office`; the
-/// others are numbered after it. Their aliases are made from their names, and neither is told: a
-/// computer's name often holds a person's.
+/// with the agents on it and whether it is online, when that is known, by the names
+/// [`pai_msgs::computers`] gives them, and where new work goes.
 pub fn computer(answer: &Value) -> Value {
     let mut told = json!({"ok": true, "signed_in": match answer["signed_in"].as_str() {
         Some("yes") => "yes",
@@ -148,53 +180,41 @@ pub fn computer(answer: &Value) -> Value {
         Some("offline") => "yes, but Harness can't be reached just now",
         _ => "not known yet",
     }});
-    let targets = answer["targets"].as_array().into_iter().flatten();
-    let mut targets: Vec<&Value> = targets
-        .filter(|target| target["alias"] != OWN_TARGET)
-        .collect();
-    targets.sort_by_key(|target| target["alias"] != OFFICE);
-    let mut computers = Vec::new();
-    for (at, target) in targets.into_iter().enumerate() {
-        // Its default agent, unless it isn't installed there, then the others known on it.
-        let first = word(&target["engine"]).filter(|_| target["installed"] != false);
-        let others = target["agents"].as_array().into_iter().flatten();
-        let mut agents: Vec<&str> = Vec::new();
-        for agent in first.into_iter().chain(others.filter_map(word)) {
-            if !agents.contains(&agent) {
-                agents.push(agent);
+    let computers: Vec<Value> = pai_msgs::computers(answer)
+        .into_iter()
+        .map(|computer| {
+            let mut told = json!({"computer": computer.name, "agents": computer.agents});
+            if let Some(online) = computer.online {
+                told["online"] = json!(online);
             }
-        }
-        let name = if target["alias"] == OFFICE {
-            OFFICE.to_owned()
-        } else {
-            format!("computer {}", at + 1)
-        };
-        let mut computer = json!({"computer": name, "agents": agents});
-        match target["status"].as_str() {
-            Some("online") => computer["online"] = json!(true),
-            Some("offline") => computer["online"] = json!(false),
-            _ => {}
-        }
-        computers.push(computer);
-    }
+            told
+        })
+        .collect();
     told["computers"] = json!(computers);
+    told["work_goes_to"] = json!(
+        pai_msgs::work_goes_to(answer).unwrap_or_else(|| "a computer that is gone".to_owned())
+    );
     told
-}
-
-/// An engine as `pai-tasks` has it: one short word.
-fn word(value: &Value) -> Option<&str> {
-    value.as_str().filter(|word| {
-        (1..=64).contains(&word.len())
-            && word
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use pai_msgs::Consent;
+
+    #[test]
+    fn the_accounts_are_told_by_name_and_which_have_ended() {
+        let answer = json!({"linked": [{"name": "Gmail"}, {"name": "Notion", "ended": true}]});
+        assert_eq!(
+            accounts(answer),
+            json!({"ok": true, "linked": ["Gmail"], "have_to_be_linked_again": ["Notion"]})
+        );
+        assert_eq!(
+            accounts(json!({"linked": []})),
+            json!({"ok": true, "linked": []})
+        );
+        assert_eq!(accounts(json!({})), none(why::FAILED));
+    }
 
     #[test]
     fn the_reports_are_told_with_who_stopped_them_and_when() {
@@ -227,10 +247,21 @@ mod tests {
         let vietnamese = SetupLanguage {
             language: Some("vi".into()),
         };
+        let voice = |voice: Option<&str>, own: Option<&str>| SetupVoice {
+            voice: voice.map(str::to_owned),
+            own: own.map(str::to_owned),
+        };
+        let ngan = voice(Some("Ngan"), None);
         let mut consents = ConsentState::default();
         assert_eq!(
-            settings(Some(&volume), Some(&vietnamese), true, Some(&consents)),
-            json!({"ok": true, "volume": 40, "language": "vi", "camera": "open",
+            settings(
+                Some(&volume),
+                Some(&vietnamese),
+                Some(&ngan),
+                true,
+                Some(&consents)
+            ),
+            json!({"ok": true, "volume": 40, "language": "vi", "voice": "Ngan", "camera": "open",
                 "may_notice_what_people_do": false, "may_read_faces": false})
         );
         consents.face_expressions = Consent {
@@ -242,10 +273,11 @@ mod tests {
             settings(
                 None,
                 Some(&SetupLanguage::default()),
+                Some(&voice(None, Some("HeyGen"))),
                 false,
                 Some(&consents)
             ),
-            json!({"ok": true, "language": "en", "camera": "shut",
+            json!({"ok": true, "language": "en", "voice": "their own voice from HeyGen", "camera": "shut",
                 "may_notice_what_people_do": false, "may_read_faces": true, "not_known_just_now": ["volume"]})
         );
         // Not as the contract has it: not told.
@@ -254,8 +286,8 @@ mod tests {
             muted: false,
         };
         assert_eq!(
-            settings(Some(&odd), None, true, None),
-            json!({"ok": true, "camera": "open", "not_known_just_now": ["volume", "language",
+            settings(Some(&odd), None, None, true, None),
+            json!({"ok": true, "camera": "open", "not_known_just_now": ["volume", "language", "voice",
                 "may_notice_what_people_do", "may_read_faces"]})
         );
     }
@@ -280,7 +312,7 @@ mod tests {
                 {"computer": "computer 2", "agents": ["claude"], "online": false},
                 {"computer": "computer 3", "agents": ["claude", "opencode"], "online": true},
                 {"computer": "computer 4", "agents": ["claude"]},
-            ]})
+            ], "work_goes_to": "robot"})
         );
         let told = told.to_string().to_lowercase();
         for name in ["sam", "macbook", "studio"] {
@@ -305,7 +337,7 @@ mod tests {
             computer(
                 &json!({"signed_in": "no", "targets": [{"alias": "lamp", "engine": "hermes"}]})
             ),
-            json!({"ok": true, "signed_in": "no", "computers": []})
+            json!({"ok": true, "signed_in": "no", "computers": [], "work_goes_to": "robot"})
         );
         assert_eq!(computer(&json!({}))["signed_in"], "not known yet");
     }

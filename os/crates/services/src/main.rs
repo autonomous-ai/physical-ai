@@ -13,7 +13,7 @@
 //! content, for the voice's `run_calls_since` (`run_calls`, the linked-service memory plan,
 //! slice 4); off without it.
 use pai_services::{
-    ENVIRONMENT, SKILL_READS_ENVIRONMENT,
+    ENVIRONMENT, SKILL_READS_ENVIRONMENT, linked_asked,
     mail::{self, Gmail},
     mcp_server,
     net::Https,
@@ -155,6 +155,8 @@ fn main() -> ExitCode {
     };
     let services = Arc::new(services);
     say(&format!("serving {}", run.display()));
+    let private_room = on(pai_env::var(linked_asked::PRIVATE_ROOM).ok().as_deref());
+    linked_asked::start(services.clone(), private_room);
     let admin_services = services.clone();
     std::thread::spawn(move || serve::serve(admin, admin_services, serve::Door::Admin));
     serve::serve(calls, services, serve::Door::Tools);

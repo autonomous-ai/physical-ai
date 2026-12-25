@@ -114,15 +114,7 @@ impl Language {
     /// [`SPEECH_MODEL`], which speaks Spanish, until a Spanish speaker's
     /// listening test picks one.
     pub fn voice(self) -> &'static str {
-        match self {
-            Self::Vietnamese => "Ngan",
-            Self::Japanese => "Shizuka",
-            Self::Chinese => "Amy",
-            Self::Korean => "Kanna",
-            Self::French => "Rachel",
-            Self::Danish => "Rachel",
-            Self::Spanish => "Rachel",
-        }
+        pai_msgs::chosen_voice::of_language(self.code())
     }
 
     /// The ElevenLabs model it is spoken with: [`SPEECH_MODEL`], or `None`

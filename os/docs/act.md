@@ -302,7 +302,12 @@ light and a paired computer's moves go as before.
   `already_set`.
 - **A `call`** is a setting by its name, and goes to the part that serves it
   (`pai_msgs::ActionServer::of_setting`): a light to `pai-light` on
-  `light/call`, any other to `pai-actions` on `actions/call`. It takes no turn.
+  `light/call`, any other to `pai-actions` on `actions/call`. `set_setting {name, value}` goes to the program
+  that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-actions`, the
+  reports to `pai-cloud` on `reports/request`, being looked at, the
+  language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
+  `tasks/remote_default`. It
+  takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`
   alone), once by its id. It moves nothing and says nothing aloud, so it waits
@@ -336,8 +341,11 @@ turn: `pai-tasks` keeps its own queue.
   (`args.person`, memory's id, kept by `pai-tasks`; [0.185](contract/0.185.md)).
   Its end is told by `pai-act`, `what: stop`: `failed`, `unconfirmed` when it was sent and isn't
   known to have stopped anything.
-- **The target** is `PAI_TASKS_TARGET`, else `office`; a lamp with no computer paired refuses that,
-  and its own (`lamp`) is asked from then on.
+- **The target** is `pai-tasks`' to choose, by what the person set (`work_goes_to`, contract
+  [0.167](contract/0.167.md)), and the answer says where the work goes. When a person said where
+  this one piece is to be done, the offer has `args.on`: `robot`, or a computer as `status` names it,
+  with an agent before it if they named one (`claude on computer 2`). It goes there, or is refused
+  (`no_such_computer`, `no_agent_there`, or `pai-tasks`' own code) and prepared nowhere else.
 - An answer that can't say whether a change was made is asked again, whole, under a new call id. A
   start is tried once, under the ask's own id, which its `robot/outcome` names.
 - A person's stop ends the lamp's own acts, not work already with the agent.

@@ -294,6 +294,9 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                 "skill": {"type": "string", "description": "A skill's name, from the list."},
                 "task": {"type": "string", "description": "Longer work, as they asked for it."},
                 "words": {"type": "string", "description": "What they said, and what the work needs to know."},
+                "on": {"type": "string", "description": "Only when they said where this longer work is to be \
+                       done: \"robot\" for yourself, or a computer as your status names it (\"office\", \
+                       \"claude on computer 2\")."},
             });
             // A yes, and more about work under way, are a person's, in a line of theirs.
             if caller == ToolCaller::Talk {
@@ -341,9 +344,13 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
                     "name": {"type": "string", "enum": ["volume", "language", "voice", "usage_reports", "watching_desk",
                                                         "work_goes_to", "tell_others_i_was_here", "ask_my_name"]},
                     "value": {"type": ["string", "integer"],
-                        "description": "volume: 0 to 100, louder, quieter, mute or unmute. language and voice: its name. \
-                                        usage_reports: off. watching_desk: on or off. work_goes_to: robot, or a computer \
-                                        as status names it. Of the person who said it: tell_others_i_was_here, yes or no; \
+                        "description": "volume: louder or quieter for a step, 0 to 100 when they say a number, mute or \
+                                        unmute. language: what you hear and speak from then on, by its name. voice: \
+                                        its name. usage_reports: off; back on is done in the app. watching_desk: on \
+                                        or off; off when they don't want to be looked at or watched, as your camera \
+                                        stays on when you only turn your head away. work_goes_to, who does their \
+                                        longer work: robot, that is you, or a computer's own name, as status tells \
+                                        it. Of the person who said it: tell_others_i_was_here, yes or no; \
                                         ask_my_name, no."},
                 }),
                 &["name", "value"],

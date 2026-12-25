@@ -218,6 +218,7 @@ pub mod services;
 pub mod services_told;
 pub mod session_person;
 pub mod session_tools;
+pub mod settings_asked;
 pub mod settled;
 pub mod short_turns;
 pub mod sim_state;

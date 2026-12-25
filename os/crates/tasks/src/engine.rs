@@ -1696,6 +1696,22 @@ impl<P: Persistence> Engine<P> {
         self.remote_default.as_ref()
     }
 
+    /// Where work goes that names no target, and the agent there: the
+    /// person's default on a computer (#8697), else the lamp's own, else, on
+    /// a lamp that runs none itself, its one computer's first alias.
+    fn goes_to(&self) -> (String, Option<String>) {
+        match &self.remote_default {
+            Some(remote) => (
+                remote.computer.clone(),
+                Some(remote.agent.argument().to_owned()),
+            ),
+            None if self.targets.contains_key(crate::runtime::PAI_TARGET) => {
+                (crate::runtime::PAI_TARGET.to_owned(), None)
+            }
+            None => (pai_msgs::OFFICE.to_owned(), None),
+        }
+    }
+
     /// `agent` (any name Harness gives an engine) on `computer` as a remote
     /// default (#8697), when that computer is one of the targets other than
     /// the lamp's own and is known to have it now: its own engine, or one
@@ -2531,6 +2547,11 @@ impl<P: Persistence> Engine<P> {
                         "That preparation request ID was already used.",
                     ));
                 }
+                let (goes_to, its_agent) = self.goes_to();
+                let (target, named) = match target.is_empty() {
+                    true => (&goes_to, &its_agent),
+                    false => (target, named),
+                };
                 let mut target_value = self
                     .targets
                     .get(target)
@@ -4331,14 +4352,14 @@ fn receipt_body(state: &State, request: &Request) -> Result<Value, Error> {
                 .find(|t| t.prepare_request_id == guard.request_id)
                 .ok_or_else(storage)?;
             if task.launch.prompt != *text
-                || task.target_alias != *target
+                || !(target.is_empty() || task.target_alias == *target)
                 || task.no_news != *no_news
                 || task.person != *person
             {
                 return Err(storage());
             }
             Ok(
-                json!({"id":task.id,"prepared_digest":task.prepared_digest,"label":task.launch.name,"expires_monotonic_ms":task.expires_monotonic_ms}),
+                json!({"id":task.id,"target_alias":task.target_alias,"prepared_digest":task.prepared_digest,"label":task.launch.name,"expires_monotonic_ms":task.expires_monotonic_ms}),
             )
         }
         Request::Confirm {
@@ -8384,6 +8405,17 @@ mod tests {
         let request = lamp_prepare(&engine, "lamp", None);
         engine.handle(&request, &clock(0), false).unwrap();
         assert_eq!(launched_engine(&engine), Openclaw);
+        // Work that names no target goes to the one the person chose, on the
+        // agent they chose, and the answer says where; asked again, the same.
+        let mut anywhere = lamp_prepare(&engine, "", None);
+        if let Request::Prepare { guard, .. } = &mut anywhere {
+            guard.request_id = "anywhere".into();
+        }
+        let gone = engine.handle(&anywhere, &clock(0), false).unwrap();
+        assert_eq!(gone["target_alias"], "desk");
+        assert_eq!(launched_engine(&engine), Hermes);
+        let again = engine.handle(&anywhere, &clock(0), false).unwrap();
+        assert_eq!(again["id"], gone["id"]);
         // Cleared: the file gone, nothing said, the lamp's own again.
         let cleared = crate::runtime::remote_default_operation(
             &Request::RemoteDefaultClear {},
@@ -8394,6 +8426,13 @@ mod tests {
         assert_eq!(cleared["remote_default"], Value::Null);
         assert!(!file.exists());
         assert_eq!(engine.remote_default(), None);
+        let mut own = lamp_prepare(&engine, "", None);
+        if let Request::Prepare { guard, .. } = &mut own {
+            guard.request_id = "own".into();
+        }
+        let own = engine.handle(&own, &clock(0), false).unwrap();
+        assert_eq!(own["target_alias"], "lamp");
+        assert_eq!(launched_engine(&engine), Openclaw);
         let targets = engine
             .handle(&Request::Targets {}, &clock(0), false)
             .unwrap();

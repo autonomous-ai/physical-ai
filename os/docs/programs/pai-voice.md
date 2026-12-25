@@ -73,6 +73,7 @@
 | `room/state` | – | – |
 | `schedule/due` | – | `pai-schedule` |
 | `selftest/speaker/request` | – | `pai-selftest` |
+| `setup/voice` | – | `pai-setup` |
 | `skills/folder` | – | – |
 | `skills/holds` | – | `pai-skills` |
 | `skills/tools` | – | `pai-skills` |
@@ -141,6 +142,7 @@ To the hardware: the speaker.
 | It answers | Asked by |
 |---|---|
 | `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/set` | `pai-act` |
 | `voice/talk` | no program |
 
 | It asks | Answered by |

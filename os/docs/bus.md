@@ -823,6 +823,8 @@ lamp too (#11774). The open PR that moves a caller is given beside it.
 | `tasks/run` (action) and `tasks/<op>`, one service per op | pai-tasks, `pai` | pai-voice as root, for every op but the app's and `answer`; pai-mind as `pai` for `status`, `prepare` and `run` (#11875); pai-control as `pai` for `status` and `targets`; pai-cloud as `pai` for `app_engine_default` and `app_engine_default_state`, and `lamp-update` and `lamp-update-harness` as root for the latter; pai-skills as `pai` for `answer` | pai-cloud, the app's default agent (#11769) | `request.sock`: pai-voice; pai-control's `agent.task`, with `app.sock` (#11758). `voice.sock`: pai-voice (`forget_sessions`, #11772). `app.sock`: pai-cloud's Harness sign-in (`harness_sign_in.rs`); lamp-update. `skill-task.sock`: pai-skills |
 | `actions/call` | pai-actions, `pai` | pai-voice as root; pai-mind, pai-control, pai-skills and pai-cloud as `pai` | pai-cloud, the app's volume (#11754); pai-skills, a skill's light and level steps, its reminders and its output caps, where it runs as `pai-skills.service` (`pai_skills::actions`, behind `pai_skills::named_on_bus`, the one check it shares with its look; `pai_ipc::actions_call`; #10709) | `/run/pai-actions/call.sock`: pai-voice (`PAI_ACTIONS_DIR`); pai-control (`--actions-socket`, #11773); pai-skills (`--actions-socket`) only off that unit: the simulator, the virtual lamp, a Mac |
 | `light/call` | pai-light, `pai` | pai-act as `pai` | pai-act, the `light` tool, whoever asked it ([light.md](light.md#the-light-tool)) | none |
+| `voice/set` | pai-voice, root | pai-act as `pai` | pai-act, a person's "stop looking at me", "speak Spanish from now on" or "use Brian's voice" ([contract 0.167](contract/0.167.md)) | none |
+| `services/linked` | pai-services, root | pai-mind as `pai` | pai-mind, a person's "which of my accounts are linked?" ([contract 0.191](contract/0.191.md)) | none |
 | `schedule/call` | pai-schedule, `pai` | pai-actions and pai-cloud as `pai`; pai-voice as root | pai-actions' reminder tools (#11756) | `/run/pai-schedule/call.sock`: pai-voice (`PAI_SCHEDULE_SOCKET`, #11766); pai-cloud's timers page (#11766) |
 | `cloud/day_used` | pai-cloud, `pai` | pai-skills as `pai` | pai-skills, the relay's day used before a skill's run and in its run line (`pai_skills::relay_share`, #10709 A43): one empty call, the forwarder's reading as the reply, `{}` with none; no answer within 500 ms is not known, so the run goes | none: pai-skills read the forwarder's `/var/lib/pai-cloud/day-used.json` before, which is now pai-cloud's alone |
 | `memory/remember`, `memory/recall` | pai-memory, `pai-memory` | pai-voice as root | pai-thought, a moment kept for good, its picture attached (`memory/remember`'s `op: "moment"`, contract 0.103; `thought.md` "A moment kept for good") | `/run/pai-memory/memory.sock`: pai-voice (`PAI_MEMORY_SOCKET`); pai-cloud's face removal, a tool run as root by hand (`face_remove.rs`): its ask is memory's `forget_person`, a forget, so it moves to `memory/forget` |
@@ -852,7 +854,8 @@ publishes it after each new language and again at each start of the lamp
 `pai-skills`, `pai-control` and `pai-cloud` read it. Its readers take the kept value with `latest`, with no
 writer list, since a one-shot writer is never alive to be named
 ([setup.md](setup.md), "The owner's language on the bus"). `setup/zone`, the
-time zone a person gave, goes with it, for `pai-world`. The voice and
+time zone a person gave, goes with it, for `pai-world`, and `setup/voice`, the
+voice the lamp speaks in, for `pai-mind`. The voice and
 the first stand still read the file.
 
 A caller may give a call up while it waits (`Client::call_while`, which

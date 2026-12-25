@@ -35,4 +35,7 @@ msgs/phrase.rs VoiceNow::GOOD_FOR	plumbing	how old a kept message may be before 
 msgs/schedule.rs ScheduleNext::EVERY	plumbing	how often the topic is said
 msgs/schedule.rs ScheduleNext::LASTS	plumbing	how long the topic's word is good for
 msgs/schedule.rs ScheduleNext::MOST	plumbing	a bound on the message, as every list of the view; `more` counts the rest
+msgs/setting.rs CODES	plumbing	the codes of LANGUAGES, for the settings' table
+msgs/setting.rs LANGUAGES	plumbing	the languages the lamp speaks, setup's own codes: what a setting may be, never matched against a person's words
+msgs/setting.rs VOICES	plumbing	the names of the lamp's voices, for the settings' table
 msgs/tasks.rs TASK_WORK_MOST_CHARS	plumbing	How long the words of one piece of work may be on tasks/progress and in the world, sixteen of them at most; a longer one says that it is cut, and the whole answer is in tasks/read

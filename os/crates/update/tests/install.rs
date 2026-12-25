@@ -3673,6 +3673,24 @@ fn a_made_skills_read_is_in_the_private_room_too() {
     );
 }
 
+/// `pai-services` tells which accounts are linked on the same terms, and
+/// reaches the bus to say so.
+#[test]
+fn the_linked_accounts_are_told_in_the_private_room_too() {
+    let services = install::PRODUCT
+        .iter()
+        .find(|(unit, _)| *unit == "pai-services.service")
+        .unwrap()
+        .1;
+    let service = section(services, "Service");
+    for line in [
+        "Environment=PAI_PRIVATE_ROOM=on",
+        "ReadWritePaths=-/run/pai-bus",
+    ] {
+        assert!(service.contains(&line), "pai-services lacks {line}");
+    }
+}
+
 /// `pai-act` sends the minds' reminder calls and `pai-mind` is told what is still to come: they hear
 /// what the voice's do.
 #[test]
