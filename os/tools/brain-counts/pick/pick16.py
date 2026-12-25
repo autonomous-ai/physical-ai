@@ -94,6 +94,10 @@ def kinds_record():
     return r.replace(b, "At most one move, one light and one talk action in a step.")
 SKILLS_KIND = S.TOLD_WORDED.replace("Your skills. Each is started with start_task, by its name:", "Your skills. An action of kind skill starts one, by its name:"); assert SKILLS_KIND != S.TOLD_WORDED
 THINK["kinds"] = ST["character"] + ST["steps"] + "\n" + ST["manners"] + "\n" + SKILLS_KIND + "\n" + kinds_record()
+# `shipped`: the opening as a branch has it. SHIPPED is its os/deploy/robots/lamp/thought folder; the skills are told as the lamp tells them today.
+if os.environ.get("SHIPPED"):
+    PAGE = lambda n: open(os.path.join(os.environ["SHIPPED"], n + ".md")).read()
+    THINK["shipped"] = "\n".join([PAGE("character") + PAGE("steps"), PAGE("manners"), T["stream_skills"], "\n".join(f"- {s['name']}: {s['description']}" for s in ASKED_SKILLS), PAGE("record")])
 def as_call(kind, what):
     """A line of `kinds` as the tool it stands for, so that `way` counts all sides alike. Words the tool doesn't take stay in, and count as wrong."""
     m = re.match(r"([^{]*)(\{.*\})?", what, re.S); word = m[1].strip().rstrip("."); more = load(m[2]) if m[2] else {}
@@ -112,7 +116,7 @@ def think(side, said, w):
     b = stream({"model": "qwen/qwen4-35b-a3b", "messages": [{"role": "system", "content": THINK[side]}, {"role": "user", "content": "At 10:41 on Thursday: nothing new."}, {"role": "assistant", "content": last}, {"role": "user", "content": [{"type": "text", "text": m}, {"type": "image_url", "image_url": {"url": pic}}]}], "temperature": .3, "reasoning_effort": "none", "stream": True})
     if b is None: return None
     raw = b[0]; acts = re.findall(r"^- (\w+): *(.*)$", raw.split("actions:")[-1], re.M)
-    return dict(text=raw, later=[], calls=[as_call(k, w) for k, w in acts] if side == "kinds" else [(k, (load(w) if w.strip().startswith("{") else w)) for k, w in acts], marks=0, word=None, act=b[4])
+    return dict(text=raw, later=[], calls=[as_call(k, w) for k, w in acts] if side in ("kinds", "shipped") else [(k, (load(w) if w.strip().startswith("{") else w)) for k, w in acts], marks=0, word=None, act=b[4])
 # ---- which way
 def way(side, name, ans):
     kind, _, _, *want = ASKS[name]; calls = [(n, i) for n, i in ans["calls"]]; look_up = [n for n, _ in calls if n not in GESTURE]
