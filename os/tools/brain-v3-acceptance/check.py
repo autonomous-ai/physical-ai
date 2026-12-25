@@ -44,7 +44,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "thought-v1-moves", "thought-saw", "thought-feelings", "thought-feeling-acts", "thought-skill", "thought-skill-asked", "thought-skill-twice", "thought-tools",
            "alone-awake", "act-turns", "first-joke", "thought-look-stays", "thought-lets-go", "thought-finds-thing", "thought-learned",
            "thought-looks-alone", "seam-one-giver", "seam-asks-end", "seam-answer-waits", "seam-stop-waits", "seam-sight-age", "seam-nobody-told", "seam-record", "seam-forget", "seam-same-ask", "seam-wish-left", "model-gone", "setting-not-kept", "power-gone", "made-timers", "made-mutes", "made-settings", "made-new-lamp", "made-stops", "made-forgets", "made-reminders", "made-forgets-more",
-           "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals",
+           "made-timers-restarted", "made-forgets-restarted", "made-gate", "made-arrivals", "made-walk",
            "seam-need-focus", "seam-looks-line", "idle-sitting", "idle-feeling", "idle-shift", "repeat-focus", "repeat-quiet", "repeat-long", "mind-arrives", "mind-bang", "mind-both-know", "mind-quiet-talk", "seam-one-judge", "seam-stand-fold", "seam-offer-yes", "seam-asked-stop",
            "living-heard", "cut-by-sound", "cut-then-go-on", "skill-dance", "skill-dance-stop", "skill-start", "skill-start-stop", "skill-look", "act-dance", "act-dance-stop", "act-nod-called", "act-asks-doing", "act-two-marks", "answer-noise", "act-added",
            "first-hold-silent", "first-hold-wait", "first-hold-stop",
@@ -4910,6 +4910,101 @@ def result_value(result):
 
 # How late an arrival may be told: they see at once whether the lamp noticed. A face beside another is told once it has stayed.
 ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
+
+
+def walk_evidence(messages, case):
+    """One scheduled entry. Times are on the scene clock. Joint and ring
+    reports use the recorder's receive time as the clocks differ."""
+    wrong, evidence = [], {}
+    looks = on(messages, "humans/faces/tracked")
+    if not looks:
+        return ["no recorded looks"], evidence
+    start = looks[0].at_us
+    came = start + round(case["came"] * 1e6)
+    deadline = came + 2_000_000
+    face = case["face"]
+    passing = case["kind"] == "passerby"
+    last = start + round(case.get("until", case["came"] + 12) * 1e6)
+    sightings = [(look, f) for look in looks for f in look.payload.get("faces", []) if f.get("id") == face]
+    if not sightings:
+        return ["face never detected"], evidence
+    evidence["detected_ms"] = (sightings[0][0].at_us - came) / 1000
+    if "luma" in case:
+        levels = [m.payload.get("luma") for m in on(messages, "eyes/light") if came - 1_000_000 <= m.at_us <= deadline]
+        evidence["luma"] = levels
+        if not levels or not all(round(v) == case["luma"] for v in levels):
+            wrong.append("dark input missing")
+    news = [m for m in events(messages, "arrived") if m.at_us >= came]
+    people = [(m, p) for m in on(messages, "world/state") if m.at_us >= came
+              for p in m.payload.get("people") or [] if face in (p.get("ids") or [p.get("track")])]
+    right = next((m for m, p in people if p.get("person") == case["identity"]), None)
+    evidence["arrived_ms"] = [(m.at_us - came)/1000 for m in news]
+    evidence["who_ms"] = (right.at_us - came)/1000 if right else None
+    evidence["world_n"] = [m.n for m in news] + ([right.n] if right else [])
+    if len(news) != 1 or news[0].at_us > deadline:
+        wrong.append("arrival absent, repeated or later than 2 s")
+    if not right or right.at_us > deadline:
+        wrong.append("right person or anonymous track not given within 2 s")
+    if any(p.get("person") not in (None, case["identity"]) for m, p in people):
+        wrong.append("wrong identity")
+    def brightness(p):
+        return p.get("level", 0) if p.get("on") else 0
+    drawn = on(messages, "light/drawn")
+    before = [brightness(m.payload) for m in drawn if m.recv_us < came]
+    notice = [m for m in on(messages, "light/reached") if came <= m.recv_us <= deadline
+              and m.payload.get("source") == "expression-notice"]
+    lift = next((m for m in drawn if before and came <= m.recv_us <= deadline and brightness(m.payload) > before[-1]
+                 and any(brightness(n.payload["light"]) == brightness(m.payload) for n in notice)), None)
+    evidence["light_ms"] = (lift.recv_us - came)/1000 if lift else None
+    evidence["light_n"] = [m.n for m in notice] + ([lift.n] if lift else [])
+    evidence["standing"] = posture_at(messages, came)
+    joints = []
+    for m in on(messages, "body/joint_states"):
+        yaw, _ = head_joints(m.payload)
+        pos = m.payload.get("position") or []
+        if len(pos) > yaw:
+            joints.append((m, pos[yaw] * COUNTS_A_RADIAN))
+    base = [value for m, value in joints if m.recv_us < came]
+    # Count the measured yaw only with a face-directed gaze. The servo starts
+    # folded on a cold arrival, so allow the first-arrival check's rise time.
+    aims = [(m, f.get("x", 0)) for m in on(messages, "body/gaze_command")
+            if came <= m.at_us < last and (f := m.payload.get("face")) and not m.payload.get("let_go")]
+    end = last + (1_000_000 if passing else 0)
+    moves = [(m, value - base[-1]) for m, value in joints if base and came <= m.recv_us <= end]
+    evidence["aims"] = len(aims)
+    evidence["yaw_range"] = [round(fn(v for m, v in moves)) for fn in (min, max)] if moves else None
+    if passing:
+        # A glance at entry isn't following. Look for the head moving with
+        # the crossing after the gaze takes up the moving face.
+        if not moves or evidence["standing"] != "standing" or looks[-1].at_us < end:
+            wrong.append("no standing full crossing recorded")
+        if len(sightings) < 2 or any(f.get("facing") is not False for _, f in sightings):
+            wrong.append("no passing profile")
+        direction = 1 if case["side"] == "left" else -1
+        tracking = next((m for m, x in aims if direction*x > CENTRED), None)
+        evidence["across_n"] = tracking.n if tracking else None
+        follow = None
+        if tracking:
+            low = min((direction*v for m,v in moves if m.recv_us <= tracking.at_us), default=0)
+            follow = next((m for m, v in moves if m.recv_us >= tracking.at_us
+                           and direction*v - low >= TURN_BEGUN_COUNTS - 1e-6), None)
+        evidence["follow_n"] = follow.n if follow else None
+        if follow:
+            wrong.append("head followed passerby across")
+    else:
+        turn = next((m for m, value in moves if abs(value) >= TURN_BEGUN_COUNTS - 1e-6 and
+                     any(a.at_us <= m.recv_us and value*x > 0 and abs(x) >= CENTRED for a, x in aims)), None)
+        evidence["turn_ms"] = (turn.recv_us - came)/1000 if turn else None
+        if not lift and not turn:
+            wrong.append("no light lift or turn towards visitor")
+    return wrong, evidence
+
+
+def scene_made_walk(messages, report, args, requests):
+    case, = the_cases(report, args)
+    wrong, evidence = walk_evidence(messages, case)
+    print("WALK", json.dumps(evidence, sort_keys=True))
+    one_case(report, case["kind"] + " | " + case["face"], wrong, "noticed and responded appropriately")
 
 
 def scene_made_arrivals(messages, report, args, requests):

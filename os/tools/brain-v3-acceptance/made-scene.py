@@ -428,12 +428,49 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+def walk(draw, seed):
+    """One scored arrival per seed. Crossings use first-arrival-awake's warm-up
+    so a folded lamp can't pass just because the arm is too slow to stand."""
+    number, column = divmod(int(seed) - 1, 5)
+    kind = ("known", "stranger", "side", "dark", "passerby")[column]
+    side = ("left", "right")[number % 2]
+    came = (22 + number) / 5
+    identity = f"p-{draw.getrandbits(64):016x}" if kind == "known" else None
+    events = [(1, "known nobody")]
+    case = {"kind": kind, "identity": identity, "face": "scene0"}
+    if kind == "passerby":
+        events += [(5, "arrive"), (8, "sit"), (25, "stand"), (27, "leave"), (108, "face new")]
+        came += 120
+        height = draw.choice((11, 12, 13) if (number // 2) % 2 else (18, 20, 22, 24))
+        until = round(came + draw.choice((2.4, 2.8, 3.2, 3.6, 4.0)), 1)
+        events += [(came, f"arrive {side} there"), (came, f"cross {at(until)} {height}"),
+                   (until, "leave"), (until + 6, "end")]
+        case.update(face="scene1", side=side, height=height, until=until)
+    else:
+        if kind == "dark":
+            # In the dark a plain frame misses. The next lifted frame can give
+            # a box, but never a private identity from a lifted face.
+            level = 10 + number
+            events.append((2, f"luma {level}"))
+            case.update(luma=level)
+        if identity:
+            events.append((came + draw.choice((0.2, 0.4, 0.6, 0.8)), f"known {identity}"))
+        entry = "arrive"
+        if kind == "side":
+            entry += f" {side} there"
+            case.update(side=side)
+        events += [(came, entry), (came + draw.choice((2, 3, 4)), "sit"), (came + 14, "end")]
+    case.update(came=came)
+    return events, [{"again": True, "first_ms": 300, "say": "Hello."}], [case]
+
+
+KINDS = {"walk": walk, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops}
 
 
 def make(kind, seed, folder):
-    events, turns, cases, *yesterday = KINDS[kind](random.Random(f"{kind}-{seed}"))
+    draw = random.Random(f"{kind}-{seed}")
+    events, turns, cases, *yesterday = walk(draw, seed) if kind == "walk" else KINDS[kind](draw)
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))

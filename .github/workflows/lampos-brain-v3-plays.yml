@@ -8,6 +8,7 @@ name: lampOS brain v3 plays
 on:
   push:
     branches: ['*/plays-*']
+    paths-ignore: ['COUNT.md']
 
 permissions:
   contents: read
@@ -77,8 +78,14 @@ jobs:
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
           for seed in range(first, first + each):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
+              # Attempt records survive even if the player never gets far enough to write check.log.
+              path = os.path.expanduser(f"~/.p/attempt-{seed}.json")
+              with open(path, "w") as f:
+                  json.dump({"seed": seed, "status": "started"}, f)
+              played = subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
                               "--root", os.path.expanduser("~/.p"), "--no-build"])
+              with open(path, "w") as f:
+                  json.dump({"seed": seed, "status": "ended", "exit": played.returncode}, f)
               print("::endgroup::", flush=True)
           PY
       - name: keep the logs and the recordings
@@ -87,6 +94,10 @@ jobs:
         with:
           name: plays-${{ matrix.machine }}
           path: |
+            /home/runner/.p/attempt-*.json
+            /home/runner/.p/**/scene.log
+            /home/runner/.p/**/rec.log
+            /home/runner/.p/**/seed.log
             /home/runner/.p/**/check.log
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
