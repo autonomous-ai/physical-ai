@@ -110,6 +110,27 @@ class Bench(unittest.TestCase):
 
 
 class Table(unittest.TestCase):
+    def test_feeling_scenes_vary_both_the_timing_and_the_script(self):
+        generator = load("made_scene", "made-scene.py")
+        schedules, scripts, sizes, pairs = set(), set(), [], set()
+        with tempfile.TemporaryDirectory() as folder:
+            for seed in range(1, 101):
+                generator.make("feelings", str(seed), folder)
+                with open(os.path.join(folder, "made.scene")) as scene:
+                    schedules.add(tuple(scene.readlines()[1:]))  # omit seed comment
+                with open(os.path.join(folder, "made.model.json")) as model:
+                    script = model.read()
+                    scripts.add(script)
+                    self.assertEqual(json.loads(script)["model"], "lamp-stream")
+                with open(os.path.join(folder, "cases.json")) as cases:
+                    case, = json.load(cases)["cases"]
+                    sizes.append(case["case"])
+                    pairs.update(tuple(item) for item in case["sequence"])
+        self.assertEqual((len(schedules), len(scripts)), (100, 100))
+        for size in ("big", "medium", "big-then-medium", "medium-then-big"):
+            self.assertEqual(sizes.count(size), 25)
+        self.assertEqual(pairs, {(kind, strength) for kind in checker.FELT_MOVES for strength in ("medium", "big")})
+
     def test_every_scene_the_checker_knows_has_a_row_and_nothing_else(self):
         self.assertEqual(set(runner.SCENES), set(checker.SCENES))
 

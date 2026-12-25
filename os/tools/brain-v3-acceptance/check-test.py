@@ -1018,6 +1018,33 @@ def first_minute_test():
     expect("thought-feelings: a sad lamp as tall as a calm one fails", feelings_scene(sad=0.0), 1, "FAIL sad-lower-than-calm")
     expect("thought-feelings: a happy lamp that sinks fails", feelings_scene(happy=0.05), 1, "FAIL happy-not-lower")
 
+    def made_feeling(gesture="delight", move="did", reply="act.delight (did)", still=False, stale=False, history=False):
+        r = Recording().world(0.1)
+        note = ask(8 if stale else 14, f"1 s ago, your act: {reply}")
+        if history:
+            note["body"]["messages"].extend([{"role": "assistant", "content": "nothing"},
+                                            {"role": "user", "content": "A new moment."}])
+        r.files = {"cases.json": json.dumps({"cases": [{"case": "big", "sequence": [["happy", "big"]]}]}),
+                   "brain/thought.asked.jsonl": stream_asked([note])}
+        r.add(9, "act/library", {"acts": [{"name": "delight"}]})
+        r.add(10, "thought/step", {"id": "s1", "answers": {**ANSWERS, "mood": "happy, big"}})
+        r.add(10, "expression/state", {"mood": {"felt": {"kind": "happy", "strength": "big", "step": "s1", "since_us": 10*S}}})
+        r.add(10.1, "act/request", {"id": "feeling-10000000", "from": "expression", "cause": "s1",
+                                    "action": {"kind": "act", "what": gesture}})
+        r.add(10.2, "act/request", {"id": "feeling-glow-10000000", "from": "expression", "cause": "feeling",
+                                    "action": {"kind": "light", "what": "white"}})
+        for t, position in ((11, 0), (11.9, 0 if still else 0.25)):
+            r.add(t, "body/joint_states", {"name": ["head_pitch"], "position": [position]}, clock=None)
+        r.outcome(12, "a1", "feeling-10000000", who="body", what="move.delight", outcome=move, took_ms=1500)
+        r.outcome(12.1, "feeling-10000000", "s1", who="body", what="act.delight")
+        return r.world(18).run("made-feelings", "--cases", "{dir}/cases.json", "--thought-asked", "{dir}/brain/thought.asked.jsonl")
+
+    expect("made-feelings: happy through to the next thought", made_feeling(), 0, "CASE ok big")
+    expect("made-feelings: reported in the prior moment of the next ask", made_feeling(history=True), 0, "CASE ok big")
+    for error in (dict(gesture="droop"), dict(move="cut"), dict(still=True), dict(reply="act.droop (did)"),
+                  dict(reply="act.delight (cut)"), dict(stale=True)):
+        expect(f"made-feelings: {error} fails", made_feeling(**error), 1, "CASE bad big")
+
     def feeling_acts(kind="act", listed=True, asked=True, end="did", move="did"):
         """Happy, scared and sad, 10 s each, with the act of each; the arguments spoil the scared one alone."""
         r = Recording().world(4.0).add(1.0, "act/library", {"acts": [{"name": n, "line": "A move."} for n in ("delight", "droop") + (("cower",) if listed else ())]})
