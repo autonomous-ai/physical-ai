@@ -1613,19 +1613,24 @@ impl Turns {
     /// The speech `of` was cut: a move marked in it that still waits goes no further, or the lamp would laugh after it was
     /// interrupted.
     pub fn speech_cut(&mut self, of: &str) {
+        self.let_marks_go(of, "speech_over");
+    }
+
+    fn let_marks_go(&mut self, of: &str, why: &'static str) {
         let marked = |request: &ActRequest| request.phrase().is_some_and(|when| when.of == of);
         let (cut, kept): (Vec<_>, Vec<_>) = self.following.drain(..).partition(marked);
         self.following = kept.into();
         self.passed_over
-            .extend(cut.into_iter().map(|request| (request, "speech_over")));
+            .extend(cut.into_iter().map(|request| (request, why)));
     }
 
     /// The speech `of` was said to its end: its mark that still waits out the one before it goes no
-    /// further, as its words are over. One that waits out a look goes on: it is the first of them.
+    /// further, as a gesture belongs to its words, and they are over (`late`). One that waits out a
+    /// look goes on: it is the first of them.
     pub fn speech_said(&mut self, of: &str) {
         let turn = self.held.get(&Device::Head);
         if turn.is_some_and(|turn| turn.speech.as_deref() == Some(of)) {
-            self.speech_cut(of);
+            self.let_marks_go(of, "late");
         }
     }
 
@@ -4939,7 +4944,7 @@ mod tests {
         assert_eq!(turns.waiting(), 1);
         turns.speech_said("l-7");
         let told = turns.passed_over();
-        assert!(matches!(&told[..], [(late, "speech_over")] if late.id == "a2b"));
+        assert!(matches!(&told[..], [(late, "late")] if late.id == "a2b"));
         assert!(turns.has_head("a2"));
         // Another speech's mark is no next one.
         let other = turns.request(&of("b1", "say-9"), &open(), no, 40);
