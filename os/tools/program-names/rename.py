@@ -11,6 +11,7 @@ same change and git sees none. Run again, it finds nothing to do.
 It renames the programs, their crates, units, folders and pages. **It leaves** the topics (`mind/state`,
 `expression/state`), who an ask is `from` and the settings (`PAI_EXPRESSION_BODY`,
 `/etc/pai/expression/expression.json`): released programs, kept days and older updaters know them by these.
+What a lamp saw in its day stays in `/var/lib/pai-thought`, where every lamp's reset wipes it.
 """
 import argparse
 import re
@@ -35,8 +36,9 @@ for old, new in NEW.items():
 MOVES += [("os/docs/mind.md", "os/docs/talk.md"), ("os/docs/thought.md", "os/docs/think.md"),
           ("os/docs/vi/mind_vi.md", "os/docs/vi/talk_vi.md"), ("os/docs/vi/thought_vi.md", "os/docs/vi/think_vi.md")]
 WORDS = [
-    # The program, its crate, its unit and what is named after them; never a longer word (`pai-mindful`).
-    (re.compile(rf"pai([-_]){OLD}(?![a-z])"), lambda m: f"pai{m[1]}{NEW[m[2]]}"),
+    # The program, its crate, its unit and what is named after them; never a longer word (`pai-mindful`), nor
+    # the folder of kept data.
+    (re.compile(rf"(?<!/var/lib/)(?<!StateDirectory=)pai([-_]){OLD}(?![a-z])"), lambda m: f"pai{m[1]}{NEW[m[2]]}"),
     (re.compile(rf"(?<![\w-])((?:os/)?crates/){OLD}(?![a-z_])"), lambda m: m[1] + NEW[m[2]]),
     (re.compile(rf"(/opt/pai/){OLD}(?![a-z_-])"), lambda m: m[1] + NEW[m[2]]),
     (re.compile(r"(robots/lamp/)thought(?=/)"), lambda m: m[1] + "think"),
@@ -75,14 +77,26 @@ def moved(name):
 
 def rules(name):
     code = name.endswith((".rs", ".toml", ".py", ".sh", ".yml"))
-    page = name.endswith((".md", ".rs", ".toml", ".py", ".html"))
+    page = name.endswith((".md", ".rs", ".toml", ".py", ".html", ".service"))
     return WORDS + ([SHORT[name]] if name in SHORT else []) + [BESIDE] * (code and name.startswith("os/crates/")) + [PAGES] * page
 
 
+def lines(name, text):
+    """Each line and what it becomes. Between a line that says "old names from here" and one that says "old names
+    to here", and on a line that says "old name", they are meant: what the updater takes off a lamp."""
+    put, meant = rules(name), False
+    for line in text.splitlines(keepends=True):
+        meant = meant or "old names from here" in line
+        new = line
+        if not meant and "old name" not in line:
+            for find, with_ in put:
+                new = find.sub(with_, new)
+        meant = meant and "old names to here" not in line
+        yield line, new
+
+
 def renamed(name, text):
-    for find, put in rules(name):
-        text = find.sub(put, text)
-    return text
+    return "".join(new for _, new in lines(name, text))
 
 
 def read(name):
@@ -99,11 +113,9 @@ def left(names):
     found = [f"{name}: is {moved(name)}" for name in names if moved(name) != name]
     for name in names:
         text = read(name)
-        if text is None or renamed(name, text) == text:
+        if text is None:
             continue
-        for at, line in enumerate(text.splitlines(), 1):
-            if renamed(name, line) != line:
-                found.append(f"{name}:{at}: {line.strip()[:140]}")
+        found += [f"{name}:{at}: {line.strip()[:140]}" for at, (line, new) in enumerate(lines(name, text), 1) if new != line]
     return found
 
 
