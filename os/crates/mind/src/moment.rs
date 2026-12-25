@@ -224,41 +224,20 @@ none.",
     text
 }
 
-/// How the lamp says what its stream chose, after [`since_ask`]'s question.
-const SAY_IT: &str = "in one short spoken turn, in your own voice: one or two short sentences in \
-plain everyday words. Leave advice, and the person's health, body and looks, out of it.";
-
-/// The lamp's newest line said while a `talk` waited for its turn, and how long ago, of the lines
-/// said lately, `own`: its stream didn't know of it as it asked.
-type Since = Option<(Duration, String)>;
-
-/// The end of the ask when the lamp spoke while it waited: the stream asked one question three times
-/// before it heard the lamp ask it (the test lamp, 25 Dec). Told first to say it, and then that it may
-/// be said already, the model said it again in 14 of 18, and in 18 told only its last lines; with
-/// the facts first and the saying last, in 0 of 24 (core-loop-m2, 25 Dec).
-fn since_ask(ago: Duration, words: &str) -> String {
-    let ago = crate::ago(ago);
-    format!(
-        "\nThe last thing you said, {ago}: \"{words}\"\nIs it the same? Then there is nothing left \
-to say: write only [quiet]. If it is something else, say it now, {SAY_IT}"
-    )
-}
-
 /// The model's ask for a `talk`: what to say, and the person's words when it answers them.
 /// `offered`: the work it offers, if any, is prepared and can start on a yes. `saying`: the lamp is
 /// still saying an answer, which the model is told. Told that this would come right after it, the
 /// model began the same story again in 1 of 48; with the answer told alone, in 24 (core-loop-m2 on
-/// #12464, 24 Dec). `since`: what the lamp said while it waited, for its own remark ([`since_ask`]).
-pub fn talk_ask(talk: &Talk, offered: bool, saying: bool, since: &Since) -> String {
+/// #12464, 24 Dec). `since`: what the lamp said after the stream asked this ([`said_since`]). The
+/// stream asked one question three times before it heard itself ask it (the test lamp, 25 Dec). Told
+/// so, the model asked it again in 0 of 18, else in 18, and said any other remark in 54 of 54. With the
+/// facts first and the saying last it lost 5 of 18 of those (core-loop-m2, 25 Dec).
+pub fn talk_ask(talk: &Talk, offered: bool, saying: bool, since: &str) -> String {
     let what = match talk.what.trim() {
         pai_msgs::MindTalk::OFFER_TASK if !offered => "that you can't get to this right now",
         what => what,
     };
-    let since = since.as_ref().filter(|_| talk.answers.is_none() && !saying);
-    let mut text = match since {
-        Some(_) => format!("Your own stream of thought chose something to say: {what}"),
-        None => format!("{TALK_ASK} {what}"),
-    };
+    let mut text = format!("{TALK_ASK} {what}");
     text.push_str(&talk.with);
     if let Some(task) = &talk.task {
         let task = task.trim().trim_end_matches('.');
@@ -271,10 +250,6 @@ a few words and ask if you should."
             format!("\nYour agent can't take this work right now: {task}.")
         });
     }
-    if let Some((ago, words)) = since {
-        text.push_str(&since_ask(*ago, words));
-        return text;
-    }
     match &talk.answers {
         Some(answers) if !answers.words.trim().is_empty() => {
             text.push_str("\nIt answers what the person just said to you: \"");
@@ -286,19 +261,23 @@ a few words and ask if you should."
             "\nYou are still in the middle of saying something, and this would come right after it. \
 If it is already in what you are saying, or is better left unsaid now, write only [quiet].",
         ),
+        None if !since.is_empty() => text.push_str(&format!(
+            "\nYour stream chose this before it heard you say: \"{since}\". If it is already in what \
+you said, or is better left unsaid now, write only [quiet].",
+        )),
         // Its own remark, thought better of: a person keeps many of theirs.
         None => text.push_str("\nIf it is better left unsaid now, write only [quiet]."),
     }
     text
 }
 
-/// [`Since`], of a `talk` that waited so long.
-fn said_since(own: &[crate::Own], waited: Duration) -> Since {
+/// What the lamp said in the time a `talk` waited for its turn, of the lines said lately, `own`:
+/// its stream didn't know of it as it asked. Empty when nothing was.
+fn said_since(own: &[crate::Own], waited: Duration) -> String {
     let since = own.iter().filter(|line| line.lamps() && line.ago < waited);
-    let last = since.min_by_key(|line| line.ago)?;
-    let words: String = last.text.chars().take(crate::OWN_CHARS).collect();
-    let words = words.replace('"', "'").replace(['\n', '\r'], " ");
-    Some((last.ago, words))
+    let words = since.map(|line| line.text.chars().take(crate::OWN_CHARS).collect::<String>());
+    let words = words.collect::<Vec<_>>().join(" ");
+    words.replace('"', "'").replace(['\n', '\r'], " ")
 }
 
 impl Mind {
