@@ -44,8 +44,9 @@ jobs:
           wait; cat "$RUNNER_TEMP/mix.txt"; test -s "$RUNNER_TEMP/mix/plays.csv"
       - name: the count
         run: |
-          set -o pipefail; cd "$RUNNER_TEMP"; mkdir -m 700 -p run; B="$GITHUB_WORKSPACE/os/target/release"
-          ls mix/*.wav | sed "s#^#$PWD/#" | xargs -n 7 "$B/examples/ears_count" "$B/pai-ears" "$PWD/models" "$PWD/run"
+          set -o pipefail; cd "$RUNNER_TEMP"; mkdir -m 700 -p run /dev/shm/run; B="$GITHUB_WORKSPACE/os/target/release"
+          ls mix/*.wav | sed "s#^#$PWD/#" | xargs -n 7 "$B/examples/ears_count" "$B/pai-ears" "$PWD/models" /dev/shm/run # in memory, as /run is on a lamp
+          cp /dev/shm/run/*.jsonl /dev/shm/run/*.err run/
           venv/bin/python "$GITHUB_WORKSPACE/os/tools/ears-count/table.py" mix run models | tee -a "$GITHUB_STEP_SUMMARY"
       - name: keep what it said
         if: always()
