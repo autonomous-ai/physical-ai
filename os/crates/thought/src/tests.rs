@@ -3662,6 +3662,22 @@ fn the_moment_says_the_bodys_posture_and_a_hand_on_it() {
     // As `world/state` says it before #12703: no since, nothing asked.
     let today = json!({"self": {"posture": {"stand": "folded", "share": 0}}});
     assert_eq!(Now::of(&today).words(now), "Your body: folded, 0% up.\n");
+    // At its full height the reading wavers; on its way it is told as it is.
+    for (stand, share, up) in [
+        ("standing", 97, 100),
+        ("standing", 94, 94),
+        ("rising", 97, 97),
+    ] {
+        let world = json!({"self": {"posture": {"stand": stand, "share": share}}});
+        let told = format!("Your body: {stand}, {up}% up.\n");
+        assert_eq!(Now::of(&world).words(now), told);
+    }
+    // Where a hand left it, whoever had it stand before.
+    let left = json!({"self": {"posture": {"stand": "standing", "share": 40, "by_hand": true}}});
+    assert_eq!(
+        Now::of(&left).words(now),
+        "Your body: standing, 40% up, because a hand left you there.\n"
+    );
     let pushed = json!({"self": {
         "posture": {"stand": "folding", "share": 60},
         "hand": {"pushed": true, "since_us": now - 4_000_000},

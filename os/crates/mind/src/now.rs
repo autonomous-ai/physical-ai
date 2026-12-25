@@ -47,18 +47,23 @@ pub struct Waiting {
     pub since_us: u64,
 }
 
+/// A stand this near the whole is the full height: the body's own reading of it wavers a little.
+const FULL_SHARE: u64 = 95;
+
 /// The body's posture as `world/state` gives it (`self.posture`, `pai_msgs::SelfPosture`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Posture {
     /// `folded`, `rising`, `standing` or `folding`.
     pub stand: String,
-    /// From folded (0) to standing (100), in percent.
+    /// From folded (0) to standing (100), in percent; a stand from [`FULL_SHARE`] up is 100.
     pub share: u64,
     pub since_us: Option<u64>,
     /// The share a person asked the body to hold in place of its own.
     pub asked: Option<u64>,
     /// Who had it stand or fold so ([`Now::chosen`]); none when that isn't known.
     pub chosen: Option<Chosen>,
+    /// A hand left it where it is.
+    pub by_hand: bool,
 }
 
 /// Whose `stand` or `fold` the posture is (contract 0.119).
@@ -97,10 +102,14 @@ impl Now {
         let lamp = &world["self"];
         let posture = lamp["posture"]["stand"].as_str().map(|stand| Posture {
             stand: stand.to_owned(),
-            share: lamp["posture"]["share"].as_u64().unwrap_or(0).min(100),
+            share: match lamp["posture"]["share"].as_u64().unwrap_or(0) {
+                FULL_SHARE.. if stand == "standing" => 100,
+                share => share.min(100),
+            },
             since_us: since(&lamp["posture"]),
             asked: lamp["posture"]["asked"]["share"].as_u64(),
             chosen: None,
+            by_hand: lamp["posture"]["by_hand"].as_bool() == Some(true),
         });
         let hand = (lamp["hand"]["pushed"].as_bool() == Some(true))
             .then(|| since(&lamp["hand"]))
@@ -192,6 +201,7 @@ impl Now {
                 text.push_str(&format!(" (holding the {asked}% a person asked for)"));
             }
             text.push_str(match posture.chosen {
+                _ if posture.by_hand => ", because a hand left you there",
                 Some(Chosen::Asked) => ", because a person asked you to",
                 Some(Chosen::Own) => ", because you chose to",
                 None => "",
