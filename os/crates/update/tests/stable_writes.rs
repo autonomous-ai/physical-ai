@@ -573,6 +573,14 @@ const EDITED: &[(&str, &str, &str)] = &[
          # pai-cloud's state folder is its own: this part asks the relay's day used on cloud/day_used (#10709 A43).\n\
          InaccessiblePaths=-/var/lib/pai-cloud\n",
     ),
+    // A skill's light is asked of pai-act alone (contract 0.194), so the switch that sent it to the
+    // ring is gone.
+    (
+        "product/pai-skills.service",
+        "# A skill's light is asked of the ring (#1132): the ring's half is the voice's PAI_LIGHT_REQUESTS (17 Oct).\n\
+         Environment=PAI_LIGHT_REQUESTS=on\n",
+        "",
+    ),
     // #10709, B1, B3, B4 and B7: pai-cloud asks pai-skills on `skills/state`
     // for its off file, the camera's and seen_more's yeses and the runs
     // counted, and no longer sees pai-skills' state folder.
