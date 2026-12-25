@@ -418,6 +418,10 @@ pub struct TaskWork {
     /// nothing, and for work a person stopped.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Why it failed before its agent had it, as the tasks part names it
+    /// (`folder_missing`, `engine_not_signed_in`): then there is no `note`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
     /// The number of that word (or [`Self::NEVER_BEGAN`]) while whoever asked
     /// for the work aloud has not been told it: whoever tells it gives the
     /// number back (`tasks/work_told`). Absent once it was told, when there is
@@ -475,6 +479,10 @@ impl TasksProgress {
             || !people.into_iter().all(crate::known::is_person_id)
             || (self.tasks.iter())
                 .any(|work| work.ask.as_deref().is_some_and(|id| !crate::is_id(id)))
+            || (self.tasks.iter()).any(|work| {
+                let why = work.why.as_deref();
+                why.is_some_and(|why| work.status != WorkStatus::Failed || !crate::is_code(why))
+            })
             || words.any(|words| words.chars().count() > TASK_WORK_MOST_CHARS)
         {
             return Err(Invalid(

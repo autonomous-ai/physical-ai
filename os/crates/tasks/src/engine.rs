@@ -3863,6 +3863,8 @@ impl<P: Persistence> Engine<P> {
                 person: asked.person.clone().filter(|_| kept),
                 goal: shown(&task.launch.prompt).filter(|_| kept),
                 note: note.and_then(shown).filter(|_| kept),
+                why: (task.dispatch.code.clone())
+                    .filter(|_| status == WorkStatus::Failed && end.is_none()),
                 untold,
             })
         });
@@ -4882,6 +4884,7 @@ mod tests {
             person: Some("p-0123456789abcdef".into()),
             goal: Some("Review this project without changing files.".into()),
             note: None,
+            why: None,
             untold: None,
         };
         assert_eq!(told.tasks, [work.clone()], "and nothing handed over yet");
@@ -4893,6 +4896,7 @@ mod tests {
         };
         engine.finish_launch(id, not_sent, &clock(4)).unwrap();
         work.status = WorkStatus::Failed;
+        work.why = Some("busy".into());
         work.untold = Some(TaskWork::NEVER_BEGAN);
         assert_eq!(
             engine.progress(&clock(4), &none, None).tasks,

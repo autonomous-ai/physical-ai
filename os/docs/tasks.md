@@ -10962,6 +10962,9 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   what came of it once it is done or failed. Work a person stopped has none.
   Each is at most 300 characters and ends in `…` when cut; the whole answer
   is in `tasks/read`.
+- **`why`** (contract 0.261) is the dispatch's `code` for work that failed
+  before its agent had it, which has no `note`: `folder_missing`,
+  `engine_not_signed_in`, `start_unsure`.
 - **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the
   work it held. How the work stands is still told, as its acts need that.
 - **Before the hand-over.** Work is told in the pass that starts it, before
@@ -10971,8 +10974,9 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   once its engine has ended the run: from then on none of its acts holds the
   robot.
 - **Kept.** It is in the store with the task, so a restart of pai-tasks tells
-  it again. Work of an earlier start of the lamp is left out: its time is of
-  that start's clock.
+  it again. Work of an earlier start of the lamp is left out, but for what
+  whoever asked aloud is still owed (contract 0.261): its `line_us` is 0, as
+  its time was of that start's clock.
 - It says who asked and what for, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no
   skill reads it (`NEVER_READ`).
 
