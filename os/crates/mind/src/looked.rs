@@ -129,7 +129,13 @@ impl Looked {
                 )
             })
             .collect();
-        let again = if self.reached() {
+        let heard = (self.asked.before.iter()).any(|look| !look.said.is_empty());
+        let again = if self.reached() && heard {
+            " They have heard what you told them, so you say only what is new. If the answer isn't in \
+             this either, tell them so, with what you did find, and leave it there: they can ask you \
+             for more."
+                .to_owned()
+        } else if self.reached() {
             format!(
                 " They still wait for an answer if what they asked isn't in it, if it is too old \
                  to hold now, or if the pages disagree. Then you look again with other words, and \
@@ -753,6 +759,9 @@ mod tests {
                 !words.is_empty(),
                 "{told}"
             );
+            // They still wait for a first word, or have had one and are told what is new.
+            assert_eq!(told.contains("leave it there"), !words.is_empty(), "{told}");
+            assert_eq!(told.contains("They still wait"), words.is_empty(), "{told}");
         }
     }
 
