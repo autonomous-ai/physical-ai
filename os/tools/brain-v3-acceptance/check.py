@@ -4614,15 +4614,16 @@ ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
 
 def scene_made_arrivals(messages, report, args, requests):
     """Whoever walks in, or comes back after a good minute, is told as come once and at once, and the lamp's attention goes to them. Lost
-    from view for some seconds and found under a new number of the eyes', they are the same one as before, and nothing is told. Somebody
-    else is told as come once, and doesn't take the first one's number."""
+    from view for some seconds and found under a new number of the eyes', they are the same one as before, and nothing is told of them,
+    also when somebody else was lost and found in the same looks. Somebody else is told as come once. What the detector only took for a
+    face is nobody: not in view, and not told."""
     looks = on(messages, "humans/faces/tracked")
-    first = {}
+    seen = {}
     for look in looks:
         for face in look.payload.get("faces") or []:
-            if str(face.get("id")).startswith("scene"):
-                first.setdefault(face["id"], look.at_us)
-    came = sorted(first.values())
+            seen.setdefault(str(face.get("id")), []).append(look.at_us)
+    theirs = lambda name: sorted((times for face, times in seen.items() if re.fullmatch(name + r"\d+", face)), key=lambda times: times[0])
+    first, others, blurs = theirs("scene"), theirs("another"), theirs("blur")
     states, news = on(messages, "world/state"), events(messages, "arrived", "left", "face_came", "face_gone")
 
     def track(after, before):
@@ -4631,48 +4632,58 @@ def scene_made_arrivals(messages, report, args, requests):
         return told[-1] if told else None
 
     for number, case in enumerate(the_cases(report, args), 1):
-        name, wrong = f"{number}-{case['what'].replace(' ', '-')}", []
-        if len(came) < case["arrival"]:
+        what = case["what"]
+        name, wrong, right = f"{number}-{what.replace(' ', '-')}", [], ""
+        which = first if "arrival" in case else others if "other" in case else blurs
+        at_n = case["arrival"] - 1 if "arrival" in case else case["other"] if "other" in case else case["blurs"] - 1
+        if len(which) <= at_n:
             one_case(report, name, ["they never came into view: not played"], "")
             continue
-        at = came[case["arrival"] - 1]
+        at, last = which[at_n][0], which[at_n][-1]
         if not [m for m in states if at <= m.at_us < at + 5_000_000]:
             one_case(report, name, ["the virtual lamp had stopped by then: not played"], "")
             continue
-        if case["what"] == "somebody else":
-            there = [m.at_us for m in looks if m.at_us > at and any(f.get("id") == "another0" for f in m.payload.get("faces") or [])]
-            if not there:
-                one_case(report, name, ["nobody else came into view: not played"], "")
-                continue
-            told = [m for m in news if m.payload["kind"] == "face_came" and there[0] <= m.at_us <= there[-1]]
-            if len(told) != 1 or told[0].at_us > there[0] + SECOND_TOLD_US:
-                wrong.append(f"told as come {len(told)} time(s)" if len(told) != 1 else "told as come late")
-            if [m for m in news if m.payload["kind"] in ("arrived", "left") and there[0] <= m.at_us <= there[-1]]:
+        if what == "nobody there":
+            of_it = [str(face) for face in seen if face.startswith("blur")]
+            told = [m.payload["kind"] for m in news if m.payload.get("ref") in of_it]
+            held = {person["track"] for m in states for person in m.payload.get("people") or []} & set(of_it)
+            wrong += ["told: " + ", ".join(told)] if told else []
+            wrong += [f"in view as {len(held)} person(s)"] if held else []
+            right = "three times something like a face, and nobody was told"
+        elif what == "somebody else":
+            told = [m for m in news if m.payload["kind"] == "face_came" and at <= m.at_us <= last]
+            if len(told) != 1:
+                wrong.append(f"told as come {len(told)} time(s)")
+            elif told[0].at_us > at + SECOND_TOLD_US:
+                wrong.append("told as come late")
+            if [m for m in news if m.payload["kind"] in ("arrived", "left") and at <= m.at_us <= last]:
                 wrong.append("told as if nobody had been there")
-            if track(at, there[0]) != track(there[0] + 1_000_000, there[-1]):
+            if track(at - 5_000_000, at) != track(at + 1_000_000, last):
                 wrong.append("the first one has another number")
-            one_case(report, name, wrong, "told once; the first one keeps their number")
-            continue
-        end = min([t for t in came if t > at] + [at + 9_000_000])
-        if case["what"] == "lost and found":
-            lost = max(m.at_us for m in looks if m.at_us < at and m.payload.get("faces"))
-            told = [m.payload["kind"] for m in news if lost <= m.at_us <= end]
-            if told:
-                wrong.append("told: " + ", ".join(told))
-            was, now = track(lost - 5_000_000, lost), track(at, end)
+            right = "told once; the first one keeps their number"
+        elif what == "comes back" or what == "walks in":
+            told = [m for m in news if m.payload["kind"] == "arrived" and at - 500_000 <= m.at_us <= last]
+            if len(told) != 1:
+                wrong.append(f"told as arrived {len(told)} time(s)")
+            elif told[0].at_us > at + ARRIVAL_TOLD_US:
+                wrong.append(f"told only {(told[0].at_us - at) / 1e6:.1f} s after they came")
+            now = track(at, at + 9_000_000)
+            if not any(m.payload.get("track") == now and at <= m.at_us <= at + ARRIVAL_TOLD_US for m in on(messages, "attention/focus") if now):
+                wrong.append("the lamp's attention didn't go to them")
+            right = f"told once, {(told[0].at_us - at) / 1e6:.1f} s after they came, and the lamp attends to them" if told else ""
+        else:
+            lost = first[at_n - 1][-1]
+            # After a few looks: the eyes say whose a face is only once they have seen it.
+            was, now = track(lost - 5_000_000, lost), track(at + 3_000_000, min(last, at + 9_000_000))
             if was is None or was != now:
                 wrong.append("they have another number")
-            one_case(report, name, wrong, f"{case['gone_s']} s out of view: the same one, and nothing told")
-            continue
-        told = [m for m in news if m.payload["kind"] == "arrived" and at - 500_000 <= m.at_us <= end]
-        if len(told) != 1:
-            wrong.append(f"told as arrived {len(told)} time(s)")
-        elif told[0].at_us > at + ARRIVAL_TOLD_US:
-            wrong.append(f"told only {(told[0].at_us - at) / 1e6:.1f} s after they came")
-        theirs = track(at, end)
-        if not any(m.payload.get("track") == theirs and at <= m.at_us <= at + ARRIVAL_TOLD_US for m in on(messages, "attention/focus") if theirs):
-            wrong.append("the lamp's attention didn't go to them")
-        one_case(report, name, wrong, f"told once, {(told[0].at_us - at) / 1e6:.1f} s after they came, and the lamp attends to them" if told else "")
+            # In that time only the other one can be news, and only by a number of their own.
+            theirs_too = [m.payload["kind"] for m in news if lost <= m.at_us <= at + 9_000_000
+                          and not str(m.payload.get("ref") or "").startswith(("another", "blur"))]
+            if theirs_too:
+                wrong.append("told: " + ", ".join(theirs_too))
+            right = f"{case['gone_s']} s out of view: the same one, and nothing told"
+        one_case(report, name, wrong, right)
 
 
 def scene_made_forgets(messages, report, args, requests):

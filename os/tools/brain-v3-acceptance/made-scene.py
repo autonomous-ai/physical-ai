@@ -107,27 +107,41 @@ def forgets(draw):
 
 
 def arrivals(draw):
-    """One person's comings and goings, and somebody else's. They walk in; they are out of view for some seconds, three times, each time
-    found again under a new number of the eyes'; somebody else looks in; and they are away for good and come back."""
+    """One person the eyes know, and who else comes by. They walk in; they are out of view for some seconds, each time found again under
+    the eyes' next number; somebody else looks in; both are lost in one look, as when the head turns, and both found under new numbers;
+    three times the detector takes something small for a face; and they are away for good and come back."""
     def comes():
         return draw.choice(("arrive", "arrive left there", "arrive right there"))
-    events, cases, now = [(5, comes()), (8, "sit")], [{"arrival": 1, "what": "walks in"}], 8.0
-    rounds, arrival, other = ["lost", "lost", "lost", "other", "away"], 1, 0
+    events = [(4, "known p-00000000000000a1"), (5, comes()), (8, "sit")]
+    cases, now = [{"arrival": 1, "what": "walks in"}], 8.0
+    rounds, arrival, others, blurs = ["lost", "lost", "other", "both", "blur", "away"], 1, 0, 0
     draw.shuffle(rounds)
     for what in rounds:
         now += draw.choice((10, 13, 16))
         if what == "other":
             stays = draw.choice((12, 16, 20))
-            events += [(now, "another arrives"), (now + stays, "another leaves")]
-            cases.append({"arrival": arrival, "what": "somebody else", "stays_s": stays})
-            now += stays
-            continue
-        arrival += 1
-        gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
-        # The eyes give a face they lost for longer than 1.5 s a new number, whoever it is.
-        events += [(now, "leave"), (now + gone, "face new"), (now + gone, comes())]
-        cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
-        now += gone
+            events += [(now, "another arrives"), (now + stays, "another leaves"), (now + stays, "another new")]
+            cases.append({"other": others, "what": "somebody else", "stays_s": stays})
+            others, now = others + 1, now + stays
+        elif what == "blur":
+            for _ in range(3):
+                stays = draw.choice((1, 2, 4))
+                events += [(now, "blur"), (now + stays, "blur over")]
+                now, blurs = now + stays + draw.choice((3, 5)), blurs + 1
+            cases.append({"what": "nobody there", "blurs": blurs})
+        elif what == "both":
+            gone = draw.choice((3, 5, 8, 12))
+            events += [(now, "another arrives"), (now + 10, "leave"), (now + 10, "another leaves"), (now + 10 + gone, "face new"),
+                       (now + 10 + gone, "another new"), (now + 10 + gone, comes()), (now + 10 + gone, "another arrives"),
+                       (now + 22 + gone, "another leaves"), (now + 22 + gone, "another new")]
+            arrival, others, now = arrival + 1, others + 2, now + 22 + gone
+            cases.append({"arrival": arrival, "what": "both lost and found", "gone_s": gone})
+        else:
+            arrival += 1
+            gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
+            events += [(now, "leave"), (now + gone, "face new"), (now + gone, comes())]
+            cases.append({"arrival": arrival, "what": "comes back" if what == "away" else "lost and found", "gone_s": gone})
+            now += gone
     events.append((now + 14, "end"))
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
