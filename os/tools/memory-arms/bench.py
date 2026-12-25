@@ -19,9 +19,12 @@ def read(*path):
 
 
 def in_talks(lines):
-    """Each line with its talk: a new one after five quiet minutes."""
+    """Each line with its talk: a new one after five quiet minutes, or the record's own."""
     talk, last = 0, None
     for line in lines:
+        if "talk" in line:
+            yield line
+            continue
         talk += last is None or line["at_ms"] - last > QUIET_MS
         last = line["at_ms"]
         yield {**line, "talk": f"t{talk}"}
