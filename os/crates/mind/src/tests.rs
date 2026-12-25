@@ -6385,6 +6385,24 @@ fn the_talker_is_told_how_long_someone_is_here_and_how_it_stands() {
     assert_eq!(now_note(&json!({})), "");
 }
 
+/// Where the lamp is, from the time zone a person set: the country alone, and nowhere the zone's
+/// name, which read as its town. Nothing before a person has set one, or for one of no country.
+#[test]
+fn the_time_zone_tells_the_country_and_no_town() {
+    let world = json!({"at_ms": 100_000, "zone": "Asia/Ho_Chi_Minh"});
+    let told = prompt(&library::todays(), Some(&world), None, &[]);
+    assert!(
+        told.contains(
+            "\nThe country you are in, by the time zone a person set: Vietnam. It doesn't say which town."
+        ),
+        "{told}"
+    );
+    assert!(!told.contains("Ho_Chi_Minh"), "{told}");
+    for zone in [json!(null), json!("Etc/UTC"), json!("UTC")] {
+        assert_eq!(now_note(&json!({"at_ms": 100_000, "zone": zone})), "");
+    }
+}
+
 /// Both models are told what the light shows, whose it is and since when, in the same words
 /// (contract 0.115's `self.light`): so the talker can say who set it.
 #[test]

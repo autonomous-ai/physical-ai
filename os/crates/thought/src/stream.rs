@@ -2791,14 +2791,17 @@ pub fn picture(world: &Value) -> String {
         "news",
         // For how long it has watched: an age that isn't there hasn't happened in that time.
         "watching_s",
-        // The time zone a person gave it: where it is.
-        "zone",
     ] {
         if let Some(value) = world.get(field)
             && !value.is_null()
         {
             picture.insert(field.to_owned(), value.clone());
         }
+    }
+    // Where it is: the country of the time zone a person gave it, never the zone's name, which is one
+    // town's for all that share its clock and was taken for the lamp's own (26 Dec).
+    if let Some(country) = world["zone"].as_str().and_then(pai_local_time::country_of) {
+        picture.insert("country".to_owned(), Value::String(country));
     }
     if let Some(mood) = world.get("self").and_then(|lamp| lamp.get("mood")) {
         // Never the feeling's name, nor what goes with it: told its own word the stream names it again,

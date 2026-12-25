@@ -508,6 +508,15 @@ fn the_picture_keeps_who_is_here_and_leaves_the_rest() {
     assert_eq!(told, json!({"people": [{"track": "f1", "near": true}]}));
 }
 
+/// The time zone a person set tells the thinking its country, and nowhere the zone's name: a step
+/// that looks something up took it for the town the lamp is in.
+#[test]
+fn the_picture_names_the_country_and_no_town() {
+    let told = picture(&json!({"zone": "Asia/Ho_Chi_Minh"}));
+    assert_eq!(told, json!({"country": "Vietnam"}).to_string());
+    assert_eq!(picture(&json!({"zone": "Etc/UTC"})), "{}");
+}
+
 #[test]
 fn the_picture_keeps_a_laugh_heard_in_the_last_minute_and_the_music_playing() {
     let world = json!({"people_in_view": 1, "heard": {"laughed_ms_ago": 2000}});

@@ -52,8 +52,9 @@ pub mod why {
 pub const DESCRIPTION: &str = "Look something up on the web that you cannot know yourself: the \
 weather, today's news, a score, opening hours, a price, who holds an office. One short query, with \
 the place when it matters. The search doesn't know what day it is: \"now\" and \"today\" mean \
-nothing to it, so for how things stand now the query needs the day, the month and the year. Search \
-at once when asked; never offer to search or ask first. \
+nothing to it, so for how things stand now the query needs the day, the month and the year. It \
+doesn't know where you are either: for what differs from country to country, like a price, the \
+query names the country. Search at once when asked; never offer to search or ask first. \
 What it finds comes a little later, and you tell it then. Never search a place you guessed: if you \
 aren't sure which place they mean, ask first.";
 
