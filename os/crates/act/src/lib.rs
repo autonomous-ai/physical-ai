@@ -1950,6 +1950,7 @@ struct Parts {
     schedule: Sender<turns::Ask>,
     light: Sender<turns::Ask>,
     settings: Sender<turns::Ask>,
+    accounts: Sender<turns::Ask>,
     memory: Sender<turns::Ask>,
     expression: Sender<turns::Ask>,
     tasks: Sender<turns::Ask>,
@@ -1968,6 +1969,7 @@ impl Parts {
             schedule: part("act-schedule"),
             light: part("act-light"),
             settings: part("act-settings"),
+            accounts: part("act-accounts"),
             memory: part("act-memory"),
             expression: part("act-feel"),
             tasks: part("act-tasks"),
@@ -1986,6 +1988,8 @@ impl Parts {
             turns::Ask::Call { name, args, .. } => {
                 let args = json!(args);
                 match pai_msgs::Actor::of_ask(name, &args) {
+                    // A slow account keeps nobody's setting waiting.
+                    _ if name == pai_msgs::SERVICE_SEND => &self.accounts,
                     _ if settings::is_asked_here(name, &args) => &self.settings,
                     pai_msgs::Actor::Voice => &self.volume,
                     pai_msgs::Actor::Light => &self.light,

@@ -6696,7 +6696,7 @@ Topics no group above takes.
 | [`services/prepare/request`](#topic-services-prepare-request) | `pai_msgs/ServicesPrepareRequest` | event | as it happens | not seen on the lamp read | A change in a linked account to make ready, asked by `pai-mind` for a person's line (contract 0.280): `{line, args}`. |
 | [`services/read/reply`](#topic-services-read-reply) | `pai_msgs/ServicesReadReply` | event | as it happens | not seen on the lamp read | `{result}`, what the account holds, or `{why}`, why nothing was read, in words a person can be told. |
 | [`services/read/request`](#topic-services-read-request) | `pai_msgs/ServicesReadRequest` | event | as it happens | not seen on the lamp read | One read in a linked account, asked by `pai-mind` for a person's line: `{line, args}`, `args` as that function takes them |
-| [`services/send/reply`](#topic-services-send-reply) | `pai_msgs/ServicesSendReply` | event | as it happens | not seen on the lamp read | `{result}`, what was done, or `{why}`. |
+| [`services/send/reply`](#topic-services-send-reply) | `pai_msgs/ServicesSendReply` | event | as it happens | not seen on the lamp read | `{result}`, what was done, or `{why, unsure?}`. |
 | [`services/send/request`](#topic-services-send-request) | `pai_msgs/ServicesSendRequest` | event | as it happens | not seen on the lamp read | Their answer to what was read back, by `pai-act` alone: `{line, id, yes}` |
 | [`setup/language`](#topic-setup-language) | `pai_msgs/SetupLanguage` | latest | as it happens | not seen on the lamp read | The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… |
 | [`setup/meeting`](#topic-setup-meeting) | `pai_msgs/SetupMeeting` | latest | as it happens | not seen on the lamp read | What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… |
@@ -8233,7 +8233,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ServicesSendReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-`{result}`, what was done, or `{why}`. One of the two
+`{result}`, what was done, or `{why, unsure?}`. One of the two; `unsure`: it was handed over, and may be done
 
 Fields of `ServicesSendReply` (`crates/msgs/src/services_write.rs`):
 
@@ -8241,13 +8241,15 @@ Fields of `ServicesSendReply` (`crates/msgs/src/services_write.rs`):
 |---|---|---|---|
 | `result` | any JSON (may be absent) | — | What was done, as the account's service said it, or that it was let go of. |
 | `why` | string (may be absent) | — | Why nothing was sent, in words a person can be told, or a short code. |
+| `unsure` | boolean (may be absent) | — | It was handed to the service and no answer came: it may be done all the same, and `why` says so. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
   "result": {},
-  "why": "example"
+  "why": "example",
+  "unsure": true
 }
 ```
 

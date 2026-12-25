@@ -413,7 +413,8 @@ cách khác, vì lời từ chối nói còn thiếu gì. Nội dung tài khoả
 
 "Viết cho Bo là tôi đến muộn" đi bằng `service_write` (hợp đồng [0.280](../contract/0.280.md)), được đưa ra cùng
 cách. Hàm này chuẩn bị lá thư và chưa thay đổi gì. Toàn bộ nội dung được đọc cho họ ở một lượt riêng, kèm câu hỏi
-có làm hay không. Khi họ đã nghe hết lượt ấy, câu tiếp theo của họ được cho biết điều gì đang chờ và có
+có làm hay không. Khi mô hình đã nói xong và họ đã nghe hết lượt ấy, câu tiếp theo của họ được cho biết điều gì đang chờ và có
 `service_send`, chỉ với có hoặc không: mind tự thêm id. Đó là một hành động, nhờ `pai-act`; `pai-services` kiểm tra
-rằng lời đồng ý bắt đầu sau khi chuẩn bị xong, và giữ nó hai phút.
+rằng lời đồng ý bắt đầu sau khi chuẩn bị xong, và giữ nó hai phút. Lệnh dừng, tắt mic hay quên của họ cũng bỏ nó. Khi
+tài khoản không trả lời, họ được cho biết rằng không ai rõ đã làm hay chưa.
 

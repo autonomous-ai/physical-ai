@@ -234,17 +234,20 @@ async fn sent<H: Http, M: Mail>(
     if answer["ok"] == true {
         ServicesSendReply {
             result: Some(answer["result"].take()),
-            why: None,
+            ..Default::default()
         }
     } else {
-        none(answer["error"].as_str().unwrap_or("failed"))
+        ServicesSendReply {
+            unsure: answer["unsure"] == true,
+            ..none(answer["error"].as_str().unwrap_or("failed"))
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::serve::tests::linked_gmail;
+    use crate::serve::tests::{linked_gmail, linked_gmail_that};
     use pai_bus::service::Client;
     use std::time::Instant;
 
@@ -363,5 +366,28 @@ mod tests {
         let let_go = runtime.block_on(sent(&no, &services, &handed, &called));
         assert!(let_go.result.is_some(), "{let_go:?}");
         assert!(services.waits(&id).is_none());
+    }
+
+    /// Gmail took it and gave no answer: told as that, and it waits no longer.
+    #[test]
+    fn a_send_nobody_answered_is_told_as_unsure() {
+        let (_kept, services) = linked_gmail_that(true);
+        let runtime = runtime().unwrap();
+        let mail = json!({"line": "l-1", "args": {"service": "gmail", "action": "send_mail",
+            "to": ["bo@example.test"], "subject": "Friday", "text": "Dinner."}});
+        let id = (runtime.block_on(prepared(&mail, true, &services)).ready).unwrap();
+        let handed: HandedOver = Arc::new(std::sync::Mutex::new(Some((id.id.clone(), 5))));
+        let mut called = Called::default();
+        called.take(&verdict("l-2", true, json!({})), 10);
+        let yes = json!({"line": "l-2", "id": id.id, "yes": true});
+        let told = runtime.block_on(sent(&yes, &services, &handed, &called));
+        told.check().unwrap();
+        assert!(told.unsure && told.result.is_none(), "{told:?}");
+        let why = told.why.unwrap();
+        assert!(
+            why.starts_with("nobody can tell whether it was done"),
+            "{why}"
+        );
+        assert!(services.waits(&id.id).is_none());
     }
 }

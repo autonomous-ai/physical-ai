@@ -80,6 +80,9 @@ impl ServicesPrepareReply {
     }
 }
 
+/// Why a [`SERVICE_SEND`] act has no end anybody knows: it was handed over, and may be done.
+pub const MAY_BE_DONE: &str = "may_be_done";
+
 /// The person's answer to what was read back, by the action layer alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServicesSendRequest {
@@ -132,6 +135,9 @@ pub struct ServicesSendReply {
     /// Why nothing was sent, in words a person can be told, or a short code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// It was handed to the service and no answer came: it may be done all the same, and `why` says so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unsure: bool,
 }
 
 impl ServicesSendReply {
@@ -146,7 +152,7 @@ impl ServicesSendReply {
     }
 
     pub fn check(&self) -> Result<(), Invalid> {
-        (self.result.is_some() != self.why.is_some())
+        (self.result.is_some() != self.why.is_some() && !(self.unsure && self.result.is_some()))
             .then_some(())
             .ok_or_else(|| Invalid("it was done, or there is why it wasn't".into()))
     }

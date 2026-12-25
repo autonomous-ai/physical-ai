@@ -496,7 +496,8 @@ may ask otherwise, as the refusal says what is missing. What the account holds i
 
 "Write to Bo that I'm late" goes by `service_write` (contract [0.280](contract/0.280.md)), offered the same way.
 It makes the mail ready and changes nothing. All of it is read to them in a turn of its own, which asks whether to
-do it. Once they heard that turn whole, their next line is told what waits and offered `service_send`, with a yes
+do it. Once the model finished that turn and they heard all of it, their next line is told what waits and offered `service_send`, with a yes
 or no and nothing more: the mind adds the id. That is an act, asked of `pai-act`; `pai-services` checks that the
-yes began after it was made ready, and keeps it two minutes.
+yes began after it was made ready, and keeps it two minutes. Their stop, mute or forget lets go of it too. When the
+account gave no answer, they are told that nobody knows whether it was done.
 

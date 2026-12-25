@@ -34,7 +34,14 @@ use base64::{
     engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
 };
 use serde_json::{Value, json};
-use std::{future::Future, sync::Arc, time::Duration};
+use std::{
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 
 pub const IMAP_HOST: &str = "imap.gmail.com";
@@ -88,6 +95,8 @@ pub enum Failure {
     /// No answer, a broken one, or a command refused after login. Which
     /// one is said only to the journal ([`Imap`]'s `why`).
     Unreached,
+    /// It was handed over whole, and no answer says whether Gmail took it.
+    MayHaveGone,
     /// The draft a change names is no longer in Drafts: deleted or sent
     /// in Gmail itself. Nothing was changed.
     DraftGone,
@@ -102,10 +111,21 @@ impl Failure {
             Self::Refused => "Gmail refused the app password",
             Self::SignInRefused => "Google refused the Gmail sign-in",
             Self::Unreached => "Gmail couldn't be reached",
+            Self::MayHaveGone => "Gmail had all of it and gave no answer",
             Self::DraftGone => "that draft is no longer in Gmail's Drafts",
             Self::OldDraftKept => {
                 "the new draft was saved, but the old one is still in Gmail's Drafts"
             }
+        }
+    }
+}
+
+impl Failure {
+    /// A change's failure: whether it may have been made all the same.
+    pub(crate) fn not_done(self) -> net::NotDone {
+        net::NotDone {
+            why: self.words().to_owned(),
+            unsure: self == Self::MayHaveGone,
         }
     }
 }
@@ -1977,6 +1997,8 @@ pub struct Imap<S> {
     /// the limit reached or the server's status and code; never anything
     /// of a mail, a mailbox's name, the words searched or the login.
     why: Option<String>,
+    /// Whether a mail was handed over whole and not refused: a draft to save.
+    handed: Arc<AtomicBool>,
 }
 
 /// Before a UID from All Mail in a mail's id over IMAP (`all41`); a bare
@@ -2334,6 +2356,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
             search_keep: None,
             step: "the greeting",
             why: None,
+            handed: Arc::default(),
         }
     }
 
@@ -2470,6 +2493,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
                 }
                 let mut rest = literal.to_vec();
                 rest.extend_from_slice(b"\r\n");
+                self.handed.store(true, Ordering::Relaxed);
                 self.write(&rest).await?;
             }
         }
@@ -2579,7 +2603,13 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Imap<S> {
         self.run_status(&format!("APPEND {mailbox} (\\Draft \\Seen)"), Some(message))
             .await
             .map(|(_, status)| appended_uid(&status))
-            .map_err(|_| Failure::Unreached)
+            .map_err(|failure| {
+                // Refused, it surely isn't there.
+                if failure == Failure::Refused {
+                    self.handed.store(false, Ordering::Relaxed);
+                }
+                Failure::Unreached
+            })
     }
 
     /// CAPABILITY: whether the server offers UIDPLUS (RFC 4315), whose
@@ -2886,6 +2916,20 @@ async fn read_on<S: AsyncRead + AsyncWrite + Unpin>(
 /// 2 s LOGOUT could end past it).
 pub const DRAFT_WITHIN: Duration = Duration::from_secs(15);
 
+/// `work`, which may save a draft, all within `within`: with no answer once the draft was handed over
+/// ([`Imap::handed`]), it is [`Failure::MayHaveGone`].
+async fn appended<T, W: Future<Output = Result<T, Failure>>>(
+    within: Duration,
+    work: impl FnOnce(Arc<AtomicBool>) -> W,
+) -> Result<T, Failure> {
+    let handed = Arc::new(AtomicBool::new(false));
+    let done = tokio::time::timeout(within, work(handed.clone())).await;
+    match done.unwrap_or(Err(Failure::Unreached)) {
+        Err(Failure::Unreached) if handed.load(Ordering::Relaxed) => Err(Failure::MayHaveGone),
+        done => done,
+    }
+}
+
 /// One draft saved on the stream `connect` gives: login, Drafts found by
 /// its `\Drafts` flag (else [`DRAFTS_FALLBACK`]), `message` appended to it
 /// as a draft, all within `within`. Nothing is sent: no SMTP is spoken, and
@@ -2904,16 +2948,16 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     C: Future<Output = Result<S, Failure>>,
 {
-    let (mut imap, uid) = tokio::time::timeout(within, async {
+    let (mut imap, uid) = appended(within, |handed| async move {
         let mut imap = Imap::new(connect.await?);
+        imap.handed = handed;
         imap.greet().await?;
         imap.login(user, pass).await?;
         let drafts = imap.drafts().await?;
         let uid = imap.append_draft(&drafts, message).await?;
         Ok::<_, Failure>((imap, uid))
     })
-    .await
-    .map_err(|_| Failure::Unreached)??;
+    .await?;
     tokio::spawn(async move { imap.logout().await });
     Ok(uid)
 }
@@ -2954,8 +2998,9 @@ where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     C: Future<Output = Result<S, Failure>>,
 {
-    let (mut imap, made) = tokio::time::timeout(within, async {
+    let (mut imap, made) = appended(within, |handed| async move {
         let mut imap = Imap::new(connect.await?);
+        imap.handed = handed;
         imap.greet().await?;
         imap.login(user, pass).await?;
         let uidplus = imap.uidplus().await?;
@@ -2991,8 +3036,7 @@ where
             Err(_) => Err(Failure::Unreached),
         }
     })
-    .await
-    .map_err(|_| Failure::Unreached)??;
+    .await?;
     tokio::spawn(async move { imap.logout().await });
     Ok(made)
 }
@@ -3125,15 +3169,39 @@ async fn smtp_say<S: AsyncRead + AsyncWrite + Unpin>(
     smtp_reply(io).await
 }
 
+/// [`send_mail`] on the stream `connect` gives, all within `within`.
+pub async fn send_over<S, C>(
+    connect: C,
+    user: &str,
+    pass: &str,
+    out: &Outgoing,
+    message: &[u8],
+    within: Duration,
+) -> Result<(), Failure>
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+    C: Future<Output = Result<S, Failure>>,
+{
+    let handed = AtomicBool::new(false);
+    let sent = async { send_mail(connect.await?, user, pass, out, message, &handed).await };
+    match tokio::time::timeout(within, sent).await {
+        Ok(sent) => sent,
+        Err(_) if handed.load(Ordering::Relaxed) => Err(Failure::MayHaveGone),
+        Err(_) => Err(Failure::Unreached),
+    }
+}
+
 /// One message sent: EHLO, AUTH (PLAIN, else LOGIN), MAIL, RCPT for each
 /// recipient, DATA, QUIT. A refused AUTH is [`Failure::Refused`]; anything
-/// else refused is [`Failure::Unreached`] and nothing is sent.
+/// else refused is [`Failure::Unreached`] and nothing is sent. `handed` from the message's own words on:
+/// with no answer to them it is [`Failure::MayHaveGone`].
 pub async fn send_mail<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
     user: &str,
     pass: &str,
     out: &Outgoing,
     message: &[u8],
+    handed: &AtomicBool,
 ) -> Result<(), Failure> {
     let mut io = BufReader::new(stream);
     let expect = |(code, _): (u16, Vec<String>), wanted: &[u16]| {
@@ -3204,7 +3272,9 @@ pub async fn send_mail<S: AsyncRead + AsyncWrite + Unpin>(
     expect(smtp_say(&mut io, b"DATA\r\n").await?, &[354])?;
     let mut data = message.to_vec();
     data.extend_from_slice(b".\r\n");
-    expect(smtp_say(&mut io, &data).await?, &[250])?;
+    handed.store(true, Ordering::Relaxed);
+    let answer = smtp_say(&mut io, &data).await;
+    expect(answer.map_err(|_| Failure::MayHaveGone)?, &[250])?;
     let _ = tokio::time::timeout(Duration::from_secs(2), smtp_say(&mut io, b"QUIT\r\n")).await;
     Ok(())
 }
@@ -3465,11 +3535,8 @@ impl Mail for Gmail {
     async fn send(&self, user: &str, pass: &str, out: &Outgoing) -> Result<(), Failure> {
         let id = crate::writes::random_id();
         let text = message(user, out, &rfc5322_date(crate::now_secs()), &id);
-        tokio::time::timeout(WITHIN, async {
-            send_mail(connect(SMTP_HOST, SMTP_PORT).await?, user, pass, out, &text).await
-        })
-        .await
-        .map_err(|_| Failure::Unreached)?
+        let stream = connect(SMTP_HOST, SMTP_PORT);
+        send_over(stream, user, pass, out, &text, WITHIN).await
     }
 
     async fn draft(&self, user: &str, pass: &str, out: &Outgoing) -> Result<Option<u32>, Failure> {
@@ -4665,7 +4732,15 @@ pub(crate) mod tests {
         ];
         let (sent, heard) = run(async {
             let server = tokio::spawn(scripted(server, "220 ready\r\n", replies));
-            let sent = send_mail(client, "a@b.c", "app pw", &out, &text).await;
+            let sent = send_mail(
+                client,
+                "a@b.c",
+                "app pw",
+                &out,
+                &text,
+                &AtomicBool::new(false),
+            )
+            .await;
             (sent, server.await.unwrap())
         });
         sent.unwrap();
@@ -4682,11 +4757,62 @@ pub(crate) mod tests {
                 "220 ready\r\n",
                 vec!["250 AUTH PLAIN\r\n".into(), "535 no\r\n".into()],
             ));
-            let refused = send_mail(client, "a@b.c", "x", &out, &text).await;
+            let refused =
+                send_mail(client, "a@b.c", "x", &out, &text, &AtomicBool::new(false)).await;
             (refused, server.await.unwrap())
         });
         assert_eq!(refused, Err(Failure::Refused));
         assert!(!heard.contains("MAIL FROM"));
+    }
+
+    /// From the message's own words on, no answer means that it may have gone: the connection broke, or
+    /// the time ran out. Before them, and refused after them, it surely didn't.
+    #[test]
+    fn a_mail_handed_over_with_no_answer_may_have_gone() {
+        let out = Outgoing {
+            to: vec!["mom@home.test".into()],
+            cc: Vec::new(),
+            subject: "Friday".into(),
+            text: "Home by 7.".into(),
+        };
+        let text = message("a@b.c", &out, &rfc5322_date(0), "id1");
+        let sent = |last: &[&str], hold: u64| {
+            let first = ["250 AUTH PLAIN\r\n", "235 ok\r\n", "250 ok\r\n"];
+            let replies = first.iter().chain(last).map(|it| (*it).to_owned());
+            let (replies, hold) = (replies.collect(), Duration::from_millis(hold));
+            let (client, server) = duplex(1 << 16);
+            run(async {
+                tokio::spawn(scripted_holding(server, "220 ready\r\n", replies, hold));
+                let within = Duration::from_millis(300);
+                send_over(async { Ok(client) }, "a@b.c", "pw", &out, &text, within).await
+            })
+        };
+        let (taken, go) = ("250 ok\r\n", "354 go\r\n");
+        assert_eq!(sent(&[taken, go, "250 queued\r\n"], 0), Ok(()));
+        assert_eq!(sent(&[taken, go], 0), Err(Failure::MayHaveGone));
+        assert_eq!(sent(&[taken, go], 2_000), Err(Failure::MayHaveGone));
+        assert_eq!(sent(&[taken, go, "552 no\r\n"], 0), Err(Failure::Unreached));
+        assert_eq!(sent(&[taken], 0), Err(Failure::Unreached));
+        assert_eq!(sent(&[taken], 2_000), Err(Failure::Unreached));
+    }
+
+    /// The same for a draft to save.
+    #[test]
+    fn a_draft_handed_over_with_no_answer_may_be_saved() {
+        let saved = |last: &[&str]| {
+            let mut replies = vec![
+                "A1 OK\r\n".to_owned(),
+                format!("{LIST_VI_DRAFTS}A2 OK listed\r\n"),
+            ];
+            replies.extend(last.iter().map(|it| (*it).to_owned()));
+            scripted_draft(b"Subject: s\r\n\r\nt\r\n", replies).0
+        };
+        assert_eq!(saved(&["+ Ready\r\n"]), Err(Failure::MayHaveGone));
+        assert_eq!(
+            saved(&["+ Ready\r\n", "A3 NO full\r\n"]),
+            Err(Failure::Unreached)
+        );
+        assert_eq!(saved(&["A3 NO full\r\n"]), Err(Failure::Unreached));
     }
 
     #[test]

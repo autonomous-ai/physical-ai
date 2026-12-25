@@ -6,7 +6,7 @@
 use crate::catalog::{self, Method};
 use crate::mail::{self, Failure, Mail, MailAsk, MailItem, Pick};
 use crate::mcp::{self, Client, Endpoint};
-use crate::net::{self, Call, Http};
+use crate::net::{self, Call, Http, NotDone};
 use crate::reads::{self, ANSWER_MOST, Asker, Plan};
 use crate::refresh::Backend;
 use crate::store::{Entry, Store};
@@ -734,7 +734,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                     held["next"] = json!(RUN_HELD);
                     Ok(held)
                 }
-                Err(why) => Err(why),
+                Err(not) => Err(not.why),
             },
             _ => Err(RUN_READS_AND_WRITES_ONLY.into()),
         };
@@ -983,12 +983,16 @@ impl<H: Http, M: Mail> Services<H, M> {
     /// security mail out where the owner's own masks it
     /// ([`reads::owner_mails_quoted`]).
     async fn tool_as(&self, line: &str, asker: Asker) -> Value {
+        let mut unsure = false;
         let answer = match parse_tool(line.trim_end_matches(['\r', '\n'])) {
             Err(why) => Err(why),
             Ok((name, args)) => match name.as_str() {
                 tools::CONNECTED => Ok(self.connected()),
                 tools::READ => self.read(&args, asker).await,
-                tools::WRITE => self.write(&args).await,
+                tools::WRITE => self.write(&args).await.map_err(|not| {
+                    unsure = not.unsure;
+                    not.why
+                }),
                 // The voice's own calls, never offered to its model: the
                 // owner's yes to a made skill's writes, and what they sent.
                 skill_writes::APPROVE if asker == Asker::Owner => {
@@ -1032,6 +1036,8 @@ impl<H: Http, M: Mail> Services<H, M> {
         };
         let answer = match answer {
             Ok(result) => json!({"ok": true, "result": result}),
+            // It may have been done all the same.
+            Err(why) if unsure => json!({"ok": false, "error": why, "unsure": true}),
             Err(why) => json!({"ok": false, "error": why}),
         };
         if answer.to_string().len() < ANSWER_MOST {
@@ -1304,7 +1310,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         };
         let answer = match self.send(service, &entry, pending).await {
             Ok(answer) => answer,
-            Err(why) => return refused(why),
+            Err(not) => return refused(not.why),
         };
         let told = skill_writes::Told {
             skill: skill.to_owned(),
@@ -1462,7 +1468,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         url: String,
         body: Option<Body>,
         write: bool,
-    ) -> Result<String, String> {
+    ) -> Result<String, NotDone> {
         let event = writes::names_event(service.code, &url);
         let reply = self
             .send_with_token(service, entry, method, url, body, write)
@@ -1522,7 +1528,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         if link_refused(&reply) {
             self.mark_refused(service, entry);
         }
-        Self::answer(service, entry, &reply, false)
+        Ok(Self::answer(service, entry, &reply, false)?)
     }
 
     /// An answer's body, the token scrubbed from it; an error status in
@@ -1532,7 +1538,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         entry: &Entry,
         reply: &net::Reply,
         write: bool,
-    ) -> Result<String, String> {
+    ) -> Result<String, NotDone> {
         let name = service.name;
         // Gmail's and Ask Grok's error status to the journal, which the words below may
         // not tell (any other is "answered with an error"); nothing of its
@@ -1549,19 +1555,23 @@ impl<H: Http, M: Mail> Services<H, M> {
             200..=299 => {}
             // A write the link's scopes don't allow, as Google says it.
             401 | 403 if write && writes::scope_refused(&reply.body) => {
-                return Err(no_permission(service, writes::what_written(service.code)));
+                return Err(no_permission(service, writes::what_written(service.code)).into());
             }
             // The send-only Google sign-in, checked at `set` by its fields
             // alone, is first told refused here, in `set`'s words for one.
             401 | 403 if service.code == "gmail-app" => {
                 return Err(Failure::SignInRefused.words().into());
             }
-            403 => return Err(forbidden(name, &reply.body)),
-            401 => return Err(relink(name)),
-            400 if key_refused(service.code, reply) => return Err(relink(name)),
-            404 => return Err(format!("{name} has no such item")),
-            429 => return Err(format!("{name} is busy: try again in a while")),
-            _ => return Err(format!("{name} answered with an error")),
+            403 => return Err(forbidden(name, &reply.body).into()),
+            401 => return Err(relink(name).into()),
+            400 if key_refused(service.code, reply) => return Err(relink(name).into()),
+            404 => return Err(format!("{name} has no such item").into()),
+            429 => return Err(format!("{name} is busy: try again in a while").into()),
+            // Its own fault, which doesn't say how far it came.
+            500..=599 if write => {
+                return Err(NotDone::unsure(format!("{name} answered with an error")));
+            }
+            _ => return Err(format!("{name} answered with an error").into()),
         }
         let text = String::from_utf8_lossy(&reply.body);
         Ok(net::scrub(
@@ -1579,7 +1589,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         url: String,
         body: Option<Body>,
         write: bool,
-    ) -> Result<net::Reply, String> {
+    ) -> Result<net::Reply, NotDone> {
         let call = Self::token_call(service, entry, method, url, body, write)?;
         self.http.send(call).await
     }
@@ -1691,7 +1701,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 // A mail deleted between the list and its get is left out
                 // of a list's read, not the read's end (El's P3 on #5120).
                 let text = match get(mail::api_message_url(&id, whole)?).await {
-                    Err(why) if !whole && why == gone => continue,
+                    Err(not) if !whole && not.why == gone => continue,
                     answer => answer?,
                 };
                 match mail::api_item(&text, whole) {
@@ -1985,21 +1995,21 @@ impl<H: Http, M: Mail> Services<H, M> {
         prepared
     }
 
-    async fn write(&self, args: &Value) -> Result<Value, String> {
+    async fn write(&self, args: &Value) -> Result<Value, NotDone> {
         self.write_for(args, None).await
     }
 
     /// [`Self::write`], for the skill `run` names when a skill's run
     /// prepares it: a read-back too long for the voice's one note
     /// ([`run_read_back_room`]) is refused before it is held.
-    async fn write_for(&self, args: &Value, run: Option<&str>) -> Result<Value, String> {
+    async fn write_for(&self, args: &Value, run: Option<&str>) -> Result<Value, NotDone> {
         let args = &self.gmail_args(args);
         let Some(send_id) = args.get("send_id").and_then(Value::as_str) else {
             let (service, entry) = self.linked(args).await?;
             // Refused before it is prepared or held, and nothing is asked of
             // the service, when the link's own scopes don't allow it.
             if let Some(what) = writes::scope_missing(service.code, args, &entry) {
-                return Err(no_permission(service, what));
+                return Err(no_permission(service, what).into());
             }
             let mut pending = if service.mcp.is_some() {
                 self.mcp_prepare(service, &entry, args).await?
@@ -2056,7 +2066,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 let room = run_read_back_room(skill, pending.service);
                 let bytes = run_read_back_bytes(&read_back);
                 if bytes > room {
-                    return Err(run_too_long(room, bytes));
+                    return Err(run_too_long(room, bytes).into());
                 }
             }
             let send_id = self.desk.hold(pending, Instant::now());
@@ -2102,7 +2112,8 @@ impl<H: Http, M: Mail> Services<H, M> {
                         "not sent: the {} link changed; nothing was sent",
                         service.name
                     )
-                },
+                }
+                .into(),
             );
         }
         // Sent only with the link it was read back for: the very entry this
@@ -2132,7 +2143,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             };
             if let Err(why) = taken {
                 eprintln!("pai-services: a skill run's write refused: {why}");
-                return Err(format!("not sent: {why}"));
+                return Err(format!("not sent: {why}").into());
             }
         }
         let answer = self.send(service, &entry, pending).await?;
@@ -2152,7 +2163,7 @@ impl<H: Http, M: Mail> Services<H, M> {
         service: &'static catalog::Service,
         entry: &Entry,
         pending: writes::Pending,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, NotDone> {
         let entry = entry.clone();
         // What a write made, when its service says: a new Drive file's name
         // and link.
@@ -2182,26 +2193,26 @@ impl<H: Http, M: Mail> Services<H, M> {
                     true,
                 )
                 .await
-                .map_err(|why| format!("not sent: {why}"))?;
+                .map_err(|not| not.told("not sent", service.name))?;
             }
             Action::Mail(out) => {
                 self.mail
                     .send(&entry.account(), &app_password(&entry), &out)
                     .await
-                    .map_err(|failure| format!("not sent: {}", failure.words()))?;
+                    .map_err(|failure| failure.not_done().told("not sent", service.name))?;
             }
             // Saved in Drafts over the app password's IMAP, never sent: a
             // link made with a Google sign-in since it was prepared saves
             // nothing.
             Action::Draft(_) if entry.oauth() || service.code != "gmail" => {
-                return Err(format!("not saved: {}", writes::NO_DRAFTS));
+                return Err(format!("not saved: {}", writes::NO_DRAFTS).into());
             }
             Action::Draft(out) => {
                 let uid = self
                     .mail
                     .draft(&entry.account(), &app_password(&entry), &out)
                     .await
-                    .map_err(|failure| format!("not saved: {}", failure.words()))?;
+                    .map_err(|failure| failure.not_done().told("not saved", service.name))?;
                 eprintln!("pai-services: a confirmed draft was saved in Gmail's Drafts");
                 answer = json!({"sent": false, "saved": true, "service": service.name});
                 draft_id = uid.map(|uid| format!("{}{uid}", mail::DRAFTS_ID));
@@ -2209,7 +2220,7 @@ impl<H: Http, M: Mail> Services<H, M> {
             // Changed over the app password's IMAP alone, as a draft is
             // saved.
             Action::DraftEdit { .. } if entry.oauth() || service.code != "gmail" => {
-                return Err(format!("not saved: {}", writes::NO_DRAFT_EDITS));
+                return Err(format!("not saved: {}", writes::NO_DRAFT_EDITS).into());
             }
             Action::DraftEdit { uid, out } => {
                 let (done, not) = if out.is_some() {
@@ -2222,8 +2233,8 @@ impl<H: Http, M: Mail> Services<H, M> {
                     .edit_draft(&entry.account(), &app_password(&entry), uid, out.as_ref())
                     .await
                     .map_err(|failure| match failure {
-                        Failure::DraftGone => format!("{not}: {}", writes::DRAFT_GONE),
-                        failure => format!("{not}: {}", failure.words()),
+                        Failure::DraftGone => format!("{not}: {}", writes::DRAFT_GONE).into(),
+                        failure => failure.not_done().told(not, service.name),
                     })?;
                 eprintln!("pai-services: a confirmed draft in Gmail's Drafts was {done}");
                 answer = if out.is_some() {
@@ -2239,7 +2250,7 @@ impl<H: Http, M: Mail> Services<H, M> {
                 let text = self
                     .call(service, &entry, method, url, body, true)
                     .await
-                    .map_err(|why| format!("not sent: {why}"))?;
+                    .map_err(|not| not.told("not sent", service.name))?;
                 // The event's id, so it can be changed or cancelled later.
                 event_id = (service.code == "google_calendar")
                     .then(|| serde_json::from_str::<Value>(&text).ok())
@@ -2264,13 +2275,16 @@ impl<H: Http, M: Mail> Services<H, M> {
                         true,
                     )
                     .await
-                    .map_err(|why| format!("not made: {why}"))?;
+                    .map_err(|not| not.told("not made", service.name))?;
                 made = Some(writes::made(&answer));
             }
             Action::Mcp { tool, arguments } => {
                 let endpoint = Endpoint::new(service, &entry)?;
+                // Only the call itself makes the change: what comes before it surely didn't.
+                let called = AtomicBool::new(false);
                 let sequence = async {
                     let mut client = Client::open(&self.http, &endpoint).await?;
+                    called.store(true, Ordering::Relaxed);
                     client.call(&tool, &arguments).await
                 };
                 let result = tokio::time::timeout(mcp::WITHIN, sequence).await;
@@ -2278,10 +2292,15 @@ impl<H: Http, M: Mail> Services<H, M> {
                     self.mark_refused(service, &entry);
                 }
                 let result = result
-                    .map_err(|_| format!("{} didn't answer in time", service.name))?
-                    .map_err(|why| format!("not sent: {why}"))?;
+                    .unwrap_or_else(|_| {
+                        Err(NotDone {
+                            why: format!("{} didn't answer in time", service.name),
+                            unsure: called.load(Ordering::Relaxed),
+                        })
+                    })
+                    .map_err(|not| not.told("not sent", service.name))?;
                 if result.get("isError").and_then(Value::as_bool) == Some(true) {
-                    return Err(format!("{} answered that the call failed", service.name));
+                    return Err(format!("{} answered that the call failed", service.name).into());
                 }
             }
         }
@@ -2693,7 +2712,7 @@ pub(crate) mod tests {
     }
 
     impl Http for FakeHttp {
-        async fn send(&self, call: Call) -> Result<Reply, String> {
+        async fn send(&self, call: Call) -> Result<Reply, NotDone> {
             self.calls.lock().unwrap().push(call);
             Ok(Reply {
                 status: if self.status == 0 { 200 } else { self.status },
@@ -2715,6 +2734,8 @@ pub(crate) mod tests {
         edits: Mutex<Vec<(u32, Option<Outgoing>)>>,
         /// UIDs no longer in Drafts.
         gone: Mutex<Vec<u32>>,
+        /// It takes each mail and gives no answer.
+        silent: AtomicBool,
     }
 
     impl Mail for FakeMail {
@@ -2738,7 +2759,10 @@ pub(crate) mod tests {
         async fn send(&self, user: &str, pass: &str, out: &Outgoing) -> Result<(), Failure> {
             self.login(user, pass).await?;
             self.sent.lock().unwrap().push(out.clone());
-            Ok(())
+            match self.silent.load(Ordering::Relaxed) {
+                true => Err(Failure::MayHaveGone),
+                false => Ok(()),
+            }
         }
         /// The inbox's mail of that id, the chosen attachment's text its
         /// name repeated, unless the mail is a security one.
@@ -2834,8 +2858,16 @@ pub(crate) mod tests {
 
     /// Gmail linked, with Mom's mail and a bank's code in it, and its folder.
     pub(crate) fn linked_gmail() -> (tempfile::TempDir, Arc<Services<impl Http, impl Mail>>) {
+        linked_gmail_that(false)
+    }
+
+    /// The same: `silent`, it takes each mail and gives no answer.
+    pub(crate) fn linked_gmail_that(
+        silent: bool,
+    ) -> (tempfile::TempDir, Arc<Services<impl Http, impl Mail>>) {
         let dir = tempfile::tempdir().unwrap();
         let services = services(dir.path(), "");
+        services.mail.silent.store(silent, Ordering::Relaxed);
         let link = json!({
             "auth_type": "pat",
             "api_key": "goodpassword",
@@ -5681,7 +5713,7 @@ pub(crate) mod tests {
     }
 
     impl Http for FakeGmailApi {
-        async fn send(&self, call: Call) -> Result<Reply, String> {
+        async fn send(&self, call: Call) -> Result<Reply, NotDone> {
             self.calls.lock().unwrap().push(call.clone());
             let bearer = call
                 .headers
@@ -6871,7 +6903,7 @@ pub(crate) mod tests {
         /// body; the sends counted.
         struct Refusing(Mutex<usize>, &'static str);
         impl Http for Refusing {
-            async fn send(&self, call: Call) -> Result<Reply, String> {
+            async fn send(&self, call: Call) -> Result<Reply, NotDone> {
                 if call.url.ends_with("/profile") {
                     return Ok(Reply {
                         status: 200,
@@ -6917,6 +6949,47 @@ pub(crate) mod tests {
             let answer = run(services.tool(&mail_send("gmail", &id)));
             assert_eq!(answer["error"], said);
             assert_eq!(*services.http.0.lock().unwrap(), 1);
+        }
+    }
+
+    /// A mail that was handed over and not answered may have gone, and is never told as not sent: the
+    /// connection broke, or Gmail failed on it. Refused, or never reached, it surely didn't go.
+    #[test]
+    fn a_send_with_no_answer_is_told_as_one_that_may_have_gone() {
+        /// Gmail that gives its profile, and this to each send.
+        struct Ends(Result<u16, NotDone>);
+        impl Http for Ends {
+            async fn send(&self, call: Call) -> Result<Reply, NotDone> {
+                let profile = call.url.ends_with("/profile");
+                Ok(Reply {
+                    status: if profile { 200 } else { self.0.clone()? },
+                    body: br#"{"emailAddress":"me@work.test"}"#.to_vec(),
+                    ..Reply::default()
+                })
+            }
+        }
+        for (end, unsure) in [
+            (Err(NotDone::unsure("the service gave no answer")), true),
+            (Ok(503), true),
+            (Err("the service couldn't be reached".into()), false),
+            (Ok(400), false),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = Store(dir.path().join("s"));
+            let services = Services::new(store, Ends(end.clone()), FakeMail::default(), None);
+            let (answer, _) = run(services.admin(&gmail_with(
+                "planted-gmail-4710",
+                json!(["https://www.googleapis.com/auth/gmail.send"]),
+            )));
+            assert_eq!(answer["ok"], true, "{answer}");
+            let ready = run(services.tool(&mail_ask("gmail")));
+            let id = ready["result"]["send_id"].as_str().unwrap();
+            let answer = run(services.tool(&mail_send("gmail", id)));
+            assert_eq!(answer["ok"], false, "{answer}");
+            assert_eq!(answer["unsure"] == true, unsure, "{end:?}: {answer}");
+            let why = answer["error"].as_str().unwrap();
+            assert_eq!(why.starts_with("not sent: "), !unsure, "{why}");
+            assert_eq!(why.contains("look in Gmail"), unsure, "{why}");
         }
     }
 
@@ -7141,7 +7214,7 @@ pub(crate) mod tests {
     }
 
     impl Http for FakeCalendar {
-        async fn send(&self, call: Call) -> Result<Reply, String> {
+        async fn send(&self, call: Call) -> Result<Reply, NotDone> {
             self.calls.lock().unwrap().push(call);
             let (status, body) = self
                 .answers

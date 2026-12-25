@@ -1057,8 +1057,9 @@ pub struct Mind {
     owed: std::sync::Mutex<Vec<owed::Owed>>,
     /// What is looked up on the web and not told yet ([`looked`]).
     looked: looked::LookedUp,
-    /// The change in an account that was read back to them and waits for their yes ([`accounts`]).
-    waits: std::sync::Mutex<Option<accounts::Waits>>,
+    /// The change in an account that was read back to them and waits for their yes ([`accounts`]), and
+    /// who asked for it.
+    waits: std::sync::Mutex<Option<(looked::AskedFor, accounts::Waits)>>,
     /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
     owed_line_us: AtomicU64,
 }

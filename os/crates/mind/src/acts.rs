@@ -29,8 +29,8 @@ use pai_bus::service::Client;
 use pai_bus::service::Writer;
 use pai_msgs::memory_asked::{Keep, TakeBack};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, Priority, RobotOutcome,
-    SERVICE_SEND, StepAction,
+    ActAskReply, ActFrom, ActLibrary, ActRequest, ActionKind, Actor, Claim, MAY_BE_DONE, Priority,
+    RobotOutcome, SERVICE_SEND, StepAction,
 };
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
@@ -662,7 +662,12 @@ fn closed(args: &Value) -> Option<String> {
 /// short code why. With the code alone the talk said it was done in 34 of 60 answers, and in none
 /// with this. Told as not known, where no answer came, it said so more often still (contract 0.226).
 pub fn not_taken(why: &str) -> Value {
-    json!({"ok": false, "state": "not_done", "why": why})
+    // Nobody knows its end: never told as one that surely wasn't done.
+    let state = match why == MAY_BE_DONE {
+        true => MAY_BE_DONE,
+        false => "not_done",
+    };
+    json!({"ok": false, "state": state, "why": why})
 }
 
 /// An act's answer as the model is told it: taken, or not and a short code why ([`not_taken`]),
@@ -876,7 +881,13 @@ pub fn act(
         SERVICE_SEND => {
             let args = call.args.as_object().cloned().unwrap_or_default();
             let act = Act::new("actions", SERVICE_SEND, None);
-            (Some(act), by_act(ActionKind::Call, SERVICE_SEND, args))
+            let told = by_act(ActionKind::Call, SERVICE_SEND, args);
+            // `pai-act` had it, and nothing is heard of it.
+            let told = match told["why"] == "no_answer" {
+                true => not_taken(MAY_BE_DONE),
+                false => told,
+            };
+            (Some(act), told)
         }
         name if settings.iter().any(|s| s["name"] == name) => {
             let args = call.args.as_object().cloned().unwrap_or_default();

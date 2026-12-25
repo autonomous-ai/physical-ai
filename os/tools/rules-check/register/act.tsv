@@ -1,4 +1,4 @@
-act/accounts.rs WITHIN	plumbing	How long pai-act waits for pai-services to send a change: longer than any send takes, so only one that is stuck is let go of. Nothing is decided by it
+act/accounts.rs WITHIN	plumbing	How long pai-act waits for pai-services to send a change: as long as the talk can wait for it. Past it the change may be done, and is told so, never as not done
 act/acts.rs LINE_MOST	plumbing	The most bytes one line of a script's has, several whole drawn moves: past it the script is broken, not the act judged.
 act/acts.rs TAKES_IN	plumbing	How long a line to a script waits for room: a script whose buffer is full reads nothing, so pai-act must not wait on it.
 act/carried.rs FILES	plumbing	The files of os/acts and of the program that runs one, carried in pai-act as they are in the tree: build.rs lists them, nobody by hand.

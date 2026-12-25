@@ -206,6 +206,11 @@ impl Called {
     fn name(&self) -> &str {
         self.act.split(' ').next().unwrap_or_default()
     }
+
+    /// Nobody knows whether it was done: neither done nor not.
+    fn may_be_done(&self) -> bool {
+        self.not_done.as_deref() == Some(pai_msgs::MAY_BE_DONE)
+    }
 }
 
 /// A line answered, and what was asked for it.
@@ -305,7 +310,10 @@ impl Held {
                 ago: call.at.elapsed(),
                 theirs: false,
                 by: crate::Sayer::default(),
-                text: format!("you called {}. Not done yet: {answer}", call.act),
+                text: match call.may_be_done() {
+                    true => format!("you called {}, and {answer}", call.act),
+                    false => format!("you called {}. Not done yet: {answer}", call.act),
+                },
                 cut: false,
                 as_is: true,
                 of: Vec::new(),
@@ -567,7 +575,10 @@ fn unheard(asked: &Asked, worded: Option<&str>) -> String {
     }
     for called in not_done {
         let why = called.not_done.as_deref().unwrap_or_default();
-        told.push_str(&format!(" {} was not done: {why}.", called.act));
+        told.push_str(&match called.may_be_done() {
+            true => format!(" Nobody can tell whether {} was done.", called.act),
+            false => format!(" {} was not done: {why}.", called.act),
+        });
     }
     if let Some(worded) = worded.filter(|words| !words.is_empty()) {
         told.push_str(&format!(" You had begun to answer: \"{worded}\""));
@@ -684,6 +695,25 @@ mod tests {
         held.answering("l-2", "Tom.", 6);
         held.acted("l-2", "c-3", "remember_face {\"name\":\"Tom\"}".to_owned());
         assert!(told("l-3").is_empty());
+    }
+
+    /// An act that may be done is told as neither: not as done, and not as one still to do.
+    #[test]
+    fn an_act_that_may_be_done_is_told_as_that() {
+        let held = Held::default();
+        let words = "nobody can tell whether it was done: look there";
+        held.answering("l-1", "Yes, send it.", 5);
+        held.acted("l-1", "c-1", "service_send {}".to_owned());
+        held.not_done("l-1", "c-1", pai_msgs::MAY_BE_DONE, Some(words));
+        let open = held.not_done_yet(&["l-2".to_owned()]);
+        let told: Vec<_> = open.into_iter().map(|call| call.text).collect();
+        assert_eq!(told, [format!("you called service_send {{}}, and {words}")]);
+        let asked = held.asked.lock().unwrap();
+        let told = unheard(&asked[0], None);
+        assert!(
+            told.contains("Nobody can tell whether service_send {} was done."),
+            "{told}"
+        );
     }
 
     /// Only what is known of it, and nothing made up for what isn't.

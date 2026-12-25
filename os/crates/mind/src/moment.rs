@@ -1165,6 +1165,9 @@ impl Mind {
             // the yes to what these words asked.
             whole = false;
         }
+        if to == SaidFor::Due {
+            self.found_read_out(&ids, whole && calls.is_empty());
+        }
         self.look_again(&ids, again, &calls, &sent);
         if whole && let Some(mark) = &feeling {
             self.ask_feeling(id, id, mark);
