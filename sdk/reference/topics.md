@@ -32,7 +32,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/outcome`](#topic-robot-outcome), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/senses`](#topic-gate-senses), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
+- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/events`](#topic-brain-events), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/mute/reply`](#topic-gate-mute-reply), [`gate/mute/request`](#topic-gate-mute-request), [`gate/senses`](#topic-gate-senses), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
 
 ## Body
 
@@ -6574,6 +6574,8 @@ Topics no group above takes.
 | [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply) | `pai_msgs/GateAskStopReply` | event | as it happens | not seen on the lamp read | `said`: the stop was asked for it; false when a stop asked no earlier had ended all of it already, so an ask repeated stops nothing twice |
 | [`gate/ask_stop/request`](#topic-gate-ask_stop-request) | `pai_msgs/GateAskStopRequest` | event | as it happens | not seen on the lamp read | The ask `gate/ask_stop` (stem `pai_msgs/GateAskStop`, contract 0.122), from `pai-mind` to `pai-gate`: the model that answered a line found it a stop. |
 | [`gate/hold`](#topic-gate-hold) | `pai_msgs/GateHold` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What every actor and the choice hold: at most 16 `scopes`, each a `GateScope` (`own`, `speak`, `move`, `light`, `all`; a scope this version does not know is passed over and the known ones still hol… |
+| [`gate/mute/reply`](#topic-gate-mute-reply) | `pai_msgs/GateMuteReply` | event | as it happens | not seen on the lamp read | `muted`, the mute as it now is, and `kept: true`, on disk. |
+| [`gate/mute/request`](#topic-gate-mute-request) | `pai_msgs/GateMuteRequest` | event | as it happens | not seen on the lamp read | The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: fa`… |
 | [`gate/senses`](#topic-gate-senses) | `pai_msgs/GateSenses` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the senses may take anything in: `open`, `why` (always when shut) |
 | [`hearing/line`](#topic-hearing-line) | `pai_msgs/HearingLine` | event | as it happens | not seen on the lamp read | A heard line, every one while the lamp is awake, said to it or not: `line`, `final`, `called` (`open`, and `why` exactly when open: `name`, `window`, `touch`, `computer`), `who` (a slot), `face` (t… |
 | [`hearing/turn`](#topic-hearing-turn) | `pai_msgs/HearingTurn` | latest | each good for 500 ms | not seen on the lamp read | Where a person's line is: `line`, `state` (`speaking`, `pausing`, `ended`, `resumed`), `since_us`, and `request`, the voice's own number for the line, when known. |
@@ -7431,6 +7433,58 @@ Example values (made up from the type, not from a lamp):
     "example"
   ],
   "why": "example"
+}
+```
+
+<a id="topic-gate-mute-reply"></a>
+
+### `gate/mute/reply`
+
+**Type** `pai_msgs/GateMuteReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+`muted`, the mute as it now is, and `kept: true`, on disk. An ask that couldn't be kept is refused instead, and its asker asks again
+
+Fields of `GateMuteReply` (`crates/msgs/src/brain_world.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `muted` | boolean | — | — |
+| `kept` | boolean | — | — |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "muted": true,
+  "kept": true
+}
+```
+
+<a id="topic-gate-mute-request"></a>
+
+### `gate/mute/request`
+
+**Type** `pai_msgs/GateMuteRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+The ask `gate/mute` (stem `pai_msgs/GateMute`, contract 0.19), to `pai-gate`: a person's mute (`muted: true`, with `reason: "sleep"` for a lamp put to sleep, and `muted_by`) or its lift (`muted: false`, with neither), and `by`, who asked: `button`, `head` or `computer`. Private: only `pai-controls` and `pai-control` may ask
+
+Fields of `GateMuteRequest` (`crates/msgs/src/brain_world.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `muted` | boolean | — | — |
+| `reason` | one of `sleep` (may be absent) | — | Only while muted: `sleep` for a person putting the lamp to sleep, which a tap on the head lifts. |
+| `muted_by` | one of `sleep`, `button`, `restart_guard`, `unreadable` (may be absent) | — | Only while muted: who or what muted, as `voice/mute` says it. |
+| `by` | one of `button`, `head`, `computer` | — | Who asked. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "muted": true,
+  "reason": "sleep",
+  "muted_by": "sleep",
+  "by": "button"
 }
 ```
 

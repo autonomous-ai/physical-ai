@@ -92,6 +92,25 @@ impl Record {
         }
     }
 
+    /// A `gate/mute` ask (contract 0.19, 0.21), as a record: a sleep is a
+    /// sleep, `muted_by` as asked, and who asked.
+    pub fn of_ask(ask: &pai_msgs::GateMuteRequest, at_ms: u64) -> Record {
+        let name = |value: serde_json::Result<serde_json::Value>| {
+            value
+                .ok()
+                .and_then(|value| value.as_str().map(str::to_owned))
+        };
+        Record {
+            version: 1,
+            muted: ask.muted,
+            sleep: ask.muted && ask.reason == Some(pai_msgs::MuteReason::Sleep),
+            muted_by: ask.muted_by.and_then(|by| name(serde_json::to_value(by))),
+            control: false,
+            by: name(serde_json::to_value(ask.by)).unwrap_or_else(|| "unknown".into()),
+            at_ms,
+        }
+    }
+
     /// No mute, as a lamp nobody muted starts.
     pub fn open() -> Record {
         Record {
@@ -110,6 +129,11 @@ impl Record {
     pub fn same_mute(&self, other: &Record) -> bool {
         (self.muted, self.sleep, &self.muted_by, self.control)
             == (other.muted, other.sleep, &other.muted_by, other.control)
+    }
+
+    /// Asked on `gate/mute`, and not the voice's own, said or carried over.
+    pub fn asked(&self) -> bool {
+        matches!(self.by.as_str(), "button" | "head" | "computer")
     }
 
     /// What it shuts the senses for.
@@ -284,6 +308,8 @@ pub const VOICE: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service"
 pub struct Follow {
     kept: Record,
     to_keep: Option<Record>,
+    /// What the voice said last: only a change of it is one.
+    voice: Option<Record>,
 }
 
 impl Follow {
@@ -292,17 +318,23 @@ impl Follow {
         Follow {
             kept: kept.unwrap_or_else(Record::open),
             to_keep: None,
+            voice: None,
         }
     }
 
     /// One `voice/mute` at `at_ms`: the mute to shut (or open) the senses for
     /// now if it changed what shuts them or why, else `None`. The second's
     /// republish, and a restarted voice saying again what it said, are no
-    /// change.
+    /// change. A mute asked on `gate/mute` is not the voice's: nothing it says
+    /// touches one, so the voice, which knows nothing of it, never lifts it.
     pub fn said(&mut self, said: &pai_msgs::VoiceMute, at_ms: u64) -> Option<Mute> {
         let record = Record::of_voice(said, at_ms);
+        let before = self.voice.replace(record.clone());
         let newest = self.to_keep.as_ref().unwrap_or(&self.kept);
-        if newest.same_mute(&record) {
+        if before.is_some_and(|before| before.same_mute(&record))
+            || newest.same_mute(&record)
+            || (newest.muted && newest.asked())
+        {
             return None;
         }
         let mute = record.mute();
@@ -331,5 +363,27 @@ impl Follow {
     /// The mute as kept on disk.
     pub fn kept(&self) -> &Record {
         &self.kept
+    }
+
+    /// A `gate/mute` ask (contract 0.19), kept in `dir` and synced before it
+    /// is answered: it replaces any change of `voice/mute` still waiting to
+    /// be kept, being newer. On an error nothing is kept: the asker is
+    /// refused, keeps its mute and asks again.
+    pub fn asked(&mut self, dir: &Path, record: Record) -> io::Result<()> {
+        keep(dir, &record)?;
+        self.kept = record;
+        self.to_keep = None;
+        Ok(())
+    }
+}
+
+/// What a `gate/mute` ask does to the senses before it is kept (contract
+/// 0.19, "A mute closes at once"): a mute shuts them now, before the sync,
+/// since closing is always safe; a lift opens them only once kept, so a
+/// failed write never opens a muted lamp.
+pub fn before_kept(record: &Record) -> Option<Mute> {
+    match record.mute() {
+        Mute::Open => None,
+        mute => Some(mute),
     }
 }
