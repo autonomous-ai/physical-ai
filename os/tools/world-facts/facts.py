@@ -113,6 +113,25 @@ fact("what changed just now, in words", path("news"))
 fact("how long it has watched", path("watching_s"))
 fact("what happened, in order: the newest line heard is in it", lambda w: {e["ref"] for e in at(w, "happened.entries") or [] if e["kind"] == "heard"} or None,
      "hearing/line", lambda p: p["line"] if p.get("final") and p.get("words") else None, 30.0)
+IN_THE_LIST = 20.0       # the list keeps 64 entries, so what was told in the last 20 s is in it
+def listed(kind, of):
+    """What `happened` says in its entries of these kinds, as a set."""
+    return lambda w: {x for x in (of(e) for e in at(w, "happened.entries") or [] if e["kind"] in kind) if x} or None
+def a_say(p): return p["what"] == "say" or p["what"].startswith("say.")
+def cut_told(e):
+    how = (e.get("went") or {}) if e["kind"] == "outcome" else (e.get("said") or {}).get("ended") or {}
+    if e["kind"] == "outcome" and not (how.get("outcome") == "cut" and a_say(how)): return None
+    return (e.get("ref"), e["at_us"], how.get("by"), how.get("heard"))
+fact("who cut the lamp off, when, and how much was heard (0.234)", listed(("outcome", "said"), cut_told), "robot/outcome",
+     lambda p: (p["ask"], p["at_us"], p.get("by"), p.get("heard")) if p["outcome"] == "cut" and a_say(p) else None, IN_THE_LIST)
+fact("what it said itself: which ask, to which line, cut or whole",
+     listed(("said",), lambda e: (e.get("ref"), e["said"].get("answers"), e["said"].get("cut", False))), "voice/line",
+     lambda p: (p.get("ask"), p.get("answers"), p.get("cut", False)) if p.get("text", "").strip() else None, IN_THE_LIST)
+fact("whether a line was for the lamp",
+     listed(("heard", "judged"), lambda e: (e["ref"], (e.get("judged") or (e.get("heard") or {}).get("called") or {}).get("open"))),
+     "call/verdict", lambda p: (p["line"], p["called"]["open"]) if p.get("settled") else None, IN_THE_LIST)
+fact("how an act ended, in what happened", listed(("outcome",), lambda e: (e["ref"], e["went"]["outcome"])), "robot/outcome",
+     lambda p: (p["ask"], p["outcome"]) if p["who"] != "voice" else None, IN_THE_LIST)
 fact("the newest picture's time", path("happened.picture.at_us"))
 fact("its stand and height", lambda w: pick("stand", "share", "since_us", "by_hand")(at(w, "self.posture")), "body/posture",
      pick("stand", "share", "since_us", "by_hand"))
@@ -176,27 +195,31 @@ def judge(messages):
     out = {}
     for name, get, topic, said, good in F:
         n = collections.Counter()
-        times, values = by.get(topic, ([], []))
+        # What the sender said of this fact; a message that isn't about it (None) neither shows nor excuses anything.
+        times, values = [], []
+        for t, payload in zip(*by.get(topic, ([], []))):
+            try: value = said(payload)
+            except (KeyError, TypeError): continue
+            if value is not None: times.append(t); values.append(value)
         for t, w in states:
             value = get(w)
-            if topic is None or not times:
+            if topic is None or topic not in by:
                 n["told" if value is not None else "none"] += 1
                 continue
             last = bisect.bisect_right(times, t) - 1
             first = max(0, bisect.bisect_left(times, t - LAG_US) - 1)
             if last < 0 or t - times[last] > good * 1e6:
                 n["silent"] += 1; continue
-            could = []
-            for payload in values[first:bisect.bisect_right(times, t + LATE_US)]:
-                try: could.append(said(payload))
-                except (KeyError, TypeError): pass
-            real = [c for c in could if c is not NONE and c is not None]
+            could = values[first:bisect.bisect_right(times, t + LATE_US)]
+            # The sender's first message has the same time to arrive as any other.
+            if times[first] > t - LAG_US: could.append(NONE)
+            real = [c for c in could if c is not NONE]
             if value is None:
                 n["none" if len(real) < len(could) or not real else "missing"] += 1
             elif not real: n["told"] += 1
             elif any(same(value, c) for c in real) or len(real) < len(could): n["right"] += 1
             else: n["wrong"] += 1
-        out[name] = (n, bool(times), topic)
+        out[name] = (n, topic in by, topic)
     return out, len(states), (states[-1][0] - states[0][0]) / 1e6 if states else 0
 
 
