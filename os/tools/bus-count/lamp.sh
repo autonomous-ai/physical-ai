@@ -6,8 +6,8 @@
 #   sudo -n bash lamp.sh END [PAI_BUS] > bus-lamp.tsv        then: count.py --lamp bus-lamp.tsv [--sum count-*.json]
 END=$1; B=${2:-pai-bus}; STEP=600
 case "$END" in ''|*[!0-9]*) echo "usage: lamp.sh END [PAI_BUS]" >&2; exit 2;; esac
-TOPICS="camera/image mic1/audio mic2/audio touch air humans/faces/tracked ears/classes hearing/line name/heard stop/heard controls/touch
-air/state body/posture schedule/due world/state memory/today memory/week tasks/request tasks/progress act/request act/progress"
+TOPICS="camera/image mic1/audio mic2/audio humans/faces/tracked ears/classes hearing/line name/heard stop/heard controls/touch
+controls/touch_state air/state body/posture schedule/due world/state memory/today memory/week tasks/request tasks/progress act/request act/progress"
 listen() {  # TOPIC NAME: a person's own topic is told by the row's name, never by theirs
   while now=$(date +%s); [ "$now" -lt "$END" ]; do
     left=$((END - now)); [ "$left" -gt "$STEP" ] && left=$STEP

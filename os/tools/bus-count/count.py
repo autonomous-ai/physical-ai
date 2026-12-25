@@ -16,8 +16,8 @@ import sys
 import tarfile
 
 # The page's rows, in its order. A row that ends in `/` is each topic below it.
-TOPICS = ("camera/image", "mic1/audio", "mic2/audio", "touch", "air", "humans/faces/tracked", "ears/classes", "hearing/line", "name/heard",
-          "stop/heard", "controls/touch", "air/state", "body/posture", "schedule/due", "world/state", "memory/today", "memory/week",
+TOPICS = ("camera/image", "mic1/audio", "mic2/audio", "humans/faces/tracked", "ears/classes", "hearing/line", "name/heard", "stop/heard",
+          "controls/touch", "controls/touch_state", "air/state", "body/posture", "schedule/due", "world/state", "memory/today", "memory/week",
           "memory/people/", "tasks/request", "tasks/progress", "act/request", "act/progress")
 SERVICES = ("memory/recall", "search/ask")
 # Whether the lamp speaks, by its voice's own word: no row, but what tells the situation.
