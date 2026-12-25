@@ -95,6 +95,7 @@ struct Room {
     turns: Subscriber,
     opened: mpsc::UnboundedReceiver<()>,
     sequence: u64,
+    open: bool,
 }
 
 impl Room {
@@ -151,13 +152,20 @@ impl Room {
             turns,
             opened,
             sequence: 0,
+            open: false,
         }
     }
 
-    fn senses(&mut self, open: bool) {
-        let why = (!open).then(|| "muted".to_owned());
+    /// The gate's word, which it says again and again: it lapses.
+    fn gate(&mut self) {
+        let (open, why) = (self.open, (!self.open).then(|| "muted".to_owned()));
         let says = GateSenses { open, why };
         self.senses.publish_json(monotonic_us(), &says).unwrap();
+    }
+
+    fn senses(&mut self, open: bool) {
+        self.open = open;
+        self.gate();
         if open {
             // Its connection for the first line.
             self.opens();
@@ -178,6 +186,7 @@ impl Room {
 
     /// The same, with whether it was the lamp's own.
     fn hears_of(&mut self, ms: u64, loud: bool, own: Option<bool>) {
+        self.gate();
         for _ in 0..ms / 20 {
             let audio = Audio {
                 sample_rate: 16_000,
@@ -331,10 +340,13 @@ fn a_pause_is_judged_by_who_reads_the_words() {
     // A knock has no words to ask about.
     room.hears(100, true);
     room.hears(1_000, false);
+    thread::sleep(Duration::from_millis(300));
+    room.hears(20, false);
     let knock = room.over();
     assert_eq!((knock.line.as_str(), knock.words), ("run-line-3", None));
-    // Over by its quiet, and not because the gate's word had lapsed.
-    assert!(knock.sound.unwrap().for_ms > 0);
+    // Over by its quiet, and not because the gate's word had lapsed: it hears on.
+    room.hears(1_000, true);
+    assert_eq!(room.line().unwrap().line, "run-line-4");
 }
 
 /// What the canceller left of the lamp's own voice is nobody's line, and a person who speaks over it is one.
