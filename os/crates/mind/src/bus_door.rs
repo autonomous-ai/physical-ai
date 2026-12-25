@@ -403,8 +403,11 @@ struct Kept {
     /// When the line it answers was heard, or `at_us`: the answer to "forget the party" is told
     /// after the forget, and it may name the party.
     of_us: u64,
+    /// All that was written for it.
     text: String,
     cut: bool,
+    /// Of one cut short, how many of its characters were heard, once the voice has told.
+    heard: Option<u32>,
     /// The line it answers and the ask it was said for.
     of: Vec<String>,
 }
@@ -495,19 +498,18 @@ impl SaidLately {
                         of_us: of.map_or(at_us, |(_, heard_us)| *heard_us),
                         text: line.text.trim().to_owned(),
                         cut: line.cut,
+                        heard: None,
                         of: line.answers.iter().chain(&line.ask).cloned().collect(),
                     });
                 }
             }
         }
-        // Of a talk cut short, what was heard of it: the words after that were never said, and the
-        // talk that made room says them again after it.
         while cut.len() > crate::LINES_KEPT {
             cut.pop_front();
         }
         for line in kept.iter_mut() {
             if let Some((_, heard)) = cut.iter().find(|(ask, _)| line.of.contains(ask)) {
-                line.text = crate::held::split(&line.text, *heard).0.to_owned();
+                line.heard = Some(*heard);
             }
         }
         // Read after the lines, so a line is never kept past a forget that came after it.
@@ -1361,17 +1363,26 @@ impl Senses for BusSenses {
         let now_us = crate::clock::now_us();
         let keeps = crate::OWN_KEEPS.as_micros() as u64;
         kept.retain(|line| now_us.saturating_sub(line.at_us) < keeps);
-        kept.iter()
-            .map(|line| crate::Own {
+        let told = kept.iter().enumerate().map(|(n, line)| {
+            let after = kept.iter().skip(n + 1).map(|later| later.text.as_str());
+            let (heard, unheard) = match line.heard {
+                Some(heard) => crate::held::parts(&line.text, heard, after),
+                None => (line.text.as_str(), ""),
+            };
+            crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
                 by: crate::Sayer::default(),
-                text: line.text.clone(),
+                text: heard.to_owned(),
                 cut: line.cut,
                 as_is: false,
                 of: line.of.clone(),
                 misnamed: false,
-            })
+                unheard: unheard.to_owned(),
+            }
+        });
+        // None of it heard, and said after all: that later line tells it.
+        told.filter(|own| !own.text.is_empty() || !own.unheard.is_empty())
             .collect()
     }
 

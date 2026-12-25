@@ -551,6 +551,8 @@ pub struct Own {
     pub of: Vec<String>,
     /// The lamp was called by its name in it, and `text` has another word there, or none.
     pub misnamed: bool,
+    /// Of one cut short: the words it never got to say ([`held::parts`]).
+    pub unheard: String,
 }
 
 impl Own {
@@ -673,16 +675,22 @@ pub fn own_lines_note(lines: &[Own], now: &Sayer, world: Option<&Value>) -> Stri
             text.push_str(&format!("\n- {ago}, {}", line.text));
             continue;
         }
-        let words: String = line.text.chars().take(OWN_CHARS).collect();
+        let quoted = |text: &str| -> String {
+            let words: String = text.chars().take(OWN_CHARS).collect();
+            words.replace('"', "'").replace(['\n', '\r'], " ")
+        };
+        let words = quoted(&line.text);
+        if !line.theirs {
+            let said = held::you_said(&words, &quoted(&line.unheard), line.cut);
+            text.push_str(&format!("\n- {ago}, {said}"));
+            continue;
+        }
         text.push_str(&format!(
-            "\n- {ago}, {}: \"{}\"{}{}",
+            "\n- {ago}, {}: \"{words}\"{}",
             match line.by.is(now, world) {
-                _ if !line.theirs => "you said",
                 Some(false) => "another person, not the one speaking to you now, said",
                 _ => "they said",
             },
-            words.replace('"', "'").replace(['\n', '\r'], " "),
-            if line.cut { " (cut short)" } else { "" },
             if line.misnamed { MISNAMED } else { "" }
         ));
     }
@@ -2928,6 +2936,7 @@ impl Mind {
         for line in &mut said {
             if let Some(secret) = self.untold(&line.of) {
                 line.text = secret.told().to_owned();
+                line.unheard.clear();
             }
         }
         if let Ok(mut saying) = self.saying.lock() {
@@ -2959,6 +2968,7 @@ impl Mind {
                 as_is: !just.whole,
                 of: Vec::new(),
                 misnamed: false,
+                unheard: String::new(),
             }));
         }
         self.held.forget(forgot_us);
@@ -2977,6 +2987,7 @@ impl Mind {
                         as_is: false,
                         of: Vec::new(),
                         misnamed: kept.misnamed,
+                        unheard: String::new(),
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );

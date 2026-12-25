@@ -519,11 +519,11 @@ pub struct RobotOutcome {
 }
 
 impl RobotOutcome {
-    /// Of a talk that was cut, how many of its characters were heard, spaces left out: none when no
-    /// word of it was heard to its end.
+    /// Of a talk that was cut, how many of its characters were heard, spaces left out: 0 when no word
+    /// of it was heard to its end, none when nobody told.
     pub fn heard_when_cut(&self) -> Option<u32> {
         let cut = self.who == Actor::Voice && self.outcome == Went::Cut;
-        self.heard.filter(|heard| cut && *heard > 0)
+        self.heard.filter(|_| cut)
     }
 
     /// The voice's `why` of words cut by the button's stop.

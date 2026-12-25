@@ -292,9 +292,10 @@ pub struct Heard {
 pub struct Said {
     pub at_us: u64,
     pub text: String,
-    /// Cut short (talked over, stopped): `text` is what was heard of it, once that is told
-    /// ([`Fresh::cut`]).
+    /// Cut short (talked over, stopped): `text` is what was written, not all of what was said.
     pub cut: bool,
+    /// Of one cut short, how many of its characters were heard, once that is told ([`Fresh::cut`]).
+    pub heard: Option<u32>,
     /// The ask it was said for, as its end names it.
     pub ask: Option<String>,
     /// Whether they were the lamp's own, and not ones a skill or a computer had it say.
@@ -310,6 +311,7 @@ impl Said {
             at_us,
             text: line.text.trim().to_owned(),
             cut: line.cut,
+            heard: None,
             ask: line.ask.clone(),
             own: match line.by {
                 pai_msgs::LineBy::Lamp => true,
@@ -1543,7 +1545,7 @@ impl Stream {
             past.came_us <= by_us && after_us.is_none_or(|after| past.came_us > after)
         };
         let mut all: Vec<(bool, Line)> = Vec::new();
-        for past in self.past.iter().filter(within) {
+        for (n, past) in (self.past.iter().enumerate()).filter(|(_, past)| within(past)) {
             let news = past.is_news();
             let line = |what: String| Line::of(past.at_us, what);
             let told = match &past.what {
@@ -1560,10 +1562,23 @@ impl Stream {
                     line(format!("{who}: \"{}\"", quoted(&heard.text)))
                 }
                 What::Said(said) => {
-                    let cut = if said.cut { " (cut short)" } else { "" };
+                    let after = self.past.iter().skip(n + 1);
+                    let after = after.filter_map(|later| match &later.what {
+                        What::Said(later) => Some(later.text.as_str()),
+                        _ => None,
+                    });
+                    let (heard, unheard) = match said.heard {
+                        Some(heard) => pai_mind::held::parts(&said.text, heard, after),
+                        None => (said.text.as_str(), ""),
+                    };
+                    // None of it heard, and said after all: that later line tells it.
+                    if heard.is_empty() && unheard.is_empty() {
+                        continue;
+                    }
+                    let told = pai_mind::held::you_said(&quoted(heard), &quoted(unheard), said.cut);
                     Line {
                         came_to: vec![(String::new(), 1)],
-                        ..line(format!("you said: \"{}\"{cut}", quoted(&said.text)))
+                        ..line(told)
                     }
                 }
                 What::Act(act) => act.line(past.at_us),
@@ -1959,7 +1974,7 @@ impl Stream {
                 && let Some((_, heard)) =
                     (self.cut.iter()).find(|(of, _)| said.ask.as_ref() == Some(of))
             {
-                said.text = pai_mind::held::split(&said.text, *heard).0.to_owned();
+                said.heard = Some(*heard);
             }
         }
         if fresh.care {

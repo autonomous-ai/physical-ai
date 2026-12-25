@@ -2954,6 +2954,7 @@ impl Senses for Aware {
             as_is: false,
             of: Vec::new(),
             misnamed: false,
+            unheard: String::new(),
         }]
     }
 }
@@ -3033,9 +3034,14 @@ fn the_talker_is_told_what_the_lamp_said_and_when_until_a_forget() {
     assert!(senses.own_lines()[2].text.ends_with("whale came."));
     end("d-1-s1");
     end("d-1-p2-s1");
-    assert_eq!(senses.own_lines()[2].text, "One day.");
+    let parts = |own: &Own| (own.text.clone(), own.unheard.clone());
+    let cut = ("One day.".to_owned(), "Then a whale came.".to_owned());
+    assert_eq!(parts(&senses.own_lines()[2]), cut);
+    // Said again after it: of the first nothing is unheard any more.
     talk("d-1-p2-s1");
-    assert_eq!(senses.own_lines()[3].text, "One day.");
+    let own = senses.own_lines();
+    assert_eq!(parts(&own[2]), ("One day.".to_owned(), String::new()));
+    assert_eq!(parts(&own[3]), cut);
     for n in 0..20 {
         let line = json!({"text": format!("line {n}"), "by": "lamp", "source": "reply"});
         voice.publish_json(crate::clock::now_us(), &line).unwrap();
@@ -3098,6 +3104,7 @@ async fn its_own_remark_is_worded_knowing_the_story_it_is_still_telling() {
                 as_is: false,
                 of: Vec::new(),
                 misnamed: false,
+                unheard: String::new(),
             })
             .into_iter()
             .collect()
@@ -5860,6 +5867,7 @@ async fn a_computer_is_signed_in_and_no_record_has_its_code_or_account() {
                 as_is: false,
                 of: vec!["l-4".to_owned(), "l-3".to_owned()],
                 misnamed: false,
+                unheard: String::new(),
             })
             .into_iter()
             .collect()
@@ -9904,6 +9912,7 @@ impl Senses for Room {
             as_is: false,
             of: Vec::new(),
             misnamed: false,
+            unheard: String::new(),
         };
         self.quiet_now.then_some(said).into_iter().collect()
     }
@@ -12954,6 +12963,7 @@ async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
                 words: "in the kitchen".to_owned(),
                 by: Sayer::default(),
                 misnamed: false,
+                unheard: String::new(),
                 at_us: crate::clock::now_us(),
             });
         }
