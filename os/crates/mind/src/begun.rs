@@ -433,7 +433,10 @@ impl Mind {
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
         system.push_str(&earlier_note(line, world, clock::now_us()));
-        let told = left.held.as_ref().is_some_and(|held| held.tells_the_sound(line));
+        let told = left
+            .held
+            .as_ref()
+            .is_some_and(|held| held.tells_the_sound(line));
         system.push_str(&over_note(line, told));
         system.push_str(name_note(line));
         system.push_str(early_note(line));
