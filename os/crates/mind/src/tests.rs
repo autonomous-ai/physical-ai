@@ -3230,20 +3230,20 @@ async fn the_talker_is_told_what_was_said_to_it_before_this_line() {
     hear(&mind, line("l-62", "hi")).await;
     let asked = model.asked();
     assert!(
-        !asked[0].system.contains("they said: "),
+        !asked[0].system.contains("I got a new plant"),
         "{}",
         asked[0].system
     );
     assert!(
         asked[1].system.contains(
-            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, they said: \"I got a new plant\""
+            "\n- 5 s ago, you said: \"What kind?\"\n- 0 s ago, someone said: \"I got a new plant\""
         ),
         "{}",
         asked[1].system
     );
     assert!(!asked[1].system.contains("a big one"));
     assert!(
-        !asked[2].system.contains("they said: "),
+        !asked[2].system.contains("I got a new plant"),
         "{}",
         asked[2].system
     );
@@ -12267,17 +12267,21 @@ async fn the_talker_is_told_whether_it_saw_who_said_the_line() {
 }
 
 /// What was said before is told as another person's only when both faces are under two people the
-/// world has: with either unseen, or out of view, it is "they said", as nobody can tell.
+/// world has: with either unseen, or out of view, it is "someone"'s, as nobody can tell. "They" is the
+/// one speaking now, and nobody else.
 #[tokio::test]
 async fn an_answered_line_is_told_as_anothers_only_by_the_faces() {
     let another = "another person, not the one speaking to you now, said: \"I have a cat\"";
     let they = "they said: \"I have a cat\"";
+    let someone = "someone said: \"I have a cat\"";
     for (theirs, now, told) in [
         (Some("f1"), Some("f2"), another),
+        (Some("f1"), Some("f1"), they),
         (Some("f1"), Some("f4"), they),
-        (Some("f1"), Some("f9"), they),
-        (Some("f1"), None, they),
-        (None, Some("f1"), they),
+        (Some("f1"), Some("f9"), someone),
+        (Some("f1"), None, someone),
+        (None, Some("f1"), someone),
+        (None, None, someone),
     ] {
         let mut world = standing();
         world["people"] = json!([{"track": "f1", "ids": ["f1", "f4"], "face": {"n": 1, "ids": ["f1", "f4"]}},

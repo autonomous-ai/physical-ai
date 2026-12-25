@@ -4,7 +4,7 @@
 //! was forgotten. Asked "did anybody come by while I was away?", the talk had only the last four
 //! changes, each for 30 s, and its last acts with neither a time nor who had asked (26 Dec).
 use crate::{MISNAMED, Mind, OWN_CHARS, OWN_KEEPS, Own, Sayer, ago};
-use pai_msgs::{Actor, Happened, HappenedAct, Went, WorldEventKind, WorldHappened};
+use pai_msgs::{Actor, Happened, HappenedAct, HappenedLine, Went, WorldEventKind, WorldHappened};
 use serde::Deserialize;
 use serde_json::Value;
 use std::time::Duration;
@@ -151,17 +151,25 @@ fn in_words(
         if id.is_some_and(|id| told.answering.contains(&id)) || own.iter().any(has) {
             return None;
         }
-        let to_it = line.called.as_ref().is_some_and(|called| called.open);
+        let to_it = said_to_it(entry, line, list);
         let mut by = Sayer::seen(line.face.as_deref(), told.world);
+        if since >= OWN_KEEPS {
+            // The eyes begin their ids anew when they start again, so who said it then goes by name.
+            by = Sayer::default();
+        }
         by.person = by.person.or_else(|| line.person.clone());
-        let lately_to_it = to_it && since < OWN_KEEPS;
+        let lately_to_it = to_it == Some(true) && since < OWN_KEEPS;
         if !(told.private_room || lately_to_it || is_now(&by, told) == Some(true)) {
             return None;
         }
         return Some(format!(
             "{}{}: \"{}\"",
             they_said(&by, told),
-            if to_it { "" } else { ", not to you" },
+            if to_it == Some(false) {
+                ", not to you"
+            } else {
+                ""
+            },
             quoted(words)
         ));
     }
@@ -187,6 +195,15 @@ fn in_words(
         Some(false) => format!("{words}: not the one speaking to you now"),
         None => words.to_owned(),
     })
+}
+
+/// Whether `line` was said to the lamp, by the mind's last word on it, which may have come later as an
+/// entry of its own; none while nobody has said.
+fn said_to_it(entry: &Happened, line: &HappenedLine, list: &WorldHappened) -> Option<bool> {
+    let later = (list.entries.iter().rev())
+        .filter(|one| one.r#ref.is_some() && one.r#ref == entry.r#ref)
+        .find_map(|one| one.judged);
+    later.or(line.called).map(|called| called.open)
 }
 
 /// How an act of the lamp's went, and whether a person had asked for it by a line in the list.
@@ -281,7 +298,12 @@ mod tests {
             ),
             went(820, "body", "act.stretch", "did", json!({})),
             went(830, "voice", "say", "did", json!({})),
-            heard(940, "l-2", "Close the \"window\"", json!({"face": "b"})),
+            heard(
+                940,
+                "l-2",
+                "Close the \"window\"",
+                json!({"face": "b", "called": {"open": false}}),
+            ),
         ]);
         let told = told(&[], &world, &[], 0);
         let lines: Vec<&str> = told.trim().lines().collect();
@@ -341,18 +363,22 @@ mod tests {
 
     #[test]
     fn outside_a_private_room_words_not_said_to_it_or_long_ago_are_for_whoever_said_them() {
+        let ana = "p-0123456789abcdef";
         let by = |face: &str, open: bool| match open {
             true => json!({"face": face, "called": {"open": true, "why": "for_me"}}),
-            false => json!({"face": face}),
+            false => json!({"face": face, "called": {"open": false}}),
         };
-        let world = world(&[
+        let mut mine = by("a", true);
+        mine["person"] = json!(ana);
+        let mut world = world(&[
             heard(100, "l-1", "theirs, long ago", by("b", true)),
-            heard(110, "l-2", "mine, long ago", by("a", true)),
+            heard(110, "l-2", "mine, long ago", mine),
             json!({"kind": "sudden_sound", "at_us": 400 * S}),
             heard(900, "l-3", "theirs, to nobody here", by("b", false)),
             heard(910, "l-4", "nobody knows whose", by("c", false)),
             heard(920, "l-5", "theirs, to the lamp", by("b", true)),
         ]);
+        world["people"][0]["person"] = json!(ana);
         let words = |now: &Sayer, private_room: bool| {
             let told = Told {
                 now: Some(now),
@@ -375,5 +401,48 @@ mod tests {
         );
         assert_eq!(words(&Sayer::default(), false), ["theirs, to the lamp"]);
         assert_eq!(words(&speaks, true).len(), 5);
+    }
+
+    #[test]
+    fn whom_a_line_was_said_to_is_the_minds_last_word_which_may_come_later() {
+        let judged = |at_s: u64, line: &str, called: Value| json!({"kind": "judged", "at_us": at_s * S, "ref": line, "judged": called});
+        let world = world(&[
+            heard(900, "l-1", "Dance for me", json!({"face": "a"})),
+            judged(901, "l-1", json!({"open": true, "why": "for_me"})),
+            heard(910, "l-2", "Pass the salt", json!({"face": "a"})),
+            judged(911, "l-2", json!({"open": false})),
+            heard(920, "l-3", "What about you?", json!({"face": "a"})),
+        ]);
+        let told = told(&[], &world, &[], 0);
+        let lines: Vec<&str> = told.trim().lines().skip(1).collect();
+        assert_eq!(
+            lines,
+            [
+                "- 1 min ago, they said: \"Dance for me\"",
+                "- 1 min ago, they said, not to you: \"Pass the salt\"",
+                "- 1 min ago, they said: \"What about you?\"",
+            ]
+        );
+    }
+
+    #[test]
+    fn words_of_long_ago_are_somebodys_by_their_name_alone() {
+        let ana = "p-0123456789abcdef";
+        let mut world = world(&[
+            heard(
+                100,
+                "l-1",
+                "with her name",
+                json!({"face": "z", "person": ana}),
+            ),
+            heard(110, "l-2", "by an id given again", json!({"face": "a"})),
+        ]);
+        world["people"][0]["person"] = json!(ana);
+        let told = told(&[], &world, &[], 0);
+        assert!(told.contains("they said: \"with her name\""), "{told}");
+        assert!(
+            told.contains("someone said: \"by an id given again\""),
+            "{told}"
+        );
     }
 }
