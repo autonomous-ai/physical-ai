@@ -4888,7 +4888,7 @@ mod tests {
         };
         let glow = sent("feeling-1", ActRequest::FEELING);
         glow.check().unwrap();
-        assert_eq!(glow.claim.source, "expression-feeling");
+        assert_eq!(glow.claim.source, pai_msgs::LightRequest::FEELING);
         assert_eq!(
             (glow.id, glow.cause),
             (None, None),
