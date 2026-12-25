@@ -1661,7 +1661,7 @@ const KEPT_IN_CODE: [(&str, &str); 15] = [
         "which language line was said",
     ),
     ("/var/lib/pai/voice/tts-cache", "the system's own lines"),
-    ("/var/lib/pai/voice/update-cue", "the update's ring cue"),
+    ("/var/lib/pai/light/update-cue", "the update's ring cue"),
     // #8125's fallback (Friday, 19:00 on #7771): its epoch is how the voice
     // notices a reset and sends the account's delete a failed reset left
     // owed; it holds hashes and turn ids, never words, and empties itself.

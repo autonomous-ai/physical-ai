@@ -668,7 +668,7 @@ the unplug picture come first.
   it. A look is drawn only over a ring that painted its rest the frame
   before, and only after the round's end (`last.at_unix_ms`, which every
   saying of the end carries, read back after lamp-update's own restart
-  too) is kept in `/var/lib/pai/voice/update-cue`
+  too) is kept in `/var/lib/pai/light/update-cue`
   (`{"ended_at_unix_ms": N}`, written beside and renamed, by the reading
   thread, never the ring's loop). A voice started after it reads the file
   and draws nothing for that end. A file that can't be written is said in

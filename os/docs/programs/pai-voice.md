@@ -127,7 +127,7 @@ From the hardware: microphone 2.
 | `voice/said` | – | `pai-body`, `pai-name`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
 | `voice/sentence` | event | `pai-name`, `pai-stop` |
 | `voice/sound` | – | `pai-expression` |
-| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-light`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
 | `voice/stt` | – | no program |
 | `voice/timing` | – | `pai-expression` |
 | `voice/turn` | – | `pai-cloud`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-world` |

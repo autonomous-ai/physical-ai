@@ -8,11 +8,12 @@ It decides which light the ring shows while the lamp rests, and says it on `ligh
 - **Every light asked for a short time** (`light/request`): one for each asker, 30 s at most unless it is renewed, and which of them wins.
 - **How each ask ended:** one `robot/outcome` for each request with an `id`, and `light/outranked` to an asker whose light is hidden.
 
-It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring and keeps the person's light across a restart.
+**Once `pai-voice` is gone it draws the ring too** (`--draws`): the lamp's own light, the speaking face, the red breath of the privacy slide and the asleep face. It then keeps the person's light across a restart. While `pai-voice` is there, that one does all of this, and the two never run together.
 
 ## What it never does
 
-- It does not draw the ring, or the lights of a turn, the mute and the privacy slide. That is `pai-voice` for now.
+- It does not draw beside `pai-voice`: the ring has one writer.
+- It does not decide whether the lamp may hear. It shows what `pai-gate` says.
 - It does not choose a colour for a feeling or an idea. `pai-expression`, `pai-skills` and `pai-thought` (through `pai-act`) ask for one.
 - It does not give the lamp's minds their turn on the light. That is `pai-act`.
 - It does not understand "make it blue". `pai-actions` turns that into `light/command`.
@@ -25,13 +26,16 @@ It draws nothing and keeps nothing on disk. For now `pai-voice` draws the ring a
 |---|---|---|
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `gate/hold` | kept | `pai-gate` |
+| `gate/senses` | kept | `pai-gate` |
 | `light/command` | kept | `pai-actions` |
 | `light/drawn` | – | – |
 | `light/reached` | – | `pai-voice` |
 | `light/request` | event | `pai-act`; by the design, not seen in the code: `pai-bridge` |
 | `light/state` | – | – |
+| `speaker/played` | – | – |
 | `voice/level` (not yet) | kept | not yet: `pai-voice` |
 | `voice/progress` (not yet) | kept | `pai-voice` |
+| `voice/state` | – | `pai-voice` |
 
 ## What it writes
 
@@ -84,6 +88,7 @@ The scene that exercises it best is `python3 os/tools/brain-v3-acceptance/run-sc
 
 - `os/crates/light/src/requests.rs`: the heart: who holds a request, who wins, and how each ends. Read the notes at the top, then `standing` and `take`.
 - `os/crates/light/src/asks.rs`: one look at the topics: what is read, and what is said.
+- `os/crates/light/src/ring.rs`: what the ring is told, and which face shows while the lamp may not hear.
 - `os/crates/light/src/main.rs`: the loop. `os/crates/light/src/scene.rs`: the virtual lamp's clock.
 - `os/crates/light/tests/program.rs`: the program run on a real bus.
 - The long page: [light.md](../light.md).

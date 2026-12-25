@@ -61,6 +61,9 @@ STOP = ["pai-policy", "pai-mood", "pai-call"]
 # What does the old voice's job without it (docs/hear-and-speak.md): its microphone and speaker, its hearing, its
 # speech. With --new-voice they are added and it is stopped, as both want the same devices and topics.
 NEW_VOICE = ["pai-sound", "pai-hear", "pai-speak"]
+# What another program takes over from the old voice, as lines added to its unit where that is gone: pai-light draws
+# the ring then, or it stays dark.
+TAKES_OVER = {"pai-light": os.path.join("os", "crates", "light", "pai-light-draws.conf")}
 TOOLS = ["pai-bus"]
 # What a swapped program starts beside its own binary (the PM's 04:35 on #11876): carried with it,
 # as a tool is, whenever that program is swapped, on top of what `on` copies from its A folder (the
@@ -207,6 +210,35 @@ def unit_text(root, name, program=None):
     return "\n".join(lines).strip("\n")
 
 
+def with_lines(unit, added):
+    """A unit's text with a drop-in's lines at the end of their sections, as systemd reads the two together."""
+    sections, section = {}, None
+    for line in added.split("\n"):
+        if line.startswith("["):
+            section = sections.setdefault(line, [])
+        elif line and not line.startswith("#"):
+            section.append(line)
+    out, inside = [], None
+    for line in unit.split("\n") + ["["]:
+        if line.startswith("["):
+            out += sections.pop(inside, [])
+            inside = line
+        out.append(line)
+    if sections:
+        raise Refused("the added lines are for a section the unit does not have: %s" % ", ".join(sections))
+    return "\n".join(out[:-1])
+
+
+def taking_over(root, name):
+    """An added part's unit where the old voice is gone, its start line in the trial folder too."""
+    unit = unit_text(root, name)
+    if name not in TAKES_OVER:
+        return unit
+    with open(os.path.join(root, TAKES_OVER[name])) as f:
+        added = re.sub(r"^ExecStart=/opt/pai/[a-z0-9-]+/current/", "ExecStart=%s/" % BIN, f.read(), flags=re.M)
+    return with_lines(unit, added)
+
+
 def own_line(root, name):
     """A swapped program's start line as the build's own unit has it, as a case of the script's own_line."""
     line = [l for l in unit_text(root, name).split("\n") if l.startswith("ExecStart=%s/" % BIN)][0]
@@ -257,7 +289,8 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
     if os.path.isfile(os.path.join(artifact, "TREE")):
         with open(os.path.join(artifact, "TREE")) as f:
             tree = f.read().strip()
-    texts = [(n + ".service", unit_text(root, n)) for n in new]
+    text_of = taking_over if "pai-voice" in stop else unit_text
+    texts = [(n + ".service", text_of(root, n)) for n in new]
     sockets = [s for b in new for s in SOCKETS.get(b, [])]
     texts += [t for b in new for s in SOCKETS.get(b, []) for t in socket_texts(root, s, b)]
     units = ["  cat > $U/%s <<'UNIT'\n%s\nUNIT" % text for text in texts]
