@@ -1,9 +1,9 @@
-//! What a person asks of the lamp's own light, by name: on, off, a colour,
-//! brighter, dimmer, warmer, cooler ([`catalog`]). Each is worked out from the
+//! What a person asks of the lamp's own light: one tool, `light {to}`, whose `to` is on, off, a
+//! colour, a level, brighter, dimmer, warmer or cooler ([`catalog`]). Each is worked out from the
 //! light the ring says it shows, and is a new light to ask for or an answer at
 //! once ([`Job`]); [`crate::calls`] asks it and waits for the ring.
 //!
-//! The rules: on and off keep the colour and the level; a colour switches the
+//! The rules: on and off keep the colour and the level; a colour or a level switches the
 //! light on; brighter and dimmer are one level, and stop at the ends; warmer
 //! and cooler are one step along white, warm and orange, keep the level, and
 //! stop at the ends. A light that is off is not dark: the ring keeps a faint
@@ -13,7 +13,7 @@
 //! self-test's colour) nothing is "already" so: the person's light is asked for
 //! even when it is theirs, since a person's ask is what ends the glow (#993).
 use pai_ipc::settled::{Function, Outcome};
-use pai_msgs::{ActionServer, Light};
+use pai_msgs::Light;
 use serde_json::{Value, json};
 
 /// What one ask comes to.
@@ -27,7 +27,11 @@ pub enum Job {
 
 const UNREAD: &str = "I could not tell what my light is showing.";
 const OFF: &str = "My light is off. The faint glow that is left shows I am still listening.";
-const NO_COLOUR: &str = "That is not a colour my light can show.";
+const NO_SUCH: &str = "That is not something my light can do.";
+/// The tool's name.
+pub const LIGHT: &str = "light";
+/// What `to` takes beside the ten colours and the levels.
+const WAYS: [&str; 6] = ["on", "off", "brighter", "dimmer", "warmer", "cooler"];
 /// What a light asked for and never shown is answered.
 pub const UNCONFIRMED: &str = "I asked for it but could not confirm my light changed.";
 
@@ -64,42 +68,44 @@ fn ask(light: Light, said: impl Into<String>) -> Job {
     Job::Ask { light, said }
 }
 
-/// The job `name` with `args`, from `shown`, the light the ring says it shows,
-/// and whether something is drawn over it (`covered`). None for a name that is
-/// not one of the light's, or one with arguments it does not take.
-pub fn job(name: &str, args: &Value, shown: Option<Light>, covered: bool) -> Option<Job> {
-    if name == "light_colour" {
-        // One word, and one of the ten: any other is refused before anything is read.
-        let asked = args
-            .as_object()
-            .filter(|args| args.len() == 1)
-            .and_then(|args| args.get("colour"))
-            .and_then(Value::as_str)
-            .filter(|asked| Light::is_colour(asked));
-        return Some(match (asked, shown) {
-            (None, _) => failed(NO_COLOUR),
-            (_, None) => failed(UNREAD),
-            (Some(asked), Some(now)) => colour(asked, now, covered),
-        });
-    }
-    let steps: fn(Light, bool) -> Job = match name {
-        "light_on" => on,
-        "light_off" => off,
-        "light_brighter" => brighter,
-        "light_dimmer" => dimmer,
-        "light_warmer" => |now, covered| warmth(now, covered, true),
-        "light_cooler" => |now, covered| warmth(now, covered, false),
+/// What `args` say the light is to be: the one word `to`, a level as a number or a word. None for
+/// anything else, or anything more.
+pub fn asked(args: &Value) -> Option<String> {
+    let args = args.as_object().filter(|args| args.len() == 1)?;
+    let to = match args.get("to")? {
+        Value::String(to) => to.clone(),
+        Value::Number(level) => level.to_string(),
         _ => return None,
     };
-    let nothing = args.is_null() || args.as_object().is_some_and(serde_json::Map::is_empty);
-    nothing.then(|| shown.map_or_else(|| failed(UNREAD), |now| steps(now, covered)))
+    (WAYS.contains(&to.as_str()) || Light::is_colour(&to) || level_of(&to).is_some()).then_some(to)
 }
 
-/// Whether `name` is one of the light's functions.
-pub fn is_job(name: &str) -> bool {
-    ActionServer::Light
-        .operation(name)
-        .is_some_and(|known| known == name && known != "unknown")
+fn level_of(to: &str) -> Option<u8> {
+    (1..=Light::BRIGHTEST).find(|level| level.to_string() == to)
+}
+
+/// The job `args` ask for, from `shown`, the light the ring says it shows,
+/// and whether something is drawn over it (`covered`). What the light can't do
+/// is refused before anything is read.
+pub fn job(args: &Value, shown: Option<Light>, covered: bool) -> Job {
+    let Some(to) = asked(args) else {
+        return failed(NO_SUCH);
+    };
+    let Some(now) = shown else {
+        return failed(UNREAD);
+    };
+    match to.as_str() {
+        "on" => on(now, covered),
+        "off" => off(now, covered),
+        "brighter" => brighter(now, covered),
+        "dimmer" => dimmer(now, covered),
+        "warmer" => warmth(now, covered, true),
+        "cooler" => warmth(now, covered, false),
+        to => match level_of(to) {
+            Some(level) => at_level(level, now, covered),
+            None => colour(to, now, covered),
+        },
+    }
 }
 
 /// On, in the colour and at the level it had.
@@ -129,6 +135,21 @@ fn colour(name: &str, now: Light, covered: bool) -> Job {
         ..now
     };
     ask(light, colour_line(name))
+}
+
+/// One of the levels, on, in the colour it had.
+fn at_level(level: u8, now: Light, covered: bool) -> Job {
+    let most = Light::BRIGHTEST;
+    if now.on && now.level == level && !covered {
+        return already(format!("My light is already at level {level} of {most}."));
+    }
+    let said = format!("My light is at level {level} of {most} now.");
+    let light = Light {
+        on: true,
+        level,
+        ..now
+    };
+    ask(light, said)
 }
 
 /// One level up, keeping the colour. A light that is off comes on as it was:
@@ -214,46 +235,21 @@ fn warmth(now: Light, covered: bool, warmer: bool) -> Job {
     ask(light, said)
 }
 
-/// The light's functions as the lamp's model is told of them.
+/// The light's one tool as the lamp's model is told of it.
 pub fn catalog() -> Vec<Function> {
-    let plain = |name, description| Function {
-        name,
-        description,
-        parameters: None,
-    };
-    let names = Light::COLOURS;
-    vec![
-        plain(
-            "light_on",
-            "Switch your own light on, when someone asks for light and names no colour.",
-        ),
-        plain("light_off", "Switch your own light off."),
-        Function {
-            name: "light_colour",
-            description: "Your light can change colour: set your own light to one of its colours by name: white, warm (a warm white), orange, yellow, red, pink, purple (violet), blue, cyan or green. White and warm are colours here, not brightness: \"make your light white\" is white, and a bare \"make it warm\" or \"warm light\" is warm. For a step from where it is, \"warmer\", \"cooler\", or a little, a bit, a touch or slightly warm(er) or cool(er), use light_warmer or light_cooler.",
-            parameters: Some(json!({
-                "type": "object",
-                "properties": {"colour": {"type": "string", "enum": names}},
-                "required": ["colour"]
-            })),
-        },
-        plain(
-            "light_brighter",
-            "Make your own light a step brighter, keeping its colour, when someone asks for more light or to turn the light up. Not for white or whiter: white is a colour (light_colour, or light_cooler for a step). Not for \"turn yourself up\": that is your voice (volume_up).",
-        ),
-        plain(
-            "light_dimmer",
-            "Make your own light a step dimmer, keeping its colour, when someone says it is too bright or harsh, or asks for it softer, a touch softer, gentler or lower, or to turn the light down. \"Softer\" with nothing said of your voice or sound is your light. Not for \"turn yourself down\": that is your voice (volume_down).",
-        ),
-        plain(
-            "light_warmer",
-            "Make your own light a step warmer in tone (white, then warm, then orange), keeping its brightness, when someone asks for it warmer, cosier or more golden, or a little, a bit, a touch or slightly warm or warmer (\"make the light a little warm\" is a step). Only a bare \"make it warm\" or \"warm light\", or another colour by name, is light_colour.",
-        ),
-        plain(
-            "light_cooler",
-            "Make your own light a step cooler in tone (orange, then warm, then white), keeping its brightness, when someone asks for it cooler, whiter, a cooler white, crisper or more like daylight, or a little, a bit, a touch or slightly cool or cooler (\"make the light a little cool\" is a step). Only a bare \"make it white\" or \"white light\", or another colour by name, is light_colour.",
-        ),
-    ]
+    let to: Vec<String> = (WAYS.iter().chain(&Light::COLOURS))
+        .map(|word| (*word).to_owned())
+        .chain((1..=Light::BRIGHTEST).map(|level| level.to_string()))
+        .collect();
+    vec![Function {
+        name: LIGHT,
+        description: "Change your own light, when somebody asks for it. It stays as you set it. A colour by its name: warm is a warm white, and white and warm are colours, not brightness (\"make it warm\" is warm, \"make it white\" is white). brighter and dimmer are one step, for more light, or for a light too bright, harsh or not soft enough; 1 to 5 is a level they name, 5 the brightest. warmer (cosier, more golden) and cooler (whiter, more like daylight) are one step in tone, also for \"a little warm\" or \"a bit cooler\". on and off keep its colour. \"Turn yourself up\" or \"down\" is your voice, not your light.",
+        parameters: Some(json!({
+            "type": "object",
+            "properties": {"to": {"type": "string", "enum": to}},
+            "required": ["to"]
+        })),
+    }]
 }
 
 #[cfg(test)]

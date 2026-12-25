@@ -59,8 +59,12 @@ impl Rig {
         }
     }
 
-    /// Ask `name` on a thread of its own; its answer comes on the channel.
-    fn ask(&self, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
+    /// Ask for the light `to` on a thread of its own; its answer comes on the channel.
+    fn ask(&self, id: &str, to: &str) -> mpsc::Receiver<Value> {
+        self.call(id, jobs::LIGHT, json!({ "to": to }))
+    }
+
+    fn call(&self, id: &str, name: &str, args: Value) -> mpsc::Receiver<Value> {
         let (told, answer) = mpsc::channel();
         let mut client = Client::new_private(&self.bus, SERVICE, TYPE, "act").unwrap();
         let body = json!({"op": "call", "name": name, "args": args, "id": id, "cause": "line-1"});
@@ -104,7 +108,7 @@ impl Rig {
 fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
     let mut rig = Rig::new();
     rig.ring.publish_json(1, &light("warm", 2)).unwrap();
-    let answer = rig.ask("ask-1", "light_colour", json!({"colour": "blue"}));
+    let answer = rig.ask("ask-1", "blue");
     rig.until(|_, asked| asked.then_some(()));
     assert_eq!(rig.wanted(), light("blue", 2));
     let started = Instant::now();
@@ -121,6 +125,7 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
     assert_eq!(told["ok"], true);
     assert_eq!(told["result"]["result"], "My light is blue now.");
     assert_eq!(told["result"]["say"], "Done.");
+    assert_eq!(told["result"]["light"], json!(light("blue", 2)));
     let end = rig.end();
     assert_eq!(
         (
@@ -134,7 +139,7 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
             "ask-1",
             Some("line-1"),
             Actor::Light,
-            "light_colour",
+            "light.blue",
             Went::Did
         )
     );
@@ -148,7 +153,7 @@ fn done_is_answered_once_the_ring_shows_it_and_the_loop_never_waits() {
 fn the_rings_word_is_taken_before_the_bus_has_stored_it() {
     let mut rig = Rig::new();
     rig.ring.publish_json(1, &light("pink", 2)).unwrap();
-    let first = rig.ask("ask-1", "light_brighter", json!({}));
+    let first = rig.ask("ask-1", "brighter");
     rig.until(|_, asked| asked.then_some(()));
     let stored = rig.bus.root().join(STATE).join("latest");
     let before = std::fs::read(&stored).unwrap();
@@ -163,7 +168,7 @@ fn the_rings_word_is_taken_before_the_bus_has_stored_it() {
         told["result"]["result"],
         "My light is a step brighter, at level 3 of 5."
     );
-    let _second = rig.ask("ask-2", "light_brighter", json!({}));
+    let _second = rig.ask("ask-2", "brighter");
     rig.until(|_, asked| asked.then_some(()));
     assert_eq!(rig.wanted(), light("pink", 4));
 }
@@ -173,7 +178,7 @@ fn the_rings_word_is_taken_before_the_bus_has_stored_it() {
 #[test]
 fn the_light_said_before_the_start_is_known_at_the_first_look() {
     let mut rig = Rig::after(Some(light("pink", 2)));
-    let _answer = rig.ask("ask-1", "light_brighter", json!({}));
+    let _answer = rig.ask("ask-1", "brighter");
     rig.until(|_, asked| asked.then_some(()));
     assert_eq!(rig.wanted(), light("pink", 3));
 }
@@ -184,9 +189,9 @@ fn the_light_said_before_the_start_is_known_at_the_first_look() {
 fn a_second_ask_waits_for_the_first_and_goes_on_from_it() {
     let mut rig = Rig::new();
     rig.ring.publish_json(1, &light("pink", 2)).unwrap();
-    let first = rig.ask("ask-1", "light_brighter", json!({}));
+    let first = rig.ask("ask-1", "brighter");
     rig.until(|_, asked| asked.then_some(()));
-    let second = rig.ask("ask-2", "light_brighter", json!({}));
+    let second = rig.ask("ask-2", "brighter");
     std::thread::sleep(Duration::from_millis(20));
     assert!(!rig.calls.look(pai_bus::monotonic_us()));
     assert_eq!(rig.wanted(), light("pink", 3));
@@ -214,7 +219,7 @@ fn a_second_ask_waits_for_the_first_and_goes_on_from_it() {
 fn a_light_never_shown_is_told_as_not_confirmed() {
     let mut rig = Rig::new();
     rig.ring.publish_json(1, &light("warm", 2)).unwrap();
-    let answer = rig.ask("ask-1", "light_off", json!({}));
+    let answer = rig.ask("ask-1", "off");
     rig.until(|_, asked| asked.then_some(()));
     let now_us = pai_bus::monotonic_us();
     assert!(rig.calls.rest(now_us) <= CONFIRM_WAIT);
@@ -230,15 +235,15 @@ fn a_light_never_shown_is_told_as_not_confirmed() {
 fn what_changes_nothing_is_answered_at_once_and_another_name_is_dropped() {
     let mut rig = Rig::new();
     rig.ring.publish_json(1, &light("warm", 2)).unwrap();
-    let answer = rig.ask("ask-1", "light_on", json!({}));
+    let answer = rig.ask("ask-1", "on");
     let told = rig.until(|_, _| answer.try_recv().ok());
     assert_eq!(told["result"]["say"], "It already is.");
     assert_eq!(rig.end().outcome, Went::Did);
-    let answer = rig.ask("ask-2", "volume_up", json!({}));
+    let answer = rig.call("ask-2", "volume_up", json!({}));
     let told = rig.until(|_, _| answer.try_recv().ok());
     assert_eq!(told["ok"], false);
     let end = rig.end();
-    assert_eq!((end.what.as_str(), end.outcome), ("unknown", Went::Dropped));
+    assert_eq!((end.what.as_str(), end.outcome), ("light", Went::Dropped));
     assert!(
         rig.bus.latest(Light::TOPICS[0]).unwrap().is_none(),
         "nothing was asked"

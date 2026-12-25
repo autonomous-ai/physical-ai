@@ -1,4 +1,4 @@
-//! `light/call`: what a person asks of the lamp's own light by name
+//! `light/call`: what a person asks of the lamp's own light, by its one tool
 //! ([`crate::jobs`]), answered once the ring shows it. Only `pai-act` asks
 //! here: every part's ask goes through it, and it alone weighs the gate.
 //!
@@ -136,10 +136,13 @@ impl Calls {
                 return false;
             }
         };
-        let name = request.body["name"].as_str().unwrap_or_default();
-        let job = jobs::job(name, &request.body["args"], self.shown(), self.covered());
-        match job {
-            Some(Job::Ask { light, said }) => {
+        if request.body["name"] != jobs::LIGHT {
+            let failed = Outcome::Failed("I can't do that.".into());
+            self.answer(request, &failed, now_us, now_us);
+            return false;
+        }
+        match jobs::job(&request.body["args"], self.shown(), self.covered()) {
+            Job::Ask { light, said } => {
                 if self.wanted.publish_json(now_us, &light).is_err() {
                     let failed = Outcome::Failed("I could not ask for my light to change.".into());
                     self.answer(request, &failed, now_us, now_us);
@@ -153,13 +156,8 @@ impl Calls {
                 });
                 true
             }
-            Some(Job::Over(outcome)) => {
+            Job::Over(outcome) => {
                 self.answer(request, &outcome, now_us, now_us);
-                false
-            }
-            None => {
-                let failed = Outcome::Failed("I can't do that.".into());
-                self.answer(request, &failed, now_us, now_us);
                 false
             }
         }
@@ -188,12 +186,14 @@ impl Calls {
     /// the asker's id and cause.
     fn answer(&mut self, request: Request, outcome: &Outcome, began_us: u64, now_us: u64) {
         let field = |name: &str| request.body[name].as_str().map(str::to_owned);
-        let name = field("name").filter(|name| jobs::is_job(name));
+        let to = (request.body["name"] == jobs::LIGHT)
+            .then(|| jobs::asked(&request.body["args"]))
+            .flatten();
         let id = field("id").filter(|id| is_id(id)).unwrap_or_else(|| {
             self.next += 1;
             format!("light.call.{began_us}.{}", self.next)
         });
-        let (went, why) = match (&name, outcome) {
+        let (went, why) = match (&to, outcome) {
             (None, _) => (Went::Dropped, Some("unknown_operation")),
             (_, Outcome::Failed(_)) => (Went::Failed, Some("uncertain")),
             _ => (Went::Did, None),
@@ -202,7 +202,8 @@ impl Calls {
             ask: id,
             cause: field("cause").filter(|cause| is_id(cause)),
             who: Actor::Light,
-            what: name.clone().unwrap_or_else(|| "unknown".to_owned()),
+            what: RobotOutcome::act(jobs::LIGHT, to.as_deref())
+                .unwrap_or_else(|| jobs::LIGHT.to_owned()),
             outcome: went,
             why: why.filter(|why| is_code(why)).map(str::to_owned),
             by: None,
@@ -216,9 +217,13 @@ impl Calls {
         if !told {
             eprintln!("pai-light: {SERVICE}: an end was not told");
         }
-        let name = name.unwrap_or_default();
+        // The few words after it go by what was asked: "Brighter.", or "Done.".
+        let mut line = outcome.line_for(&format!("light_{}", to.unwrap_or_default()));
+        if let (Some(now), Some(result)) = (self.shown(), line["result"].as_object_mut()) {
+            result.insert("light".to_owned(), serde_json::json!(now));
+        }
         self.answered += 1;
-        if let Err(error) = self.server.reply(request, Ok(outcome.line_for(&name))) {
+        if let Err(error) = self.server.reply(request, Ok(line)) {
             eprintln!("pai-light: {SERVICE}: an answer was not sent: {error}");
         }
     }

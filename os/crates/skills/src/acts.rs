@@ -74,6 +74,7 @@ fn step(run: Option<&str>, name: &str, args: Value, at_us: u64) -> ActRequest {
         drawn: None,
         work: None,
         piece: None,
+        said_us: None,
     }
 }
 
@@ -85,20 +86,15 @@ mod tests {
     /// A step says which run it is of, and nothing of whose wish it is.
     #[test]
     fn a_step_names_its_run() {
-        let asked = step(
-            Some("talk-7"),
-            "light_colour",
-            json!({"colour": "warm"}),
-            90,
-        );
+        let asked = step(Some("talk-7"), "light", json!({"to": "warm"}), 90);
         asked.check().unwrap();
         assert_eq!(asked.from, ActFrom::Skill);
         assert_eq!(asked.cause.as_deref(), Some("talk-7"));
         assert_eq!(asked.asked_by, None);
         assert_eq!(asked.action.kind, ActionKind::Call);
-        assert_eq!(asked.action.what, "light_colour");
-        assert_eq!(asked.action.args["colour"], "warm");
-        let own = step(None, "light_dimmer", json!({}), 90);
+        assert_eq!(asked.action.what, "light");
+        assert_eq!(asked.action.args["to"], "warm");
+        let own = step(None, "light", json!({"to": "dimmer"}), 90);
         own.check().unwrap();
         assert_eq!(own.cause, None);
         assert_ne!(own.id, asked.id);

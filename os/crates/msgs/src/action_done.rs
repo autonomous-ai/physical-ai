@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "snake_case")]
 pub enum ActionServer {
     Actions,
-    /// The lamp's own light, asked of by name (`light/call`).
+    /// The lamp's own light, by its one tool (`light/call`).
     Light,
     BodyMood,
     BodyGaze,
@@ -76,15 +76,7 @@ impl ActionServer {
                 "caps_put",
                 "caps_remove",
             ],
-            Self::Light => &[
-                "light_on",
-                "light_off",
-                "light_brighter",
-                "light_dimmer",
-                "light_warmer",
-                "light_cooler",
-                "light_colour",
-            ],
+            Self::Light => &["light"],
             Self::BodyMood => &["mood", "quiet", "gesture", "move"],
             Self::BodyGaze => &["gaze"],
             Self::Tasks => &[

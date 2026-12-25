@@ -7681,17 +7681,14 @@ fn give_back(before: &Light, now: Option<Light>, sockets: &Sockets) -> String {
 /// Steps the light from level `from` to `to`, a `light_brighter` or
 /// `light_dimmer` call a level, and says how each went.
 fn step(from: u8, to: u8, sockets: &Sockets) -> Vec<String> {
-    step_by(from, to, |name| action(sockets, name, json!({})))
-}
-
-/// [`step`], each call made by `ask`.
-fn step_by(from: u8, to: u8, ask: impl Fn(&str) -> io::Result<Result<(), String>>) -> Vec<String> {
     let (name, steps) = if from < to {
         ("light_brighter", to - from)
     } else {
         ("light_dimmer", from - to)
     };
-    (0..steps).map(|_| answer(ask(name))).collect()
+    (0..steps)
+        .map(|_| answer(action(sockets, name, json!({}))))
+        .collect()
 }
 
 fn answer(result: io::Result<Result<(), String>>) -> String {
@@ -9603,20 +9600,25 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus, asker: Option<&str>) -> Step 
                 format!("light {colour}")
             };
             // The person's own light is an act like any other, asked through `pai-act`.
-            let ask = |name: &str, args| match *keep {
-                true => ask_act(sockets, name, args),
-                false => action(sockets, name, args),
-            };
-            let mut said = made(&what, ask("light_colour", json!({ "colour": colour })));
-            // No call sets a level: it is stepped to, from the level shown.
-            if let Some(level) = level {
+            let mut said = made(
+                &what,
+                match *keep {
+                    true => ask_act(sockets, "light", json!({ "to": colour })),
+                    false => action(sockets, "light_colour", json!({ "colour": colour })),
+                },
+            );
+            if let (Some(level), true) = (level, *keep) {
+                let to = json!({ "to": level.to_string() });
+                let went = answer(ask_act(sockets, "light", to));
+                said.words.push_str(&format!(", to level {level}: {went}"));
+            } else if let Some(level) = level {
+                // No call of the actions part sets a level: it is stepped to, from the level shown.
                 match light_now(bus) {
                     Some(now) if now.level == *level => {}
                     Some(now) => {
                         said.words.push_str(&format!(", to level {level}: "));
-                        said.words.push_str(
-                            &step_by(now.level, *level, |name| ask(name, json!({}))).join(", "),
-                        );
+                        said.words
+                            .push_str(&step(now.level, *level, sockets).join(", "));
                     }
                     None => said
                         .words
@@ -11524,7 +11526,7 @@ mod tests {
         );
     }
 
-    /// A light the person keeps is their act: its colour and each level step are asked of
+    /// A light the person keeps is their act: its colour and its level are asked of
     /// `pai-act`, naming the run they are of, and what it answers is the step's own end.
     /// `pai-actions` is not asked.
     #[test]
@@ -11589,9 +11591,12 @@ mod tests {
         let refused = make(&light(None), &sockets, &bus, None);
         assert!(refused.undone.is_some(), "{}", refused.words);
         let asked = serving.join().unwrap();
-        let names: Vec<_> = asked.iter().map(|act| &act["action"]["what"]).collect();
-        assert_eq!(names, ["light_colour", "light_brighter", "light_colour"]);
+        let to: Vec<_> = (asked.iter())
+            .map(|act| &act["action"]["args"]["to"])
+            .collect();
+        assert_eq!(to, ["warm", "4", "warm"]);
         for act in &asked {
+            assert_eq!(act["action"]["what"], "light");
             assert_eq!(
                 (&act["from"], &act["cause"]),
                 (&json!("skill"), &json!("talk-7"))

@@ -275,7 +275,7 @@ fn on_a_scene_the_outcome_is_the_scenes_and_the_claim_the_hosts() {
     assert!((500..5_000).contains(&went.took_ms), "{}", went.took_ms);
 }
 
-/// A light asked for by name, as `pai-act` asks it: the ring takes it and says
+/// A light asked for, as `pai-act` asks it: the ring takes it and says
 /// so, and only then is it answered, once, with its end. How long that takes is
 /// printed (`--nocapture`), with a skill's light settled meanwhile.
 #[test]
@@ -318,8 +318,8 @@ fn a_light_asked_for_by_name_is_answered_when_the_ring_shows_it() {
     for turn in 0..20 {
         let colour = if turn % 2 == 0 { "blue" } else { "red" };
         let id = format!("ask-{turn}");
-        let body = serde_json::json!({"op": "call", "name": "light_colour",
-            "args": {"colour": colour}, "id": id, "cause": "line-1"});
+        let body = serde_json::json!({"op": "call", "name": "light",
+            "args": {"to": colour}, "id": id, "cause": "line-1"});
         let began = monotonic_us();
         asked.push(began);
         let told = act.call(&id, &body, Duration::from_secs(2)).unwrap();
@@ -332,7 +332,12 @@ fn a_light_asked_for_by_name_is_answered_when_the_ring_shows_it() {
         let end: RobotOutcome = end.parse().unwrap();
         assert_eq!(
             (end.ask, end.who, end.what.as_str(), end.outcome),
-            (id, Actor::Light, "light_colour", Went::Did)
+            (
+                id,
+                Actor::Light,
+                format!("light.{colour}").as_str(),
+                Went::Did
+            )
         );
     }
     let drew = drawing.join().unwrap();

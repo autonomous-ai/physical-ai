@@ -2678,8 +2678,8 @@ mod tests {
     /// itself, a hold on moving doesn't, and neither holds a person's.
     #[test]
     fn a_light_by_name_is_held_as_a_light() {
-        let mut blue = req("c1", "l1", "thought", "call", "light_colour");
-        blue.action.args.insert("colour".into(), json!("blue"));
+        let mut blue = req("c1", "l1", "thought", "call", "light");
+        blue.action.args.insert("to".into(), json!("blue"));
         let holding = |scope: &str| Gate {
             hold: Some(GateHold {
                 scopes: vec![scope.into()],

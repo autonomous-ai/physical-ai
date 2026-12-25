@@ -25,8 +25,8 @@ impl Fake {
         }
     }
 
-    fn call(&mut self, name: &str, args: Value) -> Outcome {
-        match job(name, &args, self.shown.clone(), self.covered).expect("one of the light's") {
+    fn call(&mut self, to: &str) -> Outcome {
+        match job(&json!({ "to": to }), self.shown.clone(), self.covered) {
             Job::Over(outcome) => outcome,
             Job::Ask { light, said } => {
                 assert!(light.check().is_ok(), "{light:?}");
@@ -39,25 +39,25 @@ impl Fake {
 }
 
 fn on(lamp: &mut Fake) -> Outcome {
-    lamp.call("light_on", Value::Null)
+    lamp.call("on")
 }
 fn off(lamp: &mut Fake) -> Outcome {
-    lamp.call("light_off", json!({}))
+    lamp.call("off")
 }
 fn colour(lamp: &mut Fake, colour: &str) -> Outcome {
-    lamp.call("light_colour", json!({"colour": colour}))
+    lamp.call(colour)
 }
 fn brighter(lamp: &mut Fake) -> Outcome {
-    lamp.call("light_brighter", json!({}))
+    lamp.call("brighter")
 }
 fn dimmer(lamp: &mut Fake) -> Outcome {
-    lamp.call("light_dimmer", json!({}))
+    lamp.call("dimmer")
 }
 fn warmer(lamp: &mut Fake) -> Outcome {
-    lamp.call("light_warmer", json!({}))
+    lamp.call("warmer")
 }
 fn cooler(lamp: &mut Fake) -> Outcome {
-    lamp.call("light_cooler", json!({}))
+    lamp.call("cooler")
 }
 
 fn said(outcome: Outcome) -> String {
@@ -229,10 +229,7 @@ fn a_colour_is_set_by_name_said_by_name_and_switches_the_light_on() {
     // read or asked.
     let mut lamp = Fake::showing(light(true, "warm", 2));
     for odd in ["beige", "", "Blue", "#0000ff"] {
-        assert_eq!(
-            colour(&mut lamp, odd),
-            Outcome::Failed("That is not a colour my light can show.".into())
-        );
+        assert_eq!(colour(&mut lamp, odd), Outcome::Failed(NO_SUCH.into()));
     }
     assert!(lamp.asked.is_empty());
 }
@@ -276,54 +273,64 @@ fn brighter_and_dimmer_are_one_level_keep_the_colour_and_stop_at_the_ends() {
     assert_eq!(dark.shown, Some(light(true, "green", 2)));
 }
 
-/// Nobody says what the ring shows: every function says so, and asks nothing.
+/// A level by its number, said as a word or a number: on, in the colour it had.
+#[test]
+fn a_level_is_set_by_its_number_and_switches_the_light_on() {
+    let mut lamp = Fake::showing(light(false, "pink", 2));
+    assert_eq!(said(lamp.call("5")), "My light is at level 5 of 5 now.");
+    assert_eq!(lamp.shown, Some(light(true, "pink", 5)));
+    assert_eq!(
+        already(lamp.call("5")),
+        "My light is already at level 5 of 5."
+    );
+    let number = job(&json!({"to": 1}), lamp.shown.clone(), false);
+    let wanted = light(true, "pink", 1);
+    assert!(matches!(number, Job::Ask { light, .. } if light == wanted));
+}
+
+/// Nobody says what the ring shows: whatever is asked, it says so, and asks nothing.
 #[test]
 fn a_light_that_cannot_be_read_is_said_so() {
-    for function in catalog() {
-        let args = match function.name {
-            "light_colour" => json!({"colour": "red"}),
-            _ => json!({}),
-        };
-        assert_eq!(
-            job(function.name, &args, None, false),
-            Some(Job::Over(Outcome::Failed(UNREAD.into()))),
-            "{}",
-            function.name
-        );
+    for to in offered() {
+        let unread = Job::Over(Outcome::Failed(UNREAD.into()));
+        assert_eq!(job(&json!({ "to": to }), None, false), unread, "{to}");
     }
 }
 
-/// A colour is one word and nothing else, and no other function takes a word.
+/// One word it knows, and nothing else.
 #[test]
-fn a_function_with_more_than_it_takes_is_no_job() {
-    let shown = || Some(light(true, "warm", 2));
-    let more = json!({"colour": "blue", "rgb": [1, 2, 3]});
-    let refused = Some(Job::Over(Outcome::Failed(NO_COLOUR.into())));
-    assert_eq!(job("light_colour", &more, shown(), false), refused);
-    assert_eq!(job("light_colour", &Value::Null, shown(), false), refused);
-    assert_eq!(job("light_on", &json!({"level": 5}), shown(), false), None);
-    assert_eq!(job("volume_up", &json!({}), shown(), false), None);
+fn what_the_light_cannot_do_is_refused() {
+    let refused = Job::Over(Outcome::Failed(NO_SUCH.into()));
+    for args in [
+        json!({"to": "blue", "rgb": [1, 2, 3]}),
+        json!({"colour": "blue"}),
+        json!({"to": "0"}),
+        json!({"to": 6}),
+        json!({"to": null}),
+        json!({}),
+        Value::Null,
+    ] {
+        let shown = Some(light(true, "warm", 2));
+        assert_eq!(job(&args, shown, false), refused, "{args}");
+    }
 }
 
-/// What the model is offered is what `pai-act` sends here, and no other.
+/// What the model may name, as the tool says it.
+fn offered() -> Vec<String> {
+    let [tool] = catalog().try_into().unwrap();
+    let to = tool.parameters.unwrap()["properties"]["to"]["enum"].clone();
+    serde_json::from_value(to).unwrap()
+}
+
+/// One tool, which `pai-act` sends here, and every word it offers is one the light takes: six ways,
+/// ten colours, five levels.
 #[test]
-fn the_functions_offered_are_the_ones_the_shared_table_sends_here() {
-    let offered: Vec<_> = catalog().iter().map(|function| function.name).collect();
-    assert_eq!(offered.len(), 7);
-    for name in offered {
-        assert!(is_job(name), "{name}");
-        assert_eq!(
-            ActionServer::of_setting(name),
-            Some(ActionServer::Light),
-            "{name}"
-        );
-    }
-    for name in ["volume_up", "set_timer", "unknown", ""] {
-        assert!(!is_job(name), "{name}");
-        assert_ne!(
-            ActionServer::of_setting(name),
-            Some(ActionServer::Light),
-            "{name}"
-        );
+fn the_one_tool_offers_what_the_light_takes() {
+    use pai_msgs::ActionServer;
+    assert_eq!(ActionServer::of_setting(LIGHT), Some(ActionServer::Light));
+    let offered = offered();
+    assert_eq!(offered.len(), 21);
+    for to in offered {
+        assert_eq!(asked(&json!({ "to": to })), Some(to));
     }
 }

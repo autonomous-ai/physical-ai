@@ -7,8 +7,8 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 
 | | Topic | What |
 |---|---|---|
-| in | `light/call` (a private service) | a light asked for by name: on, off, a colour, a step; from `pai-act` alone |
-| in | `light/command` | the person's own light, from `pai-light` itself for a light asked for by name, `pai-actions` and `pai-cloud` |
+| in | `light/call` (a private service) | the `light` tool: on, off, a colour, a level, a step; from `pai-act` alone |
+| in | `light/command` | the person's own light, from `pai-light` itself for the `light` tool, `pai-actions` and `pai-cloud` |
 | in | `light/state`, `light/drawn` | the light the ring took, and the one it last drew: what a step starts from, and when it is done |
 | in | `light/request` | a light asked for that lapses: a skill's, a paired computer's, the app's preview |
 | in | `light/reached` | the voice's word that the ring showed a request's light |
@@ -142,18 +142,21 @@ nothing here.
 - **It takes `light/show` from `pai-light.service` alone.** The kernel names
   the sender, so no other program can light the ring through it.
 
-## A light asked for by name
+## The `light` tool
 
 "Make your light blue", from the talk or from a skill, is a call: `pai-act`
-asks `light/call` with `{op: "call", name, args, id, cause, claim}`, and
-answers its asker with what comes back
+asks `light/call` with `{op: "call", name: "light", args: {to}, id, cause,
+claim}`, and answers its asker with what comes back
 (`crates/light/src/calls.rs`).
 
-- **The seven functions** are `light_on`, `light_off`, `light_colour`,
-  `light_brighter`, `light_dimmer`, `light_warmer` and `light_cooler`
+- **One tool, one word:** `to` is `on`, `off`, one of the ten colours, a level
+  from `1` to `5`, `brighter`, `dimmer`, `warmer` or `cooler`
   (`crates/light/src/jobs.rs`, whose `catalog` is what the model is told of
-  them). On and off keep the colour and the level, a colour switches the light
-  on, a step is one level or one shade and stops at the ends.
+  it). On and off keep the colour and the level, a colour or a level switches
+  the light on, a step is one level or one shade and stops at the ends. Anything
+  else is refused. It stays as the person's own light.
+- **The answer has the light now** (`result.light`: `{on, colour, level}`),
+  beside what was done, in words.
 - **"Done" is said only once the ring shows it.** The new light goes on
   `light/command`, and the answer waits for `light/state` to say the ring took
   it, at most 600 ms. After that the asker is told it could not be confirmed.
@@ -166,12 +169,11 @@ answers its asker with what comes back
 - **The gate** is `pai-act`'s to weigh, once, as for every other act: a light
   the lamp asks by itself is held under `light`, a person's never.
 - **Its end** is on `robot/outcome` under the ask's `id`, `who: light`, `what`
-  the function's name.
+  `light.` and the word asked (`light.blue`).
 
 ## When pai-light is not there
 
-A light asked for by name is then answered as not reached.
-
+The `light` tool is then answered as not reached.
 
 The voice takes `light/command` itself while it has heard no `light/show` for
 3 s, or none ever, so a person can always turn their lamp on or off. It shows

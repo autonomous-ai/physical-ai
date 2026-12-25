@@ -195,11 +195,10 @@ impl Ended {
             ActionKind::Skill => (Actor::Skills, named("run", Some(what))),
             ActionKind::Timer => (Actor::Actions, "set_timer".to_owned()),
             ActionKind::Call => {
-                let name = RobotOutcome::act(what, None);
-                let who = match pai_msgs::ActionServer::of_setting(what) {
-                    Some(pai_msgs::ActionServer::Light) => Actor::Light,
-                    _ => Actor::Actions,
-                };
+                let light = of_the_light(what);
+                let to = request.action.args.get("to").and_then(Value::as_str);
+                let name = RobotOutcome::act(what, to.filter(|_| light));
+                let who = if light { Actor::Light } else { Actor::Actions };
                 (who, name.unwrap_or_else(|| "call".to_owned()))
             }
             ActionKind::Task => (Actor::Tasks, "task".to_owned()),
@@ -2887,7 +2886,7 @@ mod tests {
         let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
         let request: ActRequest = serde_json::from_value(json!({
             "id": "c-1", "at_us": 5, "cause": "l-1", "asked_by": "l-1", "from": "talk",
-            "action": {"kind": "call", "what": "light_colour", "args": {"colour": "blue"}}
+            "action": {"kind": "call", "what": "light", "args": {"to": "blue"}}
         }))
         .unwrap();
         // An unheard gate holds everything, a person's too: here it is heard, and open.
@@ -2913,8 +2912,8 @@ mod tests {
                 &call.body["cause"]
             ),
             (
-                &json!("light_colour"),
-                &json!({"colour": "blue"}),
+                &json!("light"),
+                &json!({"to": "blue"}),
                 &json!("c-1"),
                 &json!("l-1")
             )
@@ -2927,21 +2926,21 @@ mod tests {
     /// One passed over ends as the light's own act, as `pai-light` would tell it.
     #[test]
     fn a_light_by_name_passed_over_ends_as_the_lights() {
-        let ended = |what: &str| {
+        let ended = |what: &str, args: Value| {
             let request: ActRequest = serde_json::from_value(json!({
                 "id": "c-1", "at_us": 5, "cause": "l-1", "from": "talk",
-                "action": {"kind": "call", "what": what}
+                "action": {"kind": "call", "what": what, "args": args}
             }))
             .unwrap();
             let ended = Ended::of(&request).unwrap();
             (ended.who, ended.what)
         };
         assert_eq!(
-            ended("light_off"),
-            (pai_msgs::Actor::Light, "light_off".to_owned())
+            ended("light", json!({"to": "off"})),
+            (pai_msgs::Actor::Light, "light.off".to_owned())
         );
         assert_eq!(
-            ended("volume_up"),
+            ended("volume_up", json!({})),
             (pai_msgs::Actor::Actions, "volume_up".to_owned())
         );
     }
