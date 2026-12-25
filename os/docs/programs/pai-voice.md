@@ -68,7 +68,6 @@
 | `name/near` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `name/step` | – | `pai-name` |
-| `reports/state` | – | `pai-cloud` |
 | `robot/health` | – | – |
 | `robot/online` | – | – |
 | `room/activity` | – | `pai-eyes` |
@@ -109,7 +108,6 @@ From the hardware: microphone 2.
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |
-| `reports/request` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
 | `room/state` | – | `pai-body`, `pai-skills`, `pai-world` |
 | `selftest/speaker` | – | `pai-selftest` |
@@ -145,7 +143,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
 | `voice/set` | `pai-act` |
 | `voice/talk` | no program |
 

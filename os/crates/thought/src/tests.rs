@@ -1242,6 +1242,48 @@ async fn the_event_that_woke_it_is_told_in_the_first_step() {
     );
 }
 
+/// After failed steps the way is known to be open again when the talk's model has just answered:
+/// the next step starts then, one for each answer, and a failure after it waits as before.
+#[tokio::test]
+async fn a_talk_answered_after_failed_steps_starts_the_next_at_once() {
+    let failed = || Turn::says(&["x"]).ending(End::Failed);
+    let mut turns: Vec<Turn> = (0..5).map(|_| failed()).collect();
+    turns.push(Turn::says(&[RECORD]));
+    let model = Scripted::new(turns);
+    let mut stream = Stream::new(model.clone(), "opening".into());
+    let answered = || Fresh {
+        model_answered: true,
+        ..Fresh::default()
+    };
+    let mut now = 1;
+    // Three failures: the next would wait 20 s.
+    for wait in [5, 10, 20] {
+        stream.poll(now, &awake(), Fresh::default());
+        assert!(stream.stepping());
+        until_said(&mut stream, now + 1, &awake()).await;
+        now += wait * 1_000_000 + 1;
+    }
+    now -= 19_000_000;
+    stream.poll(now, &awake(), Fresh::default());
+    assert!(!stream.stepping());
+    // Answered: tried at once. It fails, and the same answer starts no other.
+    stream.poll(now, &awake(), answered());
+    assert!(stream.stepping());
+    until_said(&mut stream, now + 1, &awake()).await;
+    stream.poll(now + 39_000_000, &awake(), Fresh::default());
+    assert!(!stream.stepping());
+    // Answered while a step was on its way to fail: the next follows it.
+    now += 40_000_002;
+    stream.poll(now, &awake(), Fresh::default());
+    assert!(stream.stepping());
+    stream.poll(now + 1, &awake(), answered());
+    let out = until_said(&mut stream, now + 2, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Failed(5, _)]), "{out:?}");
+    assert!(stream.stepping());
+    let out = until_said(&mut stream, now + 3, &awake()).await;
+    assert!(matches!(out.as_slice(), [Out::Step(..)]), "{out:?}");
+}
+
 /// Nonstop: while awake the next step starts as soon as the last ends, with no event and no
 /// clock (the product owner's word, #12464 c7973776660). A failure waits, doubling.
 #[tokio::test]

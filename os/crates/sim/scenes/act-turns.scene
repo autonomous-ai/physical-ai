@@ -1,7 +1,7 @@
 # The proof that the rank decides (the PM's 14:47, Quiet 2's #12651, written with Quiet 2): `pai-act`'s turns on the
 # head, counted on `act/turns` and `robot/outcome`. (1) Someone comes in at the side, looking elsewhere, and stays (attention asks
 # no turn to one who already faces the lamp): the stream's arrival step asks a glance, inside attention's 2 s turn to them,
-# and the glance is passed over (`busy`). They look at the lamp from 0:10. (2) A laugh; the stream
+# and the glance waits that turn out, then goes. They look at the lamp from 0:10. (2) A laugh; the stream
 # leans; half a second into the lean he calls the lamp, and the turn to him cuts the lean. (3) He looks away; the stream
 # asks a nod then a lean (the lean `follows`); "stop" cuts the move under way, and what follows it is passed over
 # (`before_ended`); the look away shows after about 0.8 s and the nod is asked 0.8 s later, so "stop" comes at 0:42, just into the nod.
