@@ -755,9 +755,15 @@ pub fn unseen(world: &Value) -> Option<String> {
 const FULL_SHARE: u64 = 95;
 
 /// What `world/state` carries for other programs, and the talker is not told: the signals of the
-/// senses and the mind, the words and the memory it has in the talk itself (0.149), and how warm each motor is, which waits for a count
+/// senses and the mind, the words and the memory it has in the talk itself (0.149), the id of the line the one in focus says (0.179), and how warm each motor is, which waits for a count
 /// on the real model (0.144). Taken out before the cut, so that they push nothing else out of it.
-const NOT_TOLD: [&str; 4] = ["/signals", "/happened", "/memory", "/self/motors"];
+const NOT_TOLD: [&str; 5] = [
+    "/signals",
+    "/happened",
+    "/memory",
+    "/self/motors",
+    "/focus/line",
+];
 
 /// The world view as the talker is told it: without [`NOT_TOLD`], and without which passing ids a
 /// face has had (0.139) and memory's id for them (0.159), which are for the programs that match a
