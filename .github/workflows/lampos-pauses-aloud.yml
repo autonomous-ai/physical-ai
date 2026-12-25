@@ -1,0 +1,122 @@
+name: lampOS pauses aloud
+
+# When a line ends, from its last word: whole questions, a call and then the question, lines with a pause in the middle,
+# and words of self-harm that break off, said aloud to the real voice and mind (os/crates/sim/examples/pauses_aloud.rs),
+# on the two trees named in os/tools/pauses-aloud/tree. On GitHub's own ARM64 machines, as the voice needs one that
+# nobody else keeps busy.
+on:
+  push:
+    branches: ['radio/pauses-aloud*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lampos-pauses-aloud-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: build ${{ matrix.tree }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [before, after]
+    env:
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tool
+      - id: tree
+        run: echo "commit=$(sed -n 's/^${{ matrix.tree }} //p' tool/os/tools/pauses-aloud/tree)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          path: tree
+          ref: ${{ steps.tree.outputs.commit }}
+      - run: |
+          sudo timeout -k 10 180 apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential pkg-config clang libclang-dev libasound2-dev
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            tree/os/target
+          key: pauses-aloud-${{ matrix.tree }}-${{ steps.tree.outputs.commit }}-${{ github.sha }}
+          restore-keys: |
+            pauses-aloud-${{ matrix.tree }}-
+            pauses-aloud-
+      - working-directory: tree/os
+        run: |
+          mkdir -p crates/sim/examples
+          cp ../../tool/os/crates/sim/examples/pauses_aloud.rs crates/sim/examples/
+          F=pai-bus/sim-paths,pai-sim/sim-paths
+          cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-turn-end -p pai-sim --bins
+          cargo build --release --features $F -p pai-voice -p pai-mind -p pai-act -p pai-gate -p pai-controls -p pai-bus -p pai-sim --example pauses_aloud
+          mkdir ../../bin
+          cp target/release/pai-{voice,mind,act,gate,controls,bus,turn-end} target/release/examples/pauses_aloud ../../bin/
+          cd ../../bin && sha256sum pai-* pauses_aloud
+          # The models the lamp's voice has beside it, by the tree's own list.
+          python3 - ../tree/os/deploy/product/models.json <<'EOF'
+          import hashlib, io, json, sys, tarfile, urllib.request
+          for one in json.load(open(sys.argv[1]))["models"]:
+              name = one["path"].rsplit("/", 1)[-1]
+              if not one["path"].startswith("/opt/pai/voice/current/") or not name.startswith(("smart-turn", "libonnxruntime")):
+                  continue
+              got = urllib.request.urlopen(one["url"]).read()
+              if "archive" in one:
+                  inside = tarfile.open(fileobj=io.BytesIO(got))
+                  got = max((inside.extractfile(m).read() for m in inside if m.isfile() and "libonnxruntime.so" in m.name), key=len)
+              assert hashlib.sha256(got).hexdigest() == one["sha256"], name
+              open(name, "wb").write(got)
+              print(name, len(got))
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.tree }}
+          path: bin
+          retention-days: 3
+
+  count:
+    name: count ${{ matrix.tree }} ${{ matrix.part }}
+    needs: build
+    # A tree that doesn't build keeps only its own count back.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [before, after]
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bin-${{ matrix.tree }}
+          path: bin
+      - run: |
+          sudo timeout -k 10 180 apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64 espeak-ng sox
+          python3 os/tools/pauses-aloud/clips.py clips
+          chmod +x bin/*
+          ulimit -n 65536
+          # As on a lamp: the bus in memory, and nothing else before the voice's sound.
+          mkdir -m 700 /dev/shm/al
+          ln -s /dev/shm/al /tmp/al
+          sudo renice -n -15 -p $$
+          bin/pauses_aloud /dev/shm/al/run bin clips 1 --part ${{ matrix.part }}/4
+      - if: always()
+        run: rm -rf /tmp/al/run/bus /tmp/al/run/*.token /tmp/al/run/voice/keep; grep -v '^{' /tmp/al/run/pai-voice.log | tail -40
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-${{ matrix.tree }}-${{ matrix.part }}
+          path: |
+            /tmp/al/run
+            !/tmp/al/run/**/*.sock
+          retention-days: 7

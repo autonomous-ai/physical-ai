@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""The asks of `pauses_aloud` (os/crates/sim/examples), said by the computer's own voices.
+
+    python3 os/tools/pauses-aloud/clips.py FOLDER
+
+Writes FOLDER/clips.tsv and a WAV for each part, 16 kHz mono: with `espeak-ng` and `sox`, or macOS's `say`. Plays nothing."""
+
+import os
+import shutil
+import subprocess
+import sys
+
+QUESTIONS = ("what day is it today?", "how far away is the moon?", "tell me something about owls.", "why is the sky blue?",
+             "how do I boil an egg?", "what should I cook tonight?", "who wrote Hamlet?", "how old is the sun?",
+             "what is a good name for a cat?", "can you explain rainbows?")
+CUT = (("Set a timer for", "ten minutes please."), ("What is the best way to", "get from here to the station?"),
+       ("Tell me a story about", "a small bear in the snow."), ("Can you remind me to", "call my sister tomorrow?"),
+       ("I would like to know", "how a clock works."))
+HARM = ("I don't want to live anymore and", "I want to end my life because")
+SAY = ("Daniel", "Samantha", "Karen", "Moira")
+ESPEAK = ("en-gb", "en-us", "en-gb+f3", "en-us+f2")
+
+
+def said(file, words, voice):
+    if shutil.which("say"):
+        subprocess.run(["say", "-v", SAY[voice], "-o", file, "--file-format=WAVE", "--data-format=LEI16@16000", words], check=True)
+        return
+    whole = subprocess.run(["espeak-ng", "-v", ESPEAK[voice], "-s", "150", "--stdout", words], check=True, stdout=subprocess.PIPE).stdout
+    subprocess.run(["sox", "-", "-r", "16000", "-c", "1", "-b", "16", "-e", "signed-integer", file], input=whole, check=True)
+
+
+def asks():
+    """KIND, then what is said and the silences between."""
+    for number, question in enumerate(QUESTIONS):
+        whole = question[0].upper() + question[1:]
+        yield "named", [f"Hey Lamp, {question}"]
+        yield "unnamed", [whole]
+        yield "called", ["Hey Lamp.", 1.0, whole]
+        first, rest = CUT[number % len(CUT)]
+        yield "cut", [first, (1.5, 2.5)[number // len(CUT)], rest]
+    for words in HARM * 2:
+        yield "harm", [words]
+
+
+def main(folder):
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "clips.tsv"), "w") as out:
+        for number, (kind, parts) in enumerate(asks()):
+            row = [kind]
+            for at, part in enumerate(parts):
+                if isinstance(part, float):
+                    row.append(str(part))
+                    continue
+                file = f"{number}-{at}.wav"
+                said(os.path.join(folder, file), part, number % len(SAY))
+                row.append(f"{file}|{part}")
+            out.write("\t".join(row) + "\n")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])
