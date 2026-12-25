@@ -3036,7 +3036,10 @@ def happened_test():
     expect("happened: a cut's end that gives way to its words, told later, passes",
            run([line, ended], [line, told_cut, nod], [nod], went="cut"), 0, "PASS happened-once")
     expect("happened: words told as cut pass", run([line, told_cut, nod], [nod], went="cut"), 0, "PASS happened-once")
-    expect("happened: words told as cut, and cut again, fails", run([line, told_cut, nod, ended], [nod, ended], went="cut"), 1, "FAIL happened-once: voice say cut is there 2")
+    expect("happened: words told as cut, their end after them, passes", run([line, told_cut, nod, ended], [nod, ended], went="cut"), 0, "PASS happened-once")
+    told_ended = {**told_cut, "said": {**told_cut["said"], "ended": {"why": "cancelled", "by": "pai-act"}}}
+    expect("happened: words that tell their own end, and the end again, fails", run([line, told_ended, nod, ended], [nod, ended], went="cut"), 1,
+           "FAIL happened-once: voice say cut is there 2")
     expect("happened: inside `world/state`, a line never told fails", run([said, nod], [nod], in_state=True), 1, "FAIL happened-once: a line heard is there 0")
     code = open(os.path.join(HERE, "../../crates/msgs/src/world.rs")).read()
     says = code.split("impl WorldState", 1)[1].split('SOURCE: &str = "', 1)[1].split('"', 1)[0]

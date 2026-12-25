@@ -612,8 +612,9 @@ def happened_once(messages, report):
         by_words = p.get("outcome") in ("did", "cut") and (what in ("reply", "exact", "cached", "recording")
                                                           or what == "say" and any(ref == p.get("ask") or by_skill(p, s) for ref, s in said)
                                                           or what == "say" and p.get("ask") in went_with)
-        # A line told as it began can't say that it was cut: then the act's own end says so, beside the words.
-        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("cut") for ref, s in said):
+        # An end that came after its words were told is an entry beside them (contract 0.234), and so is a cut a line told as it began
+        # can't say. Words that tell their own end (`ended`) leave none for it.
+        if by_words and p.get("outcome") == "cut" and what == "say" and there == 1 and not any(ref == p.get("ask") and s.get("ended") for ref, s in said):
             continue
         if there + by_words != 1:
             wrong.append(f"{p.get('who')} {p.get('what')} {p.get('outcome')} is there {there + by_words} time(s)")
