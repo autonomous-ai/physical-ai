@@ -285,7 +285,7 @@ fn uttered(
     voices: &Voices,
     begun: &mut dyn FnMut(),
 ) -> Option<&'static str> {
-    locked(&voices.state).begin(cancelled);
+    locked(&voices.state).begin(body, cancelled);
     begun();
     utter(body, cancelled, voices.phonon.as_deref());
     let by_a_person = locked(&voices.state).end();

@@ -1550,6 +1550,34 @@ def cut_then_go_on_test():
     expect("cut-then-go-on: a voice still speaking as he begins is no case", run(quiet_first=False), 1, "FAIL case-quiet-first")
 
 
+def exact_lines_test():
+    """An exact line is the lamp speaking, though `voice/state` rests through it, as the real voice has it."""
+    def run(shown=False, ask="d-1-w1", end_s=10.0, his_s=12.0):
+        r = Recording().world(4.0)
+        r.add(6.0, "voice/state", {"state": "resting"}, source="voice")
+        r.add(7.0, "voice/line", dict({"text": "Good morning.", "by": "skill", "source": "exact"}, **({"ask": ask} if ask else {})), source="voice")
+        r.add(8.0, "voice/state", {"state": "speaking" if shown else "resting"}, source="voice")
+        if ask:
+            r.add(end_s, "robot/outcome", {"ask": ask, "who": "voice", "what": "say", "outcome": "did", "at_us": round(end_s * S), "took_ms": 3000}, source="voice")
+        r.add(end_s + 0.1, "voice/state", {"state": "resting"}, source="voice")
+        r.add(his_s, "voice/heard", {"text": "Quite well, thanks.", "finished": True}, source="voice")
+        return r.world(20.0)
+    def says(r):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "rec.jsonl")
+            with open(path, "w", encoding="utf-8") as out:
+                out.write("\n".join(json.dumps(row) for row in r.rows))
+            messages = check.read(path)
+        return [(round(m.at_us / S, 1), m.payload["state"]) for m in check.voice_says(messages)]
+    for name, got, want in (
+            ("speaks from its beginning to its end", says(run()), [(6.0, "resting"), (7.0, "speaking"), (8.0, "speaking"), (10.0, "resting"), (10.1, "resting")]),
+            ("one that ended is over", says(run(end_s=9.0))[-2:], [(9.0, "resting"), (9.1, "resting")]),
+            ("one with no ask is known to have begun", says(run(ask=None)), [(6.0, "resting"), (7.0, "speaking"), (7.0, "resting"), (8.0, "resting"), (10.1, "resting")])):
+        print(("ok   " if got == want else "FAIL ") + f"exact lines: {name}" + ("" if got == want else f": {got}"))
+        if got != want:
+            FAILED.append(name)
+
+
 def learned_test():
     run = lambda r: r.run("thought-learned", "--thought-asked", "{dir}/thought.jsonl")
     expect("thought-learned: passes", run(learned_scene()), 0, "PASS nod-told")
@@ -2571,6 +2599,7 @@ def main():
     living_heard_test()
     cut_by_sound_test()
     cut_then_go_on_test()
+    exact_lines_test()
     learned_test()
     note_test()
     first_minute_test()

@@ -591,7 +591,7 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                     if verdict.kind == Some(CallKind::Stop) {
                         newest.fetch_add(1, Ordering::Release);
                     }
-                    cut_as_judged(&verdict, speaking, now_us, say_socket);
+                    cut_as_judged(&verdict, now_us, say_socket);
                     continue;
                 }
                 let Some(at) = unsettled.iter().position(|line| line.line == verdict.line) else {
@@ -641,14 +641,15 @@ pub fn hand_over(bus: &Bus, asks: &Bus, say_socket: &Path) -> io::Result<()> {
                 // just before it says the line, as the real one does.
                 let mut since_us = now_us;
                 let id = own_id();
-                if speaking {
-                    over_it.store(true, Ordering::Release);
-                    match stop_saying(say_socket) {
-                        Ok(()) => cut_by = Some(id.clone()),
-                        Err(error) => {
-                            eprintln!("pai-sim: a cut did not reach the voice ({error})");
-                        }
-                    }
+                // Asked of the voice itself: of an exact line `voice/state` says nothing.
+                over_it.store(true, Ordering::Release);
+                let cut = stop_saying(say_socket).unwrap_or_else(|error| {
+                    eprintln!("pai-sim: a cut did not reach the voice ({error})");
+                    false
+                });
+                over_it.store(cut, Ordering::Release);
+                if cut {
+                    cut_by = Some(id.clone());
                     let quiet_by = Instant::now() + QUIET_WITHIN;
                     while speaking && Instant::now() < quiet_by {
                         if let Some(state) = speaks.recv(Duration::from_millis(10))?
@@ -788,11 +789,10 @@ const PAUSE_FRESH_US: u64 = 1_000_000;
 
 /// A pause or a stop `pai-call` heard over the lamp's words cuts them, as in the real voice (`pause_in::PauseIn`, which takes
 /// the stop from `act/request`): nothing is said back.
-fn cut_as_judged(verdict: &CallVerdict, speaking: bool, now_us: u64, say_socket: &Path) {
+fn cut_as_judged(verdict: &CallVerdict, now_us: u64, say_socket: &Path) {
     if matches!(verdict.kind, Some(CallKind::Pause | CallKind::Stop))
         && !verdict.settled
         && now_us.saturating_sub(verdict.at_us) < PAUSE_FRESH_US
-        && speaking
         && let Err(error) = stop_saying(say_socket)
     {
         eprintln!("pai-sim: a cut did not reach the voice ({error})");
@@ -814,13 +814,15 @@ fn heard_of(text: &str, said_us: u64) -> u32 {
     whole
 }
 
-/// Asks the stand-in voice to end what it is saying, whoever asked for it.
-fn stop_saying(socket: &Path) -> io::Result<()> {
+/// Asks the stand-in voice to end what it is saying, whoever asked for it. False when it says nothing.
+fn stop_saying(socket: &Path) -> io::Result<bool> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(Duration::from_secs(1)))?;
     writeln!(stream, "{}", json!({"stop": true}))?;
-    BufReader::new(stream).read_line(&mut String::new())?;
-    Ok(())
+    let mut answer = String::new();
+    BufReader::new(stream).read_line(&mut answer)?;
+    let answer: serde_json::Value = serde_json::from_str(&answer)?;
+    Ok(answer["outcome"] == "stopped")
 }
 
 /// A whole line as the real voice says it on `hearing/line` (`crates/voice/src/hearing.rs`), with its words and what called it.

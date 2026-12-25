@@ -81,11 +81,14 @@ impl State {
         }
     }
 
-    /// A line begins; `cancelled` is what cuts it.
-    fn begin(&mut self, cancelled: &Arc<AtomicBool>) {
+    /// `asked`'s line begins; `cancelled` is what cuts it. For an exact one the state stays as it is, as the real voice's
+    /// does (`SpeechOrigin::unshown`): the body is not held by a computer's own words.
+    fn begin(&mut self, asked: &Value, cancelled: &Arc<AtomicBool>) {
         self.saying = Some(Arc::clone(cancelled));
         self.stopped = false;
-        self.say(Voice::Speaking);
+        if asked["exact"] != true {
+            self.say(Voice::Speaking);
+        }
     }
 
     /// The line ended; whether a person stopped it.
@@ -770,7 +773,7 @@ fn say(
         json!({"event": "begun", "at_us": pai_ipc::monotonic_us(), "id": 1})
     )?;
     tell(lines, &asked, None, bus.now().monotonic_us);
-    locked(state).begin(&cancelled);
+    locked(state).begin(&asked, &cancelled);
     utter(&asked, &cancelled, phonon);
     let cut = cancelled.load(Ordering::SeqCst);
     tell_worded(lines, &asked, None, bus.now().monotonic_us, cut);
@@ -1360,6 +1363,33 @@ mod tests {
             serde_json::from_str::<Value>(&reply).unwrap(),
             json!({"outcome": "dropped", "why": "not ready: downloading the voice"})
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_state_rests_through_an_exact_line_which_a_stop_still_ends() {
+        let dir = crate::test_root().join(format!("lsx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bus = Bus::new(dir.join("bus")).unwrap();
+        let publisher = bus
+            .publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), "voice")
+            .unwrap();
+        let mut said = bus
+            .subscribe_typed(VoiceState::TOPIC, "test", VoiceState::TYPE)
+            .unwrap();
+        let mut state = State::new(publisher, &bus);
+        for (exact, begins) in [(true, None), (false, Some(Voice::Speaking))] {
+            let cancelled = Arc::new(AtomicBool::new(false));
+            state.begin(&json!({"text": "Hello.", "exact": exact}), &cancelled);
+            let told = said.recv(Duration::from_millis(200)).unwrap();
+            let told = told.map(|message| message.parse::<VoiceState>().unwrap().state);
+            assert_eq!(told, begins, "exact: {exact}");
+            assert!(state.stop() && cancelled.load(Ordering::SeqCst));
+            assert!(state.end());
+            let message = said.recv(Duration::from_secs(2)).unwrap().unwrap();
+            let rests = message.parse::<VoiceState>().unwrap();
+            assert_eq!(rests.state, Voice::Resting);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
