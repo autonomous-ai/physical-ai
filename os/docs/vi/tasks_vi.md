@@ -3828,7 +3828,9 @@ grant skill-start của nó, giống hệt kỹ năng của OpenClaw. Phần ri�
   trò chuyện duy nhất mà bản trước giữ cũng vậy.
 - **Tool của chính robot.** Cài đặt của Hermes có một server `robot`
   (`/usr/bin/python3 -m pai.agent_tools`, từ SDK mà lamp-update đặt ở
-  `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Mô hình
+  `/usr/local/lib/pai/sdk-python`), khởi động một lần cho mọi việc. Nó có một
+  kết nối tới pai-control cho mọi việc, và mỗi lời gọi nêu số việc của nó ở đó
+  ([control_vi.md](control_vi.md)). Mô hình
   thấy ngay từng tool (`tools.tool_search` là `off`): nếu để mặc định, Hermes
   giấu tool của server và bắt mô hình phải tìm trước. Hermes riêng của một
   make không có cả hai: lượt chạy của nó không có số của việc.
