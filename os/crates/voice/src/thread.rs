@@ -2449,13 +2449,10 @@ mod tests {
     }
 
     #[test]
-    fn the_lamps_question_waits_only_within_its_bound() {
-        // The Reviewer-lead's HOLD on #7705: `lamp_asked` has no clock;
-        // `lamp_asked_within` holds the question only within its bound.
+    fn the_lamps_question_waits_with_no_clock() {
         let mut thread = Thread::new();
         let start = Instant::now();
         let at = |seconds: u64| start + Duration::from_secs(seconds);
-        let within = Duration::from_secs(120);
         thread.person("Call me Jay.", true, at(0));
         thread.lamp(1, "Your name is Jay. Is that right?", at(1));
         // The exchange begins with the lamp's first words, at 1 s.
