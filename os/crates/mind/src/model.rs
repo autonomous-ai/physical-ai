@@ -297,11 +297,21 @@ impl Settings {
     }
 }
 
+/// The client and its connection. Over HTTP/2 every ask shares the one, so a dead one would take the
+/// asks after it too: one that didn't answer is left ([`ChatModel::leave`]), as HTTP/1.1 closes it.
+struct Connected {
+    client: reqwest::Client,
+    /// Makes another.
+    connect: fn() -> io::Result<reqwest::Client>,
+    /// How many were left before it.
+    nth: u64,
+}
+
 /// The fast model over an OpenAI-compatible streamed chat completion: one request a line, with
 /// no tools, its text read as it is written.
 #[derive(Clone)]
 pub struct ChatModel {
-    client: reqwest::Client,
+    client: Arc<Mutex<Connected>>,
     route: Arc<Route>,
     authorization: Arc<String>,
     /// When the connection was last used, by an answer or a warm.
@@ -317,11 +327,30 @@ fn tls() -> io::Result<rustls::ClientConfig> {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
     let provider = Arc::new(rustls::crypto::ring::default_provider());
-    Ok(rustls::ClientConfig::builder_with_provider(provider)
+    let mut tls = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|_| io::Error::other("TLS setup"))?
         .with_root_certificates(roots)
-        .with_no_client_auth())
+        .with_no_client_auth();
+    // The talk and the questions beside it go out together: over HTTP/2 none of them opens a
+    // connection of its own. A service without it takes HTTP/1.1.
+    tls.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    Ok(tls)
+}
+
+fn connecting() -> io::Result<reqwest::ClientBuilder> {
+    Ok(reqwest::Client::builder()
+        .tls_backend_preconfigured(tls()?)
+        .redirect(reqwest::redirect::Policy::none())
+        .connect_timeout(Duration::from_secs(5))
+        .read_timeout(NEXT_WITHIN)
+        // A connection kept warm between lines, as the voice's chat keeps one.
+        .pool_idle_timeout(Duration::from_secs(25))
+        .pool_max_idle_per_host(1))
+}
+
+fn connect() -> io::Result<reqwest::Client> {
+    (connecting()?.build()).map_err(|_| io::Error::other("the model's client"))
 }
 
 impl ChatModel {
@@ -340,18 +369,20 @@ impl ChatModel {
     }
 
     pub fn new(route: Route, key: &str) -> io::Result<Self> {
-        let client = reqwest::Client::builder()
-            .tls_backend_preconfigured(tls()?)
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(5))
-            .read_timeout(NEXT_WITHIN)
-            // A connection kept warm between lines, as the voice's chat keeps one.
-            .pool_idle_timeout(Duration::from_secs(25))
-            .pool_max_idle_per_host(1)
-            .build()
-            .map_err(|_| io::Error::other("the model's client"))?;
+        Self::connecting(route, key, connect)
+    }
+
+    fn connecting(
+        route: Route,
+        key: &str,
+        connect: fn() -> io::Result<reqwest::Client>,
+    ) -> io::Result<Self> {
         Ok(Self {
-            client,
+            client: Arc::new(Mutex::new(Connected {
+                client: connect()?,
+                connect,
+                nth: 0,
+            })),
             route: Arc::new(route),
             authorization: Arc::new(format!("Bearer {key}")),
             last_used: Arc::default(),
@@ -400,6 +431,25 @@ impl ChatModel {
         )
     }
 
+    /// The client to ask with, and which it is.
+    fn connected(&self) -> (reqwest::Client, u64) {
+        let connected = self.client.lock().unwrap_or_else(|held| held.into_inner());
+        (connected.client.clone(), connected.nth)
+    }
+
+    /// The `nth` connection gave no answer: the next ask opens another. An answer still coming on it
+    /// comes to its end.
+    fn leave(&self, nth: u64) {
+        let mut connected = self.client.lock().unwrap_or_else(|held| held.into_inner());
+        // Asks that went out together leave it once.
+        if connected.nth == nth
+            && let Ok(client) = (connected.connect)()
+        {
+            connected.client = client;
+            connected.nth += 1;
+        }
+    }
+
     fn used(&self) {
         if let Ok(mut last) = self.last_used.lock() {
             *last = Some(std::time::Instant::now());
@@ -428,11 +478,15 @@ impl ChatModel {
             .map(|base| format!("{base}/models"))
             .ok_or("no address")?;
         self.used();
-        let request = self
-            .client
+        let (client, nth) = self.connected();
+        let request = client
             .get(url)
             .header("authorization", self.authorization.as_str());
-        match tokio::time::timeout(FIRST_WITHIN, request.send()).await {
+        let answer = tokio::time::timeout(FIRST_WITHIN, request.send()).await;
+        if !matches!(answer, Ok(Ok(_))) {
+            self.leave(nth);
+        }
+        match answer {
             Err(_) => Err("no answer in time"),
             Ok(Err(error)) if error.is_connect() => Err("no connection"),
             Ok(Err(_)) => Err("the request failed"),
@@ -450,8 +504,8 @@ impl ChatModel {
             return;
         };
         self.used();
-        let request = self
-            .client
+        let (client, nth) = self.connected();
+        let request = client
             .get(url)
             .header("authorization", self.authorization.as_str());
         if let Ok(Ok(mut response)) = tokio::time::timeout(FIRST_WITHIN, request.send()).await {
@@ -459,6 +513,8 @@ impl ChatModel {
                 while let Ok(Some(_)) = response.chunk().await {}
             })
             .await;
+        } else {
+            self.leave(nth);
         }
     }
 
@@ -664,8 +720,8 @@ impl Model for ChatModel {
         let model = self.clone();
         tokio::spawn(async move {
             let body = model.body(&ask).to_string();
-            let request = model
-                .client
+            let (client, nth) = model.connected();
+            let request = client
                 .post(model.route.url.as_str())
                 .header("content-type", "application/json")
                 .header("authorization", model.authorization.as_str())
@@ -705,10 +761,12 @@ impl Model for ChatModel {
                     return;
                 }
                 Ok(Err(_)) => {
+                    model.leave(nth);
                     let _ = tx.send(Piece::Failed("transport".into())).await;
                     return;
                 }
                 Err(_) => {
+                    model.leave(nth);
                     let _ = tx.send(Piece::Failed("no answer in time".into())).await;
                     return;
                 }
@@ -724,10 +782,12 @@ impl Model for ChatModel {
                     Ok(Ok(Some(chunk))) => chunk,
                     Ok(Ok(None)) => break,
                     Ok(Err(_)) => {
+                        model.leave(nth);
                         let _ = tx.send(Piece::Failed("stream".into())).await;
                         return;
                     }
                     Err(_) => {
+                        model.leave(nth);
                         let _ = tx.send(Piece::Failed("stalled".into())).await;
                         return;
                     }
@@ -1041,3 +1101,6 @@ mod limit {
         assert_eq!(limit("<html>Too Many</html>", None), None);
     }
 }
+
+#[cfg(test)]
+mod tests;
