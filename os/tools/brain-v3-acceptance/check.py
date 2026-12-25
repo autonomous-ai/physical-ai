@@ -4863,7 +4863,7 @@ def scene_made_timers(messages, report, args, requests):
                 wrong.append("called off, and it ran on to its end")
             if told:
                 wrong.append(f"called off, and told {len(told)} time(s)")
-            one_case(report, name, wrong, "called off" + (" in two steps" if case.get("steps") == 2 else "") + ": gone, and never told")
+            one_case(report, name, wrong, "called off: gone, and never told")
             continue
         if len(told) != 1:
             wrong.append(f"told {len(told)} time(s)")
