@@ -9476,9 +9476,12 @@ fn what_waits_for_the_voice_beside_an_answer_is_read_off_the_bus() {
     let root = bus_root();
     let bus = pai_bus::Bus::new(root.path()).unwrap();
     let senses = bus_door::BusSenses::new(bus.clone());
-    let out = |topic: &str, declared, name| bus.publisher_declared(topic, declared, name).unwrap();
-    let mut act = out(ActNow::TOPIC, &ActNow::declaration(), "act");
-    let mut voice = out(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice");
+    let mut act = bus
+        .publisher_declared(ActNow::TOPIC, &ActNow::declaration(), "act")
+        .unwrap();
+    let mut voice = bus
+        .publisher_declared(VoiceNow::TOPIC, &VoiceNow::declaration(), "voice")
+        .unwrap();
     let held = |id: &str, asked_by: Option<&str>| ActHeld {
         id: id.to_owned(),
         from: ActFrom::Talk,
