@@ -163,6 +163,8 @@ class Door(BaseHTTPRequestHandler):
         except urllib.error.HTTPError as error:
             status = error.code
             self.reply(status, error.read())
+        except (BrokenPipeError, ConnectionResetError):
+            status = 499  # the arm hung up: the model's own call ends with it
         self.close_connection = True
         with LOCK, open(COUNTS, "a", encoding="utf-8") as rows:
             rows.write(json.dumps({"at": round(begun, 3), "s": round(time.time() - begun, 3), "first": first, "status": status, "for": self.path.split("/")[1],
