@@ -219,7 +219,10 @@ impl Calls {
         }
         // The few words after it go by what was asked: "Brighter.", or "Done.".
         let mut line = outcome.line_for(&format!("light_{}", to.unwrap_or_default()));
-        if let (Some(now), Some(result)) = (self.shown(), line["result"].as_object_mut()) {
+        let result = line
+            .get_mut("result")
+            .and_then(serde_json::Value::as_object_mut);
+        if let (Some(now), Some(result)) = (self.shown(), result) {
             result.insert("light".to_owned(), serde_json::json!(now));
         }
         self.answered += 1;
