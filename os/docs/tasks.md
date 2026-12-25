@@ -742,6 +742,11 @@ looked for by its own name for 15 minutes, and settled (`pai-tasks`
   code `start_checking`. It never goes back to `prepared` or `queued`, and
   is never sent again by itself. Meanwhile `tasks/progress` tells it as
   `started`: it may be under way there, so the talk doesn't say it failed.
+- **One a restart cut, too** (#12964). `pai-tasks` ended while it handed
+  work to a computer: the agent may have it, so it is looked for the same
+  way from the restart on, and not told as failed. The lamp's own agent ran
+  under `pai-tasks` and ended with it: that work is `uncertain` with
+  `restart`, as before.
 - **Looked for, 15 minutes.** On the next round, then every 30 s
   (`START_LOOK_EVERY_MS`), the Harness worker runs one `harness ps
   --machine <id> --json` (`Cli::started`, `read_timeout`), never on the
