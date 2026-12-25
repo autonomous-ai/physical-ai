@@ -13033,6 +13033,61 @@ async fn what_they_asked_is_taken_back_as_whose_it_is() {
     }
 }
 
+/// "From now on call me Doctor": the new one is kept, and only then the one it changes goes, as whose
+/// it is. A number that isn't on the list takes nobody's place, and what wasn't kept takes nothing back.
+#[tokio::test]
+async fn a_wish_that_changes_one_takes_its_place() {
+    use pai_msgs::memory_asked::TakeBack;
+    let kept = || Ok(json!({"ok": true, "id": 9}));
+    let gone = || Ok(json!({"ok": true, "removed": 1}));
+    let failed = || Err("no_answer".to_owned());
+    for (number, keeps, takes, back, still) in [
+        (
+            json!(1),
+            kept(),
+            gone(),
+            Some(TakeBack::of(Some(ANA), 1)),
+            false,
+        ),
+        (json!(2), kept(), gone(), Some(TakeBack::of(None, 1)), false),
+        (json!(3), kept(), gone(), None, false),
+        (Value::Null, kept(), gone(), None, false),
+        (json!(1), failed(), gone(), None, false),
+        (
+            json!(1),
+            kept(),
+            failed(),
+            Some(TakeBack::of(Some(ANA), 1)),
+            true,
+        ),
+    ] {
+        let (mind, model, _, stage) = remembering(
+            vec![
+                Turn::says(&[]).calling(
+                    acts::FROM_NOW_ON,
+                    json!({"text": "Call them Doctor.", "number": number}),
+                ),
+                Turn::says(&["Yes, Doctor!"]),
+            ],
+            Stage::default()
+                .answering(acts::MEMORY_REMEMBER, keeps)
+                .answering(acts::MEMORY_FORGET, takes),
+        );
+        hear(&mind, from("7", "from now on call me Doctor")).await;
+        let asked: Vec<Value> = stage.asked().into_iter().map(|asked| asked.2).collect();
+        assert_eq!(asked[0]["text"], "Call them Doctor.");
+        assert!(asked[0].get("number").is_none(), "{asked:?}");
+        let backs: Vec<_> = back.iter().map(|back| json!(back)).collect();
+        assert_eq!(asked[1..], backs);
+        let told = model.asked()[1].messages.last().unwrap()["content"].clone();
+        assert_eq!(
+            told.as_str().unwrap().contains("still_holds"),
+            still,
+            "{told}"
+        );
+    }
+}
+
 /// A correction kept in nobody's place says so.
 #[test]
 fn a_correction_in_nothings_place_put_nothing_aside() {
