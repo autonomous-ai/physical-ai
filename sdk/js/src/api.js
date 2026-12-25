@@ -18,6 +18,8 @@ export const topics = Object.freeze({
   act_ask_request: new Topic("act/ask/request"),
   /** What holds each device and what waits for it (stage 1, seam 1), from `pai-act.service` alone (`ActNow::WRITERS`): `head`, `voice` and `skills`, each `now` (an act, or null) and `waiting` (the next… */
   act_now: new Topic("act/now"),
+  /** How one of the lamp's own acts goes, by the part that does it: `id`, `status` (`started`, `done`, `failed`, `stopped`), `kind` (`speech`, `move`, `light`, `timer`, `setting`), `what` as `RobotOutco`… */
+  act_progress: new Topic("act/progress"),
   /** What became of each `act/request`, from `pai-act` alone (`WRITERS`: `pai-act.service` as `pai`): `id`, `cause` (or none), `from`, `kind`, `turn` (`given`, `follows`, `waits` or `passed`), `why` (a… */
   act_turns: new Topic("act/turns"),
   /** Optional v2 capability and closed-prefix counters for one observation publisher boot, including loss, rejection, unknown source intervals and the quiet tail. */

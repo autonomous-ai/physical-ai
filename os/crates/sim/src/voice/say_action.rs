@@ -446,7 +446,7 @@ fn told_once_they_are_done(voices: &Voices, line: SaidLine, cut_us: u64) {
 /// The door's own: its outcomes' publisher, on the bus's clock.
 struct Door {
     server: Server,
-    outcomes: Publisher,
+    outcomes: pai_ipc::act_ends::ActEnds,
     bus: Bus,
 }
 
@@ -475,7 +475,7 @@ impl Door {
             heard,
         };
         debug_assert!(value.check().is_ok(), "{value:?}");
-        if self.outcomes.publish_json(at_us, &value).is_err() {
+        if self.outcomes.tell(at_us, &value).is_err() {
             eprintln!("pai-sim: the stand-in voice's robot/outcome was not said");
         }
     }
@@ -570,8 +570,7 @@ fn serve_on(
     state: Arc<Mutex<State>>,
     phonon: Option<Arc<Phonon>>,
 ) -> io::Result<()> {
-    let mut outcomes =
-        bus.publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "voice")?;
+    let mut outcomes = pai_ipc::act_ends::ActEnds::on(bus, "voice")?;
     if bus.this_boot() == Some(crate::scene::BOOT_ID) {
         outcomes.stamp_monotonic_clock();
     }

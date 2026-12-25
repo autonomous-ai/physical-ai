@@ -30,6 +30,21 @@ impl ActionServer {
             .find(|part| name != "unknown" && part.operation(name).is_some())
     }
 
+    /// Whether `operation`, one of [`Self::Actions`]' own, sets, moves or ends a timer or a reminder:
+    /// `pai-schedule` keeps it. The others change a setting.
+    pub fn keeps_time(operation: &str) -> bool {
+        matches!(
+            operation,
+            "set_timer"
+                | "set_reminder"
+                | "repeat_reminder"
+                | "cancel_reminder"
+                | "snooze_reminder"
+                | "move_reminder"
+                | "schedule_forget"
+        )
+    }
+
     pub fn source(self) -> &'static str {
         match self {
             Self::Actions => "actions",

@@ -19,6 +19,7 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 
+pub mod act_ends;
 pub mod action_evidence;
 pub mod actions_call;
 pub mod actions_done;

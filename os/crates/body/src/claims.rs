@@ -8,8 +8,8 @@ use crate::{
 };
 use pai_bus::{Bus, Writer, monotonic_us, service::Server};
 use pai_msgs::{
-    Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove, GestureState,
-    RobotOutcome, Went,
+    ActProgress, Actor, BodyMoveEnd, BodyMoveReply, BodyMoveRequest, BodyNow, Claim, DrawnMove,
+    GestureState, RobotOutcome, Went,
 };
 use serde_json::json;
 use std::{
@@ -809,25 +809,31 @@ impl SceneClock {
     }
 }
 
-/// Where the body's outcomes go: `robot/outcome`, stamped on the host's
+/// Where the body's outcomes go: `act/progress` and `robot/outcome`, stamped on the host's
 /// clock, or on a scene's ([`SceneClock`]).
 pub struct Outcomes {
-    publisher: pai_bus::Publisher,
+    ends: pai_ipc::act_ends::ActEnds,
     /// `body/now`, and what it last said and when, on the host's clock.
     now: pai_bus::Publisher,
     said: Option<(BodyNow, u64)>,
     scene: Option<Arc<SceneReading>>,
 }
 
+/// A move as an act is named by it.
+fn named(name: &str) -> String {
+    let what = format!("{}.{name}", RobotOutcome::MOVE);
+    if pai_msgs::is_name(&what) {
+        what
+    } else {
+        "move.custom".into()
+    }
+}
+
 impl Outcomes {
     /// On `bus`'s own clock.
     pub fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
-            publisher: bus.publisher_declared(
-                RobotOutcome::TOPIC,
-                &RobotOutcome::declaration(),
-                "body",
-            )?,
+            ends: pai_ipc::act_ends::ActEnds::on(bus, "body")?,
             now: bus.publisher_declared(BodyNow::TOPIC, &BodyNow::declaration(), "body")?,
             said: None,
             scene: None,
@@ -838,7 +844,7 @@ impl Outcomes {
     pub fn on_scene(bus: Bus, scene: &SceneClock) -> io::Result<Self> {
         let bus = scene.bus(bus);
         let mut outcomes = Self::on(&bus)?;
-        outcomes.publisher.stamp_monotonic_clock();
+        outcomes.ends.stamp_monotonic_clock();
         outcomes.now.stamp_monotonic_clock();
         outcomes.scene = Some(Arc::clone(&scene.reading));
         Ok(outcomes)
@@ -848,7 +854,19 @@ impl Outcomes {
     /// scene's now.
     fn publish(&mut self, value: &mut RobotOutcome, at: u64) -> io::Result<()> {
         value.at_us = self.scene.as_ref().map_or(at, |scene| scene.now().0);
-        self.publisher.publish_json(value.at_us, value).map(drop)
+        self.ends.tell(value.at_us, value)
+    }
+
+    /// The move of `active`, which began to play at `since`: told once for each ask.
+    fn started(&mut self, active: &Active, since: u64) {
+        let ask = (active.ask.id.as_str(), active.ask.cause.as_deref());
+        let at = self.scene.as_ref().map_or(since, |scene| scene.now().0);
+        let took_ms = since.saturating_sub(active.start) / 1000;
+        let what = named(active.name);
+        let act = ActProgress::started(ask, Actor::Body, what, at, took_ms);
+        if !act.is_some_and(|act| act.check().is_ok() && self.ends.started(&act).is_ok()) {
+            eprintln!("pai-body: a move's start can't be said");
+        }
     }
 
     /// `body/now` at `now` on the host's clock: said on a change, and again each [`BodyNow::EVERY`].
@@ -976,16 +994,11 @@ impl Door {
                             || (format!("body-{boot}-{serial}"), None, end.motion.since),
                             |(a, start)| (a.id, a.cause, start),
                         );
-                        let what = format!("move.{}", end.motion.name);
                         let mut value = RobotOutcome {
                             ask: id,
                             cause,
                             who: Actor::Body,
-                            what: if pai_msgs::is_name(&what) {
-                                what
-                            } else {
-                                "move.custom".into()
-                            },
+                            what: named(end.motion.name),
                             outcome: end.outcome,
                             why: end.why.map(str::to_owned),
                             by: end.by.map(|s| s.as_str().to_owned()),
@@ -1004,16 +1017,11 @@ impl Door {
                 // An ask refused here never reaches the motor loop, and its own reply is read by
                 // whoever sent it alone: its end is told as any other's, once.
                 let refused = |ask: &BodyMoveRequest, why: &str, now: u64| {
-                    let what = format!("move.{}", ask.r#move);
                     let mut value = RobotOutcome {
                         ask: ask.id.clone(),
                         cause: ask.cause.clone(),
                         who: Actor::Body,
-                        what: if pai_msgs::is_name(&what) {
-                            what
-                        } else {
-                            "move.custom".into()
-                        },
+                        what: named(&ask.r#move),
                         outcome: Went::Dropped,
                         why: Some(why.to_owned()),
                         by: None,
@@ -1033,6 +1041,8 @@ impl Door {
                 let mut ticket = 0;
                 // The ask last said done while its move plays on, by its ticket.
                 let mut plays_on: Option<(u64, String)> = None;
+                // The ask last told to have started, by its ticket.
+                let mut began = 0;
                 loop {
                     let stopping = done.try_recv().is_ok();
                     // Before the ends: the motor loop sends a move's end and only then lets go of it
@@ -1092,6 +1102,12 @@ impl Door {
                     // After the ends, so a move's outcome is out before the body is said to
                     // play nothing or the next.
                     // One said done as it was there is still what plays, until it doesn't.
+                    if key != began
+                        && let Some(active) = accepted.get(&key)
+                    {
+                        began = key;
+                        outcomes.borrow_mut().started(active, since);
+                    }
                     let on = plays_on.as_ref().filter(|(ticket, _)| *ticket == key);
                     let ask = accepted
                         .get(&key)

@@ -670,9 +670,14 @@ impl Turns {
             .collect()
     }
 
+    /// The work the act `id` is of.
+    pub fn task_of(&self, id: &str) -> Option<u64> {
+        found(&self.of_work, id)
+    }
+
     /// Whether the act `id` is of the work `task`.
     pub fn is_of(&self, id: &str, task: u64) -> bool {
-        found(&self.of_work, id) == Some(task)
+        self.task_of(id) == Some(task)
     }
 
     /// The same, of the act `id`, once it was given.

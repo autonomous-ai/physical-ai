@@ -16,6 +16,7 @@ first step of the ring's move out of the voice ([brain-v3.md](brain-v3.md)):
 | out | `light/show` | the person's light and the one request shown over it, for the ring |
 | out | `light/outranked` | a request held but not shown, and what is over it |
 | out | `robot/outcome` | how each request with an `id`, and each `light/call`, ended, once |
+| out | `act/progress` | the same end, by the same call; and before it `started`, once, as the ring first shows the light |
 
 It has no ring, motor, camera, microphone or speaker of its own, and it keeps
 nothing on disk.

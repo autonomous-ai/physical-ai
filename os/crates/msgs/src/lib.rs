@@ -58,6 +58,8 @@ mod services_linked;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
+mod act_progress;
+pub use act_progress::*;
 mod expression;
 pub use expression::*;
 mod controls;

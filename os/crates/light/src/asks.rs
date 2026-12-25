@@ -1,15 +1,16 @@
 //! What is asked of the light, and what is shown for it: `light/command`,
 //! `light/request`, what the ring drew (`light/reached`) and a person's stop in, `light/show`,
-//! `light/outranked` and each ask's `robot/outcome` out.
+//! `light/outranked` and each ask's end (`act/progress`, `robot/outcome`) out.
 use crate::{
     SOURCE, SceneClock,
     calls::Lit,
     requests::{End, Requests, SDK, sent_by_its_own},
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber};
+use pai_ipc::act_ends::ActEnds;
 use pai_msgs::{
-    ActRequest, Actor, Claim, DrawnLight, GateStop, Light, LightOutranked, LightReached,
-    LightRequest, LightShow, RobotOutcome, is_code,
+    ActProgress, ActRequest, Actor, Claim, DrawnLight, GateStop, Light, LightOutranked,
+    LightReached, LightRequest, LightShow, RobotOutcome, is_code,
 };
 use std::{
     io,
@@ -246,6 +247,11 @@ impl Asks {
                 Err(_) => self.counts.unreadable += 1,
             }
         }
+        for (id, cause, light, asked_us) in self.requests.begun() {
+            let ask = (id.as_str(), cause.as_deref());
+            let told = self.outcomes.started(ask, named(&light), asked_us, now_us);
+            self.counts.unsaid += u64::from(!told);
+        }
         self.stops();
         // The newest wall-clock stamp of a person's light read in this look,
         // if one was: a light read is the person asking, whatever its stamp
@@ -379,28 +385,24 @@ fn stops(bus: &Bus) -> io::Result<Subscriber> {
     )
 }
 
-/// Where the asks' outcomes go: `robot/outcome`, stamped on the host's clock,
+/// Where the asks' outcomes go: `act/progress` and `robot/outcome`, stamped on the host's clock,
 /// or on a scene's.
 pub(crate) struct Outcomes {
-    publisher: Publisher,
+    ends: ActEnds,
     scene: Option<SceneClock>,
 }
 
 impl Outcomes {
     pub(crate) fn on(bus: &Bus) -> io::Result<Self> {
         Ok(Self {
-            publisher: bus.publisher_declared(
-                RobotOutcome::TOPIC,
-                &RobotOutcome::declaration(),
-                SOURCE,
-            )?,
+            ends: ActEnds::on(bus, SOURCE)?,
             scene: None,
         })
     }
 
     pub(crate) fn on_scene(bus: &Bus, scene: &SceneClock) -> io::Result<Self> {
         let mut outcomes = Self::on(&scene.bus(bus.clone()))?;
-        outcomes.publisher.stamp_monotonic_clock();
+        outcomes.ends.stamp_monotonic_clock();
         outcomes.scene = Some(scene.clone());
         Ok(outcomes)
     }
@@ -410,24 +412,39 @@ impl Outcomes {
     pub(crate) fn publish(&mut self, now_us: u64, made: impl FnOnce(u64) -> RobotOutcome) -> bool {
         let at_us = self.scene.as_ref().map_or(now_us, SceneClock::now_us);
         let outcome = made(at_us.max(1));
-        outcome.check().is_ok() && self.publisher.publish_json(at_us, &outcome).is_ok()
+        outcome.check().is_ok() && self.ends.tell(at_us, &outcome).is_ok()
+    }
+
+    /// The light `what` of the ask `(id, cause)` shows, first asked at `asked_us`. Whether it was sent.
+    fn started(
+        &mut self,
+        ask: (&str, Option<&str>),
+        what: String,
+        asked_us: u64,
+        now_us: u64,
+    ) -> bool {
+        let at_us = self.scene.as_ref().map_or(now_us, SceneClock::now_us);
+        let took_ms = now_us.saturating_sub(asked_us) / 1_000;
+        ActProgress::started(ask, Actor::Light, what, at_us.max(1), took_ms)
+            .is_some_and(|act| act.check().is_ok() && self.ends.started(&act).is_ok())
     }
 }
 
-/// An ask's one `robot/outcome`, and whether it was sent. How long it took is
+/// A light as an act is named by it. One refused may name a colour there is not.
+fn named(light: &Light) -> String {
+    let colour = if light.on { &light.colour } else { "off" };
+    RobotOutcome::act(LIT, Some(colour)).unwrap_or_else(|| LIT.to_owned())
+}
+
+/// An ask's one end, and whether it was sent. How long it took is
 /// on the claims' clock, `now_us`'s, in a scene too.
 fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
-    let colour = if end.light.on {
-        &end.light.colour
-    } else {
-        "off"
-    };
+    let what = named(&end.light);
     outcomes.publish(now_us, |at_us| RobotOutcome {
         ask: end.id,
         cause: end.cause,
         who: Actor::Light,
-        // A light refused may name a colour there is not.
-        what: RobotOutcome::act(LIT, Some(colour)).unwrap_or_else(|| LIT.to_owned()),
+        what,
         outcome: end.went,
         why: end.why.map(str::to_owned),
         by: end.by.filter(|by| is_code(by)),
@@ -444,6 +461,7 @@ fn tell(outcomes: &mut Outcomes, end: End, now_us: u64) -> bool {
 mod tests {
     use super::*;
     use pai_bus::{Writer, caller::Caller};
+    use pai_msgs::ActStatus;
     use pai_msgs::{Priority, StopBy, Went};
 
     const S: u64 = 1_000_000;
@@ -546,6 +564,51 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&root);
         (last, ends)
+    }
+
+    /// Told as the ring first shows it and never again, then its end.
+    #[test]
+    fn an_ask_starts_once_as_the_ring_shows_it() {
+        let root = std::path::PathBuf::from(format!("/tmp/pl-began-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut asks = Asks::on(&bus, "boot").unwrap();
+        let mut told = bus
+            .subscribe_typed(ActProgress::TOPIC, "test", ActProgress::TYPE)
+            .unwrap();
+        let light = Light::new(true, "blue", 3).unwrap();
+        let lit = Lit {
+            id: "a-1".into(),
+            source: SOURCE.into(),
+            cause: Some("l-1".into()),
+            light: light.clone(),
+            pattern: None,
+            seconds: 4,
+            priority: Priority::Conversation,
+            said_us: None,
+        };
+        asks.light_for(lit, S);
+        asks.look(S);
+        for at in 3..=9 {
+            if at < 6 {
+                asks.requests.reached(SOURCE, &light);
+            }
+            asks.look(at * S);
+        }
+        let told: Vec<ActProgress> = std::iter::from_fn(|| told.recv(Duration::ZERO).unwrap())
+            .map(|message| message.parse().unwrap())
+            .collect();
+        let _ = std::fs::remove_dir_all(&root);
+        let told: Vec<_> = (told.iter())
+            .map(|act| {
+                act.check().unwrap();
+                (act.id.as_str(), act.status, act.at_us, act.took_ms)
+            })
+            .collect();
+        let (started, done) = (ActStatus::Started, ActStatus::Done);
+        assert_eq!(told[0], ("a-1", started, 3 * S, 2_000));
+        assert_eq!((told.len(), told[1].1), (2, done), "{told:?}");
     }
 
     /// Its time counts from when the ring first shows it, longer than one claim lasts, and it ends
