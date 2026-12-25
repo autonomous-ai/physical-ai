@@ -1079,10 +1079,13 @@ impl World {
         self.grown.happened.knows(told_us.min(at_us));
     }
 
-    /// It listens to every topic from `at_us` on: a forget from before is one it knows of, since it
-    /// holds nothing said by then.
+    /// It listens to every topic from `at_us` on: a forget from before is one its list knows of, as
+    /// nothing said by then is in it, or is the open line. A start is no forget: what other programs
+    /// say of themselves stays theirs to let go of.
     pub fn listens_from(&mut self, at_us: u64) {
-        self.forget(at_us, at_us);
+        self.grown.happened.forget(at_us);
+        self.grown.happened.knows(at_us);
+        self.signals.lines_over(at_us);
     }
 
     /// The eyes looked at a picture taken at `at_us`.
