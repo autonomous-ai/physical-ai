@@ -128,7 +128,7 @@ aim was:
   "y","size","turned"}}`, its middle from the picture's middle (-1 left
   or top, 1 right or bottom). Where the picture's side cuts a near face, that is
   the whole face's middle, told by its height (`Face::middle_across`, contract
-  0.255), and `x` goes past 1 when more than half of it is outside. `size` is
+  0.260), and `x` goes past 1 when more than half of it is outside. `size` is
   its height as a share of the picture's, and `turned` 0 (the faces don't carry where the nose is, and the body doesn't
   read it).
 - **A person whose face isn't in the picture, when that look has no face at
