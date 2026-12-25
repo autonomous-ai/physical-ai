@@ -692,6 +692,26 @@ pub struct BodyMoveRequest {
     /// recorded moves (contract 0.65; absent, as recorded: 5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub level: Option<u8>,
+    /// The lamp starts it by itself, asked by nobody (contract 0.195; `"lively": true` on the mood
+    /// socket, #6893): the body plays it only when the lamp has the energy, and never in a quiet
+    /// talk. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lively: bool,
+    /// Whose program drew or asked it, when one did (contract 0.195): said by `pai-act` alone, which
+    /// has it from the unit that asked, as the kernel names that. Absent, the lamp's own or a
+    /// person's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<MoveProgram>,
+}
+
+/// A program outside the lamp that moves it ([`BodyMoveRequest::program`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MoveProgram {
+    /// A paired computer's, by `pai-control`: it plays on while the lamp only thinks it heard a stop.
+    Computer,
+    /// A developer's, by `pai-bridge`: the same, and a change of the lamp's height waits for its end.
+    Developer,
 }
 
 /// A field that is there, null or not: absent stays `None` by its `default`.

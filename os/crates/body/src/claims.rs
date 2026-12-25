@@ -38,6 +38,11 @@ fn tag(source: Option<Source>) -> Option<MoveTag> {
     source?.claim
 }
 
+/// Whether the lamp started an ask's move by itself, and whose program asked it, if one did.
+pub fn asker(source: Option<Source>) -> (bool, Option<pai_msgs::MoveProgram>) {
+    tag(source).map_or((false, None), |tag| (tag.lively, tag.program))
+}
+
 /// Whether an ask says what it takes the place of ([`Instead`]).
 pub(crate) fn in_turn(source: Option<Source>) -> bool {
     tag(source).is_some_and(|tag| tag.instead != Instead::Unsaid)
@@ -318,6 +323,8 @@ fn admitted(
         _ => false,
     };
     if !permitted
+        // Whose program it is comes from the one part that knows its caller by the kernel's word.
+        || (ask.program.is_some() && unit != Some("pai-act.service"))
         || ask.check().is_err()
         || !pai_msgs::is_code(&c.source)
         || !pai_bus::kernel_boot_id().is_some_and(|boot| c.holds_at(boot, now))
@@ -355,6 +362,8 @@ fn admitted(
         asked_at_us: ask.asked_at_us,
         // The door knows which asks are open, and says which one this names.
         instead: Instead::Unsaid,
+        lively: ask.lively,
+        program: ask.program,
     });
     Ok((clip, c.priority, source))
 }
@@ -1416,6 +1425,8 @@ mod person_tests {
             until_us: 1,
             asked_at_us: None,
             instead: crate::moves::Instead::Unsaid,
+            lively: false,
+            program: None,
         });
         Some(source)
     }
@@ -1470,6 +1481,8 @@ mod person_tests {
             asked_at_us: None,
             said_us: None,
             instead: None,
+            lively: false,
+            program: None,
             level: None,
         };
         let taken = |unit: &str, ask: &BodyMoveRequest| {

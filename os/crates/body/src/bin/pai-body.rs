@@ -2986,10 +2986,13 @@ fn run(arguments: Arguments) -> Result<bool, Box<dyn std::error::Error>> {
                 wins
             });
             let replace = gesture_replace.take() && gesture.is_some() && claimed.is_none();
-            let lively = gesture_lively.take() && gesture.is_some() && claimed.is_none();
-            // No program asks at the claims' door (`claims::CALLERS`).
-            let program = gesture_program.take() && gesture.is_some() && claimed.is_none();
-            let app = gesture_app.take() && gesture.is_some() && claimed.is_none();
+            // At the claims' door `pai-act` says both (contract 0.195), for the ask that plays.
+            let (own, of) = pai_body::claims::asker(claimed.map(|(_, _, source)| source));
+            let by_socket = gesture.is_some() && claimed.is_none();
+            let lively = (gesture_lively.take() && by_socket) || own;
+            let program = (gesture_program.take() && by_socket) || of.is_some();
+            let app =
+                (gesture_app.take() && by_socket) || of == Some(pai_msgs::MoveProgram::Developer);
             let (gesture, priority) =
                 claimed.map_or((gesture, priority), |(clip, rank, _)| (Some(clip), rank));
             let held_still = hold_in

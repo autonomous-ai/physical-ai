@@ -292,6 +292,48 @@ fn a_lean_is_said_done_once_in_and_its_end_is_not_said_again() {
     );
 }
 
+/// Contract 0.195: what the mood socket said of a move beside its name, that the lamp starts it by
+/// itself or whose program asked it, comes by `body/move` too, and whose it is from `pai-act` alone.
+#[test]
+fn an_ask_says_if_the_lamp_starts_it_itself_and_whose_program_it_is() {
+    use pai_msgs::MoveProgram::{Computer, Developer};
+    let ask = |more: Value| {
+        let mut ask = json!({"claim": {
+            "source": "control:c_1", "priority": Priority::Skill,
+            "clock_id": pai_bus::kernel_boot_id().unwrap(),
+            "until_us": pai_bus::monotonic_us() + 5_000_000}});
+        for (key, value) in more.as_object().unwrap() {
+            ask[key] = value.clone();
+        }
+        ask
+    };
+    let mut act = Fixture::new("pai-act.service");
+    for (id, more, told) in [
+        ("plain", json!({}), (false, None)),
+        ("own", json!({"lively": true}), (true, None)),
+        (
+            "computer",
+            json!({"program": "computer"}),
+            (false, Some(Computer)),
+        ),
+        (
+            "developer",
+            json!({"program": "developer"}),
+            (false, Some(Developer)),
+        ),
+    ] {
+        let reply = act.draw(id, "nod", &Value::Null, ask(more));
+        assert!(reply.accepted, "{id}: {reply:?}");
+        let (_, _, source) = act.door.borrow().take().unwrap();
+        assert_eq!(crate::claims::asker(Some(source)), told, "{id}");
+    }
+    let mut skills = Fixture::new("pai-skills.service");
+    let reply = skills.draw("own", "nod", &Value::Null, ask(json!({"lively": true})));
+    assert!(reply.accepted, "{reply:?}");
+    let named = ask(json!({"program": "computer"}));
+    assert!(!skills.draw("named", "nod", &Value::Null, named).accepted);
+}
+
 #[test]
 fn every_named_move_plays_and_reports_once() {
     let mut f = Fixture::new("pai-act.service");
