@@ -1620,8 +1620,8 @@ def thought_skill_test():
             r.outcome(work_s, "s-1", "t-1", who="tasks", what="run", outcome=work)
         opening = "The skills that take you a while.\n- act-it-out: Acts a thing out." if told else "Nothing."
         r.files = {"thought.jsonl": stream_asked([{"scene_us": 9 * S, "body": {"messages": [{"role": "system", "content": opening}]}},
-                                                ask(28, 'Work of yours under way: "be a cat waking up" (act-it-out, your own idea, for 2 s).' if tells else "Nothing new."),
-                                                ask(32, ('Work of yours under way: "be a cat waking up" (act-it-out, your own idea, for 6 s).' if tells else "Nothing new.")
+                                                ask(28, 'Work of yours under way: be a cat waking up (act-it-out, your own idea, for 2 s).' if tells else "Nothing new."),
+                                                ask(32, ('Work of yours under way: be a cat waking up (act-it-out, your own idea, for 6 s).' if tells else "Nothing new.")
                                                     + (" your act: task be a cat waking up (dropped, already_under_way, your ask)" if again and next_told else ""))])}
         return r.world(58.0).run("thought-skill-asked" if asked else "thought-skill-twice" if again else "thought-skill", "--thought-asked", "{dir}/thought.jsonl")
     his = dict(asked=True, ends=("did", "did", "cut"), over=((27, 28), (28.1, 30), (30.1, 34.9)))

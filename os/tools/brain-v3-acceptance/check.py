@@ -3442,7 +3442,7 @@ def told_under_way(messages, report, args):
     over = next((m.at_us for m in on(messages, "tasks/progress") if any(w.get("ask") == asks[0].payload.get("id") and w.get("status") != "started"
                                                                           for w in m.payload.get("tasks") or [])), messages[-1].at_us)
     steps = [s for s in args.thought_requests or [] if asks[0].at_us < s["scene_us"] < over]
-    words = f"{asks[0].payload.get('words')}\" ({STARTED_SKILL}, your own idea".lower()
+    words = f"under way: {asks[0].payload.get('words')} ({STARTED_SKILL}, your own idea".lower()
     blind = [s for s in steps if words not in " ".join(texts(s, newest=True))]
     report.check(bool(steps) and not blind, "told-under-way", "no step was sent while its skill was under way" if not steps
                  else f"{len(blind)} of {len(steps)} steps sent while its skill was under way aren't told of it" if blind
