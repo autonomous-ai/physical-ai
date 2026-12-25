@@ -5,7 +5,7 @@
 //! `doors_bus BUS talk|act COUNT [new]` waits for a line on stdin (its caller is named to the bus's table first), then
 //! prints a line a call: when it began and ended (CLOCK_MONOTONIC us) and its answer. `act-tools` asks for nothing to
 //! change: a call for a function there is none of. `new` makes a new client for each call.
-//! `doors_bus BUS watch` prints each `light/command` and `light/state` as it comes.
+//! `doors_bus BUS watch` prints each `light/command`, `light/request` and `light/state` as it comes.
 use pai_bus::{Bus, monotonic_us, service::Client};
 use pai_msgs::ActAskReply;
 use serde_json::{Value, json};
@@ -68,7 +68,7 @@ fn main() -> io::Result<()> {
 
 fn watch(bus: &Bus) -> io::Result<()> {
     let mut readers = Vec::new();
-    for topic in ["light/command", "light/state"] {
+    for topic in ["light/command", "light/request", "light/state"] {
         let mut heard = bus.subscribe(topic, "doors_watch")?;
         readers.push(thread::spawn(move || {
             while let Ok(message) = heard.recv(Duration::from_secs(3600)) {

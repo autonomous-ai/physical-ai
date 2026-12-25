@@ -22,4 +22,7 @@ python tools/brain-counts/doors/doors.py DIR PORT --bin target/release     # the
 - **`nothing`** is a function there is none of, refused at once by the same program: the door alone.
 - **The talk's way** is `act/ask` to `pai-act`, as `pai-mind` asks. `examples/doors_bus.rs` stands for `pai-mind` or `pai-act` in the
   virtual lamp's table of its parts, as both services are private.
+- **`--pai-mcp PATH`** also times `sdk/mcp`'s own server, the one with 37 `robot_*` tools, from an environment of its own
+  (`pip install ../sdk/python ../sdk/mcp`). Its `robot_light` borrows the light with `light/request`, and answers once the ring
+  has said it showed it for 350 ms.
 - Every answer is checked, and wrong ones are counted.

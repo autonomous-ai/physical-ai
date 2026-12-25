@@ -56,7 +56,7 @@ def went(kind, answer):
     text = json.dumps(answer)
     if kind == "nothing":
         return "I can't do that." in text
-    return "My light is" in text
+    return "My light is" in text or '"isError": false' in text
 
 
 class Lamp:
@@ -90,23 +90,28 @@ class Lamp:
 class Server:
     """`pai mcp`, as an agent holds it: started once, asked many times."""
 
-    def __init__(self, environment):
-        self.began, self.n = now(), 0
-        self.process = subprocess.Popen([sys.executable, "-m", "pai", "mcp", "--allow-actions", "--allow-private"],
+    def __init__(self, environment, command=(sys.executable, "-m", "pai", "mcp"), tool="actions_call"):
+        self.began, self.n, self.tool = now(), 0, tool
+        self.process = subprocess.Popen([*command, "--allow-actions", "--allow-private"], stderr=subprocess.DEVNULL,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=environment)
         self.say("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "doors", "version": "0"}})
         self.ready = now()
+        self.process.stdin.write(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n")
         self.tools = len(json.dumps(self.say("tools/list", {})["tools"]))
 
     def say(self, method, params):
         self.n += 1
         self.process.stdin.write(json.dumps({"jsonrpc": "2.0", "id": self.n, "method": method, "params": params}) + "\n")
         self.process.stdin.flush()
-        return json.loads(self.process.stdout.readline())["result"]
+        for line in self.process.stdout:
+            said = json.loads(line)
+            if said.get("id") == self.n:
+                return said["result"]
+        raise SystemExit("the tool server ended")
 
     def call(self, body):
         began = now()
-        answer = self.say("tools/call", {"name": "actions_call", "arguments": body})
+        answer = self.say("tools/call", {"name": self.tool, "arguments": body})
         return {"began": began, "ended": now(), "answer": answer}
 
     def close(self):
@@ -132,6 +137,7 @@ def main():
     p.add_argument("folder")
     p.add_argument("port", type=int)
     p.add_argument("--bin", required=True)
+    p.add_argument("--pai-mcp", help="sdk/mcp's own server, the one with 37 robot_* tools, in an environment of its own")
     p.add_argument("--runs", type=int, default=30)
     args = p.parse_args()
     args.runs += args.runs % 2
@@ -143,11 +149,11 @@ def main():
     print("| Door | Ask | To the answer | To the light asked | To the light shown | Wrong |\n|---|---|---:|---:|---:|---:|")
     parts = {}
 
-    def row(door, kind, calls):
+    def row(door, kind, calls, topic="light/command"):
         asked, shown = [], []
         for c in calls:
-            for topic, found in (("light/command", asked), ("light/state", shown)):
-                at = lamp.first(topic, c["began"], c["ended"]) if kind == "light" else None
+            for heard, found in ((topic, asked), ("light/state", shown)):
+                at = lamp.first(heard, c["began"], c["ended"]) if kind == "light" else None
                 if at:
                     found.append(at - c["began"])
         wrong = sum(not went(kind, c["answer"]) for c in calls)
@@ -172,6 +178,19 @@ def main():
             server.close()
         row("tool server, already running", kind, kept)
         row("tool server, its first call", kind, firsts[kind])
+    if args.pai_mcp:
+        first, kept, up = [], [], []
+        for _ in range(5):
+            server = Server(environment, (args.pai_mcp,), "robot_light")
+            up.append(server.ready - server.began)
+            for n in range(1 + args.runs // 5):
+                (kept if n else first).append(server.call({"colour": COLOURS[next(TURN) % 2]}))
+                time.sleep(0.15)
+            whole = server.tools
+            server.close()
+        # It borrows the light (`light/request`); the lamp's own setting is not touched.
+        row("sdk/mcp's server, already running", "light", kept, "light/request")
+        row("sdk/mcp's server, its first call", "light", first, "light/request")
     for kind in ("light", "nothing"):
         calls = []
         for n in range(args.runs):
@@ -195,6 +214,8 @@ def main():
     for name, values in parts.items():
         print(f"| {name} | {ms(values)} |")
     print(f"| (the tool server, from its start to ready) | {ms(ready)} |")
+    if args.pai_mcp:
+        print(f"| (sdk/mcp's server, from its start to ready) | {ms(up)} |\n\nIts list of tools is {whole} characters of JSON.")
     print(f"\nThe tool server's list of tools is {size} characters of JSON. Load at the end {os.getloadavg()[0]:.1f}.")
     lamp.watcher.terminate()
 
