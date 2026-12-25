@@ -521,9 +521,10 @@ step_key() {
 # stayed not_checked (#2232). The running pai-body, the one the self-test
 # reads, is told "listening" on its own mood socket, as the voice tells it:
 # it stands (--stand-seconds 6), rests again 1.5 s after the last one
-# (MOOD_STALE), standing, and folds by itself --awake-seconds (90) after it,
-# however this script ends. Said a few times: a voice that is up tells it
-# "resting" every 40 ms, and the body keeps the newest in each step.
+# (MOOD_STALE), standing. With pai-act there it stays up until it is asked down
+# (#12872); without it, it folds by itself --awake-seconds (90) after the last.
+# Said a few times: a voice that is up tells it "resting" every 40 ms, and the
+# body keeps the newest in each step.
 # pai-expression asks the body on expression/body all the time (its resting
 # breath), and the body keeps only the newest request, so head_move stays
 # not_checked while it runs, and needs a minute with nobody else asking
@@ -604,7 +605,7 @@ step_selftest() {
   "$SELFTEST_BIN" --occasion factory --dir "$SELFTEST_DIR"
   local status=$?
   expression_back
-  [[ $HEAD_STOOD == 1 ]] && say "the lamp folds by itself within 90 s of standing (pai-body's --awake-seconds)"
+  [[ $HEAD_STOOD == 1 ]] && say "the lamp may stay standing until the reset (it folds when asked; by itself, 90 s after, only with pai-act stopped)"
   # Exit 3, a part not checked, counts as the unit's success (selftest.md).
   [[ $status == 0 || $status == 3 ]] || { fail "the self-test found a part that failed (exit $status)"; return 1; }
   # Passed, the lamp is still set up as the bench left it: the factory's

@@ -29,17 +29,20 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     `pai-act`, which the bus would take for `pai-act` itself. The virtual lamp has no systemd, so there `pai-act`
     starts the same command (no `--acts-socket`).
   - **What they say,** a line of JSON each way. In: `{act, args}` or `{list: true}`, then `{id, went, why?}` for
-    each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why}`.
+    each ask's end. Out: `{id, action, drawn?, with?}` for each ask, and last `{done: true}` or `{failed: why, id?}`, `id` the ask it couldn't go on without.
     An ask is a move or a light. `with` names another ask: it goes as the body says that one plays.
   - **One turn, one end.** The act has the head while a move of its own is under way, at its asker's rank, and
     its asks go inside that turn, so nothing of a lower rank comes in between two moves. With no move the head is
     let go as any turn is, and the act goes on; another act of a lower rank is still `busy`. A newer move of its own takes the
     place of the one before. Its light, asked again under one id, holds until the act ends and is then given
-    back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
+    back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script` when the script itself broke, `not_begun`), or
     `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). `by` says who cut it: `person` for a stop, else the asker whose
-    ask took its place, with that ask in `by_ask`. An act that only lights has the head too.
+    ask took its place, with that ask in `by_ask`. An act that waited for a move somebody else
+    had the body for ends as that move did, for its reason and with its `by`: `dropped` when nothing of the act was seen. An act that only lights has the head too.
     One that lit the ring and asked for no move is told as the light's (`who: light`), any other as the body's.
     `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
+    A move that `failed` (the body played it and it came up short) is one of those, and the act goes on; one `cut` or
+    `dropped` ends the act, as the body is no longer its own. An act none of whose moves was made has `failed`.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
     two lamps that agreed on one begin together. The act has its turn meanwhile, and a stop ends it.
     One whose moment is past when its turn comes asks for nothing and ends `dropped`, `late`.
@@ -354,6 +357,9 @@ before that.
     a move refused at the body's door ends as `dropped`, with the reply's why.
 - **When `pai-act` itself is gone** (it died, or hangs), its `act/now` runs out after 3 s. `pai-body` then ends
   the move under way and `pai-voice` what it is saying, each by itself (contract 0.151).
+- **What holds its loop** for 50 ms or more is a line in `/run/pai-acts/stalls-act.log`, with what the lamp did
+  then (`pai_ipc::stalls`). A line of its own log never does: the journal takes it or it is dropped and counted
+  (`pai_ipc::log_relay`).
 - **A person's stop** (on `act/request` since contract 0.151, from `pai-gate.service` alone, each `id`
   once, read before any other request): every turn ends, as every part
   ends what it has under way. A step's later moves, the talks still waiting
@@ -389,7 +395,8 @@ before that.
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on
-  `tasks/remote_default`. It
+  `tasks/remote_default`. A language or a voice that wasn't changed is answered with what it still
+  is, from `setup/language` and `setup/voice` (contract 0.226). It
   takes no turn.
   The part's answer is the asker's.
 - **A note goes to memory at once** (`memory/note`, asked of `pai-memory`

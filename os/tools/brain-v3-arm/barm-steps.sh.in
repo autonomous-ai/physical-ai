@@ -5,7 +5,7 @@
 # which `back` removes. DIR, the folder they are copied from, is never touched: the A/B bench
 # keeps the binaries and this script in /opt/pai-brain-trial and switches B on again from it.
 # Made by os/tools/brain-v3-arm/arm.py from @SOURCE@; do not edit by hand.
-# Usage: barm-steps.sh on DIR   (DIR holds the @COUNT@ binaries from the artifact)
+# Usage: barm-steps.sh on DIR   (DIR holds the @COUNT@ binaries from the artifact and carried.tar)
 #        barm-steps.sh back
 #        barm-steps.sh check
 #        barm-steps.sh previous [SCRIPT DIR]   (one step back to the B before this one, never to A)
@@ -23,6 +23,109 @@ NEW="@NEW@"   # B's own, added
 STOP="@STOP@"   # A's, not run while B is on: B has no such program, or another does its job
 SOCKETS="@SOCKETS@"   # B's own too: each a socket and the unit systemd starts for each of its connections
 TOOLS="@TOOLS@"   # carried, no unit (pai-bus: `record-all` records the bench; a swapped program's helpers)
+# The start line of the build's own unit, for the programs in SWAP that arm.py's --own-line named.
+own_line() {
+  case "$1" in
+@OWN@
+  *) return 1;;
+  esac
+}
+# What the build's own unit of a program in SWAP says of the settings arm.py's OWN_SETTINGS names.
+own_settings() {
+  case "$1" in
+@SETTINGS@
+  *) :;;
+  esac
+}
+# The build's skills and Python SDK (carried.tar). The lamp's own folders are never written: its updater
+# looks after them, and puts back on its next round what differs from the lamp's own build. So each unit
+# that reads them is shown the build's in their place, by its drop-in, and nothing is left to undo.
+FOLDERS="@FOLDERS@"
+SKILLS=/var/lib/pai/skills
+SDK=/usr/local/lib/pai/sdk-python
+SHOWN=/opt/pai-brain-trial/shown   # skills/ and sdk-python/ as shown; built, the names of the build's skills; was/, a person's own as B found them
+KEPT=/opt/pai-brain-trial/kept   # a person's skill that can't take its name on the lamp back, or was removed while B was on
+PLACED="/var/lib/lampos-update/state.json /var/lib/pai-update/state.json"   # the updater's record of the skills it placed
+PROC=/proc
+has_unit() { systemctl cat "$1" >/dev/null 2>&1; }
+folder_lines() { printf 'BindPaths=%s:%s\nBindReadOnlyPaths=%s:%s\n' "$SHOWN/skills" "$SKILLS" "$SHOWN/sdk-python" "$SDK"; }
+others() { for b in $FOLDERS; do swapped "$b" || echo "$b"; done; }   # those of them that keep the lamp's program
+# Those of them that run now: one started by its socket takes its drop-in at its next start by itself.
+restart_others() { for b in $(others); do case "$b" in *@) ;; *) ! has_unit "$b" || systemctl --no-block try-restart "$b" || true;; esac; done; }
+# start_all UNIT...: started again together. One whose first start fails is waited for, as its unit starts it
+# again by itself (the body does after 15 s: 25 Dec 2026, one late reply of a servo at its first read left
+# a lamp half on the old build). Which one was late is said; one that stays down is a failure as before.
+start_all() {
+  systemctl restart "$@" && return 0
+  for u in "$@"; do
+    k=0
+    # `activating` is a start under way or waited for. `inactive` is one its own condition skipped: `check` judges it.
+    while st=$(systemctl is-active "$u" || true); [ "$st" = activating ]; do
+      k=$((k + 1)); [ "$k" -le "$START_WAIT" ] || { echo "$u did not come up in $START_WAIT s" >&2; return 1; }
+      sleep 1
+    done
+    [ "$st" != failed ] || { echo "$u failed to start" >&2; return 1; }
+    [ "$k" = 0 ] || echo "$u came up at a later try, after $k s"
+  done
+}
+START_WAIT=60
+# A skill made or changed while B is on lies in the shown folder: it goes to the lamp's own, so it isn't lost.
+# One removed there goes from the lamp's own too.
+keep_new_skills() {
+  [ -f "$SHOWN/built" ] || return 0
+  for f in "$SHOWN/skills"/*; do
+    n=${f##*/}
+    if [ ! -d "$f" ] || [ -L "$f" ] || grep -qxF "$n" "$SHOWN/built"; then continue; fi
+    diff -r "$f" "$SKILLS/$n" >/dev/null 2>&1 && continue
+    if [ -d "$SHOWN/was/$n" ]; then
+      diff -r "$f" "$SHOWN/was/$n" >/dev/null 2>&1 && continue
+      what="changed"
+    else what="new"; fi
+    # On the lamp under that name: only the copy B began from makes room. Another one (an old product
+    # skill's, or one changed on the lamp too) stays, and the person's is put beside, never lost.
+    if [ -e "$SKILLS/$n" ] && ! { [ -d "$SHOWN/was/$n" ] && diff -r "$SKILLS/$n" "$SHOWN/was/$n" >/dev/null 2>&1; }; then
+      put_beside "$f" "$n" "$what while B was on, and the lamp has another of that name"; continue
+    fi
+    rm -rf "$SKILLS/.$n.b-arm-new"
+    if cp -a "$f" "$SKILLS/.$n.b-arm-new" && { [ ! -e "$SKILLS/$n" ] || put_beside "$SKILLS/$n" "$n" "as it was before B" move; } \
+      && mv "$SKILLS/.$n.b-arm-new" "$SKILLS/$n"; then echo "skill $n, $what while B was on: kept on the lamp"
+    else put_beside "$f" "$n" "$what while B was on, not put on the lamp"; fi
+  done
+  for f in "$SHOWN/was"/*; do
+    n=${f##*/}
+    if [ ! -d "$f" ] || [ -e "$SHOWN/skills/$n" ] || [ ! -d "$SKILLS/$n" ]; then continue; fi
+    if diff -r "$SKILLS/$n" "$f" >/dev/null 2>&1; then put_beside "$SKILLS/$n" "$n" "removed while B was on" move
+    else echo "skill $n, removed while B was on, was changed on the lamp since: it stays" >&2; fi
+  done
+}
+# put_beside FOLDER NAME WHY [move]: one skill into the trial's own folder of kept ones, under a name of
+# its own, said. Nothing of a person's is deleted here.
+put_beside() {
+  k=1; while [ -e "$KEPT/$2.$k" ]; do k=$((k + 1)); done
+  install -d -m 0755 "$KEPT"
+  if [ "${4:-}" = move ]; then mv "$1" "$KEPT/$2.$k"; else cp -a "$1" "$KEPT/$2.$k"; fi || { echo "skill $2, $3: NOT kept" >&2; return 1; }
+  echo "skill $2, $3: in $KEPT/$2.$k"
+}
+make_shown() {
+  keep_new_skills
+  rm -rf "$SHOWN.new"; install -d -m 0755 "$SHOWN.new"
+  tar -C "$SHOWN.new" -xf "$1/carried.tar"
+  ls "$SHOWN.new/skills" > "$SHOWN.new/built"
+  # By name: a skill placed before the product's folder had its name of today is recorded in the old one.
+  placed=$(cat $PLACED 2>/dev/null | grep -oE '/skills/[^/"]+/' | cut -d/ -f3 | sort -u)
+  [ -n "$placed" ] || echo "no record of the skills the updater placed: every one the build doesn't have is kept" >&2
+  gone=""
+  for f in "$SKILLS"/* "$SKILLS"/.[!.]*; do
+    [ -e "$f" ] || continue
+    n=${f##*/}
+    if [ -e "$SHOWN.new/skills/$n" ]; then continue; fi
+    if printf '%s\n' "$placed" | grep -qxF "$n"; then gone="$gone $n"; continue; fi
+    cp -a "$f" "$SHOWN.new/skills/$n"
+    # As it was: `back` tells by it what a person changed or removed while B was on.
+    if [ -d "$f" ]; then install -d "$SHOWN.new/was"; cp -a "$f" "$SHOWN.new/was/$n"; fi
+  done
+  echo "skills: $(wc -l < "$SHOWN.new/built" | tr -d ' ') of the build; left out, no longer the product's:${gone:- none}"
+}
 HEAR="@HEAR@"   # how the voice has the mind's answers: bus:voice/say
 # A person's mute, by the voice's record (A's) and the gate's (B's). B going on or off changes
 # neither: `on` notes what it found and `check` says it beside the mute now. A person may mute
@@ -101,7 +204,7 @@ strangers() {   # those of them this script's lists don't name
   for b in $(on_lamp_added); do among "$b" "$NEW" || echo "$b"; done
   for b in $(on_lamp_sockets); do among "$b" "$SOCKETS" || echo "$b"; done
   # An earlier script kept the voice's own lines in a file of this name.
-  for b in $(on_lamp_held); do among "$b" "$SWAP $STOP pai-voice" || echo "$b"; done
+  for b in $(on_lamp_held); do among "$b" "$SWAP $STOP $FOLDERS pai-voice" || echo "$b"; done
 }
 # This script and the DIR it was given, kept as the B that is on; the one kept before moves to previous.
 # The script is copied first: the previous B's own `on` runs from the record it then moves.
@@ -127,6 +230,7 @@ on)
   ( cd "$SRC" && sha256sum -c - ) <<'SUMS'
 @SUMS@
 SUMS
+  make_shown "$SRC"
   install -d -m 0755 "$BIN"
   findmnt -no OPTIONS -T "$BIN" | grep -q noexec && { rm -rf "$BIN"; echo "$BIN is on a noexec mount: stop" >&2; exit 1; }
   # A swapped part runs from $BIN, and reads or starts from its own folder what lies beside its binary
@@ -151,16 +255,22 @@ SUMS
     done
   done
   for b in $SWAP $NEW $TOOLS; do install -m 0755 "$SRC/$b" "$BIN/.$b.b-arm-new"; mv -f "$BIN/.$b.b-arm-new" "$BIN/$b"; done
-  # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit. The drop-in's
+  # 2. A's programs in SWAP take B's binary, with the same arguments as today's unit, but for those
+  # own_line names: these take the start line of the build's own unit. The drop-in's
   # name sorts after the lamp's own (systemd applies them by name across /etc and /run), so a lamp
   # drop-in that sets ExecStart can't win over B's; its own start line is the one read here.
   for b in $SWAP; do
     d=$U/$b.service.d; install -d "$d"
-    # From the unit's own text, so its specifiers (%d) stay as written.
-    exec_line=$(systemctl cat "$b" | grep '^ExecStart=/' | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
+    # From the unit's own text, so its specifiers (%d) stay as written, and never from an earlier
+    # build's drop-in, which may hold that build's own line.
+    exec_line=$(own_line "$b" || systemctl cat "$b" | grep '^ExecStart=/' | grep -v "^ExecStart=$BIN/" | tail -1 | sed "s#^ExecStart=$A/[a-z]*/current/$b #ExecStart=$BIN/$b #")
     case "$exec_line" in "ExecStart=$BIN/$b "*) ;; *) echo "$b: unexpected ExecStart: stop" >&2; exit 1;; esac
     rm -f "$d/b-arm.conf"   # an earlier script's name
-    printf '[Service]\nExecStart=\n%s\n' "$exec_line" > "$d/zz-b-arm.conf"
+    { printf '[Service]\nExecStart=\n%s\n' "$exec_line"; own_settings "$b"; ! among "$b" "$FOLDERS" || folder_lines; } > "$d/zz-b-arm.conf"
+  done
+  for b in $(others); do
+    has_unit "$b" || { echo "$b: not on this lamp, no skills to show it"; continue; }
+    d=$U/$b.service.d; install -d "$d"; { echo '[Service]'; folder_lines; } > "$d/zz-b-arm.conf"
   done
   # A's programs in STOP stay down. Their units are in /etc, which wins over a mask in /run, so a
   # condition that is never met holds them: a start by anything does nothing. Same file name as a
@@ -176,18 +286,26 @@ SUMS
   install -d $U/pai-voice.service.d
   printf '[Service]\nEnvironment=PAI_SECOND_CHAT=agent\nEnvironment=PAI_SECOND_AGENT_URL=%s\n' "$HEAR" > $U/pai-voice.service.d/zz-b-arm-mind.conf
   rm -f $U/pai-voice.service.d/b-arm-mind.conf
+  # The folder shown before is put aside until the programs that still have it are started again.
+  rm -rf "$SHOWN.old"; [ ! -d "$SHOWN" ] || mv "$SHOWN" "$SHOWN.old"
+  mv "$SHOWN.new" "$SHOWN"
   systemctl daemon-reload
   for b in $STOP; do systemctl stop "$b" 2>/dev/null || true; done   # before B's own start; check confirms it
-  systemctl restart $SWAP
+  restart_others
+  # Every start counts towards a unit's start limit, those of a switch just before too: begin afresh.
+  systemctl reset-failed $SWAP $NEW || true
+  start_all $SWAP
+  rm -rf "$SHOWN.old"
   for b in $SOCKETS; do systemctl restart "$b.socket"; done   # before the program that connects to it
   # restart, not start: on a second `on` the running units take the new binaries too.
-  systemctl restart $NEW
+  start_all $NEW
   swapped pai-voice || systemctl restart pai-voice
   record_current "$SRC"
   echo "B is on: post PLAYING on the lamp's issue"
   ;;
 back)
   # By what is on the lamp, so this script also takes off a B with other lists than its own.
+  keep_new_skills
   added="$NEW $(on_lamp_added | tr '\n' ' ')"
   held="$SWAP $(on_lamp_held | tr '\n' ' ')"
   for b in $STOP; do among "$b" "$held" || held="$held $b"; done
@@ -204,18 +322,19 @@ back)
   systemctl daemon-reload
   up=""
   for b in $held; do
-    if among "$b" "$up"; then :
+    if among "$b" "$up" || among "$b" "$(others | tr '\n' ' ')"; then :
     elif systemctl cat "$b" >/dev/null 2>&1; then up="$up $b"
     else echo "$b: not on this lamp"; fi
   done
   # Every start counts towards a unit's start limit, one its condition skips too: begin afresh.
   systemctl reset-failed $up || true
+  restart_others
   down=""
   if ! systemctl restart $up; then
     for b in $up; do if systemctl is-failed "$b" >/dev/null; then down="$down $b"; fi; done
     down=${down:- a program, named above}
   fi
-  rm -rf "$BIN"
+  rm -rf "$BIN" "$SHOWN"
   rm -f "$MARK/mute-found"; rmdir "$MARK" 2>/dev/null || true
   # The bench scores the next round as A on this exit code.
   [ -z "$down" ] || { echo "A is not fully back: did not start:$down" >&2; exit 1; }
@@ -261,6 +380,14 @@ check)
   for b in $SOCKETS; do
     st=$(systemctl is-active "$b.socket" || true); printf '%-14s %s\n' "$b.socket" "$st"
     [ "$st" = active ] || why "$b.socket is ${st:-unknown}, not active"
+  done
+  # What each of them sees at the two folders, read as it sees it: the build's, not the lamp's.
+  for b in $FOLDERS; do
+    case "$b" in *@) continue;; esac
+    [ "$(systemctl is-active "$b" || true)" = active ] || { among "$b" "$SWAP" || echo "$b: not running, its skills not read"; continue; }
+    pid=$(systemctl show -p MainPID --value "$b")
+    if [ "$PROC/$pid/root$SKILLS" -ef "$SHOWN/skills" ] && [ "$PROC/$pid/root$SDK" -ef "$SHOWN/sdk-python" ]; then echo "$b: has the build's skills and SDK"
+    else why "$b doesn't have the build's skills and SDK"; fi
   done
   for b in $STOP; do
     systemctl cat "$b" >/dev/null 2>&1 || { echo "$b: not on this lamp; is the name right?"; continue; }

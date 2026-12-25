@@ -5,8 +5,8 @@ wanted: ``{"list": true}``, answered with
 ``{"acts": [{"name", "line", "digest", "open"?, "voice"?, "voice_only"?}]}``, or ``{"act": NAME, "args"?}``.
 Then each thing the act asks is a line out, ``{"id", "action", "drawn"?, "with"?}``, an ``ActRequest``'s
 own fields without who asks: whose act it is, ``pai-act`` knows. How each ended is a line in,
-``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why}``. The lines in
-closed is a stop: ``pai-act`` has taken back what was asked, and the script ends at once.
+``{"id", "went", "why"?}``. The last line out is ``{"done": true}`` or ``{"failed": why, "id"?}``: ``id`` is
+the ask the act could not go on without. The lines in closed is a stop: ``pai-act`` has taken back what was asked, and the script ends at once.
 
 A file in a later folder counts before one of the same name in an earlier folder.
 """
@@ -140,7 +140,7 @@ def main(folders: list[str]) -> int:
     try:
         asyncio.run(play(library, wanted["act"], wanted.get("args") or {}, out, lines))
     except NotDone as why:
-        out.say({"failed": str(why)})
+        out.say({"failed": str(why)} | ({"id": why.ident} if why.ident else {}))
         return 1
     except Exception as error:  # the act's own fault: its journal says where
         traceback.print_exc()

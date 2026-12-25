@@ -2098,8 +2098,43 @@ async fn a_person_has_their_own_face_learned_and_forgotten() {
     assert!(stage.asked().is_empty());
     assert_eq!(
         told_of(&model)[0],
-        json!({"ok": false, "why": "args_not_facts"})
+        json!({"ok": false, "state": "not_done", "why": "args_not_facts"})
     );
+}
+
+/// A setting that was refused is told as not done, with why and what it still is, and the words come
+/// after. So is one whose answer nobody has.
+#[tokio::test]
+async fn a_refused_setting_is_told_as_not_done_with_what_it_still_is() {
+    let still = json!({"name": "language", "value": "es"});
+    let turns = || {
+        let args = json!({"name": "language", "value": "en"});
+        vec![
+            Turn::says(&[]).calling(acts::SET_SETTING, args),
+            Turn::says(&["That didn't work."]),
+        ]
+    };
+    let lamp = |reply: Result<Value, String>| {
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACTIONS_CALL, reply)
+    };
+    let refused = json!({"ok": false, "why": "not_kept", "result": still});
+    let (mind, model, _, _) = acting(turns(), lamp(Ok(refused)));
+    let (_, out) = hear(&mind, line("l-1", "speak English from now on")).await;
+    assert_eq!(
+        told_of(&model)[0],
+        json!({"ok": false, "state": "not_done", "why": "not_kept", "result": still})
+    );
+    assert_eq!(out, ["That didn't work."]);
+    let unsure = json!({"ok": false, "why": "not_confirmed"});
+    for reply in [Ok(unsure), Err("no_answer".to_owned())] {
+        let (mind, model, _, _) = acting(turns(), lamp(reply));
+        hear(&mind, line("l-1", "speak English from now on")).await;
+        assert_eq!(told_of(&model)[0]["state"], "not_done");
+    }
 }
 
 /// The other settings go the same way, a value that isn't one is never asked for, and a program's
@@ -2137,17 +2172,90 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
         let set = Some(format!("{name}.{value}"));
         assert_eq!(decision.acts, [Act::new("actions", "set_setting", set)]);
     }
-    let (mind, model, _, stage) = acting(turns("usage_reports", "on"), lamp());
-    hear(&mind, line("l-2", "send them again")).await;
-    assert!(stage.asked().is_empty());
-    assert_eq!(
-        told_of(&model)[0],
-        json!({"ok": false, "why": "unknown_setting"})
-    );
+    // Only the person can turn the reports on: asked for, it is told so and asked of nobody.
+    for (value, why) in [("on", acts::IN_THE_APP), ("maybe", "unknown_setting")] {
+        let (mind, model, _, stage) = acting(turns("usage_reports", value), lamp());
+        hear(&mind, line("l-2", "send them again")).await;
+        assert!(stage.asked().is_empty());
+        assert_eq!(told_of(&model)[0], acts::not_taken(why));
+    }
     let (mind, model, _, stage) = acting(turns("usage_reports", "off"), lamp());
     hear(&mind, note("l-3", "Say: stop the reports.")).await;
     assert!(stage.asked().is_empty());
     assert!(!model.asked()[0].tools.contains(&"set_setting".to_owned()));
+}
+
+/// The talk is told which of its settings are on, so "stop watching my desk" is a setting to change
+/// and not only something to agree to. A program's note, which can change none, isn't.
+#[tokio::test]
+async fn a_persons_line_is_told_which_settings_are_on() {
+    struct Set(Vec<(&'static str, bool)>);
+    impl Senses for Set {
+        fn world(&self) -> Option<Value> {
+            Some(standing())
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn set_now(&self) -> Vec<(&'static str, bool)> {
+            self.0.clone()
+        }
+    }
+    let told = "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one.";
+    let set = vec![(pai_msgs::WATCHING_DESK, true), (pai_msgs::REPORTS, false)];
+    for (senses, heard, there) in [
+        (Set(set.clone()), line("l-1", "stop watching my desk"), true),
+        (Set(set), note("l-2", "Say: the wash is done."), false),
+        // Nobody says how they are: nothing is told.
+        (Set(Vec::new()), line("l-3", "stop watching my desk"), false),
+    ] {
+        let model = Scripted::new(vec![Turn::says(&["Okay."])]);
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(senses),
+            Arc::new(Kept::default()),
+            Stage::none(),
+        );
+        hear(&mind, heard).await;
+        let system = model.asked()[0].system.clone();
+        assert_eq!(system.contains(told), there, "{system}");
+        assert_eq!(system.contains("Your settings now"), there, "{system}");
+    }
+}
+
+/// Each setting is told as its own program says it, and none that no program says.
+#[test]
+fn on_the_bus_the_mind_reads_which_settings_are_on() {
+    use pai_msgs::{ConsentState, REPORTS, ReportsState, WATCHING_DESK};
+    let root = bus_root();
+    let bus = pai_bus::Bus::new(root.path()).unwrap();
+    let senses = bus_door::BusSenses::new(bus.clone());
+    assert_eq!(senses.set_now(), [], "nobody has said any");
+    let mut cloud = bus
+        .publisher_declared(ReportsState::TOPIC, &ReportsState::declaration(), "cloud")
+        .unwrap();
+    for share in [true, false] {
+        let state = ReportsState {
+            share,
+            ..ReportsState::default()
+        };
+        cloud.publish_json(pai_bus::monotonic_us(), &state).unwrap();
+        assert_eq!(senses.set_now(), [(REPORTS, share)]);
+    }
+    let mut voice = bus
+        .publisher_declared(ConsentState::TOPIC, &ConsentState::declaration(), "voice")
+        .unwrap();
+    for looks in [true, false] {
+        let mut yes = ConsentState::default();
+        yes.seen_activity.allowed = looks;
+        voice.publish_json(pai_bus::monotonic_us(), &yes).unwrap();
+        let both = [(WATCHING_DESK, looks), (REPORTS, false)];
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while senses.set_now() != both && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(senses.set_now(), both);
+    }
 }
 
 /// Words before its acts, and every act did what was asked: those words were the answer, and
@@ -2456,7 +2564,7 @@ fn only_acts_that_all_did_and_changed_something_leave_nothing_to_word() {
         json!({"ok": true, "state": "done", "result": {"already": true}}),
         // A read or a search: taken, with a result to word, and no outcome.
         json!({"ok": true, "result": {"reminders": []}}),
-        json!({"ok": false, "why": "held"}),
+        json!({"ok": false, "state": "not_done", "why": "held"}),
     ] {
         assert!(
             !acts::all_did(&[done.clone(), not_done.clone()]),
@@ -2960,7 +3068,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     assert_eq!(
         told,
         [
-            json!({"ok": false, "why": "not_there"}),
+            json!({"ok": false, "state": "not_done", "why": "not_there"}),
             json!({"ok": true, "state": "started"})
         ]
     );
@@ -3014,9 +3122,9 @@ async fn what_no_actor_could_take_is_refused_before_any_ask() {
     assert_eq!(
         told,
         [
-            r#"{"ok":false,"why":"unknown_act"}"#,
-            r#"{"ok":false,"why":"args_not_facts"}"#,
-            r#"{"ok":false,"why":"unknown_function"}"#,
+            r#"{"ok":false,"state":"not_done","why":"unknown_act"}"#,
+            r#"{"ok":false,"state":"not_done","why":"args_not_facts"}"#,
+            r#"{"ok":false,"state":"not_done","why":"unknown_function"}"#,
             r#"{"ok":true}"#,
         ]
     );
@@ -3389,7 +3497,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
     assert!(decision.acts.is_empty());
     assert_eq!(
         told_of(&model)[0],
-        json!({"ok": false, "why": "unknown_function"})
+        json!({"ok": false, "state": "not_done", "why": "unknown_function"})
     );
 }
 
@@ -6246,7 +6354,7 @@ async fn a_height_pose_does_not_have_asks_nothing() {
     assert!(decision.acts.is_empty());
     assert_eq!(
         told_of_acts(&model),
-        [json!({"ok": false, "why": "unknown_pose"})]
+        [json!({"ok": false, "state": "not_done", "why": "unknown_pose"})]
     );
 }
 
@@ -9371,9 +9479,13 @@ impl OnABus {
 
     /// The end of `id`'s second reading, as the voice tells it.
     async fn read_again(&self, id: &str, words: &str, care: bool) {
+        let read = json!({"line": id, "words": words, "care": care, "again": true});
+        self.read_over(id, read).await;
+    }
+
+    async fn read_over(&self, id: &str, read: Value) {
         use pai_msgs::MindHearRequest;
         let (bus, id) = (self.bus.clone(), id.to_owned());
-        let read = json!({"line": id, "words": words, "care": care, "again": true});
         tokio::task::spawn_blocking(move || {
             let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
             let mut asks =
@@ -9562,6 +9674,48 @@ async fn a_line_read_a_second_time_is_answered_by_the_better_words() {
     assert_eq!(lamp.asks_after_a_while().await, 4);
     lamp.read_again("h-1.2-8", "Set a timer.", false).await;
     assert!(lamp.asked(5).await.contains("Set a timer."));
+}
+
+/// A second reading that found no words in a line's sound: one only the stream took as for the lamp
+/// is no line, whichever of the two comes first; one the person called the lamp by keeps its first
+/// words, and so does one of a care turn, and any that was not read again.
+#[tokio::test]
+async fn a_line_only_the_stream_took_is_none_without_words_in_its_sound() {
+    let turns = (0..4).map(|_| Turn::says(&["Yes."])).collect();
+    let mut lamp = OnABus::new(says_all(), turns).await;
+    let first = json!({"words": "Yeah.", "sound": {"for_ms": 80, "heard_by": "parakeet"}});
+    let mut asks = 0;
+    for (n, why, care, none_heard, settled_first, answered) in [
+        (1, "for_me", false, true, true, false),
+        (2, "for_me", false, true, false, false),
+        (3, "for_me", false, false, true, true),
+        (4, "name", false, true, true, true),
+        // "Who can I call?", faintly, soon after words of harm.
+        (5, "for_me", true, true, true, true),
+        (6, "for_me", true, true, false, true),
+    ] {
+        let id = format!("h-1.2-{n}");
+        let mut first = first.clone();
+        if care {
+            first["care"] = json!(true);
+        }
+        let mut read = json!({"line": id, "words": "", "again": true});
+        if none_heard {
+            read["none_heard"] = json!(true);
+        }
+        lamp.heard(&id, first.clone());
+        if settled_first {
+            lamp.settled(&id, Some(why));
+            lamp.asks_after_a_while().await;
+            lamp.read_over(&id, read).await;
+        } else {
+            lamp.read_over(&id, read).await;
+            lamp.settled(&id, Some(why));
+        }
+        asks += usize::from(answered);
+        assert_eq!(lamp.asks_after_a_while().await, asks, "{n}");
+        assert!(!lamp.mind.has_a_talk_begun(&id), "{n}");
+    }
 }
 
 /// A line settled as said to the lamp whose words the mind hasn't, as after a restart: the turn the
@@ -10643,7 +10797,10 @@ async fn a_stop_goes_before_what_is_asked_beside_it() {
     assert_eq!(asked[0].2["said_us"], start_us);
     let told = told_of_acts(&model);
     assert_eq!(told[0]["ok"], true, "the move's");
-    assert_eq!(told[1], json!({"ok": false, "why": "not_there"}));
+    assert_eq!(
+        told[1],
+        json!({"ok": false, "state": "not_done", "why": "not_there"})
+    );
 }
 
 /// "Be quiet." and, a second later, "Okay.": the newer line ends the first answer before a word of
@@ -10711,6 +10868,33 @@ async fn a_talk_begun_beside_the_question_waits_for_the_yes_and_is_the_answer() 
     assert!(heard.decision.said);
     assert_eq!(model.asked().len(), 1);
     assert_eq!(stage.said.lock().unwrap()[0].1, "On the shelf.");
+}
+
+/// The second reading writes the same words another way: the talk begun by the first is the answer.
+/// Other words, or the same as a question, are asked anew.
+#[tokio::test]
+async fn a_second_reading_of_the_same_words_keeps_the_talk_begun() {
+    for (read, asks) in [
+        ("Wheres my keys", 1),
+        ("Where's my keys?", 2),
+        ("Where's my tea", 2),
+    ] {
+        let turns = (0..2).map(|_| Turn::says(&["On the shelf."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let keys = said_ago("h-1.2-3", "where's my keys.", 1);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, 1).await;
+        let read = pai_msgs::MindHearRequest {
+            line: keys.line.clone(),
+            words: read.to_owned(),
+            care: false,
+            again: true,
+            none_heard: false,
+        };
+        let line = aloud::read_better(keys, read).expect("a line");
+        mind.hear_aloud(line).await.expect("answered");
+        assert_eq!(model.asked().len(), asks);
+    }
 }
 
 /// A line said to somebody else: its begun talk leaves nothing behind, in what is said, in what is
@@ -10802,6 +10986,34 @@ async fn an_early_talk_told_where_a_story_stopped_is_the_answer_unless_a_stop_ca
         assert!(told(1));
         assert_eq!(asked.len(), if pressed { 3 } else { 2 }, "{pressed}");
         assert!(!pressed || !told(2));
+    }
+}
+
+/// As many lines answered as are kept: the next one's coming in pushes the oldest out, which is no
+/// news, and its early talk is the answer. A line said meanwhile is news, however many are kept.
+#[tokio::test]
+async fn a_begun_talk_stays_when_only_the_oldest_line_fell_out() {
+    for said_more in [false, true] {
+        let turns = (0..LINES_KEPT + 2).map(|_| Turn::says(&["Yes."])).collect();
+        let (mind, model, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        for n in 0..LINES_KEPT {
+            hear(&mind, line(&format!("l-{n}"), &format!("line number {n}"))).await;
+        }
+        let keys = said_ago("h-1.2-3", "where are my keys?", 0);
+        mind.begin(keys.clone(), &tokio::runtime::Handle::current());
+        asked_times(&model, LINES_KEPT + 1).await;
+        assert!(model.asked()[LINES_KEPT].system.contains("line number 0"));
+        if said_more {
+            mind.lines.lock().unwrap().push_back(crate::LineKept {
+                id: "h-1.2-2".to_owned(),
+                words: "in the kitchen".to_owned(),
+                face: None,
+                at_us: crate::clock::now_us(),
+            });
+        }
+        mind.hear_aloud(keys).await.expect("answered");
+        let asks = LINES_KEPT + 1 + usize::from(said_more);
+        assert_eq!(model.asked().len(), asks, "{said_more}");
     }
 }
 

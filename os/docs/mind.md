@@ -25,6 +25,7 @@ This page says what is on `first/brain-v3`. Drafts that change it are named wher
 | A note the lamp or one of its programs wrote for it to word (`mind/hear`, private) | the voice | each note: an app's words to be worded, a task's news | yes: the user message, said to be no person's |
 | That the person wants it to stop (`call/verdict`'s sure `stop` and `pause`; a stop on `act/request`, kept) | `pai-mind`; `pai-gate` | as it comes | no: an answer said through `pai-act` to a line asked before it (`said_us`, 0.122) ends, or is never begun (`aloud.rs`) |
 | That the microphones shut (`gate/senses` going from open to shut, kept): a person's mute, the slide, sleep | `pai-gate` | as it comes | no: it ends every such answer to a line that began before it, and the question whom a line was said to, with the talk begun beside it. Nothing more of them is said, done or kept (`aloud.rs`) |
+| Which settings are on (`watching_desk`, `usage_reports`) | `consent/state`, `pai-voice`'s; `reports/state`, `pai-cloud`'s | each line of a person's | yes: "Your settings now: watching_desk is on, usage_reports is off. Only set_setting changes one." (contract 0.167). One its program doesn't say isn't told, and a program's note is told none |
 | What `pai-learn` has learned about the people | `memory/page` `{page: "learned"}` (private, contract 0.100) | each line, moment and talk, beside the recall and inside the same wait, asked anew so a forget is gone from the next line | yes, at most 40 sentences, after what memory recalled, said to be the newer: where an older memory says otherwise, the list is right. It is said to be about one person alone, and that whoever speaks may be them or somebody else |
 | What the stream is aware of (`thought/step`, event) | `pai-thought` (contract 0.33), its one writer, checked by the kernel on a lamp | each line and each `talk`: the newest step's, while it is under 60 s old by its own `at_us` | yes: the feeling it holds and since when (`felt`: "You feel curious, since 40 s ago."; its `mood` alone when calm), its `awareness` answer with how long ago that step was ("4 s ago: ..."), then its `seeing` by when its picture was taken (`seen_at_us`, contract 0.116: "What you saw 5 s ago, and all you saw (the rest you haven't seen yet): ...", for a step shown no picture the last sight and its own age (`last_saw`, contract 0.123), or "What you see now: nothing clearly yet." with none, or for a line with no such step), at most 650 characters together, as the lamp's own stream of thought. The camera's pictures go to the stream alone, so `seeing` is how the talker answers "what's on my desk?" at once |
 | What the lamp itself said (`voice/line`, event) | the voice | each line, each moment and each `talk`: the last 10 minutes' lines, the newest 12, each with how long ago and whether it was cut. A forget in memory (`memory/forgot`) lets them all go | yes: at most 300 characters of each, as the stream is told them, so it goes on from what it said and asked. An answer just given is told from the mind's own words until the voice has told its line (a forget lets it go when the line it answers was said before it, as "The picnic is gone" names it), with that nobody said how much was heard when nobody did. A call whose actor answered in words that it wasn't done ("Ask for it, then call this again with it.") stands among them, with that answer, until the same function is called again. The lines said to the lamp in those 10 minutes are told among them, in order (the newest 16 it answered, kept in the program, let go by the same forget), but for the line being answered; one is told as "another person, not the one speaking to you now, said" when both faces are under two people in view, and as "they said" where nobody can tell. The voice tells a line only once it is over, so a moment or a `talk` worded while an answer is still being said is told that answer too, from the program's own copy, as what it is still saying |
@@ -95,7 +96,7 @@ no stop: the person may want the rest.
   model's to answer too, with the same note and no functions: go on with the rest, ask whether they said
   something, or stay quiet. Quiet, the answer stays held. A model that fails says nothing. It is told what
   is known of the sound: from its own `hearing/line`, how long what sounded like speech in it lasted, how much
-  louder than the room it was, and whether somebody was turned to the lamp; from `was`, whether it sounded like
+  louder than the room it was, whether somebody was turned to the lamp, and whether speech to text failed on it (`words_unknown`); from `was`, whether it sounded like
   a stop, and whether the lamp was moving. What isn't known is left out, and the question leans to no choice.
 - The words stay in the mind's memory: on no topic, in no log.
 
@@ -115,6 +116,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
 - **`mind/hear`** (private, the voice's unit): `pai_msgs::MindHearRequest`, checked. A note nobody said:
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
+  With `none_heard` it found none in the sound: a line only the stream took as for the lamp is then none
+  (0.232), unless it is of a care turn; any other keeps its first words.
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
 - **`mind/decision`** (event): `{id, cause, cause_id, acts, said, quiet}`, the contract's
@@ -155,6 +158,8 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
    second call goes when the first round's words reached the voice before its acts and every act did
    what was asked (`ok`, its outcome `done`, and not `already`), or is a move, a stand or a skill's run
    still under way: those words were the answer (the Dec 22 build), and the move isn't spoken of twice. A read, a search or a task's prepare has no outcome, so it is always worded.
+   An act that was refused is told as not done: `state: not_done` beside its code `why`
+   (contract 0.226).
 7. If it acted after its first words, the decision is published again, whole, under the same id. A
    line that says nothing is decided at its end, with `quiet` saying why (`no_words`,
    `model_failed`, `usage_limit`, `model_empty`, `cut`, `superseded`, `acted`).
@@ -366,7 +371,7 @@ the model has written by then.
 A begun talk that isn't used is one more call of the model, thrown away. The journal says so, with why:
 `not_called` (the answer was no, or there was none), `ended` (a stop, a mute, a forget, or it was answered along with a newer
 line), `a_forget`, `another_line` (an older line waits with it now) or `something_said` (the lamp or a person said more
-meanwhile). After the last three the line is asked anew:
+meanwhile; the oldest of the last lines falling out, by number or by age, is no news). After the last three the line is asked anew:
 
     pai-mind: line h-1.2-3: the talk begun beside the question is thrown away: not_called
     pai-mind: line h-1.2-4: its talk was begun beside the question, 640 ms ago

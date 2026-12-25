@@ -2239,8 +2239,10 @@ that follows their cut care turn, below), never on its own.
 - **The check in code** (`care_line::said_harm`). Phrases on word
   boundaries, in English and Vietnamese, with and without the marks a
   transcript drops, on NFC text (a transcript may give Vietnamese
-  decomposed). Not "tu tu" nor "treo co" (unmarked, also "từ từ" and
-  "treo cờ"). A few phrases are guarded by the word before or after (not
+  decomposed). A phrase is caught in either spelling, in the line and in the
+  list: "any more" as "anymore" (not "any more than"), "cannot" and "can not"
+  as "can't", "do not" as "don't", "going to" as "gonna". Not "tu tu" nor
+  "treo co" (unmarked, also "từ từ" and "treo cờ"). A few phrases are guarded by the word before or after (not
   "nóng muốn chết", "wake up late", "can't go on Friday", "killing myself
   laughing"). It leans to firing: a gentle line not needed is acceptable, a
   miss isn't. Everyone heard counts, with no face check, and such a line is
@@ -8397,7 +8399,9 @@ route's spoken turn:
   `re-read by nova: N words in T ms`, never the words.
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go
-  if it is nobody's, or at a stop or a mute. The mind waits for that reading as for any other.
+  if it is nobody's, or as the camera or the microphone is closed. The mind waits for that reading as
+  for any other. When it was made whole and found no words, the mind is told so (`none_heard`, contract
+  0.232), and that line is not answered: a click that Parakeet wrote as "Yeah" is nobody's.
 - **A call no words came of** (its name, a touch), whichever model heard it, is read again too. Words
   found so are the line's: "Hey Lamp." is then only the name, as ever. With none again, the mind is
   asked with none, and told so (contract 0.198): it asks for them again, or stays quiet. The voice no
