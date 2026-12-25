@@ -165,40 +165,15 @@ fn a_cut_drops_what_waits_and_says_so_once() {
 }
 
 #[test]
-fn an_answer_cut_unheard_and_said_in_another_lines_place_keeps_its_phrases() {
-    let said = |phrases: &Phrases, request| {
-        phrases.mark(request, "line-7", mark("nod", 0));
-        phrases.piece(request, Some("Hello."));
-        phrases.samples(request, SECOND);
-    };
+fn an_answer_cut_before_it_was_heard_ends_at_once() {
     let phrases = Phrases::default();
-    said(&phrases, 7);
+    phrases.mark(7, "line-7", mark("nod", 0));
+    phrases.piece(7, Some("Hello."));
+    phrases.samples(7, SECOND);
     assert!(phrases.tick(Some(7), None, 10_000_000).is_empty());
-    // A noise cut it before any of it was heard: not told as an end yet.
-    assert!(phrases.tick(Some(8), None, 10_100_000).is_empty());
-    // The noise had no words, so its request says the answer.
-    said(&phrases, 8);
-    let (playing, now) = at(200);
-    assert_eq!(phrases.tick(Some(8), playing, now).len(), 1);
-    let over = phrases.ended(8, PhrasesEnd::Done, 12_000_000);
-    assert_eq!(read(&over), [("Done".into(), 12_000)]);
-    assert!(phrases.tick(None, None, 60_000_000).is_empty());
-
-    // The same when the new request's first word is what cuts it.
-    let phrases = Phrases::default();
-    said(&phrases, 7);
-    phrases.tick(Some(7), None, 10_000_000);
-    said(&phrases, 8);
-    assert!(phrases.tick(Some(8), None, u64::MAX / 2).is_empty());
-
-    // Never said: its end comes once it can't be any more.
-    let phrases = Phrases::default();
-    said(&phrases, 7);
-    phrases.tick(Some(7), None, 10_000_000);
-    assert!(phrases.tick(None, None, 10_100_000).is_empty());
-    assert!(phrases.tick(None, None, 30_000_000).is_empty());
-    let told = phrases.tick(None, None, 30_100_000);
+    let told = phrases.tick(Some(8), None, 10_100_000);
     assert_eq!(read(&told), [("Cut".into(), 10_100)]);
+    assert!(phrases.tick(None, None, 60_000_000).is_empty());
 }
 
 #[test]
@@ -362,44 +337,6 @@ fn held_back_for_a_person_no_time_is_told() {
     assert_eq!(phrases.tick(Some(7), playing, now).len(), 1);
 }
 
-/// The rest of the lamp's own line is said from the start of the sentence it
-/// was cut in, and nothing once all of it played.
-#[test]
-fn the_rest_of_a_cut_line_begins_at_the_sentence_it_was_cut_in() {
-    let story = "A small cat sat by the door. It waited all day long. Then the rain came, and it ran inside.";
-    let words = [story.to_owned()];
-    let whole = 6 * SECOND as u64;
-    let rest = |handed| rest_of_line(&words, &[whole], whole, handed);
-    assert_eq!(rest(whole).len(), 0);
-    assert_eq!(rest(whole - 1), ["Then the rain came, and it ran inside."]);
-    let middle = [
-        "It waited all day long.",
-        "Then the rain came, and it ran inside.",
-    ];
-    assert_eq!(rest(whole / 2), middle);
-    assert_eq!(rest(1).join(" "), story);
-    // In two pieces, the second still coming: the first played whole.
-    let words = ["Look at that. ".to_owned(), "There it goes.".to_owned()];
-    let one = SECOND as u64;
-    assert_eq!(rest_of_line(&words, &[one], one, one), ["There it goes."]);
-    assert_eq!(rest_of_line(&words, &[one], one + 9, one / 9).len(), 2);
-    assert_eq!(
-        sentences("It is 3.5 now... Yes"),
-        ["It is 3.5 now...", " Yes"]
-    );
-}
-
-#[test]
-fn the_rest_of_a_cut_line_is_that_lines_alone() {
-    let phrases = Phrases::default();
-    phrases.line_cut(7, vec!["There it goes.".into()]);
-    assert_eq!(phrases.rest_of(8), None);
-    assert_eq!(phrases.rest_of(7), Some(vec!["There it goes.".into()]));
-    phrases.line_cut(9, Vec::new());
-    assert_eq!(phrases.rest_of(7), None);
-    assert_eq!(phrases.rest_of(9), None);
-}
-
 fn answering(phrases: &Phrases, request: u64, of: &str) {
     let of = of.to_owned();
     phrases.observe(&ProviderOutput::Answering { request, of });
@@ -477,88 +414,46 @@ fn a_talk_cut_inside_a_piece_was_heard_to_the_last_word_played() {
 }
 
 #[test]
-fn a_talk_cut_unheard_and_then_said_in_another_lines_place_is_not_over() {
+fn a_talk_cut_before_it_was_heard_is_over_at_once() {
     let phrases = Phrases::default();
     phrases.talk_opened("h-1", false, Some("a-1"));
-    let answering = |request| {
-        phrases.observe(&ProviderOutput::Answering {
-            request,
-            of: "h-1".into(),
-        });
-    };
-    answering(7);
+    answering(&phrases, 7, "h-1");
+    // Its sound has not come: none of its words count as heard.
     phrases.piece(7, Some("Hello."));
     phrases.answering(Some(7));
     phrases.tick(Some(7), None, 10);
-    // A sound with no words cuts it before any of it plays.
     phrases.tick(Some(8), None, 20);
-    phrases.answering(Some(8));
-    assert_eq!(phrases.talk("h-1").unwrap().ended, None);
-    // The next turn says the same answer: it is over as that one is.
-    answering(8);
-    phrases.piece(8, Some("Hello."));
-    phrases.samples(8, SECOND);
-    phrases.piece_over(8);
-    phrases.answering(Some(8));
-    let (playing, now) = at(1_000);
-    phrases.tick(Some(8), playing, now);
-    phrases.ended(8, PhrasesEnd::Done, now);
     let end = phrases.talk("h-1").unwrap().ended.unwrap();
-    assert_eq!((end.how, end.heard), (PhrasesEnd::Done, 6));
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
+
+    // Cut before its first word was written.
+    phrases.talk_opened("h-2", false, Some("a-2"));
+    answering(&phrases, 9, "h-2");
+    phrases.answering(Some(9));
+    phrases.answering(None);
+    let end = phrases.talk("h-2").unwrap().ended.unwrap();
+    assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
 }
 
-/// The test lamp, 25 December 2026, 14:03:27.6: an answer written whole was said in the next line's
-/// place, and the mind's ask to take it back got no reply while it was said to its end.
+/// The test lamp, 25 December 2026, 14:03:27.6: an answer written whole was said to its end after the
+/// mind had taken it back.
 #[test]
-fn a_talk_taken_back_is_cut_in_whichever_lines_place_it_is_said() {
+fn a_talk_taken_back_is_cut_in_the_turn_that_says_it() {
     let phrases = Phrases::default();
     phrases.talk_opened("h-1", false, Some("a-1"));
-    let answering = |request| {
-        phrases.observe(&ProviderOutput::Answering {
-            request,
-            of: "h-1".into(),
-        });
-        phrases.piece(request, Some("Hello."));
-        phrases.answering(Some(request));
-        phrases.tick(Some(request), None, 10);
-    };
-    answering(7);
+    answering(&phrases, 7, "h-1");
+    phrases.piece(7, Some("Hello."));
+    phrases.answering(Some(7));
+    phrases.tick(Some(7), None, 10);
     assert!(!phrases.asker_stopped(7));
-    phrases.tick(Some(8), None, 20);
-    phrases.answering(Some(8));
-    answering(8);
     phrases.take_back("h-1");
-    assert!(phrases.asker_stopped(8));
-    assert!(!phrases.asker_stopped(7));
-    // Cut before a word of it was heard, it is over now: no line says it any more.
+    assert!(phrases.asker_stopped(7));
     phrases.tick(None, None, 30);
     let end = phrases.talk("h-1").unwrap().ended.unwrap();
     assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
-    // Its ask is over, and a later sound with no words would say it.
-    phrases.talk_closed("h-1");
-    answering(9);
-    assert!(phrases.asker_stopped(9));
     // Another answer to the same line is a talk of its own.
     phrases.talk_opened("h-1", false, Some("a-2"));
-    assert!(!phrases.asker_stopped(9));
-}
-
-#[test]
-fn a_talk_taken_back_while_no_turn_says_it_is_over_at_once() {
-    let phrases = Phrases::default();
-    phrases.talk_opened("h-1", false, Some("a-1"));
-    phrases.observe(&ProviderOutput::Answering {
-        request: 7,
-        of: "h-1".into(),
-    });
-    phrases.piece(7, Some("Hello."));
-    phrases.answering(Some(7));
-    phrases.tick(Some(7), None, 10);
-    phrases.tick(Some(8), None, 20);
-    assert_eq!(phrases.talk("h-1").unwrap().ended, None);
-    phrases.take_back("h-1");
-    let end = phrases.talk("h-1").unwrap().ended.unwrap();
-    assert_eq!((end.how, end.heard), (PhrasesEnd::Cut, 0));
+    assert!(!phrases.asker_stopped(7));
 }
 
 /// What is told of `7`'s sentences, as (characters before it, its own, from ms, to ms).

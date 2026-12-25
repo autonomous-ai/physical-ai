@@ -413,7 +413,8 @@ before that.
   (`pai_msgs::Actor::of_ask`): a light to `pai-light` on `light/call`, a
   timer or a reminder to `pai-schedule` on `schedule/call`, any other to
   `pai-actions` on `actions/call`. `remember_face` and `forget_face` go to `pai-eyes` on
-  `eyes/who`, the forget by memory's id of who said the line (contract 0.202). `set_setting {name, value}` goes to the program
+  `eyes/who`, the forget by memory's id of who said the line (contract 0.202); so does `keep_photo_face`, for the face
+  they asked about (0.268). `set_setting {name, value}` goes to the program
   that keeps that setting ([contract 0.167](contract/0.167.md)): the volume to `pai-voice` on `volume/call`, the
   reports to `pai-cloud` on `reports/request`, being looked at, the
   language and the voice to `pai-voice` on `voice/set`, and where work goes to `pai-tasks` on

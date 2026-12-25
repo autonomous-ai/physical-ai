@@ -341,9 +341,7 @@ nó trong `docs/switches.md` cũng được xoá. Hôm đó các công tắc sau
   tắt khi có `PAI_SIMPLE_CALL`, như trước);
 - âm thanh đầu tiên của tuyến thứ hai phát sau 100 ms âm thanh
   (`SECOND_PLAYOUT_START_MS`);
-- tạm giữ các lượt khi dịch vụ mô hình từ chối đèn;
-- sau một tiếng gọi tên trơn, âm thanh tiếp theo được nhận ngay (chỉ cần
-  `PAI_SECOND_NAME_CARRIES`).
+- tạm giữ các lượt khi dịch vụ mô hình từ chối đèn.
 
 tiến trình tuyến thứ hai được bỏ:
 
@@ -387,15 +385,9 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
   theo quy tắc thông thường. Mọi bo mạch, kể cả ReSpeaker Lite, đều tính
   tín hiệu bắt đầu lời nói như nhau ở chế độ song công.
 - `PAI_CUT_IN_WORDLESS_RESUMES` đã được gỡ. Khi bị ngắt mà không nhận được
-  lời cuối, đèn không tự nói tiếp. Nếu chỉ nhận được một phần câu, đèn vẫn
-  có thể hỏi lại tùy mức ồn, khuôn mặt và khoảng cách giữa các lần hỏi.
-  Lệnh dừng được ưu tiên. Một ngoại lệ, không cần công tắc (#11514): một
-  câu không có lời nào (kể cả lời tạm), bắt đầu khi câu trả lời của đèn cho
-  một câu nói đang phát và đã được viết xong, sau khi đã phát được một phần,
-  thì đèn nói nốt phần còn lại một lần, từ đầu đoạn bị cắt; nếu đó là
-  câu trả lời của bộ óc thì bộ óc được hỏi bây giờ nên nói gì (not-speech.md).
-  Câu nối, việc đếm số lần cắt và việc hỏi lại mô hình của công tắc cũ vẫn
-  đã bị gỡ.
+  lời cuối, đèn không tự nói tiếp. Lệnh dừng được ưu tiên. Bộ óc được báo
+  câu trả lời đã được nghe đến đâu và được hỏi bây giờ nên nói gì
+  (not-speech.md).
 - `PAI_EYES_ASD_MFCC` (đặt `own` trong sản phẩm từ lần bật của #9157):
   pai-eyes luôn tự tạo MFCC cho Light-ASD từ `mic2/audio`, trên luồng của
   bộ dò lời nói riêng của mắt (eyes.md, "The sound made here"). Phía còn lại
@@ -541,87 +533,12 @@ dụng và không tạo liên kết unit. Quyền camera, riêng tư và giới 
 
 Xem [vòng đời kit](developer-kit-product_vi.md) và [danh mục tiếng Anh](../switches.md).
 
-## Ghi chữ nghe được của câu ngắn (#9784, `PAI_SHORT_LINE_TEXT`)
+## Câu nói là dành cho ai (`PAI_SIMPLE_CALL`)
 
-Tắt trừ khi đặt đúng `on`; **không bao giờ nằm trong unit sản phẩm, vì nó ghi chữ
-nghe được vào journal.** Chỉ được bật bằng drop-in `/run` của kit trên đèn thử,
-nơi chỉ có giọng tổng hợp và không có người (không bao giờ trên Kai hay đèn có
-phiên của người thật), và kit gỡ nó khi trả đèn (Lead, 13/12, #9784). Trên route
-thứ hai, một câu từ 1 đến 3 từ được trả lời (không bị giữ như chỉ gọi tên) ghi
-`request N: a short line is answered: heard "<chữ>", …
-(PAI_SHORT_LINE_TEXT)`, chữ cắt còn tối đa 80 ký tự (`short_line_text`).
-Ngoài ra không đổi gì.
-
-Trong bảng công tắc nó được đếm là `setting` (công cụ chỉ dành cho kit), không
-phải một hành vi đang tắt. Test
-`short_line_text_absent::no_unit_under_deploy_sets_the_short_line_text_switch`
-fail nếu bất kỳ unit nào dưới `os/deploy/` đặt nó (PM, 14/12).
-
-## Gọi tên rồi chỉ nhìn (#9784, luôn bật từ 11/12, #10173)
-
-Luôn bật, không còn công tắc (trước là `PAI_NAME_ALONE_LOOKS`); chỉ có tác dụng
-cùng `PAI_SECOND_NAME_CARRIES=on` và `PAI_SIMPLE_CALL=on` trên route thứ hai,
-luôn đi cùng lời gọi tên nhận câu hỏi sau nó. Ban ngày cũng như ban đêm,
-một câu chỉ có tên đèn ("Hey Lamp") không được
-trả lời bằng lời ("Yes?"): đèn chỉ nhìn sang (pai-body quay theo tên). Câu bắt
-đầu trong 5 s sau tên (`NIGHT_NAME_CARRIES_FOR`) được coi là nói kèm tên và
-được trả lời. Câu bắt đầu trong khoảng đó mà không có gì cho thấy cùng một người nói (giọng không thấy mặt) thì được xét như câu riêng; nếu bị giữ, tên được trả lời thay cho nó như khi tắt công tắc, khi quy tắc cho câu của chính tên đi qua (chỉ giấc ngủ ban đêm vẫn giữ tên lại, `name_alone_held`; ROW FAIL của Seventh trên Finn, #9784, 10/12: 6 trên 40 lời gọi cảnh B được trả lời, so với 20 khi tắt, ~/lamp-rows/seventh-9784/out-b028-1210-144325-live; kiểm thử `name_carries::looking_at_its_name_a_heard_call_is_still_answered_in_a_held_lines_place`). Gọi tên lần nữa trong lúc đang giữ (tên trơn, hoặc lời gọi pai-name nghe thấy) cũng chỉ được nhìn, không trả lời, giữ thêm 5 s mới và vẫn giữ lời gọi đầu. Với PAI_SIMPLE_CALL, câu trong lúc giữ chỉ được trả lời khi tên trước đó là lời gọi pai-name nghe thấy: câu được cho qua như câu của lời gọi đó, dù tên bị giữ chưa từng được cho qua (journal `said by a called name held with the look: the call's line, let out (PAI_NAME_ALONE_LOOKS)`); sau một tên trơn chỉ bộ chuyển giọng nói thành chữ nghe được, câu vẫn bị giữ vì không có lời gọi. Tên bị giữ được giữ thêm 3 s sau lúc hết chờ (`LATE_START_GRACE`) cho câu có Start đến muộn: câu đó chỉ đi kèm tên khi âm thanh đầu tiên của nó bắt đầu trong lúc chờ (Alex, 10/12, #9941 + #10037 trên 19145: hết chờ mà không câu nào được ghép 22 lần, trong khi 22/24 câu hỏi sau tên bị giữ bắt đầu trong lúc chờ). Ban ngày, một tên là lời gọi bị giữ (chỉ nhìn) vẫn giữ quyền mang theo của lời gọi (`worker::CALL_CARRIES_FOR`, 15 s từ lúc hết chờ tới âm thanh đầu tiên của câu, như quyền mang theo của quy tắc sau một lời gọi, đặt ngay khi tên bị giữ; lệnh dừng bằng tay, đầu hay bằng lời đều xoá nó; không áp dụng ban đêm): với PAI_SIMPLE_CALL, câu trong khoảng đó, bắt đầu trong lúc chờ hay sau đó, dù không ghép được với tên vẫn được cho qua như câu của lời gọi (Nova, 11/12, cảnh B: khi chỉ đặt lúc hết chờ, câu hỏi bắt đầu ở giây 2,6 của lúc chờ 4,6 s bị giữ, 4/20 được trả lời so với 11/20 khi tắt; ~/lamp-rows/seventh-9784/out-74ff-1211-130520-live, lượt VOID với 2 cặp đủ; kiểm thử `name_carries::looking_at_its_name_a_line_begun_in_a_held_calls_wait_not_joined_is_the_calls`). Trên đèn việc ghép hai câu hiếm khi xác nhận được (name_carried 0–4 mỗi nhánh trong bốn lần A/B ngày 10/12, trong đó out-b028-1210-194545-live là lượt VOID với 1 cặp), và trước bản này câu hỏi sau lời gọi bị giữ vẫn bị giữ (Alex, 10/12, cảnh B: 5/40 khi bật so với 26/40 khi tắt; ~/lamp-rows/seventh-9784/out-9adf-1210-172337-live/ab-report.txt). Mỗi
-tên bị giữ ghi một dòng journal `its answer is held back: only the lamp's
-name: the lamp looks and says nothing, ...`. Lý do: trên Finn (cặp 5–9), câu trả lời cho tên ở giây 2,5
-rơi đúng lúc người hỏi tiếp sau một quãng ngừng là 10 trong 102 khoảnh khắc tệ
-đã biết của nhánh B-9820, trong 2,792 giờ cảnh (3,58 mỗi giờ; #9784
-c7537861290, ~/lamp-rows/seventh-9784/out-b028-1209-{003733,015308,030639,042053,070145}-live).
-
-Bật cùng lời gọi tên nhận câu hỏi sau nó (#10108), vì nhìn mà không ghép thì câu
-hỏi bắt đầu trong lúc chờ bị giữ (Alex, 10/12: cảnh B trả lời 5 trên 40, so với
-26 khi tắt). Dòng journal vẫn giữ nhãn cũ để bộ kit đếm.
-
-
-## Mở lượt nói với `PAI_SIMPLE_CALL` (#10573)
-
-Đèn nhận lời gọi khi bộ nhận diện nghe tên ở đầu câu hoặc khi bản chép
-lời bắt đầu bằng “Hey Lamp”, “Hi Lamp” hoặc “Hello Lamp” (ngôn ngữ nào
-cũng vậy), hoặc lời chào theo ngôn ngữ đã chọn kèm tên
-thật của đèn, ví dụ “Ey Lamp” hay “Hej Lamp”. Không bỏ qua từ đệm ở đầu.
-Nhắc tên giữa câu hay nói từ gần giống không tự mở lượt. Đèn giữ nguyên
-từ đầu câu. “Mom” không thuộc danh sách từ thay cho tên đèn. Sau khi
-chạm đầu hoặc nhấn nhanh nút chính, người dùng có 8 giây kể từ lúc thả
-tay để bắt đầu nói. Đèn bỏ qua sự kiện trùng lặp hoặc đến muộn từ 2 giây
-trở lên sau khi thả tay.
-Sau khi điểm xuống dưới ngưỡng, các điểm tăng lại trong 320 ms theo
-thời gian âm thanh vẫn thuộc cùng một lời gọi. Một chuỗi điểm cao liên tục chỉ tính một lần. Nếu không có điểm
-mới trong 500 ms, chuỗi kết thúc. Lệnh dừng vẫn có thời gian chờ 1 giây.
-
-## Câu tiếp lời theo quy tắc gọi đơn giản (#10460)
-
-Đã bỏ ba công tắc thử nghiệm cho phép mô hình từ chối câu tiếp lời. Khi bật
-`PAI_SIMPLE_CALL`, mô hình không được dùng `not_for_me` để từ chối câu
-đã được chấp nhận, kể cả khi người dùng chen lời hoặc nói tiếp câu bị ngắt.
-Việc kiểm tra giọng người gọi trong cửa sổ 20 giây vẫn hoạt động.
-
-## Nối lời bị cắt với quy tắc gọi đơn giản (#10680)
-
-Khi bật cả `PAI_SIMPLE_CALL` và `PAI_JOIN_CUT_WORDS`, việc nối lời bị cắt
-chỉ chạy trong phòng riêng (`PAI_PRIVATE_ROOM=on`); ở nơi khác lời bị cắt
-không được nối, như trước. Việc nối không đọc khuôn mặt, giọng hay phòng, và
-không mở camera cho việc này: trong phòng riêng, ai nói cũng là người dùng
-(quan điểm của chủ sản phẩm ngày 9/11). Câu được nhận cắt ngang một câu đã
-được nhận mà chưa phát phần trả lời nào thì được hỏi cùng lời của câu đó,
-trong cùng giới hạn 3 giây, 60 từ và 20 giây như trước. Phần trả lời chưa phát
-của các câu được nối bị xoá khỏi lịch sử hội thoại, nên mô hình không coi đó là
-lời đèn đã nói. Lời của câu bị giữ không bao giờ được hỏi: chỉ lời bị cắt được
-trả lời thay cho nó, như trước. Câu bị cắt trước khi có phán quyết không được
-nối. “Stop” hay “never mind” vẫn bỏ lời bị cắt. Ở mọi chế độ, lượt đã gửi một
-lệnh gọi công cụ có tác động (ví dụ đặt hẹn giờ), dù lệnh đã xong hay còn đang
-chạy lúc bị cắt, không bao giờ được nối, vì hỏi lại sẽ chạy lệnh đó lần thứ hai.
-Dấu “đã gửi lệnh” được đặt trước khi lệnh chạy và luôn đi theo lời bị cắt, không
-bỏ sót lần cắt nào.
-Điều này gồm cả lệnh do mô hình gọi, lệnh đang chờ được chạy nhờ câu “có” của
-người dùng, việc được bắt đầu ngay trong mã nhờ câu “có”, và công cụ của ứng
-dụng; lệnh bị giữ lại hoặc bị từ chối và không chạy thì không tính. Lệnh chỉ tra
-cứu thông tin (tìm kiếm, đọc trang, thời tiết) hoặc chỉ đọc (nhớ lại, giờ ở bàn,
-danh sách lời nhắc) không tính, kể cả khi đã xong: “What's the weather like” có kết quả tìm kiếm rồi vẫn được nối với
-“in Saigon this weekend?”.
+`pai-voice` không tự xét. `pai-call` nói trên `call/verdict` câu nào dành cho
+đèn, và `pai-mind` trả lời ([call.md](../call.md)). Lượt của một câu nghe được
+kết thúc ngay khi lời của nó đã có trên `hearing/line`: nó không trả lời gì và
+không giữ gì.
 
 ## Thay đổi kỹ năng và báo tiến độ (#10529)
 
@@ -676,43 +593,6 @@ câu hỏi tiếp theo được trả lời bằng mã ấy từ mạch; chưa c
 của đèn không còn giữ lần chạy ấy.
 
 Mặc định đề xuất cho sản phẩm: bật.
-
-## Lời gọi tên nhận câu hỏi sau nó (#9784, #10108, luôn bật từ 11/12, #10173)
-
-Luôn bật, không còn công tắc (trước là `PAI_CALLED_NAME_JOINS`); chỉ có tác dụng cùng
-`PAI_SIMPLE_CALL=on` và `PAI_SECOND_NAME_CARRIES=on` trên tuyến thứ hai; truyền
-cho worker của tuyến thứ hai. Một câu bắt đầu trong lúc chờ sau một tên mà quy
-tắc cho câu của chính tên đi qua như một lời gọi (`kept_line_let_out`: pai-name
-nghe thấy tên ở đầu câu), và chỉ "không phải một người" vì thiếu dấu hiệu
-(`Joined::for_want_of_a_sign`: dấu hiệu cuối là không có gì để nhận ra một người
-nói, không giữ được phòng, hoặc phòng, với nhiều nhất một khuôn mặt trong tầm nhìn
-ở mỗi câu, không được biết là yên tĩnh; không bao giờ khi thấy hai khuôn mặt nói
-hai câu, hai dấu giọng, một giọng khác hay hai khuôn mặt nói trong cuộc trò
-chuyện, hơn một khuôn mặt trong tầm nhìn, hay phòng ồn; không phải dấu giọng còn
-chờ; một khuôn mặt ở mỗi câu trong phòng chưa biết là yên tĩnh cũng là thiếu dấu
-hiệu, #10173: trước đó bị coi là dấu hiệu, giữ 3 câu hỏi sau lời gọi trần trên
-lamp-dbda ngày 11/12), thì được coi là nói kèm tên và được hỏi cùng lời của nó, như quy tắc vẫn mang
-mọi câu bắt đầu trong 15 s sau một lời gọi được cho qua
-(`Engine::joining_a_called_names_line`). Trước đây, khi tắt, câu đó được xét như câu riêng
-và bị giữ (SIMPLE_HELD: câu của tên chờ nó nên chưa bao giờ được xét, và
-`called_at` của worker không được đặt), chỉ tên được trả lời thay vào chỗ nó
-("Yes?"): câu hỏi bị mất. Không bao giờ khi đèn ngủ ban đêm,
-khi có dấu hiệu hai người, hay khi câu của tên
-không phải lời gọi. Kiểm thử:
-`name_carries::with_simple_call_a_called_names_line_takes_a_question_nothing_tells_apart`.
-
-Lý do: trên Finn ngày 10/12 (14:43–15:33, cảnh B, giọng phát từ loa, không thấy
-mặt), câu hỏi sau một lời gọi được nghe thấy bị giữ ở cả hai nhánh (#9784
-c7581691071; ROW của Seventh,
-~/lamp-rows/seventh-9784/out-b028-1210-144325-live: nhánh A trả lời 20 trên 40,
-giữ 13).
-
-Người dùng nhận thấy: nói "Hey Lamp", ngừng một chút rồi hỏi, kể cả ngoài tầm
-camera, thì đèn trả lời câu hỏi chứ không chỉ "Yes?". Kiểm thử thêm:
-`name_carries::looking_and_joining_a_called_name_takes_the_question_after_it_without_a_reply`
-và `name_carries::looking_and_joining_a_wordless_sound_after_the_call_keeps_it_for_the_question`
-(một tiếng động không lời sau "Hey Lamp." không làm mất lời gọi).
-
 
 ## Quay về phía tiếng gọi tên (#10529)
 
