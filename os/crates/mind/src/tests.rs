@@ -383,7 +383,8 @@ async fn a_line_is_journalled_with_what_was_said_to_it() {
     assert!(stage.asked().is_empty(), "no actor is asked for it");
 }
 
-/// A care turn, as the voice says, is answered and not journalled; the line after it is.
+/// A care turn, as the voice says, is answered as the safety read has it ([`CARE`]) and not
+/// journalled; the line after it is, and is told nothing of it.
 #[tokio::test]
 async fn a_care_turn_is_answered_and_not_journalled() {
     let model = Scripted::new(vec![
@@ -397,7 +398,7 @@ async fn a_care_turn_is_answered_and_not_journalled() {
         recall_wait: Duration::ZERO,
     };
     let mind = Mind::new(
-        model,
+        model.clone(),
         Arc::new(senses),
         Arc::new(Kept::default()),
         stage.clone(),
@@ -409,6 +410,9 @@ async fn a_care_turn_is_answered_and_not_journalled() {
     let (decision, _) = hear(&mind, care).await;
     assert!(decision.said);
     hear(&mind, line("l-2", "How cold is it?")).await;
+    let asked = model.asked();
+    assert!(asked[0].system.contains(CARE), "{}", asked[0].system);
+    assert!(!asked[1].system.contains(CARE), "only beside such a line");
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while stage.journalled.lock().unwrap().is_empty() {
         assert!(std::time::Instant::now() < deadline, "never journalled");
