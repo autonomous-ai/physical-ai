@@ -1571,6 +1571,10 @@ pub fn serve(
     // The names the lamp knows, listened for beside the unit's words, with
     // `PAI_SECOND_KNOWN_NAMES=on` (#753): read beside the turns.
     crate::second_provider::net::key_terms::start_from_environment(&files.tools);
+    // The names of the acts the lamp can do, as `act/library` says them.
+    if let Some(root) = files.bus_root.as_deref() {
+        crate::second_provider::net::key_terms::follow_acts(root);
+    }
     // The owner's place's names too, with PAI_OWNER_PLACE=on (#4333).
     crate::owner_place::start_terms();
     // Each chat answer's tokens and each declined turn counted for the day,
@@ -5777,6 +5781,7 @@ impl Heeding {
         if let Some(voices) = self.kept_voices() {
             voices.forget_the_caller();
         }
+        crate::voices_lately::forget();
         // The lines' speaking faces too, for a join (`Self::same_speaker`),
         // and how the room was.
         self.spoke.clear();
@@ -8198,13 +8203,9 @@ fn save(file: Option<&Path>) {
 /// opens its own as its sound begins, by the lamp's own voice-activity
 /// detection, and closes it at its end, so a quiet room holds nothing open
 /// (the PM's 13:16 on #12464). The line's sound waits while it opens, and
-/// none is lost. Nor under the speech split, where a line's model is chosen as
-/// it begins. Nova through the relay, and Deepgram's own address, keep one, as
-/// before.
+/// none is lost. Under the speech split, Nova's alone, once the lamp speaks. Nova
+/// through the relay, and Deepgram's own address, keep one, as before.
 fn keeps_a_listener(config: &crate::second_config::SecondConfig) -> bool {
-    if config.stt_model == crate::second_config::SttModel::Split {
-        return false;
-    }
     let parakeet = config.stt_model == crate::second_config::SttModel::Parakeet
         && matches!(config.stt, crate::second_config::Stt::Autonomous { .. });
     if parakeet {
@@ -12624,7 +12625,6 @@ mod tests {
             quoted: false,
             news: true,
             moment: false,
-            typed: None,
         };
         written_here(&mut command);
         let ProviderInput::Written { text, .. } = &command else {
@@ -12661,7 +12661,6 @@ mod tests {
             text,
             quoted: false,
             news: false,
-            typed: None,
         };
         sign_in_written(&written(3, "Claude Code just finished.".into()));
         sign_in_written(&written(
@@ -12738,7 +12737,6 @@ mod tests {
             text: "Hermes: the report is done.".to_owned(),
             quoted: true,
             news: false,
-            typed: None,
         };
         let mut thread = crate::thread::Thread::new();
         keep_written(&mut thread, &quoted, true, None);
@@ -12764,7 +12762,6 @@ mod tests {
             text: "(Sip of water: suggest a glass of water.)".into(),
             quoted: false,
             news: false,
-            typed: None,
         };
         let window = std::time::Duration::from_secs(300);
         let note =
@@ -12811,7 +12808,6 @@ mod tests {
             text: text.to_owned(),
             quoted,
             news: false,
-            typed: None,
         };
         let said = [
             (

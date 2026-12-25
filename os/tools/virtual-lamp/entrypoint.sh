@@ -211,10 +211,10 @@ if [ -x /usr/local/bin/pai-skills ] && [ -d /opt/lampos/builtin-skills ]; then
   fi
   ( [ "$runsteps" != yes ] || export PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev
     PAI_SKILL_ROUTINES=on PAI_OUTPUT_CAPS=on PAI_SKILL_READS=on PAI_PRIVATE_ROOM=on PAI_TOLD_WHEN_ASKED=on PAI_REQUESTED_AUDIO=on \
-    exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
+    exec /usr/local/bin/pai-skills --dir "$skills" --bus-root "$dir/bus" --say-socket "$dir/say.sock" --actions-socket "$dir/actions/call.sock" \
       --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" --zone system >> "$PRIV/pai-skills.log" 2>&1 ) &
   SKILLSPID=$!; part_started "$SKILLSPID" pai-skills
-  # The action layer, pai-act, is pai-sim's to start, as on every virtual lamp; pai-policy and pai-choice are gone (#11999, 23 Dec 2026).
+  # The action layer, pai-act, is pai-sim's to start, as on every virtual lamp, and so is pai-stop, once the page's microphone is on; pai-policy and pai-choice are gone (#11999, 23 Dec 2026).
 fi
 
 # A program of yours is NOT paired here, behind your back: it pairs the way it pairs with a real lamp, with a code. `pair.mjs` (run by the launcher with
@@ -305,7 +305,7 @@ if [ "$runsteps" = yes ]; then
   AGENTPIDS+=($!); part_started "$!" pai-tasks
   if [ -z "$SKILLSPID" ]; then # no pai-skills above (this image lacks a part): one for the run steps alone
     PAI_SKILLS_TASKS_SOCKET=/run/pai-tasks/skill-task.sock PAI_SKILLS_DEV_DIR=/var/lib/pai/skills-dev \
-      /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" --gaze-socket "$dir/gaze.sock" --mood-socket "$dir/mood.sock" \
+      /usr/local/bin/pai-skills --dir /var/lib/pai/skills --bus-root "$dir/bus" \
       --actions-socket "$dir/actions/call.sock" --say-socket "$dir/say.sock" --tools-dir "$dir/skills-tools" --state-dir "$dir/skills-state" >> "$PRIV/pai-skills.log" 2>&1 &
     AGENTPIDS+=($!); part_started "$!" pai-skills
   fi

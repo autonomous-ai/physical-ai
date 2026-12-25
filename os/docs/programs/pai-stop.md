@@ -40,7 +40,7 @@ It can't tell "stop" from "wait": one score covers all three, so `word` is left 
 ## Its code and tests
 
 - **Code:** `os/crates/stop`
-- **On a lamp:** `os/crates/stop/pai-stop.service`
+- **On a lamp:** `os/deploy/product/pai-stop.service`
 - **Tests:** beside the code and in `os/crates/stop/tests/program.rs`
 - **Run them,** from `os/`: `cargo test --locked -p pai-stop`
 - **Scenes that check a topic it writes:** `act-turns`, `split-stop`

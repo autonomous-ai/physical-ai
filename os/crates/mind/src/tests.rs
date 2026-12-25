@@ -96,6 +96,10 @@ struct Kept(Mutex<Vec<Decision>>);
 
 impl Decisions for Kept {
     fn publish(&self, decision: &Decision) {
+        // As the bus takes it: one its own check refuses is lost whole (a skill's start, 25 Dec).
+        let told = crate::bus_door::contract(decision)
+            .and_then(|told| told.check().map_err(|why| why.to_string()));
+        assert!(told.is_ok(), "{told:?}: {decision:?}");
         self.0.lock().unwrap().push(decision.clone());
     }
 }

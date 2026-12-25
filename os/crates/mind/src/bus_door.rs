@@ -1322,6 +1322,7 @@ pub fn contract(decision: &Decision) -> Result<pai_msgs::MindDecision, String> {
                 "skills" => Actor::Skills,
                 "tasks" => Actor::Tasks,
                 "schedule" => Actor::Schedule,
+                "apps" => Actor::Apps,
                 other => return Err(format!("actor {other}")),
             };
             Ok(MindAct {

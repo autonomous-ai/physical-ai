@@ -164,6 +164,7 @@ pub const UNITS: &[&str] = &[
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-stop.service",
     "pai-tasks.service",
     "pai-thought.service",
     "lamp-update-apply.service",

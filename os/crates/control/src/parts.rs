@@ -756,6 +756,7 @@ impl Lamp {
                     frames: scaled.frames,
                     hand_over_at_ms: scaled.hand_over_at_ms,
                     path: DrawnPath::Smooth,
+                    as_it_is: false,
                 };
                 self.motion(client, re, &scaled.name, Some(drawn))?;
             }
@@ -1664,6 +1665,7 @@ impl Parts for Lamp {
                     frames: frames.collect::<Result<_, Error>>()?,
                     hand_over_at_ms: None,
                     path: DrawnPath::Smooth,
+                    as_it_is: false,
                 };
                 self.motion(client, re, MOVE_NAME, Some(drawn))
             }

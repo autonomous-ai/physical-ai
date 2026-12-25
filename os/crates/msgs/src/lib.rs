@@ -60,6 +60,8 @@ pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 
+mod act_progress;
+pub use act_progress::*;
 mod expression;
 pub use expression::*;
 mod controls;
@@ -2930,6 +2932,9 @@ pub struct UpdateResult {
     /// [`UpdateResult::REASONS`]: never the reason's text, which may carry
     /// paths. None for a round that switched or had nothing to do, for one
     /// that ended before its first phase, and for legacy records without a phase.
+    /// Beside the old product (21233) lamp-update adds `;name=value` facts
+    /// after the name, since that product's cloud part passes on no newer
+    /// field (`docs/updates.md`, "The signed 21233 product transaction").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// For a round that refused, was unreachable or found no quiet moment,
@@ -3174,11 +3179,12 @@ impl Hand {
 pub enum GestureState {
     /// The body began playing it.
     Began,
-    /// It ended: played out, or let go as it played.
+    /// It ended: played out, or replaced by another.
     Over,
     /// Asked of the body and dropped before it began (paused, held by a
-    /// hand, busy, another playing, ...), or ended for a higher ask before
-    /// it played out: no `over` follows.
+    /// hand, busy, another playing, ...), or ended before it played out:
+    /// for a higher ask, for the arm's own way up or down, or let go because
+    /// a joint could not keep up. No `over` follows.
     Dropped,
 }
 

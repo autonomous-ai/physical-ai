@@ -122,6 +122,8 @@ struct Opened {
     remark: bool,
     /// The ask that said it, if it is one.
     ask: Option<String>,
+    /// Its asker took it back: nothing more of it is said, in no line's place.
+    taken_back: bool,
 }
 
 impl Held {
@@ -135,6 +137,12 @@ impl Held {
             .any(|talk| talk.remark && talk.line == line)
     }
 
+    fn taken_back(&self, line: &str) -> bool {
+        self.opened
+            .iter()
+            .any(|talk| talk.taken_back && talk.line == line)
+    }
+
     fn talk_over(&mut self, line: Option<&str>, end: TalkEnd) {
         if let Some(talk) = line.and_then(|line| self.talk(line)) {
             talk.ended.get_or_insert(end);
@@ -144,6 +152,9 @@ impl Held {
     /// Nothing of the talk that answers `line` was heard, and it may still be
     /// said in another line's place.
     fn keep_talk(&mut self, line: String, now_us: u64) {
+        if self.taken_back(&line) {
+            return self.unheard(&line);
+        }
         let until_us = now_us.saturating_add(KEPT_FOR_US);
         if let Some((older, _)) = self.kept_talk.replace((line, until_us)) {
             self.unheard(&older);
@@ -523,6 +534,7 @@ impl Phrases {
             line: line.to_owned(),
             remark,
             ask: ask.map(str::to_owned),
+            taken_back: false,
         });
         if held.opened.len() > crate::say::MOST_WAITING {
             held.opened.pop_front();
@@ -543,6 +555,25 @@ impl Phrases {
         let held = self.held();
         let opened = held.opened.iter().find(|talk| talk.line == line)?;
         opened.ask.clone()
+    }
+
+    /// Its asker takes back the talk that answers `line`, also one written whole: the turn that says
+    /// it is cut ([`Self::asker_stopped`]), and one cut before a word of it was heard is over.
+    pub fn take_back(&self, line: &str) {
+        let mut held = self.held();
+        if let Some(talk) = held.opened.iter_mut().find(|talk| talk.line == line) {
+            talk.taken_back = true;
+        }
+        if held.kept_talk.take_if(|(kept, _)| kept == line).is_some() {
+            held.unheard(line);
+        }
+    }
+
+    /// Whether what the turn `request` says is a talk its asker took back, in whichever line's place.
+    pub fn asker_stopped(&self, request: u64) -> bool {
+        let held = self.held();
+        let said = held.line.as_ref().filter(|(by, _, _)| *by == request);
+        said.is_some_and(|(_, line, _)| held.taken_back(line))
     }
 
     /// Whether `line` is the name of a remark, which no line was heard for.

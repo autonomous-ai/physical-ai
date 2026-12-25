@@ -28,6 +28,7 @@ EXCLUDED = {
     "eyes": "USB camera and vision models",
     "eyes-camera-helper": "USB camera (the eyes' camera helper, #11729)",
     "name": "mic2 and wake models",
+    "stop": "mic2 and the wake models' front end",
     "voice": "ALSA capture, playback and provisioned voice",
     "mind": "provisioned voice settings and key (second.json)",
     "thought": "provisioned voice settings and key (second.json)",

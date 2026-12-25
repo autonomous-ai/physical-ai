@@ -128,6 +128,8 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-thought.service"),
     // Quick web look-ups for the mind and the voice (docs/mind.md, "Quick web searches").
     embedded!("pai-search.service"),
+    // "Stop", "wait" and "hold on" heard in the sound, for the mind (docs/stop-word.md).
+    embedded!("pai-stop.service"),
     // Phonon, the voice that runs on the lamp (docs/phonon.md): idle until a
     // person chooses it in the app, which writes /etc/lampOS/voice/own/phonon.voice.
     embedded!("pai-phonon.service"),
@@ -270,6 +272,7 @@ pub const EXIT_NOTE_UNITS: &[&str] = &[
     "pai-setup.service",
     "pai-skills-manage@.service",
     "pai-skills.service",
+    "pai-stop.service",
     "pai-tasks.service",
     "pai-thought.service",
     "lamp-update-apply.service",
@@ -436,9 +439,8 @@ pub const NOT_PRODUCT_SKILLS: &[(&str, &str)] = &[
     // product's install until it has been tried on a lamp.
     (
         "look-for-things",
-        "an installable skill, not yet tried on a lamp (#1685): its turns need a lamp-body with \
-         `toward` and the lamp's `--gaze`, and its function would put a product session past its \
-         32 without `LAMP_USE_SKILL=on`",
+        "an installable skill, not yet tried on a lamp (#1685): the agent does it by its page, with \
+         the camera, which waits for its owner's yes",
     ),
     (
         "meal-check",

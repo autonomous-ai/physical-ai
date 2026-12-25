@@ -42,6 +42,13 @@ fn folders(base: &Path) -> BTreeSet<PathBuf> {
 }
 
 fn check(root: &Path, base: &Path, partial: bool) -> Result<(), String> {
+    check_with(root, base, partial, false)
+}
+
+/// With `compiled`, Python's own copy of the files may stand beside them, in a
+/// folder only the root's owner writes: a refresh makes it (`sdk_tree`), and a
+/// lamp taken back to an older product still has it when it comes here again.
+fn check_with(root: &Path, base: &Path, partial: bool, compiled: bool) -> Result<(), String> {
     let dirs = folders(base);
     let mut expected = dirs.clone();
     expected.extend(FILES.iter().map(|(name, _)| base.join(name)));
@@ -55,8 +62,13 @@ fn check(root: &Path, base: &Path, partial: bool) -> Result<(), String> {
         if partial && !exists(&dir)? {
             continue;
         }
-        for entry in fs::read_dir(dir).map_err(|_| BAD)? {
-            if !expected.contains(&entry.map_err(|_| BAD)?.path()) {
+        for entry in fs::read_dir(&dir).map_err(|_| BAD)? {
+            let entry = entry.map_err(|_| BAD)?;
+            if compiled && entry.file_name() == "__pycache__" {
+                path(root, &format!("/{absolute}/__pycache__/check"), false)?;
+                continue;
+            }
+            if !expected.contains(&entry.path()) {
                 return Err(BAD.into());
             }
         }
@@ -88,7 +100,7 @@ impl Plan {
             return Err(BAD.into());
         }
         if exists(&live)? {
-            check(root, &live, false)?;
+            check_with(root, &live, false, true)?;
             Ok(Self::Keep)
         } else {
             Ok(Self::Create {

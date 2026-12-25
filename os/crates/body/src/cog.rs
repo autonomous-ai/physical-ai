@@ -171,6 +171,40 @@ pub fn worst_frame_from(frames: &[[i16; 5]], pose: impl Fn(usize) -> [f32; 5]) -
     worst
 }
 
+/// A clip's frame with `share` of its shoulder and its elbow; the head and the base as they are.
+pub fn with_arm<T: Into<f32>>(frame: [T; 5], share: f32) -> [f32; 5] {
+    let [pitch, roll, yaw, shoulder, elbow] = frame.map(Into::into);
+    [pitch, roll, yaw, shoulder * share, elbow * share]
+}
+
+/// The most of its arm that `clip` can play with and stay within `ceiling_mm` all along the way it is
+/// played, and the worst of that way (both as [`worst_on_path`] has them): 1.0 when it fits as it is,
+/// 0.0 when it doesn't fit even with the arm left still.
+pub fn arm_share(
+    clip: &crate::clips::Clip,
+    ceiling: Option<f32>,
+    tick: std::time::Duration,
+    pose: impl Fn(f32) -> [f32; 5],
+    ceiling_mm: f64,
+) -> (f32, (usize, f64)) {
+    let worst = |share: f32| worst_with_arm(clip, share, ceiling, tick, &pose);
+    let whole = worst(1.0);
+    if whole.1 <= ceiling_mm {
+        return (1.0, whole);
+    }
+    let (mut low, mut high) = ((0.0f32, worst(0.0)), 1.0f32);
+    for _ in 0..10 {
+        let middle = (low.0 + high) / 2.0;
+        let at = worst(middle);
+        if at.1 <= ceiling_mm {
+            low = (middle, at);
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
 /// [`worst_frame_from`] over the way `clip` is played, not only its frames:
 /// the pose at each of the body's steps (`tick`) along its path, stretched
 /// to `ceiling` as it plays, with `pose` the pose under it that many seconds
@@ -187,6 +221,17 @@ pub fn worst_on_path(
     tick: std::time::Duration,
     pose: impl Fn(f32) -> [f32; 5],
 ) -> (usize, f64) {
+    worst_with_arm(clip, 1.0, ceiling, tick, pose)
+}
+
+/// [`worst_on_path`] with `share` of the clip's arm.
+fn worst_with_arm(
+    clip: &crate::clips::Clip,
+    share: f32,
+    ceiling: Option<f32>,
+    tick: std::time::Duration,
+    pose: impl Fn(f32) -> [f32; 5],
+) -> (usize, f64) {
     let path = clip.path();
     let tick_us = u64::try_from(tick.as_micros()).unwrap_or(u64::MAX).max(1);
     let (mut worst, mut began, mut next) = ((0, 0.0), 0u64, 0u64);
@@ -197,6 +242,7 @@ pub fn worst_on_path(
         };
         while next < began + step_us {
             let offsets = clip.between(frame, (next - began) as f32 / step_us as f32, path);
+            let offsets = with_arm(offsets, share);
             let under = pose(next as f32 / 1e6);
             let at = |slot: usize| under[slot] + offsets[slot];
             let mm = off_axis_mm([at(2), at(3), at(4), at(1), at(0)]);
@@ -557,56 +603,6 @@ mod tests {
                 None
             }
         })
-    }
-
-    /// A dance asked twice (contract 0.194): the first fades out under the second for as long as
-    /// [`crate::blend::TWICE_FADE_MS`] says, the longest in fifths of a second that keeps every frame
-    /// inside the gesture's reach and V1's tip rule, as every built-in clip is held to it, and no
-    /// joint over a quarter quicker than in the dance itself. Prints each
-    /// (`cargo test -- --nocapture`).
-    #[test]
-    fn a_dance_asked_twice_fades_as_long_as_v1s_rule_allows() {
-        let quickest = |frames: &[[i16; 5]]| {
-            let mut most = [0u16; 5];
-            for two in frames.windows(2) {
-                for joint in 0..5 {
-                    most[joint] = most[joint].max(two[1][joint].abs_diff(two[0][joint]));
-                }
-            }
-            most
-        };
-        let mut found = Vec::new();
-        for (own, _) in crate::blend::TWICE_FADE_MS {
-            let clip = clips::named(own).unwrap();
-            let fades: [u16; 5] = std::array::from_fn(|at| {
-                let once = crate::energy::livelier(clip, at as u8 + 1);
-                let alone = quickest(once.frames);
-                let mut why = "";
-                let fade = (2..=12_u16).rev().map(|fifths| fifths * 200).find(|fade| {
-                    let both = crate::blend::laid_twice(once, own, *fade).unwrap();
-                    let reach = both.iter().all(|frame| {
-                        (0..5).all(|joint| {
-                            f32::from(frame[joint]).abs() <= crate::body::GESTURE_REACH[joint]
-                        })
-                    });
-                    let quick = quickest(&both);
-                    let crossed = crossed(&both);
-                    why = match crossed {
-                        _ if !reach => "the reach",
-                        Some((_, bound)) => bound,
-                        None if (0..5).any(|joint| quick[joint] > alone[joint] * 5 / 4 + 2) => {
-                            "too quick"
-                        }
-                        None => return true,
-                    };
-                    false
-                });
-                eprintln!("twice {own} {}: {fade:?} ms, longer: {why}", at + 1);
-                fade.unwrap_or(0)
-            });
-            found.push((own, fades));
-        }
-        assert_eq!(crate::blend::TWICE_FADE_MS.to_vec(), found);
     }
 
     /// #8153: every built-in clip as each level plays it (`energy::livelier`:

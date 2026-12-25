@@ -17,7 +17,7 @@
 //!
 //! Each is held long enough to be seen, over a second at its farthest. `recoil` goes up by the arm,
 //! as [`crate::clips`]' look up does: a standing head has no room above it. `shrink` and `hide` are
-//! the head's and the base's, to each side in turn; `droop`, `delight` and `cower` are the whole lamp's. They have one size and take no level.
+//! the head's and the base's with the arm sinking a little, to each side in turn; `droop`, `delight` and `cower` are the whole lamp's. They have one size and take no level.
 use crate::clips::Clip;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,22 +34,22 @@ const RECOIL: &Way = &[
     (20, [0; 5]),
 ];
 const SHRINK: &Way = &[
-    (7, [110, 0, 130, 0, 0]),
-    (16, [110, 0, 130, 0, 0]),
-    (6, [50, 0, 40, 0, 0]),
-    (6, [50, 0, 40, 0, 0]),
-    (5, [110, 0, 130, 0, 0]),
-    (16, [110, 0, 130, 0, 0]),
+    (7, [130, 0, 135, 50, -100]),
+    (16, [130, 0, 135, 50, -100]),
+    (6, [60, 0, 45, 40, -80]),
+    (6, [60, 0, 45, 40, -80]),
+    (5, [130, 0, 135, 50, -100]),
+    (16, [130, 0, 135, 50, -100]),
     (18, [0; 5]),
 ];
 const HIDE: &Way = &[
-    (22, [120, 0, 90, 0, 0]),
-    (24, [120, 0, 90, 0, 0]),
-    (12, [60, 0, 40, 0, 0]),
-    (8, [60, 0, 40, 0, 0]),
-    (12, [120, 0, 90, 0, 0]),
-    (10, [120, 0, 90, 0, 0]),
-    (24, [0; 5]),
+    (24, [165, 25, 120, 60, -110]),
+    (24, [165, 25, 120, 60, -110]),
+    (12, [85, 10, 40, 45, -80]),
+    (10, [85, 10, 40, 45, -80]),
+    (12, [175, 30, 135, 75, -135]),
+    (14, [175, 30, 135, 75, -135]),
+    (28, [0; 5]),
 ];
 const DROOP: &Way = &[
     (12, [-30, 0, 0, 0, 40]),

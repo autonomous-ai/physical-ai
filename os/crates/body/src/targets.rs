@@ -16,20 +16,17 @@ use std::{
 // The Connect SDK bridge is started only in developer mode. Its clients
 // may publish both targets, but only the bridge itself has this identity.
 const BRIDGE: Writer = Writer::new("pai-bridge.service", "pai");
-/// pai-skills as it runs on a lamp: the one sender of a skill's look and
-/// mood it takes (`pai-skills` reads it to know whether it is named so).
-pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// pai-attention as it runs on a lamp: the head's aim, from the focused face
 /// after each look (Brain v3: `body/gaze_command`'s one writer of the aim).
 pub const ATTENTION: Writer = Writer::new("pai-attention.service", "pai");
-/// The senders `body/gaze_command` is taken from (pai-skills tests its look
-/// against this very list): the aim, a skill's look, and the bridge's.
-pub const GAZE: &[Writer] = &[ATTENTION, SKILLS, BRIDGE];
-const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
+/// The senders `body/gaze_command` is taken from: the aim and the bridge's. A skill's look
+/// is asked of pai-act.
+pub const GAZE: &[Writer] = &[ATTENTION, BRIDGE];
+const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), BRIDGE];
 
 /// Which aim the body takes in a step, of the topic's (`body/gaze_command`:
-/// pai-attention's aim, a skill's look) and the gaze socket's datagram (the
-/// simulator's stand-in face, a skill's look off a lamp, the developer bridge's
+/// pai-attention's aim) and the gaze socket's datagram (the
+/// simulator's stand-in face, the developer bridge's
 /// `body/gaze`; the eyes send none).
 /// The gaze turns to the middle of its last three sights, so two
 /// sources taking turns would decide it between them: two people near swing
@@ -357,7 +354,6 @@ mod tests {
         const TEST_GAZE: &[Writer] = &[
             Writer::new(GAZE[0].unit, "root"),
             Writer::new(GAZE[1].unit, "root"),
-            Writer::new(GAZE[2].unit, "root"),
         ];
         let writers = targets.input.writers().unwrap();
         let listed = if targets.input.topic() == Seen::TOPIC {
@@ -365,7 +361,6 @@ mod tests {
                 writers,
                 &[
                     Writer::new("pai-attention.service", "pai"),
-                    Writer::new("pai-skills.service", "pai"),
                     Writer::new("pai-bridge.service", "pai"),
                 ]
             );
@@ -375,7 +370,6 @@ mod tests {
                 writers,
                 &[
                     Writer::new("pai-voice.service", "root"),
-                    Writer::new("pai-skills.service", "pai"),
                     Writer::new("pai-bridge.service", "pai"),
                 ]
             );
@@ -427,7 +421,7 @@ mod tests {
     }
 
     /// The head's aim is pai-attention's (Brain v3): its sight is taken, and
-    /// the same from pai-eyes, which sends no aim, is refused on the topic.
+    /// the same from pai-eyes or pai-skills, which send no aim, is refused on the topic.
     #[test]
     fn the_aim_is_taken_from_attention_and_not_from_the_eyes() {
         let sight = Seen {
@@ -438,7 +432,11 @@ mod tests {
                 turned: 0.0,
             }),
         };
-        for (unit, taken) in [("pai-attention.service", true), ("pai-eyes.service", false)] {
+        for (unit, taken) in [
+            ("pai-attention.service", true),
+            ("pai-eyes.service", false),
+            ("pai-skills.service", false),
+        ] {
             let root = Scratch::new();
             let bus = Bus::new(&root.0).unwrap();
             let mut gaze = fixture(&bus, Targets::gaze(&bus).unwrap(), unit, 0);

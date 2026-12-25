@@ -458,6 +458,8 @@ pub struct Service {
     /// The feeling in the ring, beside the head's (`glow.rs`), and the move a
     /// medium or a big one makes (`moves.rs`), asked as one asker.
     feeling: Option<(Publisher, crate::glow::Glow, crate::moves::Moves)>,
+    /// Whether another's move has the head, which a feeling's move waits out.
+    head: Option<crate::moves::Head>,
     /// The light's first answer to a person, on the glow's publisher
     /// (`notice.rs`).
     notice: crate::notice::Notice,
@@ -542,6 +544,7 @@ impl Service {
             rest: None,
             rest_refusal_said: None,
             feeling: None,
+            head: None,
             notice: crate::notice::Notice::default(),
             body_on_host: None,
             minute: None,
@@ -597,6 +600,9 @@ impl Service {
             }
             Err(error) => eprintln!("pai-expression: no feeling in the ring: {error}"),
         }
+        self.head = crate::moves::Head::on(bus)
+            .inspect_err(|error| eprintln!("pai-expression: no feeling makes a move: {error}"))
+            .ok();
         self
     }
 
@@ -918,8 +924,15 @@ impl Service {
         // sleep itself. What the lamp feels is asked of the ring, in the
         // tick that planned the head, and never while nothing is asked of
         // the head: paused, or ready to unplug (`glow.rs`).
+        let free = (self.head.as_mut()).is_some_and(|head| head.free(at_us));
+        let glance = (self.engine.take_glance())
+            .map(|(heard_us, clip)| crate::startle::ask(clip, heard_us, at_us))
+            .filter(|_| output.body.is_some() && !paused);
         if let Some((asks, glow, moves)) = &mut self.feeling {
-            let moving = output.body.is_some() && !paused && self.engine.may_glow().begin;
+            if let Some(ask) = glance {
+                account(&mut self.counts, asks.publish_json(at_us, &ask));
+            }
+            let moving = free && output.body.is_some() && !paused && self.engine.may_glow().begin;
             if let Some(ask) = moves.step(at_us, felt.as_ref(), moving) {
                 eprintln!("pai-expression: a feeling asks for {}", ask.action.what);
                 account(&mut self.counts, asks.publish_json(at_us, &ask));

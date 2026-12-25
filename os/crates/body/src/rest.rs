@@ -15,7 +15,7 @@
 //!
 //! Pure arithmetic: whether the lamp is at rest now belongs to the body.
 
-use crate::breath::EASE_SECONDS;
+use crate::breath::{Come, EASE_SECONDS};
 
 /// How far each joint of the arm, the shoulder and the elbow, is down its own
 /// way from the stand to the fold.
@@ -57,8 +57,7 @@ pub struct Rest {
     draws: u64,
     /// Which of [`POSTURES`] it is in, or was in last.
     posture: usize,
-    /// How far it has come in, 0 to 1, before easing.
-    come: f32,
+    come: Come,
     /// Another posture was asked for ([`Self::leave`]), and it isn't wholly
     /// out of this one yet.
     leaving: bool,
@@ -69,7 +68,7 @@ impl Rest {
         Self {
             draws: seed,
             posture: 0,
-            come: 0.0,
+            come: Come::default(),
             leaving: false,
         }
     }
@@ -78,7 +77,7 @@ impl Rest {
     /// then into another, as after a feeling. While something else has hold
     /// of it, it does so once that is over.
     pub fn leave(&mut self) {
-        self.leaving = self.come > 0.0;
+        self.leaving = !self.come.is_out();
     }
 
     /// `step` seconds on. `energy` is the lamp's own, 0 to 1, while nothing
@@ -86,15 +85,21 @@ impl Rest {
     /// it is wholly out, the next one is another.
     pub fn step(&mut self, energy: Option<f32>, step: f32) {
         let Some(energy) = energy.filter(|_| !self.leaving) else {
-            self.come = (self.come - step / EASE_SECONDS).max(0.0);
-            self.leaving &= self.come > 0.0;
+            self.come.step(-step / EASE_SECONDS);
+            self.leaving &= !self.come.is_out();
             return;
         };
-        if self.come == 0.0 {
+        if self.come.is_out() {
             self.posture = self.another(energy);
         }
         // Settling is slower than reacting: twice as slow.
-        self.come = (self.come + step / (2.0 * EASE_SECONDS)).min(1.0);
+        self.come.step(step / (2.0 * EASE_SECONDS));
+    }
+
+    /// It goes to another height, or folds, `left` as [`Come::along`] has it.
+    pub fn along(&mut self, left: f32, step: f32) {
+        self.come.along(left, step);
+        self.leaving &= !self.come.is_out();
     }
 
     /// How far down each joint is now.
@@ -105,20 +110,19 @@ impl Rest {
     /// How far down each joint is `seconds` after something took it out of
     /// its posture now.
     pub fn down_after(&self, seconds: f32) -> [f32; 2] {
-        let come = (self.come - seconds / EASE_SECONDS).max(0.0);
-        let eased = come * come * (3.0 - 2.0 * come);
-        POSTURES[self.posture].down.map(|share| share * eased)
+        let there = self.come.share_after(seconds);
+        POSTURES[self.posture].down.map(|share| share * there)
     }
 
     /// It stands as asked at once: folded, or let go.
     pub fn forget(&mut self) {
-        self.come = 0.0;
+        self.come = Come::default();
         self.leaving = false;
     }
 
     /// The posture it is in, once it has settled.
     pub fn posture(&self) -> Option<&'static str> {
-        (self.come == 1.0 && !self.leaving).then(|| POSTURES[self.posture].name)
+        (self.come.is_in() && !self.leaving).then(|| POSTURES[self.posture].name)
     }
 
     /// Another posture than the last, each as likely as it is close to how
@@ -307,7 +311,7 @@ mod tests {
             let rest = Rest {
                 draws: 0,
                 posture: index,
-                come: 1.0,
+                come: Come::WHOLE,
                 leaving: false,
             };
             let mut breath = Breath::default();

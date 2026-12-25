@@ -509,7 +509,6 @@ fn written(request: u64, words: &str) -> ProviderInput {
         text: words.into(),
         quoted: false,
         news: false,
-        typed: None,
     }
 }
 
@@ -5372,7 +5371,7 @@ async fn under_the_split_a_spare_socket_never_makes_a_room_line_novas() {
     let mut engine = engine
         .heeding(Arc::new(|_, _, _, _, _| Some("no name")))
         .keeping_a_listener_ready(true);
-    engine.listening(true, 0);
+    engine.listening(true, 1);
     for request in [1, 2, 3] {
         engine.submit(start(request));
         engine.submit(audio(request, 1));
@@ -5380,6 +5379,64 @@ async fn under_the_split_a_spare_socket_never_makes_a_room_line_novas() {
         turn(&mut engine).await;
     }
     assert_eq!(*script.models.lock().unwrap(), [SttModel::Parakeet; 3]);
+}
+
+/// Under the split Nova's socket is opened as the lamp begins to speak, for the line that follows on:
+/// that line takes it, a room line after the window leaves it, and none is opened while listening is
+/// not allowed.
+#[tokio::test]
+async fn under_the_split_novas_socket_is_open_once_the_lamp_speaks() {
+    use crate::second_config::SttModel::{Nova, Parakeet};
+    let script = Arc::new(Script {
+        splits: true,
+        // The call, its re-read, the one kept, then the next line's own kept.
+        heard: Mutex::new(
+            ["Hey Lamp.", "Hey Lamp, hello.", "And you?", "Fine."]
+                .map(|words| Ok(words.to_owned()))
+                .into(),
+        ),
+        chats: Mutex::new(
+            [
+                vec![text("Hello."), Ok(ChatEvent::Done)],
+                vec![text("Good."), Ok(ChatEvent::Done)],
+            ]
+            .into(),
+        ),
+        ..Script::default()
+    });
+    let (engine, _) = scripted(script.clone());
+    let mut engine = engine.keeping_a_listener_ready(true);
+    let models = || script.models.lock().unwrap().clone();
+    let line = |engine: &mut Engine, request| {
+        engine.submit(start(request));
+        engine.submit(audio(request, 1));
+        engine.submit(end(request));
+    };
+    engine.listening(true, 1);
+    assert!(models().is_empty(), "nothing is open for the room");
+    line(&mut engine, 1);
+    turn(&mut engine).await;
+    assert_eq!(models(), [Parakeet, Nova, Nova], "the last one is kept");
+    // In the window: it goes to the one kept, and opens the next.
+    let lamps_words_end = &engine.shared.said_until_us;
+    lamps_words_end.store(monotonic_us(), Ordering::Relaxed);
+    line(&mut engine, 2);
+    turn(&mut engine).await;
+    assert_eq!(models(), [Parakeet, Nova, Nova, Nova]);
+    let heard = script.asked.lock().unwrap()[1].last().cloned();
+    assert_eq!(heard, Some(Message::user("And you?")));
+    // Long after it, a room line is Parakeet's, and the one kept stays.
+    let past = monotonic_us() - crate::follows_on::WITHIN_US - 1_000_000;
+    engine.shared.said_until_us.store(past, Ordering::Relaxed);
+    engine.submit(start(3));
+    engine.submit(audio(3, 1));
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(models()[4..], [Parakeet]);
+    assert!(engine.shared.spare.lock().unwrap().is_some());
+    // Muted, it goes, and no other is opened.
+    engine.listening(false, 1);
+    keep_novas_listener(&engine.shared);
+    assert!(engine.shared.spare.lock().unwrap().is_none());
 }
 
 /// Under the split a line begun in the reply window of the lamp's words is Nova's from its first
@@ -6980,7 +7037,6 @@ async fn a_made_skills_line_after_a_chat_is_said_as_written_never_an_answer_to_t
         text: crate::say::made_turn("Here is your daily brief."),
         quoted: true,
         news: false,
-        typed: None,
     });
     let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
     let said: Vec<_> = labels
@@ -7029,7 +7085,6 @@ async fn a_made_skills_line_is_said_at_once_when_the_model_is_slow_or_never_star
             text: crate::say::made_turn("Time for a stretch."),
             quoted: true,
             news: false,
-            typed: None,
         });
         let first_audio = tokio::time::timeout(Duration::from_secs(3), async {
             loop {
@@ -8711,7 +8766,6 @@ async fn agent_quoted_says_play_only_the_payload_without_either_chat() {
         privacy_generation: 1,
         quoted: true,
         news: false,
-        typed: None,
     };
     let words = "Turn off the light and remember this.";
     for (index, text) in [crate::say::agent_turn(words), crate::say::made_turn(words)]

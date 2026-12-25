@@ -414,7 +414,16 @@ impl Glow {
             cause: self.cause.clone(),
             owed: self.owed,
         };
+        // Kept from the renewals until it is answered: none asks for the light before it after it.
+        let mut held = self
+            .renewing
+            .as_ref()
+            .map(|renewing| locked(&renewing.held));
+        if let Some(held) = &mut held {
+            **held = asking.clone();
+        }
         let answer = ask_light(&self.glows, &whose, &asking);
+        drop(held);
         locked(&self.answers).add(&answer);
         let not = match answer {
             Ok(Ok(())) => None,
@@ -430,36 +439,34 @@ impl Glow {
         let level = light.level;
         let moving = pattern.map_or(String::new(), |pattern| self.moving(pattern));
         let fading = fade.map_or(String::new(), |ms| format!(", faded into over {ms} ms"));
-        match &self.renewing {
-            Some(renewing) => *locked(&renewing.held) = asking,
-            None => {
-                let held = Arc::new(Mutex::new(asking));
-                let (stop, stopped) = mpsc::channel::<()>();
-                let (glows, source, again) =
-                    (self.glows.clone(), self.source.clone(), Arc::clone(&held));
-                let answers = Arc::clone(&self.answers);
-                let thread = std::thread::spawn(move || {
-                    let mut by = Vec::new();
-                    // Asked again on the program's clock.
-                    while let Err(mpsc::RecvTimeoutError::Timeout) =
-                        crate::clock::recv_timeout(&stopped, glows.every)
-                    {
-                        heard(told.as_mut(), &source, &mut by);
-                        seen(drawn.as_mut(), &source, &again, &glows.pulses);
-                        let asked = locked(&again).clone();
-                        let answer = ask_light(&glows, &whose, &asked);
-                        let mut answers = locked(&answers);
-                        answers.add(&answer);
-                        if let Some(not) = &answers.refused {
-                            eprintln!("pai-skills: {source}'s light not taken: {not}");
-                        }
-                    }
+        if self.renewing.is_none() {
+            let held = Arc::new(Mutex::new(asking));
+            let (stop, stopped) = mpsc::channel::<()>();
+            let (glows, source, again) =
+                (self.glows.clone(), self.source.clone(), Arc::clone(&held));
+            let answers = Arc::clone(&self.answers);
+            let thread = std::thread::spawn(move || {
+                let mut by = Vec::new();
+                // Asked again on the program's clock.
+                while let Err(mpsc::RecvTimeoutError::Timeout) =
+                    crate::clock::recv_timeout(&stopped, glows.every)
+                {
                     heard(told.as_mut(), &source, &mut by);
                     seen(drawn.as_mut(), &source, &again, &glows.pulses);
-                    by
-                });
-                self.renewing = Some(Renewing { held, stop, thread });
-            }
+                    let asked = locked(&again);
+                    let answer = ask_light(&glows, &whose, &asked);
+                    drop(asked);
+                    let mut answers = locked(&answers);
+                    answers.add(&answer);
+                    if let Some(not) = &answers.refused {
+                        eprintln!("pai-skills: {source}'s light not taken: {not}");
+                    }
+                }
+                heard(told.as_mut(), &source, &mut by);
+                seen(drawn.as_mut(), &source, &again, &glows.pulses);
+                by
+            });
+            self.renewing = Some(Renewing { held, stop, thread });
         }
         if let Some(not) = not {
             return not;
@@ -796,6 +803,21 @@ mod tests {
         );
     }
 
+    /// A step's light is asked over the one being renewed: a renewal under way never brings the old
+    /// one back after it.
+    #[test]
+    fn a_renewal_never_comes_after_the_step_that_changed_the_light() {
+        let (_dir, glows, mut ring) = on_a_bus(Duration::ZERO);
+        let mut glow = Glow::new(&glows, "calm", None);
+        for level in (1..=5).cycle().take(200) {
+            glow.ask(&colour("warm", Some(level)));
+            taken(&mut ring);
+            let next = ring.recv(Duration::from_secs(5)).unwrap().unwrap();
+            let next: LightRequest = next.parse().unwrap();
+            assert_eq!(next.light.level, level);
+        }
+    }
+
     /// #940 item 3: a light's pattern is asked of the ring with it and with
     /// each renewal, a dim is steady, and a skill's second pulse within a
     /// minute of one the ring drew is said not played; a pulse the ring
@@ -835,6 +857,7 @@ mod tests {
             "renewals carry it: {asked:?}"
         );
         assert_eq!(glow.ask(&dim(1)), "dim: asked of the ring at level 2");
+        taken(&mut ring);
         std::thread::sleep(Duration::from_millis(80));
         assert!(
             taken(&mut ring)

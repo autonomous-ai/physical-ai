@@ -44,6 +44,7 @@ pub fn known_as(name: &str) -> &str {
         "eyes" => "camera",
         "ears" => "room microphone",
         "name" => "hearing its name",
+        "stop" => "hearing \"stop\"",
         "controls" => "button and touch",
         "expression" => "light and moods",
         "air" => "air sensor",

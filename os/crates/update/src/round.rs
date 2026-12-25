@@ -78,6 +78,13 @@ pub const RENAMED_DRY: &str = "signed renamed release, taken by a real round or 
 pub const BODY_LET_GO: Duration = Duration::from_secs(3);
 /// How often the world is looked at while waiting and watching.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
+/// In the records folder: the build and writer whose host steps ran
+/// (`Round::host_steps`), `<sequence> <writer sha256>`.
+const HOST_STEPS: &str = "host-steps";
+/// In the records folder: the build the lamp runs whose parts' files were
+/// found owing nothing (`Run::parts_owed`), `<sequence>`, so the board is
+/// read once per build, not every round.
+const PARTS_SEEN: &str = "parts-seen";
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -94,6 +101,12 @@ pub struct Config {
     pub key: [u8; 32],
     /// This lamp's name: which of the build's lamp folders is its own.
     pub lamp: String,
+    /// `lamp` was read from /etc/hostname, not given (`--lamp`): the rollout
+    /// identity then follows the host name at each round (`rollout::authorize_for`).
+    /// A fresh lamp is named `lamp-xxxx` by setup's hotspot after lamp-update
+    /// has started, and a name read once refused every grant until a restart
+    /// (#12192 c8054687844, 21233 lamps on the stable feed).
+    pub lamp_from_host: bool,
     /// Act. Without it, say what would be done and write nothing.
     pub apply: bool,
     /// How long to wait for a quiet moment before leaving the switch for
@@ -500,6 +513,7 @@ pub(crate) fn observed_round(
         setting_writes: Vec::new(),
         pins_planned: Vec::new(),
         image_writes: Vec::new(),
+        parts: Vec::new(),
         applying: None,
         rollback_order: None,
         held: None,
@@ -672,6 +686,9 @@ pub(crate) fn observed_round(
     // it with the parts it added (`start_added`).
     if let Outcome::UpToDate(sequence) = outcome {
         run.start_added(&[], sequence);
+        // The same for the writer's host steps (`apply::Op::Host`): the
+        // switching round's apply, if any, ran the old writer's (#12860).
+        run.host_steps(sequence);
     }
     // sysstat's kept files (#7254), as the boot run removes them: a lamp
     // that takes a build by a round and never reboots gets the journal's
@@ -755,6 +772,10 @@ struct Run<'r, 'w> {
     pins_planned: Vec<(String, String)>,
     /// Those of them that are the image's own files (crate::image).
     image_writes: Vec<String>,
+    /// The lamp's hardware parts whose image files this build writes over
+    /// the variant's (crate::image::PARTS, #12862): staged for
+    /// `lamp-update-apply` with them.
+    parts: Vec<String>,
     applying: Option<u64>,
     /// Old startup order fixed before switching, including inactive changed
     /// units. None means an older journal must reconstruct its old graph.
@@ -1252,11 +1273,16 @@ impl Run<'_, '_> {
     /// once it is written, never before (the reviewer on #2585).
     fn say_put_back(&mut self, steps: &[product_skills::Step]) {
         for step in steps {
-            if let product_skills::Act::PutBack(why) = step.act {
-                self.say(&format!(
+            match step.act {
+                product_skills::Act::PutBack(why) => self.say(&format!(
                     "put back {}: {why}; a core skill's files are the build's",
                     step.path
-                ));
+                )),
+                product_skills::Act::Remove => self.say(&format!(
+                    "took away {}: this build no longer brings its skill",
+                    step.path
+                )),
+                _ => {}
             }
         }
     }
@@ -1463,6 +1489,75 @@ impl Run<'_, '_> {
         Ok(changes)
     }
 
+    /// The lamp's parts' own files of the build it already runs, planned
+    /// alone as `settings_of` plans them for a build it takes: a lamp the
+    /// migration job moved writes no image file (#12192 R16b, 25554), and
+    /// a part found after its switch had none written, so the first round
+    /// after writes and records them. No part, a part's files already the
+    /// build's or kept, or a build put back here: nothing, and the lamp is
+    /// up to date.
+    fn parts_owed(
+        &mut self,
+        state: &mut State,
+        manifest: &Manifest,
+        envelope: &[u8],
+    ) -> Result<(), Outcome> {
+        let seen = self.records.folder().join(PARTS_SEEN);
+        let mark = format!("{}\n", manifest.sequence);
+        if fs::read(&seen).is_ok_and(|was| was == mark.as_bytes()) {
+            return Ok(());
+        }
+        let nothing = |config: &Config| {
+            if config.apply {
+                let _ = write_whole(&seen, mark.as_bytes(), 0o600);
+            }
+            Ok(())
+        };
+        self.parts = self.parts_of(state, manifest);
+        if self.parts.is_empty() || self.check_refusal(state, manifest).is_err() {
+            return nothing(self.config);
+        }
+        let Ok(Some(variant)) = image::variant(&self.config.root) else {
+            return nothing(self.config);
+        };
+        let (mut files, shipped) = image::for_parts(&manifest.image, &variant, &self.parts);
+        if !self.config.image {
+            files.retain(|file| image::carried_alone(&manifest.image, &self.parts, &file.path));
+        }
+        let steps = match apply::plan(
+            &self.config.root,
+            &files,
+            &state.settings,
+            &BTreeMap::new(),
+            &shipped,
+        ) {
+            Ok(steps) => steps,
+            Err(error) => {
+                self.say(&format!(
+                    "the image's files are not written: they cannot be read: {error}"
+                ));
+                return nothing(self.config);
+            }
+        };
+        let writes = apply::writes(&steps);
+        if writes.is_empty() {
+            return nothing(self.config);
+        }
+        if crate::rollout::ordinary_grant(manifest) {
+            crate::rollout::authorize(
+                self.config,
+                self.records.folder(),
+                self.world.channel,
+                envelope,
+            )
+            .map_err(|why| Outcome::Refused(why.into()))?;
+        }
+        self.image_writes.clone_from(&writes);
+        self.setting_writes = writes;
+        self.envelope = envelope.to_vec();
+        Ok(())
+    }
+
     /// Steps 2 to 5: what the newest build would change here, or why
     /// nothing will.
     fn look(
@@ -1481,7 +1576,14 @@ impl Run<'_, '_> {
         self.seen = Some(manifest.clone());
         if let Some(installed) = &state.installed {
             if manifest.sequence == installed.sequence {
-                let changes = self.after_handover(&manifest, state, &envelope)?;
+                let changes = match self.after_handover(&manifest, state, &envelope) {
+                    Err(Outcome::UpToDate(_)) => Vec::new(),
+                    other => other?,
+                };
+                self.parts_owed(state, &manifest, &envelope)?;
+                if changes.is_empty() && self.setting_writes.is_empty() {
+                    return Err(Outcome::UpToDate(manifest.sequence));
+                }
                 return Ok((manifest, changes, None));
             }
             if manifest.sequence < installed.sequence {
@@ -1597,6 +1699,7 @@ impl Run<'_, '_> {
             })
             .map(|(name, text)| (name.clone(), text.clone()))
             .collect();
+        self.parts = self.parts_of(state, &manifest);
         self.settings_of(&manifest, state, envelope, &future_units)?;
         // A part that reads a model or a setting the switch changes is
         // restarted with it. Not for the reset plan: the reset reads it
@@ -2155,19 +2258,21 @@ impl Run<'_, '_> {
         // The image's files only with the switch on: off, none is written
         // and the hardware profile is not read, except that a build
         // carrying one of the journal's files (#7254,
-        // `manifest::JOURNAL_FILES`) has those asked for alone, and the
-        // profile read for them. On, one that can't be read is said, and
-        // the rest of the build goes on without them.
+        // `manifest::JOURNAL_FILES`) or a part's the lamp has (#12862,
+        // `image::carried_alone`) has those asked for alone, and the
+        // profile read for them. A part's file the lamp has no part for is
+        // not the lamp's, so not said. On, one that can't be read is said,
+        // and the rest of the build goes on without them.
         let journal_only = !self.config.image
             && manifest
                 .image
                 .iter()
-                .any(|file| manifest::journal_file(&file.path));
+                .any(|file| image::carried_alone(&manifest.image, &self.parts, &file.path));
         let others = manifest
             .image
             .iter()
-            .any(|file| !manifest::journal_file(&file.path));
-        if !manifest.image.is_empty() && !self.config.image && (!journal_only || others) {
+            .any(|file| !manifest::journal_file(&file.path) && !image::is_part(&file.variant));
+        if !self.config.image && others {
             self.say(&format!(
                 "build {}'s image files {}are not written: {}=on is not set",
                 manifest.sequence,
@@ -2182,9 +2287,12 @@ impl Run<'_, '_> {
         if !manifest.image.is_empty() && (self.config.image || journal_only) {
             let steps = match image::variant(&self.config.root) {
                 Ok(Some(variant)) => {
-                    let (mut files, shipped) = image::for_variant(&manifest.image, &variant);
+                    let (mut files, shipped) =
+                        image::for_parts(&manifest.image, &variant, &self.parts);
                     if journal_only {
-                        files.retain(|file| manifest::journal_file(&file.path));
+                        files.retain(|file| {
+                            image::carried_alone(&manifest.image, &self.parts, &file.path)
+                        });
                     }
                     apply::plan(
                         &self.config.root,
@@ -2225,6 +2333,34 @@ impl Run<'_, '_> {
             self.envelope = envelope;
         }
         Ok(())
+    }
+
+    /// The lamp's hardware parts, read only for a build that carries a
+    /// part's image files, with the image switch on or off (#12862, R16b:
+    /// a part's files are carried alone, `image::carried_alone`): those
+    /// recorded, and those the hardware reads now
+    /// (crate::hardware::Reader::parts), a new one recorded at once; a
+    /// recorded `hat-v2` is dropped once the board reads v1. Any
+    /// other build: none, and nothing is read.
+    fn parts_of(&mut self, state: &mut State, manifest: &Manifest) -> Vec<String> {
+        if !manifest
+            .image
+            .iter()
+            .any(|file| image::is_part(&file.variant))
+        {
+            return Vec::new();
+        }
+        let mut reader = crate::hardware::Reader::new(&self.config.root);
+        reader.look();
+        let parts = image::kept_parts(&state.parts, &reader.parts(), &reader.ruled_out());
+        if parts != state.parts && self.config.apply {
+            self.say(&format!("this lamp's hardware parts: {}", parts.join(", ")));
+            state.parts.clone_from(&parts);
+            if let Err(error) = self.records.save_state(state) {
+                self.say(&format!("the hardware parts are not recorded: {error}"));
+            }
+        }
+        parts
     }
 
     fn say_kept(&mut self, steps: &[apply::Step]) {
@@ -2342,7 +2478,8 @@ impl Run<'_, '_> {
         let image = wrote && self.config.image;
         let journal = wrote && !self.config.image;
         let writer = apply::writer(&self.config.root, self.world.systemd)?;
-        apply::stage_journal(&records, op, sequence, envelope, image, journal)
+        let parts = if wrote { &self.parts[..] } else { &[] };
+        apply::stage_journal(&records, op, sequence, envelope, image, journal, parts)
             .map_err(|error| format!("the settings cannot be staged: {error}"))?;
         self.world
             .systemd
@@ -2361,6 +2498,34 @@ impl Run<'_, '_> {
             .save_state(&state)
             .and_then(|()| apply::finish(&records))
             .map_err(|error| format!("the state cannot be written: {error}"))
+    }
+
+    /// The writer's host steps (`apply::Op::Host`) asked once for each
+    /// build and writer, in an up-to-date round of a lamp-update whose own
+    /// writer the lamp has: the first round of a build's own updater, as
+    /// the round that switched to it ran the writer before. Recorded in
+    /// [`HOST_STEPS`] only once they ran; a round that applies only.
+    fn host_steps(&mut self, sequence: u64) {
+        let Some(running) = self.config.writer_from.clone() else {
+            return;
+        };
+        if !self.config.apply || !crate::writer_swap::holds(&self.config.root, running.bytes()) {
+            return;
+        }
+        let mark = format!("{sequence} {}\n", manifest::sha256_hex(running.bytes()));
+        let at = self.records.folder().join(HOST_STEPS);
+        if fs::read(&at).is_ok_and(|was| was == mark.as_bytes()) {
+            return;
+        }
+        if let Err(why) = self.ask_apply(apply::Op::Host, sequence) {
+            self.say(&format!(
+                "the settings writer's host steps did not run: {why}"
+            ));
+        } else if let Err(error) = write_whole(&at, mark.as_bytes(), 0o600) {
+            self.say(&format!(
+                "the settings writer's host steps ran and are not recorded: {error}"
+            ));
+        }
     }
 
     /// The settings the state now records, as `lamp-update-apply` left them:
@@ -5348,6 +5513,9 @@ fn describe(
                 lines.push(format!("product skills: put back {} ({why})", step.path));
             }
             product_skills::Act::Record => {}
+            product_skills::Act::Remove => {
+                lines.push(format!("product skills: take away {}", step.path));
+            }
         }
     }
     for placing in placings {
@@ -5369,9 +5537,14 @@ fn describe(
 }
 
 /// Each product skill's file written or found already the build's, as
-/// install records its own: the build's before at the next round.
+/// install records its own: the build's before at the next round. One taken
+/// away has no record left.
 fn record_skills(state: &mut State, steps: &[product_skills::Step]) {
     for step in steps {
+        if step.act == product_skills::Act::Remove {
+            state.settings.remove(&step.path);
+            continue;
+        }
         state
             .settings
             .insert(step.path.clone(), step.sha256.clone());
@@ -6239,6 +6412,7 @@ mod tests {
             channel_url: "https://channel.test/".into(),
             key: [0; 32],
             lamp: "lamp-06c1".into(),
+            lamp_from_host: false,
             apply: false,
             quiet_wait: Duration::ZERO,
             watch: Duration::ZERO,

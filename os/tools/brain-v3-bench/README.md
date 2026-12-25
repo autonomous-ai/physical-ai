@@ -364,6 +364,10 @@ the clips are recordings and stay on the machine that made them. Only `stt_score
   `--burst 2.0` sends the first 2 s at once, as the lamp does with what it kept from before a line opened. It opens
   one stream at a time and stops when one gives no words: lamps share the service.
   `python3 -I stt_end.py SET_DIR --url WSS_URL --key-file PATH [--key-var NAME] [--burst 2.0] [--ways now,again]`.
+- **Words to listen for, `stt_terms.py`,** compares two runs of `stt_arm_deepgram.py` over the same set, without and
+  with a list of words (`--keyterm`, once a word), such as the lamp's acts: what is won for each, and where one was
+  heard that nobody said, so the set needs room talk too. Counts and the terms only.
+  `python3 -I stt_terms.py SET_DIR TERMS.txt without.tsv with.tsv`.
 - **The open arms** stream on an emulated real-time clock (`stt_common.Clock`): a chunk is available when
   its last sample would have arrived, and its words come out when this machine finished it. The 120M Parakeet
   streams in its own 160 ms chunks; Parakeet TDT 0.6B, which has no streaming mode, is decoded again every

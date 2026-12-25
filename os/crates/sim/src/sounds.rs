@@ -17,10 +17,13 @@ use std::path::{Path, PathBuf};
 
 pub const EARS: &str = "pai-ears";
 pub const NAME: &str = "pai-name";
+pub const STOP: &str = "pai-stop";
 
 /// The room-sound model's two files (the graph and its weights beside it) and the name's three, by the names the product places.
 pub const YAMNET: [&str; 2] = ["yamnet.onnx", "yamnet.data"];
 pub const NAME_FILES: [&str; 3] = ["melspectrogram.onnx", "embedding_model.onnx", "name.onnx"];
+/// `pai-stop`'s two, the name's front end; its stop model is in the program.
+pub const STOP_FILES: [&str; 2] = ["melspectrogram.onnx", "embedding_model.onnx"];
 
 /// Why the chain cannot run here, or nothing: both programs beside pai-sim.
 pub fn missing(bin: &Path) -> Option<String> {
@@ -33,6 +36,17 @@ pub fn missing(bin: &Path) -> Option<String> {
                 bin.display()
             )
         })
+}
+
+/// Why "stop" is not heard in the sound, or nothing: its program beside pai-sim. It needs neither of the two above, so the
+/// container, which carries neither, has it.
+pub fn stop_missing(bin: &Path) -> Option<String> {
+    (!bin.join(STOP).is_file()).then(|| {
+        format!(
+            "pai-sim: \"stop\" is heard by its words alone: no {STOP} in {} (build it: cargo build --release -p {STOP})",
+            bin.display()
+        )
+    })
 }
 
 /// What to run: the program, its arguments and the environment it is given.
@@ -117,6 +131,28 @@ pub fn name(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
     }
 }
 
+/// The said-once line of `pai-stop`.
+pub const STOP_TOLD: &str = "pai-sim: the microphone is on, so \"stop\", \"wait\" and \"hold on\" are heard in its sound while the lamp speaks or moves, by the product's own pai-stop; nothing is recorded or kept";
+
+/// `pai-stop` on mic1, the virtual lamp's one microphone, with the product unit's own bars (they are in the program).
+pub fn stop(bin: &Path, bus_root: &Path, folder: &Path) -> Launch {
+    Launch {
+        program: bin.join(STOP),
+        args: [
+            "--models",
+            &folder.display().to_string(),
+            "--microphone",
+            "mic1",
+            "--bus-root",
+            &bus_root.display().to_string(),
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+        env: Vec::new(),
+        env_remove: NOT_INHERITED.map(str::to_owned).to_vec(),
+    }
+}
+
 /// What the body is given beside the real pai-name: it turns to a call (`--look-at-name on`, as `deploy/product/pai-body.service` has it).
 /// Nothing without them, so the stand-in body is as it was.
 pub fn body_arguments(sounds_on: bool) -> &'static [&'static str] {
@@ -164,6 +200,32 @@ fn ensure_weights_through(
         crate::models::ensure_through(folder, file, &set)?;
     }
     Ok(())
+}
+
+/// The folder `pai-stop`'s two files are read from: `models` beside the programs, when it has them (the container's image does,
+/// which has no curl), else the lamp's own, where they are fetched once.
+pub fn stop_models(bin: &Path, own: PathBuf) -> PathBuf {
+    let beside = bin.join("models");
+    if STOP_FILES.iter().all(|file| beside.join(file).is_file()) {
+        beside
+    } else {
+        own
+    }
+}
+
+/// `pai-stop`'s two files in `folder`, fetched once as the others are.
+pub fn ensure_stop_weights(folder: &Path) -> Result<(), String> {
+    for file in STOP_FILES {
+        crate::models::ensure_through(folder, file, &|_: &mut std::process::Command| {})?;
+    }
+    Ok(())
+}
+
+/// The one line said when `pai-stop`'s files cannot be had.
+pub fn without_stop_weights(why: &str) -> String {
+    format!(
+        "pai-sim: \"stop\" is heard by its words alone for this run: {why}. Check the network (or the proxy) and start again to retry"
+    )
 }
 
 /// The one line said when the weights cannot be had: what failed, what the lamp does without them, and how to try again.
@@ -256,6 +318,7 @@ mod tests {
                 Path::new("/y"),
             ),
             name(Path::new("/b"), Path::new("/bus"), Path::new("/m")),
+            stop(Path::new("/b"), Path::new("/bus"), Path::new("/m")),
         ];
         for launch in &launches {
             let mut command = std::process::Command::new("/bin/sh");
@@ -321,6 +384,43 @@ mod tests {
             0o600
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `pai-stop` runs on its own: without the ears and the name beside it, as in the container.
+    #[test]
+    fn the_stop_word_needs_its_own_program_alone_and_listens_to_mic1() {
+        let bin = crate::test_root().join(format!("lamp-sim-stop-{}", std::process::id()));
+        std::fs::create_dir_all(&bin).unwrap();
+        assert!(stop_missing(&bin).unwrap().contains(STOP));
+        std::fs::write(bin.join(STOP), "").unwrap();
+        assert_eq!(stop_missing(&bin), None);
+        assert!(missing(&bin).is_some());
+        let launch = stop(&bin, Path::new("/bus"), Path::new("/m"));
+        assert_eq!(launch.program, bin.join(STOP));
+        assert_eq!(
+            launch.args,
+            [
+                "--models",
+                "/m",
+                "--microphone",
+                "mic1",
+                "--bus-root",
+                "/bus"
+            ]
+        );
+        // Its files are beside the programs when both are there, else in the lamp's own folder.
+        let own = PathBuf::from("/m");
+        let beside = bin.join("models");
+        std::fs::create_dir_all(&beside).unwrap();
+        std::fs::write(beside.join(STOP_FILES[0]), "").unwrap();
+        assert_eq!(stop_models(&bin, own.clone()), own);
+        std::fs::write(beside.join(STOP_FILES[1]), "").unwrap();
+        assert_eq!(stop_models(&bin, own), beside);
+        let _ = std::fs::remove_dir_all(&bin);
+        // Its files are of the name's, so a lamp that hears its name has them.
+        assert!(STOP_FILES.iter().all(|file| NAME_FILES.contains(file)));
+        let unit = include_str!("../../../deploy/product/pai-stop.service");
+        assert!(unit.contains("pai-stop --models /opt/pai/name/models --bus-root"));
     }
 
     #[test]
