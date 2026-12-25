@@ -280,6 +280,7 @@ fn a_talks_piece_is_checked() {
     };
     for good in [
         json!({"talk": "t-1", "n": 1, "text": "Oh, "}),
+        json!({"talk": "t-1", "n": 1, "text": "Type 1 2", "withheld": "sign_in"}),
         json!({"talk": "t-1", "n": 2, "marks": [{"id": "m-1", "at": 4}], "ended": "whole"}),
         json!({"talk": "t-1", "n": 1, "ended": "whole"}),
         json!({"talk": "t-1", "n": 3, "ended": "failed", "why": "usage_limit", "back_at": 9}),

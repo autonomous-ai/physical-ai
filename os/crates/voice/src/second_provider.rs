@@ -5245,8 +5245,10 @@ impl Engine {
                     return;
                 }
                 // The mind keeps its own talk: none of it is a line of a
-                // person's for the memory here.
-                crate::remember::keep_out(request);
+                // person's for the memory here, nor for the summary, whose
+                // note goes to a model and to memory: a sign-in's code or
+                // account may be in it.
+                agent_reply::kept_nowhere(request);
                 let shared = self.shared.clone();
                 let times = Times::new(Instant::now(), shared.measure_stages);
                 let task = tokio::spawn(async move {

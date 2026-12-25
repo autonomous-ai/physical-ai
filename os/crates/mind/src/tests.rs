@@ -9196,6 +9196,46 @@ fn a_note_of_the_lamps_own_is_worded_by_a_talk_under_its_id() {
     served.join().unwrap().unwrap();
 }
 
+/// The voice keeps what it says too: each piece of an answer with a sign-in's code tells it that no
+/// record may have the words, and an answer without one says nothing of it.
+#[tokio::test]
+async fn the_voice_is_told_which_words_no_record_may_have() {
+    use pai_msgs::memory_record::Withheld;
+    let stage = Arc::new(Stage {
+        says_end: Some(Went::Did),
+        ..Stage::default()
+    });
+    let mind = Mind::with_tasks(
+        Scripted::new(vec![
+            Turn::says(&[]).calling(crate::sign_in::SIGN_IN, json!({})),
+            Turn::says(&["Type 1 2 3 4, 5 6 7 8."]),
+            Turn::says(&["In Harness."]),
+        ]),
+        Arc::new(Room::default()),
+        Arc::new(Kept::default()),
+        stage.clone(),
+        Handed::answering(Ok(())),
+    );
+    for (line, words) in [
+        ("h-1.2-3", "Connect my computer."),
+        ("h-1.2-4", "Where do I type it?"),
+    ] {
+        mind.hear_aloud(said_ago(line, words, 2))
+            .await
+            .expect("answered");
+        let pieces = std::mem::take(&mut *stage.pieces.lock().unwrap());
+        let worded = |piece: &&(pai_msgs::TalkPiece, _)| !piece.0.text.is_empty();
+        let marked: Vec<_> = (pieces.iter().filter(worded))
+            .map(|(piece, _)| piece.withheld)
+            .collect();
+        let why = (line == "h-1.2-3").then_some(Withheld::SignIn);
+        assert!(
+            !marked.is_empty() && marked.iter().all(|had| *had == why),
+            "{marked:?}"
+        );
+    }
+}
+
 /// A story is said whole, in pieces the voice takes, its end with the last; one the person cut ends
 /// there, and the next line is told how much of it was heard.
 #[tokio::test]

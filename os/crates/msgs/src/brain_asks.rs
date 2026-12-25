@@ -169,6 +169,10 @@ pub struct TalkPiece {
     /// service said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub back_at: Option<i64>,
+    /// Why no record may have the talk's words from here on (contract 0.235): the voice keeps them out
+    /// of its memory and its summary. Absent when any may.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub withheld: Option<crate::memory_record::Withheld>,
 }
 
 impl TalkPiece {

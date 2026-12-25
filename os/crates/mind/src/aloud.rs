@@ -840,6 +840,9 @@ impl Mind {
                 ended: last.then(|| end.as_ref().map_or(AnswerEnd::Failed, |end| end.end)),
                 why: limit.map(|_| TalkPiece::USAGE_LIMIT.to_owned()),
                 back_at: limit.flatten(),
+                // Known before any of those words are written ([`Self::may_say_a_sign_in`]).
+                withheld: (self.is_untold([&talk.answers.to_owned()]))
+                    .then_some(pai_msgs::memory_record::Withheld::SignIn),
             };
             match self.say_piece(talk, piece).await {
                 Ok(()) if n == 1 => {
@@ -929,6 +932,7 @@ impl Mind {
             ended: Some(ended),
             why: None,
             back_at: None,
+            withheld: None,
         };
         let _ = self.say_piece(&talk, piece).await;
     }
