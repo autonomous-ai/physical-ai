@@ -117,7 +117,7 @@ fn every_example_in_the_reference_is_the_lamps_own_type() {
     check::<pai_msgs::app_fact::AppSaid>(&mut failed, "topics.md apps/said", r#"{"app": "example", "name": "example", "words": "example"}"#);
     check::<pai_msgs::AppTook>(&mut failed, "topics.md apps/took", r#"{"turn": 1, "app": "example"}"#);
     check::<pai_msgs::AppTools>(&mut failed, "topics.md apps/tools", r#"{"apps": [{"app": "example", "title": "example", "since_ms": 1, "tools": [{"name": "example", "description": "example", "parameters": {}, "outside": true}], "phrases": ["example"]}]}"#);
-    check::<pai_msgs::AppTrigger>(&mut failed, "topics.md apps/trigger", r#"{"turn": 1, "app": "example", "trigger": "example", "phrase": "example", "at_ms": 1}"#);
+    check::<pai_msgs::AppTrigger>(&mut failed, "topics.md apps/trigger", r#"{"turn": 1, "line": "example", "app": "example", "trigger": "example", "phrase": "example", "at_ms": 1}"#);
     check::<pai_msgs::AppTriggers>(&mut failed, "topics.md apps/triggers", r#"{"apps": [{"app": "example", "triggers": ["example"]}]}"#);
     check::<pai_msgs::AttachRef>(&mut failed, "topics.md attachments/arrived", r#"{"path": "example", "id": "example", "kind": "example", "mime": "example", "bytes": 1, "sent_at": 1}"#);
     check::<pai_msgs::ChatIn>(&mut failed, "topics.md chat/in", r#"{"run_id": "example", "session_id": "example", "text": "example", "speak": true}"#);

@@ -785,6 +785,11 @@ pub trait Senses: Send + Sync + 'static {
     fn answering_now(&self) -> Option<String> {
         None
     }
+    /// The asks that have the voice's turn or wait for it, by `pai-act`'s word (`act/now`): none by
+    /// default, or once it is gone.
+    fn voice_asks(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The last pause or stop `pai-call` judged (`call/verdict`): none by default.
     fn judged(&self) -> Option<held::Judged> {
         None
@@ -798,6 +803,10 @@ pub trait Senses: Send + Sync + 'static {
     /// default.
     fn shut_us(&self) -> u64 {
         0
+    }
+    /// Whether a running app took the line `line` ([`held::Calls::taken`]): false by default.
+    fn taken(&self, _line: &str) -> bool {
+        false
     }
 }
 

@@ -82,6 +82,10 @@ impl AppTriggers {
 #[serde(deny_unknown_fields)]
 pub struct AppTrigger {
     pub turn: u64,
+    /// The line it was said in, as `hearing/line` names it. With `turn` it tells `pai-mind` which
+    /// line the app took (`apps/took`), so the mind leaves that one to the app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
     pub app: String,
     pub trigger: String,
     pub phrase: String,
@@ -107,8 +111,8 @@ impl AppTrigger {
     }
 }
 
-/// The app took the line: the voice ends that request and says nothing
-/// (`apps/took`, from pai-control; `turn` is the request it answers).
+/// The app took the line (`apps/took`, from pai-control; `turn` is the request it answers, as
+/// `apps/trigger` had it): it speaks for itself, so `pai-mind` answers that line no more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppTook {
@@ -117,6 +121,7 @@ pub struct AppTook {
 }
 
 impl AppTook {
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-control.service", "pai")];
     pub const TYPE: &str = "pai_msgs/AppTook";
     pub const VERSION: u32 = 1;
     pub const TOPIC: &str = "apps/took";
@@ -185,6 +190,7 @@ mod tests {
     fn a_trigger_and_a_took_name_an_app_and_a_turn_and_nothing_else() {
         let heard = AppTrigger {
             turn: 7,
+            line: None,
             app: "english-lessons".into(),
             trigger: "start my english lesson".into(),
             phrase: "please start my english lesson".into(),

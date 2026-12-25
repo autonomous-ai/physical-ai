@@ -2602,16 +2602,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     `confirm_agent_task` runs as called, nothing asked again (the
     Reviewer-lead's P1 on #6786,
     `agent_tasks_named::an_agent_task_tool_with_the_agent_named_runs_as_called`).
-    This catch waits out the join window below too; a newer line begun in it
-    is journalled `…: a newer line began within the join window: none run,
-    not asked again`. It is asked again only once the join window (`JOIN_WITHIN`, 3 s from
-    the answer's start, about the line's end) has passed with no newer line
-    begun: a paused ask's second half begun within it joins the first
-    (`PAI_JOIN_CUT_WORDS`), and the first half is never asked again nor
-    handed over alone (W3's P1 on #6572: "Make a file called beach.md." was
-    handed over and the rest, 3392 ms later, was not joined). A newer line
-    begun in the window ends the turn, journalled `…: a newer line began
-    within the join window: not asked again`. Once a request
+    Once a request
     (`agent_tasks::AskedAgain`, the last 8 requests kept): round 2's words
     are held too, said beside a call. Answered in words alone again (or
     asked again after an own tool and answered with no call), they are not
@@ -2656,7 +2647,7 @@ The product unit's test is `the_tasks_part_starts_with_no_targets_and_learns_the
     question holding "start", "begin", "hand", "send", "go" or "kick", and
     names an agent the voice knows, "agent", or the computer; "Shall I
     start a timer?" is none) is asked again the same way, named agent or
-    not, after the same join window, once a request
+    not, once a request
     (`agent_tasks::AskedAgain`). Its words were said as they streamed (the
     person heard the read-back and may say yes to it in the window; that
     yes is a newer line and ends this turn), so the note

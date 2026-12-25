@@ -5177,16 +5177,7 @@ lamp-c0a4) thì không đổi gì: OpenClaw vẫn là engine của đèn, và ph
   bằng `confirm_agent_task` thì chạy như đã gọi, không hỏi lại (P1 của
   Reviewer-lead trên #6786,
   `agent_tasks_named::an_agent_task_tool_with_the_agent_named_runs_as_called`).
-  Lần bắt này cũng chờ hết cửa sổ nối câu bên dưới; câu mới bắt đầu trong đó
-  được journal ghi `…: a newer line began within the join window: none run,
-  not asked again`. Chỉ hỏi lại khi cửa sổ nối câu (`JOIN_WITHIN`, 3 s tính từ lúc bắt đầu
-  trả lời, khoảng cuối câu nói) đã qua mà không có câu mới nào bắt đầu:
-  nửa sau của một lời nhờ có ngắt nghỉ, bắt đầu trong cửa sổ đó, được nối
-  vào nửa đầu (`PAI_JOIN_CUT_WORDS`), và nửa đầu không bao giờ bị hỏi lại
-  hay giao việc một mình (P1 của W3 trên #6572: "Make a file called
-  beach.md." đã được giao, phần còn lại đến sau 3392 ms và không được
-  nối). Câu mới bắt đầu trong cửa sổ sẽ kết thúc lượt này, journal ghi
-  `…: a newer line began within the join window: not asked again`. Mỗi
+  Mỗi
   request chỉ một lần (`agent_tasks::AskedAgain`, giữ 8 request gần nhất):
   lời của vòng 2 cũng bị giữ, chỉ nói khi có gọi hàm. Nếu vẫn chỉ trả lời
   bằng lời (hoặc được hỏi lại sau một công cụ riêng và không gọi hàm nào),

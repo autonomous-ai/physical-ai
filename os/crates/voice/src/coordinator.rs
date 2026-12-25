@@ -80,7 +80,6 @@ mod line_speech;
 mod lite_veto;
 mod model_refusing;
 mod notices;
-mod open_name;
 mod quiet_line;
 mod requested_media;
 use requested_media::RequestedMedia;
@@ -798,12 +797,6 @@ struct Rig {
     /// A line's words asked for at a pause (`PAI_SECOND_EARLY_FINALIZE`,
     /// [`early_finalize`]).
     early_finalize: bool,
-    /// A sound just after a line that ended before its name goes on from it
-    /// ([`open_name`], #2135): always on a lamp; a test rig may leave it off.
-    open_name: bool,
-    /// A sound just after a line that was only the lamp's name takes the turn
-    /// at once ([`open_name::called`]).
-    call_takes_next: bool,
     /// A due end of the line in hand held while the second route's words so
     /// far end unfinished (`PAI_SECOND_UNFINISHED_WAIT`, [`crate::unfinished_words`]).
     unfinished_wait: bool,
@@ -3269,7 +3262,9 @@ fn observe_provider_output(
         | ProviderOutput::PieceOver { .. }
         | ProviderOutput::RequestedAudio { .. } => {}
         // Tied to no turn: taken by the loop (#7418).
-        ProviderOutput::MakesUnderWay { .. } => {}
+        ProviderOutput::MakesUnderWay { .. }
+        | ProviderOutput::AnswersOwed { .. }
+        | ProviderOutput::AnswerLost { .. } => {}
         // The failed calls of a request, from the second worker, a process of
         // its own, for the turn's record (#8726).
         ProviderOutput::Cases {
@@ -3382,7 +3377,6 @@ fn flush_provider_input_with(
             | ProviderInput::Audio { request, .. }
             | ProviderInput::End { request, .. }
             | ProviderInput::Called { request, .. }
-            | ProviderInput::Voiced { request, .. }
             | ProviderInput::Paused { request, .. }
             | ProviderInput::StopWords { request, .. }
             | ProviderInput::LampSaid { request, .. }
@@ -3946,8 +3940,6 @@ fn spawn_rig(
         end_silence_blocks: options.end_silence_blocks,
         early_end_blocks: options.early_end_blocks,
         early_finalize: early_finalize::from_environment(),
-        open_name: true,
-        call_takes_next: open_name::call_takes_next_from_environment(),
         unfinished_wait: crate::unfinished_words::on(),
         faint_level: options.faint_level,
         playout_start: options.playout_start,
@@ -4903,9 +4895,6 @@ fn conversation_with_gate_inner(
     let simple_call = crate::second_provider::simple_call_on();
     #[cfg(test)]
     let simple_call = simple_call || TEST_SIMPLE_CALL.with(std::cell::Cell::get);
-    // The same caller (#9697 goal 2): with the one simple rule, each line's
-    // speech goes to the second route before its End ([`voiced_note`]).
-    let same_caller = simple_call;
     leases.keep(rig, owner, &mut stalls)?;
     // When the lamp’s name was last heard beginning.
     let mut name_began_us: Option<u64> = None;
@@ -4915,15 +4904,11 @@ fn conversation_with_gate_inner(
     let mut floor_held_for: Option<u64> = None;
     // The turn ended for an answer that is ready, till that answer begins.
     let mut answer_ready: Option<u64> = None;
+    // The newest line that waits for the mind's answer (`ProviderOutput::AnswersOwed`).
+    let mut answer_owed: Option<u64> = None;
     // The turn the lamp last ended, for speech that goes on with it
     // (`PAI_CUT_KEEPS_NAME`, #782). Never kept without the switch.
     let mut ended_turn: Option<EndedTurn> = None;
-    // The turn whose words ended before a name, and when its speech ended,
-    // for the name said next ([`open_name`], #2135).
-    let mut open_name_turn: Option<(u64, u64)> = None;
-    // The turn in hand that was only the lamp's name, and when its speech
-    // ended (the call taking the next line).
-    let mut call_turn: Option<(u64, u64)> = None;
     // The turn that was asked while the room was busy, and when the lamp
     // began to be heard answering it.
     let mut asked_in_busy_room: Option<u64> = None;
@@ -6640,10 +6625,17 @@ fn conversation_with_gate_inner(
             }
             match event {
                 ProviderOutput::Ready { setup_us } => {
+                    answer_owed = None;
                     record(
                         trace,
                         json!({"kind":"provider_ready_data_ignored","at_us":monotonic_us(),"setup_us":setup_us}),
                     )?;
+                }
+                ProviderOutput::AnswersOwed { newest } => answer_owed = newest,
+                ProviderOutput::AnswerLost { line } => {
+                    if let Some(says) = says.as_mut() {
+                        says.answer_lost(line, monotonic_us());
+                    }
                 }
                 ProviderOutput::MakesUnderWay { count, within_ms } => {
                     record(
@@ -6769,6 +6761,7 @@ fn conversation_with_gate_inner(
                     // answer, or said to it while a run is under way) ends
                     // the skill run the voice started (#8475).
                     stop_made_run("a stop said to the lamp");
+                    answer_owed = None;
                 }
                 // The second route's times for the request, recorded with the
                 // end of speech decision's time, for an A/B scored on each
@@ -6897,55 +6890,6 @@ fn conversation_with_gate_inner(
                             }
                             None => bus.heard(&text, finished, monotonic_us()),
                         }
-                    }
-                    // A line whose words end before a name, its answer
-                    // unheard: a sound begun just after its end goes on
-                    // from it (#2135). The second route
-                    // holds the answer meanwhile. Never the words.
-                    if request.is_none()
-                        && finished
-                        && let Some((turn, ended_us)) = open_name::opened(
-                            rig.open_name && rig.provider.role == "second",
-                            &text,
-                            reply
-                                .as_ref()
-                                .map(|current| (current.owner.turn(), answer_unheard(current))),
-                            speech_ended,
-                        )
-                    {
-                        open_name_turn = Some((turn, ended_us));
-                        eprintln!(
-                            "pai-voice: request {turn}: its words end before a name: a sound begun within 2.5 s of its end goes on from it (#2135)"
-                        );
-                        record(
-                            trace,
-                            json!({"kind":"open_name","turn":turn,"ended_at_us":ended_us,"at_us":monotonic_us()}),
-                        )?;
-                    }
-                    // A line that was only the lamp's name, its answer
-                    // unheard and held by the second route for the line
-                    // after it: a sound begun within 2.5 s of its end takes
-                    // the turn at once (the call taking the next line). Never
-                    // the words.
-                    if request.is_none()
-                        && finished
-                        && let Some((turn, ended_us)) = open_name::called(
-                            rig.call_takes_next && rig.provider.role == "second",
-                            &text,
-                            reply
-                                .as_ref()
-                                .map(|current| (current.owner.turn(), answer_unheard(current))),
-                            speech_ended,
-                        )
-                    {
-                        call_turn = Some((turn, ended_us));
-                        eprintln!(
-                            "pai-voice: request {turn}: only the lamp's name: a sound begun within 2.5 s of its end takes the turn at once"
-                        );
-                        record(
-                            trace,
-                            json!({"kind":"call_takes_next","turn":turn,"ended_at_us":ended_us,"at_us":monotonic_us()}),
-                        )?;
                     }
                     // What the lamp says is its own, not a stop said over it
                     // (#828, `heard-always`), stamped with when it will be
@@ -7764,31 +7708,17 @@ fn conversation_with_gate_inner(
                     // Nor for a sound that goes on where one was ended for an
                     // answer that is ready, until that answer begins.
                     // It is not dropped: the next line begins with it.
-                    let for_the_answer = reply.as_ref().is_some_and(|current| {
-                        answer_ready == Some(current.owner.turn())
-                            && current.local_input_ended
-                            && current.playback.is_none()
-                    });
+                    let for_the_answer = answer_ready.is_some()
+                        && match reply.as_ref() {
+                            Some(current) => {
+                                answer_ready == Some(current.owner.turn())
+                                    && current.local_input_ended
+                                    && current.playback.is_none()
+                            }
+                            // That sound's turn is over, the answer's not begun.
+                            None => says.as_ref().is_some_and(crate::say::Says::mind_answers),
+                        };
                     let holding = holding || for_the_answer;
-                    // A line ending before a name can carry its continuation
-                    // through normal admission, including the busy-room checks.
-                    let goes_on_from_name = open_name::goes_on(
-                        open_name_turn,
-                        reply
-                            .as_ref()
-                            .map(|current| (current.owner.turn(), answer_unheard(current))),
-                        candidate.first_read_at_us,
-                    );
-                    // The line after a bare name: decided at once, as the
-                    // name's carry waits for it; it is not marked as going on
-                    // from that line, which the second route joins itself.
-                    let after_the_call = open_name::goes_on(
-                        call_turn,
-                        reply
-                            .as_ref()
-                            .map(|current| (current.owner.turn(), answer_unheard(current))),
-                        candidate.first_read_at_us,
-                    );
                     // A held line released by the ReSpeaker Lite's veto
                     // (#12837) passed these as it was first decided.
                     let lite_release = lite_released.take();
@@ -7992,7 +7922,7 @@ fn conversation_with_gate_inner(
                             if fresh
                                 && rig.provider.role == "second"
                                 && !lamps_voice_heard(reply.as_ref())
-                                && veto.holds(goes_on_from_name || after_the_call) =>
+                                && veto.holds() =>
                         {
                             let line = accepted.candidate.trigger_sequence;
                             let Some(accepted) = veto.hold(line, accepted) else {
@@ -8124,7 +8054,6 @@ fn conversation_with_gate_inner(
                         lamp_words_ended_us,
                         accepted.candidate.trigger_read_at_us,
                     );
-                    keep_rest_of_line(&phrases, reply.as_ref());
                     let stopped_its_voice = stopped_by.take().is_some_and(|last| {
                         let first = accepted.audio.first();
                         first.is_some_and(|block| block.sequence <= last)
@@ -8143,7 +8072,6 @@ fn conversation_with_gate_inner(
                         accepted,
                         provider_session,
                         continues,
-                        goes_on_from_name,
                         took_over,
                         stop_untold.take_for(provider_session, monotonic_us()),
                         heard_of_cut,
@@ -8193,20 +8121,6 @@ fn conversation_with_gate_inner(
                         }
                     }
                     last_publish = monotonic_us();
-                    if goes_on_from_name {
-                        open_name_turn = None;
-                        eprintln!(
-                            "pai-voice: request {}: goes on from the line that ended before its name (#2135)",
-                            reply.as_ref().map_or(0, |current| current.owner.turn())
-                        );
-                    }
-                    if after_the_call {
-                        call_turn = None;
-                        eprintln!(
-                            "pai-voice: request {}: the line after the bare name, taken at once",
-                            reply.as_ref().map_or(0, |current| current.owner.turn())
-                        );
-                    }
                     if took_over {
                         took_over_turn = reply.as_ref().map(|current| current.owner.turn());
                     }
@@ -8520,17 +8434,6 @@ fn conversation_with_gate_inner(
                             provider_queue_bound + lite_backlog,
                         ) {
                             provider_queue.push_back(called);
-                        }
-                        if let Some(voiced) = voiced_note(
-                            same_caller,
-                            &speech_levels,
-                            input_end_us,
-                            current.owner.turn(),
-                            current.local_only.is_some(),
-                            snapshot.microphone_generation(),
-                            (provider_queue.len(), provider_queue_bound + lite_backlog),
-                        ) {
-                            provider_queue.push_back(voiced);
                         }
                         queue_input_end(
                             &mut provider_queue,
@@ -9068,12 +8971,22 @@ fn conversation_with_gate_inner(
         // pai-skills reads the topic (`PAI_SKILL_SAY_WAITS`, #8773, #9062),
         // and only a person's turn is one.
         let origin = reply.as_ref().map(|current| current.notice.origin());
+        // A line's turn is over while the mind answers it: the lamp thinks, with
+        // no turn, until the answer's own begins.
+        if snapshot.microphone_permission() != Permission::Allowed {
+            answer_owed = None;
+        }
+        let answering = reply.is_none()
+            && snapshot.microphone_permission() == Permission::Allowed
+            && (answer_owed.is_some() || says.as_ref().is_some_and(crate::say::Says::mind_answers));
+        let phase = voice_phase(snapshot, origin, held, listen_first)
+            .or(answering.then_some(crate::ring_wire::RingPhase::Waiting));
         // The memory's nightly pass begins nothing during a person's turn.
-        crate::nightly::talk(persons_turn(snapshot, reply.as_ref()));
+        crate::nightly::talk(answering || persons_turn(snapshot, reply.as_ref()));
         if let Some(talk) = talk.as_mut() {
             talk.voice(
-                crate::bus_out::voice_of(voice_phase(snapshot, origin, held, listen_first)),
-                persons_turn(snapshot, reply.as_ref()),
+                crate::bus_out::voice_of(phase),
+                answering || persons_turn(snapshot, reply.as_ref()),
                 clock,
             );
         }
@@ -9082,7 +8995,7 @@ fn conversation_with_gate_inner(
                 bus.sounded(current.owner.turn());
             }
             bus.settle(reply.is_some(), monotonic_us());
-            tell_voice_of_turn(bus, snapshot, origin, held, listen_first, clock);
+            bus.state(phase, clock);
             bus.set_could_not_start(controls.as_ref().map_or(0, HandControls::could_not_start));
             bus.set_ring_off(rig.ring.off_for_good());
             bus.set_chat_key_refused(key_refusals.said(clock));
@@ -9141,7 +9054,10 @@ fn conversation_with_gate_inner(
             if agent_route(&rig.provider.role) {
                 bus.sentences(phrases.sentences(turn), clock);
             }
-            bus.answers(phrases.answering(turn), clock);
+            // Else the line that waits for its answer, so that no remark of the
+            // lamp's own begins just before it.
+            let owed = || answer_owed.and_then(crate::hearing::line_of);
+            bus.answers(phrases.answering(turn).or_else(owed), clock);
         }
         if let Some(out) = expression_out.as_mut() {
             // The first sound of an answer that has come and is not yet
@@ -9938,7 +9854,7 @@ fn conversation_with_gate_inner(
                 last_publish = monotonic_us();
             }
             let at_us = monotonic_us();
-            let now_is = skill_sound_now(
+            let mut now_is = skill_sound_now(
                 SoundGates {
                     at_us,
                     paused,
@@ -9966,6 +9882,15 @@ fn conversation_with_gate_inner(
                 },
                 says,
             );
+            // A sound with no words was ended for an answer: that answer waits
+            // for no pause in it.
+            if answer_ready.is_some() && reply.is_none() {
+                if says.mind_answers() {
+                    now_is.talked_over = false;
+                } else {
+                    answer_ready = None;
+                }
+            }
             // A paired computer's exact line first: it waits while the
             // person talks, where a skill's sound is refused.
             if let Some(now_state) = play_stream(
@@ -11615,19 +11540,6 @@ fn persons_turn(snapshot: Snapshot, reply: Option<&Reply>) -> bool {
     snapshot.input_active() || reply.is_some_and(|current| current.input_sequence > 0)
 }
 
-/// The room sees on `voice/state` the phase [`voice_phase`] says of the
-/// owned turn.
-fn tell_voice_of_turn(
-    bus: &mut crate::bus_out::BusOut,
-    snapshot: Snapshot,
-    origin: Option<SpeechOrigin>,
-    held: bool,
-    listen_first: bool,
-    at_us: u64,
-) {
-    bus.state(voice_phase(snapshot, origin, held, listen_first), at_us);
-}
-
 /// Whether the reply in hand is cut by the care hold (`PAI_CARE_LINE`,
 /// #7689): the hold holds, and the reply is a say nobody asked for
 /// ([`crate::say::Ticket::unasked`]). The person's own turn, a reminder, a
@@ -11896,6 +11808,7 @@ fn play_exact_line(
                 session,
                 privacy_generation,
                 name,
+                answers: !ticket.unasked(),
             };
         }
         ticket.begun(monotonic_us());
@@ -12676,25 +12589,6 @@ fn asker_cut(reply: Option<&Reply>, phrases: &crate::phrases::Phrases) -> Option
         })
 }
 
-/// What was not said whole of the mind's own line `reply`, as a newer line
-/// cuts it, kept for that line: with no words, it says the rest (#11514).
-fn keep_rest_of_line(phrases: &crate::phrases::Phrases, reply: Option<&Reply>) {
-    let Some(current) = reply.filter(|reply| reply.notice.origin() == SpeechOrigin::ExactLine)
-    else {
-        return;
-    };
-    let words = current
-        .say
-        .as_ref()
-        .and_then(crate::say::Ticket::minds_words);
-    if let Some(words) = words {
-        let (ends, put) = current.notice.laid();
-        let handed = current.notice.handed();
-        let rest = crate::phrases::rest_of_line(&words, &ends, put, handed);
-        phrases.line_cut(current.owner.turn(), rest);
-    }
-}
-
 /// With `on` (`PAI_SAID_AS_HEARD`), what a Stop that cut `cancelled` keeps
 /// for the next line on its session: how much of it was played, and that
 /// session.
@@ -12764,9 +12658,6 @@ fn commit_admitted_input(
     accepted: Accepted,
     provider_session: u64,
     continues: bool,
-    // It goes on from a line that ended before its name, whose words the
-    // second route asks with its own (#2135).
-    goes_on_from_name: bool,
     // It takes over from the lamp's own answer: its End, if queued here, says so (#926).
     cut_in: bool,
     // The Stop this request tells of, when it is the first after one
@@ -12837,19 +12728,15 @@ fn commit_admitted_input(
     if let Some(cut) = heard_of_cut {
         admitted["heard_of_cut"] = json!({"request":cut.request,"samples":cut.samples});
     }
-    if goes_on_from_name {
-        admitted["goes_on_from_its_name"] = json!(true);
-    }
     record(trace, admitted)?;
     provider_queue.push_back(ProviderInput::Start {
         session: provider_session,
         request: turn.turn(),
         privacy_generation: snapshot.microphone_generation(),
-        // The same utterance going on after the lamp ended it (#782). The
-        // model is told of a cut only after an end sent early, or here when
-        // it goes on from a line that ended before its name.
+        // The same utterance going on after the lamp ended it (#782).
         continues,
-        continues_cut_off: goes_on_from_name,
+        // Said only of a line whose end was sent early and given up.
+        continues_cut_off: false,
         // Said with a reply in hand: no staff's note. Its voice is judged
         // unless the lamp's could be heard (`over_the_lamps_voice`, #829).
         over_the_lamp: replacing,
@@ -13608,37 +13495,6 @@ fn call_note(
             request,
             privacy_generation,
         })
-}
-
-/// With the one simple rule (the same caller, #9697): the line's speech by the
-/// detector, to go just before its end ([`ProviderInput::Voiced`]): its
-/// blocks scored 0.5 or more (`speech_levels`, kept 8 s), the span from the
-/// first of them to the line's last block read at `ended_us`, and their
-/// levels' middle and upper tenth. None without the simple rule, for a local-only
-/// turn, or a queue at its bound, whose last slot is the End's.
-fn voiced_note(
-    on: bool,
-    speech_levels: &VecDeque<(u64, u8)>,
-    ended_us: u64,
-    request: u64,
-    local_only: bool,
-    privacy_generation: u64,
-    (queued, pcm_bound): (usize, usize),
-) -> Option<ProviderInput> {
-    if !on || local_only || queued >= pcm_bound {
-        return None;
-    }
-    let began_us = speech_levels.front().map_or(ended_us, |(at, _)| *at);
-    let mut levels: Vec<u8> = speech_levels.iter().map(|(_, level)| *level).collect();
-    levels.sort_unstable();
-    Some(ProviderInput::Voiced {
-        request,
-        privacy_generation,
-        blocks: u32::try_from(levels.len()).unwrap_or(u32::MAX),
-        span_ms: u32::try_from(ended_us.saturating_sub(began_us) / 1_000).unwrap_or(u32::MAX),
-        median: levels.get(levels.len() / 2).copied().unwrap_or(0),
-        upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
-    })
 }
 
 /// The endpoint has one explicit slot after the PCM threshold. It cannot
@@ -14973,8 +14829,6 @@ mod tests {
             end_silence_blocks: None,
             early_end_blocks: None,
             early_finalize: false,
-            open_name: false,
-            call_takes_next: false,
             unfinished_wait: false,
             faint_level: None,
             microphone: crate::options::Microphone::Mic2,

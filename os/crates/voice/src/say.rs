@@ -1879,13 +1879,6 @@ impl Ticket {
         })
     }
 
-    /// [`Self::words`] of a line the mind says of its own ([`MIND_SKILL`]).
-    /// No other asker's: a skill, an app or a computer is told its line was
-    /// dropped and may ask it again.
-    pub(crate) fn minds_words(&self) -> Option<Vec<String>> {
-        (self.skill == MIND_SKILL).then(|| self.words())?
-    }
-
     /// The line this ticket plays, as `voice/line` tells it: an exact or
     /// cached line taken to play. None for a clip, a sound or a model's
     /// turn, whose words the voice does not hold.
@@ -2779,6 +2772,25 @@ impl Says {
         self.expire(now_us);
     }
 
+    /// Asks for a turn to say that the line `line` has no answer: what is kept
+    /// for it is a failed one.
+    pub fn answer_lost(&mut self, line: String, now_us: u64) {
+        const WITHIN_US: u64 = 10_000_000;
+        let (answer, _) = mpsc::channel();
+        self.order += 1;
+        self.waiting.push(Waiting {
+            request: Request::for_talk(line, true, Some(now_us + WITHIN_US)),
+            answer,
+            guard: None,
+            gone: None,
+            cancel: Cancel::default(),
+            expires_at_us: now_us + WITHIN_US,
+            order: self.order,
+            asked_at_us: now_us,
+            held_since_us: None,
+        });
+    }
+
     /// Answers those not begun by `now_us` `expired`, an ask its asker
     /// cancelled `dropped` ([`STOPPED_BY_ASKER`]), and a turn start
     /// whose asker went while it waited `dropped` ([`ASKER_GONE`]): a
@@ -2866,6 +2878,7 @@ impl Says {
         let name = name.clone();
         let waiting = self.waiting.remove(index);
         self.begun_after_hold(&waiting);
+        let answers = waiting.request.answers;
         Some((
             name,
             Ticket {
@@ -2878,7 +2891,9 @@ impl Says {
                 line: waiting.request.line,
                 said: None,
                 pieces: None,
-                unasked: true,
+                // An answer is what a person asked for, also after words of
+                // self-harm: no care hold cuts it.
+                unasked: !answers,
                 moment: false,
             },
         ))
@@ -6616,21 +6631,28 @@ mod tests {
         talk.voice(Voice::Listening, true, 10 * S);
         let (mut says, ask) = Says::by_hand();
         let mut answers = Vec::new();
-        for second in 20..620 {
-            if (second - 20) % 130 == 0 {
+        let mut asks = |second: u64| {
+            if (second - 20).is_multiple_of(130) {
                 let (line, answered) = skills_ask("seen", 120_000, second * S);
                 ask.send(line).unwrap();
                 answers.push(answered);
             }
+        };
+        for second in 20..620 {
+            asks(second);
             assert_eq!(pass(&mut says, &talk, true, 10 * S, second * S), None);
             assert!(says.waiting() <= 1, "{second} s: {} wait", says.waiting());
         }
-        assert_eq!(answers.len(), 5);
+        // Its asker goes on after the talk.
         talk.voice(Voice::Resting, false, 620 * S);
         let said: Vec<_> = (620..760)
-            .filter_map(|second| pass(&mut says, &talk, true, 620 * S, second * S))
+            .filter_map(|second| {
+                asks(second);
+                pass(&mut says, &talk, true, 620 * S, second * S)
+            })
             .collect();
-        assert!(said.len() <= 1, "{said:?}");
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(answers.len(), 6);
         for (n, answered) in answers.iter().enumerate().take(4) {
             assert_eq!(
                 answered.try_iter().collect::<Vec<_>>(),

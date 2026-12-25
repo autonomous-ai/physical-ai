@@ -857,6 +857,15 @@ impl Act {
                 self.more(call, request.id, piece, now_us);
                 return;
             }
+            // An answer that ends with no words is no act: it tells the voice that its line gets
+            // none. It takes no turn, so a stop, which leaves many lines so, never holds it back.
+            if piece.has_nothing()
+                && let Some(ask) = self.turns.ask(&request, now_us)
+            {
+                self.parts.send(ask);
+                self.asking.push((request.id, call));
+                return;
+            }
             if !self.pieces.first(&request.id, piece) {
                 self.reply(call, given());
                 return;

@@ -639,7 +639,36 @@ impl Grown {
         let same_stay =
             before.seen > self.stay_over && now.came.saturating_sub(before.seen) < STAY_US;
         let since = if same_stay { before.since } else { now.came };
-        self.tell_as(face, &before.track.clone(), since);
+        let (track, gone) = (before.track.clone(), before.seen);
+        self.tell_as(face, &track, since);
+        if same_stay {
+            self.the_other_one(gone);
+        }
+    }
+
+    /// Two were lost in the look at `gone`, and the eyes know now which of the new faces is the one:
+    /// the other new face goes on with the other one's stay, as [`Self::lost`] could not say while
+    /// it might have been either's, and like there only if they came within [`STAY_US`] of it.
+    /// Nobody's when more than one is new, or was lost in that look.
+    fn the_other_one(&mut self, gone: u64) {
+        let Some((_, seen)) = &self.faces else {
+            return;
+        };
+        let in_look = |track: &str| seen.iter().any(|face| face.track == track);
+        let mut lost = (self.tracks.iter())
+            .filter(|kept| kept.seen == gone && !in_look(&kept.track))
+            .map(|kept| (kept.track.clone(), kept.since));
+        let mut new = (self.tracks.iter())
+            .filter(|kept| seen.iter().any(|face| face.id == kept.id))
+            .filter(|kept| kept.track == kept.face && kept.person.is_none())
+            .filter(|kept| kept.came > gone && kept.came - gone < STAY_US)
+            .map(|kept| kept.face.clone());
+        let ((Some((track, since)), None), (Some(face), None)) =
+            ((lost.next(), lost.next()), (new.next(), new.next()))
+        else {
+            return;
+        };
+        self.tell_as(&face, &track, since);
     }
 
     /// `face`, taken for a lost one, is told as itself from now on, since it came.

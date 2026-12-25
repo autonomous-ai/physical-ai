@@ -2062,14 +2062,8 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     let bus = pai_bus::Bus::new(&folder).unwrap();
     let mut out = crate::bus_out::BusOut::on(&bus).unwrap();
-    tell_voice_of_turn(
-        &mut out,
-        owner.snapshot(now()).unwrap(),
-        Some(origin),
-        false,
-        false,
-        monotonic_us(),
-    );
+    let phase = voice_phase(owner.snapshot(now()).unwrap(), Some(origin), false, false);
+    out.state(phase, monotonic_us());
     let message = bus.latest(pai_msgs::VoiceState::TOPIC).unwrap().unwrap();
     assert_eq!(
         message.parse::<pai_msgs::VoiceState>().unwrap().state,
@@ -2105,7 +2099,7 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
                     signs: quiet_line::Signs,
                     snapshot: Snapshot| {
         let held = quiet.holds(simple, Some(turn), signs, monotonic_us());
-        tell_voice_of_turn(&mut out, snapshot, None, held, false, monotonic_us());
+        out.state(voice_phase(snapshot, None, held, false), monotonic_us());
         bus.latest(pai_msgs::VoiceState::TOPIC)
             .unwrap()
             .unwrap()
