@@ -459,7 +459,12 @@ impl Mind {
         // A program's note has no question that eyes could answer: the thinking saw for itself. Nor
         // did anybody ask in it what is in their accounts.
         if !line.is_note() {
-            tools.extend(self.senses.account_reads());
+            tools.extend(self.senses.account_tools());
+            if let Some(waits) = self.waits_note() {
+                system.push_str("\n\n");
+                system.push_str(&waits);
+                tools.push(crate::accounts::Waits::tool());
+            }
             tools.extend(crate::see::tool());
             // A call with nothing in it that can be read is offered nothing, below.
             if !line.all_words().trim().is_empty() {

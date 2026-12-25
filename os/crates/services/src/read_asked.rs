@@ -118,6 +118,7 @@ fn offered_now(private_room: bool, links: &[Value]) -> ServicesOffered {
         .collect();
     ServicesOffered {
         read: tools::read_of(&codes),
+        write: tools::write_of(&codes),
     }
 }
 

@@ -276,11 +276,7 @@ pub fn read_of(linked: &[&str]) -> Option<OfferedFunction> {
     let told = told.join("; ");
     let mut parameters = catalog()["tools"][1]["parameters"].take();
     if let Some(fields) = parameters["properties"].as_object_mut() {
-        let taken = |field: &String| {
-            told.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                .any(|word| word == field)
-        };
-        fields.retain(|field, _| taken(field));
+        keep_the_told(fields, &told);
         let codes: Vec<&str> = whats.iter().map(|(code, _)| *code).collect();
         let mut kinds: Vec<&str> = Vec::new();
         for kind in codes.iter().flat_map(|code| reads::kinds(code)) {
@@ -302,6 +298,58 @@ pub fn read_of(linked: &[&str]) -> Option<OfferedFunction> {
         ),
         parameters,
     })
+}
+
+/// [`WRITE`] for the accounts `linked` (their codes), as the talk is given it: what each takes, and
+/// only the arguments those need. None when nothing linked takes a change.
+pub fn write_of(linked: &[&str]) -> Option<OfferedFunction> {
+    let actions: Vec<(&str, String)> = (linked.iter())
+        .filter_map(|code| catalog::service(code))
+        .filter_map(|service| Some((service.code, writes::actions_told(service)?)))
+        .collect();
+    if actions.is_empty() {
+        return None;
+    }
+    let told: Vec<String> = (actions.iter())
+        .map(|(code, actions)| format!("{code}: {actions}"))
+        .collect();
+    let told = told.join("; ");
+    let codes: Vec<&str> = actions.iter().map(|(code, _)| *code).collect();
+    let mut parameters = catalog()["tools"][2]["parameters"].take();
+    if let Some(fields) = parameters["properties"].as_object_mut() {
+        keep_the_told(fields, &told);
+        fields.insert("service".into(), json!({"type": "string", "enum": codes}));
+        fields.insert(
+            "action".into(),
+            string("What to do, one of the service's own."),
+        );
+        // Theirs say more than an id: the actions, which are told here already.
+        for (id, about) in [
+            ("event_id", "An event's id, as a read gave it."),
+            ("draft_id", "A draft's id, as a read gave it."),
+        ] {
+            if let Some(field) = fields.get_mut(id) {
+                *field = string(about);
+            }
+        }
+    }
+    Some(OfferedFunction {
+        description: format!(
+            "Send, make or change something in the accounts they linked to you, when they ask for it: a \
+             mail, an event, a file, a post. This makes it ready and changes nothing: a little later you \
+             read it to them, and it is done once they say yes. What each takes, with its arguments: \
+             {told}."
+        ),
+        parameters,
+    })
+}
+
+/// Only the `fields` that `told` names stay.
+fn keep_the_told(fields: &mut serde_json::Map<String, Value>, told: &str) {
+    fields.retain(|field, _| {
+        told.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .any(|word| word == field)
+    });
 }
 
 /// Write `tools.json` in `dir` whole (beside, then renamed), readable by

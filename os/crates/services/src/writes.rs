@@ -7,7 +7,7 @@
 //! Gmail's `save_draft`, over an app password's link only, goes the same
 //! two phases and is saved in Drafts, never sent; a saved draft is changed or
 //! deleted by its id the same way ([`prepare_draft_edit`]).
-use crate::catalog::{self, FACEBOOK_VERSION, Method};
+use crate::catalog::{self, FACEBOOK_VERSION, Method, Service};
 use crate::mail::{self, Outgoing};
 use crate::reads::{self, page_id};
 use crate::store::Entry;
@@ -127,6 +127,20 @@ pub const ACTIONS: &[(&str, &str)] = &[
         "create_doc or create_file {title, text}, create_sheet {title, rows}",
     ),
 ];
+
+/// What `service` takes, each with its arguments, as the talk is told it. None for one that takes no
+/// change.
+pub fn actions_told(service: &Service) -> Option<String> {
+    if service.mcp.is_some() {
+        return Some(MCP_ACTIONS.to_owned());
+    }
+    let (_, actions) = ACTIONS.iter().find(|(code, _)| *code == service.code)?;
+    Some(match service.code {
+        "gmail" => format!("{actions}, {GMAIL_DRAFT_EDITS}"),
+        "google_calendar" => format!("{actions}, {CALENDAR_EDITS}"),
+        _ => (*actions).to_owned(),
+    })
+}
 
 /// What a Gmail link that can't save a draft answers `save_draft`: a
 /// Google sign-in's (`gmail-app`, or `gmail` made with one). Its own words

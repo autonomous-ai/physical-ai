@@ -32,7 +32,7 @@ with pai.connect("lamp-xxxx.local"):                    # your lamp's name or ad
 - **[Brain](#brain)**: [`actions/coverage`](#topic-actions-coverage), [`actions/done`](#topic-actions-done), [`apps/call`](#topic-apps-call), [`apps/called`](#topic-apps-called), [`apps/context`](#topic-apps-context), [`apps/help`](#topic-apps-help), [`apps/installed`](#topic-apps-installed), [`apps/said`](#topic-apps-said), [`apps/took`](#topic-apps-took), [`apps/tools`](#topic-apps-tools), [`apps/trigger`](#topic-apps-trigger), [`apps/triggers`](#topic-apps-triggers), [`attachments/arrived`](#topic-attachments-arrived), [`chat/in`](#topic-chat-in), [`chat/out`](#topic-chat-out), [`devices/answer`](#topic-devices-answer), [`devices/ask`](#topic-devices-ask), [`devices/event`](#topic-devices-event), [`memory/ahead`](#topic-memory-ahead), [`memory/forget_calls`](#topic-memory-forget_calls), [`memory/forgot`](#topic-memory-forgot), [`memory/forgot_one`](#topic-memory-forgot_one), [`memory/pages`](#topic-memory-pages), [`memory/rules`](#topic-memory-rules), [`memory/today`](#topic-memory-today), [`memory/week`](#topic-memory-week), [`messages/out`](#topic-messages-out), [`policy/decisions`](#topic-policy-decisions), [`reports/request`](#topic-reports-request), [`reports/state`](#topic-reports-state), [`schedule/due`](#topic-schedule-due), [`schedule/next`](#topic-schedule-next), [`skills/ask`](#topic-skills-ask), [`skills/brief/reply`](#topic-skills-brief-reply), [`skills/brief/request`](#topic-skills-brief-request), [`skills/changed`](#topic-skills-changed), [`skills/events`](#topic-skills-events), [`skills/folder`](#topic-skills-folder), [`skills/holds`](#topic-skills-holds), [`skills/impulses`](#topic-skills-impulses), [`skills/open/reply`](#topic-skills-open-reply), [`skills/open/request`](#topic-skills-open-request), [`skills/push_kept`](#topic-skills-push_kept), [`skills/run/reply`](#topic-skills-run-reply), [`skills/run/request`](#topic-skills-run-request), [`skills/tasks`](#topic-skills-tasks), [`skills/tools`](#topic-skills-tools), [`tasks/approvals`](#topic-tasks-approvals), [`tasks/engines`](#topic-tasks-engines), [`tasks/progress`](#topic-tasks-progress), [`tasks/request`](#topic-tasks-request), [`tasks/sign_in`](#topic-tasks-sign_in), [`tasks/status`](#topic-tasks-status), [`tasks/step`](#topic-tasks-step), [`think/slow/events`](#topic-think-slow-events), [`world/doing`](#topic-world-doing), [`world/events`](#topic-world-events), [`world/state`](#topic-world-state)
 - **[Privacy](#privacy)**: [`privacy/observation`](#topic-privacy-observation), [`privacy/state`](#topic-privacy-state), [`privacy/switch`](#topic-privacy-switch)
 - **[System](#system)**: [`account/state`](#topic-account-state), [`board/heat`](#topic-board-heat), [`board/state`](#topic-board-state), [`diagnostics`](#topic-diagnostics), [`logs`](#topic-logs), [`robot/health`](#topic-robot-health), [`robot/online`](#topic-robot-online), [`robot/outcome`](#topic-robot-outcome), [`robot/pause`](#topic-robot-pause), [`robot/selftest`](#topic-robot-selftest), [`robot/shutdown_request`](#topic-robot-shutdown_request), [`update/check`](#topic-update-check), [`update/engine_install`](#topic-update-engine_install), [`update/status`](#topic-update-status)
-- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/pause`](#topic-call-pause), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/mute/reply`](#topic-gate-mute-reply), [`gate/mute/request`](#topic-gate-mute-request), [`gate/muted`](#topic-gate-muted), [`gate/senses`](#topic-gate-senses), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`services/offered`](#topic-services-offered), [`services/read/reply`](#topic-services-read-reply), [`services/read/request`](#topic-services-read-request), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
+- **[Other](#other)**: [`act/ask/reply`](#topic-act-ask-reply), [`act/ask/request`](#topic-act-ask-request), [`act/library`](#topic-act-library), [`act/now`](#topic-act-now), [`act/progress`](#topic-act-progress), [`act/request`](#topic-act-request), [`act/turns`](#topic-act-turns), [`brain/calls`](#topic-brain-calls), [`brain/config`](#topic-brain-config), [`brain/cut`](#topic-brain-cut), [`brain/reply`](#topic-brain-reply), [`brain/run`](#topic-brain-run), [`brain/turn`](#topic-brain-turn), [`call/pause`](#topic-call-pause), [`call/verdict`](#topic-call-verdict), [`cloud/model_calls`](#topic-cloud-model_calls), [`consent/state`](#topic-consent-state), [`gate/ask_stop/reply`](#topic-gate-ask_stop-reply), [`gate/ask_stop/request`](#topic-gate-ask_stop-request), [`gate/hold`](#topic-gate-hold), [`gate/mute/reply`](#topic-gate-mute-reply), [`gate/mute/request`](#topic-gate-mute-request), [`gate/muted`](#topic-gate-muted), [`gate/senses`](#topic-gate-senses), [`hearing/line`](#topic-hearing-line), [`hearing/turn`](#topic-hearing-turn), [`mind/decision`](#topic-mind-decision), [`mind/hear/reply`](#topic-mind-hear-reply), [`mind/hear/request`](#topic-mind-hear-request), [`mind/moment/reply`](#topic-mind-moment-reply), [`mind/moment/request`](#topic-mind-moment-request), [`mind/state`](#topic-mind-state), [`mind/turn`](#topic-mind-turn), [`peek/monitor`](#topic-peek-monitor), [`seen/opt_in`](#topic-seen-opt_in), [`services/linked/reply`](#topic-services-linked-reply), [`services/linked/request`](#topic-services-linked-request), [`services/offered`](#topic-services-offered), [`services/prepare/reply`](#topic-services-prepare-reply), [`services/prepare/request`](#topic-services-prepare-request), [`services/read/reply`](#topic-services-read-reply), [`services/read/request`](#topic-services-read-request), [`services/send/reply`](#topic-services-send-reply), [`services/send/request`](#topic-services-send-request), [`setup/language`](#topic-setup-language), [`setup/meeting`](#topic-setup-meeting), [`setup/voice`](#topic-setup-voice), [`setup/zone`](#topic-setup-zone), [`thought/listening`](#topic-thought-listening), [`thought/step`](#topic-thought-step)
 
 ## Body
 
@@ -6691,9 +6691,13 @@ Topics no group above takes.
 | [`seen/opt_in`](#topic-seen-opt_in) | `pai_msgs/SeenOptIn` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Whether the owner's opt-in to seen activity stands as `pai-seen` holds it (#6543, seen.md): `on`, yes or no, with no name, time or word; no fresh value is no. |
 | [`services/linked/reply`](#topic-services-linked-reply) | `pai_msgs/ServicesLinkedReply` | event | as it happens | not seen on the lamp read | `{linked: [{name, ended?}]}` from `pai-services`: each service once, by the name a person says, `ended` when it has to be linked again. |
 | [`services/linked/request`](#topic-services-linked-request) | `pai_msgs/ServicesLinkedRequest` | event | as it happens | not seen on the lamp read | A person asked which of their accounts are linked (contract 0.191): `pai-mind` asks, and `pai-control` for an agent with the line its work was asked for in (0.207), `{line}` |
-| [`services/offered`](#topic-services-offered) | `pai_msgs/ServicesOffered` | latest | as it happens | not seen on the lamp read | The function that reads the accounts linked now (contract 0.273): `{read?: {description, parameters}}` from `pai-services`. |
+| [`services/offered`](#topic-services-offered) | `pai_msgs/ServicesOffered` | latest | as it happens | not seen on the lamp read | The function that reads the accounts linked now (contract 0.273): `{read?, write?}` from `pai-services`, each `{description, parameters}`; `write` makes a change in one ready (0.276). |
+| [`services/prepare/reply`](#topic-services-prepare-reply) | `pai_msgs/ServicesPrepareReply` | event | as it happens | not seen on the lamp read | `{ready: {id, read_back, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. |
+| [`services/prepare/request`](#topic-services-prepare-request) | `pai_msgs/ServicesPrepareRequest` | event | as it happens | not seen on the lamp read | A change in a linked account to make ready, asked by `pai-mind` for a person's line (contract 0.276): `{line, args}`. |
 | [`services/read/reply`](#topic-services-read-reply) | `pai_msgs/ServicesReadReply` | event | as it happens | not seen on the lamp read | `{result}`, what the account holds, or `{why}`, why nothing was read, in words a person can be told. |
 | [`services/read/request`](#topic-services-read-request) | `pai_msgs/ServicesReadRequest` | event | as it happens | not seen on the lamp read | One read in a linked account, asked by `pai-mind` for a person's line: `{line, args}`, `args` as that function takes them |
+| [`services/send/reply`](#topic-services-send-reply) | `pai_msgs/ServicesSendReply` | event | as it happens | not seen on the lamp read | `{result}`, what was done, or `{why}`. |
+| [`services/send/request`](#topic-services-send-request) | `pai_msgs/ServicesSendRequest` | event | as it happens | not seen on the lamp read | Their answer to what was read back, by `pai-act` alone: `{line, id, yes}` |
 | [`setup/language`](#topic-setup-language) | `pai_msgs/SetupLanguage` | latest | as it happens | not seen on the lamp read | The owner's language as setup keeps it (`{language: "en" \\| "vi" \\| "ja" \\| "zh" \\| "ko" \\| "fr" \\| "da" \\| "es" \\| null}`), published kept by `pai-setup` at each start of the lamp (`pai-se`… |
 | [`setup/meeting`](#topic-setup-meeting) | `pai_msgs/SetupMeeting` | latest | as it happens | not seen on the lamp read | What a new lamp has met since it was set up (`{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`, contract 0.212): each the time it came true, and whether the first updat… |
 | [`setup/voice`](#topic-setup-voice) | `pai_msgs/SetupVoice` | latest | as it happens | not seen on the lamp read | The voice the lamp speaks in (`{voice: "Brian" \\| null, own?: "HeyGen"}`): the one chosen, else the language's; `own` names the service when it is the person's own, with `voice` null where the ser… |
@@ -8099,13 +8103,14 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/ServicesOffered` v1 · **Kind** latest · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The function that reads the accounts linked now (contract 0.273): `{read?: {description, parameters}}` from `pai-services`. Empty while nothing can be read. It stays on the lamp
+The function that reads the accounts linked now (contract 0.273): `{read?, write?}` from `pai-services`, each `{description, parameters}`; `write` makes a change in one ready (0.276). Empty while nothing is linked. It stays on the lamp
 
 Fields of `ServicesOffered` (`crates/msgs/src/services_read.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
 | `read` | object, see [`OfferedFunction`](#type-offeredfunction) (may be absent) | — | The function that reads them: what each has to read. |
+| `write` | object, see [`OfferedFunction`](#type-offeredfunction) (may be absent) | — | The function that makes a change in them ready (contract 0.276): a mail, an event. |
 
 Example values (made up from the type, not from a lamp):
 
@@ -8114,7 +8119,63 @@ Example values (made up from the type, not from a lamp):
   "read": {
     "description": "example",
     "parameters": {}
+  },
+  "write": {
+    "description": "example",
+    "parameters": {}
   }
+}
+```
+
+<a id="topic-services-prepare-reply"></a>
+
+### `services/prepare/reply`
+
+**Type** `pai_msgs/ServicesPrepareReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+`{ready: {id, read_back, waits_ms}}`, what waits for their yes, or `{why}`, in words a person can be told. One of the two
+
+Fields of `ServicesPrepareReply` (`crates/msgs/src/services_write.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `ready` | object, see [`Prepared`](#type-prepared) (may be absent) | — | — |
+| `why` | string (may be absent) | — | Why nothing was made ready, in words a person can be told. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "ready": {
+    "id": "example",
+    "read_back": "example",
+    "waits_ms": 1
+  },
+  "why": "example"
+}
+```
+
+<a id="topic-services-prepare-request"></a>
+
+### `services/prepare/request`
+
+**Type** `pai_msgs/ServicesPrepareRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+A change in a linked account to make ready, asked by `pai-mind` for a person's line (contract 0.276): `{line, args}`. It changes nothing
+
+Fields of `ServicesPrepareRequest` (`crates/msgs/src/services_write.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `line` | string | — | The line it was asked in. |
+| `args` | any JSON | — | The arguments of the function in `crate::ServicesOffered::write`, as the model gave them. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "line": "example",
+  "args": {}
 }
 ```
 
@@ -8163,6 +8224,56 @@ Example values (made up from the type, not from a lamp):
 {
   "line": "example",
   "args": {}
+}
+```
+
+<a id="topic-services-send-reply"></a>
+
+### `services/send/reply`
+
+**Type** `pai_msgs/ServicesSendReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+`{result}`, what was done, or `{why}`. One of the two
+
+Fields of `ServicesSendReply` (`crates/msgs/src/services_write.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `result` | any JSON (may be absent) | — | What was done, as the account's service said it, or that it was let go of. |
+| `why` | string (may be absent) | — | Why nothing was sent, in words a person can be told, or a short code. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "result": {},
+  "why": "example"
+}
+```
+
+<a id="topic-services-send-request"></a>
+
+### `services/send/request`
+
+**Type** `pai_msgs/ServicesSendRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
+
+Their answer to what was read back, by `pai-act` alone: `{line, id, yes}`
+
+Fields of `ServicesSendRequest` (`crates/msgs/src/services_write.rs`):
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `line` | string | — | The line they answered in. |
+| `id` | string | — | What was read back, by its id. |
+| `yes` | boolean | — | Whether to do it. |
+
+Example values (made up from the type, not from a lamp):
+
+```json
+{
+  "line": "example",
+  "id": "example",
+  "yes": true
 }
 ```
 
@@ -9306,6 +9417,18 @@ One part's result.
 | `reason` | string | — | Why, for a person, in one line. |
 | `values` | list of object, see [`KeyValue`](#type-keyvalue) (may be absent) | — | A few readings that explain the verdict. |
 | `took` | number | s | How long the check took, in seconds. |
+
+<a id="type-prepared"></a>
+
+### `Prepared`
+
+What waits for the person's yes.
+
+| Field | Type | Unit | Meaning |
+|---|---|---|---|
+| `id` | string | — | Its id, which the yes names. |
+| `read_back` | string | — | All of what will be done, to be read to them. |
+| `waits_ms` | integer | ms | How long it waits from now. |
 
 <a id="type-privacyswitch"></a>
 

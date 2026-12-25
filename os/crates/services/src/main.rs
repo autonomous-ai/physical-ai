@@ -19,7 +19,7 @@ use pai_services::{
     net::Https,
     on, read_asked,
     refresh::Backend,
-    run_calls, serve, skill_secrets, skill_writes, store, tools,
+    run_calls, serve, skill_secrets, skill_writes, store, tools, write_asked,
 };
 use std::{
     fs, io,
@@ -158,6 +158,7 @@ fn main() -> ExitCode {
     let private_room = on(pai_env::var(linked_asked::PRIVATE_ROOM).ok().as_deref());
     linked_asked::start(services.clone(), private_room);
     read_asked::start(services.clone(), private_room);
+    write_asked::start(services.clone(), private_room);
     let admin_services = services.clone();
     std::thread::spawn(move || serve::serve(admin, admin_services, serve::Door::Admin));
     serve::serve(calls, services, serve::Door::Tools);

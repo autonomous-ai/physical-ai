@@ -1079,6 +1079,16 @@ impl ActRequest {
                 return invalid("not what is asked of a face".into());
             }
         }
+        if self.action.kind == ActionKind::Call && self.action.what == crate::SERVICE_SEND {
+            let line = (self.asked_by.as_deref()).filter(|_| self.from == ActFrom::Talk);
+            let Some(line) = line else {
+                return invalid("a change is sent for a person's line alone".into());
+            };
+            let args = serde_json::json!(self.action.args);
+            if crate::ServicesSendRequest::of(line, &args).is_none() {
+                return invalid("args are what was read back, by its id, and a yes or no".into());
+            }
+        }
         if self.action.kind == ActionKind::Task {
             let stop = self.action.args.get(Self::STOP);
             if stop.is_some_and(|stop| *stop != true && stop.as_u64().is_none_or(|n| n == 0)) {

@@ -39,6 +39,7 @@ pub mod spoken;
 pub mod store;
 pub mod task_no_yes;
 pub mod tools;
+pub mod write_asked;
 pub mod writes;
 
 /// The switch for the linked services, on the voice, pai-cloud and this

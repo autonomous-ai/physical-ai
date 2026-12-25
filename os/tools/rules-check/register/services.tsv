@@ -2,3 +2,5 @@ services/linked_asked.rs AGAIN	plumbing	between two tries for a bus that is not 
 services/linked_asked.rs WAIT	plumbing	the longest wait for one ask; an ask wakes the thread at once
 services/read_asked.rs READ_EVERY	plumbing	how often asks are looked for while something is read; the bus reader is synchronous
 services/read_asked.rs WAIT	plumbing	the longest wait for one ask while nothing is read; an ask wakes the thread at once
+services/write_asked.rs CALLED_MOST	plumbing	How many lines called for the lamp are kept to check a yes by: the newest, so that the list stays small
+services/write_asked.rs WAIT	plumbing	One wait of the thread for an ask, which wakes it at once: nothing is decided by it
