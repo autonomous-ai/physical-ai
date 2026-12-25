@@ -104,12 +104,18 @@ pub struct RingFrame {
     pub accent: u8,
     #[serde(default)]
     pub accent_at_us: u64,
+    /// The turn shows no face now, so the frame is the lamp's own light, with what `light/show`
+    /// lifts it to. The ring would stand still else, as nothing rests in a turn. It shapes the
+    /// frame and grants nothing.
+    #[serde(default)]
+    pub own_light: bool,
 }
 
 impl RingFrame {
     /// The face this frame is drawn with.
     pub const fn mood(&self) -> Mood {
         match self.phase {
+            _ if self.own_light => Mood::Resting,
             _ if self.listening => Mood::Listening,
             RingPhase::Speaking if self.attending => Mood::Listening,
             RingPhase::Listening if self.offline => Mood::Offline,

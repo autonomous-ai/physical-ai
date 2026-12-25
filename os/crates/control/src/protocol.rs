@@ -614,11 +614,6 @@ pub enum Op {
         sig: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
-        /// The work an agent's session is for, its number in `pai-tasks`:
-        /// one session for each work. It names the work and gives no right.
-        /// Read on the run socket alone.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        task: Option<u64>,
     },
     /// One of the robot's tools (`pai_msgs::robot_tools`), for an agent at
     /// its work, answered when it is over
@@ -628,8 +623,10 @@ pub enum Op {
         name: String,
         #[serde(default)]
         args: Map<String, Value>,
-        /// The session's own work, put in by the door; never on the wire.
-        #[serde(skip)]
+        /// The work the call is for, its number in `pai-tasks`. It names the
+        /// work and gives no right. The agent's one session carries the calls
+        /// of all its work, so there is nothing to close when a work ends.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         task: Option<u64>,
     },
     #[serde(rename = "subscribe")]
@@ -1004,9 +1001,7 @@ impl Op {
             }
             // Its inputs are the shared list's to judge (`crate::tools`).
             Self::ToolCall { .. } => {}
-            Self::Hello {
-                client, sig, token, ..
-            } => {
+            Self::Hello { client, sig, token } => {
                 if let Some(token) = token
                     && !crate::runs::token_shape(token)
                 {

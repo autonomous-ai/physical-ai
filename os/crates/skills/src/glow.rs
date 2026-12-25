@@ -490,6 +490,7 @@ impl Glow {
                 return format!(", breathing every {ms} ms down to {}", pattern.low);
             }
             PatternKind::Candle => return format!(", flickering as a candle every {ms} ms"),
+            PatternKind::Circle => return format!(", with a point going round every {ms} ms"),
             PatternKind::Pulse => {}
         }
         let said = format!(", with one pulse of {ms} ms");

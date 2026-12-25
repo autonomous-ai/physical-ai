@@ -2003,38 +2003,32 @@ fn the_shutdowns_last_words_play_where_another_sound_is_refused() {
     );
 }
 
-/// #1144: the ring asks for no frame while a skill's sound plays; the loop
-/// tells it so (`tell_ring_of_turn`), and only the head tap's "hm?" is shown.
+/// #1144: a skill's sound shows no face; the loop tells the ring so
+/// (`tell_ring_of_turn`), which goes on in the lamp's own light. Only the
+/// head tap's "hm?" is shown.
 #[test]
-fn the_ring_prepares_no_frame_for_a_skill_sound() {
-    // Without telling the ring, a skill's sound turn gets a frame: the
-    // control.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    assert!(
-        ring.prepare(&mut owner, now()).unwrap().is_some(),
-        "the control shows the frame the sound must not have"
-    );
-    // Told as the loop tells it: nothing, in that pass and after.
-    let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![500; 480]);
-    let mut owner = resting_owner();
-    let (mut reply, mut trace) = (None, SessionState::default());
-    let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
-    assert!(take_sound(
-        &mut says, &now_is, &mut owner, &mut reply, &mut trace
-    ));
-    let origin = reply.as_ref().unwrap().notice.origin();
-    assert_eq!(origin, SpeechOrigin::SkillSound);
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false, false);
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
+fn a_skill_sound_leaves_the_ring_in_the_lamps_own_light() {
+    // Told as the loop tells it, and not told: the control.
+    for told in [true, false] {
+        let (mut says, _answered) = crate::say::Says::sound_for_test("chime", vec![4_000; 4_800]);
+        let mut owner = resting_owner();
+        let (mut reply, mut pending, mut trace) = (None, None, SessionState::default());
+        let now_is = sound_now(&mut owner, &reply, &InputAdmission::default(), &says);
+        assert!(take_sound(
+            &mut says, &now_is, &mut owner, &mut reply, &mut trace
+        ));
+        let origin = reply.as_ref().unwrap().notice.origin();
+        assert_eq!(origin, SpeechOrigin::SkillSound);
+        let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
+        let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+        if told {
+            tell_ring_of_turn(&mut ring, Some(origin), false);
+        }
+        let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+        assert_eq!(frame.phase, crate::ring_wire::RingPhase::Speaking);
+        assert_eq!(frame.own_light, told);
+        assert_eq!(ring.shown(frame.snapshot, 1).face.is_none(), told);
+    }
 }
 
 /// The local leader's lamp-29e7 finding, 4 Nov: a computer's exact line
@@ -2084,7 +2078,7 @@ fn an_exact_line_is_shown_speaking_with_its_own_level() {
     let _ = std::fs::remove_dir_all(&folder);
     // Told as the loop tells it: a frame, and another later in the line.
     let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, Some(origin), false, false);
+    tell_ring_of_turn(&mut ring, Some(origin), false);
     assert!(ring.prepare(&mut owner, now()).unwrap().is_some());
     // Played, the line's own level is what the speaking face follows.
     let _played = play_sound(&mut owner, &mut reply, &mut pending, &mut trace, 2);
@@ -2147,21 +2141,15 @@ fn a_detector_line_is_said_on_voice_state_only_from_its_call() {
         pai_msgs::Voice::Listening
     );
     let _ = std::fs::remove_dir_all(&folder);
-    // The ring as the loop tells it: no frame for a held line, the
-    // listening face once it is shown.
-    let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut ring, None, true, false);
-    assert!(ring.prepare(&mut owner, now()).unwrap().is_none());
-    tell_ring_of_turn(&mut ring, None, false, false);
-    let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
-    assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
-    assert!(!frame.listening);
-    // A call shown late (the first builder on #9042): the ring's face is
-    // the listening one, as for the head tap's "hm?", by the same gate.
-    let mut late = crate::choreography::RingChoreographer::new(40).unwrap();
-    tell_ring_of_turn(&mut late, None, false, true);
-    let frame = late.prepare(&mut owner, now()).unwrap().unwrap();
-    assert!(frame.listening);
+    // The ring as the loop tells it: the lamp's own light for a held line,
+    // and still once it is called, as `pai-expression` lifts it for the call.
+    for held in [true, false] {
+        let mut ring = crate::choreography::RingChoreographer::new(40).unwrap();
+        tell_ring_of_turn(&mut ring, None, held);
+        let frame = ring.prepare(&mut owner, now()).unwrap().unwrap();
+        assert_eq!(frame.phase, crate::ring_wire::RingPhase::Listening);
+        assert!(frame.own_light && !frame.listening);
+    }
 }
 
 /// #8773 beside #8875: the talk a skill's say waits out

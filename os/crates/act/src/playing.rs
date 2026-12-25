@@ -25,6 +25,8 @@ pub(crate) struct Playing {
     did_some: bool,
     /// It has had the head, and let it go: it lost nothing when somebody else took it since.
     let_go: bool,
+    /// Its moves that wait for the end of the body's look to someone who called, in the order asked.
+    waits: Vec<ActRequest>,
     /// Asks that begin with another one, by that one's id.
     with: Vec<(String, ActRequest)>,
     /// Its sounds that gave way to what the voice says to a person, by their ids.
@@ -211,6 +213,7 @@ impl Act {
                     ends: Vec::new(),
                     did_some: false,
                     let_go: false,
+                    waits: Vec::new(),
                     with: Vec::new(),
                     hushed: Vec::new(),
                     light: None,
@@ -254,6 +257,11 @@ impl Act {
         if (playing.request.moment_us()).is_some_and(|at_us| now_us < at_us) {
             self.playing = Some(playing);
             return;
+        }
+        if !gate.head_reflex {
+            for request in std::mem::take(&mut playing.waits) {
+                self.step(&mut playing, request, false, gate, now_us);
+            }
         }
         // One line a turn: whatever a script asks, the stops and everybody else's asks are read between.
         if !playing.done {
@@ -321,7 +329,8 @@ impl Act {
             }
         }
         self.hush_sounds(&mut playing);
-        if playing.done && playing.moves().chain(playing.sounds()).next().is_none() {
+        let over = playing.moves().chain(playing.sounds()).next().is_none();
+        if playing.done && over && playing.waits.is_empty() {
             self.act_over(playing, Went::Did, "", None, now_us);
         } else {
             self.playing = Some(playing);
@@ -375,6 +384,11 @@ impl Act {
         now_us: u64,
     ) {
         let mut taken = self.turns.step(&playing.request, &request, gate, now_us);
+        if taken == turns::Taken::Waits {
+            playing.waits.push(request.clone());
+            self.taken(&request, taken, now_us);
+            return;
+        }
         let (id, kind) = (request.id.clone(), request.action.kind);
         if kind == ActionKind::Talk {
             playing.asked.push((id.clone(), SAY.to_owned()));
@@ -476,6 +490,9 @@ impl Act {
                 id: format!("hush-{of}"),
                 of: of.clone(),
             });
+        }
+        for request in &playing.waits {
+            self.taken(request, turns::Taken::Passed("withdrawn"), now_us);
         }
         let shows_us = pai_ipc::monotonic_us();
         let prefix = format!("act-{}-", playing.begun_us);
@@ -1100,6 +1117,68 @@ mod tests {
         assert_eq!(lamp.end_of("a1"), [(Went::Failed, Some("script".into()))]);
     }
 
+    /// "Hey Lamp, do the dance" (the lamp of 26 Dec, 01:29): the act has its turn, then the body looks to
+    /// who called, then its script asks for the first move. It waits for the end of the look, and then plays.
+    #[test]
+    fn a_persons_act_waits_for_the_end_of_the_look_to_who_called() {
+        let nods = r#"
+            echo '{"id": "light", "action": {"kind": "light", "what": "red"}, "with": "one"}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            read end; case "$end" in *one*did*) ;; *) echo '{"failed": "no end", "id": "one"}'; exit;; esac
+            echo '{"done": true}'"#;
+        let looks = |lamp: &mut Lamp, looks| {
+            let now = pai_ipc::monotonic_us();
+            lamp.act.reflex_at = Some((now, looks));
+            lamp.turn_at(now);
+        };
+        let mut lamp = Lamp::new("w1", nods);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its turn", |lamp| lamp.act.playing.is_some());
+        let from = Instant::now();
+        while lamp.act.playing.as_ref().unwrap().waits.is_empty() {
+            assert!(from.elapsed() < Duration::from_secs(15), "never waits");
+            looks(&mut lamp, true);
+        }
+        for _ in 0..50 {
+            looks(&mut lamp, true);
+        }
+        assert_eq!((lamp.moves(), lamp.lit.len()), (0, 0), "during the look");
+        assert_eq!(lamp.end_of("a1"), []);
+        looks(&mut lamp, false);
+        lamp.until("its move", |lamp| lamp.moves() == 1);
+        lamp.moved(0);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+        assert_eq!(lamp.moves(), 1, "asked of the body once");
+
+        // A stop during the look ends it, and its move with it.
+        let mut lamp = Lamp::new("w2", nods);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its turn", |lamp| lamp.act.playing.is_some());
+        let from = Instant::now();
+        while lamp.act.playing.as_ref().unwrap().waits.is_empty() {
+            assert!(from.elapsed() < Duration::from_secs(15), "never waits");
+            looks(&mut lamp, true);
+        }
+        let stop = GateStop {
+            id: "p1".into(),
+            by: pai_msgs::StopBy::Touch,
+            at_us: pai_ipc::monotonic_us(),
+            said_us: None,
+        };
+        lamp.act.stop(&stop, stop.at_us);
+        looks(&mut lamp, false);
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        for _ in 0..20 {
+            looks(&mut lamp, false);
+        }
+        assert_eq!(lamp.moves(), 0, "stopped");
+        let moves = lamp.ended.iter().filter(|end| end.what == "move.nod");
+        assert_eq!(moves.count(), 1, "its move has one end");
+    }
+
     /// A move that played and came up short was seen, so an act whose next one is dropped was cut. One the
     /// body never played wasn't.
     #[test]
@@ -1414,6 +1493,44 @@ mod tests {
             .collect();
         assert_eq!(undone, [("say", "cancelled")]);
         assert!(voice.try_recv().is_err(), "stopped once");
+    }
+
+    /// The body looks to who called as the act begins: its first move waits for the look's end, and the
+    /// sound beside that move with it, so the two still begin together.
+    #[test]
+    fn a_sound_waits_with_the_move_it_is_beside() {
+        let meow = r#"
+            echo '{"id": "s2", "action": {"kind": "talk", "what": "Mrrrow?"}, "with": "one"}'
+            echo '{"id": "one", "action": {"kind": "body", "what": "nod"}}'
+            read a; read b; echo '{"done": true}'"#;
+        let mut lamp = Lamp::new("v4", meow);
+        let voice = voice(&lamp);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        lamp.ask("a1", "act", "sway");
+        lamp.until("its turn", |lamp| lamp.act.playing.is_some());
+        let looks = |lamp: &mut Lamp| {
+            let now = pai_ipc::monotonic_us();
+            lamp.act.reflex_at = Some((now, true));
+            lamp.turn_at(now);
+        };
+        let from = Instant::now();
+        while lamp.act.playing.as_ref().unwrap().waits.is_empty() {
+            assert!(from.elapsed() < Duration::from_secs(15), "never waits");
+            looks(&mut lamp);
+        }
+        for _ in 0..50 {
+            looks(&mut lamp);
+        }
+        assert!(voice.try_recv().is_err(), "said during the look");
+        lamp.act.reflex_at = None;
+        lamp.until("the move", |lamp| lamp.moves() == 1);
+        assert!(voice.try_recv().is_err(), "before its move plays");
+        lamp.act.plays_at = Some((pai_ipc::monotonic_us(), Some(lamp.move_id(0))));
+        let (sound, _) = lamp.hears(&voice, "the sound beside the move");
+        lamp.moved(0);
+        lamp.sounded(&sound, Went::Did, "");
+        lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+        assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
     }
 
     /// While the voice answers somebody an act's sound is left out, and so is one whose move is over:

@@ -861,6 +861,7 @@ const BUS_TOPICS: &[&str] = &[
     "mood/nudge",
     "name/heard",
     "name/near",
+    "name/nearing",
     "name/quiet",
     "name/rising",
     "name/step",

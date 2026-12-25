@@ -648,8 +648,8 @@ that holds (`Service::go_on`): `pai-world` says an unchanged picture only once a
 a line go within half a second of its last word. What the first picture holds happened before this program began, and
 wakes nothing. With no `pai-world` the lamp nods at nobody's pause, and wakes for no name and no touch.
 
-The existing `voice/state` does not carry the private BodyLink's pre-audio
-speaking state or duplex-yield mapping, so it cannot substitute for the
+The existing `voice/state` does not carry the pre-audio speaking state or
+the duplex yield, so it cannot substitute for the
 three Voice publications. The useful speaker boundary is
 `WorkerEvent::Playback` in `voice/src/wire.rs`: owner, cursors, observed time,
 accepted frames and queue observation. The coordinator labels the first write

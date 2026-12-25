@@ -19,3 +19,4 @@ body/placed.rs KEPT	signal	how far back joint readings are kept, to find the pos
 body/placed.rs PITCH	plumbing	the head pitch joint's place in a pose; not a limit
 body/placed.rs YAW	plumbing	the base yaw joint's place in a pose; not a limit
 body/placed.rs turned::STEP	signal	the step for measuring how far a joint turns the camera, in counts
+body/voice_in.rs LASTS	plumbing	how long a message is good for once its writer is gone
