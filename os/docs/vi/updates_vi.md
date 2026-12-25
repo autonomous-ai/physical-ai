@@ -539,8 +539,9 @@ bản sao đã thu hồi, khóa và bằng chứng kiểm tra từng người. T
 cũ có thể đặt lại các kho gốc. Nếu dọn dẹp thất bại, dịch vụ vẫn dừng để
 chờ khôi phục.
 
-Trình cập nhật đối chiếu 67 tên unit tĩnh trong `migration/original-units.txt`.
-Một trong số đó, `lamp-eyes-camera-helper.service`, không đèn nào có: unit
+Trình cập nhật đối chiếu tên cũ của từng unit sản phẩm trong
+`migration/original-units.txt`, và từ chối bước chuyển khi một unit không có cặp ở đó.
+Một số trong đó không đèn nào có, đầu tiên là `lamp-eyes-camera-helper.service`: unit
 mới của nó được thêm sau 21233 (#10152), nên bước chuyển thêm nó như thêm
 trình theo dõi vùng mà một đèn cũ thiếu (`catalog::ADDED`,
 `Graph::adding_unit`): tệp và liên kết `pai.target` của nó, cả hai được rút
