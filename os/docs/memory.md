@@ -427,7 +427,7 @@ wrote it, and what they asked). Everything longer stays in memory, and
 
 - **`about`** holds their routines whole, then the notes, in 60 lines and 2 KiB.
   When that is too long, the oldest notes give way. Who they are is `pai-learn`'s
-  list alone (contract [0.285](contract/0.285.md)), so nobody is told it twice,
+  list alone (contract [0.287](contract/0.287.md)), so nobody is told it twice,
   in two wordings.
 - **`last`** (contract 0.245) is the newest of what they and the lamp said to each
   other, at most 6 lines: their own, and the room's they were seen saying. An
