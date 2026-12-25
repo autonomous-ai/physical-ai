@@ -43,8 +43,12 @@ const LONGEST: usize = 12_000 * BLOCK;
 pub enum Step {
     /// Nobody speaks.
     Quiet,
-    /// Somebody began at `at_us`: the sound since then, this block's too.
-    Began { at_us: u64, sound: Vec<i16> },
+    /// Somebody began to speak at `spoke_us`. The sound from `at_us` on, a little before that, this block's too.
+    Began {
+        at_us: u64,
+        spoke_us: u64,
+        sound: Vec<i16>,
+    },
     /// The line goes on, in speech or in a quiet too short to ask about.
     Goes,
     /// Quiet since `since_us`, long enough to be a pause. Once for each pause.
@@ -154,6 +158,8 @@ impl Turn {
         }
         self.utterance += 1;
         let began_us = self.before.front().map_or(at_us, |(at_us, ..)| *at_us);
+        let first = self.before.iter().find(|(_, _, score)| *score >= SPEECH);
+        let first_us = first.map_or(at_us, |(at_us, ..)| *at_us);
         let sound: Vec<i16> = (self.before.drain(..))
             .flat_map(|(_, block, _)| block)
             .collect();
@@ -167,6 +173,7 @@ impl Turn {
         });
         Step::Began {
             at_us: began_us,
+            spoke_us: first_us,
             sound,
         }
     }
@@ -339,11 +346,22 @@ mod tests {
         assert_eq!(heard.hears(5, 0.9), []);
         assert_eq!(heard.hears(100, 0.0), []);
         let steps = heard.hears(6, 0.9);
-        let [(6, Step::Began { at_us, sound })] = &steps[..] else {
+        let [
+            (
+                6,
+                Step::Began {
+                    at_us,
+                    spoke_us,
+                    sound,
+                },
+            ),
+        ] = &steps[..]
+        else {
             panic!("{steps:?}")
         };
         // 300 ms, the sixth speech block's own 10 ms among them.
         assert_eq!(*at_us, (heard.at - 30) * BLOCK_US);
+        assert_eq!(*spoke_us, (heard.at - 6) * BLOCK_US);
         assert_eq!(sound.len(), 30 * BLOCK);
         assert_eq!(heard.turn.sound().len(), 30 * BLOCK);
     }
