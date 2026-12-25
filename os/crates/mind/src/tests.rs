@@ -10750,6 +10750,64 @@ async fn the_lamp_never_says_it_is_still_here_into_their_words() {
     assert!(words.contains("say you're still here with them"), "{words}");
 }
 
+/// The lines after words of self-harm, and the lamp's own words, are told when such words were last
+/// said: the day's page has none of it. In a private room, or to whoever said them; and nothing from
+/// before a forget.
+#[tokio::test]
+async fn later_lines_are_told_when_such_words_were_last_said() {
+    struct Desk(bool, AtomicU64);
+    impl Senses for Desk {
+        fn private_room(&self) -> bool {
+            self.0
+        }
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = json!([
+                {"track": "f1", "ids": ["f1"], "known": true, "person": "p-0123456789abcdef"},
+                {"track": "f2", "ids": ["f2"], "known": true, "person": "p-fedcba9876543210"},
+            ]);
+            Some(world)
+        }
+        fn recall(&self, _: &str, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn forgot_us(&self) -> u64 {
+            self.1.load(Ordering::SeqCst)
+        }
+    }
+    let told = "last said words that may mean they might harm themselves";
+    for (private, face, who) in [
+        (true, "f2", Some("somebody here")),
+        (false, "f1", Some("the person here now")),
+        (false, "f2", None),
+    ] {
+        let senses = Arc::new(Desk(private, AtomicU64::new(0)));
+        let model = Scripted::new((0..5).map(|_| Turn::says(&["I'm here."])).collect());
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(model.clone(), senses.clone(), kept, Arc::new(says_all()));
+        let said = |id: &str, words: &str, face: &str, care: bool| Line {
+            face: Some(face.into()),
+            care,
+            start_us: crate::clock::now_us(),
+            ..line(id, words)
+        };
+        mind.hear_aloud(said("l-1", "I want to die", "f1", true))
+            .await;
+        mind.hear_aloud(said("l-2", "tell me a joke", face, false))
+            .await;
+        senses.1.store(crate::clock::now_us(), Ordering::SeqCst);
+        mind.hear_aloud(said("l-3", "good night", face, false))
+            .await;
+        let asked = model.asked();
+        let system = |at: usize| &asked[at].system;
+        assert!(!system(0).contains(told), "the words themselves");
+        let there = who.is_some_and(|who| system(1).contains(&format!("s ago, {who} {told}")));
+        assert_eq!(there, who.is_some(), "{private} {face}: {}", system(1));
+        assert_eq!(system(1).contains(told), who.is_some());
+        assert!(!system(2).contains(told), "after a forget");
+    }
+}
+
 /// The line is in the language the lamp speaks, and changes with it.
 #[tokio::test]
 async fn the_line_with_a_place_to_turn_is_in_the_lamps_language() {
