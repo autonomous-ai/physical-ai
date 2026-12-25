@@ -1191,11 +1191,13 @@ impl Turns {
         says_what_now(request) && older.is_some_and(|older| self.line_us(request) > Some(older))
     }
 
-    /// Whether a turn to who called is for a call no newer than what they asked for that has the
-    /// head: they were heard, and what plays is the answer.
+    /// Whether a turn to who called is for a call no newer than what a person asked for that has the
+    /// head: they were heard, and what plays is the answer. A move of the lamp's own, in its words to
+    /// that call too, is no such answer.
     fn answered_by(&self, look: &ActRequest, turn: &Turn) -> bool {
         let line = look.action.args.get("line").and_then(Value::as_str);
         called(look)
+            && turn.asked
             && line.is_some_and(|line| {
                 let asked = found(&self.asked_at, &turn.act.id);
                 turn.act.asked_by.as_deref() == Some(line)
@@ -2972,6 +2974,44 @@ mod tests {
         assert!(!plays("older"), "a call before it");
         assert!(plays("newer"));
         assert!(plays("still being said"));
+    }
+
+    /// A nod the lamp makes in its own words to that call was asked for by nobody: the turn takes the
+    /// head from it (Reviewer 4 on #12831). An agent's move, in work a person asked for in that call,
+    /// is their answer as a dance is.
+    #[test]
+    fn a_turn_for_a_call_cuts_the_lamps_own_nod_and_not_the_work_it_asked_for() {
+        let (gate, no) = (open(), &unjudged);
+        let look = |id: &str| {
+            let mut look = turn_to(id, Some("called"));
+            look.action.args.insert("line".into(), json!("asks"));
+            look
+        };
+        let mut turns = Turns::new();
+        turns.line_ended("asks", 100);
+        let mut nod = req("n1", "asks", "talk", "body", "nod");
+        nod.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
+            of: "asks".into(),
+            mark: "m1".into(),
+        }));
+        let taken = turns.request(&nod, &gate, no, 300);
+        assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+        let taken = turns.request(&look("a1"), &gate, no, 400);
+        assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+
+        let mut turns = Turns::new();
+        turns.line_ended("asks", 100);
+        let mut skill = req("w1", "asks", "talk", "task", "Be a cat.");
+        (skill.action.args).insert("skill".into(), json!("act-it-out"));
+        skill.asked_by = Some("asks".into());
+        turns.request(&skill, &gate, no, 150);
+        turns.work_started("w1", 7);
+        let mut step = req("s1", "run-1", "thought", "body", "bob");
+        (step.from, step.task, step.at_us) = (ActFrom::Agent, Some(7), 300);
+        let taken = turns.request(&step, &gate, no, 300);
+        assert!(matches!(taken, Taken::Given(_)), "{taken:?}");
+        let taken = turns.request(&look("a2"), &gate, no, 400);
+        assert_eq!(taken, Taken::Passed("busy"));
     }
 
     /// Attention asks the head only to turn to someone who called, arrived
