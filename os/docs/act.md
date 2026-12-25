@@ -34,6 +34,10 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     place of the one before. Its light, asked again under one id, holds until the act ends and is then given
     back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
     `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). An act that only lights has the head too.
+  With each goes a `digest`, a hash of the act's file and of each pose, rhythm, recording and light it
+  names (as a text in its file, or in a pose it names), so two lamps can tell that theirs are the same.
+  `OPEN = True` in an act's file lets another lamp ask for it. A pose is held as long as its file asks: more
+  than one move takes, 20 s, is parted, and one pose that alone is more is refused with why.
 - **Its unit, `pai-act.service`:** `pai-act --bus-root /run/pai-bus`, as the
   lamp's user `pai`, on the bus alone (`deploy/product/pai-act.service`, a
   product unit in `pai-choice`'s place). The parts take its asks from this
