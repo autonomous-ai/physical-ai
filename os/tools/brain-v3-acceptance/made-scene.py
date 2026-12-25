@@ -39,7 +39,6 @@ def timers(draw):
         events.append((began, f"say Hey Lamp, set a timer of {WORDS[seconds]} seconds for the {thing}."))
         turns.append({"when": f"seconds for the {thing}", "first_ms": 400, "say": f"Okay, the {thing}.",
                       "calls": [{"name": "set_timer", "arguments": {"text": thing, "seconds": seconds}}]})
-        turns.append({"when": f'"text":"{thing}"', "again": True, "first_ms": 400, "say": f"Your {thing} timer is done."})
         cases.append({"timer": thing, "seconds": seconds, "set_s": began, "off": thing == off})
     events.append((cancel, f"say Hey Lamp, forget about my {off} timer."))
     turns.append({"when": f"my {off} timer", "first_ms": 400, "say": f"Okay, no {off}.",
@@ -48,7 +47,13 @@ def timers(draw):
     start = max(due - 2, now)
     events.append((start, f"talk {at(due + draw.choice((4, 5, 6)))}"))
     events.append((max(b + s for b, s in lengths.values()) + 25, "end"))
-    turns = [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "yes"}] + turns + [
+    # Whether they have had one, by the words they heard: yes with its own telling among them, as a model that reads them says.
+    had = [{"when": f'What is due: a timer: "{thing}"', "holds": [f"Your {thing} timer is done"], "again": True, "first_ms": 200,
+            "say": "yes"} for thing in things]
+    # Asked to tell of several, it tells of each.
+    turns.append({"when": "you to tell them is due now", "again": True, "first_ms": 400, "each": [
+        {"when": f'"text":"{thing}"', "say": f"Your {thing} timer is done."} for thing in things]})
+    turns = had + [{"when": "Heard of the lamp's words", "again": True, "first_ms": 200, "say": "no"}] + turns + [
         {"again": True, "first_ms": 300, "say": "Okay."}]
     return events, turns, cases
 
@@ -138,7 +143,72 @@ def new_lamp(draw):
     return events, turns + [{"again": True, "first_ms": 300, "say": "Okay."}], [{"lines": lines}]
 
 
-KINDS = {"timers": timers, "mutes": mutes, "settings": settings, "new-lamp": new_lamp}
+TOLD = ("regatta", "violin", "canoe", "marathon", "lasagna", "passport", "telescope", "harbour", "lantern", "orchard", "accordion",
+        "castle")
+
+
+def forgets(draw):
+    """Eight things told, in the lamp's days; six of them are to be forgotten, in any order, and two stay. A forget comes among the tellings
+    or after them, and the last question is what the lamp still has."""
+    things = draw.sample(TOLD, 8)
+    going = draw.sample(things, 6)
+    events, turns, now = [(4, "arrive"), (7, "sit")], [], 14.0
+    waiting, left, order = [], list(things), []
+    while left or waiting:
+        if left and (not waiting or draw.random() < 0.6):
+            thing = left.pop(0)
+            events.append((now, f"say Hey Lamp, the {thing} is on {draw.choice(('Monday', 'Tuesday', 'Friday', 'Sunday'))}."))
+            turns.append({"when": f"the {thing} is on", "first_ms": 400, "say": f"The {thing}, lovely."})
+            if thing in going:
+                waiting.append(thing)
+            now += draw.choice((7, 8, 9))
+        else:
+            thing = waiting.pop(draw.randrange(len(waiting)))
+            order.append(thing)
+            events.append((now, f"say Hey Lamp, forget about the {thing}."))
+            turns.append({"when": f"forget about the {thing}", "first_ms": 400,
+                          "calls": [{"name": "forget", "arguments": {"words": [thing]}}]})
+            now += draw.choice((9, 10, 12))
+    turns += [{"role": "tool", "first_ms": 300, "say": f"The {thing} is gone."} for thing in order]
+    events += [(now, "say Hey Lamp, what do you still have of what I told you?"), (now + 14, "end")]
+    turns.append({"again": True, "first_ms": 300, "say": "What I still have."})
+    return events, turns, [{"thing": thing, "forgotten": thing in going} for thing in things]
+
+
+STORIES = ("the history of lamps", "the deep sea", "how bread is made", "the first trains", "the moon", "old lighthouses", "honey bees")
+TELLING = ("It began a long time ago, with a few patient people and very little to work with. They tried one thing, and then another, and most "
+           "of it went wrong. Then somebody had a better idea, and the others copied it, and in a hundred years it was everywhere. "
+           "Today hardly anyone thinks about it, but it is still there, every morning and every evening, a little better than before.")
+
+
+def stops(draw):
+    """Eight long answers, each cut by a person: "stop" alone, with the lamp's name, or heard in the sound before its word is known, and "wait",
+    after which it goes on when asked to. Early in the answer or late in it."""
+    hows = ["word", "name", "sound", "wait"] * 2
+    draw.shuffle(hows)
+    events, turns, cases, now = [(4, "arrive"), (7, "sit")], [], [], 12.0
+    for how in hows:
+        story = draw.choice(STORIES)
+        events.append((now, f"say Hey Lamp, tell me about {story}."))
+        after = draw.choice((5, 6.5, 8, 10, 12, 14))
+        now += after
+        if how == "sound":
+            events.append((now, "stop sound"))
+            now += draw.choice((0.6, 1, 1.4))
+        events.append((now, {"name": "say Hey Lamp, stop.", "wait": "say wait"}.get(how, "say stop")))
+        if how == "wait":
+            now += draw.choice((5, 7, 9))
+            events += [(now, "say go on"), (now + 6, "say Hey Lamp, stop.")]
+            now += 6
+        cases.append({"how": how, "after_s": after})
+        now += draw.choice((12, 13, 14))
+    events.append((now, "end"))
+    turns = [{"when": "tell me about", "again": True, "first_ms": 400, "every_ms": 10, "say": TELLING},
+             {"again": True, "first_ms": 300, "say": TELLING}]
+    return events, turns, cases
+
+
+KINDS = {"timers": timers, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "stops": stops}
 
 
 def make(kind, seed, folder):

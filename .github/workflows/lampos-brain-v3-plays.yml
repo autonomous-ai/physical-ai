@@ -93,6 +93,7 @@ jobs:
             /home/runner/.p/**/sim.log
             /home/runner/.p/**/rec.jsonl
             /home/runner/.p/**/brain/*.asked.jsonl
+            /home/runner/.p/**/memory/Record/day.*.jsonl
           if-no-files-found: warn
           include-hidden-files: true
           retention-days: 7
