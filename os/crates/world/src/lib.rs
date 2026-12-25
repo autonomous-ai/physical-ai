@@ -133,8 +133,13 @@ impl World {
         self.grown.eyes_boot(boot);
     }
 
-    /// The faces in view: how many, and how many turned to the lamp.
+    /// The faces in view: how many, and how many turned to the lamp. One that shows nobody, by the
+    /// eyes' own bar, is none until a look in which it does (contract 0.247).
     pub fn faces(&mut self, faces: &Faces, at_us: u64) {
+        let someone = (faces.faces.iter()).filter(|face| self.grown.is_someone(face));
+        let faces = &Faces {
+            faces: someone.cloned().collect(),
+        };
         let count = |n: usize| u8::try_from(n).unwrap_or(u8::MAX);
         let facing = faces
             .faces
