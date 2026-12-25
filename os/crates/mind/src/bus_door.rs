@@ -844,6 +844,7 @@ impl Senses for BusSenses {
             .map(|line| crate::Own {
                 ago: Duration::from_micros(now_us.saturating_sub(line.at_us)),
                 theirs: false,
+                face: None,
                 text: line.text.clone(),
                 cut: line.cut,
             })

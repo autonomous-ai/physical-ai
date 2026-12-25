@@ -201,6 +201,42 @@ fn earlier_note(line: &Line, world: Option<&Value>, now_us: u64) -> String {
     text
 }
 
+/// Who said the line `id`, by the `face` the eyes saw saying it: what the model is told beside the
+/// words. Told nothing of it, it gave a voice from out of its sight the name in its learned list
+/// (the main test lamp, 25 Dec 05:31). By the face alone: somebody being in view, or having been,
+/// says nothing of whose words these were. Never who by name: the eyes give none (contract 0.159).
+/// Whose face it was as they said it comes first (`happened`'s `heard`), as they may have turned
+/// away since. Nothing for a line nobody said aloud: a program's note, or one typed on the lamp.
+fn who_note(
+    id: &str,
+    face: Option<&str>,
+    why: Option<pai_msgs::CalledWhy>,
+    world: Option<&Value>,
+) -> &'static str {
+    use pai_msgs::CalledWhy::{Computer, Typed};
+    if matches!(why, Some(Computer | Typed)) {
+        return "";
+    }
+    let Some(face) = face else {
+        return "\n\nYou didn't see who this line is from, so you don't know who is speaking.";
+    };
+    let list = |at: &str| world.and_then(|world| world.pointer(at)?.as_array());
+    let then = (list("/happened/entries").into_iter().flatten())
+        .find(|entry| entry["ref"] == id && entry["heard"].is_object());
+    let now = list("/people").into_iter().flatten().find(|person| {
+        let ids = person["ids"].as_array();
+        person["track"] == face || ids.is_some_and(|ids| ids.iter().any(|id| id == face))
+    });
+    let known = then.is_some_and(|then| then["heard"]["person"].is_string())
+        || now.is_some_and(|now| now["known"] == true || now["person"].is_string());
+    match (known, now) {
+        (true, _) => "\n\nYou saw who said this line: somebody whose face you know.",
+        (false, Some(_)) => "\n\nYou saw who said this line, and you don't know whose face it is.",
+        // Out of view by now, and nobody said whose it was.
+        (false, None) => "\n\nYou saw who said this line.",
+    }
+}
+
 /// Whether two faces' ids are one person's; none when nobody can tell. The eyes give a face they
 /// lost for a while a new id, so two ids are two people's only when the world has each under a
 /// person of its own, both in view (`people[].ids`, contract 0.139).
@@ -335,9 +371,19 @@ pub struct Own {
     pub ago: Duration,
     /// The person's, said to the lamp; else the lamp's own.
     pub theirs: bool,
+    /// The face the eyes saw saying one of theirs, by its passing id.
+    pub face: Option<String>,
     pub text: String,
     /// Cut short: `text` is what was written, not all of what was said.
     pub cut: bool,
+}
+
+/// A line heard lately: its id, its words, the face the eyes saw saying it, and when it came.
+struct LineKept {
+    id: String,
+    words: String,
+    face: Option<String>,
+    at_us: u64,
 }
 
 /// How long the lamp's own lines are told to the talker, how many, and how many characters of
@@ -411,8 +457,9 @@ pub fn light_now(light: &pai_msgs::WorldLight, now_us: u64) -> String {
 
 /// What was last said here, the lamp's lines and the ones said to it, each with how long ago, so
 /// it goes on from what it said and asked (the product owner heard "what kind" four times, 23 Dec)
-/// and from what it was answered. Nothing when nothing was said.
-pub fn own_lines_note(lines: &[Own]) -> String {
+/// and from what it was answered. A line of theirs is told as another person's than the one speaking
+/// `now` only when their faces say so ([`one_person`]). Nothing when nothing was said.
+pub fn own_lines_note(lines: &[Own], now: Option<&str>, world: Option<&Value>) -> String {
     if lines.is_empty() {
         return String::new();
     }
@@ -422,7 +469,11 @@ pub fn own_lines_note(lines: &[Own]) -> String {
         let words: String = line.text.chars().take(OWN_CHARS).collect();
         text.push_str(&format!(
             "\n- {ago}, {}: \"{}\"{}",
-            if line.theirs { "they said" } else { "you said" },
+            match one_person(line.face.as_deref(), now, world) {
+                _ if !line.theirs => "you said",
+                Some(false) => "another person, not the one speaking to you now, said",
+                _ => "they said",
+            },
             words.replace('"', "'").replace(['\n', '\r'], " "),
             if line.cut { " (cut short)" } else { "" }
         ));
@@ -641,9 +692,9 @@ pub struct Mind {
     held: held::Held,
     /// The impulses a moment said, newest last ([`moment::SAID_KEPT`]): one impulse is said once.
     said_impulses: std::sync::Mutex<std::collections::VecDeque<String>>,
-    /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
+    /// The lines heard lately, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
-    lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
+    lines: std::sync::Mutex<std::collections::VecDeque<LineKept>>,
     /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
     /// for none.
     person_line_us: AtomicU64,
@@ -894,18 +945,19 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
 
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
 /// #12464, 23 Dec: both brains always have the list). It comes after what memory recalled, and
-/// its heading is core-loop-m2's: with only old lines of a wrong name recalled, the talker used
-/// that name alone in 0 of 144 answers, in 12 without the sentence on their name, and in 36 of 48
-/// with a heading that didn't say the list is the newer (24 Dec). Nothing when there is no list.
+/// its heading is core-loop-m2's: said to be about one person, who may not be the one speaking, a
+/// voice nobody saw is called by that person's name in 4 of 48 answers and not 22, the person seen
+/// saying the line as often as before, and an older memory's wrong name in 0 of 48 (25 Dec).
+/// Nothing when there is no list.
 pub fn learned_note(learned: &[String]) -> String {
     if learned.is_empty() {
         return String::new();
     }
     let mut text = String::from(
-        "\n\nWhat you know of the person you live with, from talking with them, kept up to date. \
-Where an older memory says otherwise, even in your own words, this is right, and what it replaced \
-is gone. You bring one up when it fits what they just said. Their name is the one here, whatever \
-an older memory called them. Someone who gives another name is a guest:",
+        "\n\nWhat you know of one person, from talking with them, kept up to date. It is about them \
+alone; whoever speaks to you now may be them or somebody else. Where an older memory says \
+otherwise, even in your own words, this is right, and what it replaced is gone. You bring one up \
+when it fits and you know it is them who is speaking:",
     );
     for line in learned {
         text.push_str("\n- ");
@@ -1163,9 +1215,19 @@ impl Mind {
         self.person_said(&line);
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
-                lines.push_back((earlier.line.clone(), earlier.words.clone(), clock::now_us()));
+                lines.push_back(LineKept {
+                    id: earlier.line.clone(),
+                    words: earlier.words.clone(),
+                    face: earlier.face.clone(),
+                    at_us: clock::now_us(),
+                });
             }
-            lines.push_back((line.line.clone(), line.words.clone(), clock::now_us()));
+            lines.push_back(LineKept {
+                id: line.line.clone(),
+                words: line.words.clone(),
+                face: line.face.clone(),
+                at_us: clock::now_us(),
+            });
             while lines.len() > LINES_KEPT {
                 lines.pop_front();
             }
@@ -1438,7 +1500,7 @@ impl Mind {
         };
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(world.as_ref(), None, &[]);
-        system.push_str(&own_lines_note(&own));
+        system.push_str(&own_lines_note(&own, line.face.as_deref(), world.as_ref()));
         // That cut alone: these words may be cut in on too, and the next line is told of that one.
         let cut = self.actors.cut(&self.spoken.recent());
         let ended = match self
@@ -2232,8 +2294,8 @@ impl Mind {
         let handed = self.lines.lock().ok().and_then(|lines| {
             let mut newest = lines.iter().rev();
             newest
-                .find(|(id, words, _)| id == line && !words.trim().is_empty())
-                .map(|(_, words, _)| words.clone())
+                .find(|kept| kept.id == line && !kept.words.trim().is_empty())
+                .map(|kept| kept.words.clone())
         });
         handed.or_else(|| self.senses.heard_words(line))
     }
@@ -2253,15 +2315,16 @@ impl Mind {
         }
         self.held.forget(forgot_us);
         if let Ok(mut lines) = self.lines.lock() {
-            lines.retain(|(_, _, at_us)| *at_us > forgot_us);
+            lines.retain(|kept| kept.at_us > forgot_us);
             said.extend(
                 lines
                     .iter()
-                    .filter(|(id, words, _)| !now.contains(id) && !words.trim().is_empty())
-                    .map(|(_, words, at_us)| Own {
-                        ago: Duration::from_micros(now_us.saturating_sub(*at_us)),
+                    .filter(|kept| !now.contains(&kept.id) && !kept.words.trim().is_empty())
+                    .map(|kept| Own {
+                        ago: Duration::from_micros(now_us.saturating_sub(kept.at_us)),
                         theirs: true,
-                        text: words.trim().to_owned(),
+                        face: kept.face.clone(),
+                        text: kept.words.trim().to_owned(),
                         cut: false,
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
@@ -2301,6 +2364,15 @@ impl Mind {
         tokio::task::spawn_blocking(move || senses.learned())
             .await
             .unwrap_or_default()
+    }
+
+    /// `line` as the voice told it; none once it is let go of, by a forget or a new start.
+    async fn line_told(&self, line: &str) -> Option<pai_msgs::HearingLine> {
+        let (senses, line) = (self.senses.clone(), line.to_owned());
+        tokio::task::spawn_blocking(move || senses.heard_line(&line))
+            .await
+            .ok()
+            .flatten()
     }
 
     async fn aware(&self) -> Option<String> {

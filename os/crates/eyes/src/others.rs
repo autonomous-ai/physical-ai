@@ -38,6 +38,9 @@ pub fn known(
             known.push((face.to_owned(), id));
         }
     }
+    // By face, so that two nearly as alike don't change places from check to check: that would
+    // count as news and wake every wait.
+    known.sort();
     known
 }
 
@@ -73,9 +76,7 @@ mod tests {
             faces.iter().map(one).collect()
         };
         let known = |faces: &[(&str, usize, f32)], nearest: Option<&str>| {
-            let mut known = known(&people, &seen(faces), nearest, Bars::STRICT);
-            known.sort();
-            known
+            known(&people, &seen(faces), nearest, Bars::STRICT)
         };
         let on = |face: &str, who: usize| (face.to_owned(), ids[who].clone());
 
@@ -87,6 +88,9 @@ mod tests {
         // Two faces like one person: the more alike is theirs, the other nobody's.
         let twins = [("f2", 1, 0.5), ("f3", 1, 0.7)];
         assert_eq!(known(&twins, None), [on("f3", 1)]);
+        // The same two, whichever is the more alike at this check: the same list.
+        let turned = [("f2", 1, 0.6), ("f3", 2, 0.8)];
+        assert_eq!(known(&turned, None), [on("f2", 1), on("f3", 2)]);
         assert_eq!(known(&[], None), []);
         std::fs::remove_dir_all(&folder).unwrap();
     }
