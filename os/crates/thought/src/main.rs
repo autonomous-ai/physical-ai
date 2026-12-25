@@ -576,7 +576,8 @@ fn run(args: Args) -> Result<(), String> {
     // The day's parts (piece 13): the person's page and yesterday's, from memory, between the
     // manners and the record. None is an opening without them.
     let mut skills_told = skills;
-    let library = pai_mind::library::Library::read(&asks, SOURCE);
+    // On the topics' clock, as every topic: on the asks' a scene's list would be dropped without a word.
+    let library = pai_mind::library::Library::read(&bus, SOURCE);
     let mut acts_told = library.now();
     let opening_alone = opening;
     let mut base_opening = with_acts(

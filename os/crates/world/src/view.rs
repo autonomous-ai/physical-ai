@@ -147,6 +147,8 @@ pub(crate) struct Grown {
     zone: Option<String>,
     /// The timers and reminders still to come, and when `pai-schedule` last said them.
     timers: Option<(u64, pai_msgs::ScheduleNext)>,
+    /// The work `pai-tasks` last said it has.
+    work: Option<Vec<pai_msgs::TaskWork>>,
     /// The body's newest `body/motors`, and what each motor read when the lamp last stood up or
     /// folded.
     motors: Option<(u64, BodyMotors)>,
@@ -872,6 +874,11 @@ impl World {
         self.grown.zone = said.zone;
     }
 
+    /// `tasks/progress`, from `pai-tasks`: kept, and said again when anything in it changes.
+    pub fn work(&mut self, said: pai_msgs::TasksProgress) {
+        self.grown.work = Some(said.tasks);
+    }
+
     /// `schedule/next`, from `pai-schedule`: every second.
     pub fn next(&mut self, said: pai_msgs::ScheduleNext, at_us: u64) {
         self.grown.timers = Some((at_us, said));
@@ -1303,6 +1310,7 @@ impl World {
                 timers: (grown.timers.as_ref())
                     .filter(|(at, _)| fresh(*at, TIMERS_US))
                     .map(|(_, said)| said.clone()),
+                tasks: grown.work.clone(),
             }),
             touch,
             air,

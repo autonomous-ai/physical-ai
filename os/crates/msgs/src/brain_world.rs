@@ -176,6 +176,10 @@ pub struct WorldSelf {
     /// nothing fresh, and with no items when none is set.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timers: Option<crate::ScheduleNext>,
+    /// The work started since the lamp's start, open or ended, how each stands and who asked for it
+    /// (contract 0.184): absent until `pai-tasks` has said it, and empty when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tasks: Option<Vec<crate::TaskWork>>,
 }
 
 /// The light the lamp shows at rest (`world/state`'s `self.light`, from
@@ -525,6 +529,8 @@ impl WorldView {
     pub const SIGNALS: &str = "signals";
     /// The timers and reminders still to come (contract 0.189): what people asked for, in their words.
     pub const TIMERS: &str = "self.timers";
+    /// The work under way and ended, and who asked for it (contract 0.184).
+    pub const TASKS: &str = "self.tasks";
 
     /// A message on `topic` as skills may see it: `world/state` without what stays on the lamp, whoever
     /// has said yes to what. Any other message is passed as it came.
@@ -537,6 +543,7 @@ impl WorldView {
             Self::PERSON,
             Self::FOCUS_LINE,
             Self::TIMERS,
+            Self::TASKS,
         ];
         (topic == Self::TOPIC)
             .then(|| crate::without(payload, &private))

@@ -7963,6 +7963,24 @@ fn each_whole_arm_look_stays_inside_the_reach_the_swap_builds() {
             (pitch_least - rest[0]).abs() <= reach && (pitch_most - rest[0]).abs() <= reach,
             "{name}: the pitch went {pitch_least}..{pitch_most}"
         );
+        // Up and down are told apart from the stand (its pitch: fewer counts look higher), all the way
+        // the reach lets them go.
+        let looked = |step: &Step| {
+            let [arm, elbow] = step.3.map(f32::from);
+            crate::aim::camera([2_048.0, arm, elbow, 2_048.0, f32::from(step.2[0])]).0[2]
+        };
+        let ways = after.iter().map(|step| looked(step));
+        match name {
+            "aim_up" => assert!(
+                ways.fold(-1.0, f64::max) > 0.68,
+                "{name}: not 43 degrees up"
+            ),
+            "aim_down" => assert!(
+                ways.fold(1.0, f64::min) < -0.47,
+                "{name}: not 28 degrees down"
+            ),
+            _ => {}
+        }
         turned.insert(name, (yaw_least - rest[2], yaw_most - rest[2]));
     }
     // Ahead: the aim nudges the base a few degrees so the camera points dead ahead from the stand

@@ -34,7 +34,7 @@ caps: the brain decides when to move, look or speak (the product owner, 23 Dec
     place of the one before. Its light, asked again under one id, holds until the act ends and is then given
     back. `robot/outcome` has one end under the act's id, `act.NAME`: `did`, `failed` (`script`, `not_begun`), or
     `cut` (`stopped`, `outranked`, `instead`, `withdrawn`). An act that only lights has the head too.
-    `took_ms` counts from its first ask to its end.
+    `took_ms` counts from its first ask to its end, and `undone` names each move of it that wasn't done.
   - **At a moment,** `when: {at_us}` on the lamp's own clock: the script starts at once and its first ask waits, so
     two lamps that agreed on one begin together. The act has its turn meanwhile, and a stop ends it.
   With each goes a `digest`, a hash of the act's file and of each pose, rhythm, recording and light it

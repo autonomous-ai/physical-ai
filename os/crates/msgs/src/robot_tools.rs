@@ -84,7 +84,7 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
         callers: ALL,
         inputs: |_| {
             object(
-                json!({"at": {"type": "string", "enum": ["left", "right", "desk", "person", "wall"]}}),
+                json!({"at": {"type": "string", "enum": ["left", "right", "up", "down", "desk", "person", "wall"]}}),
                 &["at"],
             )
         },
@@ -582,8 +582,8 @@ mod tests {
         let talk = |name, args| may(name, args, ToolCaller::Talk).unwrap_err();
         assert_eq!(talk("dance", json!({})), "there is no tool dance");
         assert_eq!(
-            talk("look", json!({"at": "up"})),
-            "at is one of left, right, desk, person, wall"
+            talk("look", json!({"at": "behind"})),
+            "at is one of left, right, up, down, desk, person, wall"
         );
         assert_eq!(talk("move", json!({"moves": []})), "moves is empty");
         assert_eq!(
@@ -650,6 +650,19 @@ mod tests {
         for not in ["shift", "fold", "perk_up", "aim_left", "cower"] {
             assert!(!moves.contains(&not), "{not}");
         }
+    }
+
+    /// Each way `look` offers is one the body turns to: `aim_` and the word, the person its `aim_user`.
+    #[test]
+    fn the_body_has_every_way_to_look() {
+        let look = ROBOT_TOOLS.iter().find(|tool| tool.name == "look").unwrap();
+        let inputs = (look.inputs)(ToolCaller::Talk);
+        let ways = inputs["properties"]["at"]["enum"].as_array().unwrap();
+        for way in ways.iter().map(|way| way.as_str().unwrap()) {
+            let aim = format!("aim_{}", if way == "person" { "user" } else { way });
+            assert!(BodyMoveRequest::NAMED.contains(&aim.as_str()), "{aim}");
+        }
+        assert!(ways.contains(&json!("up")) && ways.contains(&json!("down")));
     }
 
     /// Every input uses only what [`fits`] knows, so that nothing in a schema goes unchecked.

@@ -37,7 +37,7 @@ Done by `pai-body`, `pai-eyes`.
 
 Turn your head there and see.
 
-- `at`: `left`, `right`, `desk`, `person`, `wall`.
+- `at`: `left`, `right`, `up`, `down`, `desk`, `person`, `wall`.
 
 ## `light`
 
