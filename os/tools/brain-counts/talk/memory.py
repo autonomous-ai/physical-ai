@@ -21,7 +21,7 @@ RUNS (10: 580 lines a side, at least 100 a row), AT_ONCE (8), ROWS (a word of th
 The talker's route: LAMP_SENSOR_RELAY_BASE, whole, and LAMP_SENSOR_RELAY_KEY. FAKE=1 needs neither: right by script, to
 try the judge; FAKE=wrong: says and calls nothing of use.
 """
-import collections, concurrent.futures as cf, json, os, random, re, time, urllib.request
+import collections, contextvars, concurrent.futures as cf, json, os, random, re, time, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = json.load(open(os.path.join(HERE, "memory_requests.json")))
@@ -39,10 +39,13 @@ def load(text):
         return {"_": text}
 
 
+TOOLS = contextvars.ContextVar("tools", default=None)  # other functions for one line alone
+
+
 def ask(messages, tools=True):
     """`tools=False`: a question of the program's own (`Ask::line(.., Vec::new())`), which has no functions."""
     body = {"model": "deepseek-flash", "messages": messages, "temperature": D["temperature"],
-            "thinking": {"type": "disabled"}, "stream": True, **({"tools": D["tools"]} if tools else {})}
+            "thinking": {"type": "disabled"}, "stream": True, **({"tools": TOOLS.get() or D["tools"]} if tools else {})}
     head = {"Content-Type": "application/json", "User-Agent": "bench/1",
             "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"]}
     request = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), head)

@@ -35,7 +35,7 @@ QUIET = ("seeing: him typing, just as before\nlistening: nothing\nthe people: hi
 
 def opening(side, n):
     read = lambda name: open(f"{OP}/{name}.md").read().strip()
-    asked = {"none": "", "now": f"{NOW}\n- the person you live with: {WISH}", "window": f"{NOW}\n- the person you live with: {WISH}", "beside": f"{NOW}\n- the person you live with: {WISH}", "fact": f"{NOW}\n- the person you live with: {WISH}"}.get(side)
+    asked = {"none": "", "now": f"{NOW}\n- the person you live with: {WISH}", "window": f"{NOW}\n- the person you live with: {WISH}", "beside": f"{NOW}\n- the person you live with: {WISH}", "fact": f"{NOW}\n- the person you live with: {WISH}", **{k: f"{NOW}\n- the person you live with: {WISH}" for k in ("again", "still", "again unless", "still unless")}}.get(side)
     if asked is None:
         line = (BACK if side == "since" else OTHER)[n]
         asked = (f"{SINCE}\n- the person you live with, yesterday at 17:50: {WISH}\n  They said since:\n"
@@ -49,7 +49,9 @@ def opening(side, n):
 
 def messages(side, name, n, picture):
     happened, notes = MOMENTS[name]
-    line = {"window": BACK[n]}.get(side)
+    # again, still (04:46): the wish stands with the moment too, and in its own history they gave it back in words the talk didn't take back, or said something else.
+    # unless: the line says that it holds unless they have taken it back since
+    line = {"window": BACK[n], "again": BACK[n], "again unless": BACK[n], "still": OTHER[n], "still unless": OTHER[n]}.get(side)
     out = [{"role": "system", "content": opening(side, n)}]
     if line:
         out += [{"role": "user", "content": f"At 15:20 on Thursday, 3 moments alike:\n  - they said to you: \"{line}\"\n  - you said: \"Okay!\""},
@@ -62,7 +64,8 @@ def messages(side, name, n, picture):
            "Your camera's newest picture is attached (0 s ago).\nWhat you saw before, 3 s ago: \"him typing, just as before\"\n"
            f"Your own notes from your last step: \"{notes}\"\n")
     # beside, fact (core-loop-m2, 26 Dec, before any run): the wish stands with the moment as well; `fact` says too when they last said something to it
-    if side in ("beside", "fact"): now += f"What the person here asked of you, and it holds: {WISH}\n"
+    if side.endswith("unless"): now += f"What the person here asked of you, and it holds unless they have taken it back since: {WISH}\n"
+    if side in ("beside", "fact", "again", "still"): now += f"What the person here asked of you, and it holds: {WISH}\n"
     if side == "fact": now += "They have said nothing to you since 15:20.\n"
     content = [{"type": "text", "text": now}] + ([{"type": "image_url", "image_url": {"url": picture}}] if picture else [])
     return out + [{"role": "user", "content": content}]
