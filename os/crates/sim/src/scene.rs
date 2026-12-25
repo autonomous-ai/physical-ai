@@ -57,6 +57,8 @@
 //!   second while it holds), and its newest frame, the kit's test picture, given to the stream on `camera/glimpse` by the
 //!   eyes' own code. Before the first, no camera: the stream sees nothing. A scene with either plays at real time, since a
 //!   permission's life is the host's.
+//! - `camera shows FILE`: from then on the camera's newest frame is this JPEG, in place of the test picture; its path is
+//!   from the folder the scene is run in. It opens nothing.
 //! - `look away`, `look back`: their face turns from the lamp, or back to it
 //!   (`Face::facing` and its `yaw`, as the eyes say it). A face looks at the
 //!   lamp until it is told to look away.
@@ -318,6 +320,8 @@ pub enum Act {
     Knock,
     /// The camera's permission: open (true) or shut.
     Camera(bool),
+    /// What the camera has in front of it: this JPEG.
+    CameraShows(PathBuf),
     Stand,
     Leave,
     /// Their face turned away from the lamp (true), or back to it.
@@ -420,6 +424,12 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("knock", "") => Act::Knock,
             ("camera", "open") => Act::Camera(true),
             ("camera", "shut") => Act::Camera(false),
+            ("camera", rest) => match rest.split_once(char::is_whitespace) {
+                Some(("shows", file)) if !file.trim().is_empty() => {
+                    Act::CameraShows(PathBuf::from(file.trim()))
+                }
+                _ => return Err(bad("camera takes open, shut, or shows and a JPEG's path")),
+            },
             ("laugh", until) => match time_of(until) {
                 Some(until) if until > at => Act::Laugh(until),
                 _ => return Err(bad("laugh takes the time the laugh ends, after its own")),
@@ -451,7 +461,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("end", "") => Act::End,
             _ => {
                 return Err(bad(
-                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
+                    "the words are arrive, arrive left, arrive right, arrive left stays, arrive right stays, arrive left there, arrive right there, another arrives, another leaves, sit, say TEXT, stop sound, stop sound stop, stop sound pause, talk UNTIL, speak UNTIL TEXT, sound UNTIL, knock, camera open, camera shut, camera shows FILE, look away, look back, face new, stand, leave, lamp stands, lamp folds, slide open, slide closed, mute, unmute, remind AT TEXT and end",
                 ));
             }
         };
@@ -1141,6 +1151,13 @@ pub fn play_with(
                         camera.set(*open, now_us)?;
                     }
                 }
+                Act::CameraShows(file) => {
+                    if let Some(camera) = &mut out.camera {
+                        camera.picture = fs::read(file).map_err(|error| {
+                            io::Error::other(format!("camera shows {}: {error}", file.display()))
+                        })?;
+                    }
+                }
                 Act::Laugh(until) => {
                     person.laughing_until_us = Some(start_us + until.as_micros() as u64);
                 }
@@ -1465,11 +1482,11 @@ fn sets_a_reminder(events: &[Event]) -> bool {
         .any(|event| matches!(event.act, Act::Remind(..)))
 }
 
-/// Whether the scene has a camera (`camera open`, `camera shut`).
+/// Whether the scene has a camera (`camera open`, `camera shut`, `camera shows`).
 fn uses_the_camera(events: &[Event]) -> bool {
     events
         .iter()
-        .any(|event| matches!(event.act, Act::Camera(_)))
+        .any(|event| matches!(event.act, Act::Camera(_) | Act::CameraShows(_)))
 }
 
 /// `pai-sim scene FILE DIR`: plays the scene in `file` on the bus of the lamp
@@ -2066,6 +2083,26 @@ mod tests {
                 .all(|(at, _)| (Duration::from_secs(1)..Duration::from_secs(3)).contains(at))
         );
         assert_eq!(no.len(), 1, "{said:?}");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The picture a scene shows is the one the eyes answer with, and a file that isn't there fails the scene.
+    #[test]
+    fn a_camera_shows_the_picture_a_scene_names() {
+        assert!(parse("0 camera shows").is_err());
+        let dir = folder("camera-shows");
+        let clock = Clock::create(&dir.join("clock"), 1_000_000, 1_766_000_000_000).unwrap();
+        let bus = clock.bus(&dir.join("bus")).unwrap();
+        let options = Options {
+            camera: Some(Bus::new(dir.join("bus")).unwrap()),
+            ..Options::default()
+        };
+        let file = dir.join("label.jpg");
+        let scene = format!("0 arrive\n0:01 camera shows {}\n0:02 end\n", file.display());
+        let events = parse(&scene).unwrap();
+        assert!(uses_the_camera(&events));
+        let missing = play_with(&events, &clock, &bus, &options, |_| true).unwrap_err();
+        assert!(missing.to_string().contains("label.jpg"), "{missing}");
         let _ = fs::remove_dir_all(&dir);
     }
 
