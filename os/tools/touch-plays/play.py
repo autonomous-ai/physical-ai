@@ -40,7 +40,7 @@ def hand(kind, draw):
     if kind == "stroke":  # a finger going left and right over the pads, one after another
         order = [0, 1, 2, 3, 2, 1] * 5
         start, count = draw.randrange(6), draw.randrange(9, 16)
-        pace = draw.uniform(0.15, 0.3)
+        pace = draw.uniform(0.15, 0.38)  # the slower ones are known for strokes only after the first second
         steps = [(n * pace, [PADS[order[start + n]]]) for n in range(count)]
         return steps + [(count * pace, [])]
     if kind == "rest":  # a hand laid on the head and taken away again

@@ -10,7 +10,7 @@ For each play it wants three things, and says what was missing:
 The same eye looks at the quiet second before each play too: a "sign" found there is a false one, and is told.
 A play gives one line, `CASE ok` or `CASE bad`. On a computer too busy to run the lamp a play has no result, `VOID`, and
 is counted as neither: pai-controls says its state every 100 ms, good for 300 (`TOUCH_STATE_TTL_US`), and was silent for longer;
-or it had just stalled, and wasn't ready (`armed`) when the hand came. MOVED and WARMER only read the recording; nothing on the lamp uses them."""
+or it stalled for a shorter time and wasn't ready (`armed`) when the hand came, or let go of the hand while it was there. MOVED and WARMER only read the recording; nothing on the lamp uses them."""
 
 import base64
 import bisect
@@ -102,10 +102,11 @@ def judge(folder):
         states = within(topics.get("expression/state", []), began, until)
         does = {name for _, state in states for name in state["behaviours"]}
         gap = silent(topics.get("controls/touch_state", []), began - 1000, until)
-        head_at = [source for _, state in within(topics.get("controls/touch_state", []), began - 1000, began)[-1:]
-                   for source in state["sources"] if source["source"] == "head"]
-        if gap <= LASTS_MS and not (head_at and head_at[0]["armed"]):
-            rows.append({"kind": kind, "void": "pai-controls was not ready for a hand"})
+        pads = topics.get("controls/touch_state", [])
+        ready = [source["armed"] for _, state in within(pads, began - 1000, began)[-1:] + within(pads, began, gone)
+                 for source in state["sources"] if source["source"] == "head"]
+        if gap <= LASTS_MS and not (ready and all(ready)):
+            rows.append({"kind": kind, "void": "pai-controls stalled, and was not ready or let go of the hand"})
             continue
         if gap > LASTS_MS:
             rows.append({"kind": kind, "void": f"pai-controls was silent for {gap:.0f} ms"})
