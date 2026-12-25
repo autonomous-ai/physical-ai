@@ -5374,7 +5374,11 @@ fn forget_sessions_holds_across_a_restart_of_lamp_tasks() {
     assert!(records_hold(&s, &id, "rice cookers", 3_000));
     let forgot = s.trusted(json!({"op":"forget_sessions"}));
     assert_eq!(forgot["ok"], true, "{forgot}");
+    // Handed over before the restart: one cut in the middle is looked for first, and that computer
+    // takes no other work until it is settled.
     s.counts.hold_launch.store(false, Ordering::SeqCst);
+    let handed = s.wait(&id, |v| v["task"]["dispatch"]["state"] == "accepted");
+    assert_eq!(handed["task"]["dispatch"]["state"], "accepted", "{handed}");
     s.stop();
     s.start();
     assert!(!records_hold(&s, &id, "rice cookers", 1_200));
