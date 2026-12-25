@@ -97,7 +97,7 @@ no stop: the person may want the rest.
   model's to answer too, with the same note and no functions: go on with the rest, ask whether they said
   something, or stay quiet. Quiet, the answer stays held. A model that fails says nothing. It is told what
   is known of the sound: from its own `hearing/line`, how long what sounded like speech in it lasted, how much
-  louder than the room it was, and whether somebody was turned to the lamp; from `was`, whether it sounded like
+  louder than the room it was, whether somebody was turned to the lamp, and whether speech to text failed on it (`words_unknown`); from `was`, whether it sounded like
   a stop, and whether the lamp was moving. What isn't known is left out, and the question leans to no choice.
 - The words stay in the mind's memory: on no topic, in no log.
 

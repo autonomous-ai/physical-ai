@@ -315,7 +315,7 @@ fn added_digest(name: &str) -> Option<&'static str> {
             Some("0459d8e4fdfcc65f6affddb087babf5bd914a25b2a39a7a660d549c03f6c23c3")
         }
         "product/pai-act.service" => {
-            Some("39d6b1aad5eb7b64753dd7b872d7c6ffaa8e5e09bfcae0581933fd01e72741a7")
+            Some("820193b2b3373e67b1ce71202bec7f44965192e7d9e6743e1ce38573af9a0d20")
         }
         // One act of the library's, in a unit of its own (contract 0.197).
         "product/pai-act-run@.service" => {

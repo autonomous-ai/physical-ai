@@ -215,7 +215,7 @@ check "--low-stand: an arm that never reaches it writes nothing" '[[ $status == 
 # The self-test's head_move needs the lamp standing (#2232): the running body
 # is told listening on its own socket before the self-test, after the yes.
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "step 4 stands the running body up before the self-test" '[[ $status == 0 ]] && [[ $(grep -c "^mood --socket $T/root/run/pai-body/mood.sock --mood listening --level 128$" "$T/log") == 5 ]] && [[ $(grep "^mood\|^selftest" "$T/log" | tail -1) == "selftest --occasion factory --dir $T/root/var/lib/pai/selftest" ]] && grep -q "folds by itself" "$T/out"'
+check "step 4 stands the running body up before the self-test" '[[ $status == 0 ]] && [[ $(grep -c "^mood --socket $T/root/run/pai-body/mood.sock --mood listening --level 128$" "$T/log") == 5 ]] && [[ $(grep "^mood\|^selftest" "$T/log" | tail -1) == "selftest --occasion factory --dir $T/root/var/lib/pai/selftest" ]] && grep -q "may stay standing until the reset" "$T/out"'
 # The body's sender judge refuses the body's own user (no unit): on a lamp
 # (AS_BODY_USER=1) the factory runs the mood tool as itself, never through
 # setpriv, or the stand never happens and nothing here would show it.
