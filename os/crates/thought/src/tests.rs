@@ -156,7 +156,8 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         .iter()
         .map(|action| (action.kind, action.what.as_str()))
         .collect();
-    assert_eq!(acts[..2], [(Kind::Body, "lean"), (Kind::Light, "dim")]);
+    assert_eq!(acts[..2], [(Kind::Body, "lean"), (Kind::Light, "dimmer")]);
+    assert_eq!(sad.actions[1].args["seconds"], 60);
     // What they told it is kept on their page, not on the day's.
     let [.., told] = &sad.actions[..] else {
         panic!("no action");
@@ -3781,7 +3782,7 @@ fn every_move_the_opening_names_is_a_move() {
     let opening = crate::stream::DEFAULT_OPENING;
     let line = opening
         .lines()
-        .find(|line| line.starts_with("- body: one move by its name"))
+        .find(|line| line.starts_with("- move: one move by its name"))
         .unwrap();
     let named = line.split("Small ones: ").nth(1).unwrap();
     let moves: Vec<&str> = named
@@ -3804,34 +3805,147 @@ fn every_move_the_opening_names_is_a_move() {
     // `look` turns to the face in view whatever it aims at, so the opening never teaches "look
     // at" a thing: it names the side instead (Reviewer 4 on #12773).
     assert!(!opening.contains("look at the") && !opening.contains("looked at the"));
-    // A move is its name and nothing after it: with words after, most play nothing. The one place
-    // that shows such a line says never to write it (Reviewer 1 on #12773).
+    // A move is its name and nothing after it: with words after, most play nothing, so the opening
+    // shows no such line (Reviewer 1 on #12773).
     for with_words in [
         "look left at",
         "looked left at",
         "look up at",
         "looked up at",
     ] {
-        let shown = opening.matches(with_words).count();
-        let warned = opening.matches("never \"look left at the plant\"").count();
-        assert_eq!(
-            shown,
-            if with_words == "look left at" {
-                warned
-            } else {
-                0
-            },
-            "{with_words}"
-        );
+        assert!(!opening.contains(with_words), "{with_words}");
     }
     for name in moves {
-        let record = record::parse(&format!("actions:\n- body: {name}\n")).unwrap();
+        let record = record::parse(&format!("actions:\n- move: {name}\n")).unwrap();
         assert_eq!(
             (record.actions.len(), record.dropped.len()),
             (1, 0),
             "{name}"
         );
     }
+}
+
+/// Each tool the opening tells is a kind of its own, by the name the one list has (contracts 0.188
+/// and 0.194), and the words it tells for a look and a light are that list's, all of them.
+#[test]
+fn the_opening_tells_each_tool_by_the_lists_name_and_with_its_words() {
+    use pai_msgs::{RobotTool, ToolCaller};
+    let told = |name: &str| {
+        let start = format!("- {name}: ");
+        (crate::stream::DEFAULT_OPENING.lines()).find_map(|line| line.strip_prefix(start.as_str()))
+    };
+    for name in ["move", "look", "light", "web_search", "timer"] {
+        assert!(told(name).is_some(), "{name}");
+        let tool = RobotTool::named(name).unwrap();
+        assert!(tool.inputs(ToolCaller::Thinking).is_some(), "{name}");
+    }
+    // The list's `start_task` is two kinds here: no tool's name goes inside another tool.
+    assert!(told("skill").is_some() && told("task").is_some());
+    assert!(told("body").is_none() && told("search").is_none() && told("start_task").is_none());
+    let words = |tool: &str, input: &str| -> Vec<String> {
+        let inputs = RobotTool::named(tool).unwrap().inputs(ToolCaller::Thinking);
+        serde_json::from_value(inputs.unwrap()["properties"][input]["enum"].clone()).unwrap()
+    };
+    let named = |line: &str| -> Vec<String> {
+        let mut words: Vec<String> = line
+            .trim_end_matches('.')
+            .replace(" or ", ", ")
+            .split(", ")
+            .map(str::to_owned)
+            .collect();
+        words.sort();
+        words
+    };
+    let sorted = |mut words: Vec<String>| {
+        words.sort();
+        words
+    };
+    let look = told("look").unwrap().rsplit(": ").next().unwrap();
+    assert_eq!(named(look), sorted(words("look", "at")));
+    let light = told("light").unwrap().split("One of ").nth(1).unwrap();
+    assert_eq!(named(light), sorted(words("light", "to")));
+    for place in words("look", "at") {
+        let record = record::parse(&format!("actions:\n- look: {place}\n")).unwrap();
+        let plays = record.actions[0].what.as_str();
+        assert!(
+            pai_msgs::BodyMoveRequest::NAMED.contains(&plays),
+            "{place}: {plays}"
+        );
+    }
+    for to in words("light", "to") {
+        let text = format!("actions:\n- light: {to} {{\"seconds\": 60}}\n");
+        let record = record::parse(&text).unwrap();
+        assert_eq!(
+            (record.actions[0].what.as_str(), record.dropped.len()),
+            (to.as_str(), 0)
+        );
+    }
+}
+
+/// A light with its time is the `light` tool's call: its own act beside a talk, checked by the
+/// list. One the tool doesn't take, or that would stay, is left out, and the record stands.
+#[test]
+fn a_light_with_its_time_is_the_tools_call() {
+    use crate::stream::act_requests;
+    use pai_msgs::ActionKind;
+    let record = record::parse(
+        "thought: a sunset\nactions:\n- talk: say it looks like a sunset\n\
+         - light: Orange. {\"seconds\": 20, \"pattern\": \"breathe\", \"why\": \"nice\"}\n",
+    )
+    .unwrap();
+    let packed = record::packaged(record, true);
+    let step = pai_msgs::ThoughtStep {
+        id: "r1-7".into(),
+        at_us: 5,
+        seen_at_us: None,
+        last_saw: None,
+        felt: None,
+        attends: None,
+        withheld: None,
+        cause: Cause::Clock,
+        cause_id: None,
+        answers: packed.answers,
+        actions: packed.actions,
+    };
+    step.check().unwrap();
+    let acts = act_requests(&step, 9);
+    assert_eq!(acts.len(), 2);
+    acts[1].check().unwrap();
+    let light = &acts[1].action;
+    assert_eq!(
+        (light.kind, light.what.as_str()),
+        (ActionKind::Call, "light")
+    );
+    assert_eq!(
+        json!(light.args),
+        json!({"to": "orange", "seconds": 20, "pattern": "breathe"})
+    );
+    for (said, why) in [
+        ("golden {\"seconds\": 20}", "unknown_light"),
+        ("warm {\"seconds\": \"long\"}", "unknown_light"),
+        ("warm {\"seconds\": 0}", "unknown_light"),
+        ("warmer", "no_seconds"),
+        ("on", "no_seconds"),
+    ] {
+        let text = format!("actions:\n- light: {said}\n- move: nod\n");
+        let record = record::parse(&text).unwrap();
+        assert_eq!(record.actions.len(), 1, "{said}");
+        assert_eq!(record.dropped[0].1, why, "{said}");
+    }
+    // The stream's own words for a light, with no time, are what they were.
+    for (said, asks) in [
+        ("lift", "lift"),
+        ("dimmer", "dim"),
+        ("blue", "blue"),
+        ("settle", "settle"),
+    ] {
+        let record = record::parse(&format!("actions:\n- light: {said}\n")).unwrap();
+        let action = &record.actions[0];
+        assert_eq!((action.kind, action.what.as_str()), (Kind::Light, asks));
+    }
+    // A place the head doesn't look at by name is no look.
+    let away = record::parse("actions:\n- look: at the plant\n- talk: hi\n").unwrap();
+    assert_eq!((away.actions.len(), away.dropped[0].1), (1, "unknown_move"));
 }
 
 /// An act a person asked for is marked `(asked)` by the model, whatever its kind and however it is

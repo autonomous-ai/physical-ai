@@ -10,7 +10,7 @@
 //! The record is the contract's own types (`pai_msgs::StepAnswers`, `StepAction`, `ActionKind`,
 //! contract 0.33), so what [`parse`] gives is what `thought/step` carries.
 pub use pai_msgs::{ActionKind as Kind, StepAction as Action, StepAnswers as Answers};
-use pai_msgs::{AttendsTo, MindTalk, ThoughtStep};
+use pai_msgs::{AttendsTo, MindTalk, RobotTool, ThoughtStep, ToolCaller};
 use serde_json::{Map, Value};
 
 /// A step's record.
@@ -76,13 +76,23 @@ impl std::fmt::Display for Refused {
 /// The most actions one step carries, as the contract has it.
 pub const MOST_ACTIONS: usize = ThoughtStep::ACTIONS_MOST;
 
-/// The kinds by the names the model writes.
+/// The kinds by the names the model writes: a tool by its own (contract 0.188's list), the rest by
+/// the contract's. A look is a move of the body's ([`look`]).
 pub fn kind(name: &str) -> Option<Kind> {
-    serde_json::from_value(Value::String(name.to_owned())).ok()
+    match name {
+        "move" | "look" => Some(Kind::Body),
+        "web search" => Some(Kind::Search),
+        _ => serde_json::from_value(Value::String(name.to_owned())).ok(),
+    }
 }
 
 /// A kind by the name the model writes.
 pub fn name(kind: Kind) -> String {
+    match kind {
+        Kind::Body => return "move".to_owned(),
+        Kind::Search => return "web_search".to_owned(),
+        _ => {}
+    }
     serde_json::to_value(kind)
         .ok()
         .and_then(|name| name.as_str().map(str::to_owned))
@@ -138,7 +148,8 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     let Some((label, rest)) = labelled(line) else {
         return Ok(None);
     };
-    let kind = kind(label.trim()).ok_or(Refused("an action of a kind not on the list"))?;
+    let label = label.trim();
+    let kind = kind(label).ok_or(Refused("an action of a kind not on the list"))?;
     let (what, mut args): (&str, std::collections::BTreeMap<String, Value>) = match rest.find('{') {
         Some(open) => {
             let args = serde_json::from_str::<Map<String, Value>>(rest[open..].trim())
@@ -172,6 +183,8 @@ fn action(line: &str) -> Result<Option<Action>, Refused> {
     // A body action is one of the opening's moves, and where it aims goes in `at`, so the
     // writer of `thought/step` carries the move's own name (the PM's 08:05 on #12464).
     let what = match kind {
+        Kind::Body if label == "look" => look(&what).ok_or(Refused(NOT_A_MOVE))?.to_owned(),
+        Kind::Light => light(&what, &mut args)?,
         Kind::Body => {
             let (step, at) = body_move(&what).ok_or(Refused(NOT_A_MOVE))?;
             if !at.is_empty() {
@@ -224,6 +237,71 @@ const SIDES: [(&str, &str); 4] = [
 /// Why a body action is left out: it names no move of the body's. Only that action goes; the
 /// record stands, so a step's talk or light isn't lost for one loose move.
 const NOT_A_MOVE: &str = "a body move not one of the opening's";
+
+/// Why a light is left out: none of the `light` tool's words, or a time that is no whole seconds.
+const NOT_A_LIGHT: &str = "a light the tool doesn't take";
+
+/// Why a light is left out: only a light with its time goes back by itself, and one that stays is a
+/// person's.
+const NO_TIME: &str = "a light without its seconds";
+
+/// The whole-arm look for each place the `look` tool names, as the body plays it.
+const LOOKS: [(&str, &str); 5] = [
+    ("left", "aim_left"),
+    ("right", "aim_right"),
+    ("desk", "aim_desk"),
+    ("person", "aim_user"),
+    ("wall", "aim_wall"),
+];
+
+/// The move that looks at `at`, one of the `look` tool's places.
+fn look(at: &str) -> Option<&'static str> {
+    let at = at.trim_matches(|c: char| c.is_ascii_punctuation() || c == ' ');
+    LOOKS
+        .iter()
+        .find(|(place, _)| at.eq_ignore_ascii_case(place))
+        .map(|(_, plays)| *plays)
+}
+
+/// What a light action asks for. With `seconds` it is the `light` tool's call, checked as its door
+/// does. Without, it is a light of the stream's own as before, which `pai-act` ends: a colour,
+/// `dim`, `lift`, `settle` or `off`; the tool's other words need their time.
+fn light(
+    what: &str,
+    args: &mut std::collections::BTreeMap<String, Value>,
+) -> Result<String, Refused> {
+    let word = what
+        .trim_matches(|c: char| c.is_ascii_punctuation() || c == ' ')
+        .to_ascii_lowercase();
+    if !args.contains_key(SECONDS) {
+        return match word.as_str() {
+            "brighter" => Ok("lift".to_owned()),
+            "dimmer" => Ok("dim".to_owned()),
+            "on" | "warmer" | "cooler" | "1" | "2" | "3" | "4" | "5" => Err(Refused(NO_TIME)),
+            _ => Ok(what.to_owned()),
+        };
+    }
+    let to = match word.as_str() {
+        "lift" => "brighter".to_owned(),
+        "dim" => "dimmer".to_owned(),
+        _ => word,
+    };
+    // Its time is all the tool takes beside the word: anything else the model put there goes.
+    args.retain(|name, _| name == SECONDS || name == "pattern");
+    RobotTool::check("light", &light_call(&to, args), ToolCaller::Thinking)
+        .map_err(|_| Refused(NOT_A_LIGHT))?;
+    Ok(to)
+}
+
+/// For how long, in the `light` tool's inputs and a light action's `args`.
+pub const SECONDS: &str = "seconds";
+
+/// A light action with its time as the `light` tool's inputs.
+pub fn light_call(to: &str, args: &std::collections::BTreeMap<String, Value>) -> Value {
+    let mut call: Map<String, Value> = args.clone().into_iter().collect();
+    call.insert("to".to_owned(), Value::from(to));
+    Value::Object(call)
+}
 
 /// Why a timer is left out: it has no whole `seconds` the contract takes. Only that action goes,
 /// as a loose move does; the record stands.
@@ -325,12 +403,17 @@ fn push(record: &mut Record, action: Action, asked: bool, line: usize) -> Result
     Ok(())
 }
 
+/// Whether only the action goes for `why`, and the record stands.
+fn left_out(why: &str) -> bool {
+    [NOT_A_MOVE, NOT_A_LIGHT, NO_TIME, NOT_A_TIMER].contains(&why)
+}
+
 /// An action the record goes on without, with the code its ask ends with.
 fn leave_out(record: &mut Record, line: &str, why: &str) {
-    let why = if why == NOT_A_MOVE {
-        "unknown_move"
-    } else {
-        "no_seconds"
+    let why = match why {
+        NOT_A_MOVE => "unknown_move",
+        NOT_A_LIGHT => "unknown_light",
+        _ => "no_seconds",
     };
     let ask =
         labelled(line).map_or_else(|| line.to_owned(), |(kind, what)| format!("{kind} {what}"));
@@ -388,7 +471,8 @@ pub fn packaged(record: Record, left: bool) -> Record {
         Kind::Light
             if light.is_none()
                 && LIGHTS_MARKED.contains(&act.what.as_str())
-                && !act.args.contains_key("level") =>
+                && !act.args.contains_key("level")
+                && !act.args.contains_key(SECONDS) =>
         {
             light = Some(act.what.clone());
             false
@@ -490,7 +574,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
         if in_actions {
             let (act, asked) = marked(line);
             match action(act) {
-                Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => leave_out(&mut record, act, why),
+                Err(Refused(why)) if left_out(why) => leave_out(&mut record, act, why),
                 Err(why) => return Err(why),
                 Ok(Some(action)) => push(&mut record, action, asked, n)?,
                 Ok(None) if empty(line) => {}
@@ -524,7 +608,7 @@ pub fn parse(text: &str) -> Result<Record, Refused> {
                 if !empty(rest) {
                     let (act, asked) = marked(rest);
                     match action(act) {
-                        Err(Refused(why @ (NOT_A_MOVE | NOT_A_TIMER))) => {
+                        Err(Refused(why)) if left_out(why) => {
                             leave_out(&mut record, act, why);
                         }
                         Err(why) => return Err(why),
