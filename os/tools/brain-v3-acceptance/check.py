@@ -3726,7 +3726,7 @@ def scene_answer_noise(messages, report, args, requests):
 
 
 def scene_act_two_marks(messages, report, args, requests):
-    """The next mark of an answer takes the place of the one before: the first act is cut by it, the second is made, neither is `busy`."""
+    """The next mark of an answer waits for the one before: the first act is finished, then the second is made, neither is `busy`."""
     lines = [m for m in heard_lines(messages) if "in the rain" in m.payload["text"].lower()]
     if not need(report, lines, "the-question", "his question"):
         return
@@ -3741,7 +3741,10 @@ def scene_act_two_marks(messages, report, args, requests):
     begun = ends["nod"] and due[1:] and ends["nod"][0].at_us - int(ends["nod"][0].payload.get("took_ms") or 0) * 1000 < due[1].at_us
     report.check(bool(begun), "case-close", "the second mark's phrase came with the nod begun" if begun else "the nod had not begun by the second mark's phrase: the scene's case never came")
     report.check(how["headshake"] == ["did"], "second-made", f"the second act ended {', '.join(how['headshake']) or 'never'}; its turn: {went['headshake']}")
-    report.check(how["nod"] == ["cut"], "first-cut", f"the first act ended {', '.join(how['nod']) or 'never'}; its turn: {went['nod']}")
+    report.check(how["nod"] == ["did"], "first-finished", f"the first act ended {', '.join(how['nod']) or 'never'}; its turn: {went['nod']}")
+    given = next((m for m in on(messages, "act/progress") if m.payload.get("id") == asks["headshake"] and m.payload.get("status") == "started"), None)
+    report.check(bool(ends["nod"] and given and given.n > ends["nod"][0].n), "one-after-the-other", "the second began after the first had ended"
+                 if ends["nod"] and given and given.n > ends["nod"][0].n else "the second never began" if not given else "the second began before the first had ended")
 
 
 def scene_act_nod_called(messages, report, args, requests):
