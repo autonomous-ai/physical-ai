@@ -230,6 +230,8 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
         if step.cause == Cause::Change {
             break step;
         }
+        // Red, not without end, when the call's step never comes.
+        assert!(heard_at.elapsed() < Duration::from_secs(60), "{since:?}");
     };
     // The change names what caused it: the event's ref, the line's id.
     assert_eq!(second.cause_id.as_deref(), Some("line-7"));
