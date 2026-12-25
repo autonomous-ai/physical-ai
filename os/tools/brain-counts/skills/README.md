@@ -86,3 +86,5 @@ python3.12 sip.py                           # the thinking's route, at most 10 a
 - **Hermes is set up as on the lamp:** it can only read the skills, a command that needs a yes is refused at once, and it doesn't look back at
   its own skills and memory after some turns. That look back asks the model beside the work and rewrote the pages under test
   (found by core-loop-m2).
+- **`on_body.py`** is the agent on a body: Hermes with the tool list on a running virtual lamp, the search, the dance and a stop (`BIN` is the
+  folder of a build with `--features pai-bus/sim-paths`). `three/on_the_body.py` is the same body with no Hermes between.

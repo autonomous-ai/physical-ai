@@ -235,8 +235,9 @@ runpy.run_path(sys.argv[0], run_name="__main__")"""
 class Hermes:
     """One gateway of its own, in one temporary folder, with one body."""
 
-    def __init__(self, made, clip_s=8.0, pages=None, others=True, tools=("skills", "terminal", "robot"), eager=bool(os.environ.get("EAGER")), server=None):
-        self.wants = pages or os.environ.get("PAGES", HERE + "/pages"), others, tools, eager, server
+    def __init__(self, made, clip_s=8.0, pages=None, others=True, tools=("skills", "terminal", "robot"), eager=bool(os.environ.get("EAGER")), server=None, server_env=None, folders=()):
+        self.folders = folders  # beyond its own, what the tool server reads and writes: a virtual lamp's
+        self.wants = pages or os.environ.get("PAGES", HERE + "/pages"), others, tools, eager, server, server_env or {}
         self.clip_s = clip_s  # how long a dance takes: a count of the start alone needs no whole one
         self.program, self.sdk = os.path.abspath(os.environ["HERMES"]), os.path.abspath(os.environ["SDK"])
         if self.sdk not in sys.path:
@@ -253,7 +254,7 @@ class Hermes:
             raise
 
     def write(self):
-        pages, others, tools, eager, server = self.wants
+        pages, others, tools, eager, server, server_env = self.wants
         os.makedirs(self.home)
         self.skills = self.folder + "/lamp/skills"  # as on the lamp: beside Hermes's home, and it can only read them
         shutil.copytree(pages, self.skills)
@@ -288,10 +289,11 @@ class Hermes:
             "approvals": {"mode": "manual"},  # nobody says yes here, so a dangerous command is never run
             **({"tools": {"tool_search": {"enabled": "off"}}} if eager else {}),
             "skills": {"index_desc_limit": INDEX, "external_dirs": [self.skills], "creation_nudge_interval": 0},
+            "auxiliary": {"title_generation": {"enabled": False}},  # one more model call for each session, and its late write brings a deleted one back
             "memory": {"memory_enabled": False, "user_profile_enabled": False, "nudge_interval": 0},  # no look back at itself: it asks the model beside the work
             "platform_toolsets": {"api_server": list(tools)},
             # private: without it the SDK's server refuses `stop` and `set_pose` too. Nobody's words or face are in a pretend body.
-            "mcp_servers": {} if "robot" not in tools else {"robot": {"command": python, "args": [server] if server else ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "ROBOT": self.body.target, "HOME": self.folder}}},
+            "mcp_servers": {} if "robot" not in tools else {"robot": {"command": python, "args": [server] if isinstance(server, str) else server if server else ["-c", SERVE.format(target=self.body.target)], "env": {"PYTHONPATH": self.sdk, "ROBOT": self.body.target, "HOME": self.folder, **server_env}}},
         }
         open(self.home + "/config.yaml", "w").write(json.dumps(config, indent=1))  # JSON is YAML
         open(self.home + "/.env", "w").write("FIVE_DOOR=none\n")
@@ -300,9 +302,9 @@ class Hermes:
         if sys.platform != "darwin":
             sys.exit("the sandbox here is macOS's: on another system, give Hermes one of its own first")
         user = os.path.expanduser("~")
-        kept = {self.folder, self.sdk, os.path.dirname(os.path.dirname(self.program)), *os.environ.get("HERMES_READS", "").split(":")} - {""}
+        kept = {self.folder, *self.folders, self.sdk, os.path.dirname(os.path.dirname(self.program)), *os.environ.get("HERMES_READS", "").split(":")} - {""}
         kept = {os.path.realpath(p) for p in kept}
-        rules = ["(version 1)", "(allow default)", '(deny file-write*)', f'(allow file-write* (subpath "{self.folder}") (subpath "/dev"))', f'(deny file-write* (subpath "{os.path.realpath(self.skills)}"))',
+        rules = ["(version 1)", "(allow default)", '(deny file-write*)', f'(allow file-write* (subpath "{self.folder}") (subpath "/dev"))', *(f'(allow file-write* (subpath "{os.path.realpath(p)}"))' for p in self.folders), f'(deny file-write* (subpath "{os.path.realpath(self.skills)}"))',
                  f'(deny file-read-data (subpath "{user}"))', *(f'(allow file-read-data (subpath "{p}"))' for p in sorted(kept)),
                  "(deny network-outbound)", '(allow network-outbound (remote ip "localhost:*"))', '(allow network-outbound (remote unix-socket))']
         return ["/usr/bin/sandbox-exec", "-p", "\n".join(rules), *argv]

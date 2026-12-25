@@ -19,6 +19,11 @@ TOOLS = json.load(open(os.path.join(HERE, "tools.json")))
 OVER_S = 30          # the longest act here is a long dance
 
 
+def now_us():
+    """The lamp's own clock. Python's `monotonic` can be another one: on one Mac it was 11 s ahead, and each ask was refused as not yet asked."""
+    return time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
+
+
 class NotDone(Exception):
     """The robot didn't do it; the reason is its own word for it."""
 
@@ -87,7 +92,7 @@ class Robot:
         """Asks one act and waits until its part says that it is over."""
         ask, asked = f"three-{uuid.uuid4().hex[:12]}", time.monotonic()
         action = {"kind": kind, "what": what, **({"args": args} if args else {})}
-        told = self.bus.call("act/ask", "pai_msgs/ActAsk", {"id": ask, "at_us": time.monotonic_ns() // 1000, "cause": None, "from": "talk", "action": action})
+        told = self.bus.call("act/ask", "pai_msgs/ActAsk", {"id": ask, "at_us": now_us(), "cause": None, "from": "talk", "action": action})
         given = time.monotonic()
         if told["turn"] == "refused":
             raise NotDone((told.get("result") or {}).get("error") or told.get("why") or "refused")
@@ -157,7 +162,7 @@ class Robot:
         return self._act("skill", skill)
 
     def stop(self):
-        told = self.bus.call("gate/ask_stop", "pai_msgs/GateAskStop", {"line": f"three-{uuid.uuid4().hex[:12]}", "said_us": time.monotonic_ns() // 1000})
+        told = self.bus.call("gate/ask_stop", "pai_msgs/GateAskStop", {"line": f"three-{uuid.uuid4().hex[:12]}", "said_us": now_us()})
         return "stopped" if told["said"] else "it had stopped already"
 
     def close(self):
