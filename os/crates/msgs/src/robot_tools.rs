@@ -173,17 +173,23 @@ pub const ROBOT_TOOLS: [RobotTool; 16] = [
         answers: ToolAnswers::Result,
         callers: ASKED,
         inputs: |_| {
-            object(
+            let mut inputs = object(
                 json!({
                     "name": {"type": "string", "description": "Their own name, as they said it. Leave it out if they \
                              haven't said it."},
+                    "said": {"type": "string", "description": "The words they said their name in, just as they said \
+                             them. If they haven't said it, leave out both, and you'll be told to ask."},
                     "spelled": {"type": "boolean", "description": "Only after you were told to ask them to spell it, \
                                 and they did."},
                     "new_name": {"type": "boolean", "description": "Only after you were told to ask whether they want \
                                  to be called by the new name, and they said yes."},
                 }),
                 &[],
-            )
+            );
+            // A model fills in a name it remembers less often when it has to give these words too. A name without them
+            // is no broken call: `pai-act` answers it with what to ask.
+            inputs["dependentRequired"] = json!({"name": ["said"]});
+            inputs
         },
     },
     RobotTool {
