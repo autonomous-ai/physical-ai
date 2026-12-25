@@ -455,7 +455,7 @@ Stage 2, the idle life (#12464). It builds on "One turn-giver, and it queues" (0
 
 By these rules, whichever program draws the ring:
 
-- **The turn's face** is `voice/progress`'s `face`, exactly as it is drawn: `listening` too while the lamp gives way to someone. `state` alone would change the look: it never steps back from thinking to listening, and it leaves out the lamp's own short sounds, some of which show a face. With no `face` the ring rests in the lamp's own light.
+- **The turn's face** is `voice/progress`'s `face`, exactly as it is drawn: `listening` while the lamp gives way to someone, on a tap's "hm?" and offline. While it listens to a line or thinks there is no `face` (contracts 0.258, 0.264): the ring goes on in the lamp's own light, which `pai-expression` lifts for the call and lets a point go round in while the lamp thinks. `state` alone would change the look: it never steps back from thinking to listening, and it leaves out the lamp's own short sounds, some of which show a face. With no `face` the ring rests in the lamp's own light.
   - `offline`: a listening face is drawn as the offline breath.
   - `hidden`: a line is in hand that no one called the lamp for, so no face shows for it. It never comes with a `face`.
   - `tapped`: the "hm?" to a tap on the head, or a sound shown the same way. It comes with `listening`, which the ring keeps after it for the tap's window.

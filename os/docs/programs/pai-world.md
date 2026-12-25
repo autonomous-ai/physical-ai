@@ -65,6 +65,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `mind/state` | kept | `pai-thought` |
 | `mind/turn` (the design's; not seen in the code) | event | by the design, not seen in the code: `pai-mind` |
 | `name/heard` | – | `pai-name` |
+| `name/nearing` | – | `pai-name` |
 | `name/rising` | – | `pai-name` |
 | `robot/health` | – | – |
 | `robot/outcome` | event | `pai-act`, `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice` |
