@@ -1959,7 +1959,7 @@ mod tests {
     #[test]
     fn every_sound_turn_says_who_asked_for_it() {
         // The call sites' literal bases are on the map.
-        let mut checked = 0;
+        let mut named = Vec::new();
         for argument in nth_arguments(source(COORDINATOR), "commit_sound_turn", 3) {
             if argument.starts_with('"') {
                 let basis = literals(&argument).remove(0);
@@ -1967,10 +1967,22 @@ mod tests {
                     SOUND_ORIGINS.iter().any(|(listed, _)| *listed == basis),
                     "a sound basis off the map: {basis}"
                 );
-                checked += 1;
+                named.push(basis);
             }
         }
-        assert!(checked >= 7, "{checked}");
+        // By name: a call that goes or comes is seen here as itself.
+        named.sort_unstable();
+        assert_eq!(
+            named,
+            [
+                "computer_stream",
+                "control_turn_cue",
+                "head_tap_cue",
+                "head_wake_cue",
+                "skill_sound",
+                "unclear_hum",
+            ]
+        );
         // What each asks for, from who.
         for (basis, origin) in [
             ("exact_line", Origin::App),
