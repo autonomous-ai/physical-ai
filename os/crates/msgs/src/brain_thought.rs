@@ -837,8 +837,11 @@ impl ActRequest {
     /// Whose light an agent's is at `light/call`: its work's, so that it never takes the place of
     /// one a person asked for, and goes as the work does.
     pub fn agents(task: u64) -> String {
-        format!("agent:{task}")
+        format!("{}{task}", Self::AGENTS)
     }
+
+    /// How [`Self::agents`] begins: an act's claim that has it is some work's own.
+    pub const AGENTS: &str = "agent:";
 
     /// The priority a computer's program names for its act, if it names one.
     pub fn priority(&self) -> Option<crate::Priority> {

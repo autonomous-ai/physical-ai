@@ -56,6 +56,7 @@ pub mod lan;
 mod service_call;
 mod services_linked;
 pub mod status;
+pub mod timer_tool;
 pub use service_call::{ServiceCall, ServiceResult};
 pub use services_linked::*;
 

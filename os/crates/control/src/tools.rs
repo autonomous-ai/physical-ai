@@ -14,11 +14,11 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_bus::{Bus, Subscriber, service::Calls};
 use pai_msgs::{
     ActAskReply, ActFrom, ActNow, ActRequest, ActionKind, BodyMoveRequest, ConsentState,
-    GateSenses, ReportsState, RobotOutcome, RobotTool, ServicesLinkedReply, ServicesLinkedRequest,
-    SetupLanguage, SetupVoice, SpeakerVolume, StepAction, TasksProgress, ToolCaller, Went,
-    WorkStatus,
+    GateSenses, ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller,
+    ServicesLinkedReply, ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume,
+    StepAction, TasksProgress, ToolCaller, Went, WorkStatus,
     camera_glimpse::{self, Glimpse},
-    status,
+    status, timer_tool,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -43,6 +43,13 @@ const SEARCH: (&str, &str) = ("search/ask", "pai_msgs/SearchAsk");
 const SEARCH_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-search.service", "pai")];
 /// How long `pai-search` has: its own 1.5 s, and the way there and back.
 const SEARCH_WAIT: Duration = Duration::from_millis(1_800);
+/// `pai-schedule`'s service, which the list is read of: a change goes by
+/// `act/ask`. And who answers it.
+const SCHEDULE: (&str, &str) = ("schedule/call", "pai_msgs/ScheduleCall");
+const SCHEDULE_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-schedule.service", "pai")];
+/// How long `pai-schedule` has for one page: its own 1.2 s, and the way there
+/// and back (`pai_schedule::door::WITHIN`).
+const SCHEDULE_WAIT: Duration = Duration::from_millis(1_500);
 /// The longest side of an agent's picture: at this size a model could still
 /// say where a thing is, as the stream's newest picture (`pai-thought`).
 const SEEN_SIDE: u32 = 800;
@@ -74,6 +81,7 @@ pub struct Tools {
     eyes: Calls,
     computers: Calls,
     accounts: Calls,
+    schedule: Calls,
     /// The calls not over: what an agent's own `stop` ends.
     open: Arc<Mutex<Vec<Open>>>,
     /// The light each work asked for last, by its act's id: its call is over
@@ -89,6 +97,9 @@ struct Work {
     over: bool,
     /// The line it was asked for in.
     line: Option<String>,
+    /// Who asked for it, by memory's id: whose timers and reminders it hears,
+    /// and who one it sets is kept as.
+    person: Option<String>,
 }
 
 struct Lit {
@@ -149,6 +160,7 @@ impl Tools {
                 SOURCE,
                 ServicesLinkedReply::WRITERS,
             ),
+            Calls::new_private_from(bus, SCHEDULE.0, SCHEDULE.1, SOURCE, SCHEDULE_SERVER),
         );
         let mut work =
             bus.subscribe_from(TasksProgress::TOPIC, SOURCE, TasksProgress::TYPE, TASKS)?;
@@ -179,7 +191,8 @@ impl Tools {
             let work = said.tasks.iter().map(|work| {
                 let over = work.status != WorkStatus::Started;
                 let line = work.cause.clone();
-                (work.id, Work { over, line })
+                let person = work.person.clone();
+                (work.id, Work { over, line, person })
             });
             *self.work.lock().expect("work") = work.collect();
         }
@@ -199,6 +212,7 @@ impl Tools {
         eyes: Calls,
         computers: Calls,
         accounts: Calls,
+        schedule: Calls,
     ) -> Self {
         Self {
             bus: bus.clone(),
@@ -207,6 +221,7 @@ impl Tools {
             eyes,
             computers,
             accounts,
+            schedule,
             open: Arc::default(),
             lit: Arc::default(),
             work: Arc::default(),
@@ -228,6 +243,10 @@ impl Tools {
         if self.is_over(task) {
             return over();
         }
+        let timer = (name == "timer").then(|| timer_tool::of(args));
+        let timer = timer
+            .transpose()
+            .map_err(|why| Error::new(ErrorCode::BadRequest, why))?;
         let call = Going::new(&self.open, task);
         let answer = match name {
             "move" => self.moves(&call, args),
@@ -258,7 +277,11 @@ impl Tools {
             "see" => self.see(0),
             "look" => self.look(&call, args),
             "status" => self.status(task, args["of"].as_str().unwrap_or_default()),
-            // In the list for an agent, and not carried by this door yet.
+            "timer" => match timer {
+                Some((name, args)) => self.timer(task, name, args),
+                None => failed("away"),
+            },
+            // In the list for an agent, and not carried by this door.
             _ => failed("away"),
         };
         // No picture for work that ended while it was taken.
@@ -370,6 +393,83 @@ impl Tools {
             told.remove("ok");
         }
         json!({"ok": true, "result": told})
+    }
+
+    /// One of the schedule's functions, for the person who asked for the work:
+    /// what it sets is kept as theirs, or the room's when nobody could tell.
+    /// `pai-schedule` lets it change only what it set itself, by the work that
+    /// `pai-act`, or the list's own claim here, names.
+    fn timer(&self, task: u64, name: &str, args: Map<String, Value>) -> Value {
+        let work = self.work.lock().expect("work");
+        // Work is told before it is handed over, so this door has not heard
+        // yet whose it is: never taken for nobody's.
+        let Some(person) = work.get(&task).map(|work| work.person.clone()) else {
+            return failed("away");
+        };
+        drop(work);
+        let caller = ScheduleCaller {
+            asker: ScheduleAsker {
+                person: person.clone(),
+                owner: false,
+            },
+            setter: person,
+            everyone: false,
+        };
+        if name == timer_tool::LIST {
+            return self.timers(task, &caller);
+        }
+        let request = ActRequest {
+            caller: Some(caller),
+            ..asks(&new_id(), task, ActionKind::Call, name, args)
+        };
+        let reply = match self.send(&request) {
+            Ok(reply) => reply,
+            // It may have been set all the same, and is not taken back: the
+            // agent reads the list before it asks again.
+            Err(error) if error.kind() == io::ErrorKind::TimedOut => return failed("uncertain"),
+            Err(_) => return failed("away"),
+        };
+        if reply.turn != "refused" {
+            return json!({"ok": true, "result": reply.result.unwrap_or_else(|| json!({}))});
+        }
+        let mut said = failed(reply.why.as_deref().unwrap_or("refused"));
+        if let Some(words) = reply.result {
+            said["result"] = words;
+        }
+        said
+    }
+
+    /// All that `caller` may hear of, the pages of the schedule's list put
+    /// together.
+    fn timers(&self, task: u64, caller: &ScheduleCaller) -> Value {
+        let mut items = Vec::new();
+        let mut after = 0;
+        loop {
+            let ask = json!({"op": "call", "name": timer_tool::LIST, "args": {"after_id": after},
+                "caller": caller, "claim": {"source": ActRequest::agents(task)}});
+            let said = self
+                .schedule
+                .call_attached(&new_id(), &ask, None, 0, SCHEDULE_WAIT);
+            let Ok((mut page, _)) = said else {
+                return failed("away");
+            };
+            if page["ok"] != true {
+                let mut said = failed(page["code"].as_str().unwrap_or("failed"));
+                said["result"] = json!({"error": page["error"]});
+                return said;
+            }
+            let mut list = page["result"].take();
+            if let Some(more) = list["items"].as_array_mut() {
+                items.append(more);
+            }
+            match list["next_after_id"].as_u64() {
+                Some(next) if next > after => after = next,
+                _ => {
+                    list["items"] = json!(items);
+                    return json!({"ok": true, "result": list});
+                }
+            }
+        }
     }
 
     /// The value `topic` keeps, while it is in date.
@@ -529,32 +629,22 @@ impl Tools {
         what: &str,
         args: Map<String, Value>,
     ) -> Result<ActAskReply, String> {
-        let request = json!(ActRequest {
-            id: id.to_owned(),
-            at_us: pai_bus::monotonic_us().max(1),
-            cause: None,
-            asked_by: None,
-            from: ActFrom::Agent,
-            action: StepAction {
-                kind,
-                what: what.to_owned(),
-                answers: None,
-                args: args.into_iter().collect(),
-            },
-            when: None,
-            drawn: None,
-            work: None,
-            piece: None,
-            said_us: None,
-            caller: None,
-            task: Some(task),
-        });
-        let answer = self.act.call_attached(id, &request, None, 0, ASK_WAIT);
-        let (answer, _) = answer.map_err(|_| "away".to_owned())?;
-        serde_json::from_value::<ActAskReply>(answer)
+        let reply = self.send(&asks(id, task, kind, what, args));
+        reply.map_err(|error| match error.kind() {
+            io::ErrorKind::InvalidData => "unreadable".to_owned(),
+            _ => "away".to_owned(),
+        })
+    }
+
+    fn send(&self, request: &ActRequest) -> io::Result<ActAskReply> {
+        let ask = json!(request);
+        let answer = self
+            .act
+            .call_attached(&request.id, &ask, None, 0, ASK_WAIT)?;
+        serde_json::from_value::<ActAskReply>(answer.0)
             .ok()
             .filter(|reply| reply.check().is_ok())
-            .ok_or_else(|| "unreadable".to_owned())
+            .ok_or_else(|| io::ErrorKind::InvalidData.into())
     }
 
     fn ends(&self) -> io::Result<Ends> {
@@ -566,6 +656,30 @@ impl Tools {
                 .bus
                 .subscribe_typed(ActNow::TOPIC, SOURCE, ActNow::TYPE)?,
         })
+    }
+}
+
+/// An agent's act for the work `task`, as `pai-act` is asked for it.
+fn asks(id: &str, task: u64, kind: ActionKind, what: &str, args: Map<String, Value>) -> ActRequest {
+    ActRequest {
+        id: id.to_owned(),
+        at_us: pai_bus::monotonic_us().max(1),
+        cause: None,
+        asked_by: None,
+        from: ActFrom::Agent,
+        action: StepAction {
+            kind,
+            what: what.to_owned(),
+            answers: None,
+            args: args.into_iter().collect(),
+        },
+        when: None,
+        drawn: None,
+        work: None,
+        piece: None,
+        said_us: None,
+        caller: None,
+        task: Some(task),
     }
 }
 
@@ -800,6 +914,7 @@ mod tests {
                     ServicesLinkedRequest::STEM,
                     "pai-services.service",
                 ),
+                calls_as_root(&bus, SCHEDULE.0, SCHEDULE.1, "pai-schedule.service"),
             );
             let mut server = Server::bind_private_for_test(
                 &bus,
@@ -1373,6 +1488,70 @@ mod tests {
         assert!(!told.to_string().contains("Sam"));
         computers.join().unwrap();
         assert!(act.asked().is_empty(), "a read takes no turn");
+    }
+
+    #[test]
+    fn a_timer_is_asked_for_whoever_asked_for_the_work() {
+        const PERSON: &str = "p-0123456789abcdef";
+        let act = Act::new(
+            Duration::from_secs(30),
+            |ask| match ask.action.what.as_str() {
+                "set_timer" => json!({"turn": "given", "result": {"status": "committed", "id": 3}}),
+                _ => json!({"turn": "refused", "why": "not_yours", "result": {"error": "words"}}),
+            },
+            did,
+        );
+        let set = json!({"op": "set", "text": "tea", "seconds": 240});
+        // Nobody has said yet whose work it is.
+        assert_eq!(act.call(Some(7), "timer", &set), failed("away"));
+        let mut works = work(&[(7, "started"), (8, "started")]);
+        works.tasks[0].person = Some(PERSON.into());
+        act.tools.work(&works);
+        let committed = json!({"ok": true, "result": {"status": "committed", "id": 3}});
+        assert_eq!(act.call(Some(7), "timer", &set), committed);
+        assert_eq!(act.call(Some(8), "timer", &set), committed);
+        let refused = act.call(Some(7), "timer", &json!({"op": "cancel", "id": 9}));
+        assert_eq!(
+            refused,
+            json!({"ok": false, "why": "not_yours", "result": {"error": "words"}})
+        );
+        let asked = act.asked();
+        let whats: Vec<_> = asked.iter().map(|ask| ask.action.what.as_str()).collect();
+        assert_eq!(whats, ["set_timer", "set_timer", "cancel_reminder"]);
+        let whose = |n: usize| asked[n].caller.clone().unwrap();
+        assert_eq!(whose(0).setter.as_deref(), Some(PERSON));
+        assert_eq!(whose(0).asker.person.as_deref(), Some(PERSON));
+        // Nobody could tell who: the room's, never everyone's.
+        assert_eq!(whose(1), ScheduleCaller::default());
+        assert_eq!(asked[0].task, Some(7));
+        // What no form of it takes is said in words.
+        let both = json!({"op": "set", "text": "tea", "seconds": 5, "time": "09:00"});
+        assert!(act.tools.call(Some(7), "timer", &both).is_err());
+
+        // The list is a read, all its pages in one.
+        let bus = Bus::new(&act.dir.0).unwrap();
+        let caller = named("pai-control.service");
+        let mut server =
+            Server::bind_private_for_test(&bus, SCHEDULE.0, SCHEDULE.1, "test", CONTROL, caller)
+                .unwrap();
+        let pages = std::thread::spawn(move || {
+            [(json!(4), 4), (Value::Null, 5)].map(|(next, id)| {
+                let call = server.recv(Duration::from_secs(5)).unwrap().unwrap();
+                let body = call.body.clone();
+                let page = json!({"ok": true, "result": {"items": [{"id": id}],
+                    "next_after_id": next, "complete": next.is_null()}});
+                server.reply(call, Ok(page)).unwrap();
+                body
+            })
+        });
+        let list = act.call(Some(7), "timer", &json!({"op": "list"}));
+        assert_eq!(list["result"]["items"], json!([{"id": 4}, {"id": 5}]));
+        assert_eq!(list["result"]["complete"], true);
+        let [first, second] = pages.join().unwrap();
+        assert_eq!(first["caller"]["asker"]["person"], PERSON);
+        assert_eq!(first["claim"]["source"], "agent:7");
+        assert_eq!(second["args"]["after_id"], 4);
+        assert_eq!(act.asked().len(), 3, "a read takes no turn");
     }
 
     /// Where the head can't go, no picture is asked for.
