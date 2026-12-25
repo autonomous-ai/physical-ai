@@ -76,7 +76,7 @@ pub enum Speech {
     /// A note the voice words (`do.say` as a string): the mind can word it.
     Note,
     /// Words only the skill has: its exact lines, words kept by a source
-    /// (Schedule, Tasks, setup), a service read, an agent task's news.
+    /// (Schedule, setup), a service read.
     Own,
 }
 
@@ -85,7 +85,7 @@ pub enum Speech {
 pub fn speech(calls: &[Call]) -> Speech {
     let own = calls.iter().any(|call| match call {
         Call::Words(words) => words.exact,
-        Call::SayFrom(..) | Call::ServiceRead(_) | Call::Task(_) => true,
+        Call::ServiceRead(_) | Call::Task(_) => true,
         _ => false,
     });
     if own {
@@ -1041,10 +1041,6 @@ mod tests {
         assert_eq!(speech(&[Call::Say("sit back".into())]), Speech::Note);
         assert_eq!(speech(&[words(false, 60_000)]), Speech::Note);
         assert_eq!(speech(&[words(true, 3_000)]), Speech::Own);
-        assert_eq!(
-            speech(&[Call::SayFrom(crate::Source::Tasks, None)]),
-            Speech::Own
-        );
         // The skill's own words over a note.
         assert_eq!(
             speech(&[Call::Say("a note".into()), words(true, 3_000)]),
@@ -1098,8 +1094,7 @@ mod tests {
         assert!(impulse.get("plain").is_none(), "{impulse}");
     }
 
-    /// Words only the skill has (Head pat's exact lines, Task news from
-    /// Tasks): owed, with a plain way, so the mind never words them and the
+    /// Words only the skill has (Head pat's exact lines): owed, with a plain way, so the mind never words them and the
     /// choice runs the skill plain. It lives as long as its words would.
     #[test]
     fn the_skills_own_words_are_owed_with_a_plain_way_for_as_long_as_they_wait() {
@@ -1119,17 +1114,6 @@ mod tests {
         assert!(plain_refused(Kind::Owed, true, true).is_none());
         impulses.said(&pat, 11 * S);
         assert!(impulses.get(&pat).is_none());
-        // Words kept by a source, no `expires`: as long as Schedule's.
-        let news = impulses
-            .raise(
-                nudge("task-news", vec![Call::SayFrom(crate::Source::Tasks, None)]),
-                20 * S,
-            )
-            .unwrap();
-        assert_eq!(
-            impulses.get(&news).unwrap().impulse.until_us,
-            20 * S + OWED_FOR_US
-        );
     }
 
     #[test]

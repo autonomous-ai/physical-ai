@@ -96,8 +96,6 @@ class topics:
     """The brain's setup by its files (#10724 step 6): `engines` (each `engine` with `config`, `guidance` (absent where none is written), `skills`, `memory` (absent where none is kept), each a `BrainFile`…"""
     brain_cut = Topic("brain/cut")
     """An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`…"""
-    brain_events = Topic("brain/events")
-    """A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`…"""
     brain_reply = Topic("brain/reply")
     """A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,…"""
     brain_run = Topic("brain/run")
@@ -343,6 +341,10 @@ class topics:
     """Where `pai-skills` keeps the skills' tool catalog (#10709): `file`, the absolute path of its `tools.json`, never the file."""
     speaker_audio = Topic("speaker/audio")
     """A computer's sound for the lamp's speaker (`speaker.stream`, control.md 'The speaker'): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms."""
+    speaker_play = Topic("speaker/play")
+    """The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`."""
+    speaker_played = Topic("speaker/played")
+    """What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or…"""
     speaker_state = Topic("speaker/state")
     """The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran…"""
     speaker_volume = Topic("speaker/volume")

@@ -962,7 +962,10 @@ impl Service {
                 lift: asking && !self.held.own_light,
             };
             let thinks = self.engine.thinks(at_us);
-            if let Some((begins, ask)) = (self.notice).thinks(at_us, &self.clock, thinks, may) {
+            let to_others = said.as_ref().is_some_and(|said| said.to_others);
+            if let Some((begins, ask)) =
+                (self.notice).thinks(at_us, &self.clock, thinks, to_others, may)
+            {
                 if begins {
                     eprintln!("pai-expression: the light shows that it thinks, at {at_us} us");
                 }

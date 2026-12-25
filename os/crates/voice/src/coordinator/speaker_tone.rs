@@ -208,8 +208,6 @@ pub(super) fn commit_sound_turn(
         media: Default::default(),
         local_only: None,
         say: None,
-        news: Vec::new(),
-        news_not_heard: None,
         down_line_said: false,
         stayed_quiet: false,
         last_provider_audio_at_us: None,

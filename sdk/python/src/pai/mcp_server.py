@@ -92,16 +92,17 @@ gate/muted voice/camera_permit voice/link voice/mute voice/permission voice/play
 voice/sound voice/state voice/timing voice/turn voice/turn_record voice/turn_time
 """.split())
 PRIVATE_TOPICS = frozenset("""
-body/gaze_command body/mood_command brain/events memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
+body/gaze_command body/mood_command memory/forget_calls skills/folder skills/holds skills/push_kept skills/tools
 apps/call apps/called apps/context apps/said apps/trigger attachments/arrived consent/state
 camera/decoded camera/image camera/jpeg chat/in chat/out devices/answer devices/ask devices/event
 humans/bodies/tracked humans/doing humans/doing_more humans/doing_seen humans/faces/tracked humans/familiar humans/gestures humans/hands/tracked
 humans/hands/wanted humans/posture memory/forgot memory/rules messages/out mic1/audio
 mic2/audio mic2/over_voice mic2/sleep_audio policy/decisions room/activity room/stood_up schedule/due seen/opt_in
-skills/ask skills/tasks speaker/audio speaker1/play tasks/engines tasks/status tasks/step think/slow/events
+skills/ask skills/tasks speaker/audio speaker/play speaker/played speaker1/play tasks/engines tasks/status tasks/step think/slow/events
 voice/decision voice/exchange voice/heard voice/line voice/said voice/tone world/state
 body/move/reply body/move/request body/posture body/request brain/calls brain/config brain/cut brain/reply brain/run
-brain/turn cloud/model_calls gate/ask_stop/reply gate/ask_stop/request gate/hold gate/mute/reply gate/mute/request gate/senses hearing/turn memory/ahead
+brain/turn cloud/model_calls gate/ask_stop/reply gate/ask_stop/request gate/hold gate/mute/reply
+gate/mute/request gate/senses hearing/turn memory/ahead
 mind/decision mind/moment/reply mind/moment/request mind/state
 robot/outcome setup/meeting setup/voice setup/zone skills/changed skills/impulses skills/run/reply skills/run/request
 tasks/approvals world/events

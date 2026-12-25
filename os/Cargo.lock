@@ -3270,6 +3270,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-hear"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "hound",
+ "log",
+ "pai-bus",
+ "pai-env",
+ "pai-msgs",
+ "pai-turn-end-wire",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "sonora-agc2",
+ "sonora-simd",
+ "tokio",
+ "tokio-tungstenite",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
 name = "pai-ipc"
 version = "0.1.0"
 dependencies = [
@@ -3417,6 +3440,7 @@ dependencies = [
  "pai-actions",
  "pai-bus",
  "pai-env",
+ "pai-expression",
  "pai-ipc",
  "pai-light",
  "pai-local-time",

@@ -958,7 +958,21 @@ fn an_act_whose_first_piece_is_passed_over_is_told_once() {
     }
     let (mut world, mut counts) = (World::default(), Counts::default());
     let now = || (at, crate::read::unix_ms());
-    crate::read::look_on(&mut world, &mut ears, None, &mut counts, &now);
+    // Told by a wait that none of them has a message, it reads none.
+    let none = pai_bus::Ready {
+        one: vec![false; ears.len()],
+        also: false,
+    };
+    crate::read::look_on(&mut world, &mut ears, Some(&none), None, &mut counts, &now);
+    assert_eq!(counts.received, 0);
+    // Told which have one, it reads them all.
+    let ready = pai_bus::ready_or(
+        ears.iter().map(|(_, ear)| ear),
+        None,
+        std::time::Duration::ZERO,
+    )
+    .unwrap();
+    crate::read::look_on(&mut world, &mut ears, Some(&ready), None, &mut counts, &now);
     // Each end is on both topics, and taken from one.
     assert_eq!((counts.received, counts.unreadable), (5, 0));
     let lamp = world.view(at, false).lamp.unwrap();
@@ -1071,7 +1085,13 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
     let mut run = Replay::new();
     assert_eq!(run.world.view(T0, false).here, None, "nothing known");
     run.presence(T0, false, 300);
-    let here = |someone, since_us| Some(WorldHere { someone, since_us });
+    let here = |someone, since_us| {
+        Some(WorldHere {
+            someone,
+            since_us,
+            nobody_since_us: None,
+        })
+    };
     assert_eq!(run.world.view(T0, false).here, here(false, T0));
     run.presence(T0 + S, true, 0);
     run.presence(T0 + 12 * S, true, 0);
@@ -1112,6 +1132,56 @@ fn here_and_turn_are_facts_and_the_picture_judges_no_moment() {
             WorldEventKind::ConversationOver,
         ]
     );
+}
+
+/// Somebody who comes back is told with since when nobody was there: the last sign of whoever left. The
+/// first to come since `pai-world` started are told without it, as it doesn't know how long nobody was.
+#[test]
+fn who_comes_is_told_with_since_when_nobody_was_there() {
+    let mut run = Replay::new();
+    run.presence(T0, false, 300);
+    run.presence(T0 + S, true, 0);
+    let first = run.world.view(T0 + S, false).here.unwrap();
+    assert_eq!((first.someone, first.nobody_since_us), (true, None));
+    for s in 2..=180 {
+        run.presence(T0 + s * S, false, u32::try_from(s - 1).unwrap());
+    }
+    let gone = run.world.view(T0 + 180 * S, false).here.unwrap();
+    assert_eq!((gone.someone, gone.nobody_since_us), (false, None));
+    run.presence(T0 + 181 * S, true, 0);
+    // It stays so for as long as they are here, a look away and back too.
+    for (s, someone) in [(182, true), (183, false), (184, true)] {
+        run.presence(T0 + s * S, someone, u32::from(!someone));
+        let back = run.world.view(T0 + s * S, false).here.unwrap();
+        assert_eq!(
+            (back.someone, back.since_us, back.nobody_since_us),
+            (true, T0 + 181 * S, Some(T0 + S)),
+            "{s}"
+        );
+    }
+}
+
+/// While the camera is shut nobody can be said to be away, so it isn't told for how long nobody was: they
+/// may have sat there all day (Reviewer 5 and Reviewer 1, 26 Dec).
+#[test]
+fn a_time_the_eyes_did_not_look_is_never_told_as_nobody_there() {
+    for (first_back, shut_s) in [(true, 18_000), (false, 18_000), (true, 0), (false, 0)] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=120 {
+            run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+        }
+        let open = T0 + 121 * S + shut_s * S;
+        run.presence(open, first_back, 0);
+        run.presence(open + S, true, 0);
+        let here = run.world.view(open + S, false).here.unwrap();
+        let known = (shut_s == 0).then_some(T0);
+        assert_eq!(
+            (here.someone, here.nobody_since_us),
+            (true, known),
+            "{first_back} {shut_s}"
+        );
+    }
 }
 
 /// Contract 0.115: a leaving is told late, with when the last sign of
@@ -1720,12 +1790,12 @@ fn known_again_later_they_are_the_one_from_before() {
         }]
     };
     let mine = |id: &str| face_json(id, 0.3, true, None);
-    let other = || face_json("f2", 0.2, true, None);
+    let other = |id: &str| face_json(id, 0.2, true, None);
     // While they are away the other one has a new number each second.
     let another = |s: u64| face_json(&format!("f{}", 1_000 + s), 0.2, true, None);
     desk_second(&mut run, T0, 60, &[]);
     for s in 1..5 {
-        seen_here(&mut run, T0 + s * S, &[mine("f1"), other()]);
+        seen_here(&mut run, T0 + s * S, &[mine("f1"), other("f2")]);
     }
     run.world.known_faces(known("f1"));
     let mut news = Vec::new();
@@ -1733,12 +1803,12 @@ fn known_again_later_they_are_the_one_from_before() {
         news.extend(seen_here(&mut run, T0 + s * S, &[another(s)]));
     }
     for s in 100..110 {
-        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other()]));
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other("f8")]));
     }
     assert_eq!(run.world.view(T0 + 109 * S, false).people[0].track, "f9");
     run.world.known_faces(known("f9"));
     for s in 110..200 {
-        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other()]));
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other("f8")]));
     }
     let one = run.world.view(T0 + 199 * S, false).people.remove(0);
     assert_eq!((one.track.as_str(), one.here_s), ("f1", 99));
@@ -1750,6 +1820,417 @@ fn known_again_later_they_are_the_one_from_before() {
         .collect();
     let (gone, came) = (WorldEventKind::FaceGone, WorldEventKind::FaceCame);
     assert_eq!(faces, [(gone, Some("f1")), (came, Some("f9"))]);
+}
+
+/// Out of view for some seconds in the same stay: still the one who had been away.
+#[test]
+fn lost_and_found_they_had_still_been_away() {
+    let mut run = Replay::new();
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let mine = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..5 {
+        seen_here(&mut run, T0 + s * S, &[mine("f1")]);
+    }
+    run.world.known_faces(known("f1"));
+    for s in 5..105 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for (face, from) in [("f2", 105), ("f3", 120)] {
+        for s in from..from + 5 {
+            seen_here(&mut run, T0 + s * S, &[mine(face)]);
+        }
+        run.world.known_faces(known(face));
+        for s in from + 5..from + 10 {
+            seen_here(&mut run, T0 + s * S, &[mine(face)]);
+        }
+        let view = run.world.view(T0 + (from + 9) * S, false);
+        assert_eq!(view.people[0].away_s, Some(101), "{face}");
+        for s in from + 10..from + 15 {
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+    }
+}
+
+/// A face taken for somebody who was away, then known as somebody else: how long the first one was
+/// away is not told of them.
+#[test]
+fn somebody_known_as_another_after_all_has_no_time_away_of_the_first() {
+    let mut run = Replay::new();
+    let known = |face: &str, person: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: person.into(),
+        }]
+    };
+    let mine = |id: &str| [face_json(id, 0.2, true, None)];
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..20 {
+        run.world.known_faces(known("f1", "p-0123456789abcdef"));
+        seen_here(&mut run, T0 + s * S, &mine("f1"));
+    }
+    run.world.known_faces(vec![]);
+    for s in 20..620 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for (from, person, told) in [
+        (620, "p-0123456789abcdef", ("f1", Some(601))),
+        (630, "p-fedcba9876543210", ("f9", None)),
+    ] {
+        for s in from..from + 10 {
+            seen_here(&mut run, T0 + s * S, &mine("f9"));
+            run.world.known_faces(known("f9", person));
+        }
+        let one = run.world.view(T0 + (from + 9) * S, false).people.remove(0);
+        assert_eq!((one.track.as_str(), one.away_s), told);
+        assert_eq!(one.person.as_deref(), Some(person));
+    }
+}
+
+/// Two had been away, and are out of view for some seconds together. Whichever the eyes know again
+/// first, by name or by print, both are still the ones who had been away, each for their own time.
+#[test]
+fn two_lost_and_found_together_had_both_been_away() {
+    const ANA: &str = "p-0123456789abcdef";
+    const BINH: &str = "p-fedcba9876543210";
+    let known = |list: &[(&str, &str)]| -> Vec<crate::known::KnownFace> {
+        let of = |(face, person): &(&str, &str)| crate::known::KnownFace {
+            face: (*face).into(),
+            person: (*person).into(),
+        };
+        list.iter().map(of).collect()
+    };
+    let left = |id: &str| face_json(id, 0.3, true, None);
+    let right = |id: &str| face_json(id, 0.2, true, None);
+    for by_print in [false, true] {
+        let mut run = Replay::new();
+        desk_second(&mut run, T0, 60, &[]);
+        for s in 1..10 {
+            seen_here(&mut run, T0 + s * S, &[left("f1"), right("f2")]);
+            run.world.known_faces(known(&[("f1", ANA), ("f2", BINH)]));
+        }
+        // Binh leaves ten seconds before Ana, and they come back in one look.
+        for s in 10..20 {
+            seen_here(&mut run, T0 + s * S, &[left("f1")]);
+        }
+        for s in 20..200 {
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+        for s in 200..210 {
+            seen_here(&mut run, T0 + s * S, &[left("f3"), right("f4")]);
+            run.world.known_faces(known(&[("f3", ANA), ("f4", BINH)]));
+        }
+        // Both out of view, and both back in one look: either may be either's.
+        for s in 210..214 {
+            seen_here(&mut run, T0 + s * S, &[]);
+        }
+        let both = [left("f5"), right("f6")];
+        for s in 214..216 {
+            seen_here(&mut run, T0 + s * S, &both);
+        }
+        if by_print {
+            seen_again(&mut run, T0 + 216 * S, &both, json!({ "f5": "f3" }));
+        } else {
+            run.world.known_faces(known(&[("f5", ANA)]));
+        }
+        seen_here(&mut run, T0 + 217 * S, &both);
+        run.world.known_faces(known(&[("f5", ANA), ("f6", BINH)]));
+        seen_here(&mut run, T0 + 218 * S, &both);
+        let people = run.world.view(T0 + 218 * S, false).people;
+        let told: Vec<_> = (people.iter())
+            .map(|one| (one.track.as_str(), one.away_s))
+            .collect();
+        assert_eq!(told, [("f1", Some(181)), ("f2", Some(191))], "{by_print}");
+    }
+}
+
+/// Somebody the eyes know comes back: the view says how long they were away, and `known` is told
+/// once for each stay, of each person and not the nearest alone, also when the eyes doubt between.
+#[test]
+fn who_comes_back_has_how_long_they_were_away_and_is_told_as_known_once_a_stay() {
+    let mut run = Replay::new();
+    let known = |face: &str| {
+        vec![crate::known::KnownFace {
+            face: face.into(),
+            person: "p-0123456789abcdef".into(),
+        }]
+    };
+    let mine = |id: &str| face_json(id, 0.2, true, None);
+    // Nearer than they are, and nobody the eyes know.
+    let other = || face_json("f2", 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    let mut news = Vec::new();
+    for s in 1..20 {
+        run.world
+            .known_faces(if s % 5 == 4 { vec![] } else { known("f1") });
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f1"), other()]));
+    }
+    let of = |run: &mut Replay, at: u64, track: &str| {
+        let view = run.world.view(at, false);
+        let one = view.people.into_iter().find(|one| one.track == track);
+        one.unwrap().away_s
+    };
+    assert_eq!(
+        of(&mut run, T0 + 19 * S, "f1"),
+        None,
+        "nothing is known of before"
+    );
+    run.world.known_faces(vec![]);
+    for s in 20..620 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[other()]));
+    }
+    for s in 620..640 {
+        news.extend(seen_here(&mut run, T0 + s * S, &[mine("f9"), other()]));
+        run.world.known_faces(known("f9"));
+    }
+    assert_eq!(of(&mut run, T0 + 639 * S, "f1"), Some(601));
+    assert_eq!(of(&mut run, T0 + 639 * S, "f2"), None);
+    let told = news
+        .iter()
+        .filter(|told| told.0 == WorldEventKind::Known)
+        .map(|told| told.1.as_deref());
+    assert_eq!(told.collect::<Vec<_>>(), [Some("f1"), Some("f1")]);
+}
+
+/// A look in which the eyes say by their print who was here before: this look's id, and that one's.
+fn seen_again(
+    run: &mut Replay,
+    at: u64,
+    faces: &[Value],
+    again: Value,
+) -> Vec<(WorldEventKind, Option<String>)> {
+    run.presence(at, true, 0);
+    run.feed(
+        Input::Faces,
+        "eyes",
+        at,
+        json!({ "faces": faces, "again": again }),
+    );
+    run.world.view(at, false);
+    let news = run.world.take_events();
+    news.into_iter().map(|e| (e.kind, e.r#ref)).collect()
+}
+
+/// Two sit at a table, and one's face is out of the picture for minutes, again and again. The eyes'
+/// print says it is the same one: they keep their number, however many ids they had since, and are
+/// told of under it. The new stay begins when they are back.
+#[test]
+fn a_face_that_was_here_before_keeps_its_number_however_long_it_was_away() {
+    let mut run = Replay::new();
+    let left = |id: &str| face_json(id, 0.2, true, None);
+    let right = || face_json("f2", 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..10 {
+        seen_here(&mut run, T0 + s * S, &[left("f1"), right()]);
+    }
+    let (mut at, mut was, mut news) = (T0 + 10 * S, "f1".to_owned(), Vec::new());
+    for n in 0..30 {
+        for _ in 0..90 {
+            news.extend(seen_here(&mut run, at, &[right()]));
+            at += S;
+        }
+        let id = format!("f{}", 10 + n);
+        // The print is read after the first look, and counts from the next.
+        news.extend(seen_here(&mut run, at, &[left(&id), right()]));
+        for quarter in 1..20 {
+            let again = json!({ id.as_str(): was });
+            let look = at + quarter * S / 4;
+            news.extend(seen_again(&mut run, look, &[left(&id), right()], again));
+        }
+        at += 5 * S;
+        was = id;
+    }
+    let people = run.world.view(at - S / 4, false).people;
+    let who: Vec<_> = people.iter().map(|one| one.track.as_str()).collect();
+    assert_eq!(who, ["f2", "f1"]);
+    assert!(people[1].here_s < 10, "{}", people[1].here_s);
+    let came = news
+        .iter()
+        .filter(|told| told.0 == WorldEventKind::FaceCame);
+    let came: Vec<_> = came.map(|told| told.1.as_deref()).collect();
+    assert_eq!(came, [Some("f1"); 30]);
+}
+
+/// Both are out of view, and the one away for longer is back first: by place and time they are taken
+/// for the other. The print says who they are, and the other one's number waits for the other.
+#[test]
+fn the_print_gives_a_number_back_to_whose_it_is() {
+    let mut run = Replay::new();
+    let left = |id: &str| face_json(id, 0.2, true, None);
+    let right = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..10 {
+        seen_here(&mut run, T0 + s * S, &[left("f1"), right("f2")]);
+    }
+    for s in 10..100 {
+        seen_here(&mut run, T0 + s * S, &[right("f2")]);
+    }
+    for s in 100..103 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    let track = |run: &mut Replay, at: u64| run.world.view(at, false).people.remove(0).track;
+    seen_here(&mut run, T0 + 103 * S, &[left("f3")]);
+    assert_eq!(track(&mut run, T0 + 103 * S), "f2");
+    let again = json!({ "f3": "f1" });
+    seen_again(&mut run, T0 + 104 * S, &[left("f3")], again.clone());
+    assert_eq!(track(&mut run, T0 + 104 * S), "f1");
+    let both = [left("f3"), right("f4")];
+    seen_again(&mut run, T0 + 105 * S, &both, again);
+    let people = run.world.view(T0 + 105 * S, false).people;
+    let who: Vec<_> = people.iter().map(|one| one.track.as_str()).collect();
+    assert_eq!(who, ["f2", "f1"]);
+}
+
+/// One of two has just left, and for a look the other one's face is found twice. The second box is
+/// taken for who left, by the time alone. When the print then says that the one who stayed is that
+/// box, they keep their own number: a guess isn't handed on.
+#[test]
+fn a_number_that_was_only_guessed_is_not_handed_on_by_a_print() {
+    let mut run = Replay::new();
+    let left = |id: &str| face_json(id, 0.2, true, None);
+    let right = |id: &str| face_json(id, 0.3, true, None);
+    let track = |run: &mut Replay, at: u64| run.world.view(at, false).people.remove(0).track;
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..10 {
+        seen_here(&mut run, T0 + s * S, &[left("f1"), right("f2")]);
+    }
+    seen_here(&mut run, T0 + 10 * S, &[right("f2")]);
+    seen_here(&mut run, T0 + 11 * S, &[right("f2"), left("f3")]);
+    let people = run.world.view(T0 + 11 * S, false).people;
+    assert_eq!(people[1].track, "f1");
+    for s in 12..20 {
+        seen_here(&mut run, T0 + s * S, &[right("f2")]);
+    }
+    for s in 20..23 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    for s in 23..30 {
+        let again = json!({ "f4": "f3" });
+        seen_again(&mut run, T0 + s * S, &[right("f4")], again);
+        assert_eq!(track(&mut run, T0 + s * S), "f2");
+    }
+    // Once a print has said it, it is known, and goes on from there.
+    seen_again(&mut run, T0 + 30 * S, &[right("f4")], json!({ "f4": "f2" }));
+    for s in 31..130 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    let again = json!({ "f5": "f4" });
+    seen_again(&mut run, T0 + 130 * S, &[right("f5")], again);
+    assert_eq!(track(&mut run, T0 + 130 * S), "f2");
+}
+
+/// Two are lost in one look. The print knows the one, so the other new face is taken for the other
+/// one. That is a guess too: when it was a stranger, their print hands nothing on, and whoever the
+/// number belongs to has it when they are back.
+#[test]
+fn who_was_only_taken_for_the_other_one_hands_no_number_on_by_a_print() {
+    let mut run = Replay::new();
+    let left = |id: &str| face_json(id, 0.2, true, None);
+    let right = |id: &str| face_json(id, 0.3, true, None);
+    let tracks = |run: &mut Replay, at: u64| {
+        let people = run.world.view(at, false).people;
+        people.into_iter().map(|one| one.track).collect::<Vec<_>>()
+    };
+    desk_second(&mut run, T0, 60, &[]);
+    for s in 1..20 {
+        seen_here(&mut run, T0 + s * S, &[right("f1"), left("f2")]);
+    }
+    for s in 20..28 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    seen_here(&mut run, T0 + 28 * S, &[right("f3"), left("f4")]);
+    let again = json!({ "f3": "f1" });
+    seen_again(&mut run, T0 + 29 * S, &[right("f3"), left("f4")], again);
+    assert_eq!(tracks(&mut run, T0 + 29 * S), ["f1", "f2"]);
+    for s in 30..130 {
+        seen_here(&mut run, T0 + s * S, &[]);
+    }
+    let again = json!({ "f5": "f4" });
+    seen_again(&mut run, T0 + 130 * S, &[left("f5")], again);
+    assert_eq!(tracks(&mut run, T0 + 130 * S), ["f5"]);
+    let again = json!({ "f5": "f4", "f6": "f2" });
+    let both = [right("f6"), left("f5")];
+    seen_again(&mut run, T0 + 131 * S, &both, again);
+    assert_eq!(tracks(&mut run, T0 + 131 * S), ["f2", "f5"]);
+}
+
+/// The list of ids is full, and a face is taken for who left for one look, until its print says
+/// otherwise. Whoever that number belongs to still has it when they are back.
+#[test]
+fn a_guess_does_not_cost_somebody_their_number_when_the_list_is_full() {
+    let mut run = Replay::new();
+    let left = |id: &str| face_json(id, 0.2, true, None);
+    let right = |id: &str| face_json(id, 0.3, true, None);
+    desk_second(&mut run, T0, 60, &[]);
+    seen_here(&mut run, T0 + S, &[left("f1"), right("f2")]);
+    let (mut at, mut was) = (T0 + 2 * S, "f1".to_owned());
+    for n in 0..30 {
+        let id = format!("f{}", 10 + n);
+        seen_here(&mut run, at, &[right("f2")]);
+        seen_here(&mut run, at + S, &[left(&id), right("f2")]);
+        let again = json!({ id.as_str(): was });
+        seen_again(&mut run, at + 2 * S, &[left(&id), right("f2")], again);
+        (at, was) = (at + 3 * S, id);
+    }
+    for s in 0..90 {
+        seen_here(&mut run, at + s * S, &[right("f2")]);
+    }
+    at += 90 * S;
+    seen_here(&mut run, at, &[]);
+    seen_here(&mut run, at + S, &[left("f90")]);
+    let again = json!({ "f90": was });
+    seen_again(&mut run, at + 2 * S, &[left("f90")], again.clone());
+    seen_again(&mut run, at + 3 * S, &[left("f90"), right("f2")], again);
+    let people = run.world.view(at + 3 * S, false).people;
+    let who: Vec<_> = people.iter().map(|one| one.track.as_str()).collect();
+    assert_eq!(who, ["f2", "f1"]);
+    assert!(people[0].here_s > 100, "{}", people[0].here_s);
+}
+
+/// A print never makes two people one: not while the one it names is in view, and not once the eyes
+/// know the face by name. An id nobody has is nobody's.
+#[test]
+fn a_print_never_makes_two_people_one() {
+    let mut run = Replay::new();
+    let one = |id: &str| face_json(id, 0.3, true, None);
+    let other = |id: &str| face_json(id, 0.2, true, None);
+    let tracks = |run: &mut Replay, at: u64| -> Vec<String> {
+        let people = run.world.view(at, false).people;
+        people.into_iter().map(|one| one.track).collect()
+    };
+    let known = |face: &str, person: &str| crate::known::KnownFace {
+        face: face.into(),
+        person: person.into(),
+    };
+    desk_second(&mut run, T0, 60, &[]);
+    let both = [one("f1"), other("f2")];
+    for s in 1..5 {
+        seen_again(&mut run, T0 + s * S, &both, json!({ "f2": "f1" }));
+        assert_eq!(tracks(&mut run, T0 + s * S), ["f1", "f2"]);
+    }
+    run.world
+        .known_faces(vec![known("f1", "p-0123456789abcdef")]);
+    for s in 5..100 {
+        seen_here(&mut run, T0 + s * S, &[other("f2")]);
+    }
+    let both = [one("f3"), other("f2")];
+    seen_here(&mut run, T0 + 100 * S, &both);
+    run.world
+        .known_faces(vec![known("f3", "p-fedcba9876543210")]);
+    for s in 101..105 {
+        seen_again(
+            &mut run,
+            T0 + s * S,
+            &both,
+            json!({ "f3": "f1", "f2": "f99" }),
+        );
+        assert_eq!(tracks(&mut run, T0 + s * S), ["f3", "f2"]);
+    }
 }
 
 /// One of two left more than a minute ago: a new face is new.
@@ -4787,4 +5268,74 @@ fn the_timers_still_to_come_are_in_the_view_while_the_schedule_says_them() {
     let left: serde_json::Value = serde_json::from_slice(&left).unwrap();
     assert_eq!(left["self"].get("timers"), None);
     assert_eq!(timers(&mut run, T0 + 6 * S), None);
+}
+
+/// Whoever comes just after one was lost is told as that one, by the time alone; their face is
+/// their own all the same, and what is written down goes by that. The eyes begin again and count
+/// from one: the first id is another face then.
+#[test]
+fn a_face_is_its_own_whoever_it_is_taken_for() {
+    let mut run = Replay::new();
+    let face = |run: &mut Replay, at: u64| {
+        let one = run.world.view(at, false).people.remove(0);
+        (one.track, one.ids, one.face.unwrap())
+    };
+    let sits = |id: &str, follows: Option<&str>| {
+        let mut face = face_json(id, 0.3, true, None);
+        face["follows"] = json!(follows);
+        [face]
+    };
+    desk_second(&mut run, T0, 60, &[]);
+    desk_second(&mut run, T0 + S, 0, &sits("f1", None));
+    let (_, _, ben) = face(&mut run, T0 + S);
+    desk_second(&mut run, T0 + 2 * S, 0, &sits("f2", Some("f1")));
+    let (_, _, same) = face(&mut run, T0 + 2 * S);
+    assert_eq!((same.n, same.ids), (ben.n, vec!["f1".into(), "f2".into()]));
+    desk_second(&mut run, T0 + 3 * S, 1, &[]);
+    desk_second(&mut run, T0 + 20 * S, 0, &sits("f3", None));
+    let (track, ids, ana) = face(&mut run, T0 + 20 * S);
+    assert_eq!(
+        (track.as_str(), ids.len()),
+        ("f1", 3),
+        "taken for the lost one"
+    );
+    assert_ne!(ana.n, ben.n);
+    assert_eq!(ana.ids, ["f3"]);
+    run.world.eyes_boot("again");
+    desk_second(&mut run, T0 + 21 * S, 0, &sits("f1", None));
+    let (_, _, later) = face(&mut run, T0 + 21 * S);
+    assert!(![ben.n, ana.n].contains(&later.n));
+    assert_eq!(later.ids, ["f1"]);
+    // It stays on the lamp, and no skill is given it.
+    let said = serde_json::to_vec(&run.world.view(T0 + 21 * S, false)).unwrap();
+    for left in [
+        pai_msgs::WorldView::for_skills("world/state", &said),
+        pai_msgs::leaving_the_lamp("world/state", &said),
+    ] {
+        let left: Value = serde_json::from_slice(&left).unwrap();
+        assert_eq!(left["people"][0]["track"], "f1");
+        assert_eq!(left["people"][0].get("face"), None);
+    }
+}
+
+/// Somebody the eyes can't see calls its name, or lays a hand on it, long after the last one left: from
+/// then on nobody can be said to be away. Who sits down next is told with that as the last sign.
+#[test]
+fn a_call_or_a_hand_with_nobody_in_the_picture_is_a_sign_of_somebody() {
+    for hand in [true, false] {
+        let mut run = Replay::new();
+        run.presence(T0, true, 0);
+        for s in 1..=600 {
+            run.presence(T0 + s * S, false, u32::try_from(s).unwrap());
+            if s == 500 && hand {
+                let touch = touch_event(TouchGesture::Tap, true);
+                run.feed(Input::Touch, "controls", T0 + s * S, touch);
+            } else if s == 500 {
+                run.world.grown.called(T0 + s * S);
+            }
+        }
+        run.presence(T0 + 601 * S, true, 0);
+        let here = run.world.view(T0 + 601 * S, false).here.unwrap();
+        assert_eq!(here.nobody_since_us, Some(T0 + 500 * S), "hand: {hand}");
+    }
 }

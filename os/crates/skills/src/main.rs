@@ -2590,9 +2590,7 @@ impl ImpulseSide {
         for event in &mut run.events {
             event.why = "let through on skills/run".into();
         }
-        // Whose it is, by the whole run: what is owed stays owed with its say
-        // left out for the mind.
-        let act = asked_for(body, pai_skills::gate::lamps(&run.calls));
+        let act = asked_for(body, ActFor::Own);
         // A linked service written or read waits for the person's own yes at its tool (rule
         // R12), never started on another part's word. Work handed to an agent goes on a
         // person's ask the mind gave the skill's function (the PM's ruling, 23 Dec: the model
@@ -2747,12 +2745,7 @@ impl ImpulseSide {
 /// The mind words it itself (`args.say` false): `calls` without the say.
 fn leave_out_the_say(body: &serde_json::Value, calls: &mut Vec<Call>) {
     if body["args"]["say"] == false {
-        calls.retain(|call| {
-            !matches!(
-                call,
-                Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
-            )
-        });
+        calls.retain(|call| !matches!(call, Call::Say(_) | Call::Words(_) | Call::AfterSay));
     }
 }
 
@@ -2766,12 +2759,7 @@ const WORK_STARTED: &str =
 /// begun under the mind's own answer). The note left out, if any. A run that makes nothing but
 /// words keeps them: its note is the answer, and goes back to the mind to word.
 fn leave_out_the_note(calls: &mut Vec<Call>) -> Option<String> {
-    let words = |call: &Call| {
-        matches!(
-            call,
-            Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::AfterSay
-        )
-    };
+    let words = |call: &Call| matches!(call, Call::Say(_) | Call::Words(_) | Call::AfterSay);
     if !calls.iter().any(|call| !words(call) && *call != Call::Look) {
         return None;
     }
@@ -4222,7 +4210,7 @@ fn start(
     let (made, made_rx) = mpsc::channel();
     let made_here = runner.made.borrow().contains(&skill);
     // Brain v3: a run of the lamp's that `gate/hold` holds is not started.
-    if !let_go && pai_skills::gate::keeps(pai_skills::gate::lamps(&calls), &skill, &calls) {
+    if !let_go && pai_skills::gate::keeps(ActFor::Own, &skill, &calls) {
         did_held(&skill, made_here, &calls, held.as_deref());
         publish(
             out,
@@ -4903,12 +4891,7 @@ fn tool_call(
     let made: Vec<Call> = run
         .calls
         .iter()
-        .filter(|call| {
-            !matches!(
-                call,
-                Call::Look | Call::Say(_) | Call::Words(_) | Call::SayFrom(..)
-            )
-        })
+        .filter(|call| !matches!(call, Call::Look | Call::Say(_) | Call::Words(_)))
         .cloned()
         .collect();
     // Nothing but the wait for the say is nothing to make.
@@ -6304,7 +6287,7 @@ fn act_name(call: &Call) -> String {
         | Call::Dim { .. }
         | Call::Out { .. }
         | Call::Show { .. } => "light".into(),
-        Call::Say(_) | Call::Words(_) | Call::SayFrom(..) => RobotOutcome::SAY.into(),
+        Call::Say(_) | Call::Words(_) => RobotOutcome::SAY.into(),
         Call::Sound { .. } | Call::Cue => "sound".into(),
         Call::Gaze { .. } => "look".into(),
         Call::Stand(_) => "stand".into(),
@@ -6526,7 +6509,7 @@ fn perform(
     };
     let mut said = RunSaid::default();
     let lit_as = if hides { pai_skills::UNNAMED } else { skill };
-    let owed = pai_skills::gate::warning(skill) || pai_skills::gate::owed(calls);
+    let owed = pai_skills::gate::warning(skill);
     let glow = || Glow::new(glows, lit_as, before).caused_by(asked);
     let mut glow = (calls.iter().any(is_light)).then(|| glow().owed(owed));
     let (first, after) = match calls.iter().position(|call| *call == Call::AfterSay) {
@@ -6539,32 +6522,19 @@ fn perform(
             .filter(|call| {
                 !matches!(
                     call,
-                    Call::Say(_)
-                        | Call::Words(_)
-                        | Call::SayFrom(..)
-                        | Call::Sound { .. }
-                        | Call::Cue
-                        | Call::Rest(_)
+                    Call::Say(_) | Call::Words(_) | Call::Sound { .. } | Call::Cue | Call::Rest(_)
                 )
             })
             .cloned()
             .collect()
     };
     let (first, after) = (keep(first), keep(after));
-    // What the voice is asked to say: a note in its own words, or words it
-    // keeps itself (#939); or to play the skill's own sound (#938), which
+    // What the voice is asked to say: a note in its own words; or to play the skill's own sound (#938), which
     // it plays at once or refuses at once, with why.
     let asking = calls.iter().find_map(|call| match call {
         Call::Say(_) | Call::Words(_) => {
             say_ask(call, sockets.may.permissions.who, sockets.may.made)
                 .map(|ask| ("say", moment_marked(ask, call, sockets.may.moment)))
-        }
-        Call::SayFrom(source, _) => {
-            // Share the item identity encoding with replay: task news names
-            // its task.
-            let (_, mut ask) = call.named();
-            ask["priority"] = json!(source.priority());
-            Some(("say", ask))
         }
         Call::Sound { path, .. } => Some(("sound", json!({"sound": path, "priority": 5}))),
         Call::Cue => Some(("sound", json!({"cue": "hum", "priority": 5}))),
@@ -6577,7 +6547,7 @@ fn perform(
         .filter(|call| {
             matches!(
                 call,
-                Call::Say(_) | Call::Words(_) | Call::SayFrom(..) | Call::Sound { .. } | Call::Cue
+                Call::Say(_) | Call::Words(_) | Call::Sound { .. } | Call::Cue
             )
         })
         .find_map(|call| refused(sockets, call))
@@ -6634,15 +6604,6 @@ fn perform(
                 );
                 let _ = made.send(());
             };
-            // News of work handed over is held while the voice refuses it
-            // because the lamp is muted or listening, and asked again until
-            // the lamp is free, at most `NEWS_HELD_MOST_MS`; with the lamp
-            // private it waits for the next reply, as before
-            // (`pai_skills::say_held`). Any other say is asked once.
-            let news = calls.iter().find_map(|call| match call {
-                Call::SayFrom(pai_skills::Source::Tasks, task) => Some(*task),
-                _ => None,
-            });
             let mut gave_way = false;
             // How the newest ask of the voice went, beside its words.
             let undone = RefCell::new(None);
@@ -6650,45 +6611,21 @@ fn perform(
                 *undone.borrow_mut() = step.undone;
                 step.words
             };
-            let outcome = match news {
-                Some(task) => pai_skills::say_held(
-                    task,
-                    || {
-                        words_of(say_with(
-                            &sockets.say,
-                            what,
-                            skill,
-                            asking.clone(),
-                            rest_permits,
-                            &mut on_begun,
-                            None,
-                        ))
-                    },
-                    || pai_skills::routine::private_for_news(bus),
-                    || clock::now_us() / 1_000,
-                    clock::sleep,
-                    |line| eprintln!("pai-skills: skill:{skill}: {line}"),
-                ),
-                None => {
-                    let waits = WaitingLine::of(skill, calls, stops);
-                    let outcome = words_of(say_with(
-                        &sockets.say,
-                        what,
-                        skill,
-                        asking,
-                        rest_permits,
-                        &mut on_begun,
-                        waits.as_ref().map(|waits| &waits.line.ask),
-                    ));
-                    // A person asked for the skill while the line waited: theirs is made instead.
-                    if waits.is_some_and(|waits| waits.gave_way()) {
-                        gave_way = true;
-                        format!("{outcome}, superseded by a person's ask")
-                    } else {
-                        outcome
-                    }
-                }
-            };
+            let waits = WaitingLine::of(skill, stops);
+            let mut outcome = words_of(say_with(
+                &sockets.say,
+                what,
+                skill,
+                asking,
+                rest_permits,
+                &mut on_begun,
+                Some(&waits.line.ask),
+            ));
+            // A person asked for the skill while the line waited: theirs is made instead.
+            if waits.gave_way() {
+                gave_way = true;
+                outcome.push_str(", superseded by a person's ask");
+            }
             said.words.extend(begun.words);
             said.went = begun.went;
             said.went.begun |= was_begun;
@@ -8668,10 +8605,7 @@ impl WaitingLine {
     /// How soon a stop ends the wait.
     const STOPS_WITHIN: Duration = Duration::from_millis(50);
 
-    fn of(skill: &str, calls: &[Call], stops: Stops) -> Option<Self> {
-        if pai_skills::gate::lamps(calls) != ActFor::Own {
-            return None;
-        }
+    fn of(skill: &str, stops: Stops) -> Self {
         let line = Arc::new(Waiting::default());
         WAITING_LINES
             .lock()
@@ -8687,10 +8621,10 @@ impl WaitingLine {
                 }
             }
         });
-        Some(Self {
+        Self {
             line,
             _watch: watch,
-        })
+        }
     }
 
     /// Whether the line was taken back for a person who asked for the skill.
@@ -9334,9 +9268,7 @@ fn make(call: &Call, sockets: &Sockets, bus: &Bus) -> Step {
         }
         Call::Mood { .. } => hold(call, sockets, bus),
         Call::Show { name, .. } => Step::done(format!("show {name}: made by its own step")),
-        Call::Say(_) | Call::Words(_) | Call::SayFrom(..) => {
-            Step::done("say: made by its own step")
-        }
+        Call::Say(_) | Call::Words(_) => Step::done("say: made by its own step"),
         Call::Sound { .. } => Step::done("sound: made by its own step"),
         Call::Cue => Step::done("cue: made by its own step"),
         Call::Rest(_) => Step::done("rest: admitted by Expression before presentation"),
@@ -11069,129 +11001,6 @@ mod tests {
         })
     }
 
-    /// Task news's run, its say asked of `dir`'s say socket.
-    fn tell_news(dir: &Path, bus: &Bus) -> String {
-        let sockets = nowhere(
-            dir,
-            Permissions {
-                speak: true,
-                ..Permissions::default()
-            },
-        );
-        let (made, _) = mpsc::channel();
-        perform(
-            "task-news",
-            (
-                &[Call::SayFrom(pai_skills::Source::Tasks, Some(62))],
-                &[],
-                &[],
-            ),
-            &sockets,
-            bus,
-            None,
-            (&Glows::on(bus), false, None),
-            (made, None),
-        )
-        .joined()
-    }
-
-    /// lamp-c0a4, 16 Nov 15:35: news refused while the voice restarted ("the
-    /// lamp is muted") is held, asked again, and told once the lamp is free.
-    #[test]
-    fn task_news_refused_while_muted_is_held_and_told_once_the_lamp_is_free() {
-        let dir = tempfile::Builder::new()
-            .prefix("nh")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        let voice = muted_voice(UnixListener::bind(dir.path().join("say.sock")).unwrap(), 1);
-        let outcome = tell_news(dir.path(), &bus);
-        assert_eq!(outcome, "say: spoken");
-        let heard = voice.join().unwrap();
-        assert_eq!(heard.len(), 2, "asked again once, and told: {heard:?}");
-        assert!(
-            heard
-                .iter()
-                .all(|ask| ask["from"] == "tasks" && ask["task"] == 62),
-            "{heard:?}"
-        );
-    }
-
-    /// With the privacy switch closed, news refused is not held: asked once,
-    /// and it waits for the next reply, as before.
-    #[test]
-    fn task_news_refused_with_the_privacy_switch_closed_is_not_held() {
-        let dir = tempfile::Builder::new()
-            .prefix("np")
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        bus.publisher_declared(
-            pai_msgs::MicrophonePrivacy::TOPIC,
-            &pai_msgs::MicrophonePrivacy::declaration(),
-            "voice",
-        )
-        .unwrap()
-        .publish_json(clock::now_us(), &json!({"physical_muted": true}))
-        .unwrap();
-        let voice = muted_voice(UnixListener::bind(dir.path().join("say.sock")).unwrap(), 1);
-        let began = Instant::now();
-        let outcome = tell_news(dir.path(), &bus);
-        assert_eq!(outcome, "say: refused (the lamp is muted)");
-        assert!(began.elapsed() < Duration::from_millis(pai_skills::NEWS_HELD_RETRY_MS));
-        drop(UnixStream::connect(dir.path().join("say.sock")));
-        let heard = voice.join().unwrap();
-        assert_eq!(heard.len(), 1, "{heard:?}");
-    }
-
-    /// Task news's run with `gate/muted` saying muted by `muted_by`.
-    fn tell_news_muted_by(prefix: &str, muted_by: pai_msgs::MutedBy) -> (String, usize) {
-        let dir = tempfile::Builder::new()
-            .prefix(prefix)
-            .tempdir_in("/tmp")
-            .unwrap();
-        let bus = Bus::new(dir.path().join("bus")).unwrap();
-        bus.publisher_declared(
-            pai_msgs::VoiceMute::GATE_TOPIC,
-            &pai_msgs::VoiceMute::declaration(),
-            "gate",
-        )
-        .unwrap()
-        .publish_json(
-            clock::now_us(),
-            &pai_msgs::VoiceMute {
-                muted: true,
-                reason: None,
-                muted_by: Some(muted_by),
-                control: false,
-                hears_name: false,
-            },
-        )
-        .unwrap();
-        let voice = muted_voice(UnixListener::bind(dir.path().join("say.sock")).unwrap(), 1);
-        let outcome = tell_news(dir.path(), &bus);
-        drop(UnixStream::connect(dir.path().join("say.sock")));
-        (outcome, voice.join().unwrap().len())
-    }
-
-    /// lamp-c0a4, 16 Nov 15:35 and 12:59: the voice back from a fault,
-    /// muted by the restart guard, is not privacy: its news is held, asked
-    /// again, and told once.
-    #[test]
-    fn task_news_refused_under_the_restart_guards_mute_is_held_and_told_once() {
-        let (outcome, asked) = tell_news_muted_by("ng", pai_msgs::MutedBy::RestartGuard);
-        assert_eq!(outcome, "say: spoken");
-        assert_eq!(asked, 2, "asked again once, and told");
-    }
-
-    /// Muted by the person's button, news refused is not held, as before.
-    #[test]
-    fn task_news_refused_muted_by_the_button_is_not_held() {
-        let (outcome, asked) = tell_news_muted_by("nb", pai_msgs::MutedBy::Button);
-        assert_eq!(outcome, "say: refused (the lamp is muted)");
-        assert_eq!(asked, 1);
-    }
-
     /// The say service [`voice`] runs.
     struct Voice {
         stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -12240,10 +12049,9 @@ mod tests {
         assert_eq!(ran.went.undone[0].what, "act.nod");
     }
 
-    /// A warning's light and that of news a person waits for are asked as owed, so that `pai-act` holds
-    /// neither; any other skill's isn't.
+    /// A warning's light is asked as owed, so that `pai-act` never holds it; any other skill's isn't.
     #[test]
-    fn a_warnings_light_and_the_news_are_owed() {
+    fn a_warnings_light_is_owed() {
         let dir = tempfile::Builder::new()
             .prefix("ow")
             .tempdir_in("/tmp")
@@ -12267,10 +12075,8 @@ mod tests {
             no_brighter: false,
         };
         let _voice = muted_voice(UnixListener::bind(&sockets.say).unwrap(), 0);
-        let news = Call::SayFrom(pai_skills::Source::Tasks, Some(1));
         for (skill, calls, owed) in [
             (pai_skills::gate::WARNINGS[0], vec![amber.clone()], true),
-            ("task-news", vec![amber.clone(), news], true),
             ("stuffy-air", vec![amber], false),
         ] {
             let (made, _) = mpsc::channel();
@@ -12291,16 +12097,12 @@ mod tests {
         }
     }
 
-    /// A person's stop ends the wait and nothing is said; an owed line (a reminder's) isn't watched
-    /// at all; and a line the voice has begun is never taken back.
+    /// A person's stop ends the wait and nothing is said; and a line the voice has begun is never taken back.
     #[test]
     fn a_persons_stop_ends_a_run_waiting_for_its_line() {
         static STOPS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let stops = Stops::counted(&STOPS, false);
-        let own = [Call::Say("Dance!".into())];
-        let owed = [Call::SayFrom(pai_skills::Source::Tasks, Some(1))];
-        assert!(WaitingLine::of("owes-a-line", &owed, stops).is_none());
-        let begun = WaitingLine::of("has-begun", &own, stops).unwrap();
+        let begun = WaitingLine::of("has-begun", stops);
         begun.line.ask.begun();
         assert!(!WaitingLine::gives_way("has-begun"));
         assert!(!begun.gave_way());
@@ -12312,7 +12114,7 @@ mod tests {
         let socket = dir.path().join("say.sock");
         let (asked, held) = mpsc::channel();
         let voice = voice_that_holds(&socket, asked);
-        let waits = WaitingLine::of("is-stopped", &own, stops).unwrap();
+        let waits = WaitingLine::of("is-stopped", stops);
         std::thread::spawn(move || {
             held.recv_timeout(Duration::from_secs(5)).unwrap();
             STOPS.fetch_add(1, std::sync::atomic::Ordering::Release);
@@ -12781,18 +12583,6 @@ mod tests {
             (said.skill.as_str(), said.stage, said.why.as_str()),
             ("water", SkillStage::Done, "not made: the gate holds it")
         );
-        // The news of a person's work is owed: it starts.
-        let mut busy = HashSet::new();
-        let _ = start(
-            "task-news".into(),
-            vec![Call::SayFrom(pai_skills::Source::Tasks, None)],
-            (Some("tasks/status".into()), false, false, (None, None)),
-            false,
-            &mut busy,
-            &mut out,
-            &runner,
-        );
-        assert!(busy.contains("task-news"));
         // The same nudge asked for by a person starts.
         let mut busy = HashSet::new();
         let _ = start(

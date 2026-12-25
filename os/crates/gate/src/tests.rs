@@ -315,6 +315,7 @@ fn judged(line: &str, kind: Option<CallKind>, at_us: u64) -> CallVerdict {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        again: None,
     }
 }
 
@@ -812,6 +813,7 @@ fn a_stop_read_after_the_next_line_was_called_holds_nothing() {
     let read = CallVerdict {
         waited_ms: 2_000,
         ended_us: Some(9 * S),
+        again: None,
         ..judged("line-1", Some(CallKind::Stop), 10 * S)
     };
     for (called, quiet) in [(false, true), (true, false)] {
@@ -836,6 +838,7 @@ fn a_stop_judged_late_is_as_old_as_its_lines_end() {
     let read_late = CallVerdict {
         waited_ms: 2_000,
         ended_us: Some(9 * S),
+        again: None,
         ..judged("line-1", Some(CallKind::Stop), 10 * S)
     };
     assert_eq!(read_late.check(), Ok(()));

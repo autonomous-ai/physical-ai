@@ -51,7 +51,7 @@ class Script:
         """A line with a word of its own at its end, so that this turn answers it and no other."""
         self.number += 1
         own = f"number {self.number}."
-        self.turns.append({"when": own, "first_ms": 300, "every_ms": 50, "say": answer or "Okay.", **({"calls": list(calls)} if calls else {})})
+        self.turns.append({"when": own, "first_ms": 300, "every_ms": 20, "say": answer or "Okay.", **({"calls": list(calls)} if calls else {})})
         return f"say {says} {own}"
 
     def write(self, path):
@@ -66,8 +66,8 @@ def situation(events, script, draw, words, begin, name):
     now = begin
     call = lambda what, answer="", calls=(): script.line(f"Hey Lamp, {what},", answer, calls)
     long = SEA * 2
-    # What a tool is asked for while it talks or dances: at the end of an answer whose words are being said by then, as the line that asks ends
-    # what went on before it.
+    # The mind asks for its tools just before an answer is spoken, never within it. What is asked for in the middle of a talk or a dance the
+    # thinking asks for (`scenes`).
     dance = "[dance_529] Here I go."
     over = {"talk": SEA, "dance": f"{dance} {SEA}"}.get(name, "")
 
@@ -90,9 +90,9 @@ def situation(events, script, draw, words, begin, name):
         events.append((now, call(f"a timer for the {text}", over, [{"name": "set_timer", "arguments": {"text": f"{text} {script.number}",
                                                                                                               "seconds": 15}}])))
         now = again(now + 3.5)
+        gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
         events.append((now, call("look up the tide", over, [{"name": "web_search", "arguments": {"query": f"tide {script.number}"}}])))
         now = again(now + 3.5)
-        gone = [words.pop() for _ in range(2)] if len(words) > 1 else []
         if gone:
             events.append((now, call("forget these", over, [{"name": "forget", "arguments": {"words": [word]}} for word in gone])))
             now = again(now + 3.5)
@@ -123,7 +123,8 @@ def scenes(folder, seed):
         with open(os.path.join(folder, f"{number}.scene"), "w") as out:
             out.write("".join(f"{clock(when)} {what}\n" for when, what in events))
     script.write(os.path.join(folder, "mind.json"))
-    # Its thinking: it keeps a note now and then, so that today's page and the person's change.
+    # Its thinking goes on whatever the lamp does: it keeps a note now and then, so that today's page and the person's change, looks something
+    # up, and starts a skill by itself.
     note = ("seeing: nothing\nlistening: nothing\nthe people: him\nthe mood: calm\nawareness: nothing new\nthought: {0}\nhabits: nothing\n"
             "action selection: a note\nlearning: nothing\nactions:\n- note: today: {0}\n- body: nod")
     rest = ("seeing: nothing\nlistening: nothing\nthe people: nothing\nthe mood: calm\nawareness: nothing new\nthought: nothing\n"
@@ -131,7 +132,9 @@ def scenes(folder, seed):
     turns = []
     for at in range(60):
         turns.append({"first_ms": 900, "every_ms": 5, "say": note.format(f"the {draw.choice(WORDS)} came up, {at}")})
-        turns += [{"first_ms": 900, "every_ms": 5, "say": rest}] * 3
+        search = rest.replace("actions: nothing", f"actions:\n- search: tide {at}")
+        skill = rest.replace("actions: nothing", 'actions:\n- task: be a cat waking up {"skill": "act-it-out"}')
+        turns += [{"first_ms": 900, "every_ms": 5, "say": say} for say in (rest, search, skill if at % 3 == 1 else rest)]
     with open(os.path.join(folder, "thought.json"), "w") as out:
         json.dump({"model": "lamp-stream", "turns": turns + [{"again": True, "first_ms": 900, "every_ms": 5, "say": rest}]}, out)
     return spans

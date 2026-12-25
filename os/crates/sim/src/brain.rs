@@ -852,12 +852,14 @@ pub fn heard_line(
         faced,
         start_us: at_us.max(1),
         words: Some(words.trim().to_owned()),
+        until_us: None,
         sound: None,
         opened: Some(OpenedBy::Person),
         care: false,
         harm: false,
         cut_answer: false,
         words_unknown: false,
+        again: None,
     }
 }
 
@@ -1559,6 +1561,7 @@ mod tests {
                         over: Vec::new(),
                         stop_sound: false,
                         ended_us: None,
+                        again: None,
                     };
                     verdict.check().unwrap();
                     if call.publish_json(at_us, &verdict).is_err() {

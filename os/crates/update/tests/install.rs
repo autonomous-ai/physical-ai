@@ -4876,14 +4876,6 @@ fn a_blank_lamp_runs_every_product_skill_as_the_skill() {
             .iter()
             .any(|line| line.starts_with("Environment=PAI_SPEAK_FIRST="))
     );
-    // The news of a task waits up to 10 s for its skill's ask, then the voice
-    // says it itself: never both, never neither. Set once, so no later line
-    // puts the voice's own timing back.
-    let set: Vec<&str> = service
-        .iter()
-        .filter_map(|line| line.strip_prefix("Environment=PAI_TASK_NEWS="))
-        .collect();
-    assert_eq!(set, ["skill"]);
     let skills = fs::read_to_string(lamp.on("/etc/systemd/system/pai-skills.service")).unwrap();
     assert!(skills.contains("--say-socket /run/pai-say/say.sock"));
     assert!(skills.contains("--dir /var/lib/pai/skills"));
@@ -4960,7 +4952,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
         .iter()
         .map(|name| pai_skills::load(&root.join(name)).unwrap())
         .collect();
-    assert_eq!(installed.len(), 19);
+    assert_eq!(installed.len(), 18);
     assert!(
         installed
             .iter()
@@ -4986,7 +4978,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     assert!(root.join("bedtime-morning/SKILL.md").is_file());
     let inventory = pai_skills::load_each(&root);
-    assert_eq!(inventory.len(), 19);
+    assert_eq!(inventory.len(), 18);
     assert!(inventory.iter().all(|(_, skill)| skill.is_ok()));
     let listed = pai_skills::package::list(&root).unwrap();
     let row = listed
@@ -5010,7 +5002,7 @@ fn the_installed_bedtime_skill_is_live_and_adds_no_function() {
     );
     let (live, errors) = pai_skills::load_all(&root);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(live.len(), 19);
+    assert_eq!(live.len(), 18);
     assert!(live.iter().any(|skill| skill.name == bedtime.name));
     assert!(installed.iter().all(|skill| skill.enabled));
     assert_eq!(

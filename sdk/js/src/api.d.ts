@@ -89,8 +89,6 @@ export declare const topics: {
   readonly brain_config: Topic<"brain/config", BrainConfig>;
   /** An abort sent to a direct engine's run (#10724 step 5): `engine`, `agent` (the turn's id, absent when not a plain id), `reason` (`stop`, `cancel`, `stuck`, `switch`), `outcome` (`ok`, `failed`), `m`… */
   readonly brain_cut: Topic<"brain/cut", BrainCut>;
-  /** A task handed to a brain changed (#10724 step 2, tasks.md): `store_id`, `task`, `engine`, the store's `revision` at its change, its `hand_over` (`HandOver`: `prepared`, `queued`, `attempting`, `acc`… */
-  readonly brain_events: Topic<"brain/events", BrainEvent>;
   /** A turn's end coming back (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_show`, `harness_wait`), `outcome` (`answered`, `failed`, `aborted`, `stopped`, `lost` for a direct turn,… */
   readonly brain_reply: Topic<"brain/reply", BrainReply>;
   /** A run's step as it goes (#10724 step 3): `engine`, `agent`, `hop` (the turn's, or `harness_watch`), `phase` (`queued`, `thinking`, `tool`, `writing`, `done`, `failed`, `aborted`, or the `harness wa`… */
@@ -336,6 +334,10 @@ export declare const topics: {
   readonly skills_tools: Topic<"skills/tools", SkillTools>;
   /** A computer's sound for the lamp's speaker (`speaker.stream`, control.md "The speaker"): the same header and `json+pcm` payload as a microphone's block, 24 kHz mono S16LE, in blocks of 10 to 100 ms. */
   readonly speaker_audio: Topic<"speaker/audio", { audio: Audio; pcm_b64: string }>;
+  /** The lamp's own sound on its way to the speaker (contract 0.252): a header `{of, from, last, drop}`, a line end, then 24 kHz mono S16LE, at most 100 ms, as `json+pcm`. */
+  readonly speaker_play: Topic<"speaker/play", SpeakerPlay>;
+  /** What of an ask was heard (contract 0.252): `of`, its samples `from` to `to`, when they sounded (`start_us`, `end_us`), how loud (`level`, 0 to 1), and once it is over `ended`: `whole`, `dropped` or… */
+  readonly speaker_played: Topic<"speaker/played", SpeakerPlayed>;
   /** The mixer's owner, pai-voice's volume, reports host `stamp`, publisher `session_id`, monotonic `mute_generation`, optional `volume_raw` (0–100) and logical/observed `muted`; unavailable volume gran… */
   readonly speaker_state: Topic<"speaker/state", SpeakerState>;
   /** The speaker's volume as everyone sees it: `volume` 0–100 of the lamp's allowed range, `muted` exactly at 0. */
@@ -644,9 +646,6 @@ export type BrainConfig = { engines: Array<BrainSetup>; store: BrainFile; droppe
 /** A brain's run cut by the lamp (`brain/cut`, #10724 step 5): the abort pai-tasks sent its engine (OpenClaw's `chat.abort`, Hermes' `/v1/runs/{id}/stop`, a Codex or Claude Code process group's signal… */
 export type BrainCut = { engine: string; agent?: string | null; reason: string; outcome: string; ms: number; at_unix_ms: number };
 
-/** A task handed to a brain changed (`brain/events`, #10724 step 2): its store revision moved (its hand-over, a new result kept, or anything else of it). */
-export type BrainEvent = { store_id: string; task: number; engine: string; revision: number; hand_over: HandOver; result?: TaskResult | null };
-
 /** A file or folder a brain is given or keeps, by its path: a topic names the file, never its content (the owner's rule, #10724). */
 export type BrainFile = { path: string; there: boolean; size: number; modified_unix_ms: number };
 
@@ -837,7 +836,7 @@ export type FamiliarLevel = "new" | "regular" | "close";
 export type Fault = "local" | "transport" | "connect_timeout" | "response_timeout" | "authentication" | "quota_exceeded" | "rate_limited" | "server_unavailable" | "server_rejected" | "protocol";
 
 /** A feeling and until when it holds, on the stamp's monotonic clock. */
-export type Felt = { kind: FeltKind; until_us: number; dials?: Dials | null; strength?: FeltStrength; since_us?: number | null; step?: string | null };
+export type Felt = { by_talk?: boolean; kind: FeltKind; until_us: number; dials?: Dials | null; strength?: FeltStrength; since_us?: number | null; step?: string | null };
 
 /** What the lamp feels, as its own mind names it. */
 export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
@@ -873,9 +872,6 @@ export type GestureState = "began" | "over" | "dropped";
 
 /** Whether a hand is pushing the lamp now (`body/hand`), as the body feels it: a head or base joint that met resistance and is held where it gave way, for as long as it is held. */
 export type Hand = { pushed: boolean; since_us: number };
-
-/** Where a task's hand-over stands (pai-tasks' dispatch states). */
-export type HandOver = "prepared" | "queued" | "attempting" | "accepted" | "pending" | "not_sent" | "uncertain" | "cancelled" | "invalidated";
 
 /** Where a hand-over stands (`VoiceDecision::stage`). */
 export type HandStage = "prepared" | "started" | "declined";
@@ -1135,6 +1131,9 @@ export type PersonActivity = { stamp: ClockStamp; session_id: string; turn: numb
 /** How the words a mark was in ended. */
 export type PhrasesEnd = "done" | "cut";
 
+/** How an ask's sound ended. */
+export type PlayedEnd = "whole" | "dropped" | "failed";
+
 /** The body region that most often scored badly in the window. */
 export type PostureRegion = "neck" | "trunk" | "upper_arm" | "lower_arm" | "general";
 
@@ -1304,6 +1303,12 @@ export type SpeakerCheck = { id: string; verdict: string; reason: string; rise_d
 /** A request for the speaker check. */
 export type SpeakerCheckRequest = { id: string; occasion: string };
 
+/** The header of a block of the lamp's sound to play (`speaker/play`): `Audio::SPEAKER_SAMPLE_RATE` (24 kHz), one channel, signed 16 bits, low byte first. */
+export type SpeakerPlay = { of?: string | null; from: number; last?: boolean; drop?: boolean };
+
+/** What of an ask was heard, and when (`speaker/played`): about every 20 ms while it sounds, and as it ends. */
+export type SpeakerPlayed = { of?: string | null; from: number; to: number; start_us: number; end_us: number; level: number; ended?: PlayedEnd | null };
+
 /** A passive observation, never a request to change the mixer. */
 export type SpeakerState = { stamp: ClockStamp; session_id: string; mute_generation: number; volume_raw?: number | null; muted: boolean };
 
@@ -1362,9 +1367,6 @@ export type TaskEngines = { default?: string | null; engines: Array<EngineReadin
 
 /** One task handed over, as its agent was last read. */
 export type TaskProgress = { task: number; engine: string; state: AgentState; working_s?: number | null; last_active_unix_ms?: number | null; read_unix_ms: number; changes: number; changed: boolean; new_share: number; signs: Array<Sign>; signs_seen: Array<Sign> };
-
-/** A task's newest result kept (an observation), without its words. */
-export type TaskResult = { observation: number; state: AgentState; answer_bytes: number };
 
 /** One task whose agent settled (`TaskStatus::settled`). */
 export type TaskSettled = { task: number; engine: string; state: AgentState; settled: boolean; at_unix_ms: number };

@@ -1846,8 +1846,8 @@ this room" until someone asks to be recognised.
     crash left there (`….json.new`) is neither searched nor counted, and a
     `set-aside` that is a link is never followed (`forget` refuses with
     `{"error":"storage"}`, health counts it as one).
-  - `{"list":true}` answers the names (`people`), to the voice each one's
-    memory id beside it (`ids`, 0.202), and never a face from a
+  - `{"list":true}` answers the names (`people`), to the voice (0.202) and
+    to `pai-memory` (0.245) each one's memory id beside it (`ids`), and never a face from a
     photo still waiting for its yes. `{"list":true,"waiting":true}`, which
     only pai-cloud asks for the owner's own page (`face.list`, #2192), and
     only pai-cloud is answered ([who may ask](#who-is-there)), names those
@@ -1890,7 +1890,7 @@ this room" until someone asks to be recognised.
   | `photo_yes`, `photo_no` | pai-act | their answer, `keep_photo_face` (contract 0.268) |
   | `visits_yes`, `visits_no` | the voice | a yes or no said at the lamp; nothing sends them today |
   | `forget` | pai-cloud; the kit's bridge | the app's `face.remove`; the kit's forget |
-  | `list` | the voice; the kit's bridge | the voice's names (`known_faces::names_known`); the kit's list |
+  | `list` | the voice; the kit's bridge; pai-memory | the voice's names (`known_faces::names_known`); the kit's list; pai-memory's, for the name on each person's topic (contract 0.245) |
   | `list` with `waiting` | pai-cloud | the owner's page (`face.list`) |
   | `who` | the voice; the kit's bridge | the voice's who is here; the kit's who |
   | `known` | the voice (in full); pai-skills (the name, its id, its age and `names_rev` alone); pai-memory (the same, the plain ask only, never a wait) | who is known at the lamp, read in place of the old known file ([below](#who-is-known-asked-10152)); pai-memory's: whom to recall for when a person's line opens (Brain v3, `memory.md` "Recall ahead of the turn") |
@@ -2592,6 +2592,30 @@ hold, which needs the match's id, let them go. With both on:
   theirs only once the hold is carried to the new id (#4966).
 
 With either switch off nothing is followed and no `follows` is said.
+
+**Here before, by its print** (#12964, contract 0.267). A passing id belongs
+to a place in the picture for 1.5 s, so somebody who hid, turned away or
+moved past their own box for longer came back as somebody new. Each face
+near enough for a print (`NEAR_ENOUGH`) is now printed once, when it is new,
+one a look, whoever sits nearer; the recognition above prints only the
+nearest. That print says whether the face was here before
+(`bus_out::Ids::printed`): the one most alike of those out of view, when the
+two are one person's by `SAME_PERSON` (0.363). `humans/faces/tracked` then has
+`"again":{"f7":"f3"}` beside `faces`, from the next look on and while the new
+id is kept.
+
+- **Of all the times they came:** what is held of a person is the sum of
+  one print from each time, so one poor look (turned, or cut by the
+  picture's side) doesn't make them a stranger. Somebody missed for once is
+  kept as two; a later print alike to both makes them one again, unless the
+  two were ever in one look.
+- **Two faces in one look are two people**, however alike, and a face too
+  small or too turned for a print is told as nobody's.
+- **Not `follows`:** no name hangs on it, no line waits for it, and the hold
+  above never carries over it. It is for who counts people.
+- **In memory only,** one print a person and at most 16 (`PRINTED_IDS_KEPT`),
+  never written, said or compared with the people kept. They go when the
+  camera closes, and all of them when somebody asks to be forgotten.
 
 
 Off, nothing changes: each miss lets go, as before. The lamp check: on
