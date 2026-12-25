@@ -582,6 +582,8 @@ def spoken_stop(seed, folder):
     """Use the same stop clip in each setting. The audio driver sends its transcript 600 ms later."""
     pair, kind = divmod((int(seed) - 1) % 40, 4)
     mode = ("short", "dance", "light", "story")[kind]
+    if int(seed) == 40:
+        mode, pair = "waiting", 0
     if int(seed) > 40:
         pair, kind = divmod((int(seed)-41) % 20, 2)
         mode = ("misheard", "waiting")[kind]
@@ -612,7 +614,7 @@ def spoken_stop(seed, folder):
     if mode == "waiting":
         # pai-thought elects to make a remark while the answer has the voice.
         # Leave the timing of its turn and any cancellation to pai-act and pai-mind.
-        case["delay_us"] = 220_000  # First audio frame spans the preceding 20 ms.
+        case["delay_us"] = 60_000_000 if int(seed) == 40 else 220_000  # First audio frame spans the preceding 20 ms.
         events.append((18, "laugh 0:19"))
         turns.insert(0, {"when": "so funny", "first_ms": 1200, "every_ms": 5, "say": "What made you laugh?"})
         script = Path(__file__).resolve().parents[2] / "crates/sim/scenes/seam-answer-waits.thought.json"
