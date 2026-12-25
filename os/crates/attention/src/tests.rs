@@ -987,6 +987,37 @@ fn someone_who_stays_in_view_is_turned_to_at_their_next_call() {
     }
 }
 
+/// One call is one turn. A dancing head loses the caller's face and finds it again, and the same
+/// call asked for the head again: it cut the dance they had just asked for. Their next call asks,
+/// and so does their next line.
+#[test]
+fn a_caller_lost_and_found_is_not_turned_to_again_for_the_same_call() {
+    let mut attention = Attention::new();
+    let why = |attention: &mut Attention, at| asked(attention, at).map(|(why, _)| why);
+    let there = || vec![looking(face("f1", 0.3, 0.3))];
+    attention.conversation(true);
+    // The first sign of the name asks the turn, and the line's call takes over from it.
+    look(&mut attention, T0, there());
+    attention.name_rising(400, T0);
+    assert_eq!(why(&mut attention, T0).as_deref(), Some("called"));
+    attention.line_called("dance", T0 + 300 * MS);
+    assert_eq!(why(&mut attention, T0 + 300 * MS), None);
+    for lost in [T0 + 2 * S, T0 + 6 * S] {
+        look(&mut attention, lost, vec![]);
+        assert_eq!(why(&mut attention, lost), None);
+        look(&mut attention, lost + S, there());
+        assert_eq!(focus(&mut attention, lost + S), on("f1", Why::Called));
+        assert_eq!(why(&mut attention, lost + S), None, "the same call");
+    }
+    // Lost once more, and they call again.
+    look(&mut attention, T0 + 9 * S, vec![]);
+    assert_eq!(why(&mut attention, T0 + 9 * S), None);
+    look(&mut attention, T0 + 10 * S, there());
+    attention.line_called("again", T0 + 10 * S);
+    let again = why(&mut attention, T0 + 10 * S);
+    assert_eq!(again.as_deref(), Some("called"));
+}
+
 /// Someone who only faces the lamp is the focus, but no turn: sitting there
 /// is no reason to hold the head against the stream's moves.
 #[test]
