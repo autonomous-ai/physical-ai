@@ -3847,14 +3847,17 @@ impl<P: PortIo, R: Runtime> Bus<'_, P, R> {
     /// of a folded arm at rest (`resting`): it has no hold to let go, and
     /// its way back from a hand is already ramped. Going back from a hold
     /// (`own`: the goal it had of its own as the hold took it), how far is
-    /// told from that goal: the rest of the way is where the hold was, and
-    /// a hand may carry a joint farther than `ARM_EASE_REACH` (the laptop
-    /// team's push on #12831, 8059696444).
+    /// told from that goal or from the hold, whichever is nearer: the rest
+    /// of the way is where the hold was, and a hand may carry a joint farther
+    /// than `ARM_EASE_REACH` (the laptop team's push on #12831, 8059696444;
+    /// the nearer of the two, Reviewer 4's 8060568464).
     fn eased(&self, joint: Joint, from: u16, goal: u16, resting: bool, own: Option<u16>) -> u16 {
         let (low, high) = self.window(joint);
         if self.goal_refused(joint, goal).is_none()
             || !(low..=high).contains(&goal)
-            || goal.abs_diff(own.unwrap_or(from)) > self.ease_reach
+            || own.map_or(goal.abs_diff(from), |own| {
+                goal.abs_diff(own).min(goal.abs_diff(from))
+            }) > self.ease_reach
             || resting
         {
             goal

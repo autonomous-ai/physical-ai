@@ -17542,6 +17542,11 @@ fn an_arm_held_where_a_hand_carried_it_far_eases_back_toward_its_own_goal() {
     let back = |own| bus.eased(Joint::ElbowPitch, 2_947, 2_500, false, own);
     assert_eq!(back(Some(2_520)), 2_897);
     assert_eq!(back(None), 2_500);
+    // Near the hold and far from its own goal, it eases as it did before.
+    assert_eq!(
+        bus.eased(Joint::ElbowPitch, 2_947, 2_700, false, Some(2_200)),
+        2_897
+    );
     assert_eq!(
         bus.eased(Joint::ElbowPitch, 2_947, 2_000, false, Some(2_520)),
         2_000
