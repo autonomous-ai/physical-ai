@@ -8054,8 +8054,15 @@ impl OnABus {
     }
 
     fn settled(&mut self, id: &str, why: Option<&str>) {
-        let verdict = json!({"line": id, "called": {"open": why.is_some(), "why": why},
-            "waited_ms": 9, "at_us": 9, "settled": true});
+        self.judged(id, why, json!({"settled": true}));
+    }
+
+    /// `call/verdict` of `id`, with what `more` says of it.
+    fn judged(&mut self, id: &str, why: Option<&str>, more: Value) {
+        let mut verdict = json!({"line": id, "called": {"open": why.is_some(), "why": why},
+            "waited_ms": 9, "at_us": 9});
+        let more = more.as_object().unwrap().clone();
+        verdict.as_object_mut().unwrap().extend(more);
         self.call
             .publish_json(crate::clock::now_us(), &verdict)
             .unwrap();
@@ -8243,6 +8250,55 @@ async fn a_later_sound_is_never_taken_for_the_one_that_cut_the_answer() {
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].0.ended, Some(pai_msgs::AnswerEnd::Whole));
     assert!(ended[0].0.text.is_empty());
+}
+
+/// The sound that cut the answer has the model asked once, when its verdict is settled, though it is
+/// judged before that too and the model chose to say nothing. One the lamp's name was heard in is
+/// told as any other, never as a line whose words were lost; a stop or a pause is not told.
+#[tokio::test]
+async fn the_sound_that_cut_the_answer_is_told_once_its_verdict_is_settled() {
+    let name = json!({"settled": true, "kind": "start"});
+    for (why, verdicts, asks) in [
+        (None, vec![json!({}), json!({"settled": true})], 2),
+        (Some("name"), vec![name], 2),
+        (
+            Some("name"),
+            vec![json!({"settled": true, "kind": "stop"})],
+            1,
+        ),
+        (
+            Some("name"),
+            vec![json!({"settled": true, "kind": "pause"})],
+            1,
+        ),
+    ] {
+        let cut = Stage {
+            says_end: Some(Went::Cut),
+            heard: Some(14),
+            ..Stage::default()
+        };
+        let turns = vec![
+            Turn::says(&["Once upon a time."]),
+            Turn::says(&["[quiet]"]),
+            Turn::says(&["Asked again."]),
+        ];
+        let mut lamp = OnABus::new(cut, turns).await;
+        let story = said_ago("h-1.2-3", "tell me a story", 2);
+        lamp.mind.hear_aloud(story).await.expect("answered");
+        let sound = json!({"sound": {"for_ms": 300}, "cut_answer": true});
+        lamp.heard("h-1.2-4", sound);
+        for verdict in &verdicts {
+            lamp.judged("h-1.2-4", why, verdict.clone());
+        }
+        assert_eq!(
+            lamp.asks_after_a_while().await,
+            asks,
+            "{why:?} {verdicts:?}"
+        );
+        let pieces = lamp.stage.pieces.lock().unwrap().clone();
+        let failed = |end: &Option<_>| *end == Some(pai_msgs::AnswerEnd::Failed);
+        assert!(!pieces.iter().any(|piece| failed(&piece.0.ended)));
+    }
 }
 
 /// A note and a person's line are never answered as one. A line still being answered as a note comes

@@ -27,10 +27,13 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// The line `verdict` says the lamp is to answer: settled as said to it. A stop or a pause asks for
 /// no answer.
 pub fn ours(verdict: &CallVerdict) -> Option<&str> {
-    (verdict.settled
-        && verdict.called.open
-        && !matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause)))
-    .then_some(verdict.line.as_str())
+    (verdict.settled && verdict.called.open && !asks_for_quiet(verdict))
+        .then_some(verdict.line.as_str())
+}
+
+/// Whether `verdict` is of a stop or a pause, which nothing is said to.
+fn asks_for_quiet(verdict: &CallVerdict) -> bool {
+    matches!(verdict.kind, Some(CallKind::Stop | CallKind::Pause))
 }
 
 /// A heard line, with what its settled `verdict` says of it; none for one with no words.
@@ -236,7 +239,7 @@ pub(crate) fn take_notes(
 /// Whether `heard` was a sound with no words that ended an answer, as the voice says, and by
 /// `verdict` no stop or pause.
 fn cut_an_answer(heard: &HearingLine, verdict: &CallVerdict) -> bool {
-    heard.cut_answer && verdict.kind.is_none() && !verdict.unsure
+    heard.cut_answer && verdict.settled && !asks_for_quiet(verdict) && !verdict.unsure
 }
 
 /// Whether the voice reads `heard` a second time before it is answered (the speech split): a line of
