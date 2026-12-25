@@ -3117,6 +3117,7 @@ fn listed(engine: &Engine) -> Vec<pai_msgs::SkillListed> {
             does,
             page: skill.page,
             asked: skill.tool.is_some(),
+            camera_waits: skill.looks() && engine.picture_refused(&skill.name).is_some(),
             on,
             // Its words are a manifest's, whose line breaks the contract refuses: on one line, so a
             // skill isn't left out for them.
@@ -15915,6 +15916,25 @@ mod tests {
         ]));
         assert_eq!(list.len(), 1, "left out of the list");
         assert!(list[0].takes[0].about.starts_with("How tall to stand"));
+    }
+
+    /// The list says which skill's camera still waits for its owner's yes, and no longer once it is
+    /// given.
+    #[test]
+    fn the_list_says_a_skills_camera_waits_until_its_owner_says_yes() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
+        let load = |name: &str| pai_skills::load_with(&root.join(name), true).unwrap();
+        let mut engine = Engine::new(vec![load("look-for-things"), load("pose")]);
+        let kept = tempfile::tempdir().unwrap();
+        engine.keep_off_in(kept.path()).unwrap();
+        let waits = |engine: &Engine| {
+            let waiting = listed(engine).into_iter().filter(|one| one.camera_waits);
+            waiting.map(|one| one.skill).collect::<Vec<_>>()
+        };
+        assert_eq!(waits(&engine), ["look-for-things"]);
+        let yes = kept.path().join(pai_skills::CAMERA_FILE);
+        std::fs::write(yes, "look-for-things\n").unwrap();
+        assert!(waits(&engine).is_empty());
     }
 
     /// A function's run made for `skills/run` isn't marked as run until it starts: one refused

@@ -819,6 +819,10 @@ pub struct SkillListed {
     /// The others start by themselves. Absent is no.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub asked: bool,
+    /// It needs the camera, and its owner hasn't said yes to that (contract 0.206): started, it is
+    /// refused with `camera_not_allowed`. Absent is no.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub camera_waits: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on: Vec<String>,
     /// What `skills/run` takes in `args` for it, checked there as listed
