@@ -97,7 +97,7 @@ It takes nothing.
 
 Done by `pai-gate`.
 
-Go to sleep yourself, because somebody tells you to. This is what puts you to sleep: with words alone you stay awake, and go on hearing and seeing. How they wake you comes back with it, for your good night.
+Go to sleep yourself, because somebody tells you to, in whatever words. Only this puts you to sleep: call it before you say a word about it. With words alone you stay awake, and go on hearing and seeing. How they wake you comes back with it: tell them so in your good night.
 
 It takes nothing.
 
