@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Of the facts in the contract, how many does `world/state` tell? python3 facts.py REC [REC...] [--all]
+"""Of the facts in the contract, how many does `world/state` tell? python3 facts.py REC [REC...] [--all] [--without=0.184]
 
 REC is a recording by `pai-bus record-all`, of the virtual lamp or of a lamp. Each fact is compared, at each
 `world/state`, with what its own sender last said on the bus, so a fact that is told wrongly isn't counted as told.
@@ -9,12 +9,13 @@ A fact comes out as one of:
   right     its sender said it, and world/state told the same
   WRONG     world/state told another thing in more than 2% of the states
   MISSING   its sender said it, and world/state left it out in more than 2% of them
-  NOT BUILT the contract has it, and no program tells it yet
+  NOT BUILT the contract has it, and no program of that build tells it yet (named with --without=)
   not seen  it did not come up in the recording: neither shown nor refuted
-A change reaches world/state after its sender said it, so what the sender said in the last 1.5 s counts as well."""
+A change reaches world/state after its sender said it, so what the sender said in the last 1.5 s counts as well. And the
+recorder may take a message after the state that tells it already, so what it took in the next 0.5 s does too."""
 import base64, bisect, collections, json, sys
 
-LAG_US, SLACK = 1_500_000, 0.02
+LAG_US, LATE_US, SLACK = 1_500_000, 500_000, 0.02
 NONE = object()          # the sender says there is nothing to tell
 ANY = object()           # it says there is, and world/state tells it in another shape: only its being there is checked
 EVER = 1e9
@@ -186,7 +187,7 @@ def judge(messages):
             if last < 0 or t - times[last] > good * 1e6:
                 n["silent"] += 1; continue
             could = []
-            for payload in values[first:last + 1]:
+            for payload in values[first:bisect.bisect_right(times, t + LATE_US)]:
                 try: could.append(said(payload))
                 except (KeyError, TypeError): pass
             real = [c for c in could if c is not NONE and c is not None]
@@ -209,6 +210,8 @@ def word(n):
 
 if __name__ == "__main__":
     paths = [a for a in sys.argv[1:] if not a.startswith("--")]
+    # Which build it was isn't in a recording: `--without=0.184` for one whose world doesn't tell the tasks yet (Build A).
+    unbuilt = [a.split("=")[1] for a in sys.argv[1:] if a.startswith("--without=")]
     total = collections.defaultdict(collections.Counter)
     for p in paths:
         out, states, seconds = judge(read(p))
@@ -217,7 +220,7 @@ if __name__ == "__main__":
     kinds = collections.defaultdict(list)
     for name, get, topic, _, _ in F:
         n, w = total[name], word(total[name])
-        if w == "not seen" and ("(0.184)" in name or "(0.189)" in name): w = "NOT BUILT"
+        if w == "not seen" and name.split("(")[-1].rstrip(")") in unbuilt: w = "NOT BUILT"
         kinds[w].append(name)
         if "--all" in sys.argv or w in ("WRONG", "MISSING"): print(f"{w:9} {name}  {dict(n)}  {topic or '-'}")
     print(f"\n{len(F)} facts: " + ", ".join(f"{k} {len(v)}" for k, v in kinds.items()))
