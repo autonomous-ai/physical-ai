@@ -330,7 +330,7 @@ pub fn parts(
     }
     // On a scene's clock its topics follow the scene, as pai-skills' do, by the same pair (`--clock-file`,
     // `--clock-boot-id`): every reader of `schedule/due` runs on that clock and passes over a value stamped on
-    // another boot, so a due reminder raised nothing. Its store, due times and `schedule/call` stay on the host's.
+    // another boot, so a due reminder was never said. Its store, due times and `schedule/call` stay on the host's.
     crate::brain::skills_on_scene_clock(&mut schedule, crate::brain::scene_clock(dir).as_deref());
     add(
         SCHEDULE_PROGRAM,
@@ -452,7 +452,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// On a scene's clock the schedule's topics follow it (`schedule/due`, for the owed reminder), by the pair pai-skills
+    /// On a scene's clock the schedule's topics follow it (`schedule/due`, for the reminder due), by the pair pai-skills
     /// takes; on real time it is given none.
     #[test]
     fn the_schedule_s_topics_follow_a_scene_s_clock_when_the_lamp_has_one() {

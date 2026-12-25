@@ -28,6 +28,7 @@ pub mod marks;
 pub mod model;
 pub mod moment;
 pub mod outcomes;
+pub mod owed;
 pub mod own;
 mod record;
 pub mod repair;
@@ -446,6 +447,11 @@ pub trait Senses: Send + Sync + 'static {
     fn learned(&self) -> Vec<String> {
         Vec::new()
     }
+    /// Whether `gate/senses` is open now: shut, muted or unheard, the lamp says nothing. Open by
+    /// default.
+    fn open(&self) -> bool {
+        true
+    }
     /// The impulses standing now (`skills/impulses`, kept): none by default.
     fn impulses(&self) -> Vec<pai_msgs::Impulse> {
         Vec::new()
@@ -638,6 +644,9 @@ pub struct Mind {
     /// The lines heard lately, by id with their words, newest last ([`LINES_KEPT`]): a stream's
     /// `talk` that answers one names it by id only, and its words are read here.
     lines: std::sync::Mutex<std::collections::VecDeque<(String, String, u64)>>,
+    /// When the newest line with words was said to the lamp by somebody ([`Self::person_said`]); 0
+    /// for none.
+    person_line_us: AtomicU64,
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
@@ -649,6 +658,10 @@ pub struct Mind {
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
+    /// The reminder or timer that is due ([`owed`]).
+    owed: std::sync::Mutex<Option<owed::Owed>>,
+    /// The newest line `pai-schedule` knows was said to the lamp ([`owed`]).
+    owed_line_us: AtomicU64,
 }
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
@@ -987,6 +1000,9 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
+            owed: std::sync::Mutex::default(),
+            owed_line_us: AtomicU64::new(0),
+            person_line_us: AtomicU64::new(0),
         })
     }
 
@@ -1123,6 +1139,16 @@ impl Mind {
 
     /// [`Self::hear_marked`] as the turn `turn`, with the decision's id given: who says the words by
     /// their own ask ([`aloud`]) names it, and tells by `aloud` whether any of them was heard.
+    /// Keeps when somebody last said words to the lamp: a program's note is nobody's.
+    fn person_said(&self, line: &Line) {
+        let worded = |words: &str| !words.trim().is_empty();
+        let earlier = line.earlier.iter().any(|line| worded(&line.words));
+        if !line.is_note() && (earlier || worded(&line.words)) {
+            let now_us = clock::now_us();
+            self.person_line_us.fetch_max(now_us, Ordering::SeqCst);
+        }
+    }
+
     async fn hear_as(
         &self,
         turn: u64,
@@ -1134,6 +1160,7 @@ impl Mind {
     ) -> Heard {
         let _answering = aloud::Counted::begin(&self.answering);
         self.newest_start.fetch_max(line.start_us, Ordering::SeqCst);
+        self.person_said(&line);
         if let Ok(mut lines) = self.lines.lock() {
             for earlier in &line.earlier {
                 lines.push_back((earlier.line.clone(), earlier.words.clone(), clock::now_us()));

@@ -251,6 +251,54 @@ fn the_minds_caused_words_are_said_and_end_with_one_outcome_naming_its_cause() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The mind's own line is never said over a person: it begins once nobody is heard, or not at all
+/// when its time to start is over by then. Its answer to a line doesn't wait for the room.
+#[test]
+fn the_minds_own_line_waits_while_someone_talks() {
+    let (dir, bus, mut mind) = door("waits");
+    let mut outcomes = bus
+        .subscribe_typed(RobotOutcome::TOPIC, "t", RobotOutcome::TYPE)
+        .unwrap();
+    let mut heard = bus
+        .subscribe_typed(SaidLine::TOPIC, "t", SaidLine::TYPE)
+        .unwrap();
+    let mut world = bus
+        .publisher("world/state", pai_bus::Kind::Latest, "world")
+        .unwrap();
+    let mut talking = |talks: bool| {
+        world
+            .publish_json(pai_bus::monotonic_us(), &json!({"someone_talking": talks}))
+            .unwrap();
+    };
+    let mut ask = |id: &str, within_us: u64, answers: Option<&str>| {
+        let mut asked = minds_words("d-1", minds_claim("skill", 25_000_000), within_us);
+        asked["expires_in_ms"] = json!(25_000);
+        asked["answers_line"] = json!(answers);
+        assert!(first_goal(&mut mind, id, &asked).is_ok());
+    };
+    let mut ended = || -> (String, Went, Option<String>) {
+        let outcome: RobotOutcome = outcomes
+            .recv(Duration::from_secs(25))
+            .unwrap()
+            .unwrap()
+            .parse()
+            .unwrap();
+        (outcome.ask, outcome.outcome, outcome.why)
+    };
+    talking(true);
+    ask("d-1-s1", 20_000_000, None);
+    assert!(heard.recv(Duration::from_millis(500)).unwrap().is_none());
+    ask("d-1-s2", 20_000_000, Some("line-9"));
+    assert_eq!(ended(), ("d-1-s2".into(), Went::Did, None));
+    talking(false);
+    assert_eq!(ended(), ("d-1-s1".into(), Went::Did, None));
+    talking(true);
+    ask("d-1-s3", 300_000, None);
+    let expired = Some("expired".to_owned());
+    assert_eq!(ended(), ("d-1-s3".into(), Went::Dropped, expired));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The mind asks on the host's clock while the stand-in voice speaks on a scene's (contract 0.12).
 /// A scene's wall clock set an hour ahead (`pai-sim scene-clock --at`) left the mind's say judged
 /// stale and dropped unseen, so the moment read `quiet: late` (Bench M2 (b), scenes 5 and 7 at

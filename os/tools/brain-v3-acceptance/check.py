@@ -364,7 +364,9 @@ def goes_fit_the_opening(messages, report):
                 impulses.setdefault(i.get("id"), (i.get("kind"), since if isinstance(since, int) else m.at_us))
     # Since #12548, `pai-act` writes one decision per `act/request` turn, its `impulse` the request's id; the opening is
     # kept for the record and decides nothing (Quiet 2 c7996703092). Such a go is matched to the turn instead.
-    turns = {m.payload.get("id"): m.payload.get("turn") for m in on(messages, "act/turns")}
+    # One sent again under an id that had its turn is told `passed`, `seen`: that says nothing new of the first.
+    turns = {m.payload.get("id"): m.payload.get("turn") for m in on(messages, "act/turns")
+             if m.payload.get("why") != "seen"}
     asked = {m.payload.get("id") for m in on(messages, "act/request")}
     bad = []
     for go in goes:
@@ -863,7 +865,7 @@ def scene_posture(messages, report, args, requests):
 def says(m):
     """Whether an outcome is the lamp speaking: the voice's own, or one whose act is a say (the plain words'
     outcome, which the choice or the skill writes). A glow or a nod for the same decision is no saying.
-    The act leads its name (`say`, `say.reminders` as pai-skills names it, `move.nod`, `light.glow`)."""
+    The act leads its name (`say`, `say.task-news` as pai-skills names it, `move.nod`, `light.glow`)."""
     act = (m.payload.get("what") or "").split(".")[0]
     return m.payload.get("who") == "voice" or act == "say"
 
@@ -911,14 +913,14 @@ def due_reminder(messages, report):
 
 
 def scene_reminder(messages, report, args, requests):
-    """A due reminder is said straight from the schedule (piece 12): no impulse and no model picks its moment. It waits
-    for the talk's pause (the PM, 23 Dec 04:04), is said once, soon after it, and is then done in the schedule."""
+    """A due reminder is a talk the mind asks `pai-act` for, under an id that begins `due-`: it waits for the talk's pause
+    (the PM, 23 Dec 04:04), is said once, soon after it, and is then done in the schedule."""
     found = due_reminder(messages, report)
     if not found:
         return
     due, due_us = found
     said = [m for m in on(messages, "robot/outcome")
-            if m.payload.get("outcome") == "did" and m.payload.get("what") == "say.reminders"]
+            if m.payload.get("outcome") == "did" and str(m.payload.get("ask")).startswith("due-")]
     asks = {m.payload.get("ask") for m in said}
     report.check(len(asks) == 1, "said-once", f"the reminder was said {len(asks)} time(s) ({ns(said)})")
     if not said:
@@ -942,7 +944,7 @@ def scene_reminder(messages, report, args, requests):
 
 
 def scene_reminder_stalled(messages, report, args, requests):
-    """The same with a model that never answers: a reminder asks no model, so nothing changes."""
+    """The same with a model that has no words: the reminder is then said in plain ones, as soon."""
     scene_reminder(messages, report, args, requests)
 
 

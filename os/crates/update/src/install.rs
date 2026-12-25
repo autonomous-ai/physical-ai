@@ -282,13 +282,11 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// Each ships enabled, with its own defaults. Trial skills and optional
 /// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
-/// the voice's own hello is off in `lamp-voice.service`, and its reminders
-/// and task news wait for the skill's ask (`LAMP_SCHEDULE_SPEAK=skill`,
-/// `LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
+/// the voice's own hello is off in `lamp-voice.service`, and its task
+/// news waits for the skill's ask (`LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
 /// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
 pub const PRODUCT_SKILLS: &[&str] = &[
     "welcome-back",
-    "reminders",
     "task-news",
     "onboarding",
     "dance",
@@ -539,8 +537,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("welcome-back", "skill.toml"),
     skill_file!("welcome-back", "SKILL.md"),
     skill_file!("welcome-back", "lights/warm_glow.toml"),
-    skill_file!("reminders", "skill.toml"),
-    skill_file!("reminders", "SKILL.md"),
     skill_file!("task-news", "skill.toml"),
     skill_file!("task-news", "SKILL.md"),
     skill_file!("onboarding", "skill.toml"),

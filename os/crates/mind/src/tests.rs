@@ -777,7 +777,7 @@ async fn only_a_call_that_can_list_reminders_is_told_to_list_them_first() {
     );
 }
 
-fn line(id: &str, words: &str) -> Line {
+pub(crate) fn line(id: &str, words: &str) -> Line {
     Line {
         line: id.to_owned(),
         words: words.to_owned(),
@@ -794,7 +794,7 @@ fn line(id: &str, words: &str) -> Line {
 }
 
 /// A note one of the lamp's programs wrote, as the voice hands it over.
-fn note(id: &str, words: &str) -> Line {
+pub(crate) fn note(id: &str, words: &str) -> Line {
     Line {
         why: Some(pai_msgs::CalledWhy::Computer),
         ..line(id, words)

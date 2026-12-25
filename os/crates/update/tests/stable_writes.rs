@@ -358,9 +358,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // the mind answers every line.
         // The Gemini Live route's removal (23 Dec) drops PAI_PROVIDER_PATIENCE,
         // which only its worker read, and the comments naming Live.
+        // #12831: the mind has a due reminder said, so `PAI_SCHEDULE_SPEAK`,
+        // `PAI_SCHEDULE_DELIVERY_DIR` and `PAI_OFFLINE_RINGS` go.
         "product/pai-voice.service" => Some((
             "7cff9d8695d8a959c6e3a5b8a5c5f167e2d946f5297bc3db7f600040dd3c7e68",
-            "184657f35073469842463ba1f8f3460ba19efc96a5b891132cac66f89afe12f3",
+            "ed7bf75650bf9fe3b8a0ceec2309c40f0924da0f77e5196b95c8ce0bca75433f",
         )),
         // #10529 group 7 (#11528) rewords the meaning-search comment: a fused
         // recall keeps fusion's order. #10152 then says its socket has the
@@ -395,10 +397,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // `speak = true` are gone, so the stand is asked at once.
         // #12831: night-sleep is no product skill now, and faq's knowledge
         // doesn't name it. The mind says when the lamp sleeps, and its rest was
-        // refused already, so no lamp does anything else.
+        // refused already, so no lamp does anything else. Nor is reminders one:
+        // the mind has a due reminder said.
         "lamp-product-skills" => Some((
             "84527224bb9cf941003ecd472cf75265aa715719d782857b26376547e1f0378a",
-            "405325aaceeefc902f9e61491ba3b116758903ff15cb5267041a7f07db3b1a21",
+            "8dad4b4a766bd23f0e808e9593b5a09eded44085b61a0d6e8e7a7472a2eaa2a7",
         )),
         // #11176 also updates the connection hint for default-on access.
         // Prefer PAI sockets and tokens, respecting an explicitly empty token.
@@ -428,10 +431,11 @@ fn installed_digests(name: &str) -> Option<(&'static str, &'static str)> {
         // gone summary and sooner switches no longer named. Text only. Brain v3
         // (#11922, contract 0.7) adds `brief`, a skill's line for the mind.
         // #12018 adds `own_move` to the core permissions' names. #12831 takes out
-        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them.
+        // the `sleep` grant, `through` and `broken_by`: only night-sleep used them,
+        // and `[reminder]` and `from = "schedule"`: only reminders did.
         "sdk-python/lampos/skill-format.schema.json" => Some((
             "9b7da564b75e6745658111726aee6b801f0a8431f42104c1832a09591e13c5cd",
-            "e6ffa5fecc28dfdc28a20539673480a9ecdb14a870a154c0e1a6cd7098baf83c",
+            "f32235f492535f1d6b1ff97912f5b207e8e67464d533a26d34b0ffa8f4ea836a",
         )),
         // #11079: FakeLamp's `app.took` answers `taken` as the lamp does (only for a turn
         // `trigger()` named, once).

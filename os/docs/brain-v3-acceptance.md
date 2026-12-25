@@ -62,19 +62,19 @@ The lamp stands. The person asks "Hey Lamp, are you standing?". Run it again fol
 
 ### 3. A reminder falls due while the person speaks: `reminder`
 
-A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for their pause, then be said once. A due reminder is said straight from the schedule by its skill (the Dec 22 design, piece 12): no impulse, no choice and no model picks its moment, so the checks read the schedule, the voice and the outcome. A schedule on the scene's clock is judged by its own stamps; one on the computer's clock is set beside the talk by the recording's order.
+A reminder is set to fall due at 0:30. From 0:25 to 0:40 the person is talking. It must wait for their pause, then be said once. A due reminder is a talk the mind asks `pai-act` for ([0.177](contract/0.177.md)), so the checks read the schedule, the voice and the outcome. A schedule on the scene's clock is judged by its own stamps; one on the computer's clock is set beside the talk by the recording's order.
 
 | Check | Passes when |
 |---|---|
 | `due` and `due-while-speaking` | `schedule/due` has a reminder pending, first while the person speaks. If not, the scene didn't make the case. |
-| `said-once` | One ask's `did` for `say.reminders` on `robot/outcome`. |
+| `said-once` | One `did` on `robot/outcome` whose ask begins `due-`. |
 | `words-seen` and `not-over-the-person` | `voice/state` shows its words begin, and not while the person speaks. |
 | `at-the-pause` | They begin at most 3 s after the talk ends. |
 | `done-in-the-schedule` | `schedule/due` goes back to nothing pending once it is said, and stays there to the end. |
 
 ### 4. The same, with the model stalled: `reminder-stalled`
 
-As scene 3, with the same checks, but the scripted model never answers (every turn silent). A reminder asks no model, so nothing changes.
+As scene 3, with the same checks, but the scripted model never answers (every turn silent). The reminder is then said in plain words, as soon.
 
 ### 6. A lean nobody answers ends there: `company-unanswered`
 

@@ -255,6 +255,18 @@ fn run(args: Args) -> Result<(), String> {
             })
             .map_err(|error| format!("call/verdict thread: {error}"))?;
     }
+    {
+        let (mind, bus) = (mind.clone(), bus.clone());
+        std::thread::Builder::new()
+            .name("mind-due".into())
+            .spawn(move || {
+                let stop = AtomicBool::new(false);
+                if let Err(error) = pai_mind::owed::serve(&bus, &mind, &stop) {
+                    eprintln!("pai-mind: what is due is not said: {error}");
+                }
+            })
+            .map_err(|error| format!("schedule/due thread: {error}"))?;
+    }
     let hear = {
         let (mind, handle) = (mind.clone(), runtime.handle().clone());
         std::thread::Builder::new()

@@ -23,7 +23,7 @@ fn asked(lamp: bool, heard: &str, rounds: Vec<Vec<net::Result<ChatEvent>>>) -> W
 }
 
 /// [`asked`]; with `given`, that input is the turn instead of a spoken
-/// line (a written note, a reminder).
+/// line (a written note).
 fn asked_by(
     lamp: bool,
     heard: &str,
@@ -52,8 +52,7 @@ fn asked_by(
     .announcing(false)
     .keeping_calls_by(Some(Arc::new(move |_, name: &str, args: &Value, _| {
         keep.lock().unwrap().push(format!("{name} {args}"));
-    })))
-    .saying_reminders(true);
+    })));
     let labels = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -347,20 +346,16 @@ fn a_written_quoted_round_refused_is_not_asked_again_for_the_example() {
 }
 
 /// Only a person's spoken ask is shown the example: never a written turn
-/// (a hello, a "Sorry?", task news) nor a reminder.
+/// (a hello, a "Sorry?", task news).
 #[test]
 fn only_a_spoken_ask_is_shown_the_example() {
-    for given in [
-        written(
-            1,
-            "(Your agent finished the task: the report is in your folder.)",
-        ),
-        reminder(1, "Call the dentist"),
-    ] {
-        let (asked, ..) = asked_by(true, "", vec![saying("Okay.")], Some(given));
-        assert!(!asked.is_empty());
-        assert!(asked.iter().all(|asked| !holds_example(asked)), "{asked:?}");
-    }
+    let given = written(
+        1,
+        "(Your agent finished the task: the report is in your folder.)",
+    );
+    let (asked, ..) = asked_by(true, "", vec![saying("Okay.")], Some(given));
+    assert!(!asked.is_empty());
+    assert!(asked.iter().all(|asked| !holds_example(asked)), "{asked:?}");
 }
 
 /// Round 1 calling a function other than the start: round 2 still holds

@@ -61,7 +61,7 @@ fn a_tool_s_look_asks_the_eyes_once_with_no_phrase_and_its_still_goes_with_the_l
     let turn = 4;
     // The skill's answer reached the model: the look is the turn's, and the
     // eyes are asked, with nothing said yet.
-    record_tool_look(look.full(), turn, Some(turn), None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(look.full(), turn, Some(turn), &mut wanted, &mut trace).unwrap();
     let (of, asked_us) = wanted.unwrap();
     assert_eq!(of, turn);
     ask_for_still(&mut look, Some(&mut eyes.link), turn, 1, &mut trace).unwrap();
@@ -72,13 +72,12 @@ fn a_tool_s_look_asks_the_eyes_once_with_no_phrase_and_its_still_goes_with_the_l
         Some(turn),
         "Let me take a look.",
         None,
-        None,
         &mut opening,
         &mut wanted,
         &mut trace,
     )
     .unwrap();
-    record_tool_look(look.full(), turn, Some(turn), None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(look.full(), turn, Some(turn), &mut wanted, &mut trace).unwrap();
     assert_eq!(wanted, Some((turn, asked_us)));
     ask_for_still(&mut look, Some(&mut eyes.link), turn, 2, &mut trace).unwrap();
     let asks = eyes.asks();
@@ -96,7 +95,7 @@ fn a_tool_s_look_with_no_still_tells_the_model_it_could_not_see() {
     let mut look = crate::sight::Look::new(Some(eyes.still.clone()));
     let mut wanted = None;
     let mut trace = SessionState::default();
-    record_tool_look(look.full(), 6, Some(6), None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(look.full(), 6, Some(6), &mut wanted, &mut trace).unwrap();
     ask_for_still(&mut look, Some(&mut eyes.link), 6, 1, &mut trace).unwrap();
     assert_eq!(eyes.asks().len(), 1);
     assert!(!look.due(crate::sight::STILL_WAIT - Duration::from_millis(1)));
@@ -112,18 +111,17 @@ fn a_tool_s_look_is_taken_only_with_a_full_look_and_only_for_the_turn_in_hand() 
     let mut trace = SessionState::default();
     let mut wanted = None;
     // `PAI_LOOK_FULL` off: the model's phrase is the look, as before.
-    record_tool_look(false, 3, Some(3), None, &mut wanted, &mut trace).unwrap();
+    record_tool_look(false, 3, Some(3), &mut wanted, &mut trace).unwrap();
     assert_eq!(trace.len(), 0);
-    // A turn already over, or a reminder's: dropped, and each says so
+    // A turn already over: dropped, and each says so
     // (the first builder's 23:16 P3 on #1146).
-    record_tool_look(true, 3, Some(4), None, &mut wanted, &mut trace).unwrap();
-    record_tool_look(true, 3, None, None, &mut wanted, &mut trace).unwrap();
-    record_tool_look(true, 3, Some(3), Some(3), &mut wanted, &mut trace).unwrap();
+    record_tool_look(true, 3, Some(4), &mut wanted, &mut trace).unwrap();
+    record_tool_look(true, 3, None, &mut wanted, &mut trace).unwrap();
     assert!(wanted.is_none());
-    assert_eq!(trace.len(), 3);
-    record_tool_look(true, 3, Some(3), Some(2), &mut wanted, &mut trace).unwrap();
+    assert_eq!(trace.len(), 2);
+    record_tool_look(true, 3, Some(3), &mut wanted, &mut trace).unwrap();
     assert_eq!(wanted.map(|(turn, _)| turn), Some(3));
-    assert_eq!(trace.len(), 4);
+    assert_eq!(trace.len(), 3);
 }
 
 /// #9612's re-review (P1): a look call in a turn whose model called a
@@ -138,7 +136,7 @@ fn a_tool_s_look_after_the_turn_called_a_linked_service_stands() {
     let mut service_turn = None;
     service_called(&mut service_turn, &mut wanted, None, 7, &mut trace).unwrap();
     assert_eq!(service_turn, Some(7));
-    assert!(record_tool_look(true, 7, Some(7), None, &mut wanted, &mut trace).unwrap());
+    assert!(record_tool_look(true, 7, Some(7), &mut wanted, &mut trace).unwrap());
     assert_eq!(wanted.map(|(turn, _)| turn), Some(7));
     assert_eq!(trace.last().unwrap()["kind"], "look_asked");
 }
@@ -164,7 +162,6 @@ fn a_look_said_at_once_is_one_look_whose_wait_counts_from_its_call() {
         Some(turn),
         "Let me look.",
         None,
-        None,
         &mut opening,
         &mut wanted,
         &mut trace,
@@ -175,7 +172,7 @@ fn a_look_said_at_once_is_one_look_whose_wait_counts_from_its_call() {
     let call_us = phrase_us + 16_000_000;
     assert!(renew_words_look(&mut wanted, &mut look, turn, call_us));
     assert!(
-        !record_tool_look(look.full(), turn, Some(turn), None, &mut wanted, &mut trace).unwrap(),
+        !record_tool_look(look.full(), turn, Some(turn), &mut wanted, &mut trace).unwrap(),
         "no tool's look beside it"
     );
     assert_eq!(wanted, Some((turn, call_us)));
@@ -205,7 +202,6 @@ fn a_look_said_at_once_is_one_look_whose_wait_counts_from_its_call() {
         true,
         Some(turn),
         "Let me look.",
-        None,
         None,
         &mut opening,
         &mut wanted,
@@ -237,7 +233,6 @@ fn a_look_taken_back_takes_no_still() {
             true,
             Some(turn),
             "Let me look.",
-            None,
             None,
             opening,
             wanted,
