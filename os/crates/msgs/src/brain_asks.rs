@@ -609,7 +609,7 @@ impl BodyMoveRequest {
     /// of these is refused for its name. And how it stands (contract 0.119): [`Self::STAND`] and
     /// [`Self::FOLD`], each done when the lamp is there, and kept until another changes it. And
     /// [`Self::SHIFT`] (contract 0.148): another way of sitting at the same height, kept as the last was.
-    pub const NAMED: [&str; 53] = [
+    pub const NAMED: [&str; 55] = [
         Self::STAND,
         Self::FOLD,
         Self::SHIFT,
@@ -663,6 +663,9 @@ impl BodyMoveRequest {
         "aim_wall",
         "aim_left",
         "aim_right",
+        // And high up, and down ahead (0.197).
+        "aim_up",
+        "aim_down",
         Self::FELT[0],
         Self::FELT[1],
         Self::FELT[2],
