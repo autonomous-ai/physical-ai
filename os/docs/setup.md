@@ -1044,7 +1044,7 @@ empty at boot (`pai-setup language --config FILE --bus-root /run/pai-bus
 --enable`; without `--enable` it only prints the value).
 
 The time zone a person gave goes the same way, as `setup/zone`
-(`pai_msgs::SetupZone`, contract 0.189): at the same times, and after each new
+(`pai_msgs::SetupZone`, contract 0.190): at the same times, and after each new
 zone. It is `null` for the zone install wrote from the image's, which `zone.env`
 tells apart by its second line. `pai-world` reads it for `world/state`'s `zone`.
 
