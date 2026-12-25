@@ -5303,8 +5303,6 @@ impl Engine {
                         "pai-voice second: request {request} is the walk's ask for a name: nothing read from memory, nothing kept (PAI_FACE_LEARN_LATER)"
                     );
                     crate::remember::keep_out(request);
-                    // The next line is its answer, judged by the model.
-                    crate::onboarding::learn_later::asked_now();
                     None
                 } else {
                     self.long_make_scope(request, session).or_else(|| {

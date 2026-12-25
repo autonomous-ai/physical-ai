@@ -12,8 +12,9 @@
 //! bus (500 ms each, `crate::eyes_bus`) and the request's live scope fence,
 //! read before each call and after its answer. No new worker is installed.
 
-use pai_gemini::{Tool, ToolCall};
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -238,6 +239,7 @@ fn plain_yes(name: &str, turn: &str) -> bool {
 /// so the face was never kept and the walk ended with the name only).
 /// Only for the first save at setup ([`said_back_and_agreed`]); a rename's
 /// yes and a held forget's keep [`plain_yes`].
+#[cfg(test)]
 const BESIDE_THE_SAVE: &[&str] = &[
     "remember", "face", "save", "keep", "and", "now", "go", "ahead", "can", "you",
 ];
@@ -327,6 +329,7 @@ pub(crate) fn one_letter_apart(a: &str, b: &str) -> bool {
 /// the read-back ("No, it's Loren.") is no yes to it. `replace` keeps
 /// [`agreed_to`], the read-back in the lamp's last answer only. The yes may
 /// carry the save's own ask ([`BESIDE_THE_SAVE`]), as people say it.
+#[cfg(test)]
 fn said_back_and_agreed(name: &str, said: &Said) -> bool {
     said.before.iter().enumerate().any(|(at, (_, lamp))| {
         let next = said
@@ -344,6 +347,7 @@ fn said_back_and_agreed(name: &str, said: &Said) -> bool {
 /// What becomes of the first setup save refused only for the read-back's
 /// yes, held by the voice for the person's next turn
 /// (`second_provider::HeldSave`).
+#[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum HeldSaveVerdict {
     /// The lamp said the name back and this turn is a plain yes to it
@@ -360,6 +364,7 @@ pub(crate) enum HeldSaveVerdict {
 /// holds (lamp-52e6, 5 Nov, #5391's check: after "Walter. Have I got that
 /// right?" and "Yes, that's my name." the model made no call, and no face
 /// was kept).
+#[cfg(test)]
 pub(crate) fn held_save_verdict(name: &str, said: &Said) -> HeldSaveVerdict {
     // The held call keeps the model's raw name; it is judged as the word
     // its letters make, as `run_switched` judges it: "J-A-N-E" read back
@@ -383,6 +388,7 @@ pub(crate) fn held_save_verdict(name: &str, said: &Said) -> HeldSaveVerdict {
 
 /// Whether the turn in hand is a plain yes to `name` said back in the
 /// lamp's last answer, that exchange alone.
+#[cfg(test)]
 pub(crate) fn yes_to_the_read_back(name: &str, said: &Said) -> bool {
     let Some(last) = said.before.last() else {
         return false;
@@ -472,6 +478,7 @@ pub(crate) fn asks_for_the_face(lamp: &str) -> bool {
 
 /// Whether the turn's own words ask for their face to be kept: "Yes.
 /// That's right. Please remember my face."
+#[cfg(test)]
 fn asks_to_keep_the_face(turn: &str) -> bool {
     let words = lower_words(turn);
     words.iter().any(|word| word == "face")
@@ -489,6 +496,7 @@ fn asks_to_keep_the_face(turn: &str) -> bool {
 /// to before it, or a plain yes to the name said back whose own words ask
 /// for the face ("Yes. That's right. Please remember my face."). A yes to
 /// the name alone is no yes to the face.
+#[cfg(test)]
 pub(crate) fn face_agreed(name: &str, said: &Said) -> bool {
     let joined = letters_as_word(name);
     let name = joined.as_deref().unwrap_or(name);
@@ -511,6 +519,7 @@ pub(crate) fn face_agreed(name: &str, said: &Said) -> bool {
 /// ([`face_agreed`]): the latest name the person gave
 /// (`remember::named::name_in`) that the turn in hand agrees to keeping
 /// their face under.
+#[cfg(test)]
 pub(crate) fn face_agreed_name(said: &Said) -> Option<String> {
     said.before.iter().rev().find_map(|(person, _)| {
         let name = crate::remember::named::name_in(person)?;
@@ -1323,11 +1332,8 @@ static SEEN_IDS: std::sync::Mutex<SeenIds> = std::sync::Mutex::new(SeenIds(Vec::
 #[cfg(test)]
 mod required_v2_tests {
     use super::*;
-    use pai_msgs::required_face::{
-        Authority, Capture, KnownObservation, Name, PersonId, Reply, Request,
-    };
+    use pai_msgs::required_face::{Authority, Capture, KnownObservation, Name, PersonId};
     use pai_turn_owner::BootId;
-    use std::cell::{Cell, RefCell};
 
     const PERSON: &str = "p-0123456789abcdef";
     const OTHER: &str = "p-fedcba9876543210";
@@ -1363,26 +1369,10 @@ mod required_v2_tests {
         let now = Instant::now();
         FaceObservation::from_required(source(name), now, now, 10_000_000, CLOCK).unwrap()
     }
-    fn call(args: Value) -> ToolCall {
-        ToolCall {
-            id: "generated".into(),
-            name: FORGET.into(),
-            args,
-        }
-    }
     fn auth() -> Authority {
         Authority {
             privacy_epoch: 4,
             reset_generation: 5,
-        }
-    }
-    fn forgotten() -> Reply {
-        Reply::Forgotten {
-            person: PersonId::new(PERSON).unwrap(),
-            authority: Authority {
-                privacy_epoch: 4,
-                reset_generation: 6,
-            },
         }
     }
 

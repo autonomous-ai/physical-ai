@@ -6,39 +6,22 @@
 //! should I call you?" It is getting to know someone, never a consent
 //! question.
 //!
-//! - **The answer** goes to the model with the ask in view
-//!   ([`ANSWER_NOTE`], on the one turn after it, [`answering`]). The model
-//!   judges what they meant, never a list of words (the owner's rule, 13
-//!   Nov): a name, and it calls `remember_my_face`, which counts as answered
-//!   ([`remembered`]); a decline, and it calls [`DECLINED`], which stops the
-//!   ask for good ([`declined`]). Both reach the walk by its mailbox. On a
-//!   name, the model calls
-//!   `remember_my_face`, and the speaker-bound route
-//!   (`known_faces::run_speaker`, `PAI_REMEMBER_SPEAKER`) proves the face in
-//!   view said its own name, unchanged. Kept (the eyes' `remembered` only),
-//!   the model says "I'll know you next time. Say 'forget my face' to undo."
-//!   (`known_faces::KEPT_NO_ASK`); the eyes refusing, nothing is said of it.
-//!   The setup name answered again is the same person
-//!   (`known_faces::memory_person`); another name is its own.
+//! - **The answer** is a line like any other: the voice has no function of
+//!   its own for it, to keep a face or to take a no.
 //! - **The ask** is the walk's own line ([`ASK`], said as written, no chat):
 //!   nothing is read from memory for it, and the second route keeps its
 //!   exchange out of memory ([`is_ask`]).
 //! - **Bounds**, kept in the walk's file ([`Kept`]): at most once in
 //!   [`DAY_S`]; an ask left unanswered counts, and after [`MOST_UNANSWERED`]
-//!   it is never asked again; the model's [`DECLINED`], or "forget my face"
-//!   (the lamp's own fixed undo phrase) at any time, stops it for good.
+//!   it is never asked again.
 //! - **Never**: with a second face in view since the conversation began,
 //!   on a first line that is more than a greeting (a task, a question), or
 //!   past the conversation's first exchange.
 //!
 //! Effective only with `PAI_FACE_NO_ASK` and `PAI_REMEMBER_SPEAKER` on
 //! too ([`switched`]); the three go on together. Off, nothing here runs.
-use pai_gemini::{Tool, ToolCall};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 
 /// The one line asked, as the walk's own.
 pub(crate) const ASK: &str =
@@ -65,98 +48,6 @@ pub const MOMENT_US: u64 = 10_000_000;
 
 /// A face read speaking this close to a line's end saw it said.
 pub const LINE_SEEN_US: u64 = 6_000_000;
-
-/// A line this soon after the ask is its answer.
-pub const ANSWER_WITHIN_US: u64 = 30_000_000;
-
-/// The function the model calls when the person, just asked, makes clear
-/// they would rather not say or not be asked.
-pub const DECLINED: &str = "not_telling_their_name";
-
-worker_global! {
-    /// What the second route was told of the ask: when its turn began,
-    /// taken by the first answer to it. The process's own; a test thread's
-    /// own in tests.
-    fn asked_at() -> Mutex<Option<Instant>> = Mutex::new(None);
-}
-
-/// The second route took the ask's turn ([`is_ask`]): the next line is its
-/// answer for [`ANSWER_WITHIN_US`].
-pub(crate) fn asked_now() {
-    if let Ok(mut asked) = asked_at().lock() {
-        *asked = Some(Instant::now());
-    }
-}
-
-/// Whether a line now answers the ask: within [`ANSWER_WITHIN_US`] of it,
-/// and not yet answered.
-pub(crate) fn answering() -> bool {
-    asked_at().lock().is_ok_and(|asked| {
-        asked.is_some_and(|at| at.elapsed() <= Duration::from_micros(ANSWER_WITHIN_US))
-    })
-}
-
-/// Takes the ask: whether it was being answered.
-fn take_answering() -> bool {
-    let answering = answering();
-    if let Ok(mut asked) = asked_at().lock() {
-        *asked = None;
-    }
-    answering
-}
-
-/// Legacy onboarding never declares the deferred face tool.
-pub fn worker_on(_names_checked: bool, _remember_speaker: bool) -> bool {
-    false
-}
-
-/// [`DECLINED`], for the model.
-pub fn tool() -> Tool {
-    Tool {
-        name: DECLINED.into(),
-        description: "Call this only right after you asked \"What should I call you?\", when the person \
-                      made clear they would rather not tell you their name, or not be asked. Never when \
-                      they told you a name. Then say only that that's fine, in a few words."
-            .into(),
-        parameters: None,
-        silent: false,
-    }
-}
-
-/// [`DECLINED`] called: on the ask's answer, the walk told to stop it for
-/// good (`{"learn_later":"declined"}` in its mailbox); any other time,
-/// nothing.
-pub fn declined(_call: &ToolCall, onboarding: Option<&Path>) -> (Value, bool) {
-    if !take_answering() {
-        return (
-            json!({"error": "You did not just ask their name. Answer them as usual."}),
-            true,
-        );
-    }
-    if let Some(file) = onboarding
-        && let Err(error) = super::post(file, &json!({"learn_later": "declined"}))
-    {
-        eprintln!("pai-voice: onboarding: a decline of the name ask not noted: {error}");
-    }
-    eprintln!(
-        "pai-voice: the person declined \"What should I call you?\": never asked again (PAI_FACE_LEARN_LATER)"
-    );
-    (
-        json!({"ok": true, "note": "Say only that that's fine, in a few words. Ask nothing."}),
-        true,
-    )
-}
-
-/// `remember_my_face` called on the ask's answer: the walk told it was
-/// answered (`{"learn_later":"answered"}`), whatever the eyes then do.
-pub fn remembered(onboarding: Option<&Path>) {
-    if take_answering()
-        && let Some(file) = onboarding
-        && let Err(error) = super::post(file, &json!({"learn_later": "answered"}))
-    {
-        eprintln!("pai-voice: onboarding: the name ask's answer not noted: {error}");
-    }
-}
 
 /// Whether `text` is the ask as the walk hands it to the second route: its
 /// own line, so the turn reads no memory and keeps none.

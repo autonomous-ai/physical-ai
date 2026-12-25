@@ -52,10 +52,12 @@ impl Ticket {
         Self::from_progress(&progress)
     }
 
+    #[cfg(test)]
     pub(crate) fn post(self, file: &Path, erased: VerifiedForget, current: impl Fn() -> bool) {
         self.post_after_validation(file, erased, current, || {});
     }
 
+    #[cfg(test)]
     pub(super) fn post_after_validation(
         self,
         file: &Path,
@@ -133,12 +135,14 @@ impl Effect {
 /// A name association is not an erasure proof. Its producer must retain the
 /// exact setup it observed before doing work; it cannot bind old words to a
 /// new identity when it finally reaches the mailbox.
+#[cfg(test)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Association {
     ticket: Ticket,
     target: [u8; 32],
     snapshot: [u8; 32],
 }
+#[cfg(test)]
 impl Association {
     pub(crate) fn capture(file: &Path) -> Option<Self> {
         if !super::walk_v2::on() {
