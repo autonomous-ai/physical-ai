@@ -887,7 +887,7 @@ impl Act {
         // Its act too, which may have let the head go.
         if let Some(playing) = (self.playing).take_if(|playing| playing.request.task == Some(task))
         {
-            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+            self.act_over(playing, Went::Cut, "withdrawn", None, now_us);
         }
         let mut waits = false;
         for id in self.turns.acts_of(task) {
@@ -914,7 +914,7 @@ impl Act {
             playing.request.id == id && whose == (request.from, request.source())
         };
         if let Some(playing) = self.playing.take_if(|playing| plays(playing)) {
-            self.act_over(playing, Went::Cut, "withdrawn", now_us);
+            self.act_over(playing, Went::Cut, "withdrawn", None, now_us);
             return Ok(false);
         }
         let its = |kept: &Lit| {
@@ -1396,7 +1396,9 @@ impl Act {
                 self.playing = Some(playing);
             } else {
                 self.turns.stop_work_of(&playing.request.id);
-                self.act_over(playing, Went::Cut, "stopped", now_us);
+                // As the parts say it of a move a stop cut.
+                let by = Some(("person".to_owned(), None));
+                self.act_over(playing, Went::Cut, "stopped", by, now_us);
             }
         }
         self.end_stopped_works(now_us);
