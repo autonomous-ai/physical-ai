@@ -984,12 +984,17 @@ pub fn now_note(world: &Value) -> String {
 }
 
 /// Where the lamp is, as far as the time zone a person set says it. A zone bears the name of one
-/// town for all that share its clock: told bare, it reads as the town the lamp is in.
+/// town for all that share its clock: told bare, it reads as the town the lamp is in. Those of no
+/// place (`UTC`, and all of the area `Etc`) are told alone.
 fn whereabouts(world: &Value) -> Option<String> {
     let zone = world["zone"].as_str()?;
+    let of_a_place = (zone.split_once('/')).is_some_and(|(area, _)| area != "Etc");
+    let place = match of_a_place {
+        true => " From it you know the country; your town may be another than the one in its name.",
+        false => "",
+    };
     Some(format!(
-        "\nYour time zone is {zone}, as a person set it. From it you know the country; your \
-         town may be another than the one in its name."
+        "\nYour time zone is {zone}, as a person set it.{place}"
     ))
 }
 
