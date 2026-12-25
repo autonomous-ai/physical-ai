@@ -18,3 +18,11 @@ The input starts at `mic2/over_voice`, after echo cancellation. Only the opening
 - Outcome comes from `robot/outcome`. A completed dance reports `did`. The watch time is the last observation. Empty cells mark absent events or inapplicable measurements.
 
 To regenerate the CSV, unpack each run's four artifacts into separate `plays-0` through `plays-3` folders under one directory. Run `python3 -I read.py /path/to/directory` from this folder. The script reads the CI verdict and derives the measurements from the recordings.
+
+## Matched replay on Touch
+
+[40 recordings](https://github.com/autonomous-ai/physical-ai/actions/runs/51844382786) · [Touch results](touch.csv)
+
+The second run uses `touch/maybe-stop-holds-all` at `414e5304a0`, [test build](https://github.com/autonomous-ai/physical-ai/actions/runs/51842324446) `f22198aa1d` and runner `cca5f5101c`. This branch is based on build 4. The first 100 remain the build 3 count. The 40 act cases and scenes match the first run byte for byte, including the planned delays and the audio filenames. Both runs use the same PCM files. The show is `light_show`, which moves the lamp too.
+
+In all 18 shows that received a hold, the picture stayed fixed until release. On build 3 each had 42–76 pixel changes during the hold. On Touch all 18 changed again within 41 ms of release. Seeds 43 and 83 never received a hold. The paired dances missed the same two voices at seeds 42 and 82. All 18 other dances resumed. This comparison tests a temporary pause without a transcript. None of the 40 acts ended in response to the sound alone.
