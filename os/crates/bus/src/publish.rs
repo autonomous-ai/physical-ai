@@ -907,9 +907,13 @@ impl Publisher {
     fn looks(&self, now: Instant) -> bool {
         self.scanned
             .is_none_or(|last| now.saturating_duration_since(last) >= self.rescan_every)
-            || self.asked().is_some_and(|folder| {
-                self.asked_changed.is_none() || folder.changed_at().ok() != self.asked_changed
-            })
+            || match self.asked() {
+                Some(folder) => {
+                    self.asked_changed.is_none() || folder.changed_at().ok() != self.asked_changed
+                }
+                // The topic had no folder yet at the last look; an entry or a subscriber makes it.
+                None => self.header.kind == wire::Kind::Event,
+            }
     }
 
     /// The folder whose time says that somebody came: `subs/`, or the topic's own while nobody has
@@ -958,6 +962,10 @@ impl Publisher {
                     // Another folder: every link was into the one before.
                     self.links.clear();
                     self.subs_held = Some(found);
+                }
+                // An event keeps no value in the topic's folder, and `subs/` is asked from here on.
+                if self.header.kind == wire::Kind::Event {
+                    self.folder = None;
                 }
                 let held = self.subs_held.as_ref().expect("held just above");
                 // Before the names are read: a subscriber that comes meanwhile changes it again.
