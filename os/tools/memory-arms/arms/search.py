@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Arm 0: whole words and three-letter pieces in PostgreSQL, no model. The floor every product must beat.
+
+    search.py FOLDER        (needs PostgreSQL 16's programs: PG_BIN, else the PATH)
+
+Each line is searched by its words (`english`: stems, small words dropped) and by its three-letter pieces (`pg_trgm`), 40 of
+each; the two orders are joined by reciprocal rank with the usual 60, and the best 20 lines are told oldest first."""
+import json, os, subprocess, sys, tempfile
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+EACH, TOLD, RANK_JOIN = 40, 20, 60
+ZONE = ZoneInfo(os.environ.get("BENCH_ZONE", "Asia/Ho_Chi_Minh"))
+END = "~~end~~"
+
+
+class Postgres:
+    """A server of its own in FOLDER, reached by a socket no other user can open, never by the network."""
+
+    def __init__(self, folder):
+        self.bin = os.environ.get("PG_BIN", "")
+        self.data, self.door = os.path.join(folder, "pg"), tempfile.mkdtemp(prefix="arm0-")
+        self.run("initdb", "-D", self.data, "-U", "bench", "-A", "trust", "-E", "UTF8", "--locale=C")
+        self.run("pg_ctl", "-D", self.data, "-w", "-l", os.path.join(folder, "pg.log"), "-o", f"-c listen_addresses='' -k {self.door}", "start")
+        self.psql = subprocess.Popen([os.path.join(self.bin, "psql"), "-h", self.door, "-U", "bench", "-d", "postgres", "-AtqX", "-v", "ON_ERROR_STOP=1"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def run(self, program, *args):
+        subprocess.run([os.path.join(self.bin, program), *args], check=True, stdout=subprocess.DEVNULL)
+
+    def ask(self, sql):
+        self.psql.stdin.write(f"{sql};\n\\echo {END}\n")
+        self.psql.stdin.flush()
+        rows = []
+        while (row := self.psql.stdout.readline()) != END + "\n":
+            if not row:
+                raise RuntimeError("psql ended")
+            rows.append(row.rstrip("\n"))
+        return rows
+
+    def stop(self):
+        self.psql.stdin.close()
+        self.psql.wait()
+        self.run("pg_ctl", "-D", self.data, "-m", "fast", "stop")
+        os.rmdir(self.door)
+
+
+def text(value):
+    return "'" + value.replace("\0", "").replace("'", "''") + "'"
+
+
+def told(row):
+    said = datetime.fromtimestamp(row["at_ms"] / 1000, ZONE)
+    return f"[{said:%Y-%m-%d %H:%M}] {row['who']}: {row['text']}"
+
+
+SEARCH = """
+WITH asked AS (SELECT {q} AS words, replace(plainto_tsquery('english', {q})::text, '&', '|')::tsquery AS query),
+word AS (SELECT n, row_number() OVER (ORDER BY ts_rank_cd(line.words, query) DESC, n DESC) AS place
+         FROM line, asked WHERE line.words @@ query ORDER BY place LIMIT {each}),
+piece AS (SELECT n, row_number() OVER (ORDER BY word_similarity(asked.words, line.text) DESC, n DESC) AS place
+          FROM line, asked WHERE asked.words <% line.text ORDER BY place LIMIT {each}),
+best AS (SELECT n, sum(1.0 / ({join} + place)) AS score FROM (SELECT * FROM word UNION ALL SELECT * FROM piece) both_of GROUP BY n
+         ORDER BY score DESC, n DESC LIMIT {told})
+SELECT json_build_object('id', id, 'at_ms', at_ms, 'who', who, 'text', text) FROM line JOIN best USING (n) ORDER BY n"""
+
+
+def main(folder):
+    db = Postgres(folder)
+    try:
+        db.ask("""CREATE EXTENSION pg_trgm;
+            SET pg_trgm.word_similarity_threshold = 0.3;
+            CREATE TABLE line (n bigserial PRIMARY KEY, id text UNIQUE NOT NULL, at_ms bigint NOT NULL, who text NOT NULL, room jsonb NOT NULL,
+                heard real, text text NOT NULL, talk text NOT NULL, words tsvector GENERATED ALWAYS AS (to_tsvector('english', text)) STORED);
+            CREATE INDEX ON line USING gin (words);
+            CREATE INDEX ON line USING gin (text gin_trgm_ops)""")
+        for asked in map(json.loads, sys.stdin):
+            op, answer = asked["op"], {"ok": True}
+            if op == "load":
+                db.ask("INSERT INTO line (id, at_ms, who, room, heard, text, talk) VALUES " + ", ".join(
+                    f"({text(x['id'])}, {int(x['at_ms'])}, {text(x['who'])}, {text(json.dumps(x['room']))}, "
+                    f"{'NULL' if x['heard'] is None else float(x['heard'])}, {text(x['text'])}, {text(x['talk'])})" for x in asked["lines"]))
+            elif op == "ask":
+                rows = [json.loads(row) for row in db.ask(SEARCH.format(q=text(asked["text"]), each=EACH, told=TOLD, join=RANK_JOIN))]
+                answer = {"found": "\n".join(map(told, rows)), "ids": [row["id"] for row in rows]}
+            elif op == "forget":
+                db.ask(f"DELETE FROM line WHERE id IN ({', '.join(map(text, asked['ids'])) or 'NULL'})")
+            elif op == "about":
+                answer = {"name": "search", "version": db.ask("SHOW server_version")[0],
+                          "settings": {"each": EACH, "told": TOLD, "rank_join": RANK_JOIN, "words": "english", "pieces": 0.3}}
+            elif op != "settle":
+                answer = {"cannot": f"no op {op}"}
+            print(json.dumps(answer), flush=True)
+    finally:
+        db.stop()
+
+
+main(sys.argv[1])
