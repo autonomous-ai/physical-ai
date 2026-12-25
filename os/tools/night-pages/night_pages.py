@@ -15,6 +15,7 @@ import collections, json, os, socket, sqlite3, subprocess, sys, tempfile, time
 
 DAY = 86_400_000
 NOBODY = "nobody known"
+AS_ON_THE_LAMP = {"PAI_MEMORY_NIGHTLY_PATTERNS": "on", "PAI_MEMORY_NIGHTLY_FEELINGS": "on"}  # pai-voice.service: what its night asks for
 
 
 def ask(door, body):
@@ -74,7 +75,7 @@ def main(memory, voice, config, month, out, days="10"):
             for day in sorted(talk)[:int(days)]:
                 for name in sorted(talk[day]):
                     ran = subprocess.run([voice, "probe-tools", "-", config, "--nightly", "--socket", door, "--person", ids[name], "--day", day],
-                                         stdout=subprocess.PIPE, stderr=nights, text=True)
+                                         stdout=subprocess.PIPE, stderr=nights, text=True, env={**os.environ, **AS_ON_THE_LAMP})
                     nights.write(ran.stdout)
                     looks = [line for line in ran.stdout.splitlines() if line.startswith("day ")]
                     unread = any("ended Un" in line for line in looks)  # Unread, Unanswered: the model gave nothing to keep
