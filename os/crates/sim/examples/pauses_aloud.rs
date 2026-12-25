@@ -7,7 +7,7 @@
 //!
 //! Stood in for: speech to text (word by word, by where in the ask the sound it got lies; the voice behind is heard
 //! where the asker is silent), text to speech (a tone as long as the words), the models (scripted: an ask's own words
-//! whole are "done" and for the lamp, anything else is "middle" and the radio's), pai-name (`name/heard` as "Hey Lamp" ends) and pai-world (one person near). No key, no speaker, no
+//! whole are "done" and for the lamp, anything else is "middle" and the radio's), pai-name (`name/rising` as "Hey Lamp" is said, `name/heard` as it ends) and pai-world (one person near). No key, no speaker, no
 //! network.
 //!
 //! Prints a line for each ask and, for each kind, how long after the last word its line ended and its answer began.
@@ -772,6 +772,10 @@ fn main() -> io::Result<()> {
 
     let name = bus.publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")?;
     let name = Arc::new(Mutex::new(name));
+    // Its first sign, while it is still being said: the voice waits by it for what comes after the name.
+    let rising =
+        bus.publisher_declared(NameHeard::RISING_TOPIC, &NameHeard::declaration(), "name")?;
+    let rising = Arc::new(Mutex::new(rising));
     let mut counts: std::collections::BTreeMap<String, Vec<Went>> =
         std::collections::BTreeMap::new();
     for (number, clip) in asks.iter().enumerate() {
@@ -793,9 +797,19 @@ fn main() -> io::Result<()> {
         // "Hey Lamp" is over about 0.7 s in.
         let named = called.then_some(ask.parts[0].0 + 40);
         let (of, feed) = (ended.clone(), feed.clone());
-        let names = name.clone();
+        let (names, risings) = (name.clone(), rising.clone());
         thread::spawn(move || {
             for (n, block) in ask.blocks.iter().enumerate() {
+                if Some(n + 10) == named {
+                    let first = NameHeard {
+                        score: 0.7,
+                        ago_ms: 0,
+                    };
+                    let _ = risings
+                        .lock()
+                        .unwrap()
+                        .publish_json(pai_ipc::monotonic_us(), &first);
+                }
                 if Some(n) == named {
                     let heard = NameHeard {
                         score: 0.97,
