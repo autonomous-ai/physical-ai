@@ -45,12 +45,13 @@ const ALSO: &str = "\nDue now as well, and asked for in the same way. Tell them 
 sentence:";
 
 /// Have they had it, by the words they heard? A question of its own: asked to tell them and to keep
-/// quiet if they had, the model told them again (quiet 19 of 120; so asked 210 of 210 right,
-/// core-loop-m2 on #12831, 25 Dec).
-const HAD: &str = "A small lamp on a desk was asked to tell a person something when it is due. It \
-began to tell them and was cut short. You are given what is due and the lamp's words that were \
-heard. Would someone who heard only those words know what is due? The end of the sentence may be \
-missing; what counts is whether the thing itself came across. Answer with one word: yes or no.";
+/// quiet if they had, the model told them again (quiet 19 of 120, core-loop-m2 on #12831, 25 Dec).
+/// It says "maybe" cut short, as a telling of several is heard to its end and asked of too: told
+/// that every one was cut, the talk's model said no to 16 of 96 it had told, and so to 4 (25 Dec).
+const HAD: &str = "A small lamp on a desk was asked to tell a person something when it is due. You \
+are given what is due and the lamp's words that they heard: maybe cut short, and maybe about other \
+things too. Would someone who heard only those words know what is due? The end of the sentence may \
+be missing; what counts is whether the thing itself came across. Answer with one word: yes or no.";
 
 /// The one that is due, as it is asked and said.
 pub(crate) struct Owed {
