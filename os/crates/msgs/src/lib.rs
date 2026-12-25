@@ -113,6 +113,11 @@ mod changed;
 pub use changed::*;
 mod people_topics;
 pub use people_topics::*;
+/// What the lamp remembers, as the mind has it (`memory/today`, `memory/week`, a person's own).
+pub mod memory_told;
+pub use memory_told::{
+    Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay, memory_told_topics,
+};
 
 /// The topics whose messages never leave the lamp: a person's body sounds
 /// (#7685), what the lamp did and why (#7757), how the near face seems
@@ -127,7 +132,8 @@ pub use people_topics::*;
 /// (`thought/step`, contract 0.33: what the lamp saw, heard and thought, in
 /// words), the acts its mind asks for (`act/request`: a talk's what, a note), and every line heard (`hearing/line`, contract 0.42: what each
 /// person in the room said, who and when), and whether each was said to the
-/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155).
+/// lamp (`thought/listening` and `call/verdict`, contract 0.53; `mind/turn`, 0.155), and what the
+/// lamp remembers of the days (`memory/today`, `memory/week`).
 /// A part that carries the bus off the lamp, the developer kit's bridge to
 /// laptops, never lists or forwards one, whether or not it is switched on.
 /// Whether a topic is one of them is asked of [`stays_on_the_lamp`]: it knows a person's topics too,
@@ -148,6 +154,8 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
     MindTurn::TOPIC,
+    MemoryToday::TOPIC,
+    MemoryWeek::TOPIC,
 ];
 
 /// The fields that never leave the lamp though their topic does: what Mood
@@ -333,6 +341,8 @@ pub use world::*;
 pub mod camera_glimpse;
 /// The memory's id for a person the eyes know, and the `known` file (#2176).
 pub mod known;
+/// What a person asked of the lamp from then on: its list, and the asks that change it.
+pub mod memory_asked;
 /// A moment kept for good with its picture: the stream's `memory/remember` ask.
 pub mod memory_moment;
 /// `memory/note`: a note the stream keeps, from `pai-act` (the Dec 22 build, piece I).
@@ -3649,6 +3659,7 @@ pub fn declaration_of(topic: &str) -> Option<Declaration> {
         .chain(world_topics())
         .chain(brain_v3_topics())
         .find_map(|(name, declaration)| (name == topic).then_some(declaration))
+        .or_else(|| person_of_topic(topic).map(|_| MemoryOfPerson::declaration()))
 }
 
 /// Optional operational logs; the original first-topic inventory stays intact.
@@ -3715,6 +3726,8 @@ mod tests {
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
                 super::MindTurn::TOPIC,
+                super::MemoryToday::TOPIC,
+                super::MemoryWeek::TOPIC,
             ]
         );
         assert_eq!(super::HumanSeems::TOPIC, "humans/seems");

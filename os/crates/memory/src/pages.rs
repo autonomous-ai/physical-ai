@@ -28,7 +28,7 @@ pub use pai_msgs::memory_note::one_line;
 use pai_msgs::memory_note::turns;
 use pai_msgs::memory_page::{self, Answer, Page};
 use pai_msgs::routines;
-use pai_msgs::{MemoryPages, PageCounts};
+use pai_msgs::{MemoryPages, PageCounts, WeekDay, memory_told};
 use std::fs::{self, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
@@ -228,7 +228,7 @@ impl Pages {
     }
 
     /// The owner's name now, as `memory/person` takes it; none without one.
-    fn owner_name(&self) -> Option<String> {
+    pub fn owner_name(&self) -> Option<String> {
         use std::io::Read as _;
         let file = self.owner_file.as_ref()?;
         let mut bytes = Vec::new();
@@ -500,6 +500,54 @@ impl Pages {
             day: day.filter(|_| !text.is_empty()),
             text: memory_page::newest(&text),
         })
+    }
+
+    /// The pages of the [`memory_told::WEEK_DAYS`] before the day of `now_unix_ms` that have one
+    /// (`memory/week`): the newest days whole first, within [`memory_told::WEEK_BYTES`] together,
+    /// and of the one that no longer fits its newest whole lines.
+    pub fn week(&self, now_unix_ms: u64) -> io::Result<Vec<WeekDay>> {
+        let today = self.local.day(now_unix_ms);
+        let mut room = memory_told::WEEK_BYTES;
+        let mut days = Vec::new();
+        for back in 1..=memory_told::WEEK_DAYS as i64 {
+            let day = day_name(today - back);
+            let text = read_page(&self.day_file(&day))?;
+            if text.trim().is_empty() {
+                continue;
+            }
+            let whole = text.len() <= room;
+            let text = memory_page::newest_within(&text, room);
+            room -= text.len();
+            days.push(WeekDay { day, text });
+            if !whole {
+                break;
+            }
+        }
+        days.reverse();
+        Ok(days)
+    }
+
+    /// Everybody who has a page, by the name it is kept under.
+    pub fn people(&self) -> io::Result<Vec<String>> {
+        let mut found = Vec::new();
+        for entry in fs::read_dir(self.root.join("people"))? {
+            let name = entry?.file_name();
+            found.extend(
+                name.to_str()
+                    .and_then(|name| name.strip_suffix(".md"))
+                    .filter(|who| memory_page::person_id(who))
+                    .map(str::to_owned),
+            );
+        }
+        Ok(found)
+    }
+
+    /// `who`'s page whole; empty for none.
+    pub fn page_of(&self, who: &str) -> io::Result<String> {
+        if !memory_page::person_id(who) {
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a person"));
+        }
+        read_page(&self.root.join("people").join(format!("{who}.md")))
     }
 
     /// The night's tidy's read ([`routines::Read`]): `who`'s page and the pages of the last

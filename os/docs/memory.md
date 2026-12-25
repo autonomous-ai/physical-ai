@@ -46,10 +46,12 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Nothing else |
+| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
 | `memory/forget` | same | pai-mind.service as pai (Brain v3, contract 0.105) | Only `{op: forget_about, about: [[word]]}`: the room's talk, kept things and page lines with all of a subject's words ([0.105](contract/0.105.md)) |
+| `memory/forget` | same | pai-mind.service as pai | `{op: asked_back, id, person?}`: that one taken off that list; `removed` is 0 when they asked nothing under that id |
 | `memory/forget` | same | pai-cloud.service as pai | Only `forget_person` with a known person ID |
 | `memory/forget` | same | pai-control.service as pai | Only `forget_app_facts` with an installed app source |
 | `memory/person` | `pai_msgs/MemoryPerson` | pai-skills.service as pai | Only `{"who": "owner"}`: the owner's name, below |
@@ -410,6 +412,34 @@ answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
   (`"person": "<id>"`, as the voice can) gets it only if it is that same
   person. The store is not asked. pai-voice and pai-mind may ask.
 
+## What is remembered, told on the bus
+
+With `--bus-root`, memory says what it holds for the mind to have before it
+(contract [0.150](contract/0.150.md), `src/told.rs`), each as it changes:
+`memory/today` (today's page, and what the room asked of the lamp),
+`memory/week` (the pages of the seven days before) and
+`memory/people/<person>` (one person's `about`, their newest week as the night
+wrote it, and what they asked). Everything longer stays in memory, and
+`memory/recall` finds it.
+
+- **`about`** holds their routines whole, then who they are, then the notes, in
+  60 lines and 2 KiB. When that is too long, the end of the summary and the
+  oldest notes give way.
+- **Made again from the pages and the store** after each ask that may have
+  changed them, and said only when it differs from what was last said. A
+  recall, a search and an appended line aren't such asks, on a socket or over
+  the bus, so a turn never waits on this. At midnight another page is today's:
+  the first ask of the new day tells it, after its answer, and without one the
+  loop looks once a minute.
+- **A forget** empties them before `memory/forgot` is said, and each says the
+  newest forget's mark (`forgot`, as `memory/pages` has it), so a reader that
+  missed the event still finds it. A person's topic
+  from an earlier run is looked at too, and emptied when memory no longer knows
+  them.
+- **A lamp whose clock isn't set** says no day.
+- **A bus that can't be written to:** the journal says "what is remembered could
+  not all be told on the bus", and it is tried again at the next look.
+
 ## Forgets told on the bus (`memory/forgot`)
 
 With `--bus-root`, each `forget_all` that was done is told on
@@ -424,7 +454,8 @@ the app (pai-cloud's `faces.rs`) and one asked by voice
   Never a name or anything kept: a forget of any other id memory takes (a
   slug a caller chose, such as a name) is done but never told
   (`MemoryForgot::check`, the reviewer's P3 1 on #2488).
-- **When:** after the asker has its answer, so a forget never waits for the
+- **When:** after the asker has its answer, and after what is told of the
+  days and the people is without it, so a forget never waits for the
   bus, and whether or not the asker took the answer, since the forget was
   done either way.
 - **Not told:** a refused forget, a forget of one thing, and every other
