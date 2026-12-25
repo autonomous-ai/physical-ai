@@ -3379,9 +3379,10 @@ def act_run(messages, report, name):
     report.check(len(ends) == 1, "one-end", f"the act ended {len(ends)} time(s)" + (f": {ends[0].payload.get('outcome')}" if ends else ""))
     if not (need(report, moves, "act-moves", "a move of the act's that ended") and ends):
         return None
-    began = moves[0].at_us - 1000 * (moves[0].payload.get("took_ms") or 0)
-    report.say("INFO", "times", f"its first move was asked {(began - asks[0].at_us) / 1e6:.1f} s after the act; " + "; ".join(
-        f"{m.payload.get('what')} {m.payload.get('outcome')} at {(m.at_us - asks[0].at_us) / 1e6:.1f} s" for m in moves))
+    # By receipt: a mind's ask is stamped on the host's clock, the ends on the scene's.
+    began = moves[0].recv_us - 1000 * (moves[0].payload.get("took_ms") or 0)
+    report.say("INFO", "times", f"its first move was asked {(began - asks[0].recv_us) / 1e6:.1f} s after the act; " + "; ".join(
+        f"{m.payload.get('what')} {m.payload.get('outcome')} at {(m.recv_us - asks[0].recv_us) / 1e6:.1f} s" for m in moves))
     return ident, asks[0], ends[0], moves
 
 
@@ -3428,12 +3429,12 @@ def scene_act_dance_stop(messages, report, args, requests):
     if not act or not need(report, stops, "the-stop", "a heard \"stop\""):
         return
     ident, ask, end, moves = act
-    stop, by = stops[0], stops[0].at_us + STOP_WITHIN_US * args.speed
-    if not report.check(ask.at_us < stop.at_us < end.at_us, "case-dancing", "it was dancing when he said stop" if ask.at_us < stop.at_us < end.at_us
+    stop, by = stops[0], stops[0].recv_us + STOP_WITHIN_US * args.speed
+    if not report.check(ask.recv_us < stop.recv_us < end.recv_us, "case-dancing", "it was dancing when he said stop" if ask.recv_us < stop.recv_us < end.recv_us
                         else "the act was over, or not begun, when he said stop: the scene's case never came"):
         return
-    report.check(end.payload.get("outcome") == "cut" and end.at_us <= by, "act-stopped-within-1s", f"the act ended {end.payload.get('outcome')}, {(end.at_us - stop.at_us) / 1000:.0f} ms after his stop")
-    late = [f"{m.payload.get('what')} {m.payload.get('outcome')}" for m in moves if m.at_us > by and m.payload.get("outcome") in ("did", "cut")]
+    report.check(end.payload.get("outcome") == "cut" and end.recv_us <= by, "act-stopped-within-1s", f"the act ended {end.payload.get('outcome')}, {(end.recv_us - stop.recv_us) / 1000:.0f} ms after his stop")
+    late = [f"{m.payload.get('what')} {m.payload.get('outcome')}" for m in moves if m.recv_us > by and m.payload.get("outcome") in ("did", "cut")]
     # `light/show` is on the host's clock: placed by when the recorder took it.
     late += [f"light {json.dumps(light)}" for m, light in act_lights(messages, ident) if m.recv_us > stop.recv_us + STOP_WITHIN_US]
     report.check(not late, "nothing-after", "nothing of the act came after" if not late else f"after his stop: {', '.join(late)}")

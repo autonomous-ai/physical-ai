@@ -246,8 +246,8 @@ SCENES = {
     "thought-looks-alone": dict(file="thought-looks-alone.scene", at="10:00", speed=1,
                                 run=("--brain", "--thought-script", THOUGHT_LOOKS_ALONE)),
     # The head turns to who begins a line, before its words (the living lamp, contract 0.142).
-    "act-dance": dict(file="act-dance.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
-    "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, run=("--brain", "--mind-script", ACT_DANCE)),
+    "act-dance": dict(file="act-dance.scene", at="10:00", speed=1, beside=("act-added.py", "dance_529.py"), run=("--brain", "--mind-script", ACT_DANCE)),
+    "act-dance-stop": dict(file="act-dance-stop.scene", at="10:00", speed=1, beside=("act-added.py", "dance_529.py"), run=("--brain", "--mind-script", ACT_DANCE)),
     "act-added": dict(file="act-added.scene", at="10:00", speed=1, beside=("act-added.py", "bow_twice.py"), run=("--brain", "--mind-script", ACT_ADDED)),
     "skill-dance": dict(file="skill-dance.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
     "skill-dance-stop": dict(file="skill-dance-stop.scene", at="10:00", speed=1, beside=SKILL_DANCE_MOVES, run=SKILL_DANCE),
