@@ -51,7 +51,7 @@ pub struct Lit {
     pub seconds: u64,
     /// The rank `pai-act` gave its asker: a person's stands over the lamp's own ideas.
     pub priority: Priority,
-    /// When a person asked for it, when that is known: a stop asked no later leaves it.
+    /// When a person asked for it, when that is known: a person's stop leaves it.
     pub said_us: Option<u64>,
 }
 

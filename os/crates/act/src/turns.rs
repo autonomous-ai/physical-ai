@@ -231,7 +231,7 @@ pub enum Ask {
         name: String,
         args: Map<String, Value>,
         priority: Priority,
-        /// As a skill's: a stop asked no later leaves a light that ends by itself.
+        /// When a person asked for it; none, nobody did, and a stop ends a light with a time.
         said_us: Option<u64>,
     },
     /// Ends the move `of`, which its asker took back.
@@ -1455,7 +1455,8 @@ impl Turns {
                     .filter(|(name, _)| name != ActRequest::SOURCE && name != ActRequest::PRIORITY)
                     .collect(),
                 priority,
-                said_us: line_us,
+                // A written line has no end: as it is asked, then.
+                said_us: line_us.or_else(|| by_a_person(request).then_some(request.at_us)),
             }),
             ActionKind::Talk
             | ActionKind::Skill

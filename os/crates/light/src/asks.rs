@@ -4,7 +4,7 @@
 use crate::{
     SOURCE, SceneClock,
     calls::Lit,
-    requests::{End, Requests, sent_by_its_own},
+    requests::{End, Requests, SDK, sent_by_its_own},
 };
 use pai_bus::{Bus, Message, Publisher, Subscriber};
 use pai_msgs::{
@@ -20,6 +20,9 @@ use std::{
 /// At most this many messages of a topic are taken in one look, so that a
 /// flood of one never holds the other back.
 const MOST_AT_ONCE: usize = 8;
+
+/// How the lamp's skills begin their `claim.source` (`skill:<name>`).
+const SKILL: &str = "skill:";
 
 /// The verb of a light's act, as `light.<colour>`, or `light.off`.
 const LIT: &str = "light";
@@ -62,9 +65,8 @@ pub struct Asks {
     requests: Requests,
     /// One for each asker, as every request is.
     for_a_while: Vec<ForAWhile>,
-    /// A person's stop, from `pai-gate` alone, and when the newest was asked.
+    /// A person's stop, from `pai-gate` alone.
     stops: Subscriber,
-    stopped_us: Option<u64>,
     clock_id: String,
     /// The person's own light and its wall-clock stamp, once asked for.
     person: Option<(Light, u64)>,
@@ -119,7 +121,6 @@ impl Asks {
             requests: Requests::new(clock_id),
             for_a_while: Vec::new(),
             stops,
-            stopped_us: None,
             clock_id: clock_id.to_owned(),
             person,
             said: None,
@@ -129,7 +130,7 @@ impl Asks {
 
     /// Hold `light` for `seconds` from when the ring first shows it, for the ask `id`; a newer one
     /// of the same asker's takes its place. It ends as every ask does: at its time, or as the person asks for their own
-    /// light, and at a person's stop, like the rest they asked for. One the ring never shows lapses with its first claim.
+    /// light, and at a person's stop, unless it is theirs. One the ring never shows lapses with its first claim.
     pub fn light_for(&mut self, lit: Lit, now_us: u64) {
         let request = LightRequest {
             claim: Claim {
@@ -155,37 +156,29 @@ impl Asks {
             shown_us: None,
             said_us: lit.said_us,
         });
-        // On its way as the stop came.
-        if let Some(stopped) = self.stopped_us.filter(|_| lit.said_us.is_some()) {
-            self.stop_asked_before(stopped, false);
-        }
     }
 
-    /// A person's stop ends each light held for a while that was asked for before it.
+    /// A person's stop ends each light held for a while but the ones a person or their computer
+    /// asked for: those are theirs, as their own light is (the PM, 10:45 25 Dec on #12831).
     fn stops(&mut self) {
         for _ in 0..MOST_AT_ONCE {
             let Ok(Some(message)) = self.stops.recv(Duration::ZERO) else {
                 break;
             };
-            let Some(stop) = GateStop::read(&message) else {
+            if GateStop::read(&message).is_none() {
                 continue;
-            };
-            self.stopped_us = self.stopped_us.max(Some(stop.said()));
-            self.stop_asked_before(stop.said(), true);
-        }
-    }
-
-    /// End each light held for a while that a person asked for before `stopped`, and with `unsaid`
-    /// each that no person is known to have asked for.
-    fn stop_asked_before(&mut self, stopped: u64, unsaid: bool) {
-        let requests = &mut self.requests;
-        self.for_a_while.retain(|held| {
-            let goes_on = held.said_us.map_or(!unsaid, |said| said >= stopped);
-            if let Some(id) = held.request.id.as_deref().filter(|_| !goes_on) {
-                requests.stop(id);
             }
-            goes_on
-        });
+            let requests = &mut self.requests;
+            self.for_a_while.retain(|held| {
+                let source = &held.request.claim.source;
+                let theirs = held.said_us.is_some() && !source.starts_with(SKILL);
+                let stays = theirs || source.starts_with(SDK);
+                if let Some(id) = held.request.id.as_deref().filter(|_| !stays) {
+                    requests.stop(id);
+                }
+                stays
+            });
+        }
     }
 
     /// Renew the claim of each light held for a while, until its time is up.
@@ -446,8 +439,8 @@ mod tests {
     enum Then {
         Nothing,
         OwnLight(u64),
-        /// A stop taken at the first and asked at the second, with the light asked for at the third.
-        Stop(StopBy, u64, u64, Option<u64>),
+        /// A stop, when a person asked for the light, if one did, and whose it is.
+        Stop(StopBy, u64, Option<u64>, &'static str),
     }
 
     /// A light for a while on a bus of its own, looked at each second, first shown at `shown_s`:
@@ -485,16 +478,20 @@ mod tests {
             .publisher_declared(ActRequest::TOPIC, &ActRequest::declaration(), "gate")
             .unwrap();
         let light = Light::new(true, "blue", 3).unwrap();
+        let source = match then {
+            Then::Stop(.., source) => source,
+            _ => SOURCE,
+        };
         let lit = Lit {
             id: "a-1".into(),
-            source: SOURCE.into(),
+            source: source.into(),
             cause: Some("l-1".into()),
             light: light.clone(),
             pattern: None,
             seconds,
             priority: Priority::Conversation,
             said_us: match then {
-                Then::Stop(_, _, _, light_s) => light_s.map(|at| at * S),
+                Then::Stop(_, _, light_s, _) => light_s.map(|at| at * S),
                 _ => None,
             },
         };
@@ -503,7 +500,7 @@ mod tests {
         for at in 1..=120 {
             if at == shown_s {
                 let reached = LightReached {
-                    source: SOURCE.into(),
+                    source: source.into(),
                     light: light.clone(),
                 };
                 ring.publish_json(at * S, &reached).unwrap();
@@ -513,12 +510,12 @@ mod tests {
                     let own = Light::new(true, "pink", 2).unwrap();
                     app.publish_json(at * S, &own).unwrap();
                 }
-                Then::Stop(by, stop_s, said_s, _) if stop_s == at => {
+                Then::Stop(by, stop_s, ..) if stop_s == at => {
                     let stop = GateStop {
                         id: "l-2".into(),
                         by,
                         at_us: at * S,
-                        said_us: Some(said_s * S),
+                        said_us: None,
                     };
                     asking.publish_json(at * S, &stop.asks()).unwrap();
                 }
@@ -560,15 +557,18 @@ mod tests {
         );
     }
 
-    /// A person's stop ends the one asked for before it, and leaves the one they asked for since.
+    /// A person's stop, said or pressed, ends a light of the lamp's own and a skill's, one they
+    /// started too. It leaves the one a person asked for, and their computer's.
     #[test]
-    fn a_persons_stop_ends_a_light_for_a_while_asked_for_before_it() {
+    fn a_persons_stop_leaves_only_the_lights_for_a_while_that_are_theirs() {
         let (said, press) = (StopBy::Said, StopBy::Touch);
-        for (n, (by, light_s)) in [(said, Some(1)), (press, Some(1)), (said, None)]
-            .into_iter()
-            .enumerate()
-        {
-            let then = Then::Stop(by, 10, 9, light_s);
+        let ended = [
+            (said, None, SOURCE),
+            (press, None, SOURCE),
+            (said, Some(1), "skill:tea"),
+        ];
+        for (n, (by, light_s, source)) in ended.into_iter().enumerate() {
+            let then = Then::Stop(by, 10, light_s, source);
             let (last, ends) = a_while(&format!("stop{n}"), 70, 2, then);
             assert_eq!(last, 9);
             let [end] = &ends[..] else { panic!("{ends:?}") };
@@ -577,8 +577,14 @@ mod tests {
                 (Went::Cut, Some("stop"), Some("person"))
             );
         }
-        let (last, _) = a_while("since", 70, 2, Then::Stop(said, 10, 9, Some(9)));
-        assert_eq!(last, 71);
+        for (n, (light_s, source)) in [(Some(1), SOURCE), (None, "control:c_1")]
+            .into_iter()
+            .enumerate()
+        {
+            let then = Then::Stop(said, 10, light_s, source);
+            let (last, _) = a_while(&format!("theirs{n}"), 70, 2, then);
+            assert_eq!(last, 71);
+        }
     }
 
     /// Two askers' lights with a time don't end each other: the one that ranks higher shows, and the
