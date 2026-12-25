@@ -1872,7 +1872,7 @@ fn another_programs_call_is_refused_while_the_lamp_is_private() {
         };
         let bus = pai_bus::Bus::new(&service.bus).unwrap();
         let mut mute = bus
-            .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+            .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
             .unwrap();
         let said = |muted: bool| VoiceMute {
             muted,

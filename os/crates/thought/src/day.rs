@@ -69,6 +69,8 @@ pub struct Day {
     pub person: String,
     /// What was asked of the lamp from then on, a line each with whose it is; empty for nothing.
     pub asked: String,
+    /// When something of that ends which was asked for a time: the list is another one then.
+    pub asked_until_unix_ms: Option<u64>,
     /// Yesterday's page, with its day, empty for none.
     pub yesterday: Option<(String, String)>,
     /// Whether memory answered for all of it: an empty page from memory is an answer, no reply is
@@ -96,6 +98,20 @@ impl Day {
             parts.push(format!("Your page for yesterday, {day}:\n{}", page.trim()));
         }
         (!parts.is_empty()).then(|| parts.join("\n\n"))
+    }
+
+    /// Each thing asked of the lamp from then on once more, for the moment itself. In the opening
+    /// alone, thousands of words above it, "speak only when asked" was gone by in 27 of 32 moments;
+    /// so told, in 8 (core-loop-m2 on #12964, 26 Dec).
+    pub fn holds(&self) -> Vec<String> {
+        let lines = self
+            .asked
+            .lines()
+            .filter_map(|line| line.strip_prefix("- "));
+        lines
+            .filter_map(|line| line.split_once(": "))
+            .map(|(who, what)| format!("What {who} asked of you, and it holds: {what}"))
+            .collect()
     }
 }
 
@@ -192,14 +208,13 @@ pub fn ask_on(mut client: Client, log: &mut dyn FnMut(&str)) -> Day {
     )
     .map(|answer| answer.text)
     .unwrap_or_default();
-    let asked = one(Page::Asked, &format!("opening-asked-{stamp}"))
-        .map(|answer| answer.text)
-        .unwrap_or_default();
+    let asked = one(Page::Asked, &format!("opening-asked-{stamp}")).unwrap_or_default();
     let yesterday = one(Page::Yesterday, &format!("opening-yesterday-{stamp}"))
         .and_then(|answer| answer.day.map(|day| (day, answer.text)));
     Day {
         person,
-        asked,
+        asked: asked.text,
+        asked_until_unix_ms: asked.until_unix_ms,
         yesterday,
         answered,
     }
@@ -323,6 +338,7 @@ mod tests {
         let day = Day {
             person: "Mai. Tea, not coffee.\n".into(),
             asked: "- the person you live with: Speak only when asked.\n".into(),
+            asked_until_unix_ms: None,
             yesterday: Some((
                 "2026-12-21".into(),
                 "# 2026-12-21\n\n- 09:05 a note\n".into(),
@@ -349,9 +365,16 @@ mod tests {
         assert_eq!(with_day(&opening, None), opening);
         assert_eq!(with_day(&opening, Some("  ")), opening);
         assert_eq!(Day::default().told(), None);
+        // What was asked is said in the moment too, with whose it is.
+        assert_eq!(
+            day.holds(),
+            ["What the person you live with asked of you, and it holds: Speak only when asked."]
+        );
+        assert!(Day::default().holds().is_empty());
         let empty = Day {
             person: " \n".into(),
             asked: "\n".into(),
+            asked_until_unix_ms: None,
             yesterday: Some(("2026-12-21".into(), String::new())),
             answered: true,
         };
@@ -403,7 +426,7 @@ mod tests {
                     }
                     Some("person") => json!({"page": "person", "day": null, "text": "Lan.\n"}),
                     Some("asked") => {
-                        json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n"})
+                        json!({"page": "asked", "day": null, "text": "- somebody here: Hum.\n", "until_unix_ms": 9})
                     }
                     _ => {
                         json!({"page": "yesterday", "day": "2026-12-21", "text": "- 09:05 a note\n"})
@@ -454,6 +477,7 @@ mod tests {
             Day {
                 person: "Mai.\n".into(),
                 asked: "- somebody here: Hum.\n".into(),
+                asked_until_unix_ms: Some(9),
                 yesterday: Some(("2026-12-21".into(), "- 09:05 a note\n".into())),
                 answered: true,
             }
@@ -509,6 +533,7 @@ mod tests {
         let pages = Day {
             person: "Tea, not coffee.".into(),
             asked: String::new(),
+            asked_until_unix_ms: None,
             yesterday: Some(("2026-12-22".into(), "- 09:05 a note".into())),
             answered: true,
         };

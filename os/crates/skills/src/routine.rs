@@ -1024,7 +1024,7 @@ impl Manager {
 /// closed. Never said is awake: a lamp without either route.
 pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
-    if let Some(mute) = latest(VoiceMute::TOPIC)
+    if let Some(mute) = latest(VoiceMute::GATE_TOPIC)
         .and_then(|message| message.parse::<VoiceMute>().ok())
         .filter(|mute| mute.check().is_ok() && mute.muted)
     {
@@ -1052,7 +1052,7 @@ pub fn kept_asleep(bus: &Bus) -> Option<&'static str> {
 /// private, not open: the voice itself treats it as closed.
 pub fn private_for_others(bus: &Bus) -> Option<&'static str> {
     let latest = |topic| bus.latest(topic).ok().flatten();
-    let mute = latest(VoiceMute::TOPIC).and_then(|message| message.parse::<VoiceMute>().ok());
+    let mute = latest(VoiceMute::GATE_TOPIC).and_then(|message| message.parse::<VoiceMute>().ok());
     let lease = latest(MicrophonePrivacy::TOPIC)
         .and_then(|message| message.parse::<MicrophonePrivacy>().ok());
     private_reading(
@@ -3129,7 +3129,7 @@ mod tests {
             let mut mute = f
                 .manager
                 .bus
-                .publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")
+                .publisher_declared(VoiceMute::GATE_TOPIC, &VoiceMute::declaration(), "gate")
                 .unwrap();
             let mut privacy = f
                 .manager

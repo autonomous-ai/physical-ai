@@ -34,7 +34,8 @@ pub(crate) fn take_back(body: &Value) -> Option<Value> {
 }
 
 /// `person`'s list in `store`, the room's when nobody is named, oldest first; none when the store
-/// couldn't read it. One whose time is past is left out. As much of it as the store gives of one scope: its newest 16 KiB.
+/// couldn't read it. One whose time is past is left out. As much of it as the store gives of one scope:
+/// its newest 16 KiB.
 pub fn list(
     store: &mut (impl Memory + ?Sized),
     person: Option<&str>,
@@ -67,6 +68,8 @@ pub fn page(
         None => Vec::new(),
     };
     let rooms = list(store, None, now_unix_ms)?;
+    let ends = theirs.iter().chain(&rooms);
+    let until_unix_ms = ends.filter_map(|one| one.until_unix_ms).min();
     let line = |by: &str, one: Asked| format!("- {by}: {}\n", one.text);
     let theirs = theirs
         .into_iter()
@@ -78,5 +81,6 @@ pub fn page(
         page: Page::Asked.name().to_owned(),
         day: None,
         text: newest(&text),
+        until_unix_ms,
     })
 }

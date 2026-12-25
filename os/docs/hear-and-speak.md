@@ -182,7 +182,7 @@ programs' pages; each reader's code is read before its topic goes.
 | `room/state` | `pai-world`, which knows whether anybody talks |
 | `memory/rules` | `pai-memory` |
 | `reports/request` | `pai-act`, which writes it already |
-| `brain/events`, `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |
+| `account/state`, `update/status` | Read by `pai-mind`, which words what they tell |
 | `skills/tools` | `pai-hear`, for the names that speech to text listens for |
 | `ears/level` | `pai-hear`, which says how loud a line was over the room (`sound.over_room_db`), as long as the mind's question uses it |
 | `name/step` | Goes: only the old voice's own judging needs it |

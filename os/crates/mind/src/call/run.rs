@@ -12,10 +12,10 @@ use crate::model::Model;
 use crate::{Line, Mind, aloud};
 use pai_bus::{Bus, Message, Subscriber};
 use pai_msgs::{
-    Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallPause, CallVerdict, Diagnostic,
-    Finished, HearingLine, HearingTurn, Level, LineSource, NameHeard, RobotOutcome, SaidLine,
-    SkillEvent, StopHeard, StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState, WorldState,
-    WorldView,
+    ActNow, Acting, Actor, BodyLease, BodyNow, BodyPosture, CallKind, CallPause, CallVerdict,
+    Diagnostic, Finished, HearingLine, HearingTurn, Level, LineSource, NameHeard, RobotOutcome,
+    SaidLine, SkillEvent, StopHeard, StopWord, TouchEvent, TouchGesture, TouchSource, VoiceState,
+    WorldState, WorldView,
 };
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
@@ -106,6 +106,17 @@ fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subsc
 #[cfg(not(target_os = "linux"))]
 fn of_the_body(bus: &Bus, topic: &str, type_name: &str) -> std::io::Result<Subscriber> {
     bus.subscribe_typed(topic, SUBSCRIBER, type_name)
+}
+
+/// `act/now`, from `pai-act` alone.
+#[cfg(target_os = "linux")]
+fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_from(ActNow::TOPIC, SUBSCRIBER, ActNow::TYPE, ActNow::WRITERS)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn from_pai_act(bus: &Bus) -> std::io::Result<Subscriber> {
+    bus.subscribe_typed(ActNow::TOPIC, SUBSCRIBER, ActNow::TYPE)
 }
 
 /// What the model said.
@@ -272,6 +283,7 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
     let mut posture = bus.subscribe_typed(BodyPosture::TOPIC, SUBSCRIBER, BodyPosture::TYPE)?;
     let mut body = of_the_body(bus, BodyNow::TOPIC, BodyNow::TYPE)?;
     let mut lease = of_the_body(bus, BodyLease::TOPIC, BodyLease::TYPE)?;
+    let mut acts = from_pai_act(bus)?;
     let mut skills = bus.subscribe_typed(SkillEvent::TOPIC, SUBSCRIBER, SkillEvent::TYPE)?;
     let mut acting = Acting::new();
     let mut stops = stop_words(bus)?;
@@ -364,6 +376,15 @@ pub fn serve(bus: &Bus, asking: Option<&Asking>, stop: &AtomicBool) -> std::io::
             match message.parse::<BodyLease>() {
                 Ok(held) if held.check().is_ok() => {
                     acting.lease(&held, clock_now());
+                    true
+                }
+                _ => false,
+            }
+        });
+        any |= take(&mut acts, &mut counts, |message| {
+            match message.parse::<ActNow>() {
+                Ok(now) if now.check().is_ok() => {
+                    acting.act(&now, clock_now());
                     true
                 }
                 _ => false,

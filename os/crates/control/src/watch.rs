@@ -36,7 +36,7 @@ pub const SOUND_BAR: f64 = 0.5;
 /// runs every 250 ms, so that is 0.75 to 1.25 s after the last lease heard
 /// (the Reviewer-lead's P3 on #4041).
 pub const PRIVACY_LAPSE_US: u64 = 1_000_000;
-/// A `voice/mute` not handed on this long counts as muted: the voice says it
+/// A `gate/muted` not handed on this long counts as muted: the voice says it
 /// every second, each good for 3 s (`pai_msgs::VoiceMute::declaration`).
 pub const MUTE_LAPSE_US: u64 = 3_000_000;
 /// The bus thread hands on a repeated state message at least this often, so
@@ -243,18 +243,18 @@ pub struct Watch {
     talking: bool,
     paused: bool,
     private: bool,
-    /// Whether the voice has said, lately ([`MUTE_LAPSE_US`]), that its
-    /// software mute is off (`voice/mute`, `muted: false`). Until then, and
+    /// Whether the gate has said, lately ([`MUTE_LAPSE_US`]), that the
+    /// software mute is off (`gate/muted`, `muted: false`). Until then, and
     /// while it is on for any reason, no computer sees or hears through the
     /// lamp, or plays.
     unmuted: bool,
-    /// When `voice/mute` was last heard; none before the first.
+    /// When `gate/muted` was last heard; none before the first.
     mute_us: Option<u64>,
     /// When the privacy lease was last heard; none before the first.
     privacy_us: Option<u64>,
     asleep: bool,
     /// The voice's mute is the restart guard's, put on after a fault and not by
-    /// the person (`voice/mute`'s `muted_by: restart_guard`, #8081): the lamp
+    /// the person (`gate/muted`'s `muted_by: restart_guard`, #8081): the lamp
     /// is deaf and nobody chose it. Its own state, not `private` (that is the
     /// switch) and not `asleep`; lifting it stays the owner's.
     muted_after_fault: bool,
@@ -383,7 +383,7 @@ impl Watch {
             "robot/pause" => Some(json!(payload["paused"] == true)),
             // Three readings of one message, `[asleep, muted after a fault,
             // unmuted]`: a change in any is news.
-            "voice/mute" => Some(json!([
+            "gate/muted" => Some(json!([
                 payload["muted"] == true && payload["reason"] == "sleep",
                 payload["muted"] == true && payload["muted_by"] == "restart_guard",
                 payload["muted"] == false
@@ -572,7 +572,7 @@ impl Watch {
                 |watch| &mut watch.paused,
                 LeaseWhy::Paused,
             ),
-            "voice/mute" => {
+            "gate/muted" => {
                 let kept = Self::kept_of(topic, payload).unwrap_or_default();
                 let asleep = kept[0] == json!(true);
                 let fault = kept[1] == json!(true);
@@ -656,7 +656,7 @@ impl Watch {
         }
         let mut out = self.hand_news(now_us);
         out.extend(self.air_news(now_us));
-        // A voice that stops saying its mute is taken as muted.
+        // A gate that stops saying the mute is taken as muted.
         if self
             .mute_us
             .is_some_and(|heard| now_us.saturating_sub(heard) >= MUTE_LAPSE_US)
@@ -762,7 +762,7 @@ impl Watch {
     }
 
     /// Whether the lamp counts as muted for a computer: unless the voice has
-    /// lately said it is not (`voice/mute`).
+    /// lately said it is not (`gate/muted`).
     pub fn voice_muted(&self) -> bool {
         !self.unmuted
     }
@@ -1210,7 +1210,7 @@ mod tests {
                 json!({"paused": true}),
             ),
             (
-                "voice/mute",
+                "gate/muted",
                 json!({"muted": true, "reason": "button"}),
                 json!({"muted": true, "reason": "software"}),
                 json!({"muted": false, "reason": "sleep"}),
@@ -1294,7 +1294,7 @@ mod tests {
         let guard = json!({"muted": true, "reason": "software", "muted_by": "restart_guard"});
         let mut watch = Watch::new();
         assert_eq!(watch.state(StateKind::Lamp), lamp(false, false));
-        let out = watch.take("voice/mute", &guard, S);
+        let out = watch.take("gate/muted", &guard, S);
         assert_eq!(kinds(&out), [EventKind::LampChanged], "{out:?}");
         assert!(
             out.iter().all(|out| !matches!(out, Out::Lose(..))),
@@ -1310,16 +1310,16 @@ mod tests {
         assert_eq!(watch.state(StateKind::Lamp), lamp(false, true));
         // The voice says it every second: nothing new, nothing sent, and the
         // bus thread passes the repeat over before it reaches here.
-        assert!(watch.take("voice/mute", &guard, 2 * S).is_empty());
+        assert!(watch.take("gate/muted", &guard, 2 * S).is_empty());
         assert_eq!(
-            Watch::kept_of("voice/mute", &guard),
+            Watch::kept_of("gate/muted", &guard),
             Watch::kept_of(
-                "voice/mute",
+                "gate/muted",
                 &json!({"muted": true, "reason": "software", "muted_by": "restart_guard", "at": 9})
             )
         );
         // The owner unmutes: it is false again, by its edge.
-        let out = watch.take("voice/mute", &json!({"muted": false}), 3 * S);
+        let out = watch.take("gate/muted", &json!({"muted": false}), 3 * S);
         assert_eq!(
             out,
             vec![Out::Event(
@@ -1349,24 +1349,24 @@ mod tests {
             (json!({"muted": false}), false),
         ] {
             let mut watch = Watch::new();
-            watch.take("voice/mute", &other, S);
+            watch.take("gate/muted", &other, S);
             assert_eq!(watch.state(StateKind::Lamp), lamp(asleep, false), "{other}");
         }
         // The guard's mute under a sleep or the other way round keeps both
         // readings (sleep is a reason, the guard a muted_by: a record has one
         // of each), and a change of either is news.
         let mut watch = Watch::new();
-        watch.take("voice/mute", &guard, S);
+        watch.take("gate/muted", &guard, S);
         let out = watch.take(
-            "voice/mute",
+            "gate/muted",
             &json!({"muted": true, "reason": "sleep", "muted_by": "sleep"}),
             2 * S,
         );
         assert_eq!(watch.state(StateKind::Lamp), lamp(true, false), "{out:?}");
         assert_ne!(
-            Watch::kept_of("voice/mute", &guard),
+            Watch::kept_of("gate/muted", &guard),
             Watch::kept_of(
-                "voice/mute",
+                "gate/muted",
                 &json!({"muted": true, "reason": "sleep", "muted_by": "sleep"})
             )
         );
@@ -1487,7 +1487,7 @@ mod tests {
                 json!({"paused": false}),
             ),
             (
-                "voice/mute",
+                "gate/muted",
                 json!({"muted": true, "reason": "sleep"}),
                 json!({"muted": false}),
             ),
@@ -1542,13 +1542,13 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(
-            watch.take("voice/mute", &json!({"muted": true, "reason": "sleep"}), S)[0],
+            watch.take("gate/muted", &json!({"muted": true, "reason": "sleep"}), S)[0],
             Out::Lose(None, LeaseWhy::Asleep)
         );
         assert!(
             watch
                 .take(
-                    "voice/mute",
+                    "gate/muted",
                     &json!({"muted": true, "reason": "software"}),
                     S
                 )
@@ -2118,7 +2118,7 @@ mod tests {
         watch.take("voice/privacy", &open, S);
         assert!(watch.voice_muted() && !watch.slide_shut());
         let mut watch = Watch::new();
-        watch.take("voice/mute", &unmuted, S);
+        watch.take("gate/muted", &unmuted, S);
         assert!(!watch.voice_muted() && watch.slide_shut());
         watch.take("voice/privacy", &open, S);
         assert!(!watch.voice_muted() && !watch.slide_shut());
@@ -2127,9 +2127,9 @@ mod tests {
         assert!(!watch.voice_muted(), "the mute is good for longer");
         watch.lapse(S + MUTE_LAPSE_US);
         assert!(watch.voice_muted(), "a stale mute");
-        watch.take("voice/mute", &unmuted, S + MUTE_LAPSE_US);
+        watch.take("gate/muted", &unmuted, S + MUTE_LAPSE_US);
         assert!(!watch.voice_muted());
-        watch.take("voice/mute", &json!({}), S + MUTE_LAPSE_US);
+        watch.take("gate/muted", &json!({}), S + MUTE_LAPSE_US);
         assert!(watch.voice_muted(), "a message that doesn't say");
     }
 }
