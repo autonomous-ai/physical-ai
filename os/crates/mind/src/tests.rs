@@ -11841,6 +11841,7 @@ async fn the_memory_counts_requests() {
     use pai_msgs::memory_told::{Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay};
     struct House {
         known: bool,
+        seen: bool,
         time: String,
         first: Found,
         back: Found,
@@ -11849,9 +11850,10 @@ async fn the_memory_counts_requests() {
     impl Senses for House {
         fn world(&self) -> Option<Value> {
             let mut world = standing();
-            world["people"] = match self.known {
-                true => json!([{"track": "7", "person": ANA}]),
-                false => json!([{"track": "7"}]),
+            world["people"] = match (self.known, self.seen) {
+                (true, _) => json!([{"track": "7", "person": ANA}]),
+                (false, true) => json!([{"track": "7"}]),
+                (false, false) => json!([]),
             };
             Some(world)
         }
@@ -11880,6 +11882,14 @@ async fn the_memory_counts_requests() {
             self.1.lock().unwrap().push(ask.clone());
             self.0.ask(ask)
         }
+    }
+    /// The line of `case`, by a face in view, or by a voice alone (`seen: false`).
+    fn said_by_whom(case: &Value) -> Line {
+        let mut line = from("7", case["words"].as_str().unwrap());
+        if case["seen"] == false {
+            (line.who, line.face) = (None, None);
+        }
+        line
     }
     let file = std::env::var("COUNT_CASES").unwrap();
     let all: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
@@ -11926,6 +11936,7 @@ async fn the_memory_counts_requests() {
         let person = &house["person"];
         let house_with = |first: Found| House {
             known,
+            seen: case["seen"] != false,
             time: crate::time::told(&zone, now),
             first,
             back: told(of(&case["found"])),
@@ -11979,7 +11990,7 @@ async fn the_memory_counts_requests() {
         let kept = Arc::new(Kept::default());
         let without = Arc::new(house_with(Found::default()));
         let mind = Mind::new(bare.clone(), without, kept, Arc::new(Stage::default()));
-        hear(&mind, from("7", case["words"].as_str().unwrap())).await;
+        hear(&mind, said_by_whom(case)).await;
         let model = Arc::new(Whole(Scripted::new(turns), Mutex::default()));
         let stage = Stage::default()
             .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 90})))
@@ -11991,7 +12002,7 @@ async fn the_memory_counts_requests() {
             kept,
             Arc::new(stage),
         );
-        hear(&mind, from("7", case["words"].as_str().unwrap())).await;
+        hear(&mind, said_by_whom(case)).await;
         let asked = model.1.lock().unwrap().clone();
         let own = json!(asked[0].tools);
         assert!(tools.is_null() || tools == own, "one set of functions");

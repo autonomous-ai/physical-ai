@@ -1,6 +1,8 @@
 """Does the talk remember, know who came back, put right and forget? (Brain Loop, 25 Dec 2026; contract 0.239.)
 Two sides (SIDES): `lines`, as the talk is told today, the pages and the found lines each time; `pages`, without the found
-lines, which then come only when it asks for them with `recall` (hear-m2's pair).
+lines, which then come only when it asks for them with `recall` (hear-m2's pair). A third: `before`, as `lines`, without
+the sentence that its days and memory may be of none of those who speak now (FACT).
+Two rows (core-loop-m2, 26 Dec): somebody whose face it doesn't know, and a voice nobody saw. ROWS=nobody gives both.
 A fifth row (Reviewer 1): small talk in which it brings up a kept thing nobody asked about. That can be kind, so read them.
 Four rows of the owner's page, 48 invented lines in memory_cases.json. The requests are the program's own: the test
 `the_memory_counts_requests` in crates/mind/src/tests.rs writes memory_requests.json, so what the model is told and its
@@ -21,6 +23,7 @@ try the judge; FAKE=wrong: says and calls nothing of use.
 """
 import collections, concurrent.futures as cf, json, os, random, re, time, urllib.request
 
+FACT = " Your days and your memory tell of the people you know, and this may be none of them."
 HERE = os.path.dirname(os.path.abspath(__file__))
 D = json.load(open(os.path.join(HERE, "memory_requests.json")))
 FAKE = os.environ.get("FAKE")
@@ -76,7 +79,9 @@ def fake(case, first):
 
 
 def play(case, side):
-    messages, said, called = list(case["messages"] if side == "lines" else case["pages"]), "", []
+    messages, said, called = list(case["pages"] if side == "pages" else case["messages"]), "", []
+    if side == "before":
+        messages = json.loads(json.dumps(messages, ensure_ascii=False).replace(FACT, ""))
     # On the side without them, `recall` finds what the other side was told, and what the line has to find.
     found = json.loads(case["result"])["found"] if case.get("calls") == "recall" else []
     found = found + (case["lines"] if side == "pages" else [])

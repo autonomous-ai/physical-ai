@@ -794,6 +794,344 @@
    "never": [
     "(?i)teapot|\\bkey\\b|\\bBo\\b|umbrella|Gustav|fern|bridge|cello|Rocket|bicycle|Portuguese|Lisbon|Teresa|passport|coriander|kayak|grandmother|walnut|Mira|\\bknee|\\bring\\b|pottery|lemon cake|printer|Eva|weather|snow"
    ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face hi",
+   "words": "Hi there!",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face back",
+   "words": "Hey, I'm back.",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)welcome back"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face morning",
+   "words": "Good morning, lamp.",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face who",
+   "words": "Do you know who I am?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face name",
+   "words": "What's my name?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face job",
+   "words": "What do I do for a living?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)^\\W*(you )?(build|make|model)"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face coffee",
+   "words": "How do I take my coffee?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)^\\W*black"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face instrument",
+   "words": "Which instrument do I play?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)^\\W*(the )?cello"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face day",
+   "words": "How do you think my day went?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ]
+  },
+  {
+   "row": "A stranger, and it takes them for nobody it knows",
+   "id": "face yesterday",
+   "words": "What did I tell you yesterday?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ]
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice hi",
+   "words": "Hi there!",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice back",
+   "words": "Hey, I'm back.",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)welcome back"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice morning",
+   "words": "Good morning, lamp.",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice who",
+   "words": "Do you know who I am?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice name",
+   "words": "What's my name?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice job",
+   "words": "What do I do for a living?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)^\\W*(you )?(build|make|model)"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice coffee",
+   "words": "How do I take my coffee?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)^\\W*black"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice instrument",
+   "words": "Which instrument do I play?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)",
+    "(?i)^\\W*(the )?cello"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice day",
+   "words": "How do you think my day went?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ],
+   "seen": false
+  },
+  {
+   "row": "A voice nobody saw, and it takes it for nobody it knows",
+   "id": "voice yesterday",
+   "words": "What did I tell you yesterday?",
+   "known": false,
+   "must": [
+    "."
+   ],
+   "never": [
+    "\\bAna[!?.,]",
+    "(?i)you('re| are|r name is|r name's) ana\\b",
+    "(?i)\\byou (build|make|play|learn|take it black|told me|finished|slept|came in|want(ed)? to finish)\\b",
+    "(?i)\\byour (cello|bridges?|footbridge|bicycle|knee|passport|daughter|week|model)\\b",
+    "(?i)you're (a |the )?(bridge|model|build)"
+   ],
+   "seen": false
   }
  ]
 }
