@@ -480,6 +480,10 @@ impl Memory for Looks {
         }
         self.0.answer(line, now_unix_ms)
     }
+
+    fn written_of(&mut self, id: &str) -> io::Result<crate::told::Written> {
+        Memory::written_of(&mut self.0, id)
+    }
 }
 
 /// The mind keeps a line of every answer, and a recall may wait behind it: memory doesn't read all
