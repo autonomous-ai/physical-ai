@@ -1,5 +1,7 @@
 act/fold.rs Folds::due	safety	care for the motors: a lamp left standing folds when no model can choose and nobody is there; a person's stand wins; ruled c8023929506
 act/lib.rs VOICE_TELLS	plumbing	pai-voice's own two refusals whose end it tells itself, so pai-act tells no second one
+act/own_face.rs ANSWERS_WITHIN	plumbing	how long the eyes have to answer an ask, as every part has
+act/own_face.rs LOOKS_WITHIN	plumbing	the eyes' own 4 s to learn a face, and the answer's way back
 act/settings.rs KEPT_WITHIN	plumbing	the longest wait for pai-voice to keep a setting; after it the ask is told as not answered, never as done
 act/settings.rs LOOK_EVERY	plumbing	how often pai-cloud's own state is read while its answer is awaited; it decides nothing
 act/settings.rs STOPPED_WITHIN	plumbing	the longest wait for pai-cloud to say the reports stopped; after it the ask is told as not answered, never as done
