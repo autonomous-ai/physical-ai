@@ -2669,7 +2669,7 @@ where
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::mail::Outgoing;
     use crate::mcp::fake::FakeMcp;
@@ -2824,6 +2824,20 @@ mod tests {
             None,
         )
         .with_skills_dir(dir.join("skills"))
+    }
+
+    /// Gmail linked, with Mom's mail and a bank's code in it, and its folder.
+    pub(crate) fn linked_gmail() -> (tempfile::TempDir, Arc<Services<impl Http, impl Mail>>) {
+        let dir = tempfile::tempdir().unwrap();
+        let services = services(dir.path(), "");
+        let link = json!({
+            "auth_type": "pat",
+            "api_key": "goodpassword",
+            "credentials": {"email": "ana@example.test"}
+        });
+        let (told, _) = run(services.admin(&set_line("gmail", link)));
+        assert_eq!(told["ok"], true, "{told}");
+        (dir, Arc::new(services))
     }
 
     fn set_line(code: &str, connector: Value) -> String {

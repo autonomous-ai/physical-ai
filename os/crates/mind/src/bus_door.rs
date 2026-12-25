@@ -100,6 +100,8 @@ pub struct BusSenses {
     computers: Mutex<Option<Client>>,
     /// `services/linked`'s client, made at the first question about the accounts.
     accounts: Mutex<Option<Client>>,
+    /// `services/read`'s client, made at the first read.
+    account_reads: Mutex<Option<Client>>,
     /// `camera/glimpse`'s client, made at the first picture asked for.
     eyes: Mutex<Option<Client>>,
     /// What people let it look at (`consent/state`).
@@ -808,6 +810,7 @@ impl BusSenses {
             search: Mutex::new(None),
             computers: Mutex::new(None),
             accounts: Mutex::new(None),
+            account_reads: Mutex::new(None),
             eyes: Mutex::new(None),
             consents,
             calls: AtomicU64::new(0),
@@ -901,6 +904,27 @@ impl BusSenses {
         #[cfg(not(all(target_os = "linux", not(test))))]
         let client = {
             let _ = ServicesLinkedReply::WRITERS;
+            Client::new_private(&self.asks, Ask::SERVICE, Ask::STEM, SOURCE)
+        };
+        client
+    }
+
+    /// `services/read`'s client: replies taken only from `pai-services`' unit.
+    fn account_reads_client(&self) -> io::Result<Client> {
+        use pai_msgs::{ServicesReadReply, ServicesReadRequest as Ask};
+        #[cfg(all(target_os = "linux", not(test)))]
+        let client = Client::new_private_from(
+            &self.asks,
+            Ask::SERVICE,
+            Ask::STEM,
+            SOURCE,
+            ServicesReadReply::WRITERS,
+        );
+        // Off Linux no reply's sender is named, and a test answers for itself: a named server's reply
+        // would never be taken.
+        #[cfg(not(all(target_os = "linux", not(test))))]
+        let client = {
+            let _ = ServicesReadReply::WRITERS;
             Client::new_private(&self.asks, Ask::SERVICE, Ask::STEM, SOURCE)
         };
         client
@@ -1464,6 +1488,26 @@ impl Senses for BusSenses {
             },
         )
         .unwrap_or_else(|| status::none(why::AWAY))
+    }
+
+    fn account_reads(&self) -> Option<Value> {
+        self.kept(pai_msgs::ServicesOffered::TOPIC)
+            .and_then(crate::accounts::tool)
+    }
+
+    fn read_account(&self, line: &str, args: &Value) -> Result<Value, &'static str> {
+        use crate::{accounts, search::why};
+        let ask = json!({"line": line, "args": args});
+        lent(
+            &self.account_reads,
+            || self.account_reads_client(),
+            |client| match client.call(&crate::new_id("read"), &ask, accounts::WITHIN) {
+                Ok(reply) => Ok(accounts::told(reply)),
+                Err(error) if error.kind() == io::ErrorKind::TimedOut => Err(why::LATE),
+                Err(_) => Err(why::UNAVAILABLE),
+            },
+        )
+        .unwrap_or(Err(why::UNAVAILABLE))
     }
 
     fn brief(&self, skill: &str) -> Option<String> {
