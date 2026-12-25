@@ -140,11 +140,9 @@ They start with `--bus-root`.
   with `full` (the page at its size), `none` (no pages kept) or `failed`; an ask
   that isn't one line is a bad request. A day's page stops taking notes at
   256 KiB. No note is written before the lamp's clock is set (before 2025).
-- **A note about a person** (`args.about`, a memory person id: `owner` for
-  the owner, as the opening's `about them:` line and the stream's parser give
-  it, the PM's 02:04 ruling 2) goes on that person's page instead, as
-  `- YYYY-MM-DD what`. A person's page stops taking notes at 64 KiB. An
-  `about` that is no fit id leaves the note on today's page.
+- **Legacy personal notes.** Memory still accepts a typed `args.about` target and keeps the page
+  on disk. The thinking now writes events to today's page and reads only structured routines from
+  the owner page. The old profile text stays out of both prompts.
 - **Never the owner's name, but on the `learned` pages** (below). A person's name passes between programs only by
   `memory/person`, to `pai-skills` alone, and the pages go into the stream's
   opening. So every other page line has the owner's name as "the person", wherever
@@ -156,8 +154,8 @@ They start with `--bus-root`.
 - **Kept as long as the journal's days** (`--keep-days`): an older day's page
   is removed, once a day, at the first note of a new day.
 - **`pai-learn`'s lists** (contract 0.100): one for each person memory has an id for,
-  `learned/<id>.md`, from what they said themselves, and the room's, `learned.md`, from
-  what was said by nobody known and the day's notes. Each is a heading, then one
+  `learned/<id>.md`, from what they said themselves. The old room list in `learned.md` stays on
+  disk and neither mind reads it. Each list is a heading, then one
   `- sentence` a line, at most 40 of at most 200 characters, each one line
   with the owner's own name kept, on these pages alone, since a wrong name is
   corrected here (the PM, 24 Dec). Written whole by `memory/remember`'s

@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 const NOW: u64 = 1_791_892_800_000;
 const ANA: &str = "p-00000000000000aa";
 const BEN: &str = "p-00000000000000bb";
+const CY: &str = "p-00000000000000cc";
 
 /// Memory's store, the lists written, and an engine whose list is every line it was given.
 struct Lamp {
@@ -46,17 +47,15 @@ impl World for Lamp {
         if body["begin"] == true {
             return Ok(json!({"ok": true, "from": 1}));
         }
-        let who = body["person"].as_str().unwrap_or("everyone").to_owned();
+        let who = body["person"].as_str().unwrap().to_owned();
         let list = serde_json::from_value(body["list"].clone()).unwrap();
         self.lists.insert(who, list);
         Ok(json!({"ok": true}))
     }
 
     fn page(&mut self, body: Value) -> Result<Value, String> {
-        if body["page"] != "learned" {
-            return Ok(json!({"ok": true, "day": "2026-10-13", "text": ""}));
-        }
-        let list = self.list(body["who"].as_str().unwrap_or("everyone"));
+        assert_eq!(body["page"], "learned");
+        let list = self.list(body["who"].as_str().unwrap());
         let text: String = list.iter().map(|line| format!("- {line}\n")).collect();
         Ok(json!({"ok": true, "text": text}))
     }
@@ -83,7 +82,7 @@ fn what_a_known_person_told_the_lamp_reaches_their_own_list_and_nobody_elses() {
     };
     let mut lamp = Lamp {
         store: Days::open(options, NOW).unwrap(),
-        lists: BTreeMap::new(),
+        lists: BTreeMap::from([("everyone".into(), vec!["Old mixed profile".into()])]),
     };
     let mut learner = Learner::default();
     lamp.talks(0, "I play chess", Some(ANA));
@@ -94,9 +93,13 @@ fn what_a_known_person_told_the_lamp_reaches_their_own_list_and_nobody_elses() {
     assert_eq!(lamp.list(BEN), ["I keep bees"]);
     // The next round reads on from there: each line once.
     lamp.talks(3, "My sister is Eva", Some(ANA));
+    lamp.talks(4, "I have a dog", Some(CY));
     learner.round(&mut lamp).unwrap().unwrap();
     assert_eq!(lamp.list(ANA), ["I play chess", "My sister is Eva"]);
     assert_eq!(lamp.list(BEN), ["I keep bees"]);
-    assert_eq!(lamp.list("everyone").len(), 4);
+    assert_eq!(lamp.list(CY), ["I have a dog"]);
+    assert_eq!(lamp.lists.len(), 4);
+    assert_eq!(lamp.list("everyone"), ["Old mixed profile"]);
+    lamp.talks(5, "I also play chess", None);
     assert!(learner.round(&mut lamp).unwrap().is_none());
 }

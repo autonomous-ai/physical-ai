@@ -161,12 +161,13 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         .collect();
     assert_eq!(acts[..2], [(Kind::Act, "lean"), (Kind::Light, "dimmer")]);
     assert_eq!(sad.actions[1].args["seconds"], 60);
-    // What they told it is kept on their page, not on the day's.
+    // The example goes to today's page without a personal target.
     let [.., told] = &sad.actions[..] else {
         panic!("no action");
     };
     assert_eq!((acts.len(), told.kind), (3, Kind::Note));
-    assert_eq!(told.args["about"], "owner");
+    assert!(told.args.is_empty());
+    assert_eq!(told.what, "(what happened, in your own words)");
     // Alone, it stays with what it found and has the next thing in mind. An example that ends in a
     // move is copied: a move every 3 s in an empty room (core-loop-m2, 24 Dec).
     let staying = record::parse(examples[2]).unwrap();
@@ -189,21 +190,20 @@ fn nothing_is_no_action_as_none_is() {
 }
 
 #[test]
-fn a_note_about_them_goes_out_typed_for_the_owners_page() {
+fn only_an_event_reaches_the_day_and_no_personal_note_is_sent() {
     let record = record::parse(
-        "thought: x\nactions:\n- note: about them: likes tea at ten\n- note: About Them: a cat named Pho\n- note: they came in at 9:12",
+        "thought: x\nactions:\n- note: about them: likes tea\n- note: About Them: a cat\n\
+         - note: today: came in at 9:12\n- note: other {\"about\": \"guest\"}\n- act: lean",
     )
     .unwrap();
-    let [first, second, plain] = &record.actions[..] else {
-        panic!("three notes: {:?}", record.actions);
+    assert_eq!(record.dropped.len(), 3);
+    let [plain, other] = &record.actions[..] else {
+        panic!("day and act")
     };
-    assert_eq!(first.kind, Kind::Note);
-    assert_eq!(first.what, "likes tea at ten");
-    assert_eq!(first.args.get("about"), Some(&json!("owner")));
-    assert_eq!(second.what, "a cat named Pho");
-    assert_eq!(second.args.get("about"), Some(&json!("owner")));
-    assert_eq!(plain.what, "they came in at 9:12");
+    assert_eq!(plain.kind, Kind::Note);
+    assert_eq!(plain.what, "came in at 9:12");
     assert!(plain.args.is_empty());
+    assert_eq!(other.what, "lean");
 }
 
 #[test]
@@ -305,16 +305,10 @@ fn a_body_action_naming_no_move_is_left_out_and_the_step_stands() {
 }
 
 #[test]
-fn about_them_is_only_a_notes_and_needs_a_fact() {
+fn the_retired_note_leaves_talk_alone() {
     let record = record::parse("thought: x\nactions:\n- talk: about them: ask later").unwrap();
     assert_eq!(record.actions[0].what, "about them: ask later");
     assert!(record.actions[0].args.is_empty());
-    let refused = record::parse("thought: x\nactions:\n- note: about them:").unwrap_err();
-    assert_eq!(refused, Refused("an action with nothing to do"));
-    let given =
-        record::parse("thought: x\nactions:\n- note: about them: a fact {\"about\": \"guest\"}")
-            .unwrap();
-    assert_eq!(given.actions[0].args.get("about"), Some(&json!("guest")));
 }
 
 /// A moment to keep is a note, typed, with its words alone; any other kind keeps its text.
@@ -350,7 +344,7 @@ fn today_is_only_a_notes_head_and_needs_what_happened() {
 #[test]
 fn the_opening_asks_for_the_note_the_parser_types() {
     assert!(crate::stream::DEFAULT_OPENING.contains(record::TODAY));
-    assert!(crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
+    assert!(!crate::stream::DEFAULT_OPENING.contains(record::ABOUT_THEM));
     assert!(crate::stream::DEFAULT_OPENING.contains(record::TO_KEEP));
 }
 
@@ -5419,14 +5413,6 @@ async fn the_come_back_counts_requests() {
             let count = people.as_array().unwrap().len();
             let world = json!({"here": {"someone": true}, "people": people,
                 "people_in_view": count, "conversation_open": false});
-            let day = crate::day::Day {
-                person: match kind {
-                    "friend" => "- works at this desk most days".into(),
-                    _ => talk["about"].as_str().unwrap().into(),
-                },
-                ..Default::default()
-            };
-            let system = crate::day::with_day(&opening, day.told().as_deref());
             for side in ["before", "told"] {
                 let twice = matches!(kind, "late" | "later");
                 if twice && side == "before" {
@@ -5451,7 +5437,7 @@ async fn the_come_back_counts_requests() {
                     empty: QUIET,
                     asked: model.clone(),
                 });
-                let mut stream = Stream::new(answers, system.clone());
+                let mut stream = Stream::new(answers, opening.clone());
                 let empty = View {
                     people: 0,
                     picture: picture(&json!({"people_in_view": 0, "conversation_open": false})),
@@ -5496,6 +5482,13 @@ async fn the_come_back_counts_requests() {
                     };
                     if side == "told" {
                         view.who = crate::who::told(&world, Some((now_ms, &zone)), of);
+                        // A fixture may supply its own learned page. Never use the old profile for it.
+                        if let Some(id) = pai_mind::remembered::alone_in_view(Some(&world))
+                            && let Some(text) = talk["learned"][id].as_str()
+                        {
+                            let lines = pai_mind::bus_door::learned_lines(&json!({"text": text}));
+                            view.who.push(pai_mind::learned_note(&lines));
+                        }
                     }
                     // A step may be under way: the one that tells this is the next.
                     let theirs = |asked: &String| {

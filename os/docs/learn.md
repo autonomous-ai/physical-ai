@@ -28,19 +28,15 @@ things, their days, and what they like and don't like from the lamp. Its whole c
 **On the lamp** (contract 0.100), a thread of its own
 makes the list. It runs after 60 s with no line heard (any `hearing/line`), at
 most once every 5 minutes, and once at the start, so it never holds up a reply:
-- **A list for each person** memory has an id for, made from that person's own lines alone, found by who said them wherever they stand, and
-  one for the room, from all that stands with the room and the day's notes. Every one with
-  something new is made in the same round, one after another, and one that fails holds up no other.
-- **What's new** is what that person said, or what stands with the room, after the last
-  exchange the last list read (`memory/recall`'s `said_after`, 100 at a
-  time, at most 6,400), each line with its time where the lamp stands, and
-  for the room, today's page's notes not read yet (`memory/page`'s `today`, `- HH:MM what`
-  lines). The first list after a start reads only the newest 200 lines: the
-  ones before were read by the lists before it. With nothing new it asks no
-  model.
+- **One list for each known speaker.** Memory identifies the speaker even for a line stored with the room.
+  The learner uses `said_by` to find personal ids and `said_after` with that id to read just their lines.
+  No speaker means no list entry. Today's events stay in the journal. The old room list stays on disk.
+- **What's new** starts after the last exchange processed for that speaker. The learner reads up to 6,400
+  lines in groups of 100, with local times. On startup it reads the newest 200 per person. It skips the
+  model call when there is nothing new. A failure for one person leaves the others free to update.
 - **A conversation at a time** (a pause of over 5 min ends one; at most 40
   lines), since small pieces are learned better, oldest first, each asked with the list the one
-  before made and the notes with the last, so a busy day loses no line.
+  before made.
 - **The list as it is** is `memory/page`'s `learned` page (with `who`, that person's), and the new one
   replaces it by `memory/remember`'s `{op: "learned", from, list}` (with `person`, theirs), written after
   each conversation, so one that fails loses none before it
@@ -61,10 +57,10 @@ most once every 5 minutes, and once at the start, so it never holds up a reply:
   (`forgotten`). When it finds the mark moved, or memory started again, it reads
   the newest 200 lines of each again as at a start, so the lists come back from what's
   left. Each round that made any is one journal line:
-  how many entries, from how many lines and notes, in how many ms; never a
-  word.
-- **Not yet:** a reader of a person's own list (the talk reads the room's; the thinking reads neither),
-  the lamp's feeling for each line, and the virtual lamp, which passes no settings.
+  the entry count, line count and elapsed milliseconds.
+- **Both readers** ask for the same `learned` page by id. The talker reads it for a known speaker or
+  a sole known addressee when the lamp initiates a remark. The thinking reads it for a known person alone
+  in view. A missing list stays absent. Neither reader falls back to the old room list or personal notes.
 
 **Off the lamp**, the engine runs once, off the bus:
 
