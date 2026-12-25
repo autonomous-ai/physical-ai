@@ -15,7 +15,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 
 | Topic | From | For |
 |---|---|---|
-| `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`: yes, no or not known, from `EchoProcessor::evidence`) |
+| `mic2/audio` | `pai-voice` today, `pai-sound` later | the sound, with the lamp's own voice taken out, and with each block whether what is left was the lamp's own (`own`, contract 0.266: yes, no or not known). `pai-voice` never says it |
 | `gate/senses` | `pai-gate` | shut, or not said for 3 s: it takes nothing in, ends its open line without words, and forgets the sound it holds |
 | `call/verdict` | `pai-mind` | a line called, or a talk going on: which speech to text hears it (below); and that it has a second reading's words |
 | `call/pause` | `pai-mind` | whether the person has finished (hear-m2's contract, not joined yet) |
@@ -25,7 +25,7 @@ lamp's voice, and has no switch. A line with no words is said as one with no wor
 
 | Topic | When |
 |---|---|
-| `hearing/turn` | each 100 ms while a line is open, and once as it ends, with `own` as the sound's blocks have it. It is carried on, not judged: the turn opens either way, and `pai-speak` ends its words for none that was the lamp's own |
+| `hearing/turn` | each 100 ms while a line is open, and once as it ends. Speech that is the lamp's own opens none (below), so whoever a turn is of, it isn't the lamp |
 | `hearing/line` | as it opens, each time its words so far grow, at a pause (`until_us`), once final, and once more when it was read again (below) |
 | `voice/stt` | as each speech to text opens and closes |
 | `diagnostics` | that it runs, and what is wrong |
@@ -59,6 +59,21 @@ acts on those; only the comparison reads them.
    later line never waits for an earlier one's words.
 6. **The live reading failed:** the line's own sound, which `pai-hear` still has, is read whole in one request.
    If that fails too, the line is final with `words_unknown`. The next line opens a new connection.
+
+## The lamp's own voice
+
+The canceller leaves scraps of it in the sound, and the detector hears them as speech. A block that `pai-sound` says is
+the lamp's own counts as none: it begins no line and keeps none open, and nothing else changes. Sound of which nobody
+knows whose it is counts as before.
+
+Counted on the test lamp's own recordings (25 December, `mic2`, the lamp telling a story for 204 s):
+
+| | Without it | With it |
+|---|---:|---:|
+| Nobody else in the room: lines | 30 | 3 |
+| Somebody speaks over it, 90 sentences: lines at no sentence | 22 | 1 |
+| Sentences with a line at them | 73 | 63 |
+| Of those, about how many by chance (the first recording has a line at that time too) | 35 | 4 |
 
 ## The second reading, and how the mind gets it
 
@@ -104,11 +119,11 @@ what the system had already taken of that one request may still go out.
    place to turn. With `pai-mind` down or starting nobody would say that line. Today the voice does. So the program that
    says the one line when the brain is gone needs this one too, already recorded: it has the mark on `hearing/line`
    (the PM, 26 Dec). **It has to be there and tested before the old voice goes.**
-2. **The lamp's own words heard back.** `pai-voice` compares a line with what it is saying and drops it. `pai-hear` drops
-   nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
+2. **The lamp's own words heard back,** where the canceller's word on them was wrong or not known. `pai-voice` compares a
+   line with what it is saying and drops it. `pai-hear` drops nothing. The mind knows what the lamp was saying and when; is that enough for it to know its own words?
 
 ## The comparison
 
 The same recordings through both: every line a person said, how many each opened, how many words were right, when the
 first word came and when the line was final. As good or better in each, on all of this week's nights, before anything
-is deleted. Beside it, long answers with nobody in the room: how many turns opened, and how many of them said `own`.
+is deleted. Beside it, long answers with nobody in the room: how many lines opened.

@@ -15,7 +15,7 @@ use crate::{
 use pai_bus::{Bus, Publisher, Subscriber, Writer, monotonic_us};
 use pai_msgs::{
     ActLibrary, Audio, CallVerdict, Diagnostic, GateSenses, HeardBy, HearingLine, HearingTurn,
-    Level,
+    Level, MicrophoneSound,
 };
 use std::{
     io,
@@ -143,8 +143,8 @@ impl Ear {
         }
     }
 
-    fn hears(&mut self, at_us: u64, block: &[i16; BLOCK]) {
-        match self.turn.hear(at_us, block) {
+    fn hears(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) {
+        match self.turn.hear(at_us, block, own) {
             Step::Quiet => {}
             Step::Began {
                 spoke_us, sound, ..
@@ -422,8 +422,8 @@ pub fn serve(
             }
         }
         if let Some(message) = message.filter(|_| open) {
-            match Audio::split(&message.payload) {
-                Ok((header, samples))
+            match MicrophoneSound::split(&message.payload) {
+                Ok((MicrophoneSound { audio: header, own }, samples))
                     if header.sample_rate == 16_000
                         && header.channels == 1
                         && header.sample_format == Audio::S16LE =>
@@ -448,7 +448,7 @@ pub fn serve(
                         for (sample, pair) in block.iter_mut().zip(bytes.chunks_exact(2)) {
                             *sample = i16::from_le_bytes([pair[0], pair[1]]);
                         }
-                        ear.hears(began_us + n as u64 * BLOCK_US, &block);
+                        ear.hears(began_us + n as u64 * BLOCK_US, &block, own);
                     }
                 }
                 // Not sound of the kind this listens to.

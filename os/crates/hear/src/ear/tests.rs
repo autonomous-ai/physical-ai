@@ -1,7 +1,7 @@
 //! The loop on a real bus, with services of its own on loopback.
 use super::*;
 use futures_util::{SinkExt, StreamExt};
-use pai_msgs::{AgainHad, NamedAct, ReadAgain, TurnState};
+use pai_msgs::{AgainHad, MicrophoneSound, NamedAct, ReadAgain, TurnState};
 use pai_turn_end_wire::{Availability, Classifier, Outcome, Submit, Token};
 use std::{path::PathBuf, sync::Arc, thread};
 use tokio::{
@@ -168,15 +168,21 @@ impl Room {
         assert_eq!(within, Ok(Some(())));
     }
 
-    /// `ms` of sound, as fast as it is taken.
+    /// `ms` of sound, as fast as it is taken, of which nobody says whose it is.
     fn hears(&mut self, ms: u64, loud: bool) {
+        self.hears_of(ms, loud, None);
+    }
+
+    /// The same, with whether it was the lamp's own.
+    fn hears_of(&mut self, ms: u64, loud: bool, own: Option<bool>) {
         for _ in 0..ms / 20 {
-            let header = Audio {
+            let audio = Audio {
                 sample_rate: 16_000,
                 channels: 1,
                 sample_format: Audio::S16LE.into(),
                 sequence: self.sequence,
             };
+            let header = MicrophoneSound { audio, own };
             self.sequence += 1;
             let sound = [u8::from(loud); 640];
             let block = header.block(&sound).unwrap();
@@ -256,6 +262,22 @@ fn somebody_speaks_and_their_words_are_on_the_bus() {
     room.hears(1_000, true);
     room.hears(700, false);
     assert_eq!(room.over().line, "run-line-2");
+}
+
+/// What the canceller left of the lamp's own voice is nobody's line, and a person who speaks over it is one.
+#[test]
+fn the_lamps_own_speech_is_no_line() {
+    let mut room = Room::new("own");
+    room.senses(true);
+    room.hears_of(1_000, true, Some(true));
+    room.hears(700, false);
+    let none = room.lines.recv(Duration::from_millis(300)).unwrap();
+    assert!(none.is_none());
+    room.hears_of(1_000, true, Some(false));
+    assert!(!room.line().unwrap().r#final);
+    // It goes on speaking after them: their line is over all the same.
+    room.hears_of(700, true, Some(true));
+    assert_eq!(room.over().line, "run-line-1");
 }
 
 #[test]

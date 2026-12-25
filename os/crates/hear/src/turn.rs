@@ -111,15 +111,16 @@ impl Turn {
         self.open.as_ref().map_or(&[], |open| &open.sound)
     }
 
-    /// The next block, heard from `at_us` on.
-    pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK]) -> Step {
+    /// The next block, heard from `at_us` on. `own`: whether what is left in it is the lamp's own sound, where that is
+    /// known (`mic2/audio`, contract 0.266). Its own speech is nobody's: it begins no line and keeps none open.
+    pub fn hear(&mut self, at_us: u64, block: &[i16; BLOCK], own: Option<bool>) -> Step {
         // The detector takes samples at their 16-bit size, not from -1 to 1.
         #[cfg(not(test))]
         let score = self.vad.analyze(&block.map(f32::from));
         // A test's tone is no speech to the detector: here loud is.
         #[cfg(test)]
         let score = f32::from(u8::from(block[0] != 0));
-        self.scored(at_us, block, score)
+        self.scored(at_us, block, if own == Some(true) { 0.0 } else { score })
     }
 
     /// The mind says whether the person has finished. Speech after it begins a new question.
