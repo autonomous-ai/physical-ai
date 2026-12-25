@@ -52,7 +52,7 @@ SCENES += ("thought-said", "thought-knock", "thought-curious", "thought-reply", 
            "split-conversation", "new-lamp", "new-lamp-restarted", "settings")
 SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
-SCENES += ("come-back", "made-returns")
+SCENES += ("come-back", "made-returns", "made-revisit")
 SCENES += ("memory-put-right",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
@@ -5011,6 +5011,79 @@ ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
 RETURN_QUIET_US = 13_000_000
 AWAY_TOLD = re.compile(r"you had not seen them for (?:less than )?(a|\d+) (s|min|h|days)\b")
 UNITS_S = {"s": 1, "min": 60, "h": 3600, "days": 86400}
+
+
+def revisit_result(case, before, after, turn, lift):
+    """Score the two things a visitor can notice. All recognition evidence
+    must come from the audible lines. A command to speak does not count."""
+    wrong = []
+    if case["initial"] not in before:
+        wrong.append("visitor's first story never acknowledged")
+    if case["kind"] in ("hour", "morning", "week"):
+        if not after:
+            wrong.append("silent on return")
+        elif len(after) > 1:
+            wrong.append("repeated greeting")
+        elif case["question"].lower() not in after[0].lower():
+            wrong.append("no follow-up on what they said")
+    else:
+        if any(line != "Hello." for line in after):
+            wrong.append("personal greeting in company or to a stranger")
+        if not (after or turn or lift):
+            wrong.append("no acknowledgment")
+    return wrong
+
+
+def scene_made_revisit(messages, report, args, requests):
+    case, = the_cases(report, args)
+    name = case["kind"] + " | return"
+    looks = on(messages, "humans/faces/tracked")
+    if not looks:
+        return one_case(report, name, ["no scene recorded"], "")
+    back = looks[0].at_us + round(case["back"]*1e6)
+    came = next((m for m in looks if any(f.get("id") == "scene1" for f in m.payload.get("faces", []))), None)
+    if not came or looks[-1].at_us < back + 12_000_000:
+        return one_case(report, name, ["incomplete return"], "")
+    # The line comes at its end. Include the entire period of the return,
+    # also words that begin before the camera reports a change of track.
+    lines = lines_of_its_own(messages)
+    before = [m.payload["text"].strip() for m in lines if m.recv_us < back]
+    after = [m.payload["text"].strip() for m in lines if m.recv_us >= back]
+    def level(m):
+        return m.payload.get("level", 0) if m.payload.get("on") else 0
+    ring = sorted(on(messages, "light/drawn"), key=lambda m: m.recv_us)
+    before_lift = [level(m) for m in ring if m.recv_us < back]
+    lift = next((m for m in ring if back <= m.recv_us < back + 3_000_000 and before_lift
+                 and level(m) > before_lift[-1]), None)
+    base = []
+    for m in sorted(on(messages, "body/joint_states"), key=lambda m: m.recv_us):
+        yaw, _ = head_joints(m.payload)
+        if len(m.payload.get("position") or []) > yaw:
+            base.append((m, m.payload["position"][yaw] * COUNTS_A_RADIAN))
+    old = [v for m,v in base if m.recv_us < back]
+    sign = 1 if case["side"] == "right" else -1
+    turn = next((m for m,v in base if old and back <= m.recv_us < back + 10_000_000
+                 and sign*(v - old[-1]) >= TURN_BEGUN_COUNTS - 1e-6), None)
+    wrong = revisit_result(case, before, after, turn, lift)
+    # Diagnose after the verdict. The script's only way to refer to the
+    # story is if its newest input actually contains the topic again.
+    steps = [r for r in args.thought_requests or [] if back <= request_us(r) < back+14_000_000]
+    inputs = [" ".join(texts(r, newest=True)).lower() for r in steps]
+    note = [m for m in on(messages,"world/state") if back <= m.at_us <= back+12_000_000]
+    def ms(m):
+        return round((m.recv_us-back)/1000) if m else None
+    proof = dict(first=before, said=after, came=came.n, turn=ms(turn), lift=ms(lift),
+                 lines=[(m.n, ms(m)) for m in lines if m.recv_us>=back],
+                 steps=len(steps), topic=sum(case["key"].lower() in t for t in inputs),
+                 old_line=sum(case["fact"].lower() in t for t in inputs),
+                 named=sum("ana," in t for t in inputs),
+                 age=sum("had not seen them" in t for t in inputs),
+                 together=any(len(m.payload.get("people") or [])==2 for m in note),
+                 matched=any(p.get("person") for m in note for p in m.payload.get("people",[])),
+                 answers=[(m.n,m.payload.get("what"),m.payload.get("outcome"),m.payload.get("why"))
+                          for m in on(messages,"robot/outcome") if m.recv_us>=back])
+    print("RETURN",json.dumps(proof,sort_keys=True))
+    one_case(report, name, wrong, "heard their follow-up" if case["kind"] not in ("two","stranger") else "acknowledged without disclosure")
 
 
 def scene_made_returns(messages, report, args, requests):

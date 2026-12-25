@@ -8,6 +8,7 @@ name: lampOS brain v3 plays
 on:
   push:
     branches: ['*/plays-*']
+    paths-ignore: ['COUNT.md']
 
 permissions:
   contents: read
@@ -42,7 +43,7 @@ jobs:
     needs: plan
     name: machine ${{ matrix.machine }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 82
     strategy:
       fail-fast: false
       matrix:
@@ -77,16 +78,41 @@ jobs:
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
           for seed in range(first, first + each):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
+              # Attempt records survive even if the player never gets far enough to write check.log.
+              path = os.path.expanduser(f"~/.p/attempt-{seed}.json")
+              with open(path, "w") as f:
+                  json.dump({"seed": seed, "status": "started"}, f)
+              played = subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
                               "--root", os.path.expanduser("~/.p"), "--no-build"])
+              with open(path, "w") as f:
+                  json.dump({"seed": seed, "status": "ended", "exit": played.returncode}, f)
               print("::endgroup::", flush=True)
           PY
+      - name: keep the paired results apart from the large recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visits-${{ matrix.machine }}
+          path: |
+            /home/runner/.p/attempt-*.json
+            /home/runner/.p/**/check.log
+            /home/runner/.p/**/cases.json
+            /home/runner/.p/**/made.scene
+            /home/runner/.p/**/scene.log
+            /home/runner/.p/**/made.thought.json
+            /home/runner/.p/**/made.model.json
+          include-hidden-files: true
+          retention-days: 7
       - name: keep the logs and the recordings
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: plays-${{ matrix.machine }}
           path: |
+            /home/runner/.p/attempt-*.json
+            /home/runner/.p/**/scene.log
+            /home/runner/.p/**/rec.log
+            /home/runner/.p/**/seed.log
             /home/runner/.p/**/check.log
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
@@ -109,7 +135,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: plays-*
+          pattern: visits-*
           path: ${{ runner.temp }}/plays
       - name: the count
         run: |

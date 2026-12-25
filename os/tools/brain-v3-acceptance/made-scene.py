@@ -473,13 +473,71 @@ def arrivals(draw):
     return events, [{"again": True, "first_ms": 300, "say": "Hello."}], cases
 
 
-KINDS = {"timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
+# The same model scripts in both builds and all five situations. The stand-in
+# can only follow up on a topic in its newest input. It never reads the seed,
+# which kind of visit this is, or the interval, and never supplies a name.
+FOLLOW_UP = (
+    ("driving test", "How is the driving test going?"),
+    ("sister has her baby", "How is your sister and the baby?"),
+    ("baking bread", "How did your bread turn out?"),
+    ("knee hurts", "How is your knee feeling?"),
+    ("talk with my boss", "How did the talk with your boss go?"),
+    ("new flat", "How is the move going?"),
+    ("cat has been hiding", "Has your cat come out yet?"),
+    ("piano lessons", "How are piano lessons going?"),
+    ("friend from Porto", "How is your friend from Porto?"),
+    ("book about whales", "How is that book about whales?"),
+)
+
+
+def revisit(seed):
+    """One new desk per play. Simulate an empty room on both sides of the
+    absence, so the first departure really registers before the return."""
+    group, index = divmod(int(seed) - 1, 5)
+    kind = ("hour", "morning", "week", "two", "stranger")[index]
+    topic = group % len(NEWS)
+    heard, initial = NEWS[topic]
+    pos = ("left", "right")[group // len(NEWS) % 2]
+    end = 10 + (group % 3)
+    leave = end + 11
+    gone = {"hour": 3600, "morning": 15 * 3600, "week": 7 * 86400 + 3600,
+            "two": 3600, "stranger": 3600}[kind] + 60 * group
+    back = leave + gone
+    events = [(3, "arrive"), (3, f"known {ANA}"), (end - 2, f"speak {at(end)} Hey Lamp, {heard}."),
+              (leave, "leave"), (leave + 1, "known nobody"), (leave + 2, f"pass {leave + 24}"),
+              (leave + 27, f"pass {back - 4}"), (back, "face new"),
+              (back, "known nobody" if kind == "stranger" else f"known {ANA}"),
+              (back, f"arrive {pos} there")]
+    if kind == "two":
+        events.append((back, "another arrives"))
+    events.append((back + 14, "end"))
+    turns, thoughts = [], []
+    for (fact, answer), (key, question) in zip(NEWS, FOLLOW_UP):
+        assert key.lower() in fact.lower()
+        turns.append({"when": fact, "first_ms": 350, "every_ms": 15, "say": answer})
+        turns.append({"when": f"ask about {key}", "first_ms": 350, "every_ms": 15,
+                      "say": f"Welcome back! {question}"})
+        # The first visit is at 18:00. The second is at 19:xx or the next
+        # morning. The model has no indication of which outcome is expected.
+        for hour in ("19", "09"):
+            for count in (1, 2):
+                thoughts.append({"when": key, "holds": [f"It is {hour}:", f'"people_in_view":{count}'],
+                                 "first_ms": 600, "every_ms": 5,
+                                 "say": f"thought: the visitor is back\nactions:\n- talk: welcome them back and ask about {key}"})
+    turns.append({"again": True, "first_ms": 300, "say": "Hello."})
+    thoughts.append({"again": True, "first_ms": 600, "every_ms": 5, "say": "thought: a quiet desk\nactions: nothing"})
+    case = dict(kind=kind, fact=heard, initial=initial, question=FOLLOW_UP[topic][1], key=FOLLOW_UP[topic][0],
+                side=pos, away=gone, back=back, leave=leave)
+    return events, turns, [case], None, thoughts
+
+
+KINDS = {"revisit": revisit, "timers-restarted": timers_restarted, "forgets-restarted": forgets_restarted, "gate": gate, "timers": timers, "reminders": reminders, "mutes": mutes, "settings": settings, "new-lamp": new_lamp, "forgets": forgets, "arrivals": arrivals,
          "forgets-more": forgets_more, "stops": stops, "returns": returns}
 
 
 def make(kind, seed, folder):
     # Some have a page of yesterday's too, some the thinking's own script.
-    events, turns, cases, yesterday, thoughts = (*KINDS[kind](random.Random(f"{kind}-{seed}")), None, None)[:5]
+    events, turns, cases, yesterday, thoughts = (*KINDS[kind](seed if kind == "revisit" else random.Random(f"{kind}-{seed}")), None, None)[:5]
     events.sort(key=lambda event: event[0])
     with open(os.path.join(folder, "made.scene"), "w") as out:
         out.write(f"# Made by made-scene.py: {kind}, number {seed}.\n" + "".join(f"{at(when)} {what}\n" for when, what in events))
