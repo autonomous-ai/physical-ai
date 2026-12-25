@@ -2917,6 +2917,10 @@ def made_arrivals_test():
     expect("made-arrivals: what was no face in the list is bad", run(blur=True), 1, "CASE bad 4-nobody-there: in view as 1 person(s)")
     expect("made-arrivals: both lost, and a new number, is bad", run(both="f3"), 1, "CASE bad 5-both-lost-and-found: they have another number")
     expect("made-arrivals: both lost, and the known one told, is bad", run(more=((89.0, "face_came", "scene2"),)), 1, "CASE bad 5-both-lost-and-found: told: face_came")
+    stranger = cases + [{"other": 2, "what": "a stranger lost and found", "gone_s": 3}]
+    expect("made-arrivals: both lost, and the stranger not told again", run(given=stranger), 0, "CASE ok 7-a-stranger-lost-and-found: 3 s out of view")
+    expect("made-arrivals: both lost, and the stranger told as somebody new, is bad", run(given=stranger, more=((90.0, "face_came", "another2"),)), 1,
+           "CASE bad 7-a-stranger-lost-and-found: told: face_came")
     expect("made-arrivals: a lamp that stopped is told as that", run(lamp_until=100), 1, "CASE bad 6-comes-back: the virtual lamp had stopped by then")
     expect("made-arrivals: one not played is no count", run(given=cases + [{"arrival": 5, "what": "comes back", "gone_s": 95}]), 1, "CASE bad 7-comes-back: they never came into view")
 
