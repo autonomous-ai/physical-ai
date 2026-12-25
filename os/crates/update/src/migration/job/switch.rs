@@ -218,6 +218,18 @@ struct Reversal {
     after_body_only: bool,
     #[serde(default)]
     chosen_return: bool,
+    #[serde(default)]
+    failure: Option<String>,
+}
+
+/// Why the last move was put back, by its fixed name ([`crate::refusal`]),
+/// as `migration-reversed.json` keeps it. None with no such record, and for
+/// a return the person chose.
+pub(crate) fn put_back(records: &Records) -> Option<&'static str> {
+    let seen = reversal(records)?;
+    seen.failure
+        .filter(|_| !seen.chosen_return)
+        .map(|why| crate::refusal::put_back(&why))
 }
 
 /// Whether a forward now follows a Body-only return. A reversal before the

@@ -2679,6 +2679,9 @@ pub struct UpdateResult {
     /// [`UpdateResult::REASONS`]: never the reason's text, which may carry
     /// paths. None for a round that switched or had nothing to do, for one
     /// that ended before its first phase, and for legacy records without a phase.
+    /// Beside the old product (21233) lamp-update adds `;name=value` facts
+    /// after the name, since that product's cloud part passes on no newer
+    /// field (`docs/updates.md`, "The signed 21233 product transaction").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     /// For a round that refused, was unreachable or found no quiet moment,

@@ -196,6 +196,49 @@ pub fn step_up_held(records: &Path, result: &mut UpdateResult) {
     }
 }
 
+/// `reason` as an updater beside the old product says it: the step first,
+/// as every reader knows it, then `;name=value` for each fact it has. Only
+/// fixed names, the product's own unit names and this updater's hash, never
+/// the refusal's text (`docs/updates.md`, "The signed
+/// 21233 product transaction").
+fn beside_old(
+    step: &str,
+    detail: Option<&str>,
+    why: &str,
+    before: Option<&str>,
+    updater: &UpdaterBuild,
+    hardware: Option<&pai_msgs::Hardware>,
+) -> String {
+    let mut said = step.to_owned();
+    let mut add = |name: &str, value: Option<&str>| {
+        if let Some(value) = value {
+            said.push_str(&format!(";{name}={value}"));
+        }
+    };
+    add("detail", detail);
+    add("unit", crate::refusal::unit(why));
+    add("run", crate::refusal::run_entry(why));
+    add("before", before);
+    let level = updater.level.to_string();
+    let program = match &updater.sha12 {
+        Some(sha12) => format!("{level}/{sha12}"),
+        None => level,
+    };
+    add("updater", Some(&program));
+    // As `hardware` itself names them on the bus.
+    if let Some(Ok(hardware)) = hardware.map(serde_json::to_value) {
+        if let (Some(hat), Some(from)) = (hardware["hat"].as_str(), hardware["hat_from"].as_str()) {
+            add("hat", Some(&format!("{hat}/{from}")));
+        }
+        add("body", hardware["body"].as_str());
+        if let Some(cards) = hardware["sound_cards"].as_array() {
+            let cards: Vec<_> = cards.iter().filter_map(|card| card.as_str()).collect();
+            add("sound", Some(&cards.join("+")));
+        }
+    }
+    said
+}
+
 /// The last round's end, as the records' log has it.
 pub fn last_in_records(records: &Path) -> Option<UpdateResult> {
     Records::new(records.to_owned()).last_result()
@@ -498,6 +541,28 @@ impl Telling {
         self.tell(status);
     }
 
+    /// [`Telling::finish`] for a try of the automatic migration, said while
+    /// the old product runs. Its cloud part was built before `detail`,
+    /// `updater` and `hardware`: it drops all three and passes `reason` on
+    /// as it comes, so `reason` carries them too, after the step.
+    pub fn finish_beside_old(&mut self, outcome: &Outcome, mut result: UpdateResult) {
+        let why = match outcome {
+            Outcome::Refused(why) => why.as_str(),
+            _ => "",
+        };
+        result.reason = result.reason.map(|step| {
+            beside_old(
+                &step,
+                result.detail.as_deref(),
+                why,
+                crate::migration::job::put_back(&Records::new(self.records.clone())),
+                &this_updater(),
+                found(self.hardware.as_ref()).as_ref(),
+            )
+        });
+        self.finish(outcome, result);
+    }
+
     /// The round under way ends with nothing kept: `idle` again with the
     /// last end as it was (#6284, a round before setup that couldn't reach
     /// the channel, [`crate::first_update::kept`]).
@@ -533,6 +598,59 @@ fn unix_ms() -> u64 {
 mod tests {
     use super::*;
     use crate::records::{Build, State};
+
+    /// All a lamp on the old product can send of why it stays there. The
+    /// step comes first, so a reader that looks at how `reason` starts
+    /// reads it as before.
+    #[test]
+    fn beside_the_old_product_the_reason_carries_what_its_cloud_part_drops() {
+        use pai_msgs::{Hardware, HardwareVersion, HatFrom, SoundCard};
+        let updater = UpdaterBuild {
+            level: 20,
+            sha12: Some("e8c98f392f77".into()),
+        };
+        let hardware = Hardware::new(Some((HardwareVersion::V1, HatFrom::Board)), None)
+            .with_sound_cards(Some(vec![SoundCard::UsbMic, SoundCard::CMedia]));
+        assert_eq!(
+            beside_old(
+                "switching",
+                Some("unit_snapshot"),
+                "unknown, duplicate or unloaded unit: lamp-voice.service",
+                None,
+                &updater,
+                Some(&hardware),
+            ),
+            "switching;detail=unit_snapshot;unit=lamp-voice.service;updater=20/e8c98f392f77;\
+             hat=v1/board;body=unknown;sound=c-media+usb-mic"
+        );
+        assert_eq!(
+            beside_old(
+                "switching",
+                Some("runtime_path"),
+                "unverified product runtime path /run/pai-bus",
+                None,
+                &updater,
+                None,
+            ),
+            "switching;detail=runtime_path;run=pai-bus;updater=20/e8c98f392f77"
+        );
+        // Nothing of an unknown text gets out, whatever it names.
+        let unnamed = UpdaterBuild {
+            level: 20,
+            sha12: None,
+        };
+        assert_eq!(
+            beside_old(
+                "checking",
+                Some("migration_blocked"),
+                "/home/somebody/lamp-app@diary.service;unit=x did something new",
+                Some("health_missing"),
+                &unnamed,
+                None,
+            ),
+            "checking;detail=migration_blocked;before=health_missing;updater=20"
+        );
+    }
 
     #[test]
     fn the_status_is_the_records_build_the_phase_and_the_last_end_without_its_reason() {

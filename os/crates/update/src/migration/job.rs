@@ -28,6 +28,7 @@ use crate::{
     world::{Disk, Statvfs, Systemd},
 };
 use std::{fs, io, path::Path};
+pub(crate) use switch::put_back;
 pub(super) use switch::{ACTIVE, HELD};
 pub use switch::{
     cleanup_completed, held_health, migrate, recover_if_abandoned, restore, return_gone,

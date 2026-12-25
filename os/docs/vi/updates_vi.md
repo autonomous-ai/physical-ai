@@ -230,12 +230,36 @@ kê), và `reason` là bước nó đã tới (`job::Said`):
 | `fetching` | quyền cập nhật theo đợt: chưa có, hoặc đèn nằm ngoài phần được cấp |
 | `switching` | sau khi có quyền, cho đến lúc khởi động tác vụ |
 
+Phần cloud của 21233 được dựng trước khi có `detail`, `updater` và
+`hardware` nên bỏ cả ba, nhưng chuyển nguyên `reason`. Vì vậy `reason` của
+lần thử bị hoãn mang thêm các thông tin đó sau tên bước, dạng `;tên=giá trị`
+(`status::Telling::finish_beside_old`), ví dụ
+`switching;detail=unit_snapshot;unit=lamp-voice.service;updater=20/e8c98f392f77;hat=v1/board;body=unknown;sound=c-media+usb-mic`:
+
+| Tên | Cho biết |
+|---|---|
+| `detail` | điều gì chặn lần thử ([các tên](#vì-sao-một-lượt-cập-nhật-bị-từ-chối)) |
+| `unit` | dịch vụ đầu tiên của sản phẩm mà lý do trong nhật ký nhắc tới, nếu có |
+| `run` | mục trong `/run` mà lý do `runtime_path` nói tới, nếu có |
+| `before` | vì sao lần chuyển trước bị trả về, dùng cùng các tên như `detail`: chỉ khi `migration-reversed.json` có ghi lỗi và không phải do người dùng tự trả về |
+| `updater` | mức của trình cập nhật đang chạy và 12 ký tự đầu của mã băm |
+| `hat`, `body`, `sound` | [phần cứng](#phần-cứng-của-đèn-hardware): `hat` kèm nơi đọc được, các card âm thanh nối bằng `+` |
+
+Tên nào không có thông tin thì được bỏ qua. Chỉ báo các tên cố định, dịch vụ
+và mục do chính sản phẩm liệt kê, và mã băm, không bao giờ báo dịch vụ của
+ứng dụng hay nội dung lý do. Bên đọc lấy tên bước đến dấu `;` đầu tiên. Cảnh
+báo cập nhật của 21233 chỉ biết các tên bước đứng một mình, nên cảnh báo cho
+lần thử này không có mã. `reason` của đèn đã đổi tên vẫn chỉ là tên bước.
+Đèn còn chạy sản phẩm cũ mà `reason` chỉ có tên bước là đang chạy trình cập
+nhật có trước thay đổi này.
+
 Đèn dưới 21233 cài bước 21233 đã ký rồi đi lại các bước kiểm tra, nên lần
 thử dừng ở đó báo `checking`.
 
 Cùng một lý do hoãn lặp lại mỗi 900 giây được coi là cùng một kết quả,
-nên cảnh báo của sản phẩm cũ chỉ gửi một lần, và gửi lại khi bước dừng
-thay đổi. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, với bản
+nên cảnh báo của sản phẩm cũ chỉ gửi một lần cho mỗi bản trên kênh, không
+gửi lại khi bước dừng hay thông tin kèm theo thay đổi, vì nó không đọc được
+`reason` có kèm thông tin. Khi Auto update tắt, lần thử vẫn kết thúc `not-quiet`, với bản
 đang chờ người dùng bấm Update now. Nội dung lý do hoãn vẫn chỉ nằm trong
 nhật ký của lamp-update, dạng `automatic migration deferred: …`.
 

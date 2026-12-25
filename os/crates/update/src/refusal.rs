@@ -338,6 +338,55 @@ fn name(why: &str) -> &'static str {
         .map_or("other", |(name, _)| name)
 }
 
+/// The name for why an earlier move was put back, off the text its record
+/// keeps.
+pub(crate) fn put_back(why: &str) -> &'static str {
+    name(why)
+}
+
+/// The old product's units that no list of its files names: the profiles
+/// Harness's agents bring.
+const GENERATED: [&str; 3] = [
+    "lamp-hermes-gateway.service",
+    "lamp-openclaw-gateway.service",
+    "lamp-skill-start-dir.service",
+];
+
+/// Whether `name` is a unit of the product under its old name, one of a
+/// fixed list: never an app's or a person's own.
+fn is_old_unit(name: &str) -> bool {
+    GENERATED.contains(&name)
+        || include_str!("migration/original-units.txt")
+            .lines()
+            .filter_map(|line| line.split_ascii_whitespace().next())
+            .any(|unit| unit == name)
+}
+
+/// The first of the product's own units the text names, itself or as the
+/// folder of its drop-ins, as the text has it (old name or new).
+pub(crate) fn unit(why: &str) -> Option<&str> {
+    why.split(|c: char| !c.is_ascii_alphanumeric() && !"@._-".contains(c))
+        .map(|word| word.trim_end_matches('.'))
+        .map(|word| word.strip_suffix(".d").unwrap_or(word))
+        .find(|word| {
+            is_old_unit(word)
+                || word.strip_prefix("pai").is_some_and(|rest| {
+                    is_old_unit(&format!("lamp{rest}")) || is_old_unit(&format!("lampos{rest}"))
+                })
+        })
+}
+
+/// The entry of `/run` that [`crate::migration::job`]'s check of the
+/// runtime paths names, always one the product's own boot rules list.
+pub(crate) fn run_entry(why: &str) -> Option<&str> {
+    let (_, name) = why.split_once("unverified product runtime path /run/")?;
+    (!name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-/".contains(&b)))
+    .then_some(name)
+}
+
 /// The name for a round's end; none for one that was not stopped.
 pub(crate) fn detail(outcome: &Outcome) -> Option<&'static str> {
     match outcome {
@@ -426,6 +475,47 @@ mod tests {
         assert!(unnamed.is_empty(), "no name for {unnamed:#?}");
     }
 
+    /// Only the product's own units are named, under either name, and never
+    /// an app's.
+    #[test]
+    fn a_line_names_the_product_unit_it_is_about() {
+        for (line, want) in [
+            (
+                "unknown, duplicate or unloaded unit: lamp-voice.service",
+                Some("lamp-voice.service"),
+            ),
+            (
+                "unverified migration setting /etc/systemd/system/lamp-body.service.d/x.conf",
+                Some("lamp-body.service"),
+            ),
+            (
+                "pai-voice.service: missing, changed or stale unit",
+                Some("pai-voice.service"),
+            ),
+            (
+                "need active legacy target and health with candidate target inactive: pai.target",
+                Some("pai.target"),
+            ),
+            (
+                "gateway: lamp-hermes-gateway.service.",
+                Some("lamp-hermes-gateway.service"),
+            ),
+            ("unknown activation state: lamp-app@diary.service", None),
+            ("/home/somebody/mine.service did something new", None),
+        ] {
+            assert_eq!(unit(line), want, "{line}");
+        }
+        assert_eq!(
+            run_entry("unverified product runtime path /run/pai-locks/motor"),
+            Some("pai-locks/motor")
+        );
+        assert_eq!(run_entry("unverified product runtime path"), None);
+        assert_eq!(
+            run_entry("unverified product runtime path /run/a b;c=d"),
+            None
+        );
+    }
+
     /// Journal lines as the updater writes them.
     #[test]
     fn a_journal_line_gets_its_own_name_and_an_unknown_one_is_other() {
@@ -459,6 +549,18 @@ mod tests {
             ("the setup walk is under way", "setup_walk"),
             ("independent recovery is not ready: x", "recovery_not_ready"),
             ("unverified product runtime path", "runtime_path"),
+            (
+                "unverified product runtime path /run/pai-bus",
+                "runtime_path",
+            ),
+            (
+                "need active legacy target and health with candidate target inactive: pai.target",
+                "target_state",
+            ),
+            (
+                "incomplete product observation: lamp-health.service",
+                "observation_incomplete",
+            ),
             ("installed unit changed", "units_changed"),
             ("unverified agent entry point", "agent_entry"),
             ("invalid robot profile pair", "robot_profile"),

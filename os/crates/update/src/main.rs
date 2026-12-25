@@ -960,7 +960,10 @@ fn seconds(
 /// One try of the automatic migration, on `update/status` (#12192): its
 /// job started is said as `switching` the build it goes to; a try it
 /// deferred ends `refused` for that build, its reason the step it reached
-/// ([`pai_update::migration::job::Said`]), never the deferral's text.
+/// ([`pai_update::migration::job::Said`]) and the fixed names the old
+/// product's cloud part would drop elsewhere
+/// ([`pai_update::status::Telling::finish_beside_old`]), never the
+/// deferral's text.
 fn tell_migration(
     records: &std::path::Path,
     telling: &mut pai_update::status::Telling,
@@ -984,7 +987,7 @@ fn tell_migration(
             );
             result.sequence = said.build.map(|build| build.sequence);
             pai_update::status::step_up_held(records, &mut result);
-            telling.finish(&refused, result);
+            telling.finish_beside_old(&refused, result);
         }
     }
 }
@@ -2622,7 +2625,7 @@ mod migration_detail_tests {
             assert_eq!(
                 (
                     last.sequence,
-                    last.reason.as_deref(),
+                    last.reason.as_deref().and_then(|r| r.split(';').next()),
                     last.detail.as_deref()
                 ),
                 (sequence, Some("switching"), Some(detail)),
@@ -2650,6 +2653,16 @@ mod migration_detail_tests {
             assert_eq!(
                 (last.outcome.as_str(), last.sequence, last.detail.as_deref()),
                 ("refused", Some(25181), Some(detail))
+            );
+            // The old product's cloud part passes on only `reason`.
+            let updater = status.updater.unwrap();
+            assert_eq!(
+                last.reason.unwrap(),
+                format!(
+                    "switching;detail={detail};updater={}/{}",
+                    updater.level,
+                    updater.sha12.unwrap()
+                )
             );
         }
     }

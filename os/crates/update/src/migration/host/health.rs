@@ -529,8 +529,13 @@ fn snapshot(
             before.completed.insert(old.to_owned());
         }
     }
-    if !left.is_empty() || !before.live.contains("lamp-health.service") {
-        return Err("incomplete product observation".into());
+    let health = "lamp-health.service";
+    if let Some(name) = left
+        .first()
+        .map(String::as_str)
+        .or((!before.live.contains(health)).then_some(health))
+    {
+        return Err(format!("incomplete product observation: {name}"));
     }
     loop {
         let mut next = BTreeSet::new();

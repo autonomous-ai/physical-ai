@@ -5087,11 +5087,34 @@ once the envelope was read), and its `reason` is the step it reached
 | `fetching` | the rollout grant: none yet, or the lamp is outside its share |
 | `switching` | after the grant, up to starting the job |
 
+21233's cloud part was built before `detail`, `updater` and `hardware`, so
+it drops all three, and it passes `reason` on as it comes. So a deferred
+try's `reason` also carries them after the step, as `;name=value`
+(`status::Telling::finish_beside_old`), for example
+`switching;detail=unit_snapshot;unit=lamp-voice.service;updater=20/e8c98f392f77;hat=v1/board;body=unknown;sound=c-media+usb-mic`:
+
+| Name | What it says |
+|---|---|
+| `detail` | what stopped the try ([the names](#why-a-round-was-refused)) |
+| `unit` | the first of the product's own units the journal's reason names, if any |
+| `run` | the entry of `/run` that a `runtime_path` stop is about, if it names one |
+| `before` | why the last move was put back, by the same names as `detail`: only with a `migration-reversed.json` that keeps a failure and was not the person's own return |
+| `updater` | the running updater's level and the first 12 hex of its hash |
+| `hat`, `body`, `sound` | the [hardware](#the-lamps-hardware), `hat` with where it was read and the sound cards joined by `+` |
+
+A name with nothing to say is left out. Only fixed names, units and entries
+the product itself lists, and the hash are said, never an app's unit or the
+reason's text. A reader takes the step up to the first `;`. 21233's update
+alert knows only the bare step names, so its alert for such a try has no
+code. A renamed lamp's `reason` stays a bare name. A lamp on the old product
+whose `reason` is still bare runs an updater from before this.
+
 A lamp below 21233 that installs the signed 21233 step goes through the
 checks again after it, so a try that stops there says `checking`.
 
 The same deferral every 900 s is the same end, so the old product's alerts
-tell it once, and again only when the step changes. With Auto update off
+tell it once for each build the feed offers, not again as its step or facts
+change: they can't read a `reason` that carries facts. With Auto update off
 the try still ends `not-quiet`, its build waiting for Update now. The
 deferral's own text stays in lamp-update's journal, as `automatic
 migration deferred: …`.
