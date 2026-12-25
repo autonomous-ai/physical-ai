@@ -6355,6 +6355,13 @@ fn conversation_with_gate_inner(
                     .reply
                     .as_ref()
                     .map(|current| current.cloud.session);
+                // What was said of it is told now: no line may come.
+                if let (Some(bus), Some(cut)) = (bus_out.as_mut(), &cancellation.reply) {
+                    if cut.sounded {
+                        bus.sounded(cut.owner.turn());
+                    }
+                    bus.cut(cut.owner.turn(), monotonic_us());
+                }
                 // How much of that answer was played, for the next line on
                 // its session (`PAI_SAID_AS_HEARD`).
                 if let Some(cut) = stop_cut_of(said_as_heard, cancellation.reply.as_ref()) {
