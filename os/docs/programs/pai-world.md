@@ -73,6 +73,7 @@ Everywhere but in `happened` it says times, counts and states only: never a word
 | `room/stood_up` | – | `pai-eyes` |
 | `schedule/due` | – | `pai-schedule` |
 | `schedule/next` | – | `pai-schedule` |
+| `setup/meeting` | – | – |
 | `setup/zone` | – | `pai-setup` |
 | `skills/impulses` | kept | `pai-skills` |
 | `stop/heard` | event | `pai-stop` |

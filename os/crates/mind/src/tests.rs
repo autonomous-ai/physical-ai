@@ -6036,6 +6036,34 @@ fn the_talker_is_told_what_is_so_now_once_and_in_the_thinkings_words() {
     assert!(!told.contains("resumed"), "{told}");
 }
 
+/// A new lamp is told what it has not met yet, once, in words and not as numbers beside them, and
+/// never what to do about it (contract 0.212).
+#[test]
+fn a_new_lamp_is_told_what_it_has_not_met_yet() {
+    let told = |meeting: Value| now_note(&json!({"at_ms": 100_000, "self": {"meeting": meeting}}));
+    assert_eq!(
+        told(json!({"updating": true})),
+        "\nYou are new here: nobody has talked with you yet.\nYou have not yet seen anybody well, \
+         learned anybody's face, had your head touched, or been called by your name.\nYou are being \
+         updated, and will start again when it is done."
+    );
+    assert_eq!(
+        told(json!({"began_ms": 5, "seen_ms": 1, "called_ms": 4, "updating": false})),
+        "\nYou are new here: this is your first talk with anybody.\nYou have not yet learned \
+         anybody's face or had your head touched."
+    );
+    assert_eq!(
+        told(
+            json!({"began_ms": 5, "ended_ms": 9, "seen_ms": 1, "face_ms": 2, "called_ms": 4,
+            "updating": false})
+        ),
+        "\nYou have not yet had your head touched."
+    );
+    assert_eq!(now_note(&json!({"at_ms": 100_000, "self": {}})), "");
+    let world = json!({"self": {"meeting": {"updating": false}, "health": "ok"}});
+    assert_eq!(told_world(&world), json!({"self": {"health": "ok"}}));
+}
+
 /// With nobody seen here the talker is told when it last saw a face, and when someone last spoke or
 /// touched it, so it neither says they are back nor that nobody is there (the PM's screen test, 24
 /// Dec: "back in their chair", to an empty chair).

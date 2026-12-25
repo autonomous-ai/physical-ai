@@ -1,6 +1,6 @@
 # The first talk of a new lamp
 
-A page to read before any code (#12831). It takes a contract number once it is read. It adds no rule.
+The page behind contract 0.212 (#12831). It adds no rule.
 
 **Today.** `pai-voice` leads setup itself: the walk (`crates/voice/src/onboarding.rs`, about 40,000 lines with its folder) keeps the steps, says fixed lines, waits by fixed times and reads answers by word lists in seven languages. Two of its steps ask the model for functions that `pai-mind` doesn't have, `setup_step` and `remember_my_face`. So since `pai-mind` answers the talk, a new lamp asks a person's name and keeps no face with it. (By reading the code; not tried on a lamp.)
 
@@ -21,7 +21,7 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 
 ## The contract
 
-- **`setup/meeting`**, new, kept: `{set_up_ms, began_ms?, ended_ms?, seen?, face?, petted?, called?, updating}`. Each of the four is the time it came true, or absent.
+- **`setup/meeting`**, new, kept: `{began_ms?, ended_ms?, seen_ms?, face_ms?, petted_ms?, called_ms?, updating}`. Each of the four is the time it came true, or absent.
 - **Who says it:** `pai-setup meeting`, a small service of `pai-setup`'s that waits on the bus as its `watch-reset` does. (`pai-setup` itself stops once setup is done.) It keeps the facts in `/var/lib/pai-setup/meeting.json`, so a restart asks nothing again. It works out nothing: it copies what the four owners and `pai-world` say. With all four true, the talk over and no update owed, it has nothing left to do and ends.
 - **The first talk is going on** from `began_ms` to `ended_ms`: from the first `conversation` on `world/events` after setup until a `world/state` newer than `began_ms` says `conversation_open` is false. `pai-world` says `conversation` only once a person has a part in it, so the lamp's own words in an empty room begin nothing (`conversation_open` is true for those too). Once, for good. A later talk about something still open is a talk as any other. There is no time limit, and nobody has to say "enough".
 - **The end is read from the kept state, never from an event,** so neither this service nor `pai-world` can miss it by starting again in the middle of a talk.
@@ -34,15 +34,17 @@ They are the four steps of the walk in use, as facts. Each is true once its owne
 
 ## What both minds are told
 
-One line, from the one function that already tells the talk and the thinking how things are now (`pai_mind::now::Now`), with only what is still open:
+A few words, from the one function that already tells the talk and the thinking how things are now (`pai_mind::now::Now`), with only what is still open:
 
-> You are new here: you were set up 3 min ago. You have not yet seen anybody well, learned anybody's face, had your head touched, or been called by your name.
+> You are new here: nobody has talked with you yet. You have not yet seen anybody well, learned anybody's face, had your head touched, or been called by your name.
+
+Once the first talk has begun, the first sentence is `You are new here: this is your first talk with anybody.` After it, that one goes. How long ago it was set up isn't told: a new lamp's clock may not be right yet.
 
 While `updating`, after it:
 
 > You are being updated, and will start again when it is done.
 
-Nothing says what to ask, in which order, or when to stop. This line is what is counted first.
+Nothing says what to ask, in which order, or when to stop. These words are what is counted first.
 
 ## Who reads the walk today, and what each gets
 
