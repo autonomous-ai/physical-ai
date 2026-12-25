@@ -14434,6 +14434,70 @@ fn a_move_ended_by_another_height_says_so() {
     assert_eq!(told(crate::moves::ARM_TIRED), "servo");
 }
 
+/// Expression's rest layer, moved well over [`REST_DRIFTED`] in the run's first seconds: a drift
+/// that holds off a shift at rest for [`SHIFT_QUIET`].
+fn rest_drifts(now: Duration) -> Option<[f32; 3]> {
+    Some([
+        if now < Duration::from_millis(500) {
+            0.0
+        } else {
+            -30.0
+        },
+        0.0,
+        0.0,
+    ])
+}
+
+/// A move ended by a wire that is silent for long says so also within [`SHIFT_QUIET`] of a drift
+/// of the rest layer. On the virtual lamp (25 Dec, a busy Mac) such an end gave no reason.
+#[test]
+fn a_move_ended_blind_soon_after_a_drift_says_so() {
+    let run = |silent: Option<Duration>| {
+        let mut nod = once(Duration::from_secs(1), false);
+        skill_run(
+            14,
+            standing(100, 5),
+            gesture_limits(),
+            |lamp| {
+                lamp.silent_from = silent;
+                lamp.silent_until = silent.map(|from| from + Duration::from_millis(300));
+            },
+            || Some((Mood::Resting, 0)),
+            move |now| Asked {
+                expression: rest_drifts(now),
+                ..nod(now)
+            },
+        )
+    };
+    let (_, fates, steps) = run(None);
+    assert_eq!(fates.len(), 1, "{fates:?}");
+    let mut played = steps.iter().filter(|s| s.2 == Some("nod")).map(|s| s.0);
+    let began = played.next().unwrap();
+    let ended = played.next_back().unwrap();
+    let (report, fates, _) = run(Some(began + (ended - began) / 2));
+    assert_eq!(report.gestures_dropped, 1, "{report:?} {fates:?}");
+    assert_eq!(
+        fates,
+        [
+            ("nod", "taken: it was folded and stood up for it"),
+            ("nod", GESTURE_BLIND_FATE),
+        ]
+    );
+}
+
+/// A move asked while another is on its way home is laid over it also within [`SHIFT_QUIET`] of
+/// a drift of the rest layer.
+#[test]
+fn a_blend_is_taken_soon_after_a_drift() {
+    let limits = blend_limits(None);
+    let ask = asked_b_at(limits);
+    let (report, fates, _) = blended_steps(limits, ask, Duration::from_secs(30), |now| Asked {
+        expression: rest_drifts(now),
+        ..Asked::default()
+    });
+    assert_eq!(report.blends.taken, 1, "{:?} {fates:?}", report.blends);
+}
+
 /// A lamp kept asleep, never standing, plays no gesture asked of it: the lower stands a gesture
 /// may play from don't include none.
 #[test]

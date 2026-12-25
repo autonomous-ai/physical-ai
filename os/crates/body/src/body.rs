@@ -9749,7 +9749,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             (Some(_), None) => {}
             (None, _) => rest_average = None,
         }
-        let settled = drifted_at.is_none_or(|at| now.saturating_sub(at) >= SHIFT_QUIET);
+        let no_drift = drifted_at.is_none_or(|at| now.saturating_sub(at) >= SHIFT_QUIET);
         // Under `Limits::presence` (#7301): livelier for a while after talk
         // or an arrival, two energy levels above the owner's and then one,
         // in the waits and the arm's sag only, never the speed or the stand.
@@ -9791,7 +9791,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 // #7749: none begins while a new energy level waits.
                 Some(due)
                     if now >= due
-                        && settled
+                        && no_drift
                         // Nor while the gate holds the motors.
                         && !asked_now.held_still
                         && !level_waits
