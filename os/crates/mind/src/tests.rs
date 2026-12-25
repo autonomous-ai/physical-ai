@@ -1069,12 +1069,13 @@ fn a_large_world_view_is_cut_to_its_bytes() {
 #[test]
 fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
     for big in [0, MOST_WORLD_BYTES] {
-        let without = json!({"people": "x".repeat(big), "self": {"playing": null}, "turn": "none"});
+        let without = json!({"people": "x".repeat(big), "self": {"playing": null}, "focus": {}});
         let mut with = without.clone();
         with["signals"] = json!({"mind": {"at_us": 9, "thinking": true, "since_us": 3}});
         with["happened"] = json!({"n": 1, "entries": []});
         with["memory"] = json!({});
         with["self"]["motors"] = json!({"folds_at_c": 69, "motors": [{"name": "elbow"}]});
+        with["focus"]["line"] = json!("l-1");
         let told = |world: &Value| prompt(Some(world), None, &[]);
         assert_eq!(told(&with), told(&without));
     }
