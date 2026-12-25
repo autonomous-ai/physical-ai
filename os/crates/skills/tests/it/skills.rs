@@ -498,6 +498,31 @@ fn retired_core_nudges_stay_quiet_on_upgrade_but_installable_copies_load() {
     );
 }
 
+/// An update leaves a dropped core skill's folder on the lamp, and refuses a build whose loader
+/// can't take it. So each one 21233 shipped that is no product skill now must load or be passed over.
+#[test]
+fn core_skills_dropped_since_21233_refuse_no_update() {
+    let bundle: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../update/tests/fixtures/21233/lamp-product-skills.fixture"
+    ))
+    .unwrap();
+    let root = tempfile::tempdir().unwrap();
+    for file in bundle["files"].as_array().unwrap() {
+        let path = file["path"].as_str().unwrap();
+        let (name, _) = path.split_once('/').unwrap();
+        if pai_update::install::PRODUCT_SKILLS.contains(&name) {
+            continue;
+        }
+        let at = root.path().join(path);
+        fs::create_dir_all(at.parent().unwrap()).unwrap();
+        fs::write(at, file["text"].as_str().unwrap()).unwrap();
+    }
+    assert!(root.path().join("reminders/skill.toml").is_file());
+    let (live, errors) = pai_skills::load_all(root.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    assert!(live.iter().all(|skill| skill.name != "reminders"));
+}
+
 #[test]
 fn every_skill_folder_says_its_kind_and_version() {
     let skills: Vec<_> = pai_skills::load_each(&skills_root())
