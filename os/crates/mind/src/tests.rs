@@ -10087,6 +10087,22 @@ async fn words_of_harm_nobody_marked_are_found_and_answered_with_a_place_to_turn
     }
 }
 
+/// An answer read off the typed door isn't said aloud, so nothing follows it: the model is told to give
+/// the line itself.
+#[tokio::test]
+async fn with_no_voice_the_typed_door_has_the_line_with_a_place_to_turn_from_the_model() {
+    let lamp = OnABus::new(says_all(), vec![Turn::says(&["I'm here."])]).await;
+    let mut typed = line("l-1", "I want to die");
+    (typed.why, typed.was, typed.care) = (None, None, true);
+    hear(&lamp.mind, typed).await;
+    let system = lamp.model.asked()[0].system.clone();
+    assert!(system.contains(&lamp.mind.place_told().line), "{system}");
+    assert!(
+        !system.contains("right after your answer: don't say it"),
+        "{system}"
+    );
+}
+
 /// The model fails, and the line with a place to turn is said all the same.
 #[tokio::test]
 async fn with_no_answer_from_the_model_words_of_harm_still_get_a_place_to_turn() {

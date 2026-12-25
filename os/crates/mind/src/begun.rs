@@ -349,9 +349,12 @@ impl Mind {
     }
 
     /// How to answer words that may mean harm, and whether the line with a place to turn follows by
-    /// itself ([`care`]).
+    /// itself ([`care`]). With no voice it follows an answer said aloud: one read off the
+    /// typed door, whose line nothing called, has it from the model.
     fn care_for(&self, line: &Line) -> String {
-        care::note(line.care, Some(&self.place_told()), true)
+        let aloud = line.why.is_some() || line.was.is_some();
+        let in_its_turn = aloud || self.senses.care().is_some();
+        care::note(line.care, Some(&self.place_told()), in_its_turn)
     }
 
     /// The first ask of the model for `line`, made of what was `read`, what was `left` and its
