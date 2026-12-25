@@ -1571,12 +1571,6 @@ impl MindDecision {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
     }
 
-    /// Whether the talk's model answered: a line got words or acts, which only the model gives. A
-    /// moment's words may be plain ones, said without it.
-    pub fn model_answered(&self) -> bool {
-        self.cause == MindCause::Line && (self.said || !self.acts.is_empty())
-    }
-
     pub fn check(&self) -> Result<(), Invalid> {
         check_id("id", &self.id)?;
         check_id("cause_id", &self.cause_id)?;

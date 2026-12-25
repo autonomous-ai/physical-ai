@@ -109,8 +109,7 @@ pub fn cause_name(cause: Cause) -> &'static str {
 }
 
 /// A failed step's wait before the next, doubling while failures run, so a relay that refuses
-/// or is down isn't asked once a second. It ends as the talk's model answers
-/// ([`Fresh::model_answered`]).
+/// or is down isn't asked once a second.
 pub const FAILED_WAIT: Duration = Duration::from_secs(5);
 /// The longest wait after failures in a row.
 pub const FAILED_WAIT_MOST: Duration = Duration::from_secs(60);
@@ -263,9 +262,6 @@ pub struct Fresh {
     /// What came of what a step asked to know, from the web ([`crate::lookup`]): told
     /// while there is room, never a change.
     pub found: Vec<crate::lookup::Found>,
-    /// The talk's model answered a person's line (`mind/decision`): after a failed step, the way to
-    /// a model is open again.
-    pub model_answered: bool,
     /// The id of the newest change among these: an event's ref.
     pub cause_id: Option<String>,
 }
@@ -927,8 +923,6 @@ pub struct Stream {
     run: String,
     /// When the clock's next step is due; none before the first poll awake.
     due_us: Option<u64>,
-    /// When the talk's model last answered ([`Fresh::model_answered`]).
-    model_answered_us: Option<u64>,
     /// An event came while a step ran: the next step starts as soon as it ends.
     pending: bool,
     /// Failed steps in a row, for [`failed_wait`].
@@ -1068,7 +1062,6 @@ impl Stream {
             next_id: 1,
             run: String::new(),
             due_us: None,
-            model_answered_us: None,
             pending: false,
             failures: 0,
             past: std::collections::VecDeque::new(),
@@ -1920,11 +1913,6 @@ impl Stream {
             self.carried_us = None;
         }
         self.keep_to_room();
-        if fresh.model_answered {
-            self.model_answered_us = Some(now_us);
-            // Whatever wait a failed step left is over.
-            self.due_us = None;
-        }
         for (line, called) in std::mem::take(&mut fresh.called) {
             self.called.retain(|(of, _)| *of != line);
             self.called.push((line, called));
@@ -2318,14 +2306,15 @@ impl Stream {
             }
             let failed = matches!(out.last(), Some(Out::Failed(..)));
             self.failures = if failed { self.failures + 1 } else { 0 };
-            // Not when the talk's model answered since this step began: the way is open again.
-            let open = self.model_answered_us.is_some_and(|at| at > running.at_us);
-            let wait = if failed && !open {
-                failed_wait(self.failures)
-            } else {
-                Duration::ZERO
-            };
-            self.due_us = Some(now_us + wait.as_micros() as u64);
+            self.due_us = Some(
+                now_us
+                    + if failed {
+                        failed_wait(self.failures)
+                    } else {
+                        Duration::ZERO
+                    }
+                    .as_micros() as u64,
+            );
         }
         // A summary waiting is swapped in between two steps, before the next starts: a stream
         // that never stops has no other quiet moment.
