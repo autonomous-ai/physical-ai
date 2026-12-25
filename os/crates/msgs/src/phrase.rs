@@ -130,7 +130,10 @@ pub struct VoiceCare {
 impl VoiceCare {
     pub const TYPE: &str = "pai_msgs/VoiceCare";
     pub const VERSION: u32 = 1;
+    /// Stays on the lamp ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it.
     pub const TOPIC: &str = "voice/care";
+    /// Its one writer, as the kernel names it.
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-voice.service", "root")];
     /// How often it is said, beside on a change.
     pub const EVERY: std::time::Duration = std::time::Duration::from_secs(1);
 
