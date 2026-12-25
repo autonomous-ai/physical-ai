@@ -405,6 +405,10 @@ impl Mind {
         system.push_str(&own_lines_note(&read.own, line.face.as_deref(), world));
         system.push_str(&aware_note(read.aware.as_deref().unwrap_or(SEES_NOTHING)));
         system.push_str(who_note(&line.line, line.face.as_deref(), line.why, world));
+        // Such words themselves come with how to answer them.
+        if !line.care {
+            system.push_str(&self.hard_note(to));
+        }
         system.push_str(&earlier_note(line, world, clock::now_us()));
         system.push_str(&over_note(line));
         system.push_str(name_note(line));

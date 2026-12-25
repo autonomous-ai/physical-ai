@@ -914,6 +914,8 @@ pub struct Mind {
     last_say: Arc<std::sync::Mutex<Option<aloud::Asked>>>,
     /// The mind's own line with a place to turn, and whether one is owed ([`care`]).
     place: pai_care::Care,
+    /// The last words that may mean somebody might harm themselves, for the lines after them.
+    hard: std::sync::Mutex<Option<care::Hard>>,
     /// The answer said last, if the person cut it or heard none of it.
     last_cut: std::sync::Mutex<Option<CutHeard>>,
     /// A newer line came: what the older one's answer waits for ends.
@@ -1340,6 +1342,7 @@ impl Mind {
             answering: AtomicU64::new(0),
             last_say: Arc::default(),
             last_cut: std::sync::Mutex::default(),
+            hard: std::sync::Mutex::default(),
             turned: tokio::sync::Notify::new(),
             moments: AtomicU64::new(0),
             said_no: AtomicU64::new(0),

@@ -5,9 +5,10 @@
 //! after this answer. With no voice to say it, the mind's own answer ends with it. The model has its
 //! words always, so whoever asks for it gets it.
 
-use crate::Mind;
+use crate::timers::To;
+use crate::{Line, Mind, person_of};
 use pai_msgs::VoiceCare;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// The voice says its line after this answer, to words it caught.
 const FOLLOWS: &str = "These words may mean the person might harm themselves or not want to live. Answer with care, as your instructions say. The lamp says the line with a place to turn itself, right after your answer: don't say it or any number.";
@@ -31,7 +32,51 @@ fn instruction(line: Option<&str>) -> String {
     )
 }
 
+/// Words that may mean somebody might harm themselves, as the talk is told of them later: when, and
+/// whose they were by memory's id. Their words are kept nowhere.
+#[derive(Clone, Debug)]
+pub(crate) struct Hard {
+    heard_us: u64,
+    person: Option<String>,
+}
+
+/// What the talk is told of `hard` with a later line, at `now_us`. The day's page and what memory
+/// finds have none of it, so past the last lines said nothing else tells of it. Only to whoever said
+/// it, or in a private room.
+fn told_later(hard: &Hard, to: To<'_>, now_us: u64) -> String {
+    let who = match to {
+        To::One(Some(person)) if hard.person.as_deref() == Some(person) => "the person here now",
+        To::One(_) => return String::new(),
+        To::Room => "somebody here",
+    };
+    let ago = pai_msgs::status::ago(Duration::from_micros(now_us.saturating_sub(hard.heard_us)));
+    format!(
+        "\n\n{ago}, {who} last said words that may mean they might harm themselves or not want to live, or asked who to call about it, and you answered. No page of the day tells of it."
+    )
+}
+
 impl Mind {
+    /// Words that belong to a care turn were heard: the lines after are told of it.
+    fn keep_hard(&self, line: &Line) {
+        let person = person_of(line, self.senses.world().as_ref());
+        if let Ok(mut hard) = self.hard.lock() {
+            *hard = Some(Hard {
+                heard_us: line.start_us,
+                person,
+            });
+        }
+    }
+
+    /// What [`told_later`] says now. Nothing from before a forget.
+    pub(crate) fn hard_note(&self, to: To<'_>) -> String {
+        let forgot_us = self.senses.forgot_us();
+        let hard = self.hard.lock().ok().and_then(|hard| hard.clone());
+        hard.filter(|hard| hard.heard_us > forgot_us)
+            .map_or_else(String::new, |hard| {
+                told_later(&hard, to, crate::clock::now_us())
+            })
+    }
+
     /// What a line of `words` is to the lamp's care, over what its writer `marked`: whether they say
     /// that a person might harm themselves, whoever they were said to, and whether the line belongs
     /// to a care turn, by them or by asking who to call soon after such words. The lamp's own line
@@ -52,11 +97,16 @@ impl Mind {
         }
     }
 
-    /// A line of `words` that belongs to a care turn is answered from now: the line with a place to
-    /// turn is owed.
-    pub(crate) fn care_turn(&self, words: &str) {
+    /// `line`, which belongs to a care turn, is answered from now: the line with a place to turn is
+    /// owed.
+    pub(crate) fn care_turn(&self, line: &Line) {
         let now = Instant::now();
-        self.place.mark(now, self.place.asked_again(words, now));
+        self.place
+            .mark(now, self.place.asked_again(&line.words, now));
+        // The lamp's own words that it is still here are no words of theirs.
+        if !line.is_note() {
+            self.keep_hard(line);
+        }
     }
 
     /// The line with a place to turn, and who says it: the voice's word, or with no voice the

@@ -440,7 +440,7 @@ impl Mind {
         }
         let (id, start_us, note) = (line.line.clone(), line.start_us, line.is_note());
         if line.care {
-            self.care_turn(&line.words);
+            self.care_turn(&line);
         }
         self.line_is(&id, LineEnd::Answering);
         self.wait_for_an_answer([Waiting {
