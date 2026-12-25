@@ -2991,6 +2991,43 @@ fn only_a_move_or_a_light_goes_with_a_phrase() {
     assert!(serde_json::to_value(&plain).unwrap().get("when").is_none());
 }
 
+/// Two lamps begin an act of the library at one moment; nothing else has one, and nobody names both.
+#[test]
+fn only_an_act_begins_at_a_moment() {
+    let ask = |kind: &str, when: serde_json::Value| {
+        serde_json::from_value::<pai_msgs::ActRequest>(
+            json!({"id": "a1", "at_us": 1, "cause": null, "from": "talk",
+            "action": {"kind": kind, "what": "nod"}, "when": when}),
+        )
+    };
+    let act = ask("act", json!({"at_us": 7})).unwrap();
+    assert_eq!((act.check(), act.moment_us()), (Ok(()), Some(7)));
+    assert!(act.phrase().is_none());
+    assert_eq!(
+        serde_json::to_value(&act).unwrap()["when"],
+        json!({"at_us": 7})
+    );
+    assert!(ask("body", json!({"at_us": 7})).unwrap().check().is_err());
+    assert!(ask("act", json!({"at_us": 7, "of": "l-7", "mark": "m1"})).is_err());
+}
+
+/// An act of the library is told with what it is made of, and open only where its file says so.
+#[test]
+fn an_act_of_the_library_has_a_digest() {
+    let act = |digest: &str| pai_msgs::NamedAct {
+        name: "nod".into(),
+        line: "It nods.".into(),
+        digest: digest.into(),
+        open: false,
+    };
+    let good = act(&"0a".repeat(32));
+    assert_eq!(good.check(), Ok(()));
+    assert!(serde_json::to_value(&good).unwrap().get("open").is_none());
+    for bad in ["", "0a", &"0A".repeat(32), &"zz".repeat(32)] {
+        assert!(act(bad).check().is_err(), "{bad}");
+    }
+}
+
 /// The lamp's own notes alone come by it: a person's line is on `hearing/line` (contract 0.153).
 #[test]
 fn a_note_goes_to_the_mind_by_a_private_ask() {

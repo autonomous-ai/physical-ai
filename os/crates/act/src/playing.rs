@@ -8,6 +8,8 @@ pub(crate) struct Playing {
     pub(crate) request: ActRequest,
     script: acts::Script,
     begun_us: u64,
+    /// When its first ask went to its part: the act is seen from then.
+    seen_us: Option<u64>,
     /// The script's own names of its asks; an ask's place here is its number in its id on the bus.
     names: Vec<String>,
     /// The asks whose end hasn't come, by their ids.
@@ -115,13 +117,17 @@ impl Act {
         if let Some(older) = self.playing.take() {
             self.act_over(older, Went::Cut, "instead", now_us);
         }
-        let args = request.action.args.clone().into_iter().collect();
+        let mut args = request.action.args.clone();
+        // Who asks, and how much it matters, are said to `pai-act`: the act's own function has no such words.
+        args.retain(|name, _| ![ActRequest::SOURCE, ActRequest::PRIORITY].contains(&name.as_str()));
+        let args = args.into_iter().collect();
         match self.library.begin(request.action.what.trim(), args) {
             Ok(script) => {
                 self.playing = Some(Playing {
                     request,
                     script,
                     begun_us: now_us,
+                    seen_us: None,
                     names: Vec::new(),
                     open: Vec::new(),
                     asked: Vec::new(),
@@ -156,6 +162,10 @@ impl Act {
             return;
         }
         playing.let_go = !has;
+        if (playing.request.moment_us()).is_some_and(|at_us| now_us < at_us) {
+            self.playing = Some(playing);
+            return;
+        }
         // One line a turn: whatever a script asks, the stops and everybody else's asks are read between.
         if !playing.done {
             let line = match playing.script.next() {
@@ -237,6 +247,7 @@ impl Act {
         }
         match &taken {
             turns::Taken::Given(ask) => {
+                playing.seen_us.get_or_insert(now_us);
                 if kind == ActionKind::Light {
                     let holds = matches!(ask, turns::Ask::Light { back: false, .. })
                         && !request.action.args.contains_key("lasts_ms");
@@ -293,7 +304,12 @@ impl Act {
         self.give_back(&id, over);
         (self.note)(format!("act {id}: over ({went:?} {why})"));
         if let Some(ended) = Ended::of(&playing.request) {
-            self.end(ended, went, why, now_us);
+            let mut end = ended.outcome(went, why, now_us);
+            let took_us = playing
+                .seen_us
+                .map_or(0, |at_us| now_us.saturating_sub(at_us));
+            end.took_ms = took_us / 1_000;
+            self.tell_end(&end, now_us);
         }
     }
 }
@@ -358,8 +374,9 @@ mod tests {
                     let _ = body.reply(asked, Ok(json!({"accepted": true})));
                 }
             });
+            let same = "0a".repeat(32);
             let script = format!(
-                r#"read first; case "$first" in *list*) echo '{{"acts": [{{"name": "sway", "line": "It sways."}}]}}'; exit;; esac; {script}"#
+                r#"read first; case "$first" in *list*) echo '{{"acts": [{{"name": "sway", "line": "It sways.", "digest": "{same}"}}]}}'; exit;; esac; {script}"#
             );
             let mut act = Act::open(&bus, Box::new(|line| eprintln!("{line}"))).unwrap();
             act.library(acts::Library::new(
@@ -492,6 +509,49 @@ mod tests {
         assert!(lamp.lit[1].get("id").is_none_or(Value::is_null));
     }
 
+    /// Two lamps that agreed on a moment begin together: the script is started at once, and what it asks
+    /// first waits for that moment. A stop before it ends the act, and no move comes.
+    #[test]
+    fn an_act_begins_at_its_moment_and_a_stop_before_it_ends_it() {
+        for stopped in [false, true] {
+            let mut lamp = Lamp::new(if stopped { "b4" } else { "b3" }, SWAYS);
+            lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+            let now = pai_ipc::monotonic_us();
+            let at_us = now + 700_000;
+            let asked = json!({"id": "a1", "at_us": now, "cause": "a1", "asked_by": "a1",
+                "from": "talk", "action": {"kind": "act", "what": "sway"}, "when": {"at_us": at_us}});
+            lamp.requests.publish_json(now, &asked).unwrap();
+            lamp.until("its script", |lamp| lamp.act.playing.is_some());
+            if stopped {
+                let now = pai_ipc::monotonic_us();
+                let stop = json!({"id": "stop-1", "at_us": now, "from": "gate", "said_us": now,
+                    "action": {"kind": "stop", "what": "said"}});
+                let request: ActRequest = serde_json::from_value(stop).unwrap();
+                lamp.act.stop(&GateStop::of(&request).unwrap(), now);
+                while pai_ipc::monotonic_us() < at_us + 100_000 {
+                    lamp.turn();
+                }
+                assert_eq!((lamp.moves(), lamp.lit.len()), (0, 0));
+                assert_eq!(lamp.end_of("a1"), [(Went::Cut, Some("stopped".into()))]);
+                continue;
+            }
+            lamp.until("its first move", |lamp| lamp.moves() == 1);
+            assert!(pai_ipc::monotonic_us() >= at_us);
+            assert!(lamp.act.playing.as_ref().unwrap().seen_us.unwrap() >= at_us);
+            for n in 0..2 {
+                lamp.until("a move", |lamp| lamp.moves() == n + 1);
+                let from = Instant::now();
+                while from.elapsed() < Duration::from_millis(60) {
+                    lamp.turn();
+                }
+                lamp.moved(n);
+            }
+            lamp.until("its end", |lamp| !lamp.end_of("a1").is_empty());
+            let end = lamp.ended.iter().find(|end| end.ask == "a1").unwrap();
+            assert!((120..700).contains(&end.took_ms), "{}", end.took_ms);
+        }
+    }
+
     /// A person's stop ends an act whole: its script is gone, its light is given back, and no other
     /// move of it comes.
     #[test]
@@ -577,19 +637,45 @@ mod tests {
         assert_eq!(lamp.end_of("a1"), [(Went::Failed, Some("script".into()))]);
     }
 
+    /// What an act's function is given are its own words, never who asked for it.
+    #[test]
+    fn an_acts_function_is_not_told_who_asked() {
+        let told = r#"case "$first" in *source*|*priority*) echo '{"failed": "told"}';; *size*) echo '{"done": true}';; esac"#;
+        let mut lamp = Lamp::new("b5", told);
+        lamp.until("the list", |lamp| lamp.act.library.has("sway"));
+        let now = pai_ipc::monotonic_us();
+        let request = json!({"id": "s1", "at_us": now, "from": "skill", "action": {"kind": "act",
+            "what": "sway", "args": {"source": "skill:tea", "priority": "normal", "size": 0.5}}});
+        lamp.act
+            .begin(serde_json::from_value(request).unwrap(), now);
+        lamp.until("its end", |lamp| !lamp.end_of("s1").is_empty());
+        assert_eq!(lamp.end_of("s1"), [(Went::Did, None)]);
+    }
+
     /// One act whose name won't do is left out alone, and a list that breaks off is asked for again.
     #[test]
     fn one_bad_name_takes_no_other_act_away() {
         let mut lamp = Lamp::new("a9", "exit");
         let list = r#"read first; if [ ! -e "$0/tried" ]; then touch "$0/tried"; exit; fi
-            echo '{"acts": [{"name": "Wave", "line": "It waves."}, {"name": "bow", "line": "It bows."}]}'"#;
+            D=$(printf '0a%.0s' $(seq 32)); echo '{"acts": [{"name": "Wave", "line": "It waves.", "digest": "'$D'"},
+            {"name": "nap", "line": "It naps.", "digest": "none"},
+            {"name": "bow", "line": "It bows.", "digest": "'$D'", "open": true}]}' | tr -d '\n'; echo"#;
         lamp.act.library(acts::Library::new(
             acts::Runner::Command(vec!["sh".into(), "-c".into(), list.into()]),
             vec![lamp.root.join("lib")],
         ));
         lamp.until("the list", |lamp| lamp.act.library.has("bow"));
         assert!(!lamp.act.library.has("Wave"));
-        assert_eq!(lamp.act.library.left_out.len(), 1);
+        assert_eq!(lamp.act.library.left_out.len(), 2);
+        assert!(lamp.act.library.list.acts[0].open);
+        let before = lamp.act.library.files();
+        std::fs::create_dir_all(lamp.root.join("lib/poses")).unwrap();
+        std::fs::write(lamp.root.join("lib/poses/low.json"), "{}").unwrap();
+        assert_ne!(
+            lamp.act.library.files(),
+            before,
+            "a pose is part of its acts"
+        );
     }
 
     /// An act that has let the head go is still its asker's: a lower rank's act doesn't take its place,

@@ -575,7 +575,7 @@ impl Turns {
         }
         let line = (request.asked_by.as_ref())
             .or(request.action.answers.as_ref())
-            .or(request.when.as_ref().map(|when| &when.of))?;
+            .or(request.phrase().map(|when| &when.of))?;
         found(&self.lines_ended, line)
     }
 
@@ -756,7 +756,7 @@ impl Turns {
             // A move marked in the lamp's words never follows another: played
             // after it, it would land on other words.
             let same_plan = device == Device::Head
-                && request.when.is_none()
+                && request.phrase().is_none()
                 && request.cause.is_some()
                 && request.cause == turn.act.cause
                 && request.source() == turn.source.as_deref()
@@ -778,7 +778,7 @@ impl Turns {
             if !instead && !goes_before(request, turn, device) {
                 // Turning to who spoke is short, and the lamp's first words come within it: the laugh marked on them
                 // waits it out, where it was lost. One only, as a second would land on other words.
-                if request.when.is_some()
+                if request.phrase().is_some()
                     && turn.rank == rank(ActFrom::Attention)
                     && self.following.is_empty()
                 {
@@ -968,7 +968,7 @@ impl Turns {
     /// its own is passed over.
     fn wait_or_pass(&mut self, request: &ActRequest) -> Taken {
         // A mark goes with its phrase, and is never asked for.
-        if request.when.is_none() && by_a_person(request) {
+        if request.phrase().is_none() && by_a_person(request) {
             self.asked.push_back(request.clone());
             return Taken::Waits;
         }
@@ -1318,7 +1318,7 @@ impl Turns {
     /// The speech `of` was cut: a move marked in it that still waits goes no further, or the lamp would laugh after it was
     /// interrupted.
     pub fn speech_cut(&mut self, of: &str) {
-        let marked = |request: &ActRequest| request.when.as_ref().is_some_and(|when| when.of == of);
+        let marked = |request: &ActRequest| request.phrase().is_some_and(|when| when.of == of);
         let (cut, kept): (Vec<_>, Vec<_>) = self.following.drain(..).partition(marked);
         self.following = kept.into();
         self.passed_over
@@ -1748,7 +1748,7 @@ impl Turns {
 /// at most [`holds_us`] of its kind, or [`SAID_LIGHT_US`] for a light marked in the lamp's words, else that.
 fn lasts_us(request: &ActRequest) -> u64 {
     let most = match request.action.kind {
-        ActionKind::Light if request.when.is_some() => SAID_LIGHT_US,
+        ActionKind::Light if request.phrase().is_some() => SAID_LIGHT_US,
         // Another asker's holds as long as it says, as long as any claim may.
         ActionKind::Light if request.source().is_some() => pai_msgs::Claim::MOST_US,
         kind => holds_us(kind),
@@ -1909,7 +1909,7 @@ fn of_a_program(request: &ActRequest) -> bool {
 
 /// A remark the lamp makes by itself, asked for by nobody.
 fn own_remark(request: &ActRequest) -> bool {
-    request.action.kind == ActionKind::Talk && request.when.is_none() && !by_a_person(request)
+    request.action.kind == ActionKind::Talk && request.phrase().is_none() && !by_a_person(request)
 }
 
 /// Why the gate or the world holds a request now, if they do. A person's
@@ -2983,10 +2983,10 @@ mod tests {
             Taken::Given(_)
         ));
         let mut laugh = req("m1", "l1", "talk", "body", "laugh");
-        laugh.when = Some(pai_msgs::ActWhen {
+        laugh.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
             of: "l1".into(),
             mark: "p1".into(),
-        });
+        }));
         assert_eq!(turns.request(&laugh, &open(), no, 1), Taken::Follows);
         for n in 1..=20 {
             let why = if n == 20 { "called" } else { "arrived" };
@@ -3747,10 +3747,10 @@ mod tests {
         let mut turns = Turns::new();
         let marked = |id: &str, mark: &str| {
             let mut request = req(id, "l-7", "talk", "body", "nod");
-            request.when = Some(pai_msgs::ActWhen {
+            request.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
                 of: "l-7".into(),
                 mark: mark.into(),
-            });
+            }));
             request
         };
         let brain = req("s1-0", "s1", "thought", "body", "glance");
@@ -3776,10 +3776,10 @@ mod tests {
         let no = &unjudged;
         let marked = |id: &str, what: &str| {
             let mut request = req(id, "l-7", "talk", "body", what);
-            request.when = Some(pai_msgs::ActWhen {
+            request.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
                 of: "l-7".into(),
                 mark: id.into(),
-            });
+            }));
             request
         };
         let turned = || {
@@ -4206,10 +4206,10 @@ mod tests {
         const { assert!(SAID_LIGHT_US > HOLDS_US && SAID_LIGHT_US < pai_msgs::Claim::MOST_US) };
         let mut marked = req("a1", "l-7", "talk", "light", "dim");
         assert_eq!(lasts_us(&marked), HOLDS_US);
-        marked.when = Some(pai_msgs::ActWhen {
+        marked.when = Some(pai_msgs::ActWhen::Phrase(pai_msgs::ActPhrase {
             of: "l-7".into(),
             mark: "m1".into(),
-        });
+        }));
         assert_eq!(lasts_us(&marked), SAID_LIGHT_US);
         assert!(matches!(
             Turns::new().request(&marked, &open(), &unjudged, 0),
