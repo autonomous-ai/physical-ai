@@ -1,6 +1,7 @@
 //! `pai-ears`: listen to the room microphone and say how loud the room is
 //! and when a sound rises suddenly out of its quiet. See `docs/ears.md`.
 use pai_ears::{BLOCK, Listener, Settings};
+use pai_msgs::SuddenKind;
 use std::{
     io::{self, Write},
     process::ExitCode,
@@ -18,6 +19,8 @@ const HELP: &str = "Listens to the room microphone and says how loud the room is
 
 It publishes ears/level ten times a second (the last 100 ms against the room's quiet),
 ears/sudden when a sound rises suddenly out of the quiet, and how it is on diagnostics.
+With the sound classes (below) a knock, a clap or glass breaking is on ears/sudden by
+name, however quiet it is.
 While the voice says it is speaking, and half a second after, nothing is sudden.
 By default it keeps no sound and writes none down; only metadata leaves it.
 PAI_BUS_AUDIO=on exports raw mic1/audio (16 kHz mono S16LE), only with
@@ -38,7 +41,13 @@ const NAME: &str = "ears";
 /// The journal's line for a sudden sound: levels and lengths, never the sound.
 fn sudden_line(sound: &pai_msgs::SuddenSound) -> String {
     format!(
-        "sudden sound: peak={:.1} floor={:.1} loud_ms={} {}",
+        "sudden sound: {} peak={:.1} floor={:.1} loud_ms={} {}",
+        match sound.what {
+            Some(SuddenKind::Knock) => "knock",
+            Some(SuddenKind::Clap) => "clap",
+            Some(SuddenKind::Glass) => "glass",
+            None => "unnamed",
+        },
         sound.peak_db,
         sound.floor_db,
         sound.loud_ms,

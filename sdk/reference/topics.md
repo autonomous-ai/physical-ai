@@ -835,7 +835,7 @@ What the lamp hears, sees and feels: microphones, sounds, its name, touch, butto
 | [`ears/body`](#topic-ears-body) | `pai_msgs/BodySound` | event | as it happens | off on a product lamp | The bridge excludes this reserved topic (#7685). |
 | [`ears/classes`](#topic-ears-classes) | `pai_msgs/SoundClasses` | latest | at least every 500 ms; each good for 1.5 s | 2.2 a second | Unavailable with no scores, or multi-label speech/music/laughter scores with original window times, completion, capture epoch, model id and own-voice evidence, and in music the likeliest of four st… |
 | [`ears/level`](#topic-ears-level) | `pai_msgs/RoomSound` | latest | at least every 100 ms | 10 a second | The room microphone's last 100 ms in dBFS, the room's quiet (none for the first two seconds), whether the lamp's own voice is in it |
-| [`ears/sudden`](#topic-ears-sudden) | `pai_msgs/SuddenSound` | event | as it happens | none in 4 s | A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began |
+| [`ears/sudden`](#topic-ears-sudden) | `pai_msgs/SuddenSound` | event | as it happens | none in 4 s | A knock, a clap or glass breaking, by name (`what`, and how `sure`, 0.244) and however quiet, or a sound that rose far out of the quiet, with no name: its loudest 20 ms, the quiet, how long it stay… |
 | [`eyes/camera_closed`](#topic-eyes-camera_closed) | `pai_msgs/CameraClosed` | latest | as it happens | none in 4 s | The eyes' receipt for a camera close the voice asked about (`close_receipt` on `voice/camera_permit`, #1802): the voice's token `close` and `released`, whether the last stop of the capture device r… |
 | [`eyes/light`](#topic-eyes-light) | `pai_msgs/EyesLight` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | How light the camera's picture is: the mean luma (`luma`, BT.601, 0 to 255) of the picture each look is made from, said by the eyes at the first look after the camera opens, then once a second and… |
 | [`eyes/near`](#topic-eyes-near) | `pai_msgs/EyesNear` | latest | at least every 600 ms; each good for 1.5 s | not seen on the lamp read | The near face's height as a share of the picture's (`size`, 0 to 1), said by the eyes after each look that finds a face, with no picture, place or identity; read by the voice (someone at the lamp,… |
@@ -1473,22 +1473,26 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/SuddenSound` v1 · **Kind** event · **Rate** as it happens · **Seen** none in 4 s
 
-A sound that rose suddenly out of the quiet: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began
+A knock, a clap or glass breaking, by name (`what`, and how `sure`, 0.244) and however quiet, or a sound that rose far out of the quiet, with no name: its loudest 20 ms, the quiet, how long it stayed loud in 300 ms, whether that was short, how long ago it began
 
 Fields of `SuddenSound` (`crates/msgs/src/ears.rs`):
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `what` | one of `knock`, `clap`, `glass` (may be absent) | — | Its name. |
+| `sure` | number (may be absent) | 0 to 1 | The model's share for that name among all it knows, 0 to 1. |
 | `peak_db` | number | dBFS | Level of the loudest 20 ms of the sound in dBFS. |
-| `floor_db` | number | dBFS | Background level in dBFS when the sound began. |
-| `loud_ms` | integer | ms | Total time above the loudness threshold, by default at least 10 dB over background during a 300 ms window. |
-| `short` | boolean | — | Whether the loud time fell below the short-sound threshold (200 ms by default). |
-| `ago_ms` | integer | ms | Elapsed time from the start of the sound to this report. |
+| `floor_db` | number | dBFS | The room's quiet in dBFS. |
+| `loud_ms` | integer | ms | How long it was 10 dB or more over the quiet: of the 300 ms a loud one is watched, or of the second a named one is in. |
+| `short` | boolean | — | Whether it was loud for under 200 ms. |
+| `ago_ms` | integer | ms | Elapsed time to this report: from its start, or from a named one's loudest moment. |
 
 Example values (made up from the type, not from a lamp):
 
 ```json
 {
+  "what": "knock",
+  "sure": 0.5,
   "peak_db": 0.5,
   "floor_db": 0.5,
   "loud_ms": 1,

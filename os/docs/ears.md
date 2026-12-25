@@ -34,20 +34,37 @@ The voice keeps mic2 to itself; the two parts never share a device.
 | Topic | Type | Kind | What |
 |---|---|---|---|
 | `ears/level` | `RoomSound` | latest, every 100 ms | The last 100 ms in dBFS; the room's quiet (the tenth percentile of the last 30 s heard while the lamp was not speaking; none for the first two seconds); whether the lamp's own voice is in it |
-| `ears/sudden` | `SuddenSound` | event | Its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
+| `ears/sudden` | `SuddenSound` | event | Its name, `what`: `knock`, `clap` or `glass`, and how `sure` that is (0.244; neither for a loud one with no name); its loudest 20 ms, the quiet it rose out of, how long it stayed 10 dB over the quiet in the 300 ms it was watched, whether that was under 200 ms ("short": a knock, a clap) or not (a voice, a chair, music), and how long ago it began |
 | `diagnostics` | `Diagnostic` | every second | `ears`: ok, or an error with why the microphone does not open; the quiet now, how many sudden sounds, overruns. With `PAI_PRIVACY_CONTROLS=on` (the product's), always ok, "microphone observed open" or "closed", with `privacy_controls`, `capture_open_observed`, `capture_observed_us`, `capture_clock_id` and `capture_failures` (`privacy_runtime.rs`) |
 | `ears/classes` | `SoundClasses` | latest, every 500 ms | Only with `PAI_PRIVACY_CONTROLS=on`, or `no-slide` while the person's yes holds on `consent/state` ([privacy-switch.md](privacy-switch.md)): speech, music, laughter, door and footsteps scores (#2562) of the last patch, or why there are none (below, and [sound-events.md](sound-events.md)) ; `own_voice` `present` for a window the lamp spoke into, else `unknown` ([sound-events.md](sound-events.md)) |
 
-**When a sound is sudden.** A 20 ms block at least 30 dB over the quiet
+**A knock, a clap or glass breaking, by name** (contract 0.244). The sound
+model hears every second of the room, however quiet, and a small layer on top
+of it (`names.rs`, `names.csv`) says which of nine kinds is likeliest. If that is
+one of these three, and the half second before it wasn't the same, it is told,
+usually about half a second after it. No bar of loudness and none of sureness keeps it
+back. The other six kinds (keys, steps, a creak, talk, the empty room, anything
+else) are not told. Nothing is told by name in a second the lamp spoke into, nor
+while the sound classes don't run (no yes to room sounds, no model).
+
+- **Why a layer:** the model names a knock only when it is loud. What it says of all its 521 sounds together tells a quiet one too. It is asked twice for each patch: as it is, and 20 dB louder.
+- **What it learned from:** 704 free recordings, 544 lines of read speech and made-up room noise and echo ([tools/ears-names](../tools/ears-names/README.md)).
+- **How right it was on recordings and speakers it had not heard, off the lamp:** with the loudest 20 ms at -30 dBFS, 82 of 100 knocks, 78 claps, 93 breaking glasses; at -36 dBFS 71, 59 and 88. Named falsely: 2 of 3,470 half seconds of talk, none of 1,033 of an empty room, 193 of 3,094 of other sounds. Steps are taken for a knock one time in five.
+- **Not known:** how right it is through the lamp's microphone in a real room.
+
+**A loud sound, before anybody knows what it is.** A 20 ms block at least 30 dB over the quiet
 (`--rise-db`, 10 to 60) and at least -40 dBFS, after 200 ms that averaged under 10 dB over the quiet.
 It is watched for 300 ms and then said. After one, none for a second.
 While the voice says it is speaking (`voice/state`, if no older than 3 s)
 and for half a second after, nothing is sudden and the quiet is not
 learned: the lamp's own voice reaches mic1 at -13 to -17 dBFS.
-Each one is a line in the journal (`sudden sound: peak=… floor=… loud_ms=…`),
+Each one, named or not, is a line in the journal (`sudden sound: unnamed peak=… floor=… loud_ms=…`),
 and `pai-world` writes what became of it: `told`, or why not.
 
-These numbers are first choices except the 30 dB: with 20 dB, the office at
+A loud knock is told both ways: at once with no name, and by name after.
+`pai-world` takes the two for one event.
+
+The numbers of the loud way are first choices except the 30 dB: with 20 dB, the office at
 work gave 2 to 7 sudden sounds a minute between 16:15 and 16:33 on
 2026-10-14 (52 in 18 minutes, all but 7 short, peaks -28 to -33 dBFS:
 keys, cups, the start of a word); a glance at those would be a twitch, not

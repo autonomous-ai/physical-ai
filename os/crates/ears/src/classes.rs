@@ -1,6 +1,7 @@
 //! Room sound classes on `ears/classes` (#1669): speech, music and laughter
 //! scores from YAMNet over mic1, and a door (a door, a sliding door, a slam
-//! or a knock) and footsteps (#2562). It runs only with the privacy route, and
+//! or a knock) and footsteps (#2562). A knock, a clap and glass breaking are
+//! named by [`names`] and told on `ears/sudden`. It runs only with the privacy route, and
 //! only with `PAI_PRIVACY_CONTROLS=on` (docs/sound-events.md).
 //!
 //! Capture hands each admitted 20 ms block to a bounded queue and never waits:
@@ -20,13 +21,13 @@
 //! The frontend and patch bounds are the offline probe's (Sixth, 19 October),
 //! checked there against an independent NumPy specification.
 use crate::{
-    BLOCK, RATE,
+    BLOCK, RATE, names,
     pcm::CaptureStamp,
     privacy::{Permit, PublicationGate},
 };
 use pai_msgs::{
     MusicStyle, OwnVoiceEvidence, SOUND_RAW_AGE_US, SoundClasses, SoundScores, SoundUnavailable,
-    SoundWindow,
+    SoundWindow, SuddenKind, SuddenSound,
 };
 use rustfft::{Fft, FftPlanner, num_complex::Complex};
 use sha2::{Digest, Sha256};
@@ -110,7 +111,7 @@ const FOOTSTEPS: usize = 48;
 /// AudioSet's Knock, not Door. Tap (354) is left out: desk taps and typing
 /// raise it all day.
 const DOOR_GROUP: [usize; 4] = [348, 351, 352, 353];
-const CLASSES: usize = 521;
+pub(crate) const CLASSES: usize = 521;
 /// The styles told, and AudioSet's classes for each: Classical music and
 /// Opera; Hip hop music; Jazz and Swing music; Rock music with its six kinds
 /// (Heavy metal to Psychedelic rock). The model has none for a waltz.
@@ -142,21 +143,8 @@ const BLOCK_US: u64 = 20_000;
 const SILENT_US: u64 = 100_000;
 /// The contract's retention bound, in samples: two seconds.
 const RETAIN: usize = 2 * RATE as usize;
-/// A patch none of whose 20 ms blocks rose this far over the room's quiet is
-/// not run through the model: silence costs the classifier nothing (#5770,
-/// lamp-52e6 at rest: 14.8 % of a core with classes on, 6.5 % off).
-// ponytail: a fixed margin over the 30 s floor; a steady, heavily compressed
-// track can pull that floor to within it after 30 s. Tune from a lamp run.
-const NEAR_FLOOR_DB: f32 = 6.0;
-/// What a patch near the quiet says: nothing heard, as YAMNet scores silence
-/// (speech 8.63e-8, music 7.07e-15, docs/sound-events.md).
-const QUIET: SoundScores = SoundScores {
-    speech: 0.0,
-    music: 0.0,
-    laughter: 0.0,
-    door: 0.0,
-    footsteps: 0.0,
-};
+/// A named sound's loud time is what was this far over the room's quiet.
+const LOUD_OVER_DB: f32 = 10.0;
 
 /// One admitted block, owned. Neither Clone nor Debug; zeroed on drop with the
 /// same best-effort limits as [`crate::pcm::Pcm`].
@@ -370,6 +358,20 @@ impl Frontend {
         scratch.fill(Complex::new(0.0, 0.0));
         Ok(features)
     }
+
+    /// What the model is asked: the patch as it is, then the same one
+    /// [`names::LOUDER`], in which a quiet sound is named too.
+    pub fn both(&self, pcm: &[f32], base: usize, bounds: Bounds) -> Result<Vec<f32>, String> {
+        let mut features = self.features(pcm, base, bounds)?;
+        let mut louder: Vec<f32> = pcm
+            .iter()
+            .map(|sample| (sample * names::LOUDER).clamp(-1.0, 1.0))
+            .collect();
+        let more = self.features(&louder, base, bounds);
+        louder.fill(0.0);
+        features.extend(more?);
+        Ok(features)
+    }
 }
 
 /// The door group's highest score, from the model's 521 logits.
@@ -475,22 +477,29 @@ impl Model {
         Ok(Self { plan })
     }
 
+    /// `features` are [`Frontend::both`]'s.
     pub fn score(&self, features: &[f32]) -> Result<Heard, String> {
-        let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
-            .map_err(|error| error.to_string())?;
-        let output = self
-            .plan
-            .run(tvec!(input.into()))
-            .map_err(|error| error.to_string())?;
-        let view = output[0]
-            .to_plain_array_view::<f32>()
-            .map_err(|error| error.to_string())?;
-        if view.shape() != [1, CLASSES] || !view.iter().all(|x| x.is_finite()) {
-            return Err("invalid classifier output".into());
+        if features.len() != 2 * FRAMES * MELS {
+            return Err("the model is asked twice for each patch".into());
         }
-        let logits = view
-            .as_slice()
-            .ok_or("classifier output is not contiguous")?;
+        let mut logits = Vec::with_capacity(2 * CLASSES);
+        for features in features.chunks_exact(FRAMES * MELS) {
+            let input = Tensor::from_shape(&[1, 1, FRAMES, MELS], features)
+                .map_err(|error| error.to_string())?;
+            let output = self
+                .plan
+                .run(tvec!(input.into()))
+                .map_err(|error| error.to_string())?;
+            let view = output[0]
+                .to_plain_array_view::<f32>()
+                .map_err(|error| error.to_string())?;
+            if view.shape() != [1, CLASSES] || !view.iter().all(|x| x.is_finite()) {
+                return Err("invalid classifier output".into());
+            }
+            logits.extend(view.iter());
+        }
+        let what = names::likeliest(&logits);
+        let logits = &logits[..CLASSES];
         let scores = SoundScores {
             speech: sigmoid(logits[SPEECH]),
             music: sigmoid(logits[MUSIC]),
@@ -506,7 +515,11 @@ impl Model {
             let scores = classes.iter().map(|&index| sigmoid(logits[index]));
             scores.fold(0.0, f32::max)
         });
-        Ok(Heard { scores, styles })
+        Ok(Heard {
+            scores,
+            styles,
+            what,
+        })
     }
 }
 
@@ -527,8 +540,6 @@ pub struct Patch {
     pub fence: u64,
     /// A block of it was captured while the lamp was speaking (#1757's read).
     pub own: bool,
-    /// No block of it rose [`NEAR_FLOOR_DB`] over the room's quiet.
-    pub quiet: bool,
 }
 
 /// The samples of one uninterrupted capture era, from the next patch's start.
@@ -671,16 +682,40 @@ impl Window {
             capture_epoch: era.epoch,
             fence: era.fence,
             own: self.own.range(first..=last).any(|&own| own),
-            quiet: self.floor_db.is_some_and(|floor| {
-                self.levels
-                    .range(first..=last)
-                    .all(|&db| db < floor + NEAR_FLOOR_DB)
-            }),
         })
     }
 
     pub fn features(&self, frontend: &Frontend, patch: &Patch) -> Result<Vec<f32>, String> {
-        frontend.features(&self.samples, self.base, patch.bounds)
+        frontend.both(&self.samples, self.base, patch.bounds)
+    }
+
+    /// `what` as it is told, with how loud `patch` was.
+    fn sudden(&self, patch: &Patch, (what, sure): (SuddenKind, f32), now_us: u64) -> SuddenSound {
+        let first = (patch.bounds.start_sample - self.base) / BLOCK;
+        let last = (patch.bounds.end_sample - 1 - self.base) / BLOCK;
+        let levels = || self.levels.range(first..=last).copied();
+        let (at_us, peak_db) = self
+            .times
+            .range(first..=last)
+            .copied()
+            .zip(levels())
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap_or((now_us, crate::decibels(0.0)));
+        // Before the quiet is known, the quietest moment of the patch.
+        let floor_db = self
+            .floor_db
+            .unwrap_or_else(|| levels().fold(peak_db, f32::min))
+            .min(peak_db);
+        let loud = levels().filter(|db| *db >= floor_db + LOUD_OVER_DB);
+        SuddenSound {
+            what: Some(what),
+            sure: Some(sure),
+            peak_db,
+            floor_db,
+            loud_ms: (loud.count() as u64 * BLOCK_US / 1_000) as u32,
+            short: true,
+            ago_ms: (now_us.saturating_sub(at_us) / 1_000) as u32,
+        }
     }
 
     /// Drops every whole block before the next patch's start.
@@ -703,6 +738,8 @@ impl Window {
 pub struct Heard {
     pub scores: SoundScores,
     pub styles: [f32; STYLES.len()],
+    /// The sudden sound in it, if one is likeliest, and how sure that is.
+    pub what: Option<(SuddenKind, f32)>,
 }
 
 impl From<SoundScores> for Heard {
@@ -710,6 +747,7 @@ impl From<SoundScores> for Heard {
         Self {
             scores,
             styles: [0.0; STYLES.len()],
+            what: None,
         }
     }
 }
@@ -755,6 +793,8 @@ impl Styles {
 /// A message for the pump, with the fence its scores were admitted under.
 pub struct Classified {
     pub classes: SoundClasses,
+    /// A knock, a clap or glass that begins in this window (`ears/sudden`).
+    pub sudden: Option<SuddenSound>,
     pub fence: u64,
 }
 
@@ -793,6 +833,7 @@ impl Status {
             classes: SoundClasses::Unavailable {
                 reason: self.reason,
             },
+            sudden: None,
             fence: 0,
         });
     }
@@ -833,6 +874,7 @@ pub fn serve<S: Into<Heard>>(
     let frontend = Frontend::new();
     let mut window = Window::default();
     let mut styles = Styles::default();
+    let mut named = None;
     let mut status = Status {
         reason: if score.is_some() {
             SoundUnavailable::WarmingUp
@@ -890,19 +932,22 @@ pub fn serve<S: Into<Heard>>(
             status.purged(reason, at, &mut send);
         }
         if let (Some(score), Some(patch)) = (score.as_mut(), window.ready()) {
-            let scores = if patch.quiet {
-                Ok(Heard::from(QUIET))
-            } else {
-                window.features(&frontend, &patch).and_then(|mut features| {
-                    // A log-mel patch is about a second of the room, roughly
-                    // invertible: zeroed once scored (the reviewer on #1923).
-                    let scored = score(&features);
-                    features.fill(0.0);
-                    scored.map(Into::into)
-                })
-            };
-            window.advance();
+            let scores = window.features(&frontend, &patch).and_then(|mut features| {
+                // A log-mel patch is about a second of the room, roughly
+                // invertible: zeroed once scored (the reviewer on #1923).
+                let scored = score(&features);
+                features.fill(0.0);
+                scored.map(Into::into)
+            });
             let completed_us = now();
+            // Patches overlap, so one knock is in two of them: it is told as
+            // it begins. The lamp's own sounds are never told.
+            let what = scores.as_ref().ok().and_then(|heard: &Heard| heard.what);
+            let sudden = what
+                .filter(|(kind, _)| !patch.own && named != Some(*kind))
+                .map(|what| window.sudden(&patch, what, completed_us));
+            named = what.map(|(kind, _)| kind);
+            window.advance();
             match scores {
                 Ok(heard) => {
                     let styles = styles.told(&heard, &patch);
@@ -930,6 +975,7 @@ pub fn serve<S: Into<Heard>>(
                             },
                             styles,
                         },
+                        sudden,
                         fence: patch.fence,
                     });
                 }

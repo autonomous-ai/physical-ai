@@ -1127,6 +1127,8 @@ pub fn play_with(
                     if let Some(sudden) = &mut out.sudden {
                         // A short, clear sound, as in `pai-world`'s own test of one.
                         let knock = SuddenSound {
+                            what: Some(pai_msgs::SuddenKind::Knock),
+                            sure: Some(0.9),
                             peak_db: -18.0,
                             floor_db: -52.0,
                             loud_ms: 60,

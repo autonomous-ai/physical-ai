@@ -153,6 +153,8 @@ impl Lamp {
         self.send(Input::Sudden {
             stamp,
             value: SuddenSound {
+                what: Some(pai_msgs::SuddenKind::Knock),
+                sure: Some(0.9),
                 peak_db: -18.0,
                 floor_db: -52.0,
                 loud_ms: if short { 60 } else { 300 },

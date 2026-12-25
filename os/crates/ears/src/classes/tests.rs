@@ -198,7 +198,7 @@ fn a_streamed_window_scores_every_500_ms_with_the_offline_features_and_stays_bou
         assert!(window.held() <= RETAIN);
         if let Some(patch) = window.ready() {
             let streamed = window.features(&frontend, &patch).unwrap();
-            assert_eq!(streamed, frontend.features(&all, 0, patch.bounds).unwrap());
+            assert_eq!(streamed, frontend.both(&all, 0, patch.bounds).unwrap());
             patches.push((index, patch));
             window.advance();
         }
@@ -431,7 +431,13 @@ fn the_styles_are_an_order_over_the_last_music_and_never_one_second() {
     let mut at_us = 0;
     let mut told = |styles: &mut Styles, music: f32, own: bool, each: [f32; 4]| {
         at_us += 500_000;
-        let mut heard = Heard::from(QUIET);
+        let mut heard = Heard::from(SoundScores {
+            speech: 0.0,
+            music: 0.0,
+            laughter: 0.0,
+            door: 0.0,
+            footsteps: 0.0,
+        });
         heard.scores.music = music;
         heard.styles = each;
         let patch = Patch {
@@ -441,7 +447,6 @@ fn the_styles_are_an_order_over_the_last_music_and_never_one_second() {
             capture_epoch: 1,
             fence: 0,
             own,
-            quiet: false,
         };
         styles.told(&heard, &patch)
     };
@@ -469,73 +474,81 @@ fn the_styles_are_an_order_over_the_last_music_and_never_one_second() {
     assert_eq!(told(&mut styles, 0.9, false, jazz), []);
 }
 
-/// A patch that never rises over the room's quiet is not run through the
-/// model and says nothing heard; one with sound in it is scored (#5770: the
-/// classifier's cost in a silent room).
+/// Every patch is asked of the model, a quiet one too; a sound named in two
+/// patches in a row is told once, with how loud it was; and one the lamp spoke
+/// into is not told.
 #[test]
-fn a_patch_near_the_quiet_skips_the_model_and_a_loud_one_runs_it() {
-    let (handoff, intake) = handoff();
-    let gate = Arc::new(gate(1));
-    let stop = Arc::new(AtomicBool::new(false));
-    let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let (sent, received) = mpsc::channel();
-    let worker = {
-        let (gate, stop, runs) = (gate.clone(), stop.clone(), runs.clone());
-        // The count read as each patch is sent, on the worker: read later on
-        // the test thread, it can already hold the next patch's run.
-        let counted = runs.clone();
-        thread::spawn(move || {
-            serve(
-                &intake,
-                &gate,
-                &stop,
-                pai_ipc::monotonic_us,
-                Some(move |_: &[f32]| {
-                    runs.fetch_add(1, Ordering::SeqCst);
-                    Ok(SoundScores {
-                        speech: 0.1,
-                        music: 0.9,
-                        laughter: 0.0,
-                        door: 0.0,
-                        footsteps: 0.0,
-                    })
-                }),
-                |classified| {
-                    sent.send((classified, counted.load(Ordering::SeqCst)))
-                        .unwrap()
-                },
-                || true,
-            )
-        })
-    };
-    // The first patch (blocks 0 to 48) is the room's quiet, a hiss 3 dB over
-    // a -60 dBFS floor; the second (24 to 73) has the tone from block 49.
-    let hiss = (10f32.powf(-57.0 / 20.0) * 32767.0) as i16;
-    let signal = tone(74);
-    for index in 0..74 {
-        let at = pai_ipc::monotonic_us();
-        let samples: [i16; BLOCK] = if index < 49 {
-            std::array::from_fn(|i| if i % 2 == 0 { hiss } else { -hiss })
-        } else {
-            signal[index * BLOCK..(index + 1) * BLOCK]
-                .try_into()
-                .unwrap()
+fn a_quiet_knock_is_told_once_as_it_begins_and_never_over_the_lamps_voice() {
+    let told = |own: bool| {
+        let (handoff, intake) = handoff();
+        let gate = Arc::new(gate(1));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (sent, received) = mpsc::channel();
+        let worker = {
+            let (gate, stop) = (gate.clone(), stop.clone());
+            let mut asked = 0;
+            thread::spawn(move || {
+                serve(
+                    &intake,
+                    &gate,
+                    &stop,
+                    pai_ipc::monotonic_us,
+                    Some(move |features: &[f32]| {
+                        assert_eq!(features.len(), 2 * FRAMES * MELS);
+                        asked += 1;
+                        Ok(Heard {
+                            scores: SoundScores {
+                                speech: 0.0,
+                                music: 0.0,
+                                laughter: 0.0,
+                                door: 0.0,
+                                footsteps: 0.0,
+                            },
+                            styles: [0.0; STYLES.len()],
+                            what: (asked <= 2).then_some((SuddenKind::Knock, 0.7)),
+                        })
+                    }),
+                    |classified| sent.send(classified).unwrap(),
+                    || true,
+                )
+            })
         };
-        let stamp = stamp(1, index as u64, at);
-        assert!(handoff.offer(&samples, &gate, stamp, false, Some(-60.0), at));
-        thread::sleep(Duration::from_millis(1));
-    }
-    let mut scored = Vec::new();
-    while scored.len() < 2 {
-        let (classified, runs) = received.recv_timeout(Duration::from_secs(5)).unwrap();
-        if let SoundClasses::Scored { scores, .. } = classified.classes {
-            scored.push((scores, runs));
+        // A hiss at -57 dBFS, 3 dB over the room's quiet, and in block 30 a
+        // knock at -48: far under any bar of loudness.
+        let hiss = |db: f32| (10f32.powf(db / 20.0) * 32767.0) as i16;
+        for index in 0..99 {
+            let at = pai_ipc::monotonic_us();
+            let level = hiss(if index == 30 { -48.0 } else { -57.0 });
+            let samples = std::array::from_fn(|i| if i % 2 == 0 { level } else { -level });
+            let stamp = stamp(1, index as u64, at);
+            assert!(handoff.offer(&samples, &gate, stamp, own, Some(-60.0), at));
+            // As fast as a microphone gives them: the queue holds half a second.
+            thread::sleep(Duration::from_millis(20));
         }
-    }
-    assert_eq!(scored[0], (QUIET, 0), "the quiet patch ran the model");
-    assert_eq!((scored[1].0.music, scored[1].1), (0.9, 1));
-    stop.store(true, Ordering::Release);
-    worker.join().unwrap();
+        let mut sudden = Vec::new();
+        let mut scored = 0;
+        while scored < 3 {
+            let classified = received.recv_timeout(Duration::from_secs(5)).unwrap();
+            if let SoundClasses::Scored { .. } = classified.classes {
+                scored += 1;
+                sudden.push(classified.sudden);
+            }
+        }
+        stop.store(true, Ordering::Release);
+        worker.join().unwrap();
+        sudden
+    };
+    let room = told(false);
+    let knock = room[0].expect("the first patch's knock");
+    assert_eq!(
+        (knock.what, knock.sure),
+        (Some(SuddenKind::Knock), Some(0.7))
+    );
+    assert!((knock.peak_db + 48.0).abs() < 0.1, "{knock:?}");
+    assert_eq!((knock.floor_db, knock.loud_ms), (-60.0, 20));
+    assert_eq!(knock.check(), Ok(()));
+    assert_eq!(room[1..], [None, None], "the same knock in the next patch");
+    assert_eq!(told(true), [None, None, None], "the lamp's own sound");
 }
 
 #[test]
@@ -574,14 +587,16 @@ fn the_pinned_model_scores_a_patch_in_time() {
     for first_frame in (0..).step_by(PATCH_HOP).take(20) {
         let bounds = bounds(first_frame % 300);
         let started = Instant::now();
-        let features = frontend.features(&signal, 0, bounds).unwrap();
+        let features = frontend.both(&signal, 0, bounds).unwrap();
         let scores = model.score(&features).unwrap().scores;
         times.push(started.elapsed().as_micros());
         for score in [scores.speech, scores.music, scores.laughter] {
             assert!(score.is_finite() && (0.0..=1.0).contains(&score));
         }
     }
-    let silence = model.score(&vec![0.001_f32.ln(); FRAMES * MELS]).unwrap();
+    let silence = model
+        .score(&vec![0.001_f32.ln(); 2 * FRAMES * MELS])
+        .unwrap();
     times.sort_unstable();
     eprintln!(
         "ears classes model load {:?}; per patch (frontend + inference) p50={}us max={}us over 20; silence scores {silence:?}; host only",
