@@ -2603,6 +2603,12 @@ impl<P: Persistence> Engine<P> {
                     no_news: false,
                     person: person.as_deref(),
                 };
+                if cause.is_none() && self.own_under_way(now, skill, words) {
+                    return Err(err(
+                        "already_under_way",
+                        "That very work of the lamp's own is under way.",
+                    ));
+                }
                 let task = self.add(&mut next, &new, now, &at)?;
                 task.skill = Some(skill.clone());
                 task.dispatch.state = DispatchState::Queued;
@@ -3757,6 +3763,21 @@ impl<P: Persistence> Engine<P> {
         }
     }
 
+    /// Whether the lamp's own work with this skill and these very words isn't over: asked for once
+    /// more, it is that work and not a second. Work a person asked for is never compared, nor are
+    /// other words for the same skill.
+    fn own_under_way(&self, now: &Clock, skill: &str, words: &str) -> bool {
+        let told = self.progress(now, &BTreeSet::new(), None).tasks;
+        let mut own = told.iter().filter(|work| {
+            work.status == WorkStatus::Started
+                && work.cause.is_none()
+                && work.skill.as_deref() == Some(skill)
+        });
+        own.any(|work| {
+            (self.state.tasks.iter()).any(|t| t.id == work.id && t.launch.prompt == words)
+        })
+    }
+
     /// The words each of `watched` was handed over with (its launch's
     /// prompt), by task number, each cut to `most` bytes on a whole
     /// character: its step 0 on `tasks/step` (#9211, [`crate::steps`]).
@@ -4844,6 +4865,46 @@ mod tests {
         assert_eq!(job.launch.prompt, "Where are my keys?");
         assert!(engine.state.check().is_ok(), "a store with it opens again");
         assert!(engine.begin_launch(&clock(5)).unwrap().is_none(), "one run");
+    }
+
+    /// The lamp's own ask for work it has under way, word for word, is that work and not a second.
+    /// Other words are another work, a person's ask is never compared, and once it is over the same
+    /// words begin it anew.
+    #[test]
+    fn the_lamps_own_work_asked_for_again_word_for_word_is_one() {
+        let mut engine = lamp_engine_rig(vec![EngineKind::Hermes], None);
+        let ask = |engine: &mut Engine<_>, id: &str, words: &str, line: Option<&str>| {
+            let ask = Request::Skill {
+                guard: Guard {
+                    request_id: id.into(),
+                    ..guard(engine, id)
+                },
+                skill: "act-it-out".into(),
+                words: words.into(),
+                cause: line.map(str::to_owned),
+                claim: None,
+                line_us: line.map(|_| 7),
+                person: None,
+            };
+            let said = engine.handle(&ask, &clock(3), true);
+            said.map(|said| said["id"].as_u64().unwrap())
+                .map_err(|why| why.code)
+        };
+        let again = Err("already_under_way");
+        // A person's own ask in the same words holds nothing.
+        ask(&mut engine, "p-1", "be a cat", Some("line-1")).unwrap();
+        let first = ask(&mut engine, "a-1", "be a cat", None).unwrap();
+        assert_eq!(ask(&mut engine, "a-2", "be a cat", None), again);
+        // The same ask said twice is still answered as it was.
+        assert_eq!(ask(&mut engine, "a-1", "be a cat", None), Ok(first));
+        ask(&mut engine, "a-3", "be a storm", None).unwrap();
+        ask(&mut engine, "p-2", "be a cat", Some("line-2")).unwrap();
+        let stop = Request::Stop {
+            guard: guard(&engine, "s-1"),
+            id: first,
+        };
+        engine.handle(&stop, &clock(3), true).unwrap();
+        ask(&mut engine, "a-4", "be a cat", None).unwrap();
     }
 
     /// With no line named, the start itself is when it was asked for.
