@@ -320,12 +320,14 @@ def run(secs):
 
 def set_aside():
     """The calibration marked as begun, then lamp.env, and the kit's own body v2's poses made from it, under another name, for
-    good. False when any of it cannot be done."""
+    good. So is lampOS's note of a stand it has just lowered (from 25419 on; body_v2.rs, LOW_STAND_PENDING), which a power cut
+    leaves: it holds the lamp.env of before, and an update could put that one back over the new calibration. False when any of it
+    cannot be done."""
     try:
         with open(BEGUN_FILE, "w") as f:
             f.write(time.strftime("%F %T %z\n"))
         os.sync()
-        for poses in (STAND_ENV, ENV_FILE):
+        for poses in (STAND_ENV, ENV_FILE + ".v2-stand-pending", ENV_FILE):
             if os.path.lexists(poses):
                 to = f"{poses}.before-cal-{time.strftime('%Y%m%d%H%M%S')}"
                 os.rename(poses, to)

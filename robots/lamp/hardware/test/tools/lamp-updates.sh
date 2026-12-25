@@ -45,6 +45,9 @@ busy() {   # says what is under way; nothing: 1
   for f in journal self migration-active; do [ -e "$R/$f.json" ] && { echo "$f.json"; return 0; }; done
   [ -e "$U/.lampos-rename-fence" ] && { echo "the rename's fence"; return 0; }
   systemctl is-active -q lamp-product-migration.service && { echo lamp-product-migration.service; return 0; }
+  # lampOS's settings writer, "activating" while it works. From 25457 on a new build's first round has it lower a v2 arm's stand in lamp.env
+  # and start the body again, for up to 16 s, with none of the files above (updates.md, "The writer's host steps with no setting").
+  case $(systemctl is-active lamp-update-apply.service) in active|activating) echo lamp-update-apply.service; return 0 ;; esac
   return 1
 }
 ends() {   # whether this lamp's own factory reset empties the hold's folder, and so ends the hold

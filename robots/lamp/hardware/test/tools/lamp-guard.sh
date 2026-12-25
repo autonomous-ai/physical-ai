@@ -60,6 +60,7 @@ under_way() {
   done
   [ -e "$U/.lampos-rename-fence" ] && no "the rename is under way (its fence is up): wait until it is done$held"
   systemctl is-active -q lamp-product-migration.service && no "the rename is under way (lamp-product-migration): wait until it is done"
+  case $(systemctl is-active lamp-update-apply.service) in active|activating) no "lampOS is writing a build's settings (lamp-update-apply): wait a minute" ;; esac
 }
 
 left_behind() {
