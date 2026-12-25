@@ -405,6 +405,7 @@ impl Mind {
         // through pai-cloud's search, and worded in the next round: never an agent's task.
         tools.push(search::tool());
         tools.push(status::tool());
+        tools.push(crate::time::tool());
         // The running apps' own tools: a name the lamp's own functions have stays theirs.
         let apps = {
             let taken: Vec<Value> = tools.iter().cloned().chain(tasks::every_tool()).collect();

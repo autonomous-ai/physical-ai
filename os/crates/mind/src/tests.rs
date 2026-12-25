@@ -2035,7 +2035,8 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "look",
             "set_setting",
             search::NAME,
-            status::NAME
+            status::NAME,
+            crate::time::THERE
         ]
     );
     assert!(
@@ -3446,7 +3447,8 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "light",
             "set_timer",
             search::NAME,
-            status::NAME
+            status::NAME,
+            crate::time::THERE
         ]
     );
     assert!(stage.asked().is_empty(), "{:?}", stage.asked());
@@ -7414,6 +7416,35 @@ impl Senses for Searching {
             {"title": "Hanoi weather", "url": "https://w.invalid/hanoi", "content": "24°C, cloudy."},
         ]})))
     }
+}
+
+/// "What time is it in Tokyo?": asked of the zones the lamp has, in the same answer, with no search
+/// and no act.
+#[tokio::test]
+async fn the_time_in_another_place_is_asked_and_worded_in_the_same_answer() {
+    let model = Scripted::new(vec![
+        Turn::says(&[]).calling(crate::time::THERE, json!({"place": "Asia/Tokyo"})),
+        Turn::says(&["It's nine thirty in Tokyo."]),
+    ]);
+    let mind = Mind::new(
+        model.clone(),
+        Arc::new(Given {
+            world: Some(standing()),
+            recalled: Vec::new(),
+            recall_wait: Duration::ZERO,
+        }),
+        Arc::new(Kept::default()),
+        Stage::none(),
+    );
+    let (decision, out) = hear(&mind, line("l-ty", "what time is it in Tokyo?")).await;
+    let offered = &model.asked()[0].tools;
+    assert!(offered.iter().any(|tool| tool == crate::time::THERE));
+    let told = told_of_acts(&model);
+    // A computer whose clock isn't set says so; any other gives Tokyo's time.
+    let ok = told[0]["ok"] == true && told[0]["place"] == "Asia/Tokyo";
+    assert!(ok || told[0]["why"] == "clock_not_set", "{told:?}");
+    assert_eq!(out.concat(), "It's nine thirty in Tokyo.");
+    assert!(decision.acts.is_empty(), "{:?}", decision.acts);
 }
 
 /// "What's the weather in Hanoi?" is looked up in the same answer: the model is offered
