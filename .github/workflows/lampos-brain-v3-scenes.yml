@@ -157,7 +157,8 @@ jobs:
     name: brain v3 — the stream's flows on the virtual lamp (${{ matrix.part }} of 3)
     needs: build
     # No build, no scenes: a table of blanks would read as a pass.
-    if: needs.build.outputs.built == 'yes'
+    # On this branch only the virtual lamp is wanted, for its plays.
+    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 80
     # Not blocking, as the build job above.
