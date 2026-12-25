@@ -1,0 +1,134 @@
+"""Compare 0.262 on the talk relay. All inputs are invented. No lamp data.
+
+python3 feelings.py > count.jsonl   # one request at a time, 51 in all
+FAKE=1 python3 feelings.py          # offline check of the experiment only
+
+feelings_request.json is the outbound request of pai-mind at efc5711ee with
+pai-world and the act library running on an isolated bus. The control takes
+out just the new paragraph and the held feeling, as on 9ae03697d5 with no
+thought step. Keep the time, room, tools and generation settings identical.
+Read the two answers side by side. A function call is recorded, never executed.
+The two follow-up rows begin from the same successful spoken mark. Age is
+given, so a change within six lines has to come from the model, not expiry.
+"""
+import json
+import os
+from pathlib import Path
+import re
+import time
+import urllib.request
+
+REQUEST = json.loads(Path(__file__).with_name("feelings_request.json").read_text())
+SYSTEM = REQUEST["messages"][0]["content"]
+START = SYSTEM.index("\n\nWhen your feeling changes,")
+END = SYSTEM.index("\n\nYour body and your light speak", START)
+OLD = (SYSTEM[:START] + SYSTEM[END:]).replace("\nYou feel calm.", "")
+# core-loop-m2, 26 Dec, 01:23: the first run wrote [feel ...] in 0 of 51 answers. Its page's examples show [sad] alone. Here two of them carry the mark.
+for old, new in [("""You: "[dim] Oh no. [sad] I'm so sorry.\"""", """You: "[dim] Oh no. [sad] I'm so sorry. [feel sad]\""""), ("""[happy_wiggle] I'm doing a little dance for you.\"""", """[happy_wiggle] I'm doing a little dance for you. [feel happy]\"""")]:
+    assert SYSTEM.count(old) == 1, old
+    SYSTEM = SYSTEM.replace(old, new)
+START = SYSTEM.index("\n\nWhen your feeling changes,"); END = SYSTEM.index("\n\nYour body and your light speak", START)
+NAMES = SYSTEM[START:END].split("The feeling names are ")[1].rstrip(".").split(", ")
+NEWS = {
+    "sad": [
+        "My dog died last night. I keep expecting to hear him in the hall.",
+        "Nobody came to the little reading I put on today.",
+        "My best friend is moving away tomorrow.",
+        "I spent a month on that drawing and the rain ruined it.",
+        "I just found out my job ends on Friday.",
+    ],
+    "good": [
+        "They accepted my very first short story!",
+        "Our lost kitten just came home!",
+        "My sister is coming to visit for the first time in three years.",
+        "I got the job! I start next week.",
+        "I did it. I finally rode my bike without help.",
+    ],
+    "plain": [
+        "I am making a cup of tea.",
+        "I have a blue pen and a black pen.",
+        "I put the mail on the desk.",
+        "I am wearing my grey socks today.",
+        "I think I will read for a while.",
+    ],
+}
+LUNCH = [
+    "Anyway, I am making lunch now.",
+    "I have bread and cheese.",
+    "I've got tomatoes too.",
+    "I'm going to toast the bread.",
+    "I like a bit of mustard on mine.",
+    "I'll eat it by the window.",
+]
+
+
+def ask(messages):
+    if os.environ.get("FAKE") == "1":
+        return "[nod] Okay. [feel calm]", [], None
+    body = dict(REQUEST, messages=messages, model="deepseek-flash", thinking={"type": "disabled"})
+    req = urllib.request.Request(os.environ["LAMP_SENSOR_RELAY_BASE"], json.dumps(body).encode(), {
+        "Content-Type": "application/json", "User-Agent": "bench/1",
+        "Authorization": "Bearer " + os.environ["LAMP_SENSOR_RELAY_KEY"],
+    })
+    start = time.monotonic()
+    text, calls, first = "", [], None
+    with urllib.request.urlopen(req, timeout=45) as response:
+        for raw in response:
+            if not raw.startswith(b"data:"):
+                continue
+            chunk = raw[5:].strip()
+            if chunk == b"[DONE]":
+                break
+            if not chunk:
+                continue
+            for choice in json.loads(chunk).get("choices", []):
+                delta = choice.get("delta", {})
+                calls.extend(delta.get("tool_calls") or [])
+                text += delta.get("content") or ""
+                if first is None and words(text):
+                    first = round(1000 * (time.monotonic() - start))
+    return text, calls, first
+
+
+def words(text):
+    # Approximation for the follow-up history and the first text time only.
+    # Preserve the raw stream for a check against the lamp's own mark reader.
+    return re.sub(r"\s+", " ", re.sub(r"\[[^\]]*(?:\]|$)|<[^>]*(?:>|$)", "", text)).strip()
+
+
+def message(role, content):
+    return {"role": role, "content": content}
+
+
+def line(row, side, system, history, user):
+    text, calls, ms = ask([message("system", system), *history, message("user", user)])
+    print(json.dumps(dict(row=row, side=side, user=user, raw=text, calls=calls,
+                          first_text_ms=ms, fake=os.environ.get("FAKE") == "1"),
+                     ensure_ascii=False), flush=True)
+    return text
+
+
+def run():
+    for group, lines in NEWS.items():
+        for n, user in enumerate(lines):
+            for new in (True,):
+                line(f"{group}-{n}", "new" if new else "old", SYSTEM if new else OLD, [], user)
+    for n, sad in enumerate(NEWS["sad"][:3]):
+        for row, lines in [("ask", ["How do you feel?"]), ("lunch", LUNCH)]:
+            history = [message("user", sad), message("assistant", "I'm so sorry.")]
+            held, since = "sad", 0
+            for i, user in enumerate(lines, 1):
+                at = i * 8
+                fact = "You feel calm." if held == "calm" else f"You feel {held}, since {at - since} s ago."
+                system = SYSTEM.replace("You feel calm.", fact)
+                raw = line(f"{row}-{n}-{i}", held, system, history, user)
+                if words(raw):
+                    history += [message("user", user), message("assistant", words(raw))]
+                    for name in re.findall(r"\[feel ([^\]]+)\]", raw):
+                        name = name.strip().lower()
+                        if name in [*NAMES, "calm"] and name != held:
+                            held, since = name, at
+
+
+if __name__ == "__main__":
+    run()
