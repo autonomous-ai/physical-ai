@@ -1,0 +1,2064 @@
+[
+  {
+    "n": 201,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"ava\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Ava.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Ava: asked by name and matched again after leaving"
+    ],
+    "person": "Ava",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 202,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"blake\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Blake.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Blake: asked by name and matched again after leaving"
+    ],
+    "person": "Blake",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 203,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"cora\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Cora.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Cora: asked by name and matched again after leaving"
+    ],
+    "person": "Cora",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 204,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"devon\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Devon.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Devon: asked by name and matched again after leaving"
+    ],
+    "person": "Devon",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 205,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"emma\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Emma.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Emma: asked by name and matched again after leaving"
+    ],
+    "person": "Emma",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 206,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"finn\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Finn.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Finn: asked by name and matched again after leaving"
+    ],
+    "person": "Finn",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 207,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"grace\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Grace.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Grace: asked by name and matched again after leaving"
+    ],
+    "person": "Grace",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 208,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"hana\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Hana.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Hana: asked by name and matched again after leaving"
+    ],
+    "person": "Hana",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 209,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"irene\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Irene.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Irene: asked by name and matched again after leaving"
+    ],
+    "person": "Irene",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 210,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "direct",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"jade\"},\"state\":\"done\"}']",
+      "Replies: ['I remember you Jade.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok direct | Jade: asked by name and matched again after leaving"
+    ],
+    "person": "Jade",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 211,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"kira\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Kira.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Kira: asked by name and matched again after leaving"
+    ],
+    "person": "Kira",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 55 aims aren't the focused face (n=7894,8011,8084,8174,8261,8329,8441,8510\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0', 'scene0']"
+    ]
+  },
+  {
+    "n": 212,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"liam\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Liam.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Liam: asked by name and matched again after leaving"
+    ],
+    "person": "Liam",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=8469,8549,8628,8713,8823,8891,8979,9045\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0']"
+    ]
+  },
+  {
+    "n": 213,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"mae\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Mae.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Mae: asked by name and matched again after leaving"
+    ],
+    "person": "Mae",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=7575,7650,7739,7823,7901,8006,8091,8164\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0']"
+    ]
+  },
+  {
+    "n": 214,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"noah\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Noah.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Noah: asked by name and matched again after leaving"
+    ],
+    "person": "Noah",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=8010,8089,8171,8248,8329,8425,8507,8585\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0']"
+    ]
+  },
+  {
+    "n": 215,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"owen\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Owen.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Owen: asked by name and matched again after leaving"
+    ],
+    "person": "Owen",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=7161,7245,7328,7412,7485,7595,7675,7755\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0']"
+    ]
+  },
+  {
+    "n": 216,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"pia\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Pia.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Pia: asked by name and matched again after leaving"
+    ],
+    "person": "Pia",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=7641,7713,7798,7884,7964,8070,8143,8224\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0']"
+    ]
+  },
+  {
+    "n": 217,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"quinn\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Quinn.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Quinn: asked by name and matched again after leaving"
+    ],
+    "person": "Quinn",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 55 aims aren't the focused face (n=7855,7984,8065,8147,8224,8302,8400,8474\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0', 'scene0']"
+    ]
+  },
+  {
+    "n": 218,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"rosa\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Rosa.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Rosa: asked by name and matched again after leaving"
+    ],
+    "person": "Rosa",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=8022,8101,8185,8265,8330,8432,8508,8578\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0']"
+    ]
+  },
+  {
+    "n": 219,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"sam\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Sam.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Sam: asked by name and matched again after leaving"
+    ],
+    "person": "Sam",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=8056,8139,8226,8305,8380,8488,8573,8646\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0', 'scene0']"
+    ]
+  },
+  {
+    "n": 220,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "far",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"their face was too far away. they should come closer and ask again.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"too_far\"}', '{\"ok\":true,\"result\":{\"name\":\"theo\"},\"state\":\"done\"}']",
+      "Replies: ['Come closer and ask again.', 'I remember you Theo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 1', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok far | Theo: asked by name and matched again after leaving"
+    ],
+    "person": "Theo",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aims-the-focus: 54 aims aren't the focused face (n=7652,7730,7819,7901,7978,8082,8159,8239\u2026); the first is at {'x': 0.0, 'y': 0.0, 'size': 0.100000024, 'turned': 0.0}, with the focus on ['scene0']"
+    ]
+  },
+  {
+    "n": 221,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"uma\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Uma.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Uma: asked by name and matched again after leaving"
+    ],
+    "person": "Uma",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 222,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"vera\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Vera.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Vera: asked by name and matched again after leaving"
+    ],
+    "person": "Vera",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 223,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"will\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Will.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Will: asked by name and matched again after leaving"
+    ],
+    "person": "Will",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 224,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"yara\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Yara.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Yara: asked by name and matched again after leaving"
+    ],
+    "person": "Yara",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 225,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"zane\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Zane.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Zane: asked by name and matched again after leaving"
+    ],
+    "person": "Zane",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 226,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"alice\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Alice.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Alice: asked by name and matched again after leaving"
+    ],
+    "person": "Alice",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 227,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"bruno\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Bruno.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Bruno: asked by name and matched again after leaving"
+    ],
+    "person": "Bruno",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 228,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"celia\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Celia.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Celia: asked by name and matched again after leaving"
+    ],
+    "person": "Celia",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 229,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"dalia\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Dalia.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Dalia: asked by name and matched again after leaving"
+    ],
+    "person": "Dalia",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 230,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "pair",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"error\":\"there was more than one face. only they should be in front of you.\",\"ok\":false,\"state\":\"not_done\",\"why\":\"two_faces\"}', '{\"ok\":true,\"result\":{\"name\":\"eli\"},\"state\":\"done\"}']",
+      "Replies: ['Please face me on your own and ask again.', 'I remember you Eli.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 2', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok pair | Eli: asked by name and matched again after leaving"
+    ],
+    "person": "Eli",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 231,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"freya\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Freya.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Freya: asked by name and matched again after leaving"
+    ],
+    "person": "Freya",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 232,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"greta\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Greta.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Greta: asked by name and matched again after leaving"
+    ],
+    "person": "Greta",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 233,
+    "engine": "webkit",
+    "profile": "iPhone 13",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"hugo\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Hugo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Hugo: asked by name and matched again after leaving"
+    ],
+    "person": "Hugo",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 234,
+    "engine": "chromium",
+    "profile": "Pixel 5",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"iris\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Iris.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Iris: asked by name and matched again after leaving"
+    ],
+    "person": "Iris",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": [
+      "FAIL aim-each-look: 2 of 521 looks had no aim within 200 ms (n=12046,17302); by the computer's clock the longest wait was 400 ms, 200 ms of it with nothing recorded at all"
+    ]
+  },
+  {
+    "n": 235,
+    "engine": "webkit",
+    "profile": "iPhone 13 Mini",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"jane\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Jane.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Jane: asked by name and matched again after leaving"
+    ],
+    "person": "Jane",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 236,
+    "engine": "chromium",
+    "profile": "Pixel 7",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"ken\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Ken.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Ken: asked by name and matched again after leaving"
+    ],
+    "person": "Ken",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 237,
+    "engine": "webkit",
+    "profile": "iPhone SE",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"luca\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Luca.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Luca: asked by name and matched again after leaving"
+    ],
+    "person": "Luca",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 238,
+    "engine": "chromium",
+    "profile": "Galaxy S9+",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"milo\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Milo.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Milo: asked by name and matched again after leaving"
+    ],
+    "person": "Milo",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 239,
+    "engine": "webkit",
+    "profile": "iPhone 14 Pro Max",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"nora\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Nora.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Nora: asked by name and matched again after leaving"
+    ],
+    "person": "Nora",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  },
+  {
+    "n": 240,
+    "engine": "chromium",
+    "profile": "Galaxy S8",
+    "kind": "later",
+    "steps": [
+      [
+        "start",
+        "Set up your lamp",
+        "idle",
+        0,
+        false
+      ],
+      [
+        "submit",
+        "Your lamp is joining Wi-Fi\u2026",
+        "connecting",
+        0,
+        false
+      ],
+      [
+        "end",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ],
+      [
+        "return",
+        "Your lamp is set up",
+        "connected",
+        1,
+        true
+      ]
+    ],
+    "proof": [
+      "Tools: ['{\"ok\":true,\"result\":{\"name\":\"olive\"},\"state\":\"done\"}']",
+      "Replies: ['Of course.', 'I remember you Olive.', 'Welcome back.']",
+      "Visible: ['visible 1', 'visible 0', 'visible 1', 'visible 0', 'visible 1'] face_ms: False",
+      "CASE ok later | Olive: asked by name and matched again after leaving"
+    ],
+    "person": "Olive",
+    "identity": {
+      "same_id_new_track": true,
+      "familiar": 0,
+      "known": false,
+      "face_ms": false
+    },
+    "failures": [],
+    "beside": []
+  }
+]
