@@ -115,6 +115,9 @@ pub enum ActionKind {
     /// voice, the body, the skills and the talker each take it from this same
     /// message, waiting for nobody ([`crate::GateStop`]).
     Stop,
+    /// Something to look up on the web (0.180): `search/ask`. `what` is the words to look it up by.
+    /// A read: the stream asks for it itself, no part does, and is told what came of it later.
+    Search,
 }
 
 /// One action of a step.
@@ -706,8 +709,8 @@ impl ActRequest {
             }
             drawn.check()?;
         }
-        if self.action.kind == ActionKind::Intention {
-            return invalid("an intention stays in the stream".into());
+        if matches!(self.action.kind, ActionKind::Intention | ActionKind::Search) {
+            return invalid("an intention or a search stays in the stream".into());
         }
         if self.action.kind == ActionKind::Task {
             match self.action.args.get(Self::START) {
