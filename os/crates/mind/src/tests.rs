@@ -11943,6 +11943,9 @@ async fn a_stop_in_the_sound_is_told_with_what_lay_over_the_words() {
         let system = &model.asked()[0].system;
         assert_eq!(system.contains("may be written wrong"), stop_sound);
         assert!(told.is_none_or(|told| system.contains(told)), "{system}");
+        // Its words were cut by the sound, and a move only waits for them.
+        let waits = system.contains("that stops nothing by itself");
+        assert_eq!(waits, told == Some("The noise of your moving lay over it"));
     }
 }
 

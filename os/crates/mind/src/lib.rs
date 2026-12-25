@@ -216,15 +216,20 @@ fn over_note(line: &Line) -> String {
         (false, false) => return String::new(),
     };
     // Under the lamp's own sound the words come out wrong: of 16 stops heard over a story on the test
-    // lamp, 5 were written as something else and answered (hear-m2, 26 Dec).
+    // lamp, 5 were written as something else and answered (hear-m2, 26 Dec). And what the sound alone
+    // did is told as it is: it cuts the words, and a move or a show only waits. Told just "you went
+    // still", the model took its own name alone for a stop 10 times of 32 (3 with this).
     let sound = match (was.stop_sound, over(pai_msgs::OverWhat::Words)) {
         (true, true) => {
-            " The sound itself was like somebody saying stop, so you went still. Your own voice lay \
-             over theirs, so their words may be written wrong."
+            " The sound itself was like somebody saying stop, so you broke off what you were saying. \
+             If it was a stop, call stop now. If not, answer them. Your own voice lay over theirs, \
+             so their words may be written wrong."
         }
         (true, false) => {
-            " The sound itself was like somebody saying stop, so you went still. The noise of your \
-             moving lay over it, so their words may be written wrong."
+            " The sound itself was like somebody saying stop, so you went still for a moment, no \
+             more: that stops nothing by itself. If it was a stop, call stop now, or you go on with \
+             what you were at. The noise of your moving lay over it, so their words may be written \
+             wrong."
         }
         (false, _) => "",
     };
