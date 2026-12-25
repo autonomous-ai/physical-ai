@@ -49,12 +49,15 @@ pub mod why {
 
 /// How the model is told the function. Of 100 questions (26 Dec), five about "now" were asked with no
 /// date and got pages 30 to 53 days old or with none; four about who holds an office weren't looked up.
+/// Told the country alone, it asked for the sunset of that country's biggest town.
 pub const DESCRIPTION: &str = "Look something up on the web that you cannot know yourself: the \
 weather, today's news, a score, opening hours, a price, who holds an office. One short query, with \
 the place when it matters. The search doesn't know what day it is: \"now\" and \"today\" mean \
 nothing to it, so for how things stand now the query needs the day, the month and the year. It \
 doesn't know where you are either: for what differs from country to country, like a price, the \
-query names the country. Search at once when asked; never offer to search or ask first. \
+query names the country. For what differs from town to town, like when the sun sets, the country \
+isn't enough, and its biggest town doesn't stand for it. Search at once when asked; never offer to \
+search or ask first. \
 What it finds comes a little later, and you tell it then. Never search a place you guessed: if you \
 aren't sure which place they mean, ask first.";
 
