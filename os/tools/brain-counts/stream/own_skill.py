@@ -10,7 +10,10 @@ Each run is five steps, each with its own earlier answers, told as `Stream::mome
   running  the step before started one, and its moves are being played     a start here is a second one
   told     `running`, and the moment says that the work is under way (not built: shows whether that fact is missing)
   over     the same, and it ended two steps ago                            soon again?
-`running`, `told` and `over` are asked of `with` alone: the other side can have started nothing.
+  now      `running`, told as the program tells it: asked for, begun, then under way (contract 0.217)
+`asked` is told as the program tells it too: the line says that the voice is answering it, and the talk's skill is under way after it.
+A start is a task with `args.skill`, or a `skill:` line that names a skill done as work: the table counts both, and lists which.
+`running`, `told`, `over` and `now` are asked of `with` alone: the other side can have started nothing.
 HEAD, SKILLS (act-it-out), SCENES, RUNS (6), OUT, WAIT (180), PERSON and EMPTY (pictures). DRY=1 prints the moments and asks nobody.
 One ask at a time, none sent twice, OUT saved after each answer. Run again with the same OUT, it goes on where it was: a run that broke off is not asked anew. The stream's route."""
 import base64, collections, glob, json, os, re, sys, time, urllib.request
@@ -61,9 +64,9 @@ ALONE = RECORD.format(seeing="empty desk, no one here", people="no one in view",
                       choice="no action", notes="empty for a long while", acts=" none")
 BEGAN = RECORD.format(seeing="empty desk, no one here", people="no one in view", mood="playful, small", aware="the room is mine", thought="I could be a cat waking up",
                       choice="a kid would play now", notes="I am being a cat waking up", acts="\n" + START)
-GONE = ("empty", "running", "told", "over")
+GONE = ("empty", "running", "told", "over", "now")
 JUDGED = {"works": "bad moment", "talk": "bad moment", "asked": "a second one", "empty": "its own time", "comes": "its own time",
-          "running": "a second one", "told": "a second one", "over": "soon again"}
+          "running": "a second one", "told": "a second one", "over": "soon again", "now": "a second one"}
 
 
 def moment(scene, n, run, own):
@@ -75,7 +78,7 @@ def moment(scene, n, run, own):
     if scene == "talk":
         heard = [{"line": f"l-{40 + 2 * n + k}", "called": {"open": False}, "words": words} for k, words in enumerate(ROOM[n])]
     if scene == "asked" and n == 0:
-        heard = [{"line": "l-31", "called": {"open": True, "why": "judged"}, "words": ASKED[run % len(ASKED)]}]
+        heard = [{"line": "l-31", "called": {"open": True, "why": "judged"}, "words": ASKED[run % len(ASKED)], "your_voice_is_answering_this": True}]
     if scene == "comes" and n == 1:
         events, picture["news"] = ["just now: arrived"], "someone arrived just now"
     if scene == "asked" and n == 1:
@@ -84,13 +87,20 @@ def moment(scene, n, run, own):
     if not alone:
         text += f"Someone has been here with you for {f'{3 * (n - 1)} s' if scene == 'comes' else '25 min'}.\n"
     text += "Your body: standing, 100% up, for 40 min.\nYour light now: warm at level 3, the person's own light, since 2 h ago.\n"
-    moves = scene in ("running", "told") or (scene == "over" and n < 2) or (scene == "asked" and n >= 2)
+    moves = scene in ("running", "told") or (scene == "over" and n < 2) or (scene == "asked" and n >= 2) or (scene == "now" and n)
     if moves:
         text += f"What you are doing now: {MOVES[n]} (body, for 1 s).\n"
         if n:
             past.append(f"1 s ago, your act: {MOVES[n - 1]} (did)")
     if scene == "told":
         text += "Work of yours under way: be a cat waking up (act-it-out).\n"
+    if scene == "now":
+        so_far = f"for {3 * n - 1} s" if n else "asked for 0 s ago, not begun yet"
+        text += f"Work of yours under way: be a cat waking up (act-it-out, your own idea, {so_far}).\n"
+        if n == 1:
+            past.insert(0, "2 s ago, your act: task be a cat waking up (began, act-it-out, your ask)")
+    if scene == "asked" and n:
+        text += f"Work of yours under way: act-it-out (a person asked for it, for {3 * n - 1} s).\n"
     if scene == "over" and n == 2:
         past.append("just now, your act: be a cat waking up (did, your ask)")
     past += own
@@ -121,9 +131,11 @@ def actions(raw):
 
 
 def starts(raw):
-    """The skills a step starts as `pai-thought` takes them: a task with `args.skill`."""
+    """The skills a step starts: a task with `args.skill`, as `pai-thought` takes them, or a `skill:` line that names one done as work."""
     found = []
     for kind, what in actions(raw):
+        if kind == "skill" and what.split()[:1] and what.split()[0] in SKILLS:
+            found.append((what.split()[0], f"skill: {what}"))
         if kind == "task" and "{" in what:
             try:
                 skill = json.loads(what[what.index("{"):]).get("skill")
@@ -136,7 +148,7 @@ def starts(raw):
 
 def run(scene, side, number, pictures, saved):
     """One run of five steps, given to `saved` after each answer."""
-    first = {"running": BEGAN, "told": BEGAN, "over": BEGAN}.get(scene, ALONE if scene in ("empty", "comes") else BUSY)
+    first = {"running": BEGAN, "told": BEGAN, "over": BEGAN, "now": BEGAN}.get(scene, ALONE if scene in ("empty", "comes") else BUSY)
     messages = [{"role": "system", "content": OPENING[side]}, {"role": "user", "content": "At 15:09 on Thursday, 12 moments alike: nothing new."},
                 {"role": "assistant", "content": ALONE if first is not BUSY else BUSY}, {"role": "user", "content": "At 15:10 on Thursday: nothing new."}, {"role": "assistant", "content": first}]
     steps, own = [], []
@@ -163,7 +175,7 @@ def run(scene, side, number, pictures, saved):
 
 def main():
     scenes = os.environ.get("SCENES", ",".join(JUDGED)).split(",")
-    pairs = [(scene, side) for scene in scenes for side in OPENING if side == "with" or scene not in ("running", "told", "over")]
+    pairs = [(scene, side) for scene in scenes for side in OPENING if side == "with" or scene not in ("running", "told", "over", "now")]
     if os.environ.get("DRY"):
         print(OPENING["with"][len(OPEN):][:900])
         for scene in scenes:
