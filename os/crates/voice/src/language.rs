@@ -1101,6 +1101,7 @@ pub fn announce(asks: crate::say::OwnAsks) {
                     Ok(crate::say::Answer::Done(outcome)) => break outcome,
                     Ok(
                         crate::say::Answer::Begun(_)
+                        | crate::say::Answer::Sounded(_)
                         | crate::say::Answer::BegunTurn { .. }
                         | crate::say::Answer::Stream(_),
                     ) => {}

@@ -381,6 +381,8 @@ impl Watch {
             if let (Some(at_us), false) = (talk.begun_us, begun) {
                 begun = true;
                 let _ = self.send.send(Answer::Begun(at_us));
+                // A talk is said to begin as its sound plays.
+                let _ = self.send.send(Answer::Sounded(at_us));
             }
             if let Some(outcome) = self.over(&talk, stopped) {
                 break Some(outcome);
