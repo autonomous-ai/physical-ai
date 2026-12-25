@@ -128,7 +128,8 @@ come here as each caller moves (contract 0.194), and nothing refuses them there
 before that.
 
 - **An act goes under its asker's own name** (`args.source`: `skill:<name>` or
-  `control:<client>`; the app's is `cloud`), said by the program and checked
+  `control:<client>`, and a program on the developer's bridge any name that isn't the lamp's own; the app's is
+  `cloud`), said by the program and checked
   against who calls, never by a model. The ring keeps one light for each name, so
   a skill's light and the lamp's own don't end each other. A light may carry its
   32 `pixels`, and a skill's or a computer's move may be `drawn`.
