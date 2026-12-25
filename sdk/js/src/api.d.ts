@@ -839,7 +839,7 @@ export type FamiliarLevel = "new" | "regular" | "close";
 export type Fault = "local" | "transport" | "connect_timeout" | "response_timeout" | "authentication" | "quota_exceeded" | "rate_limited" | "server_unavailable" | "server_rejected" | "protocol";
 
 /** A feeling and until when it holds, on the stamp's monotonic clock. */
-export type Felt = { kind: FeltKind; until_us: number; dials?: Dials | null; strength?: FeltStrength; since_us?: number | null; step?: string | null };
+export type Felt = { by_talk?: boolean; kind: FeltKind; until_us: number; dials?: Dials | null; strength?: FeltStrength; since_us?: number | null; step?: string | null };
 
 /** What the lamp feels, as its own mind names it. */
 export type FeltKind = "curious" | "excited" | "happy" | "amused" | "playful" | "surprised" | "scared" | "shy" | "sad" | "sleepy" | "confused";
