@@ -68,6 +68,8 @@ jobs:
   count:
     name: count ${{ matrix.tree }} ${{ matrix.part }}
     needs: build
+    # A tree that doesn't build keeps only its own count back.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     strategy:
