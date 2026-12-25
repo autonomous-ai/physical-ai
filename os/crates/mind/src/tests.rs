@@ -11831,3 +11831,191 @@ fn what_it_remembers_is_memorys_own_answer() {
         "{nobody}"
     );
 }
+
+/// Not a test: writes the real requests of `tools/brain-counts/talk/memory_cases.json` for its
+/// `memory.py`, as this build words them. `COUNT_CASES` and `COUNT_OUT` name the files.
+#[tokio::test]
+#[ignore = "writes a count's requests"]
+async fn the_memory_counts_requests() {
+    use crate::remembered::{Asked, CORRECT, Found, RECALL, Remembered};
+    use pai_msgs::memory_told::{Chapter, MemoryOfPerson, MemoryToday, MemoryWeek, WeekDay};
+    struct House {
+        known: bool,
+        time: String,
+        first: Found,
+        back: Found,
+        told: Remembered,
+    }
+    impl Senses for House {
+        fn world(&self) -> Option<Value> {
+            let mut world = standing();
+            world["people"] = match self.known {
+                true => json!([{"track": "7", "person": ANA}]),
+                false => json!([{"track": "7"}]),
+            };
+            Some(world)
+        }
+        fn recall(&self, _line: &str, _words: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn find(&self, _asked: &Asked) -> Found {
+            self.first.clone()
+        }
+        fn think_back(&self, _asked: &Asked) -> Result<Found, &'static str> {
+            Ok(self.back.clone())
+        }
+        fn remembered(&self, person: Option<&str>) -> Remembered {
+            let mut told = self.told.clone();
+            told.person = told.person.filter(|_| person.is_some());
+            told
+        }
+        fn time(&self) -> Option<String> {
+            Some(self.time.clone())
+        }
+    }
+    /// Keeps each request whole, functions too.
+    struct Whole(Arc<Scripted>, Mutex<Vec<crate::model::Ask>>);
+    impl crate::model::Model for Whole {
+        fn ask(&self, ask: crate::model::Ask) -> mpsc::Receiver<crate::model::Piece> {
+            self.1.lock().unwrap().push(ask.clone());
+            self.0.ask(ask)
+        }
+    }
+    let file = std::env::var("COUNT_CASES").unwrap();
+    let all: Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    let zone = pai_local_time::LocalTime::zone(all["zone"].as_str().unwrap()).unwrap();
+    let now = all["now_unix_ms"].as_u64().unwrap();
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    let list = |value: &Value| -> Vec<pai_msgs::memory_asked::Asked> {
+        let all = value.as_array().unwrap().iter().enumerate();
+        all.map(|(n, one)| pai_msgs::memory_asked::Asked {
+            id: n as u64 + 1,
+            text: text(one),
+        })
+        .collect()
+    };
+    let house = &all["house"];
+    let (mut out, mut tools) = (Vec::new(), Value::Null);
+    for case in all["cases"].as_array().unwrap() {
+        let known = case["known"] != false;
+        let without: Vec<String> = case["without"]
+            .as_array()
+            .map(|all| all.iter().map(text).collect())
+            .unwrap_or_default();
+        let gone = |line: &str| without.iter().any(|one| line.contains(one.as_str()));
+        let page = |value: &Value| {
+            let text = text(value);
+            let kept: Vec<&str> = text.lines().filter(|line| !gone(line)).collect();
+            kept.join("\n")
+        };
+        let told = |entries: Vec<Value>| {
+            let mut entries: Vec<Value> = entries
+                .into_iter()
+                .filter(|entry| !gone(&entry.to_string()))
+                .collect();
+            entries.sort_by_key(|entry| entry["at_unix_ms"].as_u64());
+            if !known {
+                // Nobody it knows: the room's lines, none of them this person's by memory's word.
+                for entry in &mut entries {
+                    entry["speaker"] = "absent".into();
+                }
+            }
+            bus_door::found(&json!({"ok": true, "entries": entries}), Some((&zone, now)))
+        };
+        let of = |value: &Value| value.as_array().cloned().unwrap_or_default();
+        let person = &house["person"];
+        let house_with = |first: Found| House {
+            known,
+            time: crate::time::told(&zone, now),
+            first,
+            back: told(of(&case["found"])),
+            told: Remembered {
+                week: Some(MemoryWeek {
+                    days: of(&house["week"])
+                        .iter()
+                        .map(|day| WeekDay {
+                            day: text(&day[0]),
+                            text: page(&day[1]),
+                        })
+                        .collect(),
+                    ..MemoryWeek::default()
+                }),
+                person: Some(MemoryOfPerson {
+                    name: Some(text(&person["name"])),
+                    about: page(&person["about"]),
+                    week: Some(Chapter {
+                        from: text(&person["week"][0]),
+                        to: text(&person["week"][1]),
+                        text: text(&person["week"][2]),
+                    }),
+                    asked: list(&person["asked"]),
+                    ..MemoryOfPerson::default()
+                }),
+                today: Some(MemoryToday {
+                    day: text(&house["today"][0]),
+                    text: page(&house["today"][1]),
+                    asked: list(&house["today"][2]),
+                    ..MemoryToday::default()
+                }),
+            },
+        };
+        let first = told([of(&house["entries"]), of(&case["more"])].concat());
+        // The second round's words, as the program gives them back.
+        let args = match case["calls"].as_str() {
+            Some(name @ RECALL) => Some((name, json!({"words": "x"}))),
+            Some(name @ CORRECT) => Some((name, json!({"text": "x"}))),
+            Some(name) => Some((name, json!({"words": ["x"]}))),
+            None => None,
+        };
+        let turns = match args {
+            Some((name, args)) => vec![Turn::says(&[]).calling(name, args), Turn::says(&["Yes."])],
+            None => vec![Turn::says(&["Yes."])],
+        };
+        // The same line without the found lines, for the side that has to ask for them.
+        let bare = Arc::new(Whole(
+            Scripted::new(vec![Turn::says(&["Yes."])]),
+            Mutex::default(),
+        ));
+        let kept = Arc::new(Kept::default());
+        let without = Arc::new(house_with(Found::default()));
+        let mind = Mind::new(bare.clone(), without, kept, Arc::new(Stage::default()));
+        hear(&mind, from("7", case["words"].as_str().unwrap())).await;
+        let model = Arc::new(Whole(Scripted::new(turns), Mutex::default()));
+        let stage = Stage::default()
+            .answering(acts::MEMORY_REMEMBER, Ok(json!({"ok": true, "id": 90})))
+            .answering(acts::MEMORY_FORGET, Ok(json!({"ok": true, "removed": 2})));
+        let kept = Arc::new(Kept::default());
+        let mind = Mind::new(
+            model.clone(),
+            Arc::new(house_with(first.clone())),
+            kept,
+            Arc::new(stage),
+        );
+        hear(&mind, from("7", case["words"].as_str().unwrap())).await;
+        let asked = model.1.lock().unwrap().clone();
+        let own = json!(asked[0].tools);
+        assert!(tools.is_null() || tools == own, "one set of functions");
+        tools = own;
+        let mut one = case.clone();
+        one["messages"] = json!(asked[0].messages);
+        one["pages"] = json!(bare.1.lock().unwrap()[0].messages);
+        one["lines"] = json!(first.lines);
+        one["result"] = match args_result(&asked) {
+            Some(result) => result,
+            None => Value::Null,
+        };
+        out.push(one);
+    }
+    fn args_result(asked: &[crate::model::Ask]) -> Option<Value> {
+        let last = asked.get(1)?.messages.last()?;
+        assert_eq!(last["role"], "tool");
+        Some(last["content"].clone())
+    }
+    let written =
+        json!({"tools": tools, "temperature": crate::model::REPLY_TEMPERATURE, "cases": out});
+    std::fs::write(
+        std::env::var("COUNT_OUT").unwrap(),
+        serde_json::to_vec(&written).unwrap(),
+    )
+    .unwrap();
+}
