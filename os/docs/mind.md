@@ -431,6 +431,7 @@ too, and so is why nothing came: it took too long, too many look-ups were under 
 - **After the answers it belongs behind:** "let me look", and any answer made knowing of the look-up, are over
   before what came is told, also when the web is faster.
 - **Let go:** by a person's stop, a mute or a forget since the line, or when nobody is there any more.
+  After any of the first three no other look goes out either, also when the model was still writing.
 - **Its turn dropped, or nobody heard it:** asked for again. Begun and cut, or left unsaid: over.
 - **Worded once:** words that came after the turn's time, or that nobody heard, are said at the next turn as
   they are. If the model fails, the lamp says `pai_msgs::TURN_LOST` in its owner's language, and that ends it.
