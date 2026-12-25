@@ -36,7 +36,8 @@ def main(folder, pai_bus, *moves):
         put(folder, name)
     # Topics on the scene's clock; an ask on the host's, as every caller's.
     asks = [pai_bus, "--root", os.path.join(folder, "bus")]
-    topics = asks + ["--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene"]
+    topics = asks + (["--clock-file", os.path.join(folder, "scene-clock"), "--boot-id", "pai-sim-scene"]
+                     if os.path.isfile(os.path.join(folder, "scene-clock")) else [])
 
     def follow(topic, clock):
         """Each value of `topic` from now on."""

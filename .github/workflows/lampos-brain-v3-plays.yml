@@ -77,7 +77,10 @@ jobs:
           first = int(plan["first_seed"]) + int(os.environ["MACHINE"]) * each
           for seed in range(first, first + each):
               print(f"::group::{plan['scene']}, number {seed}", flush=True)
-              subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
+              if plan['scene'] == 'posture':
+                  subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/play-posture.py", str(seed)], timeout=100)
+              else:
+                  subprocess.run([sys.executable, "-B", "-I", "os/tools/brain-v3-acceptance/run-scene.py", plan["scene"], "--seed", str(seed),
                               "--root", os.path.expanduser("~/.p"), "--no-build"])
               print("::endgroup::", flush=True)
           PY
@@ -91,6 +94,9 @@ jobs:
             /home/runner/.p/**/cases.json
             /home/runner/.p/**/made.scene
             /home/runner/.p/**/sim.log
+            /home/runner/.p/**/rec.log
+            /home/runner/.p/**/agent.log
+            /home/runner/.p/**/posture.csv
             /home/runner/.p/**/rec.jsonl
             /home/runner/.p/**/brain/*.asked.jsonl
             /home/runner/.p/**/memory/Record/day.*.jsonl
