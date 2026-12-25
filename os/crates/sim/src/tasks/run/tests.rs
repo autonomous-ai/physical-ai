@@ -29,13 +29,13 @@ fn rooted(callers: &[pai_bus::Writer]) -> Vec<pai_bus::Writer> {
     callers.iter().map(root).collect()
 }
 
-/// One ask about work: its id, the line it answers, a claim at the
+/// One ask about work by one known person: its id, the line it answers, a claim at the
 /// person's priority.
 fn ask(id: &str, line: &str) -> TaskAsk {
     TaskAsk {
         id: id.to_owned(),
         cause: Some(line.to_owned()),
-        person: None,
+        person: Some("p-00000000000000aa".to_owned()),
         claim: Claim {
             source: "pai-act".to_owned(),
             priority: Priority::Person,
@@ -95,7 +95,11 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
         let mut work = Work::new(asking);
         // The offer: prepared, nothing started.
         work.offer(&ask("d-1-a1", "l-1"), "tidy my notes")?;
-        work.offer(&ask("d-1-a2", "l-1"), "water the plants")?;
+        let nobody_known = TaskAsk {
+            person: None,
+            ..ask("d-1-a2", "l-1")
+        };
+        work.offer(&nobody_known, "water the plants")?;
         // The yes: run, and the same work again is never asked, as its offer is spent.
         let ran = work.start(&ask("d-2-a1", "l-2"), "d-1-a1");
         let again = work.start(&ask("d-3-a1", "l-3"), "d-1-a1");
@@ -104,14 +108,14 @@ fn a_task_is_offered_run_on_its_yes_and_told_once_as_pai_tasks_tells_it() {
             .map_err(|not| not.why)?;
         let which = work.stop(&ask("d-5-a1", "l-5"), Which::Only).unwrap_err();
         let going = which.going.ok_or(which.why)?;
-        assert_eq!(
-            (&going[0]["work"], &going[1]["work"]),
-            (&"tidy my notes".into(), &"water the plants".into())
-        );
+        // Its words only to the person who asked for it.
+        assert_eq!(going[0]["work"], "tidy my notes");
+        assert_eq!(going[1]["asked_by"], "somebody");
+        assert!(going[1]["work"].is_null());
         let named = Which::Task(going[1]["task"].as_u64().unwrap());
         let stopped = work.stop(&ask("d-6-a1", "l-6"), named).unwrap();
         assert_eq!(stopped["stop"], "stopped");
-        assert_eq!(stopped["work"], "water the plants");
+        assert!(stopped["work"].is_null());
         Ok::<_, String>((ran, again))
     });
     while !asker.is_finished() {
