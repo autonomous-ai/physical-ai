@@ -1,0 +1,282 @@
+[
+ {
+  "file": "knock-01.wav",
+  "kind": "knock",
+  "source": "1-103995-A-30.wav",
+  "sha256": "1c1d3e65b7a58658766180d2faeeb9bdd1fe7405119bf100d9cd2f671a6e2b11",
+  "credit": "- [1-103995-A.ogg]: clip derived from Bassdrum_Shell_Ticks.aif (http://www.freesound.org/people/RutgerMuller/sounds/103995/) by RutgerMuller [CC0]"
+ },
+ {
+  "file": "knock-02.wav",
+  "kind": "knock",
+  "source": "1-103999-A-30.wav",
+  "sha256": "f33db9ec0b036d0dd17c911d456c33a59c0fc85974245a85fed56b8d2568724e",
+  "credit": "- [1-103999-A.ogg]: clip derived from Wood_Knocks_2.aif (http://www.freesound.org/people/RutgerMuller/sounds/103999/) by RutgerMuller [CC0]"
+ },
+ {
+  "file": "knock-03.wav",
+  "kind": "knock",
+  "source": "1-26188-A-30.wav",
+  "sha256": "655277d3f1c75ddc67aada3ab350bd6029fea04d288b9c747e10bc84cc802de1",
+  "credit": "- [1-26188-A.ogg]: clip derived from Shop Door Knocks Original.wav (http://www.freesound.org/people/fogma/sounds/26188/) by fogma [CC-BY]"
+ },
+ {
+  "file": "knock-04.wav",
+  "kind": "knock",
+  "source": "1-52290-A-30.wav",
+  "sha256": "09082f42b1ee2bc467eab41e2251419eb29fbf0b8bb7ab72a4b04812641c5dc6",
+  "credit": "- [1-52290-A.ogg]: clip derived from door knock.wav (http://www.freesound.org/people/XxBirdoxX/sounds/52290/) by XxBirdoxX [CC0]"
+ },
+ {
+  "file": "knock-05.wav",
+  "kind": "knock",
+  "source": "1-81001-A-30.wav",
+  "sha256": "9f3bb3b76f7094b8f0df0385cc1feb208b55823efb08ab0cc50799a303400f48",
+  "credit": "- [1-81001-A.ogg]: clip derived from Knock on door.mp3 (http://www.freesound.org/people/payattention/sounds/81001/) by payattention [CC0]"
+ },
+ {
+  "file": "knock-06.wav",
+  "kind": "knock",
+  "source": "2-114254-A-30.wav",
+  "sha256": "5717c5c7a3bce7f38c9c444ef54f4c702cca53a6e368a6dc5b1cfb8388f7f9eb",
+  "credit": "- [2-114254-A.ogg]: clip derived from Knocking.wav (http://www.freesound.org/people/GodofPH/sounds/114254/) by GodofPH [CC0]"
+ },
+ {
+  "file": "knock-07.wav",
+  "kind": "knock",
+  "source": "2-118624-A-30.wav",
+  "sha256": "9da7306a102bb32df6375513c35f7211c002b078b5d1161e3d8ca234867216e6",
+  "credit": "- [2-118624-A.ogg]: clip derived from Door Open and Close - Close Mic.wav (http://www.freesound.org/people/E-Audio/sounds/118624/) by E-Audio [CC0]"
+ },
+ {
+  "file": "knock-08.wav",
+  "kind": "knock",
+  "source": "2-118625-A-30.wav",
+  "sha256": "547e4a4b40cbc54a390e4e20ca8740bae55659dcd6dfaf3f872147fc7b87eb93",
+  "credit": "- [2-118625-A.ogg]: clip derived from Door Open and Close - Ortf.wav (http://www.freesound.org/people/E-Audio/sounds/118625/) by E-Audio [CC0]"
+ },
+ {
+  "file": "knock-09.wav",
+  "kind": "knock",
+  "source": "2-120218-A-30.wav",
+  "sha256": "dae3ed8868e44ec84033f246f4e52817cb8805804083fd8d8aee9c109322d88c",
+  "credit": "- [2-120218-A.ogg]: clip derived from Knocking .wav (http://www.freesound.org/people/sportygurl37/sounds/120218/) by sportygurl37 [CC-BY]"
+ },
+ {
+  "file": "knock-10.wav",
+  "kind": "knock",
+  "source": "2-133889-A-30.wav",
+  "sha256": "107b60bc008ec68f0cd71632c12b7518ed4dfd5183538fc31b80db3800ee6e3b",
+  "credit": "- [2-133889-A.ogg]: clip derived from Large wood door Knocking (http://www.freesound.org/people/aroth4/sounds/133889/) by aroth4 [CC0]"
+ },
+ {
+  "file": "keys-01.wav",
+  "kind": "keys",
+  "source": "1-137-A-32.wav",
+  "sha256": "d68e4716f74f073be8f78f5fe8e45daf7c09b0ec0575b21f57989d803536abb3",
+  "credit": "- [1-137-A.ogg]: clip derived from keyboard-typing.wav (http://www.freesound.org/people/Anton/sounds/137/) by Anton [CC-BY]"
+ },
+ {
+  "file": "keys-02.wav",
+  "kind": "keys",
+  "source": "1-62594-A-32.wav",
+  "sha256": "a8adb317bb75afae3395204f0d0e19fb0230539d0a2cd02d6e2cc424cb3efe05",
+  "credit": "- [1-62594-A.ogg]: clip derived from Keyboard.wav (http://www.freesound.org/people/bsumusictech/sounds/62594/) by bsumusictech [CC0]"
+ },
+ {
+  "file": "keys-03.wav",
+  "kind": "keys",
+  "source": "1-79711-A-32.wav",
+  "sha256": "f3fd05d3bfed74942257ef036a83c7775c00a4213fd471c5ad6868e9487db525",
+  "credit": "- [1-79711-A.ogg]: clip derived from typing_soft.wav (http://www.freesound.org/people/beckmen/sounds/79711/) by beckmen [CC0]"
+ },
+ {
+  "file": "keys-04.wav",
+  "kind": "keys",
+  "source": "2-109316-A-32.wav",
+  "sha256": "29b85ff0c4551fff8893f1b70faee79f0de8edf383f15877cfdeedb4b9aeabce",
+  "credit": "- [2-109316-A.ogg]: clip derived from Keyboard, writing.wav (http://www.freesound.org/people/Ryding/sounds/109316/) by Ryding [CC0]"
+ },
+ {
+  "file": "keys-05.wav",
+  "kind": "keys",
+  "source": "2-118459-A-32.wav",
+  "sha256": "3e144910a7444c162120ff2067726788fc886aaf4b28be55ca0b6d3347e35a28",
+  "credit": "- [2-118459-A.ogg]: clip derived from person typing on a computer keyboard.mp3 (http://www.freesound.org/people/Omar%20Alvarado/sounds/118459/) by Omar Alvarado [CC-BY]"
+ },
+ {
+  "file": "keys-06.wav",
+  "kind": "keys",
+  "source": "2-118817-A-32.wav",
+  "sha256": "5f4f048fde966a014079f5a42a0d5658df58b2db9802d577b206a32f0d9a2042",
+  "credit": "- [2-118817-A.ogg]: clip derived from 25_Typing.wav (http://www.freesound.org/people/lmbubec/sounds/118817/) by lmbubec [CC0]"
+ },
+ {
+  "file": "keys-07.wav",
+  "kind": "keys",
+  "source": "2-120333-A-32.wav",
+  "sha256": "0221aef890f7252c3774518946c6bec589eeaab5a6d56fc593a488b7c51f95fc",
+  "credit": "- [2-120333-A.ogg]: clip derived from laptop keyboard.wav (http://www.freesound.org/people/cemagar/sounds/120333/) by cemagar [CC-BY]"
+ },
+ {
+  "file": "keys-08.wav",
+  "kind": "keys",
+  "source": "3-125548-A-32.wav",
+  "sha256": "786c0ab915c44c716dd70971fc8f80f0cc501164423095e3e5c97929b3796f7d",
+  "credit": "- [3-125548-A.ogg]: clip derived from typing.wav (http://www.freesound.org/people/krissyeliot/sounds/125548/) by krissyeliot [CC0]"
+ },
+ {
+  "file": "keys-09.wav",
+  "kind": "keys",
+  "source": "3-132830-A-32.wav",
+  "sha256": "d75fa250788f499ec7faa1c5ba8ee38eff4e66460f9b2a0b7f8aa26dc2f73e3a",
+  "credit": "- [3-132830-A.ogg]: clip derived from Typing.MP3 (http://www.freesound.org/people/yiannoui/sounds/132830/) by yiannoui [CC0]"
+ },
+ {
+  "file": "keys-10.wav",
+  "kind": "keys",
+  "source": "3-144106-A-32.wav",
+  "sha256": "e47881c1bcc652c7e07492c7c1325dba436ddf99cef422f2972b35fa87ad680d",
+  "credit": "- [3-144106-A.ogg]: clip derived from typing_phrase.wav (http://www.freesound.org/people/jwestbury/sounds/144106/) by jwestbury [CC-BY]"
+ },
+ {
+  "file": "door-01.wav",
+  "kind": "door",
+  "source": "1-51805-A-33.wav",
+  "sha256": "4cb5f7267a35b54ee111306445dd3cb1ee73dc4993c3d31ddb81ca9728fdc873",
+  "credit": "- [1-51805-A.ogg]: clip derived from door hinge squeak creak o,c.aiff (http://www.freesound.org/people/kyles/sounds/51805/) by kyles [CC0]"
+ },
+ {
+  "file": "door-02.wav",
+  "kind": "door",
+  "source": "2-123712-A-33.wav",
+  "sha256": "dbc24b5fb968382149fb92d8327c6d212bf473c08818d2557f81d4d4db67dc00",
+  "credit": "- [2-123712-A.ogg]: clip derived from creaking-wood-screws.AIF (http://www.freesound.org/people/alienistcog/sounds/123712/) by alienistcog [CC0]"
+ },
+ {
+  "file": "door-03.wav",
+  "kind": "door",
+  "source": "2-70344-A-33.wav",
+  "sha256": "92265676ae4fc90fc3d48d4a7d90f0f839b0374772262ebd5e3bdadecfa38066",
+  "credit": "- [2-70344-A.ogg]: clip derived from Grince Arm Lo-Lm-Lo.aif (http://www.freesound.org/people/beskhu/sounds/70344/) by beskhu [CC-BY]"
+ },
+ {
+  "file": "door-04.wav",
+  "kind": "door",
+  "source": "2-70366-A-33.wav",
+  "sha256": "670f71479b307e78be74bacac0d54f8fb6760a04eebf69eaea06d54d382583c2",
+  "credit": "- [2-70366-A.ogg]: clip derived from Grince Plac Lg Lo 2.aif (http://www.freesound.org/people/beskhu/sounds/70366/) by beskhu [CC-BY]"
+ },
+ {
+  "file": "door-05.wav",
+  "kind": "door",
+  "source": "2-70367-A-33.wav",
+  "sha256": "d1162014189f9117f848df1324ee958d33a9651ae439a3e963a46dad0dfc314b",
+  "credit": "- [2-70367-A.ogg]: clip derived from Grince Plac Lg Lo-Hm.aif (http://www.freesound.org/people/beskhu/sounds/70367/) by beskhu [CC-BY]"
+ },
+ {
+  "file": "door-06.wav",
+  "kind": "door",
+  "source": "2-7321-A-33.wav",
+  "sha256": "7bcac1e87a513b55f1317eb751e901934bea9c3ac8beff2775f1f9fc1a56f49a",
+  "credit": "- [2-7321-A.ogg]: clip derived from treehouse.wav (http://www.freesound.org/people/mystiscool/sounds/7321/) by mystiscool [CC-BY]"
+ },
+ {
+  "file": "door-07.wav",
+  "kind": "door",
+  "source": "2-91912-A-33.wav",
+  "sha256": "7cca24b61f2c6a3460a28cd2a0717f99331fe9d709227f2ddcded675127f4196",
+  "credit": "- [2-91912-A.ogg]: clip derived from Dock,Wood,Creak,Water,Laping.wav (http://www.freesound.org/people/Filipe%20Chagas/sounds/91912/) by Filipe Chagas [CC0]"
+ },
+ {
+  "file": "door-08.wav",
+  "kind": "door",
+  "source": "3-101381-A-33.wav",
+  "sha256": "426f8e0f4be9ecf0cb1c90ba93a32d8326b7a9f310d4e40922927984cec4d021",
+  "credit": "- [3-101381-A.ogg]: clip derived from Creaking Floorboard.wav (http://www.freesound.org/people/Benboncan/sounds/101381/) by Benboncan [CC-BY]"
+ },
+ {
+  "file": "door-09.wav",
+  "kind": "door",
+  "source": "3-103401-A-33.wav",
+  "sha256": "8d24ecada66037e9796b96df875e31ff626b2996545103158855ed0bc0ca2895",
+  "credit": "- [3-103401-A.ogg]: clip derived from kast_extreem_kraken.mp3 (http://www.freesound.org/people/stijnjobse/sounds/103401/) by stijnjobse [CC0]"
+ },
+ {
+  "file": "door-10.wav",
+  "kind": "door",
+  "source": "3-118194-A-33.wav",
+  "sha256": "f1518ebbd0fbb0358b6251d149ee7f3d63f6ef106ec0b4091e2ead007d98e32e",
+  "credit": "- [3-118194-A.ogg]: clip derived from Wood Chair Creaking.wav (http://www.freesound.org/people/bmcken/sounds/118194/) by bmcken [CC-BY]"
+ },
+ {
+  "file": "cough-01.wav",
+  "kind": "cough",
+  "source": "1-19111-A-24.wav",
+  "sha256": "ab2afe6d0ee0de5edc1f0107448077919c6ac94dcf59243497e6fcb333685438",
+  "credit": "- [1-19111-A.ogg]: clip derived from cough1.aiff (http://www.freesound.org/people/Fratz/sounds/19111/) by Fratz [CC-BY]"
+ },
+ {
+  "file": "cough-02.wav",
+  "kind": "cough",
+  "source": "1-19118-A-24.wav",
+  "sha256": "4fb6197f72791e50c465de8f1f715a7a3f93f7afab62dfa130f28d500303d8d9",
+  "credit": "- [1-19118-A.ogg]: clip derived from cough3.aiff (http://www.freesound.org/people/Fratz/sounds/19118/) by Fratz [CC-BY]"
+ },
+ {
+  "file": "cough-03.wav",
+  "kind": "cough",
+  "source": "1-30830-A-24.wav",
+  "sha256": "e0374e3191067ad9a63df3ae9157e0ca44a36f4f1fa7586982609565683f6a13",
+  "credit": "- [1-30830-A.ogg]: clip derived from girl_coughing.mp3 (http://www.freesound.org/people/JollySea/sounds/30830/) by JollySea [CC-BY]"
+ },
+ {
+  "file": "cough-04.wav",
+  "kind": "cough",
+  "source": "1-63679-A-24.wav",
+  "sha256": "d6905ec0b2937aae9bf3a2bcb35950d2d5dec0c7dcd8414af9a45f3116d3272a",
+  "credit": "- [1-63679-A.ogg]: clip derived from 1125coughing.wav (http://www.freesound.org/people/sagetyrtle/sounds/63679/) by sagetyrtle [CC0]"
+ },
+ {
+  "file": "cough-05.wav",
+  "kind": "cough",
+  "source": "2-123896-A-24.wav",
+  "sha256": "4e1720d93a23e4e005b688fdddeed30a6cb3ff04ebf706921de8d01d0d1dfa3e",
+  "credit": "- [2-123896-A.ogg]: clip derived from cough.wav (http://www.freesound.org/people/Sempoo/sounds/123896/) by Sempoo [CC0]"
+ },
+ {
+  "file": "cough-06.wav",
+  "kind": "cough",
+  "source": "2-85292-A-24.wav",
+  "sha256": "848bf1ca81dd50d22544cb0ec7446a9e34e9c54d80e280295e263a06f4a340f0",
+  "credit": "- [2-85292-A.ogg]: clip derived from file0281 cough.mp3 (http://www.freesound.org/people/smokeyvw/sounds/85292/) by smokeyvw [CC-BY]"
+ },
+ {
+  "file": "cough-07.wav",
+  "kind": "cough",
+  "source": "2-87412-A-24.wav",
+  "sha256": "39381ec4b3c6d22ffca0f344200e23e3830acd5fcca6c99c50fbf357deab2d60",
+  "credit": "- [2-87412-A.ogg]: clip derived from woman cough.wav (http://www.freesound.org/people/bowlingballout/sounds/87412/) by bowlingballout [CC0]"
+ },
+ {
+  "file": "cough-08.wav",
+  "kind": "cough",
+  "source": "2-87794-A-24.wav",
+  "sha256": "404e4a1c21eb3296e3b317d27244ac7a5fcff11c88109f60265f973b4b797443",
+  "credit": "- [2-87794-A.ogg]: clip derived from tos1(16.01.2009).ogg (http://www.freesound.org/people/aneolus/sounds/87794/) by aneolus [CC0]"
+ },
+ {
+  "file": "cough-09.wav",
+  "kind": "cough",
+  "source": "2-87795-A-24.wav",
+  "sha256": "de50b4e44c3f1f88f44e18a74250068b3ef86cf240e5f1f3196dc709b1802330",
+  "credit": "- [2-87795-A.ogg]: clip derived from tos2(16.01.2009).ogg (http://www.freesound.org/people/aneolus/sounds/87795/) by aneolus [CC0]"
+ },
+ {
+  "file": "cough-10.wav",
+  "kind": "cough",
+  "source": "2-87799-A-24.wav",
+  "sha256": "8622b38aa1b5d9617257f44061d08b56f0d264e0b2b0e7fff8a435d9e4bd3a96",
+  "credit": "- [2-87799-A.ogg]: clip derived from tos6(16.01.2009).ogg (http://www.freesound.org/people/aneolus/sounds/87799/) by aneolus [CC0]"
+ }
+]
