@@ -259,6 +259,10 @@ before that.
     asked at attention's claim (`conversation`), and the body's stronger claim
     ends the move playing and turns to the face. What waited behind that move
     is passed over as `busy`.
+  - A turn for a call that what plays already answers is `busy`: the call's line
+    (`args.line`) is the one the act was asked in, or ended before it (0.204).
+    Somebody who calls from out of view is found once their dance has begun, and
+    the turn would cut it. A newer call takes the head.
   - Through the turn, their moves are `busy`. It is a turn's length, not a
     rate: the stream asks again in its next step if it still wants the move.
   - A person's app (2) goes over it, and a paired computer's lease keeps the
