@@ -2974,6 +2974,39 @@ async fn run_hello(socket: &mut AgentSocket, token: Option<&str>) -> Value {
     agent_next(socket).await.expect("hello's answer")
 }
 
+/// The robot's own agent, known by its unit, says hello with no token and is
+/// given no older op; the same peer unknown is refused and closed.
+#[tokio::test]
+async fn the_robots_agent_needs_no_token_on_the_run_socket() {
+    let lamp = lamp("robot-agent").await;
+    let uid = my_uid(&lamp);
+    let path = lamp.dir.join("agent-control.sock");
+    let listener = tokio::net::UnixListener::bind(&path).unwrap();
+    tokio::spawn(server::serve_run_as(
+        listener,
+        uid,
+        "pai".to_owned(),
+        lamp.shared.clone(),
+        |pid| pid.is_some(),
+    ));
+    let mut agent = agent_connect(&path).await.unwrap();
+    let hello = run_hello(&mut agent, None).await;
+    assert_eq!(hello["agent"], true, "{hello}");
+    agent
+        .send(Message::text(
+            json!({"id": 2, "op": "gesture", "name": "nod"}).to_string(),
+        ))
+        .await
+        .unwrap();
+    let refused = agent_next(&mut agent).await.unwrap();
+    assert_eq!(refused["error"]["code"], "no_grant", "{refused}");
+
+    let mut other = agent_connect(&run_socket(&lamp, uid).await).await.unwrap();
+    let hello = run_hello(&mut other, None).await;
+    assert_eq!(hello["error"]["code"], "no_grant", "{hello}");
+    assert!(agent_next(&mut other).await.is_none());
+}
+
 async fn mint(lamp: &Lamp, skill: &str, run: &str) -> Value {
     admin(lamp, json!({"mint": {"skill": skill, "run": run}})).await
 }

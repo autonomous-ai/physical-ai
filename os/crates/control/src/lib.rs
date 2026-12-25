@@ -52,6 +52,7 @@ pub mod protocol;
 pub mod push;
 pub mod pushed_moves;
 pub mod rate;
+pub mod robot_agent;
 pub mod runs;
 pub mod server;
 pub mod services;

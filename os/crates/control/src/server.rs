@@ -1769,7 +1769,7 @@ pub async fn serve(listener: TcpListener, tls: tokio_rustls::TlsAcceptor, shared
             })
             .await;
             if let Ok(Some(socket)) = opened {
-                connection(socket, shared, remote, None, false, None).await;
+                connection(socket, shared, remote, None, None, None).await;
             }
         });
     }
@@ -1844,7 +1844,7 @@ pub async fn serve_agent(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, Some(client), false, None).await;
+                connection(socket, shared, false, Some(client), None, None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -1857,11 +1857,33 @@ pub async fn serve_agent(
 /// with a live one-run token. The kernel names the peer (`SO_PEERCRED`); any
 /// other uid is closed before a byte is read. Runs whose time is past end here
 /// too, once a second.
+///
+/// The robot's own agent, known by its unit, needs no token
+/// ([`crate::robot_agent`]).
 pub async fn serve_run(
     listener: tokio::net::UnixListener,
     named_uid: u32,
     user: String,
     shared: Arc<Shared>,
+) {
+    serve_run_as(
+        listener,
+        named_uid,
+        user,
+        shared,
+        crate::robot_agent::peer_is_agent,
+    )
+    .await;
+}
+
+/// [`serve_run`] with whether a peer is the agent given, so a test can say it
+/// without a cgroup.
+pub async fn serve_run_as(
+    listener: tokio::net::UnixListener,
+    named_uid: u32,
+    user: String,
+    shared: Arc<Shared>,
+    who: fn(Option<i32>) -> bool,
 ) {
     shared.action_reporter();
     let sweeper = shared.clone();
@@ -1895,6 +1917,8 @@ pub async fn serve_run(
             );
             continue;
         }
+        // Read straight after the accept, before anything waits.
+        let agent = who(cred.pid());
         if held.fetch_add(1, Ordering::AcqRel) >= AGENT_MAX {
             held.fetch_sub(1, Ordering::AcqRel);
             continue;
@@ -1911,7 +1935,7 @@ pub async fn serve_run(
             )
             .await;
             if let Ok(Ok(socket)) = opened {
-                connection(socket, shared, false, None, true, None).await;
+                connection(socket, shared, false, None, Some(RunPeer { agent }), None).await;
             }
             held.fetch_sub(1, Ordering::AcqRel);
         });
@@ -1999,7 +2023,7 @@ pub async fn serve_app_as(
             .await;
             if let Ok(Ok(socket)) = opened {
                 shared.apps.lock().expect("apps").1.connection(&name, true);
-                connection(socket, shared.clone(), false, None, false, Some(peer)).await;
+                connection(socket, shared.clone(), false, None, None, Some(peer)).await;
                 let called = {
                     let mut apps = shared.apps.lock().expect("apps");
                     apps.1.connection(&name, false);
@@ -2034,16 +2058,23 @@ fn only_v1(request: &Request, response: Response) -> Result<Response, ErrorRespo
     }
 }
 
+/// Who came by the run socket: the robot's own agent, or a skill's run.
+struct RunPeer {
+    agent: bool,
+}
+
 async fn connection<S>(
     mut socket: tokio_tungstenite::WebSocketStream<S>,
     shared: Arc<Shared>,
     remote: bool,
     local: Option<String>,
-    run: bool,
+    run: Option<RunPeer>,
     app: Option<crate::app_socket::AppPeer>,
 ) where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
+    let robot_agent = run.as_ref().is_some_and(|peer| peer.agent);
+    let run = run.is_some();
     let reporter = run.then(|| shared.action_reporter());
     let id = shared.next.fetch_add(1, Ordering::Relaxed);
     let (outbox, mut inbox) = mpsc::unbounded_channel::<Outgoing>();
@@ -2060,6 +2091,7 @@ async fn connection<S>(
         let mut door = shared.door.lock().expect("door");
         match &local {
             Some(client) => door.open_local(client),
+            None if robot_agent => door.open_robot_agent(),
             None if run => door.open_run(),
             None if app.is_some() => door.open_app(app.clone().expect("app")),
             None => door.open(),
