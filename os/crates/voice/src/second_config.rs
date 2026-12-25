@@ -680,8 +680,9 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
         openrouter_model,
         openrouter_effort,
         deepseek_model: slug(raw.deepseek_model, DEEPSEEK_MODEL)?,
+        // Count branch alone, never to be merged: a bench's broker on this machine, which holds the key.
         deepseek_base_url: given(raw.deepseek_base_url)
-            .map(checked_url)
+            .map(checked_service_url)
             .transpose()?
             .or_else(|| relay_deepseek(&llm_base_url)),
         own_deepseek: None,

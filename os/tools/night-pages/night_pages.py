@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The lamp's own nights over a made-up month kept as Brain v3 keeps it, and every page entry beside the lines it came from.
 
-    night_pages.py PAI_MEMORY PAI_VOICE SECOND_CONFIG LINES OUT [DAYS]
+    night_pages.py PAI_MEMORY PAI_VOICE BROKER LINES OUT [DAYS]
 
 LINES is `lines.jsonl` of `memory-arms/harder.py` (nobody in it is real). Each line is kept with the room, with who said it;
 every twentieth without a speaker, as a voice nobody saw. DAYS (10) days from the first are then read, each person's, by
-`pai-voice probe-tools ... --nightly`: the voice's own night, its prompt and its model. SECOND_CONFIG is the key holder's own
-file of the second route; this script hands its name on and never opens it.
+`pai-voice probe-tools ... --nightly`: the voice's own night, its prompt and its model. BROKER is `http://127.0.0.1:PORT/v1`,
+`memory-arms/broker.py` of whoever holds the key: the key stays there, and this script and `pai-voice` have a made-up one.
 
 OUT/pages.md is to be read: is each entry right by its lines, and is it about the person whose page it stands on?
 OUT/pages.jsonl is the same for a program. The counts printed are what a program can tell: entries that rest on another
@@ -47,9 +47,15 @@ def written(store, ids):
     db.close()
 
 
-def main(memory, voice, config, month, out, days="10"):
+def main(memory, voice, broker, month, out, days="10"):
     os.umask(0o077)
     os.makedirs(out)
+    out = os.path.abspath(out)
+    key, config = os.path.join(out, "no.key"), os.path.join(out, "second.json")
+    with open(key, "w") as file:
+        file.write("made-up-the-broker-has-the-real-one")
+    with open(config, "w") as file:
+        json.dump({"llm_base_url": "https://llm.example.invalid/v1", "llm_model": "m", "llm_credential_file": key, "deepseek_base_url": broker}, file)
     lines = [json.loads(line) for line in open(month, encoding="utf-8")]
     ids = {name: f"p-{n:016x}" for n, name in enumerate(sorted({line["who"] for line in lines} - {"lamp"}), 1)}
     shift = (int(time.time() * 1000) // DAY - 1 - lines[-1]["at_ms"] // DAY) * DAY  # the month ends yesterday: every day of it is over
@@ -75,7 +81,7 @@ def main(memory, voice, config, month, out, days="10"):
             for day in sorted(talk)[:int(days)]:
                 for name in sorted(talk[day]):
                     ran = subprocess.run([voice, "probe-tools", "-", config, "--nightly", "--socket", door, "--person", ids[name], "--day", day],
-                                         stdout=subprocess.PIPE, stderr=nights, text=True, env={**os.environ, **AS_ON_THE_LAMP})
+                                         stdout=subprocess.PIPE, stderr=nights, text=True, env={**os.environ, **AS_ON_THE_LAMP, "PAI_VOICE_LOOPBACK_SERVICES": "on"})
                     nights.write(ran.stdout)
                     looks = [line for line in ran.stdout.splitlines() if line.startswith("day ")]
                     unread = any("ended Un" in line for line in looks)  # Unread, Unanswered: the model gave nothing to keep

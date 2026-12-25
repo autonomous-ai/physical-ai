@@ -5,15 +5,19 @@ lines each entry came from, so that a person can say which are right. The lines
 are kept as Brain v3 keeps them: with the room, with who said each (contract
 [0.278](../../docs/contract/0.278.md)).
 
-It takes a real `pai-memory` and `pai-voice` of the head to be counted, and the
-second route's own file of whoever holds the key (`docs/second-voice.md`). The
-tool hands that file's name to `pai-voice` and never opens it. Nobody in the
-month is real (`memory-arms/harder.py`), so what is written may be shown.
+It takes the `pai-memory` and `pai-voice` of this branch and the address of
+`memory-arms/broker.py`, run by whoever holds the model's key. The key stays
+with the broker: `pai-voice` has a made-up one. Two lines of this branch's
+`pai-voice` let the model's address be a local one, behind
+`PAI_VOICE_LOOPBACK_SERVICES`; **they are for counting and never to be merged**.
+Nobody in the month is real (`memory-arms/harder.py`), so what is written may be
+shown.
 
 ```sh
-cargo build -p pai-memory -p pai-voice          # from os/, on the head to be counted
+cargo build -p pai-memory -p pai-voice          # from os/, on this branch
 python3 harder.py /tmp/month 8000               # from bench-m2-b/memory-arms
-python3 night_pages.py target/debug/pai-memory target/debug/pai-voice SECOND.json /tmp/month/lines.jsonl OUT 10
+BENCH_MODEL=deepseek-flash BENCH_RELAY_FILE=... python3 broker.py 18790 counts.jsonl &     # from bench-m2-b/memory-arms
+python3 night_pages.py target/debug/pai-memory target/debug/pai-voice http://127.0.0.1:18790/v1 /tmp/month/lines.jsonl OUT 10
 ```
 
 The last number is the days, each read for everybody who spoke on it.
@@ -25,4 +29,4 @@ The last number is the days, each read for everybody who spoke on it.
 - `OUT/nights.log`: how each day ended. A day the model did not answer counts
   as `not read`.
 
-`fake_voice.py` in the place of `pai-voice` tries the whole way with no model.
+`fake_model.py PORT` in the place of the broker tries the whole way with no model.

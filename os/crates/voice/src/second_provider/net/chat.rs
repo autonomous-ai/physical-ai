@@ -351,7 +351,12 @@ impl Chat {
 
     pub(crate) fn with(base_url: &str, model: &str, key: &str, declare: Declare) -> Result<Self> {
         let opens = Opens::default();
-        let client = chat_client(&opens)?;
+        // Count branch alone, never to be merged: see `deepseek_base_url`.
+        let client = if super::plain_local_allowed(base_url) {
+            super::http_client_to(base_url)?
+        } else {
+            chat_client(&opens)?
+        };
         Ok(Self {
             client,
             opens,
