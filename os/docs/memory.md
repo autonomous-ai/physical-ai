@@ -370,7 +370,7 @@ reads what it knows of them at the end of the line with no search on the
 answer's path (`docs/brain-v3.md`, the hippocampus; `src/ahead.rs`).
 
 - **A line opens** on `hearing/line`, a line id not seen before: the id
-  `mind/hear` carries for the same line.
+  the mind answers the same line under.
 - **For whom:** only the person the line is placed on. `hearing/line`'s
   `who` is that person's slot, and the voice gives it only for the one seen
   saying the line (the contract). The slot must be the one person in view
