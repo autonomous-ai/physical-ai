@@ -26,7 +26,7 @@ use pai_ipc::{
 };
 use pai_msgs::{
     ActionOutcome, ActionReason, ActionServer, BrainEvent, Diagnostic, Level, TaskEngines,
-    TaskStatus, TaskStep,
+    TaskStatus, TaskStep, TasksProgress,
 };
 use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use serde::Deserialize;
@@ -2465,7 +2465,8 @@ fn owner<C: Clock>(
     clock: C,
     incoming: Receiver<Work>,
     (jobs, outcomes): (SyncSender<Job>, Receiver<Outcome>),
-    current: Arc<Mutex<Report>>,
+    // The report, and `tasks/progress`, with `--progress`.
+    (current, mut work_out): (Arc<Mutex<Report>>, Option<Publisher>),
     // When to stop, and the file keeping the newest sign-in id (#5198).
     // And the index of the sessions the lamp started (#6274), and the
     // app's choice of the lamp's default engine (#6492).
@@ -2490,6 +2491,11 @@ fn owner<C: Clock>(
     ): Switches,
 ) -> io::Result<()> {
     let mut looks = Looks::new(session_lane);
+    let mut work_said: Option<TasksProgress> = None;
+    // The work a person stopped, by number: over from the ask, whatever its
+    // engine still makes of it.
+    let mut stop_asked: BTreeSet<u64> = BTreeSet::new();
+    let mut work_errors = 0u64;
     // The direct tasks whose person's stop is under way, by task id: one
     // stop per task in flight (the Reviewer-lead's P2 on #8996).
     let stopping: Arc<Mutex<BTreeSet<u64>>> = Arc::new(Mutex::new(BTreeSet::new()));
@@ -3490,6 +3496,11 @@ fn owner<C: Clock>(
                         machines_due = Instant::now();
                     }
                     requests = requests.saturating_add(1);
+                    if let Ok(body) = &answer
+                        && body["stop"] == crate::direct::STOPPING
+                    {
+                        stop_asked.extend(body["id"].as_u64());
+                    }
                     match answer {
                         // A person's stop of a direct task at work: the
                         // wait for its engine's confirmation (up to
@@ -3563,6 +3574,19 @@ fn owner<C: Clock>(
             && engine.launch_queued()
         {
             flag.store(true, Ordering::Release);
+        }
+        // Work is told before it is handed over, below: whoever takes its
+        // acts knows it by then.
+        if let Some(out) = work_out.as_mut() {
+            let now = engine.progress(&clock.sample()?, &stop_asked);
+            if work_said.as_ref() != Some(&now) {
+                let before = work_errors;
+                publish(out, &now, &mut work_errors);
+                // Kept only once published: a failed one is tried again.
+                if work_errors == before {
+                    work_said = Some(now);
+                }
+            }
         }
         if !busy && !stop.load(Ordering::Acquire) {
             let now = clock.sample()?;
@@ -6765,6 +6789,15 @@ fn serve_with_port<C: Clock, A: Adapter>(
         .join(SIGN_IN_ID_FILE);
     let session_index = config.dir.join(SESSION_INDEX_FILE);
     let engine_default = config.dir.join(ENGINE_DEFAULT_FILE);
+    let work_out = if config.progress {
+        Some(bus.publisher_declared(
+            TasksProgress::TOPIC,
+            &TasksProgress::declaration(),
+            "tasks",
+        )?)
+    } else {
+        None
+    };
     let owner = thread::Builder::new()
         .name("tasks-store".into())
         .spawn(move || {
@@ -6773,7 +6806,7 @@ fn serve_with_port<C: Clock, A: Adapter>(
                 clock,
                 owner_rx,
                 (jobs_tx, outcomes_rx),
-                report,
+                (report, work_out),
                 (owner_stop, sign_in_ids, session_index, engine_default),
                 (
                     switches.0,
@@ -9886,6 +9919,8 @@ mod tests {
             session_id: engine.session_id().into(),
             cause: None,
             claim: None,
+            line_us: None,
+            person: None,
         };
         engine.handle(&confirm, &clock(0), true).unwrap();
         let job = engine.begin_launch(&clock(0)).unwrap().unwrap();
@@ -9994,6 +10029,8 @@ mod tests {
                 session_id: engine.session_id().into(),
                 cause: None,
                 claim: None,
+                line_us: None,
+                person: None,
             };
             engine.handle(&confirm, &clock(at), true).unwrap();
             id
@@ -10600,6 +10637,8 @@ mod tests {
                 session_id: engine.session_id().into(),
                 cause: None,
                 claim: None,
+                line_us: None,
+                person: None,
             };
             engine.handle(&confirm, &boot(0), true).unwrap();
             ids.push(id);

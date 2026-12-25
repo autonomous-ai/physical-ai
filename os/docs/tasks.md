@@ -11500,6 +11500,30 @@ Tests (`crates/tasks/src/steps/tests.rs`):
 In `pai-skills`, `a_skill_reads_and_does_only_what_its_permissions_declare`
 refuses a skill that lists `tasks/step`. Not tried on a lamp.
 
+## Who asked for the work (`tasks/progress`)
+
+With `pai-tasks serve --progress` (on in the product unit), pai-tasks keeps
+on the bus the work started since the lamp's start, open or ended
+(`TasksProgress`, contract 0.184). For each: its number (`id`), how it stands
+(`status`: `started`, `done`, `failed` or `stopped`; `waits_for: person`
+while it has asked something), `line_us`, `cause` and `person`.
+
+- **`line_us`** is when the line that asked for it ended, on the bus's clock
+  (`pai_bus::monotonic_us`). The confirm says it (`line_us`, `person`, both
+  optional); a time still to come is refused `bad_request`. Not said, as from
+  the app, it is when the work was started.
+- **Before the hand-over.** Work is told in the pass that starts it, before
+  its launch leaves the store's thread, so whoever takes an act of it knows
+  the work by then. A publish that failed is tried again at the next pass.
+- **A person's stop** of work under way says `stopped` as it is asked, not
+  once its engine has ended the run: from then on none of its acts holds the
+  robot.
+- **Kept.** It is in the store with the task, so a restart of pai-tasks tells
+  it again. Work of an earlier start of the lamp is left out: its time is of
+  that start's clock.
+- It says who asked, so it stays on the lamp (`STAYS_ON_THE_LAMP`) and no
+  skill reads it (`NEVER_READ`).
+
 ## Brain data on the bus (#10724, steps 1-2)
 
 With `pai-tasks serve --progress` (on in the product unit), as
