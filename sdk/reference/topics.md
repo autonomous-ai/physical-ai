@@ -6713,6 +6713,7 @@ Fields of `ActProgress` (`crates/msgs/src/act_progress.rs`):
 | `kind` | one of `speech`, `move`, `light`, `timer`, `setting` | — | — |
 | `what` | string | — | The act by its name, as `RobotOutcome::what`: never words. |
 | `cause` | string (may be absent) | — | — |
+| `asked_by` | string (may be absent) | — | The line, touch or app's ask in which a person asked for it, by `pai-act` as an act starts or waits. |
 | `from` | one of `reflex`, `other` (may be absent) | — | For an act nobody asked for by an id: what it came from. |
 | `task` | integer (may be absent) | — | The work it was for, by `pai-tasks`' number, where its teller knows it. |
 | `heard` | integer (may be absent) | — | Of speech: how many of its characters were played to their end, spaces left out. |
@@ -6733,6 +6734,7 @@ Example values (made up from the type, not from a lamp):
   "kind": "speech",
   "what": "example",
   "cause": "example",
+  "asked_by": "example",
   "from": "reflex",
   "task": 1,
   "heard": 1,

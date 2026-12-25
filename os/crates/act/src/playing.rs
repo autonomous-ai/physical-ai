@@ -1,7 +1,7 @@
 //! An act of the library's under way ([`crate::acts`]): what its script asks goes to the parts inside the act's
 //! one turn, and the act has one end.
 use crate::{Act, Ended, acts, turns};
-use pai_msgs::{ActNow, ActRequest, ActionKind, Drawn, StepAction, Undone, Went};
+use pai_msgs::{ActNow, ActProgress, ActRequest, ActionKind, Drawn, StepAction, Undone, Went};
 
 /// An act under way: its request, its script, and what it asked for.
 pub(crate) struct Playing {
@@ -285,7 +285,10 @@ impl Act {
         }
         match &taken {
             turns::Taken::Given(ask) => {
-                playing.seen_us.get_or_insert(now_us);
+                if playing.seen_us.is_none() {
+                    playing.seen_us = Some(now_us);
+                    self.act_starts(playing, kind, now_us);
+                }
                 if kind == ActionKind::Light {
                     playing.lit = true;
                     let holds = matches!(ask, turns::Ask::Light { back: false, .. })
@@ -306,6 +309,22 @@ impl Act {
             _ => {}
         }
         self.taken(&request, taken, now_us);
+    }
+
+    /// The act's first ask went to its part, `kind`: the lamp does this act from here, by its name. No part
+    /// can say so, as each knows only its own piece.
+    fn act_starts(&mut self, playing: &Playing, kind: ActionKind, now_us: u64) {
+        let Some(act) = Ended::of(&playing.request) else {
+            return;
+        };
+        let who = match kind {
+            ActionKind::Light => pai_msgs::Actor::Light,
+            _ => act.who,
+        };
+        let took_ms = now_us.saturating_sub(playing.begun_us) / 1_000;
+        let ask = (act.ask.as_str(), act.cause.as_deref());
+        let started = ActProgress::started(ask, who, act.what, now_us, took_ms);
+        self.going(started, playing.request.asked_by.clone());
     }
 
     /// The ask `id` is over: the script that asked for it is told, once.
@@ -389,7 +408,7 @@ impl Playing {
 mod tests {
     use super::*;
     use pai_bus::{Bus, service::Server};
-    use pai_msgs::{ActLibrary, GateStop, RobotOutcome};
+    use pai_msgs::{ActLibrary, ActSort, ActStatus, GateStop, RobotOutcome};
     use serde_json::{Value, json};
     use std::path::PathBuf;
     use std::sync::{Arc, Mutex};
@@ -402,6 +421,7 @@ mod tests {
         act: Act,
         requests: pai_bus::Publisher,
         ends: pai_bus::Subscriber,
+        goes: pai_bus::Subscriber,
         lights: pai_bus::Subscriber,
         moves: Arc<Mutex<Vec<Value>>>,
         ended: Vec<RobotOutcome>,
@@ -449,6 +469,7 @@ mod tests {
             Self {
                 requests: (bus.publisher_declared(ActRequest::TOPIC, &request, "mind")).unwrap(),
                 ends: bus.subscribe(RobotOutcome::TOPIC, "test").unwrap(),
+                goes: bus.subscribe(ActProgress::TOPIC, "test").unwrap(),
                 lights: (bus.subscribe(pai_msgs::LightRequest::TOPIC, "test")).unwrap(),
                 root,
                 act,
@@ -513,6 +534,15 @@ mod tests {
             self.moves.lock().unwrap().len()
         }
 
+        /// Each start told so far: whose, which act, and who asked for it.
+        fn started(&mut self) -> Vec<(ActSort, String, Option<String>)> {
+            let told = std::iter::from_fn(|| self.goes.recv(Duration::ZERO).unwrap());
+            told.map(|message| message.parse::<ActProgress>().unwrap())
+                .filter(|act| act.status == ActStatus::Started)
+                .map(|act| (act.kind, act.what, act.asked_by))
+                .collect()
+        }
+
         fn end_of(&self, id: &str) -> Vec<(Went, Option<String>)> {
             let its = self.ended.iter().filter(|end| end.ask == id);
             its.map(|end| (end.outcome, end.why.clone())).collect()
@@ -573,6 +603,9 @@ mod tests {
             lamp.turn();
         }
         assert_eq!(lamp.end_of("a1"), [(Went::Did, None)]);
+        // By its name, once, though its light and its two moves each began: the lamp knows what it does.
+        let sways = (ActSort::Light, "act.sway".into(), Some("a1".into()));
+        assert_eq!(lamp.started(), [sways]);
         assert_eq!(lamp.act.turns.now().head.now, None);
         // Given back: the same light's claim again, over as it is asked.
         assert_eq!(lamp.lit.len(), 2, "{:?}", lamp.lit);

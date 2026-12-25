@@ -98,7 +98,7 @@ From the hardware: microphone 2.
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/progress` | event | by the design, not seen in the code: `pai-world` |
+| `act/progress` | event | `pai-world` |
 | `apps/said` | – | no program |
 | `apps/trigger` | – | `pai-control` |
 | `chat/out` | – | `pai-cloud` |

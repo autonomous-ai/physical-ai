@@ -9,8 +9,9 @@
 //! here. Only closed names and codes are kept: never a word said.
 use crate::contract::{Actor, RobotOutcome, SelfDoing, Went, to_code};
 use pai_msgs::{
-    ActionDone, ActionOutcome, ActionReason, ActionServer, BodyGesture, GestureState, LineSource,
-    MindCause, MindDecision, SaidLine, Speech, Voice, VoiceState,
+    ActProgress, ActSort, ActStatus, ActionDone, ActionOutcome, ActionReason, ActionServer,
+    BodyGesture, GestureState, LineSource, MindCause, MindDecision, SaidLine, Speech, Voice,
+    VoiceState,
 };
 use std::collections::VecDeque;
 
@@ -44,6 +45,11 @@ const BODY_TOLD_BY_ITSELF: [&str; 2] = ["gesture", "move"];
 /// A gesture whose end was never said is over this long after it began.
 const GESTURE_US: u64 = 20_000_000;
 
+/// The name of an act of the library's, from `act.<name>`.
+fn act_name(what: &str) -> Option<&str> {
+    what.strip_prefix("act.")
+}
+
 /// The bridge's state: what began and has not ended.
 #[derive(Debug, Default)]
 pub struct Outcomes {
@@ -54,6 +60,8 @@ pub struct Outcomes {
     /// Whether the one playing took the place of one by the same name whose
     /// own end is still to come.
     handed_on: bool,
+    /// The act of the library's under way, by `pai-act`'s word: one plays at a time.
+    act: Option<ActProgress>,
     /// When the last gesture of the lamp's own ended.
     ended_us: Option<u64>,
     /// The voice's state and since when.
@@ -101,13 +109,24 @@ impl Outcomes {
                 who: Actor::Voice,
                 what: what.into(),
                 since_us: since,
+                asked_by: None,
             });
         }
-        if let Some((name, since)) = &self.making {
+        // Its pieces have no name of their own: the body plays each as `drawn`.
+        if let Some(act) = &self.act {
+            let lit = act.kind == ActSort::Light;
+            doing.push(SelfDoing {
+                who: if lit { Actor::Light } else { Actor::Body },
+                what: act_name(&act.what).unwrap_or(&act.what).to_owned(),
+                since_us: act.at_us,
+                asked_by: act.asked_by.clone(),
+            });
+        } else if let Some((name, since)) = &self.making {
             doing.push(SelfDoing {
                 who: Actor::Body,
                 what: name.clone(),
                 since_us: *since,
+                asked_by: None,
             });
         }
         doing
@@ -190,6 +209,10 @@ impl Outcomes {
     /// short and an ask never begun alike, as dropped, so what was cut or
     /// failed is over by this; one that was done says so there.
     pub fn moved(&mut self, outcome: &RobotOutcome) {
+        // An act's end may be read here before `act/progress` brings it: done, it isn't under way too.
+        if self.act.as_ref().is_some_and(|act| act.id == outcome.ask) {
+            self.act = None;
+        }
         if outcome.who != Actor::Body || !matches!(outcome.outcome, Went::Cut | Went::Failed) {
             return;
         }
@@ -207,6 +230,22 @@ impl Outcomes {
         }
     }
 
+    /// `act/progress`: an act of the library's started, or it is over.
+    pub fn act_goes(&mut self, act: &ActProgress) {
+        if act.status == ActStatus::Started {
+            if act_name(&act.what).is_some() {
+                self.act = Some(act.clone());
+            }
+        } else if self.act.as_ref().is_some_and(|under| under.id == act.id) {
+            self.act = None;
+        }
+    }
+
+    /// `pai-act` began again: the act it had under way went with it.
+    pub fn acts_gone(&mut self) {
+        self.act = None;
+    }
+
     /// The gesture playing, if any, is over at `at_us`.
     fn made(&mut self, at_us: u64) {
         self.handed_on = false;
@@ -221,6 +260,10 @@ impl Outcomes {
         let rest = gesture.source.is_none() && REST_MOVES.contains(&gesture.name.as_str());
         match gesture.state {
             GestureState::Began if !rest => {
+                // An act that began with its light moves the body from here on.
+                if let Some(act) = &mut self.act {
+                    act.kind = ActSort::Move;
+                }
                 self.handed_on = self
                     .making
                     .as_ref()
