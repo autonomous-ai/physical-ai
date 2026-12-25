@@ -4188,6 +4188,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
                 open: false,
                 voice: None,
                 voice_only: false,
+                says: Vec::new(),
             })
             .collect(),
     };

@@ -1,0 +1,102 @@
+//! A known person's talk, all the way: the mind's own line (`pai_mind::journal_line`), memory's store
+//! and the learner's round (contract 0.239). Only the bus, the pages and the model are stood in for.
+use pai_learn::learner::{Learner, World};
+use pai_memory::days::Days;
+use pai_memory::days_protocol::answer;
+use pai_memory::store::{LocalTime, Options};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+const NOW: u64 = 1_791_892_800_000;
+const ANA: &str = "p-00000000000000aa";
+const BEN: &str = "p-00000000000000bb";
+
+/// Memory's store, the lists written, and an engine whose list is every line it was given.
+struct Lamp {
+    store: Days,
+    lists: BTreeMap<String, Vec<String>>,
+}
+
+impl Lamp {
+    fn ask(&mut self, body: &Value) -> Value {
+        let answer = answer(&mut self.store, body.to_string().as_bytes(), NOW);
+        let answer: Value = serde_json::from_str(answer.line.trim()).unwrap();
+        assert_eq!(answer["ok"], true, "{body}: {answer}");
+        answer
+    }
+
+    fn talks(&mut self, minute: u64, heard: &str, person: Option<&str>) {
+        let at = NOW - 3_600_000 + minute * 60_000;
+        let line = pai_mind::journal_line(at, heard, "I see.", person.map(str::to_owned));
+        self.ask(&line);
+    }
+
+    fn list(&self, who: &str) -> Vec<&str> {
+        let list = self.lists.get(who).into_iter().flatten();
+        list.map(String::as_str).collect()
+    }
+}
+
+impl World for Lamp {
+    fn recall(&mut self, body: Value) -> Result<Value, String> {
+        Ok(self.ask(&body))
+    }
+
+    fn remember(&mut self, body: Value) -> Result<Value, String> {
+        if body["begin"] == true {
+            return Ok(json!({"ok": true, "from": 1}));
+        }
+        let who = body["person"].as_str().unwrap_or("everyone").to_owned();
+        let list = serde_json::from_value(body["list"].clone()).unwrap();
+        self.lists.insert(who, list);
+        Ok(json!({"ok": true}))
+    }
+
+    fn page(&mut self, body: Value) -> Result<Value, String> {
+        if body["page"] != "learned" {
+            return Ok(json!({"ok": true, "day": "2026-10-13", "text": ""}));
+        }
+        let list = self.list(body["who"].as_str().unwrap_or("everyone"));
+        let text: String = list.iter().map(|line| format!("- {line}\n")).collect();
+        Ok(json!({"ok": true, "text": text}))
+    }
+
+    fn engine(&mut self, input: &Value) -> Result<Vec<String>, String> {
+        let mut list: Vec<String> = serde_json::from_value(input["list"].clone()).unwrap();
+        let talk = input["talk"].as_array().unwrap();
+        list.extend((talk.iter()).map(|line| line["heard"].as_str().unwrap().to_owned()));
+        Ok(list)
+    }
+
+    fn told(&self, _at_unix_ms: Option<u64>) -> Option<String> {
+        None
+    }
+}
+
+#[test]
+fn what_a_known_person_told_the_lamp_reaches_their_own_list_and_nobody_elses() {
+    let dir = tempfile::tempdir().unwrap();
+    let options = Options {
+        dir: dir.path().join("store"),
+        keep_days: 30,
+        local: LocalTime::Offset(0),
+    };
+    let mut lamp = Lamp {
+        store: Days::open(options, NOW).unwrap(),
+        lists: BTreeMap::new(),
+    };
+    let mut learner = Learner::default();
+    lamp.talks(0, "I play chess", Some(ANA));
+    lamp.talks(1, "I keep bees", Some(BEN));
+    lamp.talks(2, "It is raining", None);
+    learner.round(&mut lamp).unwrap().unwrap();
+    assert_eq!(lamp.list(ANA), ["I play chess"]);
+    assert_eq!(lamp.list(BEN), ["I keep bees"]);
+    // The next round reads on from there: each line once.
+    lamp.talks(3, "My sister is Eva", Some(ANA));
+    learner.round(&mut lamp).unwrap().unwrap();
+    assert_eq!(lamp.list(ANA), ["I play chess", "My sister is Eva"]);
+    assert_eq!(lamp.list(BEN), ["I keep bees"]);
+    assert_eq!(lamp.list("everyone").len(), 4);
+    assert!(learner.round(&mut lamp).unwrap().is_none());
+}
