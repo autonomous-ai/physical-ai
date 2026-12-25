@@ -606,6 +606,8 @@ fn main() -> io::Result<()> {
     });
 
     // As the lamp's own unit starts it.
+    // It says a line as it opens, as the lamp's unit has it: with none open nobody can be asked at a pause.
+    launch.set.push(("PAI_EXPRESSION_OUT".into(), "on".into()));
     launch.set.push((
         "PAI_SAME_VOICE_MODEL".into(),
         bin.join("3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx")
