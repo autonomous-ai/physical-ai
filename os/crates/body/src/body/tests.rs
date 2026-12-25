@@ -32892,3 +32892,102 @@ fn a_base_stopped_mid_turn_is_not_driven_again_when_the_load_falls() {
             .any(|s| s.0 > until && s.2[2].abs_diff(held) > HAND_MOVED)
     );
 }
+
+#[test]
+fn a_retreat_waits_for_the_caught_elbow_then_continues_the_fold() {
+    let ms = Duration::from_millis;
+    let baseline = arm_run(ARM_PLATEAU, |_| {});
+    let start = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-plateau"))
+        .unwrap()
+        .0;
+    let from = start + ms(500);
+    let until = from + ms(3_000);
+    let at = baseline.iter().find(|s| s.0 >= from).unwrap().3[1];
+    let (report, seen) = arm_scene(
+        ARM_PLATEAU,
+        standing(100, 60),
+        |_| false,
+        |lamp| {
+            lamp.hand = Some((from, until, 2, f32::from(at)));
+            // Pressure subsides after the arrest. The hand stays.
+            lamp.strains = vec![(from, from + ms(200), 2, 980)];
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert!(!report.retreats.is_empty());
+    for s in seen.iter().filter(|s| s.0 > from + ms(200) && s.0 < until) {
+        assert!(
+            s.3[1].abs_diff(at) <= STALL_SLACK,
+            "{from:?} {until:?} {at} {s:?}"
+        );
+        assert!(s.2 > 0.0);
+    }
+    assert!(
+        seen.iter()
+            .any(|s| s.0 > until && s.2 < 1.0 && s.3[1] < at - STALL_SLACK)
+    );
+}
+
+#[test]
+fn a_retreat_starts_at_the_low_pose_without_first_lifting_the_arm() {
+    let ms = Duration::from_millis;
+    let baseline = arm_run(ARM_PLATEAU_DOWN, |_| {});
+    let start = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-plateau-down"))
+        .unwrap()
+        .0;
+    let from = start + ms(1_500);
+    let until = from + ms(1_000);
+    let at = baseline.iter().find(|s| s.0 >= from).unwrap().3;
+    let (report, seen) = arm_scene(
+        ARM_PLATEAU_DOWN,
+        standing(100, 60),
+        |_| false,
+        |lamp| {
+            for (index, goal) in at.into_iter().enumerate() {
+                lamp.hands.push((from, until, index + 1, f32::from(goal)));
+            }
+            lamp.strains = vec![(from, from + ms(200), 1, 980)];
+        },
+    );
+    assert_eq!(report.stop, Stop::Cancelled);
+    assert!(!report.retreats.is_empty());
+    for s in seen.iter().filter(|s| s.0 > until) {
+        for (goal, caught) in s.3.into_iter().zip(at) {
+            assert!(goal <= caught + STALL_SLACK, "{at:?} {s:?}");
+        }
+    }
+    assert!(seen.last().unwrap().3[0] < at[0] - STALL_SLACK);
+}
+
+#[test]
+fn a_caught_arm_still_stops_on_a_load_that_never_falls() {
+    let baseline = arm_run(ARM_PLATEAU, |_| {});
+    let start = baseline
+        .iter()
+        .find(|s| s.1 == Some("arm-plateau"))
+        .unwrap()
+        .0;
+    let from = start + Duration::from_millis(500);
+    let until = from + Duration::from_secs(4);
+    let at = baseline.iter().find(|s| s.0 >= from).unwrap().3[1];
+    let (report, _) = arm_scene(
+        ARM_PLATEAU,
+        standing(100, 60),
+        |_| false,
+        |lamp| {
+            lamp.hand = Some((from, until, 2, f32::from(at)));
+            lamp.strains = vec![(from, until, 2, 980)];
+        },
+    );
+    assert_eq!(
+        report.stop,
+        Stop::Load {
+            joint: 3,
+            load: 980
+        }
+    );
+}

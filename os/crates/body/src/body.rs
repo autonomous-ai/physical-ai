@@ -6037,6 +6037,23 @@ impl Grip {
         matches!(self, Self::Caught(_))
     }
 
+    /// A free shoulder waits for a blocked elbow and vice versa.
+    /// The hand may lift the arm as it catches it. That is still
+    /// contact. Only following the fold shows that the way is clear.
+    fn retreat(&mut self, written: u16, read: Sample, down: u16) -> u16 {
+        let Self::Caught(at) = *self else {
+            return written;
+        };
+        if read.position.abs_diff(down) <= STOOD_JITTER {
+            *self = Self::Free;
+            return down;
+        }
+        if read.position.abs_diff(down) > at.abs_diff(down) {
+            *self = Self::Caught(read.position);
+        }
+        self.goal(down, written, read, Some(down))
+    }
+
     fn goal(&mut self, asked: u16, written: u16, read: Sample, fold: Option<u16>) -> u16 {
         if let Self::Caught(at) = *self {
             // Keep the next goal within a following step of the point of
@@ -8460,6 +8477,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
     let mut over_full = [false; 3];
     let mut kept = [0.0f32; 3];
     let mut stalls = [Stall::default(); 5];
+    // Where a protective fold can start once the hand lets the arm go.
+    let mut retreat_from: Option<([u16; 2], f32)> = None;
     stalls[0].least = Some(limits.head_stall_load);
     let contact_floor = [
         CONTACT_FLOOR[0],
@@ -9351,6 +9370,19 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 report.steps
             );
         }
+        // A retreat ends the gesture. The hand can still be there.
+        // Do not advance the fold through an arm that hasn't moved: its
+        // goals would run on ahead and erase the grip. Leave shutdown,
+        // heat, unplug and the independent overload stop in charge.
+        let arm_caught = (tired || rest_waits.is_some())
+            && leaving.is_none()
+            && !unplug_latched
+            && !slumped
+            && stand_velocity == 0.0
+            && arm_hot
+                .iter()
+                .all(|&hot| hot < limits.temperature_steps.max(1))
+            && stalls[COMMANDED.len()..].iter().any(|s| s.grip.caught());
         // Folded for a reason of its own whatever its window says: resting
         // after a load, heat or tracking retreat, unplugged, unable to lift,
         // seated, or a rest that ends folded (#7313's predicate, #7344).
@@ -9579,7 +9611,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             let was_folded = stand <= 0.0;
             awake_now = wanted > 0.0;
             going_to = smooth(wanted);
-            if !blind {
+            if !blind && !arm_caught {
                 let rate = 1.0 / up.seconds;
                 let pull = FOLLOW * FOLLOW * (wanted - stand) - 2.0 * FOLLOW * stand_velocity;
                 stand_velocity = (stand_velocity + pull.clamp(-rate * 2.0, rate * 2.0) * step)
@@ -9651,10 +9683,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                     }
                 });
             }
+            if arm_caught && lift > 0.0 {
+                retreat_from = Some((arm_written, lift));
+            } else if wanted > 0.0 || lift == 0.0 || slumped || leaving.is_some() || unplug_latched
+            {
+                retreat_from = None;
+            }
             if !arm_rests {
+                // Start down from the pose that was caught. Rejoining the
+                // usual stand path first could lift a released arm back up.
+                let (top, share) = retreat_from
+                    .map_or(([up.pose[3], up.pose[4]], lift), |(at, height)| {
+                        (at, lift / height)
+                    });
                 arm_goals = std::array::from_fn(|index| {
-                    let (from, to) = (f32::from(up.folded[index]), f32::from(up.pose[3 + index]));
-                    (from + (to - from) * lift).round() as u16
+                    let (from, to) = (f32::from(up.folded[index]), f32::from(top[index]));
+                    (from + (to - from) * share).round() as u16
                 });
             }
             // A base that ran from where a hand left it comes home once the head is
@@ -12390,7 +12434,8 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
         }
         // Keep contact through a changing pose, before anti-tip, reach and
-        // the wire's range guards. A safety fold always owns the joints.
+        // the wire's range guards. A blocked retreat still asks down,
+        // but only a following step from the point of contact.
         let can_yield = in_a_hand && !arm_rests && stand_velocity == 0.0 && !slumped;
         if !can_yield {
             for stall in &mut stalls {
@@ -12404,12 +12449,14 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
             }
             if let Some(up) = standing {
                 for (i, joint) in ARM.into_iter().enumerate() {
-                    arm_goals[i] = stalls[COMMANDED.len() + i].grip.goal(
-                        arm_goals[i],
-                        arm_written[i],
-                        last[joint.index()],
-                        Some(up.folded[i]),
-                    );
+                    let grip = &mut stalls[COMMANDED.len() + i].grip;
+                    let read = last[joint.index()];
+                    if arm_caught {
+                        arm_goals[i] = grip.retreat(arm_written[i], read, up.folded[i]);
+                    } else {
+                        arm_goals[i] =
+                            grip.goal(arm_goals[i], arm_written[i], read, Some(up.folded[i]));
+                    }
                 }
             }
         }

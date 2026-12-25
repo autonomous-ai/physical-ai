@@ -4538,9 +4538,18 @@ return starts at the last written goal and advances by at most
 `FOLLOW_NET` per step until it meets the requested path. The hand signal
 reports pressure. A quiet reading can clear that signal without clearing
 the contact position. The grip keeps torque on. Range, tip, load and
-temperature checks still apply, and a protective sit-down, fold or
-shutdown takes priority. These changes have been tested in simulation
-only. A yield in the body can precede the actual drop in motor load.
+temperature checks still apply. These changes have been tested in
+simulation only. A yield in the body can precede the drop in motor load.
+
+A protective sit-down still ends the gesture. If the arm was caught, the
+fold asks for one following step toward rest and waits for the encoder
+to follow under light load. A free shoulder waits for a held elbow and
+vice versa. The fold continues from the caught pose, so a low arm need
+not rise to the standing pose first. Advancing the fold while the arm
+was blocked used to erase the contact position, drive into the hand
+and sometimes end the body on sustained overload. The overload stop
+remains independent. Heat, unplug and shutdown still take priority.
+The contact position belongs to this process only.
 
 **Both modes: a joint that pushes without moving is told to stop.** Any
 of the five joints the body writes (the three it commands; the shoulder
