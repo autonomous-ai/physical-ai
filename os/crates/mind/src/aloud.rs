@@ -292,10 +292,10 @@ pub(crate) struct Readings {
 /// `line` with the words its second reading brought; with none brought it keeps its first ones. A line
 /// only the stream took as for the lamp was judged by its first words, and is answered by them: of
 /// the second reading it asks only whether there were words in its sound. With none it is no line, as
-/// by a first reading ([`line_of`]).
+/// by a first reading ([`line_of`]); but one of a care turn is always answered.
 pub(crate) fn read_better(mut line: Line, read: MindHearRequest) -> Option<Line> {
     let judged_by_words = line.why == Some(CalledWhy::ForMe);
-    if read.none_heard && judged_by_words {
+    if read.none_heard && judged_by_words && !line.care {
         return None;
     }
     line.care |= read.care;

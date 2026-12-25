@@ -117,7 +117,7 @@ doesn't yet; `pai-skills` does in #11808; `pai-memory` takes it for recall only 
   it is answered at once, and worded as a line is, by a talk under the note's id. With `again` it is the end
   of a heard line's second reading (the speech split), and that line is answered then, by the better words.
   With `none_heard` it found none in the sound: a line only the stream took as for the lamp is then none
-  (0.232), and with words found it is answered by its first ones all the same; any other line keeps its
+  (0.232), unless it is of a care turn, and with words found it is answered by its first ones all the same; any other line keeps its
   first words only when none were found.
 - **`mind/moment`** (private, `pai-act.service` as `pai`; off Linux and in the virtual lamp's container also the mind's own user): `{impulses, opening, deadline_ms, talk}` gives
   `{taken, said}`. See "Moments" and "The stream's talk".
