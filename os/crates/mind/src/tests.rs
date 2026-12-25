@@ -12451,10 +12451,12 @@ async fn a_talk_begun_before_the_line_was_over_is_its_answer() {
 /// own memory it hasn't read (Reviewer 1, #12964, 26 Dec). Somebody else coming in changes nothing.
 #[tokio::test]
 async fn a_talk_begun_for_somebody_not_known_yet_is_not_the_answer_to_who_they_are() {
-    let not_known = json!({"track": "f1", "ids": ["f1"], "known": false});
-    let known =
-        json!({"track": "f1", "ids": ["f1"], "known": true, "person": "p-0123456789abcdef"});
-    let other = json!({"track": "f2", "ids": ["f2"], "known": false});
+    let not_known = json!({"track": "f1", "ids": ["f1"], "known": false,
+        "face": {"n": 1, "ids": ["f1"]}});
+    let known = json!({"track": "f1", "ids": ["f1"], "known": true, "person": "p-0123456789abcdef",
+            "face": {"n": 1, "ids": ["f1"]}});
+    let other = json!({"track": "f2", "ids": ["f2"], "known": false,
+        "face": {"n": 2, "ids": ["f2"]}});
     for (at_the_pause, over, asks) in [
         (vec![&not_known], vec![&known], 2),
         (vec![&known], vec![&not_known], 2),
