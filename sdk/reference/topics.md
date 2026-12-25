@@ -787,6 +787,7 @@ Example values (made up from the type, not from a lamp):
       "at_us": 1
     },
     "felt": {
+      "by_talk": true,
       "kind": "curious",
       "until_us": 1,
       "dials": {
@@ -9833,6 +9834,7 @@ A feeling and until when it holds, on the stamp's monotonic clock.
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
+| `by_talk` | boolean (may be absent) | — | True when a spoken line named this feeling (0.262). |
 | `kind` | string, see [`FeltKind`](#type-feltkind) | — | — |
 | `until_us` | integer | µs | — |
 | `dials` | object, see [`Dials`](#type-dials) (may be absent) | — | What it is made of. |
