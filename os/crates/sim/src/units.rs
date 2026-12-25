@@ -408,6 +408,7 @@ mod tests {
                     &bus,
                     crate::tasks::LASTS,
                     std::time::Duration::ZERO,
+                    false,
                 );
             });
         }

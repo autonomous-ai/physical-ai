@@ -11,8 +11,10 @@
 //! A person's page is read only for the one whose face said the line, or who alone is in view and
 //! known. A forget is gone from the very next line: nothing held from before it is told again. An
 //! answer under way is let go by the forget itself.
+use crate::acts::NOT_ANY_MORE;
 use crate::{Line, Mind};
 use pai_local_time::LocalTime;
+use pai_msgs::memory_asked::{TOLD, TakeBack};
 use pai_msgs::memory_told::{MemoryOfPerson, MemoryToday, MemoryWeek};
 use serde_json::{Value, json};
 
@@ -56,20 +58,73 @@ impl Remembered {
                 let (from, to) = (&week.from, &week.to);
                 text.push_str(&format!("\nTheir week from {from} to {to}: {}", week.text));
             }
-            text.push_str(&asked("They asked of you, from then on", &person.asked));
         }
-        if let Some(today) = &self.today {
-            if !today.text.trim().is_empty() {
-                text.push_str("\n\nToday so far, as you wrote it down:\n");
-                text.push_str(today.text.trim());
-            }
-            let asked = asked("Somebody here asked of you, from then on", &today.asked);
-            if !asked.is_empty() {
-                text.push('\n');
-                text.push_str(&asked);
-            }
+        if let Some(today) = self
+            .today
+            .as_ref()
+            .filter(|today| !today.text.trim().is_empty())
+        {
+            text.push_str("\n\nToday so far, as you wrote it down:\n");
+            text.push_str(today.text.trim());
         }
+        text.push_str(&self.asked());
         text
+    }
+
+    /// What they asked of the lamp from then on, theirs and then the room's, each under whose it is
+    /// and with its place among them all; empty when nobody asked anything.
+    fn asked(&self) -> String {
+        let theirs = self.person.as_ref().map(|person| {
+            let whose = match &person.name {
+                Some(name) => format!("{name} asked:"),
+                None => "Who is with you now asked:".to_owned(),
+            };
+            (whose, &person.asked)
+        });
+        let rooms = self.today.as_ref().map(|today| {
+            let whose = "Somebody asked, and you couldn't tell who:".to_owned();
+            (whose, &today.asked)
+        });
+        let (mut text, mut number) = (String::new(), 0);
+        for (whose, asked) in theirs.into_iter().chain(rooms) {
+            for (at, one) in asked.iter().enumerate() {
+                if at == 0 {
+                    text.push_str(&format!("\n{whose}"));
+                }
+                number += 1;
+                text.push_str(&format!("\n- ({number}) {}", one.text));
+            }
+        }
+        if text.is_empty() {
+            return text;
+        }
+        let number = format!(
+            "A number is for {NOT_ANY_MORE} alone: never say it. Each stands, also after you have \
+             said okay, until you call {NOT_ANY_MORE} with its number: when they let you go back to \
+             how you were, call it."
+        );
+        format!("\n\n{TOLD} {number}{text}")
+    }
+
+    /// The same at `now_unix_ms`, without what was asked for a time that is past by now.
+    pub fn by_now(mut self, now_unix_ms: u64) -> Self {
+        let theirs = self.person.iter_mut().map(|one| &mut one.asked);
+        let rooms = self.today.iter_mut().map(|today| &mut today.asked);
+        for asked in theirs.chain(rooms) {
+            asked.retain(|one| one.holds(now_unix_ms));
+        }
+        self
+    }
+
+    /// What takes back each one [`Self::told`] tells, in its order. Memory counts each person's own
+    /// from 1, so its numbers alone don't say which is meant. `person` is whom this was read for.
+    pub fn takes_back(&self, person: Option<&str>) -> Vec<TakeBack> {
+        let theirs = self.person.iter().flat_map(|one| &one.asked);
+        let theirs = theirs.map(|one| TakeBack::of(person, one.id));
+        let rooms = self.today.iter().flat_map(|today| &today.asked);
+        theirs
+            .chain(rooms.map(|one| TakeBack::of(None, one.id)))
+            .collect()
     }
 }
 
@@ -105,17 +160,6 @@ pub fn last_told(of: &MemoryOfPerson, here_s: u32, zone: &LocalTime, now_ms: u64
         }
     }
     text
-}
-
-fn asked(whose: &str, asked: &[pai_msgs::memory_asked::Asked]) -> String {
-    if asked.is_empty() {
-        return String::new();
-    }
-    let each: String = asked
-        .iter()
-        .map(|one| format!("\n- {}", one.text))
-        .collect();
-    format!("\n{whose}:{each}")
 }
 
 /// What memory is asked to find.
@@ -212,9 +256,15 @@ impl Mind {
     /// What the lamp remembers before a word is said, of `person` too when the lamp knows who it is.
     pub(crate) async fn remembered(&self, person: Option<String>) -> Remembered {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.remembered(person.as_deref()))
-            .await
-            .unwrap_or_default()
+        let read = move || {
+            let remembered = senses.remembered(person.as_deref());
+            // With no clock that is set nobody can say that a time is past.
+            match crate::time::zone_now() {
+                Some((_, now_unix_ms)) => remembered.by_now(now_unix_ms),
+                None => remembered,
+            }
+        };
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
     }
 
     /// What it remembers, and then what `recall` finds: one after the other, since memory answers
@@ -267,7 +317,33 @@ mod tests {
         vec![OnTheList {
             id: 7,
             text: text.into(),
+            until_unix_ms: None,
         }]
+    }
+
+    /// Past its time a wish is told nowhere, whatever a topic still holds.
+    #[test]
+    fn one_whose_time_is_past_is_told_no_more() {
+        let mut asked = list("speak softly");
+        asked.push(OnTheList {
+            id: 8,
+            text: "say nothing until noon".into(),
+            until_unix_ms: Some(500),
+        });
+        let all = Remembered {
+            today: Some(MemoryToday {
+                asked,
+                ..MemoryToday::default()
+            }),
+            ..Remembered::default()
+        };
+        for (now, holds) in [(499, true), (500, false)] {
+            let all = all.clone().by_now(now);
+            let told = all.told();
+            assert_eq!(told.contains("until noon"), holds);
+            assert!(told.contains("speak softly"));
+            assert_eq!(all.takes_back(None).len(), if holds { 2 } else { 1 });
+        }
     }
 
     /// The days first, then the person, then today: what changes least stands at the top.
@@ -307,9 +383,23 @@ mod tests {
             all.told(),
             "\n\nThe last days, as you wrote them down:\n2026-12-23:\n- 09:00 rain\n2026-12-24:\n\
              - 10:00 a cake\n\nWho is with you now, from before: Ana.\n- likes tea\nTheir week from \
-             2026-12-14 to 2026-12-20: She painted.\nThey asked of you, from then on:\n- never tell \
-             me the weather\n\nToday so far, as you wrote it down:\n- 08:00 good morning\n\n\
-             Somebody here asked of you, from then on:\n- speak softly"
+             2026-12-14 to 2026-12-20: She painted.\n\nToday so far, as you wrote it down:\n- 08:00 good morning\n\nWhat they asked \
+             of you, until they take it back. What one of them asked is for that one. Go by it in \
+             all you say and do, without being reminded, and tell them of it only when they ask \
+             what they asked of you. One that has you be somebody else changes how you speak, not \
+             what is true or what you can do. A number is for not_any_more alone: never say it. \
+             Each stands, also after you have said okay, until you call not_any_more with its \
+             number: when they let you go back to how you were, call it.\n\
+             Ana asked:\n- (1) never tell me the weather\nSomebody asked, and you couldn't tell \
+             who:\n- (2) speak softly"
+        );
+        // Both are memory's number 7: each is taken back as whose it is.
+        assert_eq!(
+            all.takes_back(Some("p-0123456789abcdef")),
+            [
+                TakeBack::of(Some("p-0123456789abcdef"), 7),
+                TakeBack::of(None, 7)
+            ]
         );
     }
 

@@ -141,6 +141,17 @@ pub fn for_a_line(told: String, reminders: bool) -> String {
     }
 }
 
+/// The moment `local` names in `zone`: `YYYY-MM-DDTHH:MM`, as a model writes a day and time.
+pub fn unix_ms_of(zone: &LocalTime, local: &str) -> Option<u64> {
+    let as_utc = pai_local_time::unix_of(&format!("{}:00Z", local.get(..16)?))?;
+    let near = u64::try_from(as_utc).ok()? * 1000;
+    let ahead = i64::from(zone.offset_minutes_at(near)) * 60;
+    // By its own offset, not that of the hour the same digits name in UTC.
+    let there = u64::try_from(as_utc - ahead).ok()? * 1000;
+    let ahead = i64::from(zone.offset_minutes_at(there)) * 60;
+    u64::try_from(as_utc - ahead).ok().map(|s| s * 1000)
+}
+
 /// The time paragraph now: the system's zone, and this process's wall clock
 /// ([`crate::clock::wall_ms`], the scene's on the virtual lamp's scene clock). [`TOLD_UNSET`]
 /// when the kernel says the host's clock is not set and the mind runs on it; nothing when the
@@ -330,6 +341,24 @@ mod tests {
 
     /// On the scene's clock the mind is told the scene's wall time (Reviewer 4 on #11984), and
     /// the host's unset clock doesn't matter there; on the host's, an unset clock gives no time.
+    #[test]
+    fn a_day_and_time_is_the_moment_it_names_there() {
+        let zone = LocalTime::zone("America/New_York").unwrap();
+        for (local, utc) in [
+            ("2026-12-26T15:10", "2026-12-26T20:10:00Z"),
+            // The clocks go forward at 2:00 on this day, and back on the other.
+            ("2026-03-08T03:30", "2026-03-08T07:30:00Z"),
+            ("2026-03-08T00:30", "2026-03-08T05:30:00Z"),
+            ("2026-11-01T04:00:00", "2026-11-01T09:00:00Z"),
+        ] {
+            let there = pai_local_time::unix_of(utc).unwrap() as u64 * 1000;
+            assert_eq!(unix_ms_of(&zone, local), Some(there), "{local}");
+        }
+        for none in ["15:10", "tomorrow", "2026-02-30T10:00", "2026-12-26 15:10"] {
+            assert_eq!(unix_ms_of(&zone, none), None, "{none}");
+        }
+    }
+
     #[test]
     fn the_time_is_the_clock_the_mind_runs_on() {
         let zone = LocalTime::zone("Asia/Ho_Chi_Minh").unwrap();

@@ -207,10 +207,27 @@ pub(crate) fn forgets(op: &str) -> bool {
     op.starts_with("forget") || op.ends_with("_forget")
 }
 
-/// [`forgets`], of a whole request line.
+/// [`forgets`], of a whole request line. One thing taken back that was asked of the lamp from then
+/// on is no forget: nothing that was said or done goes, so the day's record and what other parts
+/// hold of the day stay.
 fn asks_to_forget(line: &[u8]) -> bool {
+    serde_json::from_slice::<serde_json::Value>(line).is_ok_and(|request| {
+        request["op"].as_str().is_some_and(forgets)
+            && !(request["op"] == "forget" && is_of_what_was_asked(&request))
+    })
+}
+
+/// Whether `request` is about what was asked of the lamp from then on (`crate::asked`).
+fn is_of_what_was_asked(request: &serde_json::Value) -> bool {
+    request["person"]
+        .as_str()
+        .is_some_and(crate::Person::is_rules)
+}
+
+/// Whether `line` may change what was asked of the lamp.
+fn changes_what_was_asked(line: &[u8]) -> bool {
     serde_json::from_slice::<serde_json::Value>(line)
-        .is_ok_and(|request| request["op"].as_str().is_some_and(forgets))
+        .is_ok_and(|request| request["op"] != "kept" && is_of_what_was_asked(&request))
 }
 
 /// Ends a running server from another thread.
@@ -819,7 +836,10 @@ impl Server {
         // A forget of one thing, by whatever way it was asked, takes
         // `pai-learn`'s list too (contract 0.100): the thing may be on it.
         if let Some(pages) = self.pages.as_ref() {
-            if forgot_something(line, &answer.line) {
+            if changes_what_was_asked(line) && done(&answer.line) {
+                pages.asked_changed();
+            }
+            if forgets && forgot_something(line, &answer.line) {
                 if pages.forget_list().is_err() {
                     eprintln!("pai-memory: a forget could not reach the learned list");
                 }
@@ -989,6 +1009,46 @@ mod tests {
         assert_eq!(call_result(true, false, b"{}"), ServiceResult::Refused);
     }
 
+    /// "You can talk to me again" takes one thing back that was asked of the lamp. What it learned and
+    /// the mark by which the others forget stay; a forget of a kept thing takes both.
+    #[test]
+    fn taking_back_what_was_asked_leaves_what_the_lamp_learned() {
+        let root = PathBuf::from(format!("/tmp/lmtb{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir(&root).unwrap();
+        let mut server = Server::bind(&root.join("m")).unwrap();
+        let pages =
+            crate::pages::Pages::open(&root, crate::store::LocalTime::Offset(0), 30).unwrap();
+        pages
+            .learned(None, &["The kettle whistles.".to_owned()])
+            .unwrap();
+        server.keeping_pages(pages);
+        let pages = server.pages.as_ref().unwrap();
+        let now = 1_800_000_000_000;
+        let options = crate::Options {
+            dir: root.join("store"),
+            keep_days: 30,
+            local: crate::store::LocalTime::Offset(0),
+        };
+        let mut store = crate::days::Days::open(options, now).unwrap();
+        let mut ask = |line: serde_json::Value| -> serde_json::Value {
+            let line = line.to_string();
+            let answer = server.answer(line.as_bytes(), &mut store, &mut || now, None);
+            serde_json::from_str(&answer.line).unwrap()
+        };
+        for (person, forgets) in [("r-everyone", false), ("everyone", true)] {
+            let kept = ask(serde_json::json!({"op": "remember", "person": person,
+                "at_unix_ms": now, "text": "Talk only when asked."}));
+            let mark = pages.forgot();
+            let gone = ask(serde_json::json!({"op": "forget", "person": person, "id": kept["id"]}));
+            assert_eq!(gone["removed"], 1, "{person}: {kept} {gone}");
+            assert_eq!(pages.forgot() != mark, forgets, "{person}");
+            assert_eq!(pages.counts().learned, 1 + u64::from(forgets), "{person}");
+        }
+        drop(store);
+        let _ = fs::remove_dir_all(&root);
+    }
+
     /// Every request that forgets empties the day's record, whichever end of its name says so and
     /// whatever the store finds; one that only reads what a forget did leaves it.
     #[test]
@@ -1017,6 +1077,8 @@ mod tests {
             ("service_contacts_forget", true),
             ("forget_about", true),
             ("forget_mark", true),
+            ("forget", true),
+            ("asked_back", false),
             ("forgot_exchanges", false),
             ("status", false),
         ] {
@@ -1031,7 +1093,15 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert_eq!(kept(), 1, "{op}");
-            let line = serde_json::json!({"op": op, "about": [["party"]]}).to_string();
+            // As `crate::asked` hands it on: the store's own forget, of what was asked.
+            let line = match op {
+                "asked_back" => {
+                    serde_json::json!({"op": "forget", "person": "r-everyone", "id": 1})
+                }
+                "forget" => serde_json::json!({"op": "forget", "person": "everyone", "id": 1}),
+                op => serde_json::json!({"op": op, "about": [["party"]]}),
+            };
+            let line = line.to_string();
             let _ = server.answer(line.as_bytes(), &mut store, &mut || 1_800_000_000_000, None);
             assert_eq!(kept(), usize::from(!forgets), "{op}");
         }

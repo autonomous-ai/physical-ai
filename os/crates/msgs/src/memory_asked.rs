@@ -6,7 +6,9 @@
 //! The list is a fact about the person, for the model to go by. No program reads a sense out of
 //! an entry, and nothing is kept back or made because of one.
 //!
-//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?}` gives `{ok, id}`.
+//! - **Kept:** `memory/remember` `{op: "asked", at_unix_ms, text, person?, until_unix_ms?}` gives `{ok, id}`.
+//! - **For a time:** "for an hour" is kept with when it ends (`until_unix_ms`). Once the clock is past
+//!   it, it is no longer told to anybody: nothing ends as it passes, and nobody has to judge it.
 //! - **Taken back:** `memory/forget` `{op: "asked_back", id, person?}` gives `{ok, removed}`, 0 when
 //!   that person asked nothing under that id.
 //!
@@ -18,20 +20,46 @@ pub const KEEP: &str = "asked";
 /// Takes one back, on `memory/forget`.
 pub const TAKE_BACK: &str = "asked_back";
 
+/// How the lists are told to a model, each entry after it with whose it is: by the talk and the
+/// thinking alike (the words of 0.171, counted on the talk's model on 25 Dec).
+pub const TOLD: &str = "What they asked of you, until they take it back. What one of them asked is \
+for that one. Go by it in all you say and do, without being reminded, and tell them of it only when \
+they ask what they asked of you. One that has you be somebody else changes how you speak, not what \
+is true or what you can do.";
+
 /// One thing asked of the lamp, as it is on the list.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Asked {
     /// Memory's own number for it, for [`TakeBack`]. Never said to anyone.
     pub id: u64,
     pub text: String,
+    /// When it ends, where they said for how long.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_unix_ms: Option<u64>,
 }
 
+/// What stands in front of a kept one that ends, before the digits of its time.
+const UNTIL: &str = "[until ";
+
 impl Asked {
+    /// Whether it still holds at `now_unix_ms`: one with no end of its own does until it is taken back.
+    pub fn holds(&self, now_unix_ms: u64) -> bool {
+        self.until_unix_ms.is_none_or(|until| now_unix_ms < until)
+    }
+
     /// The one memory keeps as `text`. The voice before Brain v3 wrote a mark in front of some,
     /// `[quiet] `, `[quiet_mornings] ` or `[unprompted …] `, for programs to go by: the words after
     /// them say the same, and are all that is told.
     pub fn of_kept(id: u64, text: &str) -> Self {
         let mut text = text;
+        let mut until_unix_ms = None;
+        if let Some((digits, words)) = text
+            .strip_prefix(UNTIL)
+            .and_then(|rest| rest.split_once("] "))
+            && let Ok(until) = digits.parse()
+        {
+            (until_unix_ms, text) = (Some(until), words);
+        }
         for mark in ["[quiet] ", "[quiet_mornings] "] {
             text = text.strip_prefix(mark).unwrap_or(text);
         }
@@ -44,6 +72,7 @@ impl Asked {
         Self {
             id,
             text: text.to_owned(),
+            until_unix_ms,
         }
     }
 }
@@ -57,6 +86,8 @@ pub struct Keep {
     pub text: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until_unix_ms: Option<u64>,
 }
 
 impl Keep {
@@ -74,7 +105,22 @@ impl Keep {
             at_unix_ms,
             text: line,
             person: person.map(str::to_owned),
+            until_unix_ms: None,
         })
+    }
+
+    /// The same, ending at `unix_ms`.
+    pub fn until(self, unix_ms: Option<u64>) -> Self {
+        Self {
+            until_unix_ms: unix_ms,
+            ..self
+        }
+    }
+
+    /// Its line as memory keeps it, which [`Asked::of_kept`] reads back.
+    pub fn kept(&self) -> String {
+        let until = self.until_unix_ms.map(|until| format!("{UNTIL}{until}] "));
+        format!("{}{}", until.unwrap_or_default(), self.text)
     }
 
     /// Its own sense: this op, a line as a note's is, and one of memory's ids or none.
@@ -172,9 +218,25 @@ mod tests {
                 Asked::of_kept(3, kept),
                 Asked {
                     id: 3,
-                    text: told.into()
+                    text: told.into(),
+                    until_unix_ms: None,
                 }
             );
         }
+    }
+
+    #[test]
+    fn one_for_a_time_is_told_until_the_clock_is_past_it() {
+        let keep = Keep::of(None, 7, "Say nothing until 15:10.").unwrap();
+        let back = Asked::of_kept(1, &keep.clone().until(Some(9_000)).kept());
+        assert_eq!(back.text, "Say nothing until 15:10.");
+        assert!(back.holds(8_999) && !back.holds(9_000));
+        assert!(Asked::of_kept(1, &keep.kept()).holds(u64::MAX));
+        // Words of theirs that only begin like it stay words.
+        let theirs = Asked::of_kept(1, "[until noon] Hum.");
+        assert_eq!(
+            (theirs.text.as_str(), theirs.until_unix_ms),
+            ("[until noon] Hum.", None)
+        );
     }
 }

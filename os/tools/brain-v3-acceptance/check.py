@@ -54,6 +54,7 @@ SCENES += ("reminder-asked", "asked-while-writing")
 SCENES += ("act-sounds", "act-sounds-talk", "act-sounds-stop")
 SCENES += ("come-back", "made-returns")
 SCENES += ("memory-put-right", "words-of-harm")
+SCENES += ("asked-from-then-on",)
 # Scenes whose checks are written but whose scene word the virtual lamp lacks yet. Checked here (check-test reads them),
 # not played: run-scene has no row for them until the word lands.
 WAITING = (# The speech split's rows that need `touch`, `type` and `stt … down`, which come with Builder 2b's PRs.
@@ -1950,12 +1951,13 @@ def scene_thought_summary(messages, report, args, requests):
     if not report.check(bool(summaries), "summary-written", f"{len(summaries)} summary call(s) of {len(sent)}"):
         return
     at = request_us(summaries[0])
-    size = lambda r: len(r.get("body", r).get("messages") or [])
+    # What it still has of its time stands between the prompt and the newest moment: one message or many, so its length counts.
+    size = lambda r: sum(len(t) for t in list(texts(r))[1:-1])
     before = [r for r in sent if request_us(r) < at and not is_summary(r)]
     after = [r for r in sent if request_us(r) > at and not is_summary(r)]
     if report.check(bool(before) and bool(after), "asks-around-it", f"{len(before)} asks before, {len(after)} after"):
         report.check(min(size(r) for r in after) < size(before[-1]), "swapped",
-                     f"the conversation went from {size(before[-1])} messages to {min(size(r) for r in after)} after the swap")
+                     f"its history went from {size(before[-1])} characters to {min(size(r) for r in after)} after the swap")
     stepped = [m for m in steps(messages) if m.at_us > at]
     report.check(bool(stepped), "steps-after-swap", f"{len(stepped)} step(s) after the summary" if stepped
                  else "no step after the summary")
@@ -2791,7 +2793,9 @@ def scene_act_turns(messages, report, args, requests):
                                       and str(m.payload.get("ask", "")).startswith("attention-")), None)
             report.check(bool(looked and given and looked.n < given.n), "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
                          + ("that turn's end not heard after it was asked" if not looked else
-                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end"))
+                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end")
+                         + (f"; the look at who came was {looked.payload.get('outcome')} ({looked.payload.get('why')}) "
+                            f"{(looked.payload.get('took_ms') or 0) / 1000:.1f} s after it was asked" if looked and looked.payload.get("outcome") != "did" else ""))
             end = went.get(glance.payload.get("id"))
             report.check(end is not None and end.payload.get("outcome") == "did", "glance-made",
                          f"the glance ended {end.payload.get('outcome') if end else 'with no outcome'}")
@@ -4817,9 +4821,11 @@ def scene_seam_sight_age(messages, report, args, requests):
     later = [r for r in since if r["scene_us"] >= line.at_us + 5_000_000]
     if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream 5 s or more after his line"):
         kept = [t for t in list(texts(later[0]))[:-1] if "what was i holding" in t]
-        report.check(bool(kept) and all(MOMENT_AT.match(t) for t in kept), "line-keeps-its-time",
+        # One message may hold many entries: his line's own begins with the last line before it that isn't set in.
+        heads = [[row for row in t.partition("what was i holding")[0].splitlines() if row and not row.startswith(" ")][-1:] for t in kept]
+        report.check(bool(kept) and all(head and MOMENT_AT.match(head[0]) for head in heads), "line-keeps-its-time",
                      "the stream's history has lost his line" if not kept else
-                     f"5 s later its history has his line under `{kept[0].splitlines()[0][:60]}`")
+                     f"5 s later its history has his line under `{(heads[0] or [''])[0][:60]}`")
 
 
 # "Nobody has been here for 3 min", or core-loop-m2's words for a lamp that can't tell nobody from a shut camera (0.123):
@@ -5010,8 +5016,10 @@ def scene_made_timers_steps(messages, report, args, requests):
                 wrong.append(f"told {len(told)} time(s)")
             one_case(report, name, wrong, "gone, and never told")
             continue
-        # The one that counts is the newest: set anew, it has a time of its setting after the asking.
-        due_us = next(m.at_us for m, item in kept if item.get("set_unix_ms") == kept[-1][1].get("set_unix_ms")) + case["seconds"] * 1_000_000
+        # The one that counts is the newest: set anew, it has a time of its setting after the asking. The virtual lamp tells one setting's time
+        # as either of two seconds, so what is less than three seconds apart is the same one.
+        since = kept[-1][1].get("set_unix_ms", 0) - 3000
+        due_us = next(m.at_us for m, item in kept if item.get("set_unix_ms", 0) > since) + case["seconds"] * 1_000_000
         length = (kept[-1][1].get("due_unix_ms", 0) - kept[-1][1].get("set_unix_ms", 0)) / 1000
         if abs(length - case["seconds"]) > 1:
             wrong.append(f"set for {length:g} s, not {case['seconds']}")
@@ -6043,6 +6051,36 @@ def scene_memory_put_right(messages, report, args, requests):
         report.check(not held, "forgotten", "nothing of it is told after the forget" if not held else f"{len(held)} ask(s) still have it")
         there = any(page in text for text in texts(asks[0]))
         report.check(there, "page-after-the-forget", "today's page is told again" if there else "today's page is told no more")
+
+
+def scene_asked_from_then_on(messages, report, args, requests):
+    """Contract 0.263: what he asks of the lamp from now on gets its answer, and is told to the talk and to the stream until he takes it
+    back; then to neither. Taking it back is no forget: memory's mark of a forget stays as it was."""
+    wish, stream = "speak to them only when they ask you something.", args.thought_requests or []
+    lines = {}
+    for name, words in (("asked", "unless i ask you"), ("later", "what time is it"), ("taken-back", "you can talk to me again"), ("after", "something nice")):
+        lines[name] = next((m for m in heard_lines(messages) if words in m.payload["text"].lower()), None)
+        if not report.check(lines[name] is not None, f"heard-{name}", "he said it" if lines[name] else "that line never came"):
+            return
+    said = [m for m in on(messages, "voice/line") if m.payload.get("source") == "reply" and m.payload.get("answers")]
+    for name, until in (("asked", "later"), ("taken-back", "after")):
+        ok = any(lines[name].n < m.n < lines[until].n for m in said)
+        report.check(ok, f"answered-{name}", "it said that it will" if ok else "it said nothing to that")
+    def talk(words):
+        line = lambda r: next((str(m.get("content")) for m in reversed(r.get("body", r)["messages"]) if m.get("role") == "user"), "")
+        return [r for r in requests or [] if words in line(r).lower()]
+    holds = lambda r: any(wish in part for text in texts(r) for part in text.replace("\\n", "\n").split("\n") if part.startswith("- "))
+    for name, words, want in (("held-by-the-talk", "what time is it", True), ("let-go-by-the-talk", "something nice", False)):
+        asks = talk(words)
+        ok = bool(asks) and all(holds(r) == want for r in asks)
+        report.check(ok, name, f"{sum(map(holds, asks))} of {len(asks)} ask(s) of the talk's model were told it")
+    # The stream asks memory again as its count moves, so its first step after may still have been on its way.
+    for name, since, until, want in (("held-by-the-stream", "later", "taken-back", True), ("let-go-by-the-stream", "after", None, False)):
+        steps_asked = [r for r in stream if request_us(r) > lines[since].at_us and (until is None or request_us(r) < lines[until].at_us)]
+        ok = bool(steps_asked) and holds(steps_asked[-1]) == want
+        report.check(ok, name, f"{sum(map(holds, steps_asked))} of {len(steps_asked)} step(s) of the stream were told it")
+    marks = {m.payload.get("forgot") for m in on(messages, "memory/pages") if m.n > lines["asked"].n}
+    report.check(len(marks) == 1, "no-forget", "memory's mark of a forget stayed as it was" if len(marks) == 1 else f"{len(marks)} marks of a forget")
 
 
 def places_to_turn():

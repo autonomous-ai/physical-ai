@@ -151,6 +151,8 @@ pub struct View {
     pub time: String,
     /// The routines on the person's page due now (`day::due`), told after the time.
     pub due: Vec<String>,
+    /// What was asked of the lamp for a time, and holds ([`crate::day::holds`]).
+    pub asked: Vec<String>,
     /// Who is in view, and what is remembered of them ([`crate::who`]).
     pub who: Vec<String>,
     /// The moments it chose to keep, and what came of each ([`crate::moment::Moments::told`]).
@@ -208,6 +210,7 @@ pub fn view(world: Option<&Value>, online: Option<bool>) -> View {
         voice: None,
         time: String::new(),
         due: Vec::new(),
+        asked: Vec::new(),
         who: Vec::new(),
         kept: Vec::new(),
         kept_since_us: None,
@@ -1766,6 +1769,10 @@ impl Stream {
         for (at_us, what) in happened {
             let when = ago(now_us.saturating_sub(at_us));
             text.push_str(&format!("  - {when}, {what}\n"));
+        }
+        for holds in &view.asked {
+            text.push_str(holds);
+            text.push('\n');
         }
         text
     }

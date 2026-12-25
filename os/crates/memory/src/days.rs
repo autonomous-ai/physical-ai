@@ -484,6 +484,9 @@ impl Days {
         // EXTRA also syncs the rollback-journal unlink's directory entry;
         // FULL alone can lose the most recent commit on power failure here.
         db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA journal_mode=DELETE; PRAGMA synchronous=EXTRA; PRAGMA fullfsync=ON; PRAGMA secure_delete=ON; PRAGMA temp_store=MEMORY;")?;
+        // Read where it lies, as far as SQLite allows: a question compares every
+        // line's vector, and copied page by page that was most of its time.
+        db.pragma_update(None, "mmap_size", i64::MAX)?;
         db.execute_batch(include_str!("days.sql"))?;
         // An `agent_asks` made before it kept how each task ended (#10672)
         // or which agent did it and how to ask it again (#10738).
@@ -2127,32 +2130,53 @@ impl Days {
         let names = search::names(query.unwrap_or_default());
         let mut meant_only = vec![];
         if let Some(meant) = fused.filter(|meant| !meant.is_empty() || !names.is_empty()) {
-            // The keyword search's own filter, without its words. ponytail:
-            // reads every such line of the person's to match names, a few
-            // ms for thousands; an index of names if a store grows past it.
-            let mut lines = self.db.prepare(
-                "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM entries e WHERE e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC",
-            )?;
-            let mut eligible = std::collections::HashSet::new();
-            let mut named = Vec::new();
-            for line in lines.query_map(
-                params![
-                    person.as_str(),
-                    day,
-                    observations,
-                    history,
-                    last,
-                    wider.second,
-                    not_ids
-                ],
-                |r| Ok((r.get::<_, u64>(0)?, r.get::<_, String>(1)?)),
-            )? {
-                let (id, text) = line?;
-                eligible.insert(id);
-                if search::names_in(&names, &text) > 0 {
-                    named.push(id);
-                }
-            }
+            // The keyword search's own filter, without its words. Only what is
+            // looked for is read, never every line: a person waits for this.
+            let lines = |of: &str| {
+                format!(
+                    "SELECT e.id,e.heard||' '||e.said||' '||e.text FROM {of} AND e.person=?1 AND (?2 IS NULL OR ((e.kind='exchange' OR (?6 AND e.kind='kept')) AND e.day BETWEEN ?2 AND ?5)) AND (?3 OR e.kind!='observation') AND coalesce(e.category,'')!='talk' AND (?4 OR e.active=1) AND e.id NOT IN (SELECT value FROM json_each(?7)) ORDER BY e.at_unix_ms DESC,e.id DESC"
+                )
+            };
+            let read = |of: &str, which: &str| -> Result<Vec<(u64, String)>> {
+                Ok(self
+                    .db
+                    .prepare_cached(&lines(of))?
+                    .query_map(
+                        params![
+                            person.as_str(),
+                            day,
+                            observations,
+                            history,
+                            last,
+                            wider.second,
+                            not_ids,
+                            which
+                        ],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )?
+                    .collect::<rusqlite::Result<_>>()?)
+            };
+            let which = serde_json::to_string(meant).expect("ids are JSON");
+            let eligible: std::collections::HashSet<u64> = read(
+                "entries e WHERE e.id IN (SELECT value FROM json_each(?8))",
+                &which,
+            )?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+            // The word index has the lines with a name in any spelling of it;
+            // which have it as it was asked is read from those.
+            let mut named: Vec<u64> = match search::query_with(&names.join(" "), false) {
+                Some(any) => read(
+                    "search JOIN entries e ON e.rid=search.rowid WHERE search MATCH ?8",
+                    &any,
+                )?
+                .into_iter()
+                .filter(|(_, line)| search::names_in(&names, line) > 0)
+                .map(|(id, _)| id)
+                .collect(),
+                None => Vec::new(),
+            };
             // #10672: the keyword hits' order, then the other naming lines
             // newest first. By name count (newest first at a tie), today's
             // lines naming only the agent ("Hermes") outranked an older

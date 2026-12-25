@@ -34,14 +34,10 @@ pub enum Command {
     /// Which function DeepSeek calls for each light-and-volume follow-up
     /// line (`pai-voice probe-tools`, #1712): counts only, run by hand.
     ProbeTools,
-    /// A line typed on the lamp itself, handed to the running voice
-    /// (`pai-voice type '{"text":…}'`, the voice's `typed_line`): run as root
-    /// by the page Inside the lamp over its SSH session.
-    Type,
 }
 
 impl Command {
-    pub const ALL: [Command; 13] = [
+    pub const ALL: [Command; 12] = [
         Command::Serve,
         Command::Directed,
         Command::DirectedFixture,
@@ -54,7 +50,6 @@ impl Command {
         Command::Stalls,
         Command::ProbeCascade,
         Command::ProbeTools,
-        Command::Type,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -71,7 +66,6 @@ impl Command {
             Command::Stalls => "stalls",
             Command::ProbeCascade => "probe-cascade",
             Command::ProbeTools => "probe-tools",
-            Command::Type => "type",
         }
     }
 
