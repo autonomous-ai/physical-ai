@@ -1146,6 +1146,7 @@ impl Mind {
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
+            .filter(|(_, (mark, _))| mark.timed())
             .map(|(nth, (mark, at))| pai_msgs::WordMark {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
@@ -1187,13 +1188,17 @@ impl Mind {
         acts: &mut Vec<crate::Act>,
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
-            let Some(act) = mark.act() else { continue };
+            // A line left unsaid may gesture, but has no spoken feeling.
+            // A trailing mark in part two still belongs to the words of part one.
+            if n == 1 && !worded && matches!(mark, Marked::Feel(_)) {
+                continue;
+            }
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
             let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);
-                acts.push(act);
+                acts.extend(mark.act());
             }
         }
     }

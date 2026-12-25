@@ -1,6 +1,7 @@
 //! The moves and lights the talker marks inside its words (the PM's 22:46 on #12464, point 2): the
 //! model writes `[nod]` or `[warm]` just before the phrase it goes with, in the same call as the
-//! words. Here the marks come out of the text, so nothing after this has one to speak, keep or
+//! words. The talker may also name a feeling (0.262), independent of the phrase and its moves.
+//! Here the marks come out of the text, so nothing after this has one to speak, keep or
 //! show: the voice gets clean words and where each mark stands ([`pai_msgs::WordMark`], contract
 //! 0.94), and `pai-act` gets each move or light with the phrase it waits for (0.96).
 
@@ -22,11 +23,18 @@ pub enum Marked {
     /// An act of the library, by its name.
     Act(String),
     Light(&'static str),
+    /// A name from the same vocabulary as the thinking, never an act inferred from its words.
+    Feel(String),
     Quiet,
 }
 
 impl Marked {
     fn named(name: &str, acts: &ActLibrary) -> Option<Self> {
+        if let Some(feeling) = name.strip_prefix("feel ") {
+            let feeling = feeling.trim();
+            pai_msgs::FeelAsk::named(feeling)?;
+            return Some(Self::Feel(feeling.to_ascii_lowercase()));
+        }
         let light = || LIGHTS.iter().copied().find(|known| *known == name);
         (acts.acts.iter())
             .find(|act| act.name == name)
@@ -35,12 +43,9 @@ impl Marked {
             .or_else(|| (name == QUIET).then_some(Self::Quiet))
     }
 
-    fn name(&self) -> &str {
-        match self {
-            Self::Act(name) => name,
-            Self::Light(name) => name,
-            Self::Quiet => QUIET,
-        }
+    /// Only acts and lights go with a voice cue. A feeling has no phrase to wait for.
+    pub fn timed(&self) -> bool {
+        matches!(self, Self::Act(_) | Self::Light(_))
     }
 
     /// How the voice says the phrase it stands before, when it is an act whose file says so.
@@ -50,12 +55,13 @@ impl Marked {
         act.voice.clone()
     }
 
-    /// The act as the decision names it; none for a quiet.
+    /// Only actor requests belong in the decision. A feeling takes no turn and
+    /// has no actor outcome (0.175).
     pub fn act(&self) -> Option<crate::Act> {
         match self {
             Self::Act(name) => Some(crate::Act::new("body", "move", Some(name.clone()))),
             Self::Light(name) => Some(crate::Act::new("light", "light", Some((*name).to_owned()))),
-            Self::Quiet => None,
+            Self::Feel(_) | Self::Quiet => None,
         }
     }
 
@@ -65,6 +71,9 @@ impl Marked {
         let (kind, what) = match self {
             Self::Act(name) => (ActionKind::Act, name.as_str()),
             Self::Light(name) => (ActionKind::Light, *name),
+            // The line owns any gesture. The default strength (small) carries the
+            // feeling in posture, breath and light without playing another move.
+            Self::Feel(name) => (ActionKind::Feel, name.as_str()),
             Self::Quiet => return None,
         };
         Some(ActRequest {
@@ -80,7 +89,7 @@ impl Marked {
                 answers: None,
                 args: Default::default(),
             },
-            when: when.map(ActWhen::Phrase),
+            when: when.filter(|_| self.timed()).map(ActWhen::Phrase),
             forgot_us: None,
             drawn: None,
             work: None,
@@ -325,7 +334,10 @@ impl Marks {
 fn written(bits: Vec<Bit>) -> String {
     let write = |bit| match bit {
         Bit::Text(text) => text,
-        Bit::Mark(mark) => format!("<{}> ", mark.name()),
+        Bit::Mark(Marked::Feel(name)) => format!("<feel {name}> "),
+        Bit::Mark(Marked::Act(name)) => format!("<{name}> "),
+        Bit::Mark(Marked::Light(name)) => format!("<{name}> "),
+        Bit::Mark(Marked::Quiet) => format!("<{QUIET}> "),
     };
     bits.into_iter().map(write).collect()
 }
@@ -383,11 +395,17 @@ const STORY: [&str; 4] = [
 /// as text (`<move name="happy_wiggle">Like this!</move>`), which did nothing. "Do a happy
 /// wiggle" worked 0 times in 8, and 8 with square ones; all asks, 220 in 232, and 231 (24 Dec).
 /// The names are the library's, each with its line, and stand here alone: the `act` function points
-/// to them. An example is told only while the lamp has every act it marks. With no library yet,
-/// nothing is said of marks.
+/// to them. An example is told only while the lamp has every act it marks. The feeling vocabulary is independent
+/// of the library.
 pub fn note(acts: &ActLibrary) -> String {
+    let names = pai_msgs::FeltKind::NAMED.map(|(_, name)| name).join(", ");
+    let feel = format!(
+        "\n\nWhen your feeling changes, put its name after your words, as in \"I'm so sorry. [feel sad]\". Your posture, breath and light \
+carry that feeling. Choose a gesture separately where it belongs. When that feeling passes, write [feel calm]. \
+The feeling names are {names}."
+    );
     let Some(list) = crate::library::told(acts) else {
-        return String::new();
+        return feel;
     };
     let has = |example: &&str| {
         let mut marks = example
@@ -399,7 +417,7 @@ pub fn note(acts: &ActLibrary) -> String {
     let story: Vec<&str> = STORY.into_iter().filter(has).collect();
     let moments: Vec<&str> = MOMENTS.lines().filter(has).collect();
     format!(
-        "\n\nYour body and your light speak with you. Where a person's body would move with a \
+        "{feel}\n\nYour body and your light speak with you. Where a person's body would move with a \
 phrase, write the move's name in square brackets just before that phrase: \"[nod] Yeah, I saw \
 that.\" \"Oh! [curious] What's in the box?\" \"[warm] I'm glad you're back.\" In a short \
 answer, one or two is plenty. A story, or anything long, you tell with your whole body: about every \
@@ -424,6 +442,44 @@ mod tests {
 
     fn note() -> String {
         super::note(&todays())
+    }
+
+    #[test]
+    fn the_talker_names_only_the_thinkings_feelings_even_before_the_library_arrives() {
+        let empty = Arc::new(ActLibrary::default());
+        let prompt = super::note(&empty);
+        for name in pai_msgs::FeltKind::NAMED
+            .map(|(_, name)| name)
+            .into_iter()
+            .chain([pai_msgs::FeelAsk::CALM])
+        {
+            assert!(prompt.contains(name));
+            let (words, marks) =
+                super::split(&format!("Hi. [feel {}]", name.to_uppercase()), &empty);
+            assert_eq!(words, "Hi.");
+            assert_eq!(marks, [(Marked::Feel(name.into()), 3)]);
+            let request = marks[0].0.request("m1".into(), "l1", None).unwrap();
+            request.check().unwrap();
+            assert_eq!(request.action.kind, ActionKind::Feel);
+            assert_eq!(request.action.what, name);
+            assert_eq!(
+                request.action.strength().unwrap(),
+                pai_msgs::FeltStrength::Small
+            );
+        }
+        for bad in [
+            "[feel]",
+            "[feel warm]",
+            "[feel sad, big]",
+            "[feel not happy]",
+        ] {
+            assert_eq!(split(bad), (String::new(), vec![]));
+        }
+        assert_eq!(split("I'm sad."), ("I'm sad.".into(), vec![]));
+        assert_eq!(
+            split("[sad]"),
+            (String::new(), vec![(Marked::Act("sad".into()), 0)])
+        );
     }
 
     fn all(pieces: &[&str]) -> Vec<Bit> {
@@ -582,7 +638,8 @@ mod tests {
             "{told}"
         );
         assert!(told.contains("[dim] And then") && note().contains("[lean] I'm here"));
-        assert_eq!(super::note(&ActLibrary::default()), "");
+        let early = super::note(&ActLibrary::default());
+        assert!(early.contains("[feel sad]") && !early.contains("[nod]"));
     }
 
     /// Letters are counted, not bytes, and the marks after the last word stand at its end.
@@ -621,7 +678,9 @@ mod tests {
             .filter_map(|rest| rest.split_once(']'))
         {
             let marked = split(&format!("[{}] a", name.0)).1;
-            assert!(marked[0].0.act().is_some(), "{}", name.0);
+            assert_eq!(marked.len(), 1, "{}", name.0);
+            let request = marked[0].0.request("m1".into(), "l1", None).unwrap();
+            request.check().unwrap();
         }
         assert!(note.contains("[sad] I'm so sorry"), "{note}");
     }

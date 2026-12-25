@@ -508,13 +508,21 @@ pub use pai_msgs::status::ago;
 
 /// The feeling the lamp holds, and since when, as the talker is told it. The stream isn't: told its
 /// own word it names it again, and a small sadness no longer ends (contract 0.116).
-pub fn feeling(felt: &pai_msgs::StepFelt, now_us: u64) -> String {
+fn feeling(world: &Value, now_us: u64) -> Option<String> {
+    let mood: pai_msgs::Mood = serde_json::from_value(world.pointer("/self/mood")?.clone()).ok()?;
+    mood.check().ok()?;
+    let Some(felt) = mood.felt_at(now_us) else {
+        return Some("You feel calm.".into());
+    };
     let name = pai_msgs::FeltKind::NAMED
         .iter()
         .find(|(kind, _)| *kind == felt.kind)
         .map_or("something", |(_, name)| name);
-    let since = ago(Duration::from_micros(now_us.saturating_sub(felt.since_us)));
-    format!("You feel {name}, since {since}.")
+    let since = felt.since_us.map_or_else(String::new, |start| {
+        let ago = ago(Duration::from_micros(now_us.saturating_sub(start)));
+        format!(", since {ago}")
+    });
+    Some(format!("You feel {name}{since}."))
 }
 
 /// The light that shows at rest, in `world/state`'s words for it (`self.light`). None when it
@@ -943,7 +951,12 @@ my desk. Is it raining?\"\n\
 pub fn now_note(world: &Value) -> String {
     let now_us = world["at_ms"].as_u64().unwrap_or(0).saturating_mul(1_000);
     let words = now::Now::of(world).words(now_us);
-    words.lines().map(|line| format!("\n{line}")).collect()
+    // Only the talk sees the name. The thinking shares Now::words, never this addition.
+    words
+        .lines()
+        .chain(feeling(world, now_us).as_deref())
+        .map(|line| format!("\n{line}"))
+        .collect()
 }
 
 /// With no face in view: the last one, and the last words and touch, each with how long ago
@@ -1101,8 +1114,8 @@ pub const SEES_NOTHING: &str = "What you see now: nothing clearly yet.";
 
 /// A step's awareness answer, if it says anything, and what the step saw: the camera's pictures
 /// go to the stream alone, so its words for them are the talker's eyes ("what's on my desk?" was
-/// answered "Let me look", and nothing came: the main test lamp, 23 Dec). First the feeling it
-/// named: what the lamp says, and how it moves saying it, starts from how it feels.
+/// answered "Let me look", and nothing came: the main test lamp, 23 Dec). The held feeling comes
+/// separately from the world, since a line may have changed it after this step.
 /// Each part with how long before `now_us` it was so, never "now": a picture 40 s old was told as
 /// what it sees now (seam 4, 24 Dec).
 pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
@@ -1122,21 +1135,11 @@ pub fn awareness(step: &pai_msgs::ThoughtStep, now_us: u64) -> Option<String> {
             since(at_us)
         )
     });
-    // The feeling alone: how strong it is ("happy, big") is for the body and the light.
-    let mood = step.answers.mood.split(',').next().unwrap_or_default();
-    let mood = mood.trim_matches(|c: char| !c.is_alphanumeric());
-    let feels = match &step.felt {
-        Some(felt) => Some(feeling(felt, now_us)),
-        None => (!mood.is_empty()).then(|| format!("You feel {}.", mood.to_lowercase())),
-    };
-    let parts: Vec<String> = feels
-        .into_iter()
-        .chain((!aware.is_empty()).then(|| format!("{}: {aware}", since(step.at_us))))
-        .chain([sees])
-        .collect();
-    // A feeling alone is no awareness: the newest step that had some stays.
-    let some = !aware.is_empty() || saw.is_some();
-    some.then(|| parts.join("\n"))
+    if aware.is_empty() {
+        saw.map(|_| sees)
+    } else {
+        Some(format!("{}: {aware}\n{sees}", since(step.at_us)))
+    }
 }
 
 /// What `pai-learn` has learned, as the talker is told it at every line (the PM's 23:28 point 4 on
@@ -1902,7 +1905,11 @@ impl Mind {
     /// answer, when it has words and its caller says when they begin; else at once.
     fn ask_marked(&self, answer: &mut Answer, at: u32) {
         for mark in std::mem::take(&mut answer.waiting) {
-            let Some(act) = mark.act() else { continue };
+            if mark == marks::Marked::Quiet
+                || (!answer.said && matches!(mark, marks::Marked::Feel(_)))
+            {
+                continue;
+            }
             let voice = mark.voice(answer.marks.acts());
             // The act this answer has just begun, named where its words speak of it: not asked
             // again, and its words are still said its way.
@@ -1921,7 +1928,10 @@ impl Mind {
             }
             answer.marked += 1;
             let name = format!("m{}", answer.marked);
-            let out = answer.marks_out.as_ref().filter(|_| answer.said);
+            let out = answer
+                .marks_out
+                .as_ref()
+                .filter(|_| answer.said && mark.timed());
             let when = out.map(|out| {
                 if let Ok(mut out) = out.lock() {
                     out.push(pai_msgs::WordMark {
@@ -1941,7 +1951,7 @@ impl Mind {
             let id = format!("{}-{name}", answer.id);
             if let Some(request) = mark.request(id, &answer.cause_id, when) {
                 self.actors.request(&request);
-                answer.acts.push(act);
+                answer.acts.extend(mark.act());
             }
         }
     }
