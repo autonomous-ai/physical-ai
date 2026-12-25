@@ -11,7 +11,7 @@ one face or none; `voice/state`, kept until replaced; and, in one case,
 message (`clock`). The lamp check (the skill on by hand, the video face) comes before the skill leaves `PRODUCT_SKILLS_OFF`;
 re-recording a case there, with its owner's yes, replaces the written one.
 
-The light of a feeling is `pai-expression`'s (`crates/expression/src/glow.rs`,
+The light of a feeling is `pai-mood`'s (`crates/mood/src/glow.rs`,
 with its own tests), so no case here has one.
 
 A case names a move only (`body.move`); its frames are held to the body's

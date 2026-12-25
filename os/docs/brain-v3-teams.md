@@ -39,8 +39,8 @@ Nothing is built to a shape that isn't written down.
 - **A topic has one writer program.** Declare its publisher (`Bus::publisher_declared`).
 - **When a topic's writer matters,** its reader names the units it takes it from: `Bus::subscribe_from` with a list compiled in (a type's `WRITERS`), never read from the bus's folders. The kernel names each message's sender, and anyone else's message is passed over. See [bus.md](bus.md), "Writers checked".
 - **A service has one server.**
-  - **The server lists its callers,** each a unit and its user (`Writer::new("pai-mind.service", "pai")`). An actor knows its sender by its unit, never by what a message says about itself.
-  - **Every actor takes `pai-mind.service` as a caller,** beside its own callers.
+  - **The server lists its callers,** each a unit and its user (`Writer::new("pai-talk.service", "pai")`). An actor knows its sender by its unit, never by what a message says about itself.
+  - **Every actor takes `pai-talk.service` as a caller,** beside its own callers.
 - **A service is private** (`Server::bind_private`, `Client::new_private_from`) when either side carries a person's words, who they are, or what the lamp remembers. A private caller also names the server it takes answers from. Requests and answers then go only between the two; observers see a receipt with no content. See [bus.md](bus.md), "Private calls".
 - **No words on a topic.** Topics carry codes, counts and states. A person's words travel only by `hearing/line`, which stays on the lamp, and by private calls: `mind/hear`, `voice/say`, `memory/recall`.
 - **`Writer::same_user()` is for a developer's stand-in only.** It is compiled off Linux, and no product service lists it.
@@ -70,7 +70,7 @@ How the lamp acts is the same for every program, so that one act can be followed
   - **The cause** is what the ask answers: the line, the impulse or the go, or null.
   - **The claim** is `pai_msgs::arbitration::Claim`: `{source, priority, clock_id, until_us}`. It lapses at `until_us`, 30 s at most, unless it is renewed (`renews: id`).
 - **Priority, lowest first:** `idle`, `skill`, `conversation`, `safety`, `person`.
-  - Only `pai-mind`, `pai-controls` and the app's bridge may say `person`.
+  - Only `pai-talk`, `pai-controls` and the app's bridge may say `person`.
   - Ask at the priority your part has (a skill's run is `skill`, the idle life `idle`). An actor refuses `person` from anyone else.
 - **The gate's hold.** Before the lamp does something of its own, ask `GateHold::holds(act, output)` with what `gate/hold` says. `act` is `Own`, `Owed` or `Person`, and `output` is `Speak`, `Move` or `Light`.
   - Never read the scopes yourself. What is owed (a reminder, a timer, an agent's news) and what a person asked are never held.
@@ -104,7 +104,7 @@ The acceptance scenes ([brain-v3-acceptance.md](brain-v3-acceptance.md)) play on
   [brain-v3-first-program.md](brain-v3-first-program.md) has the full table.
 - **The B arm** ([`os/tools/brain-v3-arm`](../tools/brain-v3-arm/README.md)) puts a Brain v3 build beside today's on a test lamp. It swaps today's programs to the build's binaries, adds Brain v3's own programs, and stops the ones Brain v3 removed. `back` returns the lamp to today's build, and so does a reboot.
   - A new program joins B through `arm.py`'s set (`--new`), from its product unit.
-  - A program that takes `pai-mind.service` as a caller must be in B's set, or today's binary refuses the mind.
+  - A program that takes `pai-talk.service` as a caller must be in B's set, or today's binary refuses the mind.
 - **B is built from the branch's tip.** It goes on the main test lamp from a script whose SHA-256 a reviewer has read.
 - **The live test** (`os/tools/brain-v3-bench`, `live`) plays real lines aloud every 20 minutes. It records whether each was answered, cut or held, and whether its act was done. It also compares the design's links with the lamp's.
 - **To watch your program think on your own lamp,** run `pai monitor lamp-XXXX` in a checkout: Robot Monitor ([`monitor/`](../../monitor/README.md)). The last 10 minutes are a strip across the top, a cell for each step of its thought. One of them is open below, whole: what it had, what it made of it, and what came of it. It installs nothing on the lamp, and it listens on the lamp's bus as `pai-bus tap` does, so it waits while another holds the lamp under `lamp-lock.sh`. It shows the camera's pictures and the words heard and said, on your own computer alone, for at most 10 minutes.

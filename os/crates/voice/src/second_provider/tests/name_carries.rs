@@ -685,7 +685,7 @@ async fn asleep_for_the_night_the_lamps_name_alone_is_held_back() {
 /// night, stirs the lamp, and the person, seeing its head lift, asks "What
 /// time is it?" 3.5 s later, past [`NAME_CARRIES_FOR`]. The name's window
 /// stays open for the stir's hold ([`NIGHT_NAME_CARRIES_FOR`],
-/// `pai_expression::STIR_HOLD_US`), so the line is said by it and asked,
+/// `pai_mood::STIR_HOLD_US`), so the line is said by it and asked,
 /// "Lamp." before it, and its answer wakes the lamp. Begun past 5 s, the
 /// line is judged as its own and held, as before. Another person's line
 /// inside 5 s is judged as its own and held, and the name is still not
@@ -1254,12 +1254,12 @@ async fn looking_at_its_name_a_spoken_stop_ends_a_held_calls_carry() {
 }
 
 /// The voice's window for a name held back at night is the stir's hold in
-/// `pai-expression`, which this crate does not depend on outside tests.
+/// `pai-mood`, which this crate does not depend on outside tests.
 #[test]
 fn a_held_names_window_is_the_stirs_hold() {
     assert_eq!(
         NIGHT_NAME_CARRIES_FOR,
-        Duration::from_micros(pai_expression::STIR_HOLD_US)
+        Duration::from_micros(pai_mood::STIR_HOLD_US)
     );
 }
 

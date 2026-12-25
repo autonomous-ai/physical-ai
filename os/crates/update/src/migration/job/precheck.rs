@@ -727,7 +727,7 @@ mod tests {
                 "lamp-policy.service.d/exit-note.conf".into(),
                 fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),
             ));
-            // And the mood, `pai-thought`'s now.
+            // And the mood, `pai-think`'s now.
             all.push((
                 "lamp-mood.service.d/exit-note.conf".into(),
                 fs::read("tests/fixtures/21233/exit-note.conf.fixture").unwrap(),

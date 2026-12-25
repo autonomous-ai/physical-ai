@@ -124,7 +124,7 @@ pub fn actions(
 /// The product's catalogue (`deploy/product/settings/expression.json`), written into the lamp's folder.
 const EXPRESSION: &str = include_str!("../../../deploy/product/settings/expression.json");
 
-/// pai-expression as `pai-expression.service` runs it (the lamp's own life, and who grants a skill's rest), or none
+/// pai-mood as `pai-mood.service` runs it (the lamp's own life, and who grants a skill's rest), or none
 /// when there is none beside pai-sim.
 pub fn expression(
     bin: &Path,
@@ -132,7 +132,7 @@ pub fn expression(
     dir: &Path,
     clock_id: &str,
 ) -> io::Result<Option<(PathBuf, Vec<String>)>> {
-    let program = bin.join("pai-expression");
+    let program = bin.join("pai-mood");
     if !program.is_file() {
         return Ok(None);
     }

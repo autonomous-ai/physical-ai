@@ -13,7 +13,7 @@
 #      pai-selftest --occasion factory, the lamp first stood
 #      up by its running pai-body ("listening" on its mood socket) so
 #      that head_move is checked whether or not the voice is up (#2232),
-#      with pai-expression stopped for the run and started again after;
+#      with pai-mood stopped for the run and started again after;
 #      then, passed, the lamp is paused (pai-keeper pause, keeper.md) so it
 #      folds and stays at rest, taking no turn, until it is next started
 # Run on the lamp, as root. Every step is dry unless --write: it reads and
@@ -41,7 +41,7 @@
 # seconds the running body is given to stand before the self-test (9),
 # BODY_START_WAIT the seconds pai-body, started for step 4 when it is not
 # running, is given to open its mood socket (30),
-# QUIET_WAIT the seconds waited after pai-expression stops (61), STOP_WAIT
+# QUIET_WAIT the seconds waited after pai-mood stops (61), STOP_WAIT
 # the seconds a stopped body is given to fold and end (12), and
 # AS_BODY_USER=1 runs the body as --body-user under ETC_ROOT too.
 # HEAD_LINES_FROM=FILE, for a test on a lamp with no person (#2818), passes
@@ -188,13 +188,13 @@ controls_back() {
   CONTROLS_STOPPED=0
   "$SYSTEMCTL" start pai-controls || fail "could not start pai-controls again"
 }
-# pai-expression is stopped while the self-test moves the head (#2232); it is
+# pai-mood is stopped while the self-test moves the head (#2232); it is
 # started again however the step or the script ends.
 EXPRESSION_STOPPED=0
 expression_back() {
   [[ $EXPRESSION_STOPPED == 1 ]] || return 0
   EXPRESSION_STOPPED=0
-  "$SYSTEMCTL" start pai-expression || fail "could not start pai-expression again"
+  "$SYSTEMCTL" start pai-mood || fail "could not start pai-mood again"
 }
 # pai-voice reads the privacy switch from pai-controls, and pai-ears may
 # listen only on the voice's lease (privacy-switch.md): with Controls stopped
@@ -525,7 +525,7 @@ step_key() {
 # (#12872); without it, it folds by itself --awake-seconds (90) after the last.
 # Said a few times: a voice that is up tells it "resting" every 40 ms, and the
 # body keeps the newest in each step.
-# pai-expression asks the body on expression/body all the time (its resting
+# pai-mood asks the body on expression/body all the time (its resting
 # breath), and the body keeps only the newest request, so head_move stays
 # not_checked while it runs, and needs a minute with nobody else asking
 # (lamp-52e6 on #2238: "asked to move 0 s ago by someone else"). So it is
@@ -556,10 +556,10 @@ stand_for_head() {
       tenths=$((tenths + 1))
     done
   fi
-  if [[ $("$SYSTEMCTL" is-active pai-expression 2>/dev/null) == active ]]; then
-    "$SYSTEMCTL" stop pai-expression || { fail "could not stop pai-expression"; return 1; }
+  if [[ $("$SYSTEMCTL" is-active pai-mood 2>/dev/null) == active ]]; then
+    "$SYSTEMCTL" stop pai-mood || { fail "could not stop pai-mood"; return 1; }
     EXPRESSION_STOPPED=1
-    say "pai-expression stopped for the head's small move; waiting ${QUIET_WAIT} s for the body to be left alone"
+    say "pai-mood stopped for the head's small move; waiting ${QUIET_WAIT} s for the body to be left alone"
     pause "$QUIET_WAIT"
   fi
   say "standing the lamp up for the head's small move"

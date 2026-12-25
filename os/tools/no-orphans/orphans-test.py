@@ -353,13 +353,13 @@ class Callers(unittest.TestCase):
     def test_a_client_by_a_constant_calls_its_service_and_is_no_helpers_argument(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
-            for crate, package, source in [("policy", "pai-policy", POLICY), ("mind", "pai-mind", MIND)]:
+            for crate, package, source in [("policy", "pai-policy", POLICY), ("mind", "pai-talk", MIND)]:
                 (root / "crates" / crate / "src").mkdir(parents=True)
                 (root / "crates" / crate / "Cargo.toml").write_text(f'[package]\nname = "{package}"\n')
                 (root / "crates" / crate / "src" / "main.rs").write_text(source)
             (root / "deploy").mkdir()
             (root / "deploy" / "package-binaries.json").write_text(
-                json.dumps({"core": ["pai-policy", "pai-mind"], "development": []}))
+                json.dumps({"core": ["pai-policy", "pai-talk"], "development": []}))
             out = root / "out.json"
             orphans.main(["--root", str(root), "--json", str(out), "--awaited", "", "--sdk-read", "", "--by-hand", ""])
             report = json.loads(out.read_text())

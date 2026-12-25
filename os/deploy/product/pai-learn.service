@@ -3,7 +3,7 @@
 # journalled and today's notes, asked of the voice's second-route model, the
 # list kept as pai-memory's learned pages. world/state tells it when somebody
 # was heard. It has no servo, camera, microphone or speaker of its own.
-# So it runs as root, as pai-thought does, to read the voice's private
+# So it runs as root, as pai-think does, to read the voice's private
 # settings and key, and reaches the model over the network.
 [Unit]
 Description=lampOS learn (pai-learn)

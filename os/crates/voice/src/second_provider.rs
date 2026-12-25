@@ -1710,9 +1710,9 @@ const HEARD_OUT_MOST: usize = 3;
 /// How long after its end a line that was only the lamp's name waits for
 /// the line after it while the lamp is asleep for the night and rests
 /// through sounds ([`Engine::resting_through_sounds`]), in place of
-/// [`NAME_CARRIES_FOR`]: the stir's hold, `pai_expression::STIR_HOLD_US`
+/// [`NAME_CARRIES_FOR`]: the stir's hold, `pai_mood::STIR_HOLD_US`
 /// (5 s; a test pins the two equal, as this crate depends on
-/// `pai-expression` only in tests). The name alone is held back then, so
+/// `pai-mood` only in tests). The name alone is held back then, so
 /// the lamp only stirs; a person who sees its head lift and asks within
 /// the hold is answered, as said by the name (the reviewer's P2 on #4285:
 /// "Lamp.", a pause, then "What time is it?" 3 s later was judged fresh
@@ -4335,7 +4335,7 @@ impl Engine {
         self
     }
 
-    /// The talk may stop the agent's work (`stop_agent_task`, `pai-mind`): a stop that names the agent's work ([`crate::spoken_stop::names_agent_work`])
+    /// The talk may stop the agent's work (`stop_agent_task`, `pai-talk`): a stop that names the agent's work ([`crate::spoken_stop::names_agent_work`])
     /// said while work handed over may be going is asked of the model, not
     /// answered with [`crate::spoken_stop::LINE`]. Before any turn only.
     pub fn offering_task_stops(mut self, on: bool) -> Self {

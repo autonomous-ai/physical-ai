@@ -13,15 +13,15 @@
   limits on volume and light with them.
 - **The microphone's lease and the camera's permit**, `voice/privacy` and
   `voice/camera_permit`. `pai-ears` and `pai-eyes` open nothing without them.
-- **No longer the answer.** On a lamp it hands each line to `pai-mind` and speaks
+- **No longer the answer.** On a lamp it hands each line to `pai-talk` and speaks
   what comes back. Much older code that thought for itself is still in the crate.
 
 ## What it never does
 
-- It does not say if a line was for the lamp. `pai-mind` does, and the voice
+- It does not say if a line was for the lamp. `pai-talk` does, and the voice
   waits for its verdict (`os/crates/voice/src/settled.rs`).
-- It does not write the answer (`pai-mind`), or choose to speak first
-  (`pai-thought`).
+- It does not write the answer (`pai-talk`), or choose to speak first
+  (`pai-think`).
 - It does not listen for the name or for "stop" in the sound. `pai-name` and
   `pai-stop` do, on the microphone 2 sound it shares.
 - It does not choose the ring's light (`pai-light`). For now it still draws it.
@@ -34,7 +34,7 @@
 |---|---|---|
 | `account/state` | – | `pai-cloud` |
 | `act/library` | – | `pai-act` |
-| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `act/request` | event | `pai-attention`, `pai-gate`, `pai-mood`, `pai-talk`, `pai-think` |
 | `air/state` | – | `pai-air` |
 | `apps/context` | – | `pai-control` |
 | `apps/help` | – | `pai-control` |
@@ -47,7 +47,7 @@
 | `body/limits` | – | `pai-body` |
 | `body/unplug_state` | – | `pai-body` |
 | `brain/events` | – | `pai-tasks` |
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-talk` |
 | `chat/in` | – | `pai-cloud` |
 | `controls/gesture` | – | `pai-controls` |
 | `controls/state` | – | `pai-controls` |
@@ -55,7 +55,7 @@
 | `controls/touch_state` | – | `pai-controls` |
 | `devices/answer` | – | `pai-cloud` |
 | `ears/level` | – | `pai-ears` |
-| `expression/state` | kept | `pai-expression` |
+| `expression/state` | kept | `pai-mood` |
 | `eyes/camera_closed` | – | `pai-eyes` |
 | `eyes/near` | – | `pai-eyes` |
 | `gate/hold` | kept | `pai-gate` |
@@ -102,41 +102,41 @@ From the hardware: microphone 2.
 | `apps/said` | – | no program |
 | `apps/trigger` | – | `pai-control` |
 | `chat/out` | – | `pai-cloud` |
-| `consent/state` | – | `pai-mind`, `pai-skills`, `pai-world` |
+| `consent/state` | – | `pai-skills`, `pai-talk`, `pai-world` |
 | `devices/ask` | – | `pai-cloud` |
-| `hearing/line` | event | `pai-memory`, `pai-mind`, `pai-thought`, `pai-world` |
-| `hearing/turn` | kept | `pai-body`, `pai-mind`, `pai-world` |
+| `hearing/line` | event | `pai-memory`, `pai-talk`, `pai-think`, `pai-world` |
+| `hearing/turn` | kept | `pai-body`, `pai-talk`, `pai-world` |
 | `light/reached` | – | `pai-light`, `pai-skills` |
 | `memory/rules` | – | `pai-skills` |
 | `mic1/audio` | – | `pai-control`, `pai-ears`, `pai-name` |
 | `mic2/audio` | – | `pai-eyes`, `pai-name`, `pai-selftest`, `pai-stop` |
 | `onboarding/pending` | – | `pai-cloud`, `pai-skills` |
 | `reports/request` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-think`, `pai-world` |
 | `room/state` | – | `pai-body`, `pai-skills`, `pai-world` |
 | `selftest/speaker` | – | `pai-selftest` |
 | `speaker1/play` | – | no program |
 | `voice/activity` | – | `pai-eyes` |
-| `voice/camera_permit` | – | `pai-eyes`, `pai-thought`, `pai-world` |
-| `voice/care` | – | `pai-mind` |
+| `voice/camera_permit` | – | `pai-eyes`, `pai-think`, `pai-world` |
+| `voice/care` | – | `pai-talk` |
 | `voice/decision` | – | `pai-peek` |
 | `voice/exchange` | – | `pai-peek` |
 | `voice/heard` | – | `pai-body`, `pai-control`, `pai-eyes`, `pai-peek`, `pai-setup`, `pai-skills`, `pai-world` |
 | `voice/level` (not yet) | kept | not yet: `pai-light` |
-| `voice/line` | – | `pai-act`, `pai-control`, `pai-mind`, `pai-peek`, `pai-stop`, `pai-thought`, `pai-world` |
-| `voice/link` | – | `pai-mind` |
+| `voice/line` | – | `pai-act`, `pai-control`, `pai-peek`, `pai-stop`, `pai-talk`, `pai-think`, `pai-world` |
+| `voice/link` | – | `pai-talk` |
 | `voice/mute` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-gate`, `pai-selftest`, `pai-skills`, `pai-world` |
-| `voice/now` | – | `pai-act`, `pai-mind` |
+| `voice/now` | – | `pai-act`, `pai-talk` |
 | `voice/phrase` | event | `pai-act` |
-| `voice/playout` | – | `pai-expression`, `pai-stop`, `pai-world` |
-| `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-expression`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
-| `voice/progress` | kept | `pai-expression`; not yet: `pai-light` |
+| `voice/playout` | – | `pai-mood`, `pai-stop`, `pai-world` |
+| `voice/privacy` | – | `pai-cloud`, `pai-control`, `pai-ears`, `pai-mood`, `pai-npu`, `pai-seen`, `pai-skills`, `pai-world` |
+| `voice/progress` | kept | `pai-mood`; not yet: `pai-light` |
 | `voice/said` | – | `pai-body`, `pai-peek`, `pai-setup`, `pai-stop`, `pai-world` |
-| `voice/sound` | – | `pai-expression` |
-| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-expression`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-world` |
+| `voice/sound` | – | `pai-mood` |
+| `voice/state` | – | `pai-body`, `pai-control`, `pai-ears`, `pai-eyes`, `pai-mood`, `pai-peek`, `pai-selftest`, `pai-setup`, `pai-skills`, `pai-stop`, `pai-talk`, `pai-world` |
 | `voice/stt` | – | no program |
-| `voice/timing` | – | `pai-expression` |
-| `voice/turn` | – | `pai-cloud`, `pai-eyes`, `pai-mind`, `pai-peek`, `pai-world` |
+| `voice/timing` | – | `pai-mood` |
+| `voice/turn` | – | `pai-cloud`, `pai-eyes`, `pai-peek`, `pai-talk`, `pai-world` |
 | `voice/turn_record` | – | `pai-control` |
 | `voice/turn_time` | – | `pai-cloud` |
 
@@ -146,7 +146,7 @@ To the hardware: the speaker.
 
 | It answers | Asked by |
 |---|---|
-| `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-mind`, `pai-seen`, `pai-skills` |
+| `voice/say` | `pai-act`, `pai-body`, `pai-cloud`, `pai-seen`, `pai-skills`, `pai-talk` |
 | `voice/set` | `pai-act` |
 | `voice/talk` | no program |
 
@@ -155,7 +155,7 @@ To the hardware: the speaker.
 | `eyes/who` | `pai-eyes` |
 | `gate/mute` (the design's; not seen in the code) | by the design, not seen in the code: `pai-gate` |
 | `memory/recall` (the design's; not seen in the code) | `pai-memory` |
-| `mind/hear` | `pai-mind` |
+| `mind/hear` | `pai-talk` |
 | `schedule/call` | `pai-schedule` |
 | `search/ask` | `pai-search` |
 | `skills/call` | `pai-skills` |
@@ -178,7 +178,7 @@ The ruling is in [design-rules.md](../design-rules.md). The audit of 24 Dec 2026
 
 | Rule | What replaces it |
 |---|---|
-| Its own second verdict on whether a line is for the lamp (`simple_verdict`, `simple_called`) | `pai-mind`'s verdict alone. On a lamp a line already waits for it (0.114), also while `pai-mind` is down, so the copy decides nothing there and can go |
+| Its own second verdict on whether a line is for the lamp (`simple_verdict`, `simple_called`) | `pai-talk`'s verdict alone. On a lamp a line already waits for it (0.114), also while `pai-talk` is down, so the copy decides nothing there and can go |
 | "Hey Lamp" found in the written words (`HEY_GREETINGS`) | `pai-name`, once it hears these |
 | The name alone gets a look and no answer (`NAME_LOOKS_HELD`) | The stream decides what to do when called: a look, or a short word |
 | Waits before it may speak: 45 s, 60 s after a talk (`HOLD_AFTER_TALK_US`), 15 s of quiet (`QUIET_US`), with some skills let past by name (`exact_answers`) | The voice's turn, given by `pai-act`. What stays: never start over a person's line or its own sound |
@@ -192,7 +192,7 @@ the microphone and the speaker. From `os/`:
 
 ```sh
 cargo build --release --locked -p pai-sim -p pai-bus -p pai-body -p pai-control -p pai-skills \
-  -p pai-voice -p pai-controls -p pai-gate -p pai-mind -p pai-world \
+  -p pai-voice -p pai-controls -p pai-gate -p pai-talk -p pai-world \
   --features pai-voice/sim-paths,pai-bus/sim-paths,pai-sim/sim-paths
 mkdir -p -m 700 ~/.lampsim
 target/release/pai-sim run ~/.lampsim/voice --page --real-voice=second --brain
@@ -200,8 +200,8 @@ target/release/pai-sim run ~/.lampsim/voice --page --real-voice=second --brain
 
 - **The key:** the team's relay key (`pai-sim keys set relay`; `pai-sim
   voice-keys` says what is set). With your own keys the voice keeps its old chat
-  and does not use `pai-mind`. With no key, a stand-in voice runs instead.
-- **Without `pai-mind` beside it, no line is answered:** it judges each one.
+  and does not use `pai-talk`. With no key, a stand-in voice runs instead.
+- **Without `pai-talk` beside it, no line is answered:** it judges each one.
 - **With none of these:** the tests above; `cargo test --locked -p pai-voice say::`
   runs one part.
 - **Scene:** none runs this program; the stand-in voice speaks in all of them.
@@ -218,12 +218,12 @@ The crate is about 800,000 lines with its tests. These hold its structure:
   loop holds the turn, the permits and the playing.
 - `os/crates/voice/src/second_provider.rs` and its folder: one line's way from
   sound to words to answer to speech. `second_provider/agent_line.rs` takes
-  `pai-mind`'s talk for the line.
+  `pai-talk`'s talk for the line.
 - `os/crates/voice/src/hearing.rs`, `say.rs` and `bus_out.rs`: what it says on the
   bus, and how others ask it to speak.
 - Leave for later: `remember.rs`, `made_skill.rs`, `agent_tasks.rs`,
-  `onboarding.rs`. They are large and older than `pai-mind`.
+  `onboarding.rs`. They are large and older than `pai-talk`.
 
 Long pages: [second-voice.md](../second-voice.md),
-[live-runtime.md](../live-runtime.md), [mind.md](../mind.md),
+[live-runtime.md](../live-runtime.md), [talk.md](../talk.md),
 [brain-v3.md](../brain-v3.md).

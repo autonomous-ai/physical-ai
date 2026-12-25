@@ -1,5 +1,5 @@
 //! The one list of the robot's tools (contract 0.188): what each is called, the line a model is told, its inputs, which
-//! program answers and who may call it. `pai-mind` and `pai-thought` read it here; `sdk/reference/gen.py` writes it into
+//! program answers and who may call it. `pai-talk` and `pai-think` read it here; `sdk/reference/gen.py` writes it into
 //! the SDK's `catalog.json`, which a tool server for agents reads. So a tool's line is written once.
 //!
 //! The list is always whole: a tool whose part is away answers `failed`, `why: away`. A robot's skills and a running
@@ -13,9 +13,9 @@ use serde_json::{Map, Value, json};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolCaller {
-    /// `pai-mind`, answering a line somebody said.
+    /// `pai-talk`, answering a line somebody said.
     Talk,
-    /// `pai-thought`, by itself.
+    /// `pai-think`, by itself.
     Thinking,
     /// An agent at its work, or a script it runs.
     Agent,

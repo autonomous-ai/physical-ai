@@ -183,7 +183,7 @@ const CONTROL: pai_bus::Writer = pai_bus::Writer::new("pai-control.service", "pa
 /// (`bus_tasks.rs`, `writers`).
 const ACT: pai_bus::Writer = pai_bus::Writer::new("pai-act.service", "pai");
 /// The talker, for `status {of: computer}`: the targets alone.
-const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-mind.service", "pai");
+const MIND: pai_bus::Writer = pai_bus::Writer::new("pai-talk.service", "pai");
 
 /// Serves both sockets until pai-sim ends; the tasks' news on `bus`, and the
 /// mind's runs' `robot/outcome` on `outcomes` (the scene's clock's bus, when

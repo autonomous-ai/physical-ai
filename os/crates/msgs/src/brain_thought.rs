@@ -1,11 +1,11 @@
 //! The stream (`thought/step`, `docs/brain-v3-contract.md` 0.33): one
-//! message for each step of `pai-thought`'s one continuing conversation with
+//! message for each step of `pai-think`'s one continuing conversation with
 //! the model. A step answers ten questions in short text and ends in a set
 //! of actions, which `pai-choice` carries out.
 //!
 //! Unlike every other Brain v3 topic, this one carries words: the answers,
 //! what to say, a note. It never carries the line itself: the talker
-//! (`pai-mind`) words every line. So it has one writer, checked by the kernel
+//! (`pai-talk`) words every line. So it has one writer, checked by the kernel
 //! ([`ThoughtStep::WRITERS`]), it never leaves the lamp
 //! ([`crate::STAYS_ON_THE_LAMP`]), and no skill reads it (pai-skills'
 //! `NEVER_READ`). Its readers are named in the contract's row.
@@ -87,7 +87,7 @@ pub enum ActionKind {
     Light,
     /// A skill's run: `skills/run`. `what` is the skill's name.
     Skill,
-    /// Something to say: `pai-mind` words it, in one call, as `mind/moment`'s
+    /// Something to say: `pai-talk` words it, in one call, as `mind/moment`'s
     /// path. `what` is what to say ("greet him"), never the words: the
     /// talker words every line, so the lamp has one voice.
     Talk,
@@ -99,7 +99,7 @@ pub enum ActionKind {
     Intention,
     /// A timer (0.51): `what` is its short label ("tea"), at most
     /// [`ThoughtStep::TIMER_LABEL_MOST`] bytes, and `args.seconds` whole
-    /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-thought`
+    /// seconds from now, 1 to [`ThoughtStep::TIMER_SECONDS_MOST`]. `pai-think`
     /// asks `pai-schedule`'s `set_timer` with them, as the talker does.
     Timer,
     /// A setting, or a change of a timer or reminder (stage 1, seam 1), asked of the part that does
@@ -137,7 +137,7 @@ pub struct StepAction {
     pub what: String,
     /// The line it answers (`hearing/line`'s `line`): for a
     /// [`ActionKind::Talk`], the line spoken to, and such a talk goes only once
-    /// `pai-mind` says that line was for the lamp; for any other act, the line
+    /// `pai-talk` says that line was for the lamp; for any other act, the line
     /// in which a person asked for it (stage 1, seam 1). None is the lamp's own
     /// idea, answering nobody.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -274,7 +274,7 @@ impl StepAttends {
     }
 }
 
-/// One step of the stream (`thought/step`). Written by `pai-thought` alone.
+/// One step of the stream (`thought/step`). Written by `pai-think` alone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ThoughtStep {
     /// The step's id, unique across the writer's restarts.
@@ -330,10 +330,10 @@ impl ThoughtStep {
     pub const ARGS_MOST: usize = 8;
     /// The most bytes of one action's settings, as JSON.
     pub const ARGS_BYTES_MOST: usize = 1_024;
-    /// The one unit a reader takes it from: `pai-thought.service`, as root
-    /// like `pai-mind`, whose relay credential it uses
+    /// The one unit a reader takes it from: `pai-think.service`, as root
+    /// like `pai-talk`, whose relay credential it uses
     /// (`pai_bus::Bus::subscribe_from`; bus.md, "Writers checked").
-    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-thought.service", "root")];
+    pub const WRITERS: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-think.service", "root")];
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -397,7 +397,7 @@ impl ThoughtStep {
 }
 
 /// Whether the stream took a line as said to the lamp (`thought/listening`):
-/// one answer, yes or no, for every line `pai-thought` was given, said just
+/// one answer, yes or no, for every line `pai-think` was given, said just
 /// before the record of the step that was told it. A yes for the line that
 /// started a step goes as soon as the model has said it. No words, so a reader needs none of `thought/step`'s.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -616,11 +616,11 @@ pub(crate) fn check_text(
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ActFrom {
-    /// The stream's step (`pai-thought`).
+    /// The stream's step (`pai-think`).
     Thought,
     /// Turning to someone (`pai-attention`).
     Attention,
-    /// The body's own feeling and breath (`pai-expression`).
+    /// The body's own feeling and breath (`pai-mood`).
     Expression,
     /// The talker's words (`pai-talk`).
     Talk,
@@ -802,16 +802,16 @@ impl ActRequest {
     pub const APP: &str = "cloud";
     /// The units a reader takes it from. Each sender adds its own line as it begins sending.
     pub const WRITERS: &[pai_bus::Writer] = &[
-        pai_bus::Writer::new("pai-thought.service", "root"),
+        pai_bus::Writer::new("pai-think.service", "root"),
         // The talker: the moves and lights it marks in its words.
-        pai_bus::Writer::new("pai-mind.service", "pai"),
+        pai_bus::Writer::new("pai-talk.service", "pai"),
         // Turning to someone who called, came or speaks.
         pai_bus::Writer::new("pai-attention.service", "pai"),
         // A person's stop. Who acts on one takes it from this sender alone
         // ([`crate::GateStop::WRITERS`]).
         pai_bus::Writer::new("pai-gate.service", "pai"),
         // The ring's lift for someone, the light of a feeling, and a medium or big one's gesture.
-        pai_bus::Writer::new("pai-expression.service", "pai"),
+        pai_bus::Writer::new("pai-mood.service", "pai"),
     ];
 
     /// The `cause` of a feeling's light. It shows for as long as the feeling is

@@ -62,7 +62,7 @@ CONTRACT_TOPICS = (
     "skills/impulses", "mood/impulses", "policy/decisions", "mind/decision", "mind/state", "world/state",
     "world/events", "gate/senses", "gate/hold", "world/doing", "memory/ahead",
 )
-# The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-thought` writes one `thought/step`
+# The stream (the Dec 22 design, contract 0.33, `pai_msgs::ThoughtStep`): `pai-think` writes one `thought/step`
 # a step, `{id, at_us, cause: change|clock, cause_id, answers{nine}, actions[{kind, what, answers?, args}]}`. pai-choice asks
 # each actor with the ask `<step>-<n>` and the cause `<step>` (piece 3), and the actors say `robot/outcome` as always.
 STEP_TOPIC = "thought/step"
@@ -332,12 +332,12 @@ def asked(path):
         return [json.loads(line) for line in lines if line.strip()]
 
 
-# How `pai_mind::for_me`'s question ends, one word asked for beside the stream's steps.
+# How `pai_talk::for_me`'s question ends, one word asked for beside the stream's steps.
 SAID_TO_ME = "answer with one word: lamp, person, phone, self, pet or radio."
 
 
 def without_said_to_me(requests):
-    """The stream's asks without "was it said to me?", which pai-thought asks the same model beside them: no step, and
+    """The stream's asks without "was it said to me?", which pai-think asks the same model beside them: no step, and
     its answer is followed by nobody."""
     return requests if requests is None else [r for r in requests if SAID_TO_ME not in request_text(r)]
 
@@ -346,7 +346,7 @@ def request_text(request):
     return json.dumps(request.get("body", request), ensure_ascii=False).lower()
 
 
-# Where pai-mind's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
+# Where pai-talk's prompt puts the world view (`mind/src/lib.rs`, `prompt()`): this line, then the
 # view as one JSON object. Recalled memory comes after it, under RECALL_IN_PROMPT, and may hold a copy
 # of an old prompt, so the view is looked for only before that header.
 WORLD_IN_PROMPT = "The moment, from the lamp's own senses and body (the world view, counts and states only):\n"
@@ -1453,7 +1453,7 @@ def acts_reach_actors(messages, report, step, speed, kinds):
                      f"({[m.payload.get('outcome') for m in within]}), none `did`; {len(mine)} from it in all")
 
 def talk_worded(messages, report, step, speed, requests):
-    """A talk action of `step` is worded by pai-mind (`mind/moment`, one `mind/decision`) and spoken: the voice's `did`."""
+    """A talk action of `step` is worded by pai-talk (`mind/moment`, one `mind/decision`) and spoken: the voice's `did`."""
     talks = [a for a in step.payload.get("actions") or [] if a.get("kind") == "talk"]
     if not report.check(bool(talks), "talk-asked", f"step {step_id(step)} has a talk: {talks[0].get('what')!r}" if talks
                         else f"step {step_id(step)} has no talk action"):
@@ -1469,7 +1469,7 @@ def talk_worded(messages, report, step, speed, requests):
     if requests is not None:
         what = (talks[0].get("what") or "").lower()
         sent = [r for r in requests if what and what in request_text(r)]
-        report.check(bool(sent), "talk-to-the-talker", f"pai-mind's model was asked with the talk {len(sent)} time(s)")
+        report.check(bool(sent), "talk-to-the-talker", f"pai-talk's model was asked with the talk {len(sent)} time(s)")
 
 
 def scene_thought_step(messages, report, args, requests):
@@ -1492,7 +1492,7 @@ def scene_thought_step(messages, report, args, requests):
 
 
 def scene_thought_talk(messages, report, args, requests):
-    """The stream's talk is worded by pai-mind: a step with a talk action, a decision of the talker, and the words spoken."""
+    """The stream's talk is worded by pai-talk: a step with a talk action, a decision of the talker, and the words spoken."""
     steps_well_made(messages, report)
     with_talk = [m for m in steps(messages) if any(a.get("kind") == "talk" for a in m.payload.get("actions") or [])]
     if need(report, with_talk, "a-step-with-talk", "a step with a talk action"):
@@ -1678,7 +1678,7 @@ def scene_thought_laugh(messages, report, args, requests):
                  "tell it" if told else f"none of the stream's {len(after)} requests after the laugh says `laughed`")
     seen = [r for r in after if "laughed_ms_ago" in request_text(r)]
     report.check(bool(seen), "picture-heard", f"{len(seen)} of them carry `heard` in the picture" if seen
-                 else "no request after the laugh carries `heard` in the picture (pai-thought's picture() needs #12416)")
+                 else "no request after the laugh carries `heard` in the picture (pai-think's picture() needs #12416)")
 
 
 def newest_text(request):
@@ -1686,7 +1686,7 @@ def newest_text(request):
     return json.dumps((request.get("body", request).get("messages") or [""])[-1], ensure_ascii=False).lower()
 
 
-# The one-line chat pai-thought asks once at start (`thought/src/route.rs`, `first_ask()`): not a step, so no opening.
+# The one-line chat pai-think asks once at start (`thought/src/route.rs`, `first_ask()`): not a step, so no opening.
 START_CHAT = [{"role": "system", "content": "Answer with one word."}, {"role": "user", "content": "Say ok."}]
 
 
@@ -2172,14 +2172,14 @@ def scene_first_two_talking(messages, report, args, requests):
 
 
 def called_of(messages, line):
-    """What called a `hearing/line`: `pai-mind`'s settled verdict on it where there is one (contract 0.114: the line itself then
+    """What called a `hearing/line`: `pai-talk`'s settled verdict on it where there is one (contract 0.114: the line itself then
     says only facts), else what the line says."""
     said = [m for m in on(messages, "call/verdict") if m.payload.get("settled") is True and m.payload.get("line") == line.payload.get("line")]
     return (said[0] if said else line).payload.get("called") or {}
 
 
 def verdicts_for(messages, line):
-    """`pai-mind`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
+    """`pai-talk`'s `call/verdict` (its one writer) for the `hearing/line`s heard within 5 s of `line`, by the line's id. The
     voice's own `hearing/line.called` doesn't carry a call by the face (Reviewer 4, Hearing, #12464)."""
     ids = {m.payload.get("line") for m in on(messages, "hearing/line") if abs(m.at_us - line.at_us) <= 5_000_000}
     return [m for m in on(messages, "call/verdict") if m.payload.get("line") in ids]
@@ -2187,7 +2187,7 @@ def verdicts_for(messages, line):
 
 def scene_first_faced(messages, report, args, requests):
     """A line with no name, said facing the lamp, is answered (the product owner, 23 Dec 07:40, #12464 c7973734644): the
-    stream's listening says it's for the lamp and the speaker faces it, so `pai-mind` calls it, the talker decides on it,
+    stream's listening says it's for the lamp and the speaker faces it, so `pai-talk` calls it, the talker decides on it,
     and the lamp's words begin within 3 s of the line's end."""
     lines = [m for m in heard_lines(messages) if not re.match(r"\s*(hey\s+|hi\s+|hello\s+)?lamp\b", m.payload["text"].lower())]
     if not need(report, lines, "the-line", "a heard line with no name"):
@@ -2258,9 +2258,9 @@ WAKE_WITHIN_US = 3_000_000
 
 
 def moods(messages):
-    """(at_us, asleep), in time order, from `thought/state` alone (PM 09:08: `pai-thought` keeps the one sleep rule and
+    """(at_us, asleep), in time order, from `thought/state` alone (PM 09:08: `pai-think` keeps the one sleep rule and
     says awake or asleep). `mood/state` is read only in a recording with no `thought/state` at all (a branch from before
-    the rule moved): mixed in, `pai-mood`'s sleep would pass a `pai-thought` that never sleeps or never wakes."""
+    the rule moved): mixed in, `pai-mood`'s sleep would pass a `pai-think` that never sleeps or never wakes."""
     found = []
     for m in on(messages, "thought/state"):
         said = m.payload.get("asleep") if isinstance(m.payload.get("asleep"), bool) else m.payload.get("state")
@@ -2760,7 +2760,7 @@ def scene_split_conversation(messages, report, args, requests):
                  "Deepgram still open at the end" if spans else "Deepgram never opened")
 
 
-# Falling asleep and waking as body language (Mood's #12665): `pai-expression` asks `fall_asleep` and `stretching` of
+# Falling asleep and waking as body language (Mood's #12665): `pai-mood` asks `fall_asleep` and `stretching` of
 # `pai-act` at the breathing rank.
 SINK_WITHIN_US = 15_000_000
 STRETCH_FROM_US, STRETCH_UNTIL_US = 1_500_000, 5_000_000
@@ -3105,7 +3105,7 @@ REPLY_WORDS = {"thought-reply": "thanks for asking", "thought-reply-over": "i sa
 
 def scene_thought_reply(messages, report, args, requests, over=False):
     """The lamp speaks first, and he answers it with no name (the PM's 12:34): the stream's talk is spoken, his line comes
-    5 s after it ends (or, `over`, while it plays), `pai-mind` asks the model and calls the line, and the talker answers it in time."""
+    5 s after it ends (or, `over`, while it plays), `pai-talk` asks the model and calls the line, and the talker answers it in time."""
     steps_well_made(messages, report)
     words = REPLY_WORDS["thought-reply-over" if over else "thought-reply"]
     lines = [m for m in heard_lines(messages) if words in m.payload["text"].lower()]
@@ -3915,7 +3915,7 @@ JUDGED = (("stop the timer", True, False), ("bus stop", False, False), ("what ti
 
 
 def settled_for(messages, line):
-    """The final `hearing/line` nearest to a heard line, and `pai-mind`'s settled verdicts on it."""
+    """The final `hearing/line` nearest to a heard line, and `pai-talk`'s settled verdicts on it."""
     finals = [m for m in on(messages, "hearing/line") if m.payload.get("final") is True and abs(m.at_us - line.at_us) <= 3_000_000]
     if not finals:
         return None, []
@@ -4434,7 +4434,7 @@ def scene_seam_need_focus(messages, report, args, requests):
         report.check(True, "not-asked-again", "the question wasn't said again")
 
 
-# The changes in the room that are news to the stream (`WorldEventKind::starts_a_step`, `docs/thought.md`). `world/events` also tells how
+# The changes in the room that are news to the stream (`WorldEventKind::starts_a_step`, `docs/think.md`). `world/events` also tells how
 # a line is being spoken and how the room sounds: about 95 of those came in a minute of `seam-need-focus` (Brain Loop, #12831
 # c8031911183), and with them counted no history could ever grow too much.
 NEWS = ("arrived", "left", "face_came", "facing", "touch", "called", "laughed", "hand_raised", "sudden_sound")
@@ -4989,7 +4989,7 @@ FEEL_DIFFER_DEG = 3.0         # the head's servos follow a change this large (Bu
 
 
 def scene_thought_feeling_acts(messages, report, args, requests):
-    """A big feeling moves the lamp by an act's file (contract 0.197): as each feeling begins `pai-expression` asks for one act, one the
+    """A big feeling moves the lamp by an act's file (contract 0.197): as each feeling begins `pai-mood` asks for one act, one the
     library has, under the feeling's own time, and it ends `did` with its own move done."""
     acts = {a.get("name") for m in on(messages, "act/library") for a in m.payload.get("acts") or []}
     asks = [m for m in on(messages, "act/request") if m.payload.get("from") == "expression" and act_kind(m) in ("act", "body")]

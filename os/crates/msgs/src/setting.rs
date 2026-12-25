@@ -1,5 +1,5 @@
 //! What a person can change by asking the lamp (`set_setting {name, value}`, contract 0.167): each
-//! setting's name, the values it takes and whose it is. `pai-mind` offers this table to its model,
+//! setting's name, the values it takes and whose it is. `pai-talk` offers this table to its model,
 //! and `pai-act` asks each one's own program; both read it here, so neither keeps a list.
 use crate::Invalid;
 use crate::chosen_voice::ELEVENLABS_VOICES;

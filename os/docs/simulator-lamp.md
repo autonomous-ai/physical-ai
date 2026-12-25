@@ -258,7 +258,7 @@ stream`, `microphone.stream`, privacy rules) run on them unchanged.
   A call is answered as a lamp answers it: with them running the real pai-body is given `--look-at-name on` (the product
   unit's own flag, `deploy/product/pai-body.service`), so it turns to a fresh `name/heard` and takes the call as being spoken
   to for 2 s (`body.rs` `CALLED_FOR`), at most one call in 10 s; the real
-  pai-expression already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
+  pai-mood already reads `name/heard`. With `--real-voice` the voice also gets the unit's switches for hearing a call
   (`real_voice.rs` `NAME_SWITCHES`: "Hey Lamp" at a line's start, a line within 20 s of the lamp's words, the name's near and
   second signs, and the other switches listed there, not the ones about naming people), read from the unit itself, so one the
   unit drops is not set, and a test fails when the unit gains a `PAI_NAME*` or `PAI_CALL_*` line that is neither listed nor left out. That keyed path is unit-tested only here (no key was used). The keyless
@@ -323,7 +323,7 @@ The camera (the real voice with the camera grant and `--camera`; in the containe
 no writer list (#10152). They (`crates/sim/src/eyes.rs`, on every lamp) say `camera/image` with the eyes' own code (`pai_eyes::camera_image`): while
 the camera is permitted, each new picture of the lamp's camera (`DIR/sight.jpg`, the MuJoCo head camera's while the voice permits it) is written to
 `DIR/run/pai-eyes-image/camera.jpg` and said by `eyes`. A desktop has no `/run` of the lamp's: `DIR/run` stands for it. The voice takes no picture
-itself any more: a look is `pai-mind`'s ([mind.md](mind.md)).
+itself any more: a look is `pai-talk`'s ([talk.md](talk.md)).
 
 Policy: the real `pai-policy` runs beside `pai-skills` with the product unit's arguments (`--hello --act hello --gate --hello-by-rule --rules`). It
 answers one thing, Welcome back's hello, by hard rules in code (never over talk, 20 minutes between hellos, one an hour to a person, the people's quiet-hours
@@ -336,7 +336,7 @@ A lamp with no relay key talks with Phonon, a voice with no key (not started wit
 
 What runs today, beside pai-sim (the entrypoint starts each as the product's unit does, with the unit's `PAI_*` lines it can use; the lines left out are named in the entrypoint's comments and in PR #9474): the lamp's 45 built-in skills are installed (`pai-skills install`, as lamp-update does) and `pai-skills` serves them, so the voice offers them through `use_skill`; `pai-actions` is the executive, which offers the voice's light functions (`set_light`, `light_colour`) while the ring's owner says what it shows, and `pai-schedule` keeps timers and reminders (`set_timer`, `set_reminder`), which the voice says when due. pai-sim sets the voice's matching switches (`PAI_USE_SKILL`, `PAI_SKILLS_DIR`, `PAI_ACTIONS_DIR`, the `PAI_SCHEDULE_*` ones) only when the entrypoint passes `--services-outside`, that is when it started those three; tests read `deploy/product/pai-voice.service` and fail when a switch differs. Not run: pai-eyes (the kit's `eyes/who` is answered on the bus by `pai-sim kit-who`, as eyes that know nobody, #10152), the mood service (the voice's mood goes straight to the body's socket), linked services, updates, apps and setup; and the unit lines for a task network, an unplug socket and the lamp's unprompted nudges (`PAI_NUDGES_PRESENT`, `PAI_DESK_TIME`, `PAI_NOTICING_BY_DEFAULT`), none of which a demo container has behind it.
 
-The container also runs `pai-expression` as its unit does, with the body's `PAI_EXPRESSION_BODY` and the voice's `PAI_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `PAI_UNPLUG` and the energy level. Nothing draws its light cues, which it plans but no longer publishes.
+The container also runs `pai-mood` as its unit does, with the body's `PAI_EXPRESSION_BODY` and the voice's `PAI_EXPRESSION_OUT`. Expression moves the lamp only while the voice runs (a relay key set): without one it only says `expression/state`. With the voice, on its own, at rest, the head breathes (every 5.2 s) and drifts a little every 30 to 90 s; it sleeps from 23:00 to 06:00 in the system's zone or after 15 minutes with nobody, with a small stretch on waking; it takes small poses while it listens, thinks and speaks, leans into a hand on the head, and says `expression/state`, the clock `lamp.light()` asks by. Left out: `PAI_UNPLUG` and the energy level. Nothing draws its light cues, which it plans but no longer publishes.
 
 **Parity limit (8 Dec).** The developer kit's silent programs were compared with a real lamp's on this container with no relay key: 16 and 17 of 21 matched in two runs. With a key the lamp also moves on its own (the breath, the drift, the sleep above), and how close it stays to a real lamp then has not been measured.
 
@@ -361,7 +361,7 @@ caller's move against both columns: a part that moves must still answer under `p
 | `pai-voice`, the real voice | with `--real-voice` (`real_voice.rs`) | through `pai-sim run` |
 | `pai-ears`, `pai-name` | with the microphone on and the weights there (`sounds.rs`) | through `pai-sim run` |
 | `pai-schedule` | with `--kit`, unless `--services-outside` (`kit_parts.rs`) | itself (`:172`), when the binary is in the image |
-| `pai-expression` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
+| `pai-mood` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:181`), when the body's `PAI_EXPRESSION_BODY` is on |
 | `pai-actions` | with `--kit`, unless `--services-outside` (`kit.rs`) | itself (`:191`) |
 | `pai-skills` | with `--kit`, unless `--services-outside` (`kit_skills.rs`), with the container's switches and its marker `LAMPOS_CONTAINER=1` (`VIRTUAL_LAMP`), so on a native Linux desktop too it takes `skills/run` and `consent/state` from this user, as in the container | itself (`:212`; a second one for run steps at `:319` when the first is missing) |
 | `pai-memory` | with `--kit --full`, unless `--services-outside` (`kit_parts.rs`) | itself, when a memory folder is mounted (`:334`). `pai-policy` is gone (#11999) |

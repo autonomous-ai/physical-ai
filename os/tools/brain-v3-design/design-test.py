@@ -17,21 +17,21 @@ CONTRACT = """**Each change has a note of its own, in contract/.**
 
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
-| `world/state` | kept; every second | `pai-world` | `pai-mind`, `pai-skills` (later) | `WorldState` |
-| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`; and `pai-world` (until each tells its own, as `world_outcomes`, from `voice/state`) | `pai-world`, `pai-mind` | `RobotOutcome` |
+| `world/state` | kept; every second | `pai-world` | `pai-talk`, `pai-skills` (later) | `WorldState` |
+| `robot/outcome` | event | every actor: `pai-voice`, `pai-body`; and `pai-world` (until each tells its own, as `world_outcomes`, from `voice/state`) | `pai-world`, `pai-talk` | `RobotOutcome` |
 | `skills/impulses` | kept | `pai-skills` | the choice | `SkillImpulses` |
 
 | Name | Provided by | Called by | Shape |
 |---|---|---|---|
-| `voice/say` | `pai-voice` | `pai-mind` | `Say` |
+| `voice/say` | `pai-voice` | `pai-talk` | `Say` |
 """
 DESIGN = """| Program | Status | In | Out | Serves |
 |---|---|---|---|---|
-| `pai-voice`<br>the voice | built |  | `robot/outcome` (new) to `pai-world` | `voice/say` called by `pai-mind` |
+| `pai-voice`<br>the voice | built |  | `robot/outcome` (new) to `pai-world` | `voice/say` called by `pai-talk` |
 | `pai-body`<br>the body | built | `gate/senses`, `gate/hold` (new) from `pai-gate` | `robot/outcome` (new) to `pai-world` |  |
 | `pai-gate`<br>the hard stops | new |  |  |  |
 | `pai-world`<br>the world view | built | today also `name/heard` from `pai-voice` |  |  |
-| `pai-mind`<br>the mind | new | `world/state` from `pai-world` |  |  |
+| `pai-talk`<br>the mind | new | `world/state` from `pai-world` |  |  |
 | `pai-skills`<br>the skills | built |  | something new |  |
 | `pai-choice`<br>the choice | new |  |  |  |
 """
@@ -51,13 +51,13 @@ class SmallDesign(unittest.TestCase):
         return {(e["w"], e["r"]): e["flag"] for e in self.out["topics"][topic]["links"]}
 
     def test_a_link_is_the_design_s_awaited_or_today_s(self):
-        self.assertEqual(self.flags("world/state"), {("pai-world", "pai-mind"): "design", ("pai-world", "pai-skills"): "awaited"})
+        self.assertEqual(self.flags("world/state"), {("pai-world", "pai-talk"): "design", ("pai-world", "pai-skills"): "awaited"})
         self.assertEqual(self.flags("name/heard"), {("pai-voice", "pai-world"): "today"})
 
     def test_every_actor_is_each_actor(self):
         self.assertEqual(set(self.flags("robot/outcome")), {
             ("pai-voice", "pai-world"), ("pai-body", "pai-world"),
-            ("pai-voice", "pai-mind"), ("pai-body", "pai-mind"), ("pai-world", "pai-mind")})
+            ("pai-voice", "pai-talk"), ("pai-body", "pai-talk"), ("pai-world", "pai-talk")})
 
     def test_a_writer_after_the_actors_is_not_one(self):
         d = bd.Design()
@@ -72,11 +72,11 @@ class SmallDesign(unittest.TestCase):
             self.assertEqual(self.flags(topic), {("pai-gate", "pai-body"): "design"})
 
     def test_a_program_named_in_an_aside_is_no_reader(self):
-        self.assertEqual(bd.names_in("`pai-voice`, which draws it; `pai-world`, for `self.light`, which `pai-thought` and `pai-mind` tell"),
+        self.assertEqual(bd.names_in("`pai-voice`, which draws it; `pai-world`, for `self.light`, which `pai-think` and `pai-talk` tell"),
                          ["pai-voice", "pai-world"])
 
     def test_an_ask_has_its_caller_and_provider(self):
-        self.assertEqual([(e["c"], e["p"], e["flag"]) for e in self.out["services"]["voice/say"]["links"]], [("pai-mind", "pai-voice", "design")])
+        self.assertEqual([(e["c"], e["p"], e["flag"]) for e in self.out["services"]["voice/say"]["links"]], [("pai-talk", "pai-voice", "design")])
 
     def test_what_it_cannot_read_is_a_warning(self):
         self.assertEqual([w for w in self.out["warnings"] if w["where"].startswith("pai-skills")], [])
@@ -85,17 +85,17 @@ class SmallDesign(unittest.TestCase):
 
     def warned(self, line):
         d = bd.Design()
-        d.programs = {"pai-mind": {"hw_in": [], "hw_out": [], "notes": []}}
+        d.programs = {"pai-talk": {"hw_in": [], "hw_out": [], "notes": []}}
         del bd.warnings[:]
         d.topic("x/y")
-        d.design_line("pai-mind", "in", line)
-        self.assertIn({"where": "pai-mind in", "text": line}, bd.warnings)
+        d.design_line("pai-talk", "in", line)
+        self.assertIn({"where": "pai-talk in", "text": line}, bd.warnings)
         d.finish()
         return list(bd.warnings)
 
     def test_the_links_to_judge_leave_out_today_s(self):
         links = bd.links_to_judge(self.out)
-        self.assertIn(["world/state", "pai-world", "pai-mind", "design", True, False], links)
+        self.assertIn(["world/state", "pai-world", "pai-talk", "design", True, False], links)
         self.assertNotIn("name/heard", [x[0] for x in links])
 
 
@@ -105,9 +105,9 @@ class NamedInCode(unittest.TestCase):
     FILES = {
         "os/crates/msgs/src/world.rs": 'pub struct WorldState;\nimpl WorldState {\n    pub const TOPIC: &str = "world/state";\n}\n'
                                        'pub struct WorldView;\nimpl WorldView {\n    pub const TOPIC: &str = WorldState::TOPIC;\n}\n',
-        "os/crates/mind/Cargo.toml": '[package]\nname = "pai-mind"\n',
-        "os/crates/mind/src/lib.rs": '#[cfg(test)]\nmod tests;\nfn f() { let _ = WorldView::TOPIC; }\n',
-        "os/crates/mind/src/tests.rs": 'fn t() { let _ = "gate/hold"; }\n',
+        "os/crates/talk/Cargo.toml": '[package]\nname = "pai-talk"\n',
+        "os/crates/talk/src/lib.rs": '#[cfg(test)]\nmod tests;\nfn f() { let _ = WorldView::TOPIC; }\n',
+        "os/crates/talk/src/tests.rs": 'fn t() { let _ = "gate/hold"; }\n',
         "os/crates/skills/Cargo.toml": '[package]\nname = "skills"\n\n[[bin]]\nname = "pai-skills"\n',
         "os/crates/skills/src/main.rs": '// reads "world/state" when it can\nfn main() {}\n#[cfg(test)]\nmod t {\n    const X: &str = "gate/hold";\n}\n',
         "os/crates/body/Cargo.toml": '[package]\nname = "pai-body"\n',
@@ -134,9 +134,9 @@ class NamedInCode(unittest.TestCase):
                 with open(os.path.join(d, name), "w") as f:
                     f.write(text)
             cls.topics = {
-                "world/state": {"kind": "kept", "links": [{"w": "pai-world", "r": r} for r in ("pai-mind", "pai-skills", "pai-light")]},
-                "gate/hold": {"kind": "kept", "links": [{"w": "pai-gate", "r": r} for r in ("pai-mind", "pai-skills", "pai-body")]},
-                "hearing/line": {"kind": "event", "links": [{"w": "pai-voice", "r": "pai-mind"}]},
+                "world/state": {"kind": "kept", "links": [{"w": "pai-world", "r": r} for r in ("pai-talk", "pai-skills", "pai-light")]},
+                "gate/hold": {"kind": "kept", "links": [{"w": "pai-gate", "r": r} for r in ("pai-talk", "pai-skills", "pai-body")]},
+                "hearing/line": {"kind": "event", "links": [{"w": "pai-voice", "r": "pai-talk"}]},
                 "light/show": {"kind": "kept", "links": [{"w": "pai-light", "r": "pai-voice"}]},
             }
             cls.of = {k: [os.path.basename(os.path.dirname(f)) for f in v] for k, v in bd.crates(d).items()}
@@ -146,8 +146,8 @@ class NamedInCode(unittest.TestCase):
         return {e["r"]: e.get("named") for e in self.topics[topic]["links"]}
 
     def test_by_its_type_or_in_quotes(self):
-        self.assertEqual(self.named("world/state"), {"pai-mind": True, "pai-skills": False, "pai-light": None})
-        self.assertEqual(self.named("gate/hold"), {"pai-mind": False, "pai-skills": False, "pai-body": True})
+        self.assertEqual(self.named("world/state"), {"pai-talk": True, "pai-skills": False, "pai-light": None})
+        self.assertEqual(self.named("gate/hold"), {"pai-talk": False, "pai-skills": False, "pai-body": True})
 
     def test_a_library_one_program_links_is_that_program_s_code(self):
         self.assertEqual(self.named("light/show"), {"pai-voice": True})
@@ -199,11 +199,11 @@ class ThisCheckout(unittest.TestCase):
             with open(os.path.join(d, bd.CONTRACT), "w") as f:
                 f.write("| Name | Kind | Written by | Read by | Shape |\n|---|---|---|---|---|\n"
                         "| `robot/outcome` | event | every actor: `pai-body`, `pai-skills` | "
-                        "`pai-mind` (only from the units it names: `pai-body`, `pai-skills`) | x |\n")
+                        "`pai-talk` (only from the units it names: `pai-body`, `pai-skills`) | x |\n")
             with open(os.path.join(d, "a.rs"), "w") as f:
                 f.write('const ACTORS: &[pai_bus::Writer] = &[\n    pai_bus::Writer::new("pai-body.service", "pai"),\n'
                         '    pai_bus::Writer::new("pai-world.service", "pai"),\n];\n')
-            drift = bd.allow_list_drift(d, [("robot/outcome", "pai-mind", "a.rs", "ACTORS")])
+            drift = bd.allow_list_drift(d, [("robot/outcome", "pai-talk", "a.rs", "ACTORS")])
         self.assertEqual(len(drift), 2, drift)
         self.assertIn("pai-world, which the contract doesn't name as a writer", drift[1])
 
@@ -214,7 +214,7 @@ class ThisCheckout(unittest.TestCase):
     def test_the_mind_s_kept_topics_are_named_in_its_code(self):
         out = bd.design()
         marks = {(t, e["r"]): e.get("named") for t, x in out["topics"].items() if x["kind"] == "kept" for e in x["links"]}
-        self.assertTrue(marks[("world/state", "pai-mind")])
+        self.assertTrue(marks[("world/state", "pai-talk")])
         self.assertTrue(marks[("gate/hold", "pai-skills")])
 
 

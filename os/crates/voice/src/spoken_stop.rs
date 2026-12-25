@@ -19,7 +19,7 @@
 //!
 //! A stop that names the agent's work ([`names_agent_work`]: "Stop that
 //! task.", "Stop the research.") is not answered here only while the model
-//! can stop that work: there is a tasks part (`stop_agent_task`, `pai-mind`)
+//! can stop that work: there is a tasks part (`stop_agent_task`, `pai-talk`)
 //! and work this voice handed over may still
 //! be going (`agent_tasks::work_handed`). Then it asks to stop work handed
 //! over, not the lamp's words, and goes to the model. On a lamp on 29 Nov,

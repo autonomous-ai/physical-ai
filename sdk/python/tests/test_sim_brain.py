@@ -66,7 +66,7 @@ def test_a_mind_decision_has_the_contracts_fields():
     found = [m for _, topic, m in story() if topic == "mind/decision"]
     assert found
     for m in found:
-        assert set(m) - {"quiet"} == {"id", "cause", "cause_id", "acts", "said"} and m.get("quiet") is None  # `quiet` is left out when it spoke, as pai-mind does
+        assert set(m) - {"quiet"} == {"id", "cause", "cause_id", "acts", "said"} and m.get("quiet") is None  # `quiet` is left out when it spoke, as pai-talk does
         assert m["cause"] in ("line", "moment", "repair") and isinstance(m["said"], bool)
         assert all(set(act) == {"actor", "verb", "setting"} and act["actor"] in ACTORS for act in m["acts"])
 

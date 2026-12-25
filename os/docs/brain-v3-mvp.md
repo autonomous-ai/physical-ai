@@ -4,7 +4,7 @@
 
 ## What the first loop does
 
-1. **You say a line, and a new mind answers it.** `pai-voice` hears, hands the final line to `pai-mind` through the hand-over it already has, and speaks the answer as it streams back. Nothing else in the voice changes.
+1. **You say a line, and a new mind answers it.** `pai-voice` hears, hands the final line to `pai-talk` through the hand-over it already has, and speaks the answer as it streams back. Nothing else in the voice changes.
 2. **The mind knows the moment.** It reads the world view, which now holds the lamp itself: its posture, what it is doing and how its last act went. "Are you standing?" gets a true answer.
 3. **The lamp feels its body.** `pai-posture` turns the joints' raw angles into folded or standing.
 4. **What the lamp starts by itself passes one choice.** A due reminder and the hello are raised as impulses. `pai-policy` lets each through at an opening. A reminder is said in plain words if the mind is late, and is never lost.
@@ -20,7 +20,7 @@ Each is a draft pull request to `first/brain-v3`, built against [the contract](b
 | `pai-posture` | 15:30 |
 | The world view with the lamp itself, touch, the air and the opening; outcomes from today's topics, with no change to the actors | 15:15 |
 | The test rig: a clock the test moves, a scripted person, the real world view, a recorder, a scripted model | done, but for the one-file recorder |
-| `pai-mind`: a line in, the world view and memory read, one model call, the answer streamed out, its decision published | 16:00 |
+| `pai-talk`: a line in, the world view and memory read, one model call, the answer streamed out, its decision published | 16:00 |
 | Impulses from the reminder and hello skills; the choice in `pai-policy` | 16:00 |
 | The whole loop on the virtual lamp, one command | 17:00 |
 | The whole loop on a test lamp, as a build beside today's | 18:30 |

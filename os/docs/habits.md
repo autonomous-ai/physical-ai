@@ -50,9 +50,9 @@ median). Two asks on one day count once.
 
 ```
 mind/decision ─┐
-robot/outcome ─┼─> pai-skills: counts asks ──3 days──> raises an offer (own, words) ──> pai-choice ──go──> pai-mind words it
+robot/outcome ─┼─> pai-skills: counts asks ──3 days──> raises an offer (own, words) ──> pai-choice ──go──> pai-talk words it
 learn/notes ───┘                                                                                             │
-                                                                       person: "yes" ──> pai-mind ──skills/routine keep──> pai-skills keeps it
+                                                                       person: "yes" ──> pai-talk ──skills/routine keep──> pai-skills keeps it
 kept routine, in its window, someone there ──> pai-skills raises a run (own, no words) ──> pai-choice ──go──> skills/run ──> the act
 ```
 
@@ -99,7 +99,7 @@ kept routine, in its window, someone there ──> pai-skills raises a run (own,
   the choice), and **`learn/notes`, a new reader in `pai-skills`**.
 - **Out:** `skills/impulses` (two new impulse ids, no new fields) and the acts themselves, by
   `skills/run`'s existing path.
-- **New service:** `skills/routine` (private, `pai-skills`, called by `pai-mind`).
+- **New service:** `skills/routine` (private, `pai-skills`, called by `pai-talk`).
 - **Kept on disk:** the counts and the kept routines, in `pai-skills`' private state, as names,
   settings, minutes of the day and dates. No words and no person's id.
 
@@ -169,10 +169,10 @@ the same thing twice:
 
 | Name | Kind | Writer | Readers | Shape |
 |---|---|---|---|---|
-| `learn/notes` | event | `pai-learn` | `pai-choice`, `pai-thought`, **`pai-skills`** (added: a habit counts only an act its note says `went_on`) | unchanged |
+| `learn/notes` | event | `pai-learn` | `pai-choice`, `pai-think`, **`pai-skills`** (added: a habit counts only an act its note says `went_on`) | unchanged |
 | `world/state` | kept | `pai-world` | every program | `people[]` gains `owner: bool`: this person is the lamp's owner. A flag, never an id, so a routine is offered only to the owner alone (as #9425's habits are told) |
 | `skills/impulses` | kept | `pai-skills` | `pai-choice` | unchanged. The `routines` skill raises offers (`own`, `words: true`, `plain: false`, facts `{offer, habit, actor, verb, setting, at_min, days}`) and runs (`own`, `words: false`, facts `{run, routine}`), each with the impulse side's own fresh id (`routines-<tag>-<count>`) |
 
 | Name | Provided by | Called by | Shape |
 |---|---|---|---|
-| `skills/routine` | `pai-skills` | `pai-mind` | Private. `{op: "keep", offer: impulse id, keep: bool}` within 60 s of the offer said; `{op: "list"}` gives `{routines: [{id, actor, verb, setting, at_min}]}`; `{op: "stop", routine: id}`. Accepted, or refused with a short code (`no_offer`, `too_late`, `unknown`) |
+| `skills/routine` | `pai-skills` | `pai-talk` | Private. `{op: "keep", offer: impulse id, keep: bool}` within 60 s of the offer said; `{op: "list"}` gives `{routines: [{id, actor, verb, setting, at_min}]}`; `{op: "stop", routine: id}`. Accepted, or refused with a short code (`no_offer`, `too_late`, `unknown`) |

@@ -7,7 +7,7 @@ When enabled, Schedule answers both `call.sock` and the private bus service
 the socket's exact answer, including refusals and uncertain outcomes. Both
 paths share one store queue, the same guards and the same size bounds.
 Off Linux (the simulator on a developer's machine) the bus service also
-takes the developer's own processes, as `pai-mind`'s `mind/hear` does, since
+takes the developer's own processes, as `pai-talk`'s `mind/hear` does, since
 no kernel names a caller there: `pai-sim scene`'s `remind` sets its reminder
 that way. On a lamp it takes the units named in the next section only.
 On a bus retry keep the same `call_id` and the original guarded request.
@@ -30,7 +30,7 @@ Until 25 December 2026 `pai-actions` did.
 | A person's whole forget: `{"op":"schedule_forget","person":"p-…"}` | `schedule/call` | how many went, and one outcome |
 
 - **On `schedule/call`** a tool is `{"op":"call","name","args"}`, with `caller`, `id` and `cause` beside
-  it if known. Its callers are `pai-act`, `pai-mind`, `pai-cloud`, `pai-skills` and
+  it if known. Its callers are `pai-act`, `pai-talk`, `pai-cloud`, `pai-skills` and
   `pai-control` (as `pai`) and `pai-voice` (root).
 - **An agent's work** (contract 0.207) asks through its door, `pai-control`: a change by `act/ask`, the list here. Its
   claim names it (`claim.source`, `agent:7`). What it sets keeps that in the id of its ask (`agent:7.` and the rest),
@@ -283,7 +283,7 @@ required integration limit, not a measured device result.
 `pai-schedule` owns a private, durable list of timers and reminders. It resolves
 times, retains due occurrences, and serves guarded local requests. The executable
 does nothing unless started with `--enable`. It does its seven tools itself; Voice declares and
-routes them only with `PAI_SCHEDULE_TOOLS=on` (the product's unit sets it). `pai-mind` has a due one said
+routes them only with `PAI_SCHEDULE_TOOLS=on` (the product's unit sets it). `pai-talk` has a due one said
 ([below](#how-a-due-one-is-said)).
 
 The product references were reviewed on 2026-10-14. Apple's
@@ -1625,7 +1625,7 @@ and `a_forget_lets_them_go` (`service_records/reminder_rows.rs`).
 ## How a due one is said
 
 `schedule/due` says that one is due, by its id and delivery and never the
-person's words. `pai-mind` (`crates/mind/src/owed.rs`) reads the words from
+person's words. `pai-talk` (`crates/talk/src/owed.rs`) reads the words from
 `schedule/call` (`get`) and asks `pai-act` for a turn to talk, as for any
 remark; a person asked for it, so it ranks as theirs. The mind words it and
 the voice says it, as any talk. When the model has no words for it, or keeps quiet, the next
@@ -1641,7 +1641,7 @@ line doesn't drop it: the voice says it in its first pause
 ([0.209](contract/0.209.md)). While the lamp is
 muted or its slide is shut it isn't asked, and stays due. The contract:
 [0.177](contract/0.177.md). Tests:
-`cargo test -p pai-mind --lib owed`.
+`cargo test -p pai-talk --lib owed`.
 
 Until Dec 24 the voice read `schedule/due` itself, with a ledger of what it
 had said (`PAI_SCHEDULE_SPEAK`, `PAI_SCHEDULE_DELIVERY_DIR`), and the

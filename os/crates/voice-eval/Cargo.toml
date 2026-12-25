@@ -36,7 +36,7 @@ pai-turn-end-wire = { path = "../turn-end-wire" }
 # makes from them is what the skill made from the recording they came from.
 pai-skills = { path = "../skills" }
 # The head's breath and the ring's, held to one (tests/it/one_breath.rs, #1670).
-pai-expression = { path = "../expression" }
+pai-mood = { path = "../mood" }
 # `examples/same_voice_pairs.rs`: the voice's CAM++ print in the example's
 # own process, so its bars can be read on labelled clips without a lamp (#829).
 pai-same-voice = { path = "../same-voice" }

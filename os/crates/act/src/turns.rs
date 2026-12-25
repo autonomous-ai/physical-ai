@@ -5049,7 +5049,7 @@ mod tests {
         );
     }
 
-    /// What the talk is told of a skill its agent does (`pai-mind`'s `SKILL_HAS`): beside it a mark of
+    /// What the talk is told of a skill its agent does (`pai-talk`'s `SKILL_HAS`): beside it a mark of
     /// the lamp's words is lost, dropped while a move of the skill plays and cut by its next one in
     /// a gap, and a light of theirs has the higher claim.
     #[test]

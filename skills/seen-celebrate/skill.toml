@@ -32,7 +32,7 @@ needs = ["eyes", "body", "voice"]
 kind = "core"
 version = "1.0.0"
 # How the mind words this remark when it comes as an impulse (Brain v3,
-# contract 0.7: `skills/brief`, asked by pai-mind alone; at most 300 bytes).
+# contract 0.7: `skills/brief`, asked by pai-talk alone; at most 300 bytes).
 # The `say` in [[do]] below keeps the same rule for a run without the mind.
 brief = "One warm line, the way a friend would, at most twenty words: share the moment, and maybe ask what the good news is. Only what was seen: nothing about their body or looks, and never a camera."
 

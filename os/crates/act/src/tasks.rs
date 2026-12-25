@@ -1,5 +1,5 @@
 //! Long work for the lamp's agent (`pai-tasks`), asked for either half of the mind. It moved here
-//! whole from `pai-mind`, with the requests the voice sends (`crates/voice/src/agent_tasks.rs`).
+//! whole from `pai-talk`, with the requests the voice sends (`crates/voice/src/agent_tasks.rs`).
 //!
 //! - An offer: `tasks/status` for the store's guard, then `tasks/prepare` with the work. It names no
 //!   target: `pai-tasks` knows where the person's work goes, and says so. Nothing starts, and the

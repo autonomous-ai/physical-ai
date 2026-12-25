@@ -1088,7 +1088,7 @@ pub(crate) fn services_on_the_lamp(
             model,
         })
     };
-    eprintln!("pai-voice second: pai-mind answers");
+    eprintln!("pai-voice second: pai-talk answers");
     if !route.gemini_speech() {
         eprintln!(
             "pai-voice second: the voice is {fallback}, model {configured_model}, the lamp's one voice"
@@ -1988,7 +1988,7 @@ pub fn serve(
             care.region().as_deref().unwrap_or("not known")
         );
         let care = std::sync::Arc::new(care);
-        // `pai-mind`'s model has the line's words, and is told when the voice says them.
+        // `pai-talk`'s model has the line's words, and is told when the voice says them.
         if let Some(root) = files.bus_root.as_deref()
             && let Err(error) = pai_bus::Bus::new(root).and_then(|bus| care.tell_on(&bus))
         {

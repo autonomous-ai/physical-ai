@@ -1,0 +1,478 @@
+//! The real `pai-talk` on the scripted desk's clock (`--clock-file`, `--boot-id`), with the
+//! scripted model following the same clock, as the virtual lamp's scenes run it (#11907, #11923).
+//!
+//! Off Linux only: on Linux the chat door takes the voice's unit alone, and a test runner that
+//! runs inside a systemd service (CI's) is refused, as it should be.
+#![cfg(not(target_os = "linux"))]
+use pai_bus::{Bus, Declaration, Kind};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::os::unix::fs::PermissionsExt;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+/// The running program, ended if a test fails before it stops it.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// A loopback port nobody holds now.
+fn free_port() -> SocketAddr {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+}
+
+/// Waits until the program listens at `address`: a new binary's first run can take seconds to start.
+fn wait_for_the_door(address: SocketAddr, program: &mut Child) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while TcpStream::connect(address).is_err() {
+        assert!(program.try_wait().unwrap().is_none(), "pai-talk ended");
+        assert!(Instant::now() < deadline, "pai-talk never listened");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// One line to the chat door, as the voice's hand-over sends it: the answer's body.
+fn say(address: SocketAddr, words: &str) -> Option<String> {
+    let body = serde_json::json!({"model": "lamp-mind", "stream": true,
+        "messages": [{"role": "user", "content": words}]})
+    .to_string();
+    let mut stream = TcpStream::connect(address).ok()?;
+    let request = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nhost: 127.0.0.1\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).ok()?;
+    Some(answer)
+}
+
+#[test]
+fn on_the_desks_clock_the_mind_reads_the_desks_moment_and_decides_on_it() {
+    let root = tempfile::Builder::new()
+        .prefix("pmc")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let clock = root.path().join("scene-clock");
+    let ahead = 600_000_000;
+    // Renamed into place: a running mind never reads it half written, which ends it.
+    let next = root.path().join("scene-clock.next");
+    let set = || {
+        std::fs::write(
+            &next,
+            format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
+        )
+        .unwrap();
+        std::fs::rename(&next, &clock).unwrap();
+    };
+    set();
+    let reading = clock.clone();
+    let monotonic = move || -> u64 {
+        std::fs::read_to_string(&reading)
+            .unwrap()
+            .split_whitespace()
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let desk = Bus::new(root.path().join("bus"))
+        .unwrap()
+        .clocks(|| 1_800_000_000_000, monotonic)
+        .boot_id(Some("pai-sim-scene"));
+    // The desk's moment, said on its clock: a mind on the host's clock takes it as another boot's.
+    let mut world = desk
+        .publisher_declared(
+            "world/state",
+            &Declaration::new("pai_msgs/WorldState", 1, Kind::Latest),
+            "world",
+        )
+        .unwrap();
+    assert!(world.stamp_monotonic_clock());
+    let mut decisions = desk
+        .subscribe_typed("mind/decision", "learn", "pai_msgs/MindDecision")
+        .unwrap();
+
+    // The scripted model, following the same clock.
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 50, "say": "I am standing."}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let standin = pai_model_standin::Standin::start_at(
+        script,
+        SocketAddr::from(([127, 0, 0, 1], 0)),
+        token.clone(),
+        None,
+    )
+    .unwrap();
+    standin.follow_clock(clock.clone()).unwrap();
+    let key = root.path().join("model.token");
+    std::fs::write(&key, &token).unwrap();
+    let settings = root.path().join("second.json");
+    std::fs::write(
+        &settings,
+        serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "lamp-mind",
+            "llm_credential_file": key})
+        .to_string(),
+    )
+    .unwrap();
+    for file in [&key, &settings] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let listen = free_port();
+    let mut mind = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-talk"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .args(["--listen", &listen.to_string(), "--second-config"])
+            .arg(&settings)
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", "pai-sim-scene"])
+            // The test is the chat door's caller, in no service: on a runner systemd starts, the
+            // door takes it only when opened to it (#11971).
+            .arg("--login-callers")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let mut answer = None;
+    while Instant::now() < deadline && answer.is_none() {
+        set();
+        world
+            .publish_json(
+                desk.now().monotonic_us,
+                &serde_json::json!({"conversation_open": true, "self": {"posture": {"stand": "standing"}}}),
+            )
+            .unwrap();
+        answer = say(listen, "are you standing?").filter(|answer| answer.contains("[DONE]"));
+        if answer.is_none() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        assert!(mind.0.try_wait().unwrap().is_none(), "pai-talk ended");
+    }
+    let answer = answer.expect("an answer from the chat door");
+    let words: String = answer
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter_map(|data| serde_json::from_str::<serde_json::Value>(data).ok())
+        .filter_map(|chunk| {
+            chunk["choices"][0]["delta"]["content"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect();
+    assert_eq!(words, "I am standing.", "{answer}");
+
+    // The desk's moment reached the model: the mind took the scene's world view as this boot's.
+    let asked = standin.asked();
+    let system = asked[0].body["messages"][0]["content"].as_str().unwrap();
+    assert!(system.contains(r#""conversation_open":true"#), "{system}");
+    assert!(
+        asked[0].scene_us.is_some(),
+        "the scripted model follows the same clock"
+    );
+
+    // The decision is said on the desk's clock, as its own stamp says.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut said = None;
+    while Instant::now() < deadline && said.is_none() {
+        said = decisions.recv(Duration::from_millis(200)).unwrap();
+    }
+    let said = said.expect("a decision");
+    assert_eq!(said.header.clock.as_deref(), Some("pai-sim-scene"));
+    assert!(
+        said.header.at_us >= ahead,
+        "stamped on the desk's time: {}",
+        said.header.at_us
+    );
+    assert_eq!(said.json().unwrap()["said"], true);
+}
+
+#[test]
+fn a_clock_file_without_its_boot_id_is_refused() {
+    let out = Command::new(env!("CARGO_BIN_EXE_pai-talk"))
+        .env_clear()
+        .args([
+            "--bus-root",
+            "/tmp/none",
+            "--clock-file",
+            "/tmp/none/scene-clock",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("go together"));
+}
+
+/// On the desk's clock, a move a person asks for reaches the action layer dated on that clock, as
+/// the stops it is weighed against are: dated on the host's, every act after a stop would be old.
+#[test]
+fn on_the_desks_clock_a_move_is_asked_at_the_desks_time() {
+    use pai_bus::service::{Caller, Server};
+    let root = tempfile::Builder::new()
+        .prefix("pmm")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let clock = root.path().join("scene-clock");
+    let ahead = 600_000_000;
+    std::fs::write(
+        &clock,
+        format!("{} 1800000000000\n", pai_bus::monotonic_us() + ahead),
+    )
+    .unwrap();
+    // The action layer, as the kernel would name the mind (off Linux, a test names it).
+    let host = Bus::new(root.path().join("bus")).unwrap();
+    let mut layer = Server::bind_private_for_test(
+        &host,
+        "act/ask",
+        "pai_msgs/ActAsk",
+        "act",
+        &[pai_bus::Writer::new("pai-test.service", "root")],
+        Caller {
+            pid: 1,
+            uid: 0,
+            unit: Some("pai-test.service".into()),
+        },
+    )
+    .unwrap();
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [
+            {"when": "nod", "first_ms": 50, "say": "", "calls": [{"name": "act", "arguments": {"name": "nod"}}]},
+            {"role": "tool", "again": true, "first_ms": 50, "say": "There."}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let standin = pai_model_standin::Standin::start_at(
+        script,
+        SocketAddr::from(([127, 0, 0, 1], 0)),
+        token.clone(),
+        None,
+    )
+    .unwrap();
+    let key = root.path().join("model.token");
+    std::fs::write(&key, &token).unwrap();
+    let settings = root.path().join("second.json");
+    std::fs::write(
+        &settings,
+        serde_json::json!({"llm_base_url": standin.base_url(), "llm_model": "lamp-mind",
+            "llm_credential_file": key})
+        .to_string(),
+    )
+    .unwrap();
+    for file in [&key, &settings] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    let listen = free_port();
+    let mut mind = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-talk"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .args(["--listen", &listen.to_string(), "--second-config"])
+            .arg(&settings)
+            .arg("--clock-file")
+            .arg(&clock)
+            .args(["--boot-id", "pai-sim-scene"])
+            // The test is the chat door's caller, in no service: on a runner systemd starts, the
+            // door takes it only when opened to it (#11971).
+            .arg("--login-callers")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_the_door(listen, &mut mind.0);
+    let asker = std::thread::spawn(move || say(listen, "nod for me"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut asked = None;
+    while Instant::now() < deadline && asked.is_none() {
+        asked = layer.recv(Duration::from_millis(100)).unwrap();
+        assert!(mind.0.try_wait().unwrap().is_none(), "pai-talk ended");
+    }
+    let asked = asked.expect("the mind asked for the move");
+    let request = asked.body.clone();
+    layer
+        .reply(asked, Ok(serde_json::json!({"turn": "given"})))
+        .unwrap();
+    assert_eq!(request["action"]["what"], "nod", "{request}");
+    assert_eq!(request["asked_by"], request["cause"], "{request}");
+    let at_us = request["at_us"].as_u64().unwrap();
+    assert!(
+        at_us > pai_bus::monotonic_us() + ahead / 2,
+        "on the desk's clock: {request}"
+    );
+    let _ = asker.join();
+}
+
+/// Not a check: writes the first request the running `pai-talk` sends its model for each case of
+/// `os/tools/stop-count/cases.json` to `$STOP_ASKS`, one line of JSON each, for `count.py` to send
+/// to a real model. Each case has a program of its own, so none is told of another.
+#[test]
+#[ignore = "writes the requests os/tools/stop-count sends"]
+fn the_requests_for_the_stop_count() {
+    let cases = include_str!("../../../tools/stop-count/cases.json");
+    write_requests(cases, "STOP_ASKS");
+}
+
+/// Not a check: the same for `os/tools/call-count`, calls of the lamp no words came of (contract
+/// 0.198), to `$CALL_ASKS`.
+#[test]
+#[ignore = "writes the requests os/tools/call-count sends"]
+fn the_requests_for_the_call_count() {
+    let cases = include_str!("../../../tools/call-count/cases.json");
+    write_requests(cases, "CALL_ASKS");
+}
+
+/// Adds the first request for each of `cases` to the file the variable `to` names.
+fn write_requests(cases: &str, to: &str) {
+    use std::os::unix::fs::OpenOptionsExt;
+    let cases: Vec<serde_json::Value> = serde_json::from_str(cases).unwrap();
+    let mut out = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(std::env::var(to).expect("the file to add to"))
+        .unwrap();
+    // A few at a time: each waits on its own program.
+    for some in cases.chunks(6) {
+        let rows = std::thread::scope(|scope| {
+            let running: Vec<_> = some
+                .iter()
+                .map(|case| scope.spawn(|| request_for(case)))
+                .collect();
+            let ended = running.into_iter().map(|row| row.join().unwrap());
+            ended.collect::<Vec<_>>()
+        });
+        for row in rows {
+            writeln!(out, "{row}").unwrap();
+        }
+    }
+}
+
+fn request_for(case: &serde_json::Value) -> serde_json::Value {
+    let root = tempfile::Builder::new()
+        .prefix("pms")
+        .tempdir_in("/tmp")
+        .unwrap();
+    let bus = Bus::new(root.path().join("bus")).unwrap();
+    let script = pai_model_standin::Script::parse(
+        r#"{"model": "lamp-mind", "turns": [{"again": true, "first_ms": 10, "say": "[quiet]"}]}"#,
+    )
+    .unwrap();
+    let token = pai_model_standin::fresh_token().unwrap();
+    let at = SocketAddr::from(([127, 0, 0, 1], 0));
+    let standin = pai_model_standin::Standin::start_at(script, at, token.clone(), None).unwrap();
+    let (key, settings) = (root.path().join("token"), root.path().join("second.json"));
+    std::fs::write(&key, &token).unwrap();
+    // As on a lamp, whose talk has the model's thinking off.
+    let reached = serde_json::json!({"llm_base_url": standin.base_url(),
+            "deepseek_base_url": standin.base_url(),
+            "llm_model": "lamp-mind", "llm_credential_file": key});
+    std::fs::write(&settings, reached.to_string()).unwrap();
+    for file in [&key, &settings] {
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+    // One start at a time: a port found free is another's too until its program has it.
+    static STARTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let starting = STARTS.lock().unwrap();
+    let listen = free_port();
+    let mut mind = Running(
+        Command::new(env!("CARGO_BIN_EXE_pai-talk"))
+            .env_clear()
+            .arg("--bus-root")
+            .arg(root.path().join("bus"))
+            .args(["--listen", &listen.to_string(), "--second-config"])
+            .arg(&settings)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for_the_door(listen, &mut mind.0);
+    drop(starting);
+    let before = standin.asked().len();
+    let now = pai_bus::monotonic_us();
+    let ask = serde_json::json!({"line": "line-7", "words": case["words"], "who": null,
+            "called": {"open": true, "why": "window"}, "start_us": now - 1_500_000,
+            "was": {"over": case["over"], "stop_sound": case["stop_sound"], "ended_us": now}});
+    let deadline = Instant::now() + Duration::from_secs(10);
+    // The door opens a moment before the service does.
+    let called = case["for_ms"].as_u64();
+    if let Some(for_ms) = called {
+        call_without_words(&bus, case, for_ms);
+    }
+    while called.is_none() {
+        let asked = pai_bus::service::Client::new_private(
+            &bus,
+            pai_msgs::MindHearRequest::SERVICE,
+            pai_msgs::MindHearRequest::STEM,
+            "voice",
+        )
+        .and_then(|mut client| client.call("ask-7", &ask, Duration::from_secs(5)));
+        if asked.is_ok() {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{case}: {asked:?}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let body = loop {
+        if let Some(asked) = standin.asked().get(before) {
+            break asked.body.clone();
+        }
+        assert!(Instant::now() < deadline, "no request for {case}");
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    serde_json::json!({"by": "talker", "case": case, "body": body})
+}
+
+/// A person's call that no words came of, as a lamp's programs say it on the bus: by its name
+/// (`name/heard`) or a touch, with `for_ms` of speech.
+fn call_without_words(bus: &Bus, case: &serde_json::Value, for_ms: u64) {
+    use pai_msgs::{HearingLine, NameHeard};
+    // The judge, inside the mind, reads both.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while bus.subscribers(HearingLine::TOPIC).unwrap().len() < 3
+        || bus.subscribers(NameHeard::TOPIC).unwrap().is_empty()
+    {
+        assert!(Instant::now() < deadline, "the judge never listened");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let now = pai_bus::monotonic_us();
+    let touched = case["why"] == "touch";
+    if !touched {
+        let mut names = bus
+            .publisher_declared(NameHeard::TOPIC, &NameHeard::declaration(), "name")
+            .unwrap();
+        names
+            .publish_json(now, &serde_json::json!({"score": 0.98, "ago_ms": for_ms}))
+            .unwrap();
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    let mut line = serde_json::json!({"line": "line-7", "final": true, "called": {"open": false},
+            "start_us": now - for_ms * 1_000,
+            "sound": {"for_ms": for_ms, "over_room_db": case["over_room_db"]}});
+    if touched {
+        line["opened"] = "touch".into();
+    }
+    let mut voice = bus
+        .publisher_declared(HearingLine::TOPIC, &HearingLine::declaration(), "voice")
+        .unwrap();
+    voice.publish_json(pai_bus::monotonic_us(), &line).unwrap();
+}

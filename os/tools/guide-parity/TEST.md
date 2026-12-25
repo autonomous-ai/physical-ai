@@ -121,7 +121,7 @@ The seven that differ in the second row:
 - `p4-hello-nod`, `p4-plan-evening`, `p4-focus-buddy`: the real lamp's `light/request` is not sent
   (the image has no `lamp-expression`).
 
-The current container runs both `pai-actions` and `pai-expression`
+The current container runs both `pai-actions` and `pai-mood`
 ([simulator-lamp.md](../../docs/simulator-lamp.md)); the 28 programs were not measured again on it.
 
 ## Repeat just the camera and microphone lesson

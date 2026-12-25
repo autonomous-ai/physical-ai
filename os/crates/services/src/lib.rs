@@ -20,7 +20,7 @@
 //! ([`skill_secrets`]).
 //!
 //! On the bus it serves one thing, `services/linked`: which services are linked, by name alone, for
-//! `pai-mind` ([`linked_asked`]).
+//! `pai-talk` ([`linked_asked`]).
 pub mod catalog;
 pub mod linked_asked;
 pub mod mail;

@@ -103,9 +103,9 @@ pai-eyes = { path = "../eyes" }
 pai-ears = { path = "../ears" }
 # The mind the lamp's own notes go to on the bus (`second_provider::agent_line`):
 # tested against, never linked.
-pai-mind = { path = "../mind" }
+pai-talk = { path = "../talk" }
 # The reader of what `expression_out` says: tested against, never linked.
-pai-expression = { path = "../expression" }
+pai-mood = { path = "../mood" }
 # The tasks part the news is told back to (`tests/news_told.rs`, #1390):
 # tested against, never linked.
 pai-tasks = { path = "../tasks" }

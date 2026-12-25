@@ -110,7 +110,7 @@ excluding its end.
 
 Evening and morning each have one daily chance and require Voice to
 have reported resting for 30 seconds. On Brain v3 each run their triggers
-start starts nothing by itself: `pai-thought`, the lamp's stream, picks when a
+start starts nothing by itself: `pai-think`, the lamp's stream, picks when a
 skill runs, and asks for it on `skills/run` ([skills.md](skills.md), "The
 stream picks when a skill runs").
 Record the ask mode in the lamp comparison; the policy-mode night path is
@@ -273,7 +273,7 @@ Bedtime's rest step says so:
 `resettle = { most = 3, after = "30s", during = { from = "23:00", to = "06:00" } }`.
 
 - **What wakes it.** Expression ends a routine rest itself when its gate
-  shuts. Its journal says why, once (`pai-expression: ended a skill's
+  shuts. Its journal says why, once (`pai-mood: ended a skill's
   rest: the voice is no longer resting: it is listening`). The skill's
   cancel of that already ended episode is then a no-op, not a refusal (row
   7's "rest episode was already spent").

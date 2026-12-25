@@ -768,7 +768,7 @@ and a historical repository address that redirects to its new owner.
   excluded. A future feature-gated binary must be enabled in this build or
   packaging fails rather than using an older executable with its name.
 - The example asset `schedule_check` belongs to `pai-schedule`, and
-  `replay_cost` explicitly belongs to `pai-expression` (the planner-cost
+  `replay_cost` explicitly belongs to `pai-mood` (the planner-cost
   tool documented in [expression.md](expression.md)). Both are built into
   `target/lampos-artifact-examples`, with separate successful build records.
   The workspace still builds the controls example also named `replay_cost`;
@@ -3538,7 +3538,7 @@ With `LAMP_UPDATE_APPLY=on` in `lamp-update.service`'s environment:
 - **Head pins follow their readers (#2948).** The product unit `pai-controls.service`
   reads `/etc/pai/controls/controls-pins.json`. The updater selects the matching
   layout in `head_touch.rs` from the Controls unit. For `pai-controls.service`
-  it checks `pai-voice.service`, `pai-expression.service` and `pai-body.service`
+  it checks `pai-voice.service`, `pai-mood.service` and `pai-body.service`
   with `PAI_HEAD_TOUCH`, `PAI_PRIVACY_CONTROLS` and `PAI_BUS_ROOT` (default
   `/run/pai-bus`). The following example uses the older `lamp-controls.service` layout. When the signed settings carry
   `/etc/lampOS/controls/controls-pins.json` and Controls actually reads that
@@ -4554,7 +4554,7 @@ the file is never read back.
 | keeper, bus | `keeper.json`; kept logs `logs.*.jsonl` | JSON / JSONL | none | read | n/a | not ready by default (`keeper/src/package.rs:259`); logs only listed by name |
 | settings | snapshot, `--dir/settings.json` | JSON | `version` must be 1 | refused (`settings/src/engine.rs:47,57`) | refused | refuses to start (`main.rs:156`; `#[should_panic]` test `engine.rs:331`). No unit runs pai-settings |
 | station | a run's record, `--out/<run>.json` | JSON | `format` 1 | refused | refused | only as `--retest-of`, which refuses that run (`station/src/main.rs:117`). A bench tool, not on the lamp |
-| expression | `/etc/pai/expression/expression.json` (update's settings, `install.rs:335`) | JSON | `version` must be 1; another is refused | **read**, named once in the journal by path (`catalogue.rs`, `Catalogue::from_json_naming`; `main.rs`, #1680) | refused (`Trigger`, `catalogue.rs:13`) | a newer catalogue's unknown fields, at any depth, are read past and named ("fields this build does not read, ignored: …"); a bad known value, a new trigger or another `version` still refuses to start. Tests: `crates/expression/tests/it/forward.rs` |
+| expression | `/etc/pai/expression/expression.json` (update's settings, `install.rs:335`) | JSON | `version` must be 1; another is refused | **read**, named once in the journal by path (`catalogue.rs`, `Catalogue::from_json_naming`; `main.rs`, #1680) | refused (`Trigger`, `catalogue.rs:13`) | a newer catalogue's unknown fields, at any depth, are read past and named ("fields this build does not read, ignored: …"); a bad known value, a new trigger or another `version` still refuses to start. Tests: `crates/mood/tests/it/forward.rs` |
 
 No store: health, mood, air, name (it reads only its models), actions,
 turn-end, observer, ears, camera, audio, ring, environment, lean,

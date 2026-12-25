@@ -207,7 +207,7 @@ impl Felt {
     }
 }
 
-/// The lamp is to feel something ([`Self::SERVICE`], private, served by `pai-expression`):
+/// The lamp is to feel something ([`Self::SERVICE`], private, served by `pai-mood`):
 /// `pai-act` asks what the mind named ([`crate::ActionKind::Feel`]), and a test asks by hand, so
 /// that how it shows can be filmed and scored (#12872).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -243,7 +243,7 @@ impl FeelAsk {
     }
 }
 
-/// What the lamp feels and how it breathes, as `pai-expression` holds it: `expression/state`'s
+/// What the lamp feels and how it breathes, as `pai-mood` holds it: `expression/state`'s
 /// `mood`, which `pai-world` passes on whole as `world/state`'s `self.mood`. Everybody but those
 /// two reads it there.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

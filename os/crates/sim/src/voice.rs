@@ -148,8 +148,8 @@ fn locked<T>(shared: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 /// clock a step (200 ms) outlives the lease (50 ms), so there it is also said
 /// at once after each step: a reader that looks often finds a fresh one.
 ///
-/// `for_expression`: pai-sim's own pai-expression is beside it, so the voice also says what that reads
-/// of it (`voice/progress`, `room/state`). Where another pai-expression runs (the container's, which
+/// `for_expression`: pai-sim's own pai-mood is beside it, so the voice also says what that reads
+/// of it (`voice/progress`, `room/state`). Where another pai-mood runs (the container's, which
 /// the real voice feeds), nothing is said: with no voice it keeps still, and a feed moves the head.
 fn standing(
     bus: &Bus,
@@ -163,7 +163,7 @@ fn standing(
     let mut lease = Lease::new(bus, scene)?;
     // The voice's software mute, never on here: a computer's camera, microphone and speaker open only on its word.
     let mut mute = bus.publisher_declared(VoiceMute::TOPIC, &VoiceMute::declaration(), "voice")?;
-    // What pai-expression reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
+    // What pai-mood reads of the voice (`voice/progress`, every 100 ms, as the product's catalogue asks) and of the room (`room/state`, once a
     // second): a voice at rest, ready to listen, in a quiet room. With them it grants a skill's rest, as on a lamp.
     let mut expression = if for_expression {
         Some((
@@ -178,7 +178,7 @@ fn standing(
     thread::spawn(move || {
         // When the mute was last said: by the clock, not by the loop, which a slow disk stretches.
         let mut muted_said_us = 0;
-        // When the voice's timing and the room were last said to pai-expression, by the bus's clock.
+        // When the voice's timing and the room were last said to pai-mood, by the bus's clock.
         let (mut timing_said_us, mut room_said_us) = (None, None);
         for sequence in 1_u64.. {
             lease.say();
@@ -189,7 +189,7 @@ fn standing(
                 let _ = mute.publish_json(lease.now_us(), &json!({"muted": false}));
             }
             if let Some((progress, room)) = expression.as_mut() {
-                // On the bus's clock, which on a scene is the scene's: pai-expression steps on it, and refused a timing
+                // On the bus's clock, which on a scene is the scene's: pai-mood steps on it, and refused a timing
                 // stamped by the host's as the future's, so it asked nothing of the head and no feeling showed there.
                 let at_us = lease.now_us();
                 if expression_due(timing_said_us, at_us, 100_000) {
@@ -345,7 +345,7 @@ fn mute_due(said_us: u64, at_us: u64) -> bool {
     at_us.saturating_sub(said_us) >= 1_000_000
 }
 
-/// Whether pai-expression is told again: at first, and `every_us` after the last time by the bus's clock. A scene's
+/// Whether pai-mood is told again: at first, and `every_us` after the last time by the bus's clock. A scene's
 /// clock that stands, before the scene begins, ages nothing.
 fn expression_due(said_us: Option<u64>, at_us: u64, every_us: u64) -> bool {
     said_us.is_none_or(|said| at_us.saturating_sub(said) >= every_us)
@@ -1397,7 +1397,7 @@ mod tests {
         }
     }
 
-    /// On a scene the voice's timing is on the scene's clock, as pai-expression reads it there: never later than the
+    /// On a scene the voice's timing is on the scene's clock, as pai-mood reads it there: never later than the
     /// scene's time now, and said again as the scene goes on.
     #[test]
     fn on_a_scene_the_voice_s_timing_is_on_the_scene_s_clock() {

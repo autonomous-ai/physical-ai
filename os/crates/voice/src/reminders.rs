@@ -1,5 +1,5 @@
 //! A reminder or timer a person sets by voice: what its time must come from. A due one is said by
-//! the talk (`pai-mind`, `docs/contract/0.177.md`), never from here.
+//! the talk (`pai-talk`, `docs/contract/0.177.md`), never from here.
 use crate::going_on_asks::{names_a_schedule_item, names_the_schedule};
 
 /// Without eyes that say someone is there, something said this recently

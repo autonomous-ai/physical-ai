@@ -43,7 +43,7 @@ One row a pass goes to `live-out/live.tsv`, with:
 
 - the start;
 - the pass;
-- the arm, from `state` on the lamp: B when `pai-mind` is active;
+- the arm, from `state` on the lamp: B when `pai-talk` is active;
 - PASS, CHECK or VOID;
 - a short cell for each line, ending `(robot/outcome)` when B's actor did it;
 - the parts' restarts, health, and hearing: `open`, `muted` or `private`, from `voice/mute` and `voice/privacy`;
@@ -63,7 +63,7 @@ Each pass's verdicts are also kept as `live-N.json`. A live test started again i
 | cell | what happened |
 |---|---|
 | `task none` | the mind asked nothing of `pai-tasks` for this line |
-| `task prepare refused: CODE` | `pai-tasks` refused the offer, such as a `pai-tasks` that doesn't take `pai-mind` yet |
+| `task prepare refused: CODE` | `pai-tasks` refused the offer, such as a `pai-tasks` that doesn't take `pai-talk` yet |
 | `task offered, not run` | it was read back, and no yes started it |
 | `task run refused: CODE` | the yes was taken, and `tasks/run` refused |
 | `task run, no outcome yet` | it was started, and its outcome didn't come within the 180 s |
@@ -403,13 +403,13 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
     python3 -I os/tools/brain-v3-bench/live_watch.py run --lamp lamp-XXXX --until 09:30 --out watch-out
     python3 -I os/tools/brain-v3-bench/live_watch.py post watch-out/watch-<stamp>.json
 
-- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step` and `robot/outcome` with `pai-bus tap` for the window, and follows `pai-thought`'s journal (`journalctl -f`) through the same time as it's written. The lamp's journal is capped and can turn over in under an hour, so reading it only at the window's end could lose the window's start. Each post also counts the body's moves that played, by `pai-world`'s move code (glance, called, lean...), with the most in any one minute, so a lamp fidgeting on its own shows without a journal read; anything that isn't a code is counted as `unnamed`.
+- **Read:** each window runs `watch_side.py` on the lamp as root, with the code sent on stdin and nothing written on the lamp. It taps `thought/step` and `robot/outcome` with `pai-bus tap` for the window, and follows `pai-think`'s journal (`journalctl -f`) through the same time as it's written. The lamp's journal is capped and can turn over in under an hour, so reading it only at the window's end could lose the window's start. Each post also counts the body's moves that played, by `pai-world`'s move code (glance, called, lean...), with the most in any one minute, so a lamp fidgeting on its own shows without a journal read; anything that isn't a code is counted as `unnamed`.
 - **The lock:** it takes none, and it plays nothing. It only reads, and joining.md says "Reads need no ask", so it never blocks a test that holds the lock.
 - **Each window's post:**
   - steps a minute by cause (`change`, `clock`);
   - acts an hour by kind, and the body's and light's words (nod, glance, warm...);
   - talks an hour, answering a line or the lamp's own, and the steps that rest (no action);
-  - a step's whole time from `pai-thought`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
+  - a step's whole time from `pai-think`'s journal (median, 90th percentile, longest), with refusals, failures, cuts and steps not published;
   - acts ended on `robot/outcome`, by actor and outcome.
 - **Would look robotic:**
   - more than 3 of the lamp's own remarks an hour (answers never count: a window of tests answers many lines);
@@ -425,7 +425,7 @@ Item 3 of the PM's 03:05 on #11876: the stream on the main test lamp after each 
 
 ## Where an answer's time goes (`reply_hops.py`)
 
-From the moment the voice decides the person's line is over to the lamp's first sound, hop by hop, for every answer the lamp's own journal holds: the words back, the line at `pai-mind`, its reads, its model's first piece, any act before the words, the first piece at the voice, and the first sound. It plays nothing, only reads the journal, and prints counts and times, never words. The journal outlives a switch, so one run gives both sides of it:
+From the moment the voice decides the person's line is over to the lamp's first sound, hop by hop, for every answer the lamp's own journal holds: the words back, the line at `pai-talk`, its reads, its model's first piece, any act before the words, the first piece at the voice, and the first sound. It plays nothing, only reads the journal, and prints counts and times, never words. The journal outlives a switch, so one run gives both sides of it:
 
 ```
 ssh LAMP 'sudo -n python3 -I - --split 04:30' < os/tools/brain-v3-bench/reply_hops.py
@@ -439,7 +439,7 @@ python3 -I os/tools/brain-v3-bench/reply_hops.py --copy FILE --split 06:37
 
 The silence the voice waits out before it decides isn't counted, as the journal doesn't hold it. So this can't show a change in how a turn's end is judged. The bench's times run from the end of the played line and do.
 
-Each side is a table of the median, the 90th percentile and the most, with the slow answers' (past 3 s) medians beside them, so the hop that makes them slow stands out. Its test, `reply-hops-test.py`, also checks that `pai-voice` and `pai-mind` still write the lines it reads.
+Each side is a table of the median, the 90th percentile and the most, with the slow answers' (past 3 s) medians beside them, so the hop that makes them slow stands out. Its test, `reply-hops-test.py`, also checks that `pai-voice` and `pai-talk` still write the lines it reads.
 
 ## Its test
 

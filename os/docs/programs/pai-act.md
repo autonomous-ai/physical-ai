@@ -5,15 +5,15 @@
 Turns. The lamp's own minds say what they want done; `pai-act` gives each device (head, voice, skills) to one of them at a time, and asks the part.
 
 - **Who goes first,** by one fixed rank (`pai_msgs::rank`): attention, then a talk, then the stream's thought, then expression. A person's stop is above them all and ends every turn.
-- **What waits.** A step's second move waits for its first. A move or light marked in the lamp's words waits for its phrase. A talk that answers a line waits for `pai-mind`'s verdict on that line.
+- **What waits.** A step's second move waits for its first. A move or light marked in the lamp's words waits for its phrase. A talk that answers a line waits for `pai-talk`'s verdict on that line.
 - **The asks themselves.** Only `pai-act` asks the parts for what the stream, attention and the marks in the lamp's words want. It turns the stream's words for moves and lights into the names the parts know.
 - **What became of each request,** on `act/turns`: given, passed over or ended, and why. Codes only, never words.
 
 ## What it never does
 
-- It does not decide to move or speak, or what it means. That is `pai-thought`, and `pai-mind` for what a person asked.
-- It does not write or say the words. `pai-mind` writes them, `pai-voice` says them.
-- It does not judge whether a line was for the lamp, or was a stop. That is `pai-mind`. The holds and the stop itself come from `pai-gate`; `pai-act` obeys them.
+- It does not decide to move or speak, or what it means. That is `pai-think`, and `pai-talk` for what a person asked.
+- It does not write or say the words. `pai-talk` writes them, `pai-voice` says them.
+- It does not judge whether a line was for the lamp, or was a stop. That is `pai-talk`. The holds and the stop itself come from `pai-gate`; `pai-act` obeys them.
 - It does not drive a motor or draw a light. That is `pai-body` and `pai-light`.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
@@ -22,17 +22,17 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
+| `act/request` | event | `pai-attention`, `pai-gate`, `pai-mood`, `pai-talk`, `pai-think` |
 | `body/lease` | kept | `pai-body` |
 | `body/now` | – | `pai-body` |
 | `body/posture` | kept | `pai-posture` |
 | `body/stand_asked` | – | – |
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-talk` |
 | `gate/hold` | kept | `pai-gate` |
 | `gate/senses` | kept | `pai-gate` |
 | `light/show` | kept | `pai-light` |
 | `light/state` | – | – |
-| `mind/decision` | event | `pai-mind` |
+| `mind/decision` | event | `pai-talk` |
 | `reports/state` | – | `pai-cloud` |
 | `robot/outcome` | event | `pai-actions`, `pai-body`, `pai-light`, `pai-schedule`, `pai-skills`, `pai-tasks`, `pai-voice`, `pai-world` |
 | `room/presence` | – | `pai-eyes` |
@@ -48,8 +48,8 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 
 | Topic | Kind | Read by |
 |---|---|---|
-| `act/library` | – | `pai-mind`, `pai-voice` |
-| `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-expression`, `pai-skills`, `pai-thought` |
+| `act/library` | – | `pai-talk`, `pai-voice` |
+| `act/now` | – | `pai-body`, `pai-cloud`, `pai-control`, `pai-mood`, `pai-skills`, `pai-think` |
 | `act/progress` | event | `pai-world` |
 | `act/turns` | event | `pai-world` |
 | `body/request` | – | `pai-body` |
@@ -57,23 +57,23 @@ Turns. The lamp's own minds say what they want done; `pai-act` gives each device
 | `light/request` | event | `pai-light` |
 | `policy/decisions` | event | no program |
 | `reports/request` | – | `pai-cloud` |
-| `robot/outcome` | event | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-think`, `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `act/ask` | `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills` |
+| `act/ask` | `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk` |
 
 | It asks | Answered by |
 |---|---|
 | `actions/call` | `pai-actions` |
 | `body/move` | `pai-body` |
-| `expression/feel` | `pai-expression` |
+| `expression/feel` | `pai-mood` |
 | `eyes/who` | `pai-eyes` |
 | `light/call` | `pai-light` |
 | `memory/note` | `pai-memory` |
-| `mind/moment` | `pai-mind` |
+| `mind/moment` | `pai-talk` |
 | `schedule/call` | `pai-schedule` |
 | `skills/run` | `pai-skills` |
 | `tasks/prepare` | `pai-tasks` |

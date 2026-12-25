@@ -1,6 +1,6 @@
 //! Whose the work handed over is, and that work a person stopped is no news.
 //!
-//! The stop itself is the talk's (`stop_agent_task`, `pai-mind`), asked of
+//! The stop itself is the talk's (`stop_agent_task`, `pai-talk`), asked of
 //! `tasks/stop` by `pai-act`.
 use serde_json::Value;
 use std::{collections::VecDeque, sync::Mutex};

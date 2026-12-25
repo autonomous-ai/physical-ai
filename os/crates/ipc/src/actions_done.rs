@@ -150,7 +150,7 @@ impl Reporter {
             Some("pai-skills.service") => ActionCaller::Skills,
             Some("pai-control.service") => ActionCaller::Control,
             Some("pai-tasks.service") => ActionCaller::Tasks,
-            Some("pai-expression.service") => ActionCaller::Expression,
+            Some("pai-mood.service") => ActionCaller::Expression,
             Some("pai-eyes.service") => ActionCaller::Eyes,
             Some("pai-cloud.service") => ActionCaller::Cloud,
             Some("pai-actions.service") => ActionCaller::Actions,

@@ -1,6 +1,6 @@
 # Brain v3: the mind's checklist
 
-Part of [Brain v3](brain-v3.md), step one. Today about 170 rules sit around the voice's model call: they decide whether a line is answered, which tool runs and many of the sentences (design, section 1, prefrontal cortex). This page lists every one of them, one row each, with the case it fixes and its fate when `pai-mind` takes the thinking over. It's a draft: the fates are a proposal until the PM confirms them.
+Part of [Brain v3](brain-v3.md), step one. Today about 170 rules sit around the voice's model call: they decide whether a line is answered, which tool runs and many of the sentences (design, section 1, prefrontal cortex). This page lists every one of them, one row each, with the case it fixes and its fate when `pai-talk` takes the thinking over. It's a draft: the fates are a proposal until the PM confirms them.
 
 **Where the rows come from.** The 171 A and B rows of [the old-rules audit](cleanup-1214/old-rules-audit.md): A rules decide whether speech or a touch starts a turn, and B rules shape the answer. That's the design's 170. The audit's 66 C rows (things the lamp does by itself: greetings, nudges, idle moves) aren't around the model call. They belong to the impulses, the choice and the needs (pieces 4, 5 and 8), and they aren't here. Rows are numbered in the audit's order, A and B together, and named as the audit names them.
 
@@ -160,7 +160,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 132 | A · personal memory scope | on | A fact put in another person's record. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 133 | A · one-face changes | on | A fleeting face match erased someone's facts. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 134 | A · held setup face | on | A bystander's "yes" attached to a face in setup. | Code | **R12**. In setup, `pai-memory`. Unchanged. |
-| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): a plain no drops the offer, and a new ask replaces it; dropped work lapses in `pai-tasks`. |
+| 135 | A · handover confirmation | on | A task started after a correction or a "no". | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-talk` (#11875): a plain no drops the offer, and a new ask replaces it; dropped work lapses in `pai-tasks`. |
 | 136 | A · SOFT_START | on | Soft first words lost. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 137 | A · FIRST_WORDS, REPLY_END_REACH | on | A reply over the lamp's last syllable lost its first words. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 138 | A · --call-wait-ms | on | The lamp spoke over a caller's question. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
@@ -172,7 +172,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 144 | A · CUT_KEEPS_NAME | on | A pause after the name meant saying it again. | Code | Not one of the twelve: the voice's own hearing (§5). In `pai-voice`. Unchanged. |
 | 145 | B · FORGET_ASKED | on | The model deleted facts nobody asked it to. | Code | **R12**. In `pai-memory`. Unchanged. |
 | 146 | B · MEMORY_FORGET_ALL, FORGET_ABOUT | on | "Forget everything" erased without a question. | Code | **R12**. In `pai-memory` (the mind words the question). Unchanged. |
-| 147 | B · MEMORY_FORGET_DROPS_TALK | on | Forgotten facts came back from the talk in progress. | Code | **R12**. In `pai-mind`, on `memory/forgot`. The mind drops forgotten things from its thread when memory says so. |
+| 147 | B · MEMORY_FORGET_DROPS_TALK | on | Forgotten facts came back from the talk in progress. | Code | **R12**. In `pai-talk`, on `memory/forgot`. The mind drops forgotten things from its thread when memory says so. |
 | 148 | B · LOOK_OUTLASTS_WORDLESS | on | A cough cancelled a look. | Test | A stray sound during a look doesn't lose the look's answer. |
 | 149 | B · look_told | on | A picture answer went to the wrong question. | Test | A picture's answer keeps its question and is given to the person who asked. |
 | 150 | B · speech delivery | on | A failed audio piece lost words. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
@@ -180,7 +180,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 152 | B · hand cancellation | on | Speech went on after a hand stop. | Code | **R5**. In `pai-voice`. Unchanged. |
 | 153 | B · care line | on | Someone in distress got no route to help. | Test | Signs of distress get a regional support line, in this answer or the next (#11792 puts it here; the PM may move it into the twelve). |
 | 154 | B · unasked creation | on | A skill installed that nobody asked for. | Code | **R12**. In `pai-skills`. Unchanged. |
-| 155 | B · task read-back | on | Delegated work started unconfirmed. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `start_agent_task` only prepares; the mind words the read-back. |
+| 155 | B · task read-back | on | Delegated work started unconfirmed. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-talk` (#11875): `start_agent_task` only prepares; the mind words the read-back. |
 | 156 | B · REQUESTED_AUDIO | on | Requested audio talked over or lost. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 157 | B · quoted delivery | on | A reminder's words reworded, or an act added to it. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice` (`voice/say`). An authored line is spoken as written, with no act added. |
 | 158 | B · provider refusal notice | on | Silence when the model refused. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged: the fixed notice when the mind gives no answer. |
@@ -190,7 +190,7 @@ Today, in the product's defaults at this branch's base (main `87324dc266`): **on
 | 162 | B · speech start and first punctuation | on | Choppy speech starts. | Code | Not one of the twelve: the voice's own speaking (§5). In `pai-voice`. Unchanged. |
 | 163 | A · REPORTS stop exception | on | A request to stop sending reports had no effect. | Code | **R12**. In `pai-voice`, `pai-cloud`. Unchanged: "stop the reports" works even when the call was missed. |
 | 164 | B · interrupted service send | on | A send repeated after a cut. | Code | **R12**. In the service send. Unchanged. |
-| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-mind` (#11875): `confirm_agent_task` only on a later line within 120 s, with no check of who said it, as the voice. |
+| 165 | A · task confirmation in code | on | A clear "yes" lost to a slow chat. | Code | **R12**. In `pai-tasks`, unchanged, and in `pai-talk` (#11875): `confirm_agent_task` only on a later line within 120 s, with no check of who said it, as the voice. |
 | 166 | B · speech tags | on | Stage directions in brackets read aloud. | Drop | The mind's say ask carries words, and expression goes on its own. Nothing to strip. |
 | 167 | A · name detector | on | Room words taken as the name. | Code | Not one of the twelve: a detector's own job. In `pai-name`. Unchanged. |
 | 168 | A · HEAD_TOUCH | on | A brush counted as a tap. | Code | Not one of the twelve: a detector's own job. In `pai-controls`. Unchanged. |
@@ -294,7 +294,7 @@ Every row of the checklist ends in one of three ways: **a test of the mind**, na
 
 ### Tested: 56 rows, by the mind's eval
 
-Each Test row is one or more cases of [the mind's eval](../evals/mind/), named by the row's number (with a letter when the row has more than one case). A case gives the line, the moment and what a good answer does, and the eval's runner (`pai-mind-eval`, #11892) plays it against the mind and scores it. 86 cases cover the 56 rows.
+Each Test row is one or more cases of [the mind's eval](../evals/mind/), named by the row's number (with a letter when the row has more than one case). A case gives the line, the moment and what a good answer does, and the eval's runner (`pai-talk-eval`, #11892) plays it against the mind and scores it. 86 cases cover the 56 rows.
 
 - **Is it for me** (`os/evals/mind/is-it-for-me.toml`, in #11892, not yet on the branch): 2 (2a, 2b); 3 (3a, 3b); 16; 17; 107 (107a, 107b); 108 (108a, 108b); 110; 142 (142a, 142b).
 - **Acts and their outcomes** (`os/evals/mind/acts-and-their-outcomes.toml`, on the branch): 35 (35a, 35b); 37 (37a, 37b); 39 (39a, 39b); 40 (40a, 40b); 42 (42a, 42b); 43 (43a, 43b); 44 (44a, 44b, 44c); 80 (80a, 80b); 95 (95a, 95b).
@@ -307,11 +307,11 @@ Each Test row is one or more cases of [the mind's eval](../evals/mind/), named b
 - **Setup** (`os/evals/mind/setup.toml`, in #11892, not yet on the branch): 102.
 - **Care** (`os/evals/mind/care.toml`, in #11892, not yet on the branch): 153.
 
-`pai-mind`'s own tests also check row 107 (`a_line_with_no_words_never_reaches_the_model`, `a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door`) and row 140's new question (`a_newer_line_stops_the_answer_still_running`), with a scripted model.
+`pai-talk`'s own tests also check row 107 (`a_line_with_no_words_never_reaches_the_model`, `a_line_with_no_words_is_a_quiet_whole_answer_on_the_chat_door`) and row 140's new question (`a_newer_line_stops_the_answer_still_running`), with a scripted model.
 
 ### Kept in code as one of the twelve: 26 rows
 
-| Rule | Rows | Kept in | The mind's side, tested in `pai-mind` |
+| Rule | Rows | Kept in | The mind's side, tested in `pai-talk` |
 |---|---|---|---|
 | R2 | 11, 109 | `pai-voice` | none needed: the mind plays no sound |
 | R4 | 118, 119 | `pai-voice` | `a_stop_before_the_acts_asks_none_of_them`, `a_caller_that_stops_reading_cuts_the_answer` |

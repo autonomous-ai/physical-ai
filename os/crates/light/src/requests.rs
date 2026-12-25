@@ -665,7 +665,7 @@ mod tests {
 
     /// An app's light stays as it asked through every change of what the lamp
     /// feels (blue's c7998511901 on #12464): the feeling asks at `idle`
-    /// (`pai-expression`'s `glow.rs`), and shows once the app's has lapsed.
+    /// (`pai-mood`'s `glow.rs`), and shows once the app's has lapsed.
     #[test]
     fn an_apps_light_stays_as_asked_while_the_lamps_feeling_changes() {
         for app in ["skill:a", "control:c_1"] {
@@ -764,7 +764,7 @@ mod tests {
         for unit in [
             "pai-control.service",
             "pai-skills.service",
-            "pai-expression.service",
+            "pai-mood.service",
             "pai-cloud.service",
             "pai-app@glow.service",
             "pai-app-net@glow.service",

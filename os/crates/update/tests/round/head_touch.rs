@@ -15,7 +15,7 @@ static OLD_UNITS: std::sync::LazyLock<[(&str, String); 4]> = std::sync::LazyLock
             include_str!("../fixtures/pr2948-before/lamp-voice.service"),
         ),
         (
-            "pai-expression.service",
+            "pai-mood.service",
             include_str!("../fixtures/pr2948-before/lamp-expression.service"),
         ),
         (
@@ -115,7 +115,7 @@ fn head_voice(lamp: &Lamp) -> bool {
 }
 
 fn head_expression(lamp: &Lamp) -> bool {
-    lamp.read("/etc/systemd/system/pai-expression.service")
+    lamp.read("/etc/systemd/system/pai-mood.service")
         .lines()
         .any(|line| {
             line.starts_with("ExecStart=")
@@ -232,7 +232,7 @@ fn reader_unit(name: &str, head: bool, mute: bool) -> String {
             if name == "pai-voice.service" && mute {
                 text.push_str(" --controls-mute /var/lib/pai/voice/mute/record.json");
             }
-            if name == "pai-expression.service" && head {
+            if name == "pai-mood.service" && head {
                 text.push_str(" --head-touch");
             }
         }
@@ -250,8 +250,8 @@ fn publish_readers(lamp: &mut Lamp, voice: bool, expression: bool, mute: bool) -
             reader_unit("pai-voice.service", voice, mute),
         ),
         (
-            "pai-expression.service",
-            reader_unit("pai-expression.service", expression, false),
+            "pai-mood.service",
+            reader_unit("pai-mood.service", expression, false),
         ),
         (
             "pai-body.service",
@@ -385,23 +385,23 @@ fn failed_head_reader_candidate_restores_exact_old_pins_and_units() {
     let settings = lamp.state()["settings"].clone();
     let mut build = publish_readers(&mut lamp, true, true, true);
     // Only the candidate crashes; the old Expression can recover normally.
-    let failed = "pai-expression 2 crash";
+    let failed = "pai-mood 2 crash";
     let file = build
         .files
         .iter_mut()
-        .find(|file| file.name == "pai-expression")
+        .find(|file| file.name == "pai-mood")
         .unwrap();
     file.sha256 = sha(failed);
     file.size = failed.len() as u64;
     lamp.channel.files.insert(
-        format!("{}pai-expression", build.files_url),
+        format!("{}pai-mood", build.files_url),
         failed.as_bytes().to_vec(),
     );
     needing(&mut lamp, build, manifest::SETTINGS_UPDATER);
     let outcome = lamp.round();
     assert!(
         matches!(&outcome, Outcome::RolledBack { sequence: 2, why, after: Ok(()), .. }
-            if why.contains("pai-expression.service")),
+            if why.contains("pai-mood.service")),
         "{outcome:?}; {:?}",
         lamp.said,
     );
@@ -431,7 +431,7 @@ fn old_apply_helper_pins_mismatch_is_put_back_before_readers_restart() {
             assert!(
                 !calls.borrow().iter().any(|call| {
                     call == "restart pai-voice.service"
-                        || call == "restart pai-expression.service"
+                        || call == "restart pai-mood.service"
                         || call == "restart pai-controls.service"
                         || call == "restart pai-body.service"
                 }),
@@ -708,10 +708,10 @@ fn isolated_voice_controls_bus_is_refused_before_any_write() {
 #[test]
 fn expression_or_controls_bus_mismatch_is_refused_before_any_write() {
     for enabled in [false, true] {
-        for name in ["pai-expression.service", "pai-controls.service"] {
+        for name in ["pai-mood.service", "pai-controls.service"] {
             let mut lamp = old_product(true);
             let mut build = publish_readers(&mut lamp, enabled, enabled, enabled);
-            let text = if name == "pai-expression.service" {
+            let text = if name == "pai-mood.service" {
                 reader_unit(name, enabled, false)
             } else {
                 old_units()
@@ -740,7 +740,7 @@ fn matching_explicit_or_default_head_bus_roots_allow_the_paired_transition() {
         let mut build = publish_readers(&mut lamp, true, true, true);
         for name in [
             "pai-voice.service",
-            "pai-expression.service",
+            "pai-mood.service",
             "pai-controls.service",
             "pai-body.service",
         ] {
@@ -813,11 +813,7 @@ fn active_build_pins(lamp: &mut Lamp, text: &str) -> String {
 
 fn installed_reader_pair(lamp: &mut Lamp, enabled: bool) {
     if enabled {
-        for name in [
-            "pai-voice.service",
-            "pai-expression.service",
-            "pai-body.service",
-        ] {
+        for name in ["pai-voice.service", "pai-mood.service", "pai-body.service"] {
             let text = reader_unit(name, true, name == "pai-voice.service");
             fs::write(lamp.root.join("etc/systemd/system").join(name), text).unwrap();
             lamp.systemd.start(name);
@@ -933,7 +929,7 @@ fn custom_active_pins_are_kept_and_checked_against_the_reader_pair() {
 fn environment_only_head_bus_mismatch_is_refused_before_any_write() {
     for name in [
         "pai-voice.service",
-        "pai-expression.service",
+        "pai-mood.service",
         "pai-controls.service",
     ] {
         let mut lamp = old_product(true);
@@ -965,7 +961,7 @@ fn environment_only_head_bus_mismatch_is_refused_before_any_write() {
 fn head_bus_root_dropins_are_not_guessed_from_base_units() {
     for name in [
         "pai-voice.service",
-        "pai-expression.service",
+        "pai-mood.service",
         "pai-controls.service",
     ] {
         let mut lamp = old_product(true);
@@ -987,7 +983,7 @@ fn paired_head_bus_cannot_diverge_from_voices_enabled_privacy_bus() {
     let mut build = publish_readers(&mut lamp, true, true, true);
     for name in [
         "pai-voice.service",
-        "pai-expression.service",
+        "pai-mood.service",
         "pai-controls.service",
         "pai-body.service",
     ] {
@@ -1075,8 +1071,8 @@ fn third_review_binary_update_checks_active_build_local_head_pins() {
             reader_unit("pai-voice.service", true, true),
         ),
         (
-            "pai-expression.service",
-            reader_unit("pai-expression.service", true, false),
+            "pai-mood.service",
+            reader_unit("pai-mood.service", true, false),
         ),
         (
             "pai-body.service",
@@ -1180,7 +1176,7 @@ fn semantic_head_reader_paths_cannot_expand_invocation_variables() {
             "/run/head/${INVOCATION_ID}",
         ),
         (
-            "pai-expression.service",
+            "pai-mood.service",
             "--bus-root",
             "/run/pai-bus",
             "/run/head/${INVOCATION_ID}",
@@ -1223,7 +1219,7 @@ fn textually_equal_expanded_head_bus_roots_are_not_a_verified_pair() {
     let expanded = "/run/head/${INVOCATION_ID}";
     for name in [
         "pai-voice.service",
-        "pai-expression.service",
+        "pai-mood.service",
         "pai-controls.service",
     ] {
         let text = if name == "pai-controls.service" {
@@ -1605,16 +1601,16 @@ fn a_kit_dev_lamps_pins_copy_gains_the_buttons_and_the_stand_in_moves_aside() {
         let build = publish_readers(&mut lamp, true, true, true);
         let mut build = reading_button_chip(&mut lamp, build);
         if crashes {
-            let failed = "pai-expression 2 crash";
+            let failed = "pai-mood 2 crash";
             let file = build
                 .files
                 .iter_mut()
-                .find(|file| file.name == "pai-expression")
+                .find(|file| file.name == "pai-mood")
                 .unwrap();
             file.sha256 = sha(failed);
             file.size = failed.len() as u64;
             lamp.channel.files.insert(
-                format!("{}pai-expression", build.files_url),
+                format!("{}pai-mood", build.files_url),
                 failed.as_bytes().to_vec(),
             );
             needing(&mut lamp, build, manifest::SETTINGS_UPDATER);

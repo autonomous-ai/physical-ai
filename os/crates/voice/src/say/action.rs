@@ -50,7 +50,7 @@ const POLL: Duration = Duration::from_millis(20);
 /// at p50 and 0.3 ms at p95 (`docs/bus.md`, "the call alone"); this leaves
 /// room for the status write that accepting makes, and is far below what
 /// any caller gives a goal: 5 s from pai-body, pai-seen and pai-cloud, and
-/// from pai-mind, its moment's first line the time left to the moment plus
+/// from pai-talk, its moment's first line the time left to the moment plus
 /// 150 ms and every later one 3 s.
 pub(super) const ANSWER_MARGIN: Duration = Duration::from_millis(20);
 /// The refusal of a goal with less than [`ANSWER_MARGIN`] left: nothing is
@@ -92,7 +92,7 @@ impl Endpoint {
                 Writer::new("pai-seen.service", "pai"),
                 Writer::new("pai-voice.service", "root"),
                 // Brain v3: the mind says its moments (the hello, the lamp's own line) here (#11867).
-                Writer::new("pai-mind.service", "pai"),
+                Writer::new("pai-talk.service", "pai"),
                 // The talks of either mind, a piece at a time ([`talk`]).
                 Writer::new("pai-act.service", "pai"),
             ],

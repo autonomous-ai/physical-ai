@@ -5,7 +5,7 @@ building that the research ranks first: an idle layer that never stops,
 with everything else laid over it, a sleep that noise does not break, and
 a small stretch on waking. It is part of Expression
 ([expression.md](expression.md)) and off unless a catalogue has an
-`alive` part: [`crates/expression/alive-behaviours.json`](../crates/expression/alive-behaviours.json)
+`alive` part: [`crates/mood/alive-behaviours.json`](../crates/mood/alive-behaviours.json)
 is lamp-4ace's catalogue with one. Everything here was built and measured
 on a laptop (Apple M2 Max, macOS); nothing was run on a lamp, and no
 number here is a lamp's.
@@ -77,7 +77,7 @@ changed):
 | Falling asleep | A hand held on the head, or the voice's mute to sleep: a person's ask ([One sleep rule](#one-sleep-rule)) | Over 4 s, everything else gives way to the sleeping pose: the head bowed 0.023 rad (15 counts, all lamp-4ace's down reach allows) |
 | Asleep | Until woken | Only a slow breath: the head lifts 0.015 rad (10 counts) over 9 s. No clip begins: a bang, talk in the room, the voice listening are not answered by Expression |
 | Stirring | With `PAI_REST_THROUGH_SOUNDS=on`, asleep by the sleep rule: its counted name (#4285, see below) | The head rises 0.04 rad (about 26 counts, 2.3 degrees) from its bow over 0.4 s, eased, from the next tick; held while its answer is awaited, 5 s from the last counted name, then back down over 2 s. Its answer begins a full wake from where the stir holds the head |
-| Waking | Its name (with `PAI_REST_THROUGH_SOUNDS=on`, asleep by the sleep rule, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `PAI_REST_THROUGH_SOUNDS=on` in `pai-expression`, asleep by the sleep rule, speaking only, #1672: see below); Mood saying awake (an arrival, its name, a touch: [One sleep rule](#one-sleep-rule)) | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
+| Waking | Its name (with `PAI_REST_THROUGH_SOUNDS=on`, asleep by the sleep rule, a stir instead); a tap, double tap or stroke (an enabled `controls/gesture` that is not a long press); a reminder newly due (`schedule/due`, once each); the voice thinking or speaking (with `PAI_REST_THROUGH_SOUNDS=on` in `pai-mood`, asleep by the sleep rule, speaking only, #1672: see below); Mood saying awake (an arrival, its name, a touch: [One sleep rule](#one-sleep-rule)) | A stretch of 2.7 s: the head rises 0.065 rad by 0.9 s, tilts 0.04 and turns 0.03 by 1.5 s (the turn only where the body takes it, outside rest), and settles, while the bow and the rest of the plan cross back over |
 | Energy | Always | One number, 0 to 1 (0.5 in the catalogue): the same moves 0.7 to 1.3 times as large and 1.25 to 0.75 times as long. Where Mood runs, its liveliness (`pai_msgs::mood_liveliness`, -0.5 to 0.5: its breath's pace laid on that range, 0 when calm and awake) is added to the catalogue's, within 0 to 1: livelier with energy, quieter dozing and asleep, exactly where the breath is quicker or slower (#1670). The breath's period is the lamp's one breath, so it stays with the ring |
 
 Since #3748, the ring shows the same asleep
@@ -95,7 +95,7 @@ with words not said to the lamp, whose answer is held back. On lamp-06c1
 on 28 to 29 Oct that woke the night's sleep three times (00:43:38 and
 01:51:37 on lines of no words, 03:35:52 on three words not said to it),
 though talk in the room should not wake it. With
-`PAI_REST_THROUGH_SOUNDS=on` in `pai-expression` (off unless set, the
+`PAI_REST_THROUGH_SOUNDS=on` in `pai-mood` (off unless set, the
 same switch as `pai-skills'`, [switches.md](switches.md)), asleep by
 the sleep rule, the voice thinking does not wake it: the voice speaking, its own answer, does,
 as it begins. A touch, a tap on the head and a reminder wake it as
@@ -167,7 +167,7 @@ overflow fails closed, and repeated names do not extend earlier deadlines.
 Voice cancellation, owner restart, lost retained input or stale Voice clears
 the evidence. A normal Resting-to-Listening turn preserves a pending name.
 Uncorroborated names produce a one-shot journal line beginning
-`pai-expression: ignored sleeping name`, with a reason and count (bursts
+`pai-mood: ignored sleeping name`, with a reason and count (bursts
 are coalesced between ticks). This does not change microphone privacy or the
 independent touch, reminder, morning-face and Thinking/Speaking wake paths.
 
@@ -218,13 +218,13 @@ breath can still be read from it on the bus, as with a skill's
 ([privacy-switch.md](privacy-switch.md)).
 
 The sizes are authored. None has been looked at on a lamp. Tests:
-`crates/expression/src/glow.rs`, and through the service
-`feeling_light` in `crates/expression/tests/runtime.rs`.
+`crates/mood/src/glow.rs`, and through the service
+`feeling_light` in `crates/mood/tests/runtime.rs`.
 
 ## The light's first answer to a person
 
 The Dec 22 design gives the first second to the body (#11876, piece 11), and
-the light answers first (`crates/expression/src/notice.rs`).
+the light answers first (`crates/mood/src/notice.rs`).
 
 - **An arrival:** `world/state`'s `here.someone` turns from a fresh `false` to
   `true`. The world keeps someone here until presence
@@ -272,16 +272,16 @@ the light answers first (`crates/expression/src/notice.rs`).
 - **Measured:** each lift carries its own `id` (`notice-<boot>-<time>`), so
   `pai-light` ends it with one `robot/outcome` (`who: light`, `did`, how long
   it took): the virtual lamp's `first-arrival` and `first-look` read that.
-  The journal also says `pai-expression: the light lifts for an arrival` (or
+  The journal also says `pai-mood: the light lifts for an arrival` (or
   `a look`) with its time.
 
-Tests: `crates/expression/src/notice.rs`.
+Tests: `crates/mood/src/notice.rs`.
 
 ## One sleep rule
 
 The lamp doesn't fall asleep by itself (the product owner's, 23 Dec). A person's own sleep (a hand
 held on the head, the voice's mute to sleep) and a skill's leased rest (Bedtime) are the ways it does.
-Until 0.175 `pai-thought` said a parked rule's `asleep`, always false, and the head followed it. The
+Until 0.175 `pai-think` said a parked rule's `asleep`, always false, and the head followed it. The
 planner still has its place for such a rule (`Engine::set_rule_asleep`), and nothing sets it.
 
 Gone with it: Expression's 23:00 to 06:00 and its 15 minutes of nobody
@@ -302,7 +302,7 @@ Tests: `alive.rs` `the_head_sleeps_and_wakes_by_moods_word_alone`,
 ## The catalogue
 
 The `alive` part of `alive-behaviours.json`, every field checked when the
-catalogue is read (`crates/expression/src/alive.rs`):
+catalogue is read (`crates/mood/src/alive.rs`):
 
 | Field | lamp-4ace's | Allowed |
 |---|---|---|
@@ -347,7 +347,7 @@ no restart. A change that cannot be read keeps the last zone (`pai-local-time`,
 shared with Memory and the policy).
 ### The head (#711)
 
-Off unless `pai-expression serve --head-touch`, and Controls runs with
+Off unless `pai-mood serve --head-touch`, and Controls runs with
 `--touch`. The owner's design is in [creature.md](creature.md#touch):
 - **A hand kept on the head a second** (Controls' head Stroke) is leaned
   into: the head lifts a hair and tilts toward it (`LEAN`: pitch -0.015,
@@ -380,7 +380,7 @@ Off unless `pai-expression serve --head-touch`, and Controls runs with
     scaled 0.85 to 1.15 and the head tipped up to 0.018 rad either side. The
     first is the authored look. A tap that follows its touch keeps the
     touch's look. Test: `each_look_up_at_a_touch_is_a_little_unlike_the_last`
-    in `crates/expression/src/alive.rs`.
+    in `crates/mood/src/alive.rs`.
   - **From the first touch (#8635):** the look starts at the head's first
     qualified touch (Controls' `Touch`, at 20 ms), not only at the tap's
     release, so a tap held half a second is seen within 300 ms of the
@@ -463,7 +463,7 @@ The eye's countdown between one and three seconds is the voice's ring's.
 
 On the M2 Max, Rust 1.96.0.
 
-**Tests through the engine**, `crates/expression/tests/it/alive_engine.rs`
+**Tests through the engine**, `crates/mood/tests/it/alive_engine.rs`
 (16) and `alive_replay.rs` (6), with the catalogue above: the breath
 equals the ring's function to 1e-9 and only lifts; it is in within 0.35 s
 and out within 0.35 s, leaving exactly the listening posture; over 15
@@ -484,7 +484,7 @@ refused. A replay longer than ten minutes is refused without `--long`; an
 import takes touch and reminders and is given the time of day; the live
 service tells the planner the time every minute.
 
-**A written hour through the built `pai-expression replay --long`**
+**A written hour through the built `pai-mood replay --long`**
 (debug build; the voice resting, joints and the room every 100 ms, the
 eyes reporting nobody every 600 ms; inputs written, not recorded):
 
@@ -519,9 +519,9 @@ Smallest first. Nothing below moves the lamp until step 3.
    then, on a laptop or the lamp:
 
    ```sh
-   pai-expression import --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
+   pai-mood import --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
      --long --utc-offset-minutes 420 /tmp/quiet-hour/*.jsonl > hour.jsonl
-   pai-expression replay --long --enable --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
+   pai-mood replay --long --enable --clock-id "$(cat /proc/sys/kernel/random/boot_id)" \
      --catalogue alive-behaviours.json --input hour.jsonl > /dev/null
    ```
 
@@ -533,10 +533,10 @@ Smallest first. Nothing below moves the lamp until step 3.
    should fall asleep. (The import needs the boot of the recording: run it
    before the lamp restarts, or give that boot's id.)
 2. **Install the catalogue** (copied to
-   `/opt/pai/expression/catalogues/alive-lamp-4ace.json`) and add to
-   the `pai-expression serve` command lamp-4ace runs (`pai-expression.service`,
+   `/opt/pai/mood/catalogues/alive-lamp-4ace.json`) and add to
+   the `pai-mood serve` command lamp-4ace runs (`pai-mood.service`,
    with `--enable`):
-   `--catalogue /opt/pai/expression/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
+   `--catalogue /opt/pai/mood/catalogues/alive-lamp-4ace.json --utc-offset-minutes 420`.
    The body keeps `PAI_EXPRESSION_BODY=on` and `--rest-glance on` (without
    it a resting lamp takes nothing from Expression). For one idle author,
    the body's `--idle on` should go off.
@@ -548,7 +548,7 @@ Smallest first. Nothing below moves the lamp until step 3.
 
 ## On lamp-4ace (first builder, 2026-10-14)
 
-Merged at 23:03 (pull request #729). Its CI build of `pai-expression`
+Merged at 23:03 (pull request #729). Its CI build of `pai-mood`
 (`321e44e3…`, run 38581248942) ran on lamp-4ace from 23:02 with lamp-4ace's
 catalogue as it was, without an `alive` part: a minute, no restart,
 Expression `ok`. From 23:07 it runs `deploy/lamp-4ace/expression-alive-lamp-4ace.json`

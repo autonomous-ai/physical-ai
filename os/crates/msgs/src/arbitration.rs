@@ -581,7 +581,7 @@ pub const MOST_BY_UNIT: [(&str, RunsAs, Priority); 6] = [
     ("pai-skills.service", RunsAs::Lampos, Priority::Skill),
     // The programming door (#3715), not `pai-controls`, the touch pads.
     ("pai-control.service", RunsAs::Lampos, Priority::Skill),
-    ("pai-expression.service", RunsAs::Lampos, Priority::Idle),
+    ("pai-mood.service", RunsAs::Lampos, Priority::Idle),
 ];
 
 /// The most a caller may ask at, as the kernel named it (`pai_ipc::caller`):
@@ -645,7 +645,7 @@ mod tests {
         assert_eq!(most(Some("pai-actions.service"), 990), Some(Conversation));
         assert_eq!(most(Some("pai-skills.service"), 990), Some(Skill));
         assert_eq!(most(Some("pai-control.service"), 990), Some(Skill));
-        assert_eq!(most(Some("pai-expression.service"), 990), Some(Idle));
+        assert_eq!(most(Some("pai-mood.service"), 990), Some(Idle));
         // Root's own helpers keep what they ask.
         assert_eq!(most(Some("pai-waking.service"), 0), None);
         assert_eq!(most(None, 0), None);

@@ -30,7 +30,7 @@ BIN = "/opt/pai-brain-trial/bin"
 
 # The set the main test lamp runs (#11876): today's programs on B's
 # binaries, Brain v3's own parts added, and the recorder carried.
-# Every program that takes pai-mind.service as a caller is swapped or added:
+# Every program that takes pai-talk.service as a caller is swapped or added:
 # today's build refuses the mind's asks (arm-test.py, TheRepo). pai-eyes is swapped
 # so the build's own look pace reaches the lamp (#12388; #11876, the PM's 04:16).
 # pai-control is swapped so B's gate for a computer's camera, microphone and speaker (the privacy slide
@@ -40,22 +40,22 @@ BIN = "/opt/pai-brain-trial/bin"
 # goes with its last askers: the new bridge and the camera snapshot (the PM's 08:50, #12464 c7975499673).
 # pai-name is swapped so a build's own ears are tested: on 23 Dec a build with #12674 ran beside the
 # lamp's pai-name of 20 Dec, and its loudness test measured the old one (#12464).
-SWAP = ["pai-world", "pai-expression", "pai-skills", "pai-tasks",
+SWAP = ["pai-world", "pai-mood", "pai-skills", "pai-tasks",
         "pai-voice", "pai-actions", "pai-body", "pai-memory", "pai-eyes", "pai-control", "pai-bridge", "pai-seen",
         "pai-name", "pai-schedule"]
-# pai-thought is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
-# hearing/line, and asks its model through the relay credential pai-mind uses.
-# pai-mind judges whether a line was for the lamp too, on call/verdict: without that every talk the stream
+# pai-think is the Dec 22 design's stream (#11876 c7959402467): it hears by the swapped voice's
+# hearing/line, and asks its model through the relay credential pai-talk uses.
+# pai-talk judges whether a line was for the lamp too, on call/verdict: without that every talk the stream
 # asks that answers a line is held as not for the lamp (the PM's 05:05, item 2).
 # pai-act is the shared action layer (the Curious Lamp, 23 Dec 2026): the one writer of what the
 # lamp's minds ask the parts, in pai-choice's place, so the step's acts are carried out once.
-# pai-stop says stop/heard to pai-mind (contract 0.50): the stop model is in the program, and its two
+# pai-stop says stop/heard to pai-talk (contract 0.50): the stop model is in the program, and its two
 # front-end files are the ones the lamp has for pai-name.
-NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-mind", "pai-learn", "pai-light",
-       "pai-thought", "pai-act", "pai-stop", "pai-search"]
+NEW = ["pai-posture", "pai-gate", "pai-attention", "pai-talk", "pai-learn", "pai-light",
+       "pai-think", "pai-act", "pai-stop", "pai-search"]
 # Today's programs kept down while B is on: pai-policy, which Brain v3 removed (#11999), and
-# pai-mood, whose feeling is pai-expression's (contract 0.175), and
-# pai-call, the judge as a program of its own, which runs inside pai-mind (24 Dec 2026). The
+# pai-mood, whose feeling is pai-mood's (contract 0.175), and
+# pai-call, the judge as a program of its own, which runs inside pai-talk (24 Dec 2026). The
 # choice, pai-choice, is gone too: pai-act carries the stream's acts out, so no B carries a decider.
 STOP = ["pai-policy", "pai-mood", "pai-call"]
 TOOLS = ["pai-bus"]
@@ -91,7 +91,7 @@ CORE_BRIEF = re.compile(r'^\s*core_brief!\(\s*"([a-z0-9-]+)"\s*\)', re.M)
 SDK_FILE = re.compile(r'\(\s*"([A-Za-z0-9_./-]+)"\s*,\s*include_bytes!\(\s*"([^"]+)"\s*\)\s*\)')
 # The units that read those two folders, or make the agent's view of them: each is shown the build's
 # while B is on. A name ending in @ is started by its socket, when it is asked something.
-FOLDERS = ["pai-skills", "pai-tasks", "pai-control", "pai-voice", "pai-expression", "pai-hermes-gateway", "pai-skills-manage@", "pai-apps-manage@"]
+FOLDERS = ["pai-skills", "pai-tasks", "pai-control", "pai-voice", "pai-mood", "pai-hermes-gateway", "pai-skills-manage@", "pai-apps-manage@"]
 NAME = re.compile(r"pai-[a-z0-9-]+")
 WORDS = {n: w for n, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen "
@@ -227,8 +227,8 @@ def make(artifact, root, swap, new, tools, stop=(), own=()):
     for name in own:
         if name not in swap:
             raise Refused("%s is not swapped, so it has no start line to choose" % name)
-    for part, why in (("pai-mind", "the voice on the lamp may not know the bus way"),
-                      ("pai-thought", "the voice on the lamp may not say hearing/line")):
+    for part, why in (("pai-talk", "the voice on the lamp may not know the bus way"),
+                      ("pai-think", "the voice on the lamp may not say hearing/line")):
         if part in new and "pai-voice" not in swap:
             raise Refused("%s needs pai-voice swapped: %s" % (part, why))
     # A swapped program's helpers go with it, as tools do.

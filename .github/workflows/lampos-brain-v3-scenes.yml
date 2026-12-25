@@ -11,11 +11,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     branches: ['first/brain-v3']
     paths:
-      - 'os/crates/thought/**'
+      - 'os/crates/think/**'
       - 'os/crates/sim/**'
       - 'os/crates/model-standin/**'
       - 'os/crates/choice/**'
-      - 'os/crates/mind/**'
+      - 'os/crates/talk/**'
       - 'os/crates/msgs/**'
       - 'os/crates/bus/**'
       - 'os/crates/body/**'
@@ -28,10 +28,10 @@ on:
     # `tests-9674/run-*`: several PRs joined on a branch and played with no PR of their own (PM 23:28).
     branches: ['first/brain-v3', 'tests-9674/run-*']
     paths:
-      - 'os/crates/thought/**'
+      - 'os/crates/think/**'
       - 'os/crates/sim/**'
       - 'os/crates/choice/**'
-      - 'os/crates/mind/**'
+      - 'os/crates/talk/**'
       - 'os/crates/msgs/**'
       - 'os/crates/world/**'
       - 'os/tools/brain-v3-acceptance/**'
@@ -110,8 +110,8 @@ jobs:
       - name: is the stream on this branch
         id: stream
         run: |
-          if [ -f os/crates/thought/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
-          else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/thought on this branch yet: the stream's scenes are skipped until pai-thought (piece 2) lands"; fi
+          if [ -f os/crates/think/Cargo.toml ]; then echo "here=yes" >> "$GITHUB_OUTPUT"
+          else echo "here=no" >> "$GITHUB_OUTPUT"; echo "::notice::no os/crates/think on this branch yet: the stream's scenes are skipped until pai-think (piece 2) lands"; fi
       - name: build the virtual lamp (release, sim-paths), as run-scene.py builds it, and its first scene
         if: steps.stream.outputs.here == 'yes'
         run: |
@@ -184,7 +184,7 @@ jobs:
             sudo timeout -k 10 180 apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libasound2t64
           fi
           ! ldd os/target/release/pai-* 2>/dev/null | grep "not found"
-      - name: "the stream's talk, worded by pai-mind"
+      - name: "the stream's talk, worded by pai-talk"
         if: matrix.part == 3 && (success() || failure())
         run: python3 -B -I os/tools/brain-v3-acceptance/run-scene.py thought-talk --root "$HOME/.lampsim" --no-build
         continue-on-error: true

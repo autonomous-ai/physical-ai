@@ -1,5 +1,5 @@
 //! The day's record of what the lamp did and why (`memory/record`, contract 0.124): the rows of
-//! `pai-thought`, `pai-mind` and `pai-act` in one file, in the order they came, under memory's own
+//! `pai-think`, `pai-talk` and `pai-act` in one file, in the order they came, under memory's own
 //! directory, which no other program can enter.
 //!
 //! Each hour has a file, so the oldest goes whole and nothing is written again. A long text that

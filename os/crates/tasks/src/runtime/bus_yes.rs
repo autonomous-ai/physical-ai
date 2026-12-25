@@ -1,5 +1,5 @@
 //! The person's yes, checked here for the action layer (Reviewer 4's and Reviewer 1's HOLD on
-//! #12545). `pai-act` carries the stream's actions, and `pai-thought` steps nonstop on everything
+//! #12545). `pai-act` carries the stream's actions, and `pai-think` steps nonstop on everything
 //! it hears and sees, so its model could confirm work in a step where nobody said yes. A confirm
 //! from `pai-act.service` therefore starts work only when its `cause` is a person's line that:
 //!
@@ -54,7 +54,7 @@ fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
 
 /// Off Linux the kernel names no sender, so a writer list would take nothing on a developer's
 /// machine: read typed, as `pai-memory` reads the steps there. A lamp is Linux. A test on Linux is
-/// no `pai-call.service`, so it is read typed there too, as `pai-mind` reads this topic.
+/// no `pai-call.service`, so it is read typed there too, as `pai-talk` reads this topic.
 #[cfg(not(all(target_os = "linux", not(test))))]
 fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
     bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)

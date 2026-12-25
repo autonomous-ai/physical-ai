@@ -18,7 +18,7 @@
 //! - **Asked not to look, it gives none** (contract 0.168): each answer needs the yes to seen
 //!   activity as `consent/state` holds it now, so taking that yes back ends the
 //!   thinking's pictures too. No yes heard is no, as for every reader of it.
-//! - **Only `pai-thought`, and `pai-control` for an agent that asks to see, may
+//! - **Only `pai-think`, and `pai-control` for an agent that asks to see, may
 //!   ask** ([`camera_glimpse::CALLERS`], the kernel naming each caller), and
 //!   the picture goes to who asked alone, attached to the reply: never on a
 //!   topic, never in the journal, which says counts only. All of the above
@@ -482,7 +482,7 @@ mod tests {
         assert_eq!(
             camera_glimpse::CALLERS,
             &[
-                pai_bus::Writer::new("pai-thought.service", "root"),
+                pai_bus::Writer::new("pai-think.service", "root"),
                 pai_bus::Writer::new("pai-control.service", "pai"),
             ]
         );

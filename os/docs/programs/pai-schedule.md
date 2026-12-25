@@ -12,9 +12,9 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 
 ## What it never does
 
-- It doesn't say a reminder aloud: `pai-mind` asks for it and `pai-voice` speaks. This program makes no sound.
-- It doesn't understand "in ten minutes": `pai-mind` turns the words into a number or a time.
-- It doesn't choose a good moment for the lamp's own ideas: `pai-thought` does.
+- It doesn't say a reminder aloud: `pai-talk` asks for it and `pai-voice` speaks. This program makes no sound.
+- It doesn't understand "in ten minutes": `pai-talk` turns the words into a number or a time.
+- It doesn't choose a good moment for the lamp's own ideas: `pai-think` does.
 
 <!-- facts: made by os/tools/program-pages/pages.py, not by hand -->
 
@@ -29,15 +29,15 @@ It keeps every timer and reminder, and says on `schedule/due` when one is due.
 | Topic | Kind | Read by |
 |---|---|---|
 | `act/progress` | event | `pai-world` |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
-| `schedule/due` | – | `pai-mind`, `pai-skills`, `pai-voice`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-think`, `pai-world` |
+| `schedule/due` | – | `pai-skills`, `pai-talk`, `pai-voice`, `pai-world` |
 | `schedule/next` | – | `pai-world` |
 
 ## Asks
 
 | It answers | Asked by |
 |---|---|
-| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-voice` |
+| `schedule/call` | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-voice` |
 
 | It asks | Answered by |
 |---|---|

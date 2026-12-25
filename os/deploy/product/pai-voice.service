@@ -110,7 +110,7 @@ Environment=PAI_FIRST_OUTPUT=/var/lib/pai/voice/first-output
 # The second route since 19 Oct (#1712, docs/second-voice.md): via the relay, or the person's own keys (PAI_OWN_KEYS above); needs second.json and the relay key.
 Environment=PAI_VOICE_ROUTE=second
 Environment=PAI_VOICE_SECOND_CONFIG=/etc/pai/voice/second.json
-# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/mind.md), which hears it on
+# Every line is answered by the mind (ruling 1 of 23 Dec 2026, docs/talk.md), which hears it on
 # the bus: the voice speaks the mind's words as they come on `voice/say`. It has no answer of its own.
 Environment=PAI_SECOND_CHAT=agent
 Environment=PAI_SECOND_AGENT_URL=bus:voice/say

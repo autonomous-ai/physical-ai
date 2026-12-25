@@ -185,7 +185,7 @@ part_word() {
     since=$(systemctl show -p ActiveEnterTimestamp --value "$1")
     echo "$1: up since ${since:-a time not read}; no word on its model in the journal"
   fi
-  case "$1" in pai-mind) who="the mind";; pai-thought) who="the stream";; *) who=$1;; esac
+  case "$1" in pai-talk) who="the mind";; pai-think) who="the stream";; *) who=$1;; esac
   case "$model" in *"can't be reached"*) why "$who can't reach its model";; esac
   last=$(part_journal "$1" | grep "^$1: $2" | tail -1)
   echo "${last:-$1: $3}"
@@ -405,10 +405,10 @@ check)
   # journal keeps under an hour, so on a mind that has run longer its start's word is gone: then the
   # unit's own state and the mind's newest answer are read instead, and nothing fails for the
   # missing word. A line's id is the voice's (h-<ms>.<pid>-<n>, voice-<ms>.<pid>-<n>).
-  part_word pai-mind 'line [^ :]*: ' 'no answer in the journal yet'
+  part_word pai-talk 'line [^ :]*: ' 'no answer in the journal yet'
   # The stream (Dec 22 design): its model, then its newest step. It never steps asleep or offline,
   # so no step yet fails nothing.
-  among pai-thought "$NEW" && part_word pai-thought 'step [^ :]*: ' 'no step in the journal yet'
+  among pai-think "$NEW" && part_word pai-think 'step [^ :]*: ' 'no step in the journal yet'
   if [ -s "$MARK/mute-found" ]; then
     was=$(cat "$MARK/mute-found"); now=$(mute_now)
     if [ "$now" = "$was" ]; then echo "mute: $now, as B found it"; else echo "mute: $now; B found it $was"; fi

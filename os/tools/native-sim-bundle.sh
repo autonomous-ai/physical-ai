@@ -14,7 +14,7 @@ trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || tru
 
 mkdir "$work/$name"
 for part in pai-sim pai-body pai-control pai-bridge pai-skills pai-actions pai-phonon pai-ears pai-name pai-tasks \
-  pai-schedule pai-expression pai-controls pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-act; do
+  pai-schedule pai-mood pai-controls pai-world pai-posture pai-gate pai-light pai-attention pai-talk pai-think pai-act; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
 done
@@ -85,7 +85,7 @@ kill -0 "$sim" || { cat "$work/sim.log"; echo "the lamp ended" >&2; exit 1; }
 kit() { ROBOT=127.0.0.1:8799 PYTHONPATH="$repo/../sdk/python/src:$repo/../sdk/python/vendor" python3 -m pai "$@" 2>&1 || true; }
 need() { grep -q "$1" <<< "$2" || { echo "$2"; cat "$work/sim.log"; echo "$3 did not answer" >&2; exit 1; }; }
 need 'status: committed' "$(kit service call schedule/call '{"op":"call","name":"set_timer","args":{"text":"tea","seconds":60}}')" pai-schedule
-need 'enabled: true' "$(kit topic sub expression/state --once --seconds 10)" pai-expression
+need 'enabled: true' "$(kit topic sub expression/state --once --seconds 10)" pai-mood
 need 'enabled: true' "$(kit topic sub controls/state --once --seconds 10)" pai-controls
 ! grep 'ended; the lamp goes on without it' "$work/sim.log" || { cat "$work/sim.log"; exit 1; }
 

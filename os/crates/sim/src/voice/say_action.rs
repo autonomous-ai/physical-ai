@@ -70,7 +70,7 @@ pub(super) struct Ask {
 }
 
 /// The clock a claim made on this host is on: the kernel's boot, or `host`
-/// where the bus knows none (macOS), as `pai-mind` names it.
+/// where the bus knows none (macOS), as `pai-talk` names it.
 fn host_clock() -> &'static str {
     pai_bus::kernel_boot_id().unwrap_or("host")
 }

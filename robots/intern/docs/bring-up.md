@@ -16,7 +16,7 @@ specify 16 pixels, while [Lamp](../../lamp/presets.json) and the [v2 encoder](..
 use 32. Before declaring `[light]`, make the encoder honor `light.pixels`
 even for black frames, preserve Lamp defaults and verify wiring, pixel count,
 brightness limits and blackout on stop. If confirmed, use `pixels = 16` and
-`spi = "/dev/spidev3.0"`. Keep `pai-expression` off for now.
+`spi = "/dev/spidev3.0"`. Keep `pai-mood` off for now.
 
 ## What the Lamp image shares
 

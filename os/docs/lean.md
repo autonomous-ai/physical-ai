@@ -378,7 +378,7 @@ and 128 KiB. This command uses only the invented standing fixture:
 
 ```sh
 cargo run -p pai-lean --release --example check --offline --locked -- \
-  crates/lean/geometry.stand-in.json crates/expression/behaviours.json \
+  crates/lean/geometry.stand-in.json crates/mood/behaviours.json \
   2048,2048,2048,2048,2048
 ```
 

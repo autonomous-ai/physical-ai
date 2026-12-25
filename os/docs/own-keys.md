@@ -145,11 +145,11 @@ one plain path (`reset-plan-product.json`, the rule on #2060), and
   endpoint that isn't https) is passed over for the relay, said by its
   error's kind.
 
-**The answers are the mind's.** The voice leaves the person's model key unused, and `pai-mind` asks
+**The answers are the mind's.** The voice leaves the person's model key unused, and `pai-talk` asks
 the person's model itself, from its unit's copies of the same folder's model files (`--own-keys`,
-one `LoadCredential=` each, made as it starts; [mind.md](mind.md), "The model"). The lamp's own model answers when the
+one `LoadCredential=` each, made as it starts; [talk.md](talk.md), "The model"). The lamp's own model answers when the
 person's gives no first word. Deepgram's and the voices' keys stay the voice's.
-While the person has a model key, `pai-mind` reports the part `mind-model`
+While the person has a model key, `pai-talk` reports the part `mind-model`
 once a second (publisher `mind_model`), so the app shows the warning
 `voice-keys` gave before: their key refused (401 or 403), their model
 couldn't answer, or its settings couldn't be read. It clears at their model's

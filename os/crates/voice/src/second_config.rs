@@ -294,12 +294,12 @@ pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
 pub(crate) struct AgentUrl;
 
 /// Why the voice does not start with no mind configured: it hears and
-/// speaks, and `pai-mind` alone answers.
+/// speaks, and `pai-talk` alone answers.
 pub(crate) fn no_mind() -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidInput,
         format!(
-            "{AGENT_URL_ENV} must be {TALKS_ON_THE_BUS}: pai-mind alone answers, and the voice does not start without it"
+            "{AGENT_URL_ENV} must be {TALKS_ON_THE_BUS}: pai-talk alone answers, and the voice does not start without it"
         ),
     )
 }

@@ -3124,9 +3124,9 @@ dependencies = [
  "pai-body",
  "pai-bus",
  "pai-env",
- "pai-expression",
  "pai-ipc",
  "pai-local-time",
+ "pai-mood",
  "pai-msgs",
  "pai-services",
  "pai-skills",
@@ -3187,22 +3187,6 @@ name = "pai-environment"
 version = "0.1.0"
 dependencies = [
  "pai-turn-owner",
-]
-
-[[package]]
-name = "pai-expression"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "jiff",
- "pai-body",
- "pai-bus",
- "pai-ipc",
- "pai-local-time",
- "pai-msgs",
- "serde",
- "serde_json",
- "toml",
 ]
 
 [[package]]
@@ -3300,7 +3284,7 @@ name = "pai-lean"
 version = "0.1.0"
 dependencies = [
  "glam",
- "pai-expression",
+ "pai-mood",
  "pai-msgs",
  "serde",
  "serde_json",
@@ -3312,9 +3296,9 @@ version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-env",
- "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-talk",
  "serde",
  "serde_json",
  "signal-hook",
@@ -3356,7 +3340,7 @@ dependencies = [
  "pai-local-time",
  "pai-memory-tiers",
  "pai-msgs",
- "pai-thought",
+ "pai-think",
  "pai-voice",
  "rusqlite",
  "rustix",
@@ -3407,48 +3391,27 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-mind"
-version = "0.1.0"
-dependencies = [
- "pai-actions",
- "pai-bus",
- "pai-env",
- "pai-ipc",
- "pai-light",
- "pai-local-time",
- "pai-model-standin",
- "pai-msgs",
- "pai-schedule",
- "pai-volume",
- "reqwest",
- "rustix",
- "rustls",
- "serde",
- "serde_json",
- "signal-hook",
- "tempfile",
- "tokio",
- "webpki-roots 1.0.9",
-]
-
-[[package]]
-name = "pai-mind-eval"
-version = "0.1.0"
-dependencies = [
- "pai-bus",
- "pai-model-standin",
- "serde",
- "serde_json",
- "tempfile",
- "toml",
-]
-
-[[package]]
 name = "pai-model-standin"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "pai-mood"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "jiff",
+ "pai-body",
+ "pai-bus",
+ "pai-ipc",
+ "pai-local-time",
+ "pai-msgs",
+ "serde",
+ "serde_json",
+ "toml",
 ]
 
 [[package]]
@@ -3604,10 +3567,10 @@ dependencies = [
  "pai-bus",
  "pai-controls",
  "pai-env",
- "pai-expression",
  "pai-ipc",
  "pai-light",
  "pai-local-time",
+ "pai-mood",
  "pai-msgs",
  "pai-ring",
  "pai-turn-owner",
@@ -3799,11 +3762,11 @@ dependencies = [
  "pai-eyes",
  "pai-ipc",
  "pai-local-time",
- "pai-mind",
  "pai-model-standin",
  "pai-msgs",
  "pai-ring",
  "pai-ring-loop",
+ "pai-talk",
  "pai-tasks",
  "pai-voice",
  "pai-volume",
@@ -3827,9 +3790,9 @@ dependencies = [
  "pai-body",
  "pai-bus",
  "pai-env",
- "pai-expression",
  "pai-ipc",
  "pai-local-time",
+ "pai-mood",
  "pai-msgs",
  "pai-schedule",
  "pai-services",
@@ -3916,6 +3879,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-talk"
+version = "0.1.0"
+dependencies = [
+ "pai-actions",
+ "pai-bus",
+ "pai-env",
+ "pai-ipc",
+ "pai-light",
+ "pai-local-time",
+ "pai-model-standin",
+ "pai-msgs",
+ "pai-schedule",
+ "pai-volume",
+ "reqwest",
+ "rustix",
+ "rustls",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tokio",
+ "webpki-roots 1.0.9",
+]
+
+[[package]]
+name = "pai-talk-eval"
+version = "0.1.0"
+dependencies = [
+ "pai-bus",
+ "pai-model-standin",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "pai-tasks"
 version = "0.1.0"
 dependencies = [
@@ -3944,15 +3944,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "pai-thought"
+name = "pai-think"
 version = "0.1.0"
 dependencies = [
  "pai-bus",
  "pai-ipc",
  "pai-local-time",
- "pai-mind",
  "pai-model-standin",
  "pai-msgs",
+ "pai-talk",
  "serde",
  "serde_json",
  "signal-hook",
@@ -4055,13 +4055,12 @@ dependencies = [
  "pai-controls",
  "pai-ears",
  "pai-env",
- "pai-expression",
  "pai-eyes",
  "pai-gemini",
  "pai-ipc",
  "pai-local-time",
  "pai-memory",
- "pai-mind",
+ "pai-mood",
  "pai-msgs",
  "pai-near-call",
  "pai-ring",
@@ -4069,6 +4068,7 @@ dependencies = [
  "pai-robot-file",
  "pai-schedule",
  "pai-services",
+ "pai-talk",
  "pai-tasks",
  "pai-turn-end-wire",
  "pai-turn-owner",
@@ -4100,10 +4100,10 @@ version = "0.1.0"
 dependencies = [
  "hound",
  "pai-audio",
- "pai-expression",
  "pai-ipc",
  "pai-local-time",
  "pai-memory",
+ "pai-mood",
  "pai-msgs",
  "pai-observer",
  "pai-same-voice",

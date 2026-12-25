@@ -1564,7 +1564,7 @@ the next 20 ms tick.
 
 The selected contract adds `timing.recent_playout_us`: zero by default, or
 20,000–200,000 microseconds when enabled. The separate
-`crates/expression/playout-behaviours.json` selects 100,000 microseconds with
+`crates/mood/playout-behaviours.json` selects 100,000 microseconds with
 the legacy Voice protocol. The built-in and `rest-behaviours.json` catalogues
 remain unchanged. The initial 100 ms is an unmeasured tuning choice.
 

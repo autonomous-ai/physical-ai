@@ -54,7 +54,7 @@ và `"$sim" hear "good night lamp" ~/.lampsim/native` để mô phỏng lời n�
   Giữ khóa sử dụng đèn trong suốt phép thử. Dùng
   `sudo /opt/pai/setup/current/pai-setup kit on` trước khi ghi và
   `sudo /opt/pai/setup/current/pai-setup kit off` trước khi trả khóa.
-  Container hiện chạy cả `pai-actions` và `pai-expression`. Kết quả cũ của
+  Container hiện chạy cả `pai-actions` và `pai-mood`. Kết quả cũ của
   28 chương trình chưa được đo lại trên container này.
 
 ## Giọng nói và chẩn đoán

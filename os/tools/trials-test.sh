@@ -20,7 +20,7 @@ cat >"$T/argv" <<EOF
 pai-skills.service /opt/pai/skills/x/pai-skills --dir $T/skills --bus-root /run/pai-bus --tools-dir /run/pai-skills
 pai-memory.service /opt/pai/memory/x/pai-memory --dir $T/memory --socket /run/pai-memory/memory.sock
 pai-eyes.service /opt/pai/eyes/x/pai-eyes --who-socket $T/eyes/who.sock
-pai-expression.service /opt/pai/expression/x/pai-expression serve --enable --head-touch --bus-root /run/pai-bus --zone system
+pai-mood.service /opt/pai/mood/x/pai-mood serve --enable --head-touch --bus-root /run/pai-bus --zone system
 EOF
 
 cat >"$T/bin/systemctl" <<'EOF'

@@ -117,7 +117,7 @@ class Table(unittest.TestCase):
                     self.assertTrue(os.path.isfile(part), (name, part))
 
     def test_every_scripted_stream_answers_inside_the_lamps_wait(self):
-        # pai-mind's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
+        # pai-talk's FIRST_WITHIN: a first word later than 8 s is `stalled`, no step. thought-cancel waits it out on purpose.
         for name, spec in runner.SCENES.items():
             for part in spec["run"]:
                 if part.endswith(".thought.json") and name != "thought-cancel":
@@ -150,7 +150,7 @@ class Table(unittest.TestCase):
         build, skills = runner.build_commands("/x/target/release")
         self.assertEqual(build[build.index("--features") + 1], "pai-bus/sim-paths,pai-sim/sim-paths")
         self.assertIn("--locked", build)
-        for program in ("pai-sim", "pai-mind", "pai-schedule", "pai-update"):
+        for program in ("pai-sim", "pai-talk", "pai-schedule", "pai-update"):
             self.assertIn(program, build)
         self.assertEqual(skills[1], "product-skills")
         self.assertTrue(skills[-1].endswith("builtin-skills"))

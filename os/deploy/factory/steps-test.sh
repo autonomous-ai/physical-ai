@@ -23,7 +23,7 @@ cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 echo "systemctl $*" >>"$FAKE_LOG"
 [[ $1 == is-active && ($2 == pai-voice || $2 == pai-ears) ]] && { echo "${FAKE_VOICE_STATE:-inactive}"; [[ ${FAKE_VOICE_STATE:-inactive} == active ]]; exit; }
-[[ $1 == is-active && $2 == pai-expression ]] && { echo "${FAKE_EXPRESSION_STATE:-inactive}"; [[ ${FAKE_EXPRESSION_STATE:-inactive} == active ]]; exit; }
+[[ $1 == is-active && $2 == pai-mood ]] && { echo "${FAKE_EXPRESSION_STATE:-inactive}"; [[ ${FAKE_EXPRESSION_STATE:-inactive} == active ]]; exit; }
 # "start pai-body": active from then on, its mood socket opened unless
 # FAKE_BODY_NO_SOCKET.
 if [[ $1 == start && $2 == pai-body ]]; then
@@ -222,9 +222,9 @@ check "step 4 stands the running body up before the self-test" '[[ $status == 0 
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=y SETPRIV=$T/bin/setpriv AS_BODY_USER=1 run --write --from 4 --body-user "$(id -un)"; status=$?
 check "the factory's mood tool is run as the factory, never as the body's user, which the body refuses" '[[ $status == 0 ]] && [[ $(grep -c "^mood " "$T/log") == 5 ]] && ! grep -q "^setpriv .* $T/bin/mood " "$T/log"'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active ASK_ANSWER=y run --write --from 4; status=$?
-check "step 4 stops pai-expression before the stand and starts it after the self-test" '[[ $status == 0 ]] && [[ $(grep "pai-expression\|^mood\|^selftest" "$T/log" | grep -v is-active | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl stop pai-expression|mood|selftest|systemctl start pai-expression|" ]]'
+check "step 4 stops pai-mood before the stand and starts it after the self-test" '[[ $status == 0 ]] && [[ $(grep "pai-mood\|^mood\|^selftest" "$T/log" | grep -v is-active | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl stop pai-mood|mood|selftest|systemctl start pai-mood|" ]]'
 lamp; FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active FAKE_SELFTEST_EXIT=1 ASK_ANSWER=y run --write --from 4; status=$?
-check "a failed self-test still starts pai-expression again" '[[ $status == 1 ]] && [[ $(grep -c "systemctl start pai-expression" "$T/log") == 1 ]]'
+check "a failed self-test still starts pai-mood again" '[[ $status == 1 ]] && [[ $(grep -c "systemctl start pai-mood" "$T/log") == 1 ]]'
 lamp; FAKE_BODY_STATE=inactive ASK_ANSWER=y run --write --from 4; status=$?
 check "--from 4 with pai-body down: it is started and stood, so head_move is checked (#2818)" '[[ $status == 0 ]] && grep -q "pai-body is inactive: starting it" "$T/out" && [[ $(grep "systemctl start pai-body\|^mood --socket $T/root/run/pai-body\|^selftest" "$T/log" | sed "s/ --.*//" | uniq | tr "\n" "|") == "systemctl start pai-body|mood|selftest|" ]]'
 # Reviewer-three's P2 on 547d568f0: a passed step 4 leaves the lamp set up as
@@ -258,7 +258,7 @@ lamp; FAKE_BODY_STATE=active FAKE_KEEPER_FAIL=1 ASK_ANSWER=y ASK_RESET_ANSWER=n 
 check "a pause the keeper cannot say fails step 4 and says the arm is not left at rest" '[[ $status == 1 ]] && grep -q "could not pause the lamp with .*the arm is not left at rest" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out"'
 for body_state in active inactive; do
   lamp; FAKE_BODY_STATE=$body_state FAKE_EXPRESSION_STATE=active FAKE_KEEPER_RESUME_FAIL=1 FAKE_SELFTEST_EXIT=3 ASK_ANSWER=y run --write --from 4; status=$?
-  check "a refused resume stops step 4 before body, expression, mood or self-test ($body_state)" '[[ $status == 1 ]] && grep -q "^keeper resume$" "$T/log" && grep -q "could not resume the lamp with .*before the head check" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "systemctl start pai-body\|systemctl stop pai-expression\|^mood\|^selftest\|^keeper pause" "$T/log"'
+  check "a refused resume stops step 4 before body, expression, mood or self-test ($body_state)" '[[ $status == 1 ]] && grep -q "^keeper resume$" "$T/log" && grep -q "could not resume the lamp with .*before the head check" "$T/out" && grep -q "step 4 (the self-test) failed" "$T/out" && ! grep -q "systemctl start pai-body\|systemctl stop pai-mood\|^mood\|^selftest\|^keeper pause" "$T/log"'
 done
 lamp; FAKE_BODY_STATE=active ASK_ANSWER=n run --write --from 4; status=$?
 check "step 4 without a yes stands nothing" '[[ $status == 1 ]] && ! grep -q "^mood\|^selftest" "$T/log"'
@@ -469,16 +469,16 @@ check "a body still running past STOP_WAIT is killed, and the person told" '[[ $
 # it, not even a rest read (the reviewer-lead on #2597).
 lamp; ASK_ANSWER=y STAND_WAIT=1 STOP_WAIT=1 FAKE_FOLD_SECONDS=5 run --write --update-key "$KEYFILE"; status=$?
 check "a body that does not fold in time stops the steps, with no rest read after it" '[[ $status == 1 ]] && grep -q "the arm did not fold in time: stopped here, the arm held" "$T/out" && [[ $(grep -c "^body --device" "$T/log") == 1 ]] && [[ $(sed -n "/^body --device/,\$p" "$T/log" | grep -c "^measure") == 0 ]] && [[ ! -e $T/root/$ENV ]]'
-# Ctrl-C while the body is left alone: pai-expression is started again.
+# Ctrl-C while the body is left alone: pai-mood is started again.
 lamp; set -m
 ETC_ROOT=$T/root MEASURE_BIN=$T/bin/measure BODY_BIN=$T/bin/body MOOD_BIN=$T/bin/mood QUIET_WAIT=30 HEAD_STAND_WAIT=0 \
   CONTROLS_BIN=$T/bin/controls SELFTEST_BIN=$T/bin/selftest SYSTEMCTL=$T/bin/systemctl FAKE_BODY_STATE=active FAKE_EXPRESSION_STATE=active \
   FAKE_LOG=$T/log ASK_ANSWER=y bash "$STEPS" --unit-id lamp-test --write --from 4 </dev/null >"$T/out" 2>&1 &
 script=$!
 set +m
-for _ in $(seq 100); do grep -q "systemctl stop pai-expression" "$T/log" && break; sleep 0.1; done
+for _ in $(seq 100); do grep -q "systemctl stop pai-mood" "$T/log" && break; sleep 0.1; done
 kill -INT -- -"$script"; wait "$script"; status=$?
-check "Ctrl-C while the body is left alone starts pai-expression again" '[[ $status == 130 ]] && grep -q "systemctl start pai-expression" "$T/log" && ! grep -q "^selftest" "$T/log"'
+check "Ctrl-C while the body is left alone starts pai-mood again" '[[ $status == 130 ]] && grep -q "systemctl start pai-mood" "$T/log" && ! grep -q "^selftest" "$T/log"'
 
 check "no stand-in body outlives its stand" '! pgrep -f "$T/bin/body" >/dev/null'
 echo "$failures failed"

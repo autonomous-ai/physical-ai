@@ -811,7 +811,7 @@ def first_minute_test():
         if answered:
             r.add(28.0, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "acts": [], "said": True, "quiet": None})
         if quiet_decision:
-            # As `pai-mind` does on #12593: the second stop handed over, decided quiet (`said: false`, `quiet: stopped`).
+            # As `pai-talk` does on #12593: the second stop handed over, decided quiet (`said: false`, `quiet: stopped`).
             r.add(27.3, "mind/decision", {"id": "d2", "cause": "line", "cause_id": "l2", "acts": [], "said": False,
                                           "quiet": "stopped"})
         if okay:

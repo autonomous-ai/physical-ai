@@ -12,8 +12,8 @@ The journal turns over within the hour, so a copy of it, kept right after a test
 The hops, each from the end of the one before:
 
   words    the voice's decision that the line is over -> its words are back (pai-voice: "heard W words, the last X ms after ...")
-  hand     -> the line comes to pai-mind (its line's end, less "the end E ms after it came")
-  read     -> pai-mind asks its model (world, time and memory read: "model 1: asked at")
+  hand     -> the line comes to pai-talk (its line's end, less "the end E ms after it came")
+  read     -> pai-talk asks its model (world, time and memory read: "model 1: asked at")
   model    -> the model's first piece, words or an act ("begun at")
   acts     -> the mind's first words: near 0 but when it acted first and was asked again ("first words")
   piece    -> the voice has a first piece to say, a clause or a few words ("first piece to the voice", or
@@ -38,9 +38,9 @@ HOPS = ("words", "hand", "read", "model", "acts", "piece", "speech")
 HEARD = re.compile(r"request (\d+) heard \d+ words, the last (\d+) ms after the line ended")
 PIECE = re.compile(r"request (\d+) (?:first piece to the voice|\w+ piece 1: \d+ chars, sent) (\d+) ms after the words were heard")
 AUDIO = re.compile(r"request (\d+) first answer audio (\d+) ms after the words were heard(: its fixed line)?")
-MIND = re.compile(r"pai-mind: line \S+: [a-z_]+; first words (\d+) ms, the end (\d+) ms after it came; "
+MIND = re.compile(r"pai-talk: line \S+: [a-z_]+; first words (\d+) ms, the end (\d+) ms after it came; "
                   r"\d+ acts; model 1: asked at (\d+) ms, begun at (\d+) ms")
-GREP = r"words, the last|first piece to the voice| piece 1: |first answer audio|pai-mind: line "
+GREP = r"words, the last|first piece to the voice| piece 1: |first answer audio|pai-talk: line "
 EARLY_MS = 1_000      # a line may come to the mind this long before the voice's own journal line
 TURN_MS = 60_000      # a request's lines come within this of its words: numbers start again at a restart
 SLOW_MS = 3_000       # the bar

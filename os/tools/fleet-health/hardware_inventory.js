@@ -124,7 +124,7 @@ window.LampHardwareFeatures = {
       "id": "expression.alive.work_stillness",
       "kind": "expression",
       "title": "Work stillness gate",
-      "source": "crates/expression/src/alive.rs",
+      "source": "crates/mood/src/alive.rs",
       "line": 181,
       "availability": "Disabled by runtime WORK_GATE=false. Separate from explicit concentration; no effective device state is inferred.",
       "trigger": "event_driven"
@@ -658,35 +658,35 @@ window.LampHardwareFeatures = {
       "sha256": "624eb5b0690bb3573b66b46dbadee600f1c47e3d466e3abd379c6a68957d9427"
     },
     {
-      "path": "crates/expression/src/alive.rs",
+      "path": "crates/mood/src/alive.rs",
       "sha256": "525b865ceb2521b964ae99024120204c783c4b4ce09ada952b274df2a50d4f78"
     },
     {
-      "path": "crates/expression/src/catalogue.rs",
+      "path": "crates/mood/src/catalogue.rs",
       "sha256": "fc440307afcf55e45b8549dca378d037270d32e0056874b20dc7be050a8f88c0"
     },
     {
-      "path": "crates/expression/src/engine.rs",
+      "path": "crates/mood/src/engine.rs",
       "sha256": "c8b3a3caa3a45c3a855aaf17684c7525d9a92aa0a4e3fea5c81130f4f0f2f4ce"
     },
     {
-      "path": "crates/expression/src/main.rs",
+      "path": "crates/mood/src/main.rs",
       "sha256": "f7d667e5903604f5c250c7274427443ad99f99c3f25087665b26677a011fef57"
     },
     {
-      "path": "crates/expression/src/rest.rs",
+      "path": "crates/mood/src/rest.rs",
       "sha256": "c0db3b6c42b79d329aaf019d3a778ee43faf1359c038aa48b896e1033631c587"
     },
     {
-      "path": "crates/expression/src/runtime.rs",
+      "path": "crates/mood/src/runtime.rs",
       "sha256": "d8f7481fa4b67913b70f435b83b763c0bfe9931dd5fc226c87817b40948bfe01"
     },
     {
-      "path": "crates/expression/src/speaking.rs",
+      "path": "crates/mood/src/speaking.rs",
       "sha256": "36f1a722c4a94dfa04359b4ab58313be24ef607b5eef85f5956321677b224938"
     },
     {
-      "path": "crates/expression/src/startle.rs",
+      "path": "crates/mood/src/startle.rs",
       "sha256": "9c2a3acc6f0db90a416451c9814a86410aa6121031b4d22e472742ecddcada11"
     },
     {

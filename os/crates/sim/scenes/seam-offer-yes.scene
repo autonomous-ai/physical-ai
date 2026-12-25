@@ -1,4 +1,4 @@
-# Work the lamp offers by itself, in one sentence (contract 0.109). A knock, and the stream has a task: `pai-mind` prepares it
+# Work the lamp offers by itself, in one sentence (contract 0.109). A knock, and the stream has a task: `pai-talk` prepares it
 # and asks about it in one question, whole, which is complete only as the model finishes. Nothing runs before his yes, and
 # the yes starts it, once. Run it with `pai-sim run DIR --brain --tasks --mind-script seam-offer-yes.model.json
 # --thought-script seam-offer-yes.thought.json`.

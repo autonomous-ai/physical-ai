@@ -142,7 +142,7 @@ impl Notes {
 #[cfg(all(target_os = "linux", not(test)))]
 fn mind(bus: &Bus) -> io::Result<Client> {
     const MIND: &[pai_bus::service::Writer] =
-        &[pai_bus::service::Writer::new("pai-mind.service", "pai")];
+        &[pai_bus::service::Writer::new("pai-talk.service", "pai")];
     let (name, stem) = (MindHearRequest::SERVICE, MindHearRequest::STEM);
     Client::new_private_from(bus, name, stem, crate::bus_out::SOURCE, MIND)
 }

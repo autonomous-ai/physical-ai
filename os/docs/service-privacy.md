@@ -218,18 +218,18 @@ the new runtime's ordinary readiness checks again.
 ([second-voice.md](second-voice.md)) hears every one, the only route since
 Gemini Live was removed: on every turn, each admitted line's audio goes to speech
 to text (the relay's `/ws/audio/transcriptions`, or Deepgram directly with
-`deepgram_credential_file`). Its words go to `pai-mind` on the lamp, never from the
+`deepgram_credential_file`). Its words go to `pai-talk` on the lamp, never from the
 voice to a text model: the mind asks the lamp's model through the relay, or the
-provider of a person's own key ([mind.md](mind.md), "The model"). The answer's text
+provider of a person's own key ([talk.md](talk.md), "The model"). The answer's text
 goes from the voice to speech (ElevenLabs or OpenAI's voice, or Google's with
 `PAI_SECOND_SPEECH=gemini`); the model's search queries
 go to DeepSeek's search, OpenRouter's (Exa), or the service `search_url`
 names, and a page it asks to read to DeepSeek's fetch. With `PAI_MEMORY_NIGHTLY=on`
 (the product), a day's talk of each person the lamp knows (text only) goes once to
 the same DeepSeek model through the relay, for the memory's nightly pass
-([memory.md](memory.md)). Beside all this `pai-thought`, which thinks all the time,
+([memory.md](memory.md)). Beside all this `pai-think`, which thinks all the time,
 sends the lamp's other model through the relay what was heard and the newest camera
-pictures ([thought.md](thought.md)). A mute or a privacy change ends a line there
+pictures ([think.md](think.md)). A mute or a privacy change ends a line there
 too: an authority with no owner retires the request, which closes its
 speech-to-text socket (the reviewer on #1686).
 
@@ -315,7 +315,7 @@ rename and that person's yes.
 
 ## What the weather asks
 
-Since 24 Dec 2026 the lamp calls no weather service itself: `pai-mind` looks
+Since 24 Dec 2026 the lamp calls no weather service itself: `pai-talk` looks
 the weather up through `pai-search`, as anything else ([programs/pai-search.md](programs/pai-search.md)).
 Open-Meteo, its DNS-over-HTTPS lookup and the backup service, MET Norway, went
 with the voice's own chat.

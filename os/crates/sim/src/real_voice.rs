@@ -71,7 +71,7 @@ const PASSED_NAMES: [&str; 19] = [
     "no_proxy",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
-    // The voice tells pai-expression its timing only with this on (the virtual lamp sets it where expression runs).
+    // The voice tells pai-mood its timing only with this on (the virtual lamp sets it where expression runs).
     "PAI_EXPRESSION_OUT",
 ];
 /// And the names that start with one of these.
@@ -1036,7 +1036,7 @@ pub fn prepare_second(setup: &Setup, keys: &SecondKeys) -> io::Result<Launch> {
         // asks this one). A test ties it to pai-voice's `DEEPSEEK_MODEL`.
         "llm_model": DEEPSEEK_MODEL,
         "llm_credential_file": deepseek,
-        // The same address, so that pai-mind (`--brain`) asks it as DeepSeek, without its thinking, as on a lamp.
+        // The same address, so that pai-talk (`--brain`) asks it as DeepSeek, without its thinking, as on a lamp.
         "deepseek_base_url": deepseek_base,
         "deepgram_credential_file": deepgram,
         "tts_provider": keys.speech.name(),
@@ -2720,8 +2720,8 @@ mod tests {
                 .starts_with("https://deepseek.")
         );
         assert_eq!(second["tts_base_url"], "https://api.elevenlabs.io/v1");
-        // pai-mind reads the same file (`--brain`): the developer's own DeepSeek with their own key, its thinking off.
-        let mind = pai_mind::model::Settings::read(&home.path.join("second.json")).unwrap();
+        // pai-talk reads the same file (`--brain`): the developer's own DeepSeek with their own key, its thinking off.
+        let mind = pai_talk::model::Settings::read(&home.path.join("second.json")).unwrap();
         let route = mind.route().unwrap();
         assert!(route.deepseek && route.url.starts_with("https://deepseek."));
         assert_eq!(

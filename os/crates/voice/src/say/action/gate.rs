@@ -11,7 +11,7 @@
 //! - **A person's:** from a unit that speaks for a person (the app's
 //!   `pai-cloud` and `pai-control`, and the voice's own parts, which say
 //!   only a person's or an owed line), or one whose claim says `person` from
-//!   `pai-mind` (the line said to the lamp) or `pai-controls`. No scope
+//!   `pai-talk` (the line said to the lamp) or `pai-controls`. No scope
 //!   holds it.
 //! - **Owed:** `pai-seen`'s line said back to a person's yes. Never held.
 //! - **Weighed already:** `pai-skills`' says, as it weighs each run before
@@ -36,7 +36,7 @@ pub(super) const HELD: &str = "held";
 
 /// The part that weighed its run before it asked.
 const SKILLS: &str = "pai-skills.service";
-const MIND: &str = "pai-mind.service";
+const MIND: &str = "pai-talk.service";
 /// Asks for the lamp's minds, each act weighed as the mind's.
 const ACT: &str = "pai-act.service";
 const CONTROLS: &str = "pai-controls.service";

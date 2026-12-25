@@ -138,7 +138,7 @@ DROPIN=zz-trial.conf
 # trial's own root-only set-aside folder, @UNIT_DIR@ is where drop-ins go
 # (units a trial installs go there too, gone at a reboot), @ETC@ is
 # TRIALS_ETC, @EXPRESSION_ARGV@, @EXPRESSION_USER@, @EXPRESSION_GROUP@ and
-# @BUS_ROOT@ are pai-expression's command line, user, group and --bus-root,
+# @BUS_ROOT@ are pai-mood's command line, user, group and --bus-root,
 # @BUS@ is pai-bus. CAUSE's keepfile
 # takes them too.
 # ---------------------------------------------------------------------------
@@ -554,14 +554,14 @@ placeholders() { # TEXT: with the @...@ names filled from the running units
   text=${text//@UNIT_DIR@/$UNIT_DIR}
   text=${text//@ETC@/$ETC}
   if [[ $text == *@EXPRESSION_* || $text == *@BUS_ROOT@* ]]; then
-    value=$(exec_argv pai-expression.service)
-    [[ -n $value ]] || { say "pai-expression.service has no ExecStart" >&2; exit 3; }
+    value=$(exec_argv pai-mood.service)
+    [[ -n $value ]] || { say "pai-mood.service has no ExecStart" >&2; exit 3; }
     text=${text//@EXPRESSION_ARGV@/$value}
-    value=$(arg_of pai-expression.service --bus-root)
+    value=$(arg_of pai-mood.service --bus-root)
     text=${text//@BUS_ROOT@/${value:-/run/pai-bus}}
-    value=$(systemctl show pai-expression.service -p User --value 2>/dev/null)
+    value=$(systemctl show pai-mood.service -p User --value 2>/dev/null)
     text=${text//@EXPRESSION_USER@/${value:-root}}
-    value=$(systemctl show pai-expression.service -p Group --value 2>/dev/null)
+    value=$(systemctl show pai-mood.service -p Group --value 2>/dev/null)
     text=${text//@EXPRESSION_GROUP@/${value:-root}}
   fi
   text=${text//@BUS@/$BUS}

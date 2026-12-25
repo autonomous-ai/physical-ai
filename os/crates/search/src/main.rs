@@ -18,11 +18,11 @@ use tokio::net::TcpStream;
 const SERVICE: &str = "search/ask";
 const TYPE: &str = "pai_msgs/SearchAsk";
 /// The thinking, which asks for itself: nobody waits for its answer.
-const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+const THOUGHT: Writer = Writer::new("pai-think.service", "root");
 /// An agent at its work, by its door: it isn't in a talk with somebody either.
 const AGENT: Writer = Writer::new("pai-control.service", "pai");
 const CALLERS: &[Writer] = &[
-    Writer::new("pai-mind.service", "pai"),
+    Writer::new("pai-talk.service", "pai"),
     Writer::new("pai-voice.service", "root"),
     THOUGHT,
     AGENT,

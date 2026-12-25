@@ -1,5 +1,5 @@
 //! The lamp's one breath and what it feels, for the ring at rest (#1670, `docs/creature.md` "Its
-//! inner state": "mood shows only as pace and warmth"). `pai-expression` holds both and `pai-world`
+//! inner state": "mood shows only as pace and warmth"). `pai-mood` holds both and `pai-world`
 //! says them as `world/state`'s `self.mood`: the breath is a little quicker with energy, and the
 //! plain 5.2 s when calm. The ring's resting breath and Expression's head (`alive.rs`) take their
 //! phase from the one breath ([`pai_msgs::MoodBreath::phase_at`]), so the lamp breathes as one; with

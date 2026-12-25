@@ -46,7 +46,7 @@ const SCHEDULE_SERVER: &[pai_bus::Writer] = &[pai_bus::Writer::new("pai-schedule
 /// and back (`pai_schedule::door::WITHIN`).
 const SCHEDULE_WAIT: Duration = Duration::from_millis(1_500);
 /// The longest side of an agent's picture: at this size a model could still
-/// say where a thing is, as the stream's newest picture (`pai-thought`).
+/// say where a thing is, as the stream's newest picture (`pai-think`).
 const SEEN_SIDE: u32 = 800;
 /// How long the eyes have to make that picture: one that took longer is no
 /// picture of now.

@@ -116,17 +116,17 @@ programs subscribe only while they run a step: setup also reads `voice/heard` an
 |---|---|---|---|
 | pai-voice | `mic2/audio` | pai-name | 50/s |
 | pai-name | `name/rising` | pai-voice | per possible call |
-| pai-name | `name/heard` | pai-voice, pai-body, pai-expression, pai-policy, pai-control, setup | per call |
+| pai-name | `name/heard` | pai-voice, pai-body, pai-mood, pai-policy, pai-control, setup | per call |
 | pai-voice | `voice/line` | pai-control | per line |
-| pai-voice | `voice/heard` | pai-control, pai-expression, pai-policy, pai-skills, lamp-update | per line |
-| pai-voice | `voice/state` | pai-control, pai-expression, pai-policy, pai-skills, lamp-update, setup | on change, plus a 1 s heartbeat in the source (0.4/s measured) |
-| pai-voice | `voice/said` | pai-expression, pai-policy, lamp-update | per answer |
-| pai-voice | `voice/sound`, `voice/progress`, `voice/activity` | pai-expression | per answer, 12.5/s, on change |
-| pai-voice | `voice/mute` | pai-control, pai-expression, lamp-update | 1/s |
+| pai-voice | `voice/heard` | pai-control, pai-mood, pai-policy, pai-skills, lamp-update | per line |
+| pai-voice | `voice/state` | pai-control, pai-mood, pai-policy, pai-skills, lamp-update, setup | on change, plus a 1 s heartbeat in the source (0.4/s measured) |
+| pai-voice | `voice/said` | pai-mood, pai-policy, lamp-update | per answer |
+| pai-voice | `voice/sound`, `voice/progress`, `voice/activity` | pai-mood | per answer, 12.5/s, on change |
+| pai-voice | `voice/mute` | pai-control, pai-mood, lamp-update | 1/s |
 | pai-voice | `voice/privacy` | pai-control, pai-ears, pai-seen | 92/s |
-| pai-voice | `room/state` | pai-expression, pai-policy | 1/s |
-| pai-controls | `controls/state`, `controls/touch`, `controls/gesture` | pai-voice, pai-control, pai-expression, setup | 49/s, per touch |
-| pai-ears | `ears/level`, `ears/classes`, `ears/sudden` | setup, pai-control, pai-skills, pai-expression | 10/s, 2/s, per sound |
+| pai-voice | `room/state` | pai-mood, pai-policy | 1/s |
+| pai-controls | `controls/state`, `controls/touch`, `controls/gesture` | pai-voice, pai-control, pai-mood, setup | 49/s, per touch |
+| pai-ears | `ears/level`, `ears/classes`, `ears/sudden` | setup, pai-control, pai-skills, pai-mood | 10/s, 2/s, per sound |
 | pai-tasks | `tasks/status` | pai-voice, pai-skills | on change |
 | pai-policy | `policy/decisions` | pai-skills | per decision |
 
@@ -136,7 +136,7 @@ computer's turn. The transcribed words decide nothing. For 20 s after the lamp's
 own words, after an answer *and after its own reminders*, the person just talks
 (the product owner's ruling, #9133).
 
-**Body language.** pai-expression listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
+**Body language.** pai-mood listens to 16 topics, plus optional ones (18 on lamp-dbda): the voice's state, sound
 and activity, faces, touch, sudden sounds, the room. It sends the pose on
 `expression/body` to pai-body, which moves the servos and reports
 `body/joint_states` at 12.5/s. A move the reply chose (a nod, a look) is a direct
@@ -154,7 +154,7 @@ with no slower answers.
  SENSES                    DECIDERS (each with its own rules)              ACTORS
  pai-name (wake) ─┐        pai-voice: answer? ──────► DeepSeek ──► reply / actions ─┐
  pai-ears ────────┤        pai-skills: remind / nudge? ─────────────► speaks ───────┤
- pai-eyes ────────┼─topics─► pai-expression: body language ─────────► body / light ─┼──► the person
+ pai-eyes ────────┼─topics─► pai-mood: body language ─────────► body / light ─┼──► the person
  pai-controls ────┤        pai-body: perk up (reflex) ──────────────► servos ───────┤
  pai-tasks ───────┘        pai-policy (Jev): attention ──► logged only              │
                     ◄──────── no shared world · no feedback · no goals ◄──────────────┘

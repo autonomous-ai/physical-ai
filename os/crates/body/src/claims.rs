@@ -712,7 +712,7 @@ fn peer(exe: &std::path::Path, body: &std::path::Path) -> Option<&'static str> {
     use std::os::unix::fs::MetadataExt;
     let actual = exe.metadata().ok()?;
     [
-        ("pai-mind", "pai-mind.service"),
+        ("pai-talk", "pai-talk.service"),
         ("pai-act", "pai-act.service"),
     ]
     .into_iter()
@@ -1483,13 +1483,13 @@ mod simulated_tests {
         let root = std::env::temp_dir().join(format!("body-peer-{}", std::process::id()));
         std::fs::create_dir(&root).unwrap();
         let body = root.join("pai-body");
-        let mind = root.join("pai-mind");
+        let mind = root.join("pai-talk");
         let skills = root.join("pai-skills");
         let act = root.join("pai-act");
         for file in [&body, &mind, &skills, &act] {
             std::fs::write(file, b"fixture").unwrap();
         }
-        assert_eq!(peer(&mind, &body), Some("pai-mind.service"));
+        assert_eq!(peer(&mind, &body), Some("pai-talk.service"));
         assert_eq!(peer(&skills, &body), None, "a skill asks pai-act");
         assert_eq!(peer(&act, &body), Some("pai-act.service"));
         assert_eq!(peer(&body, &body), None);
@@ -1581,7 +1581,7 @@ mod person_tests {
             taken(unit, &ask(Priority::Skill, Some("s1"))),
             Ok(("nod", Priority::Skill))
         );
-        assert_eq!(taken("pai-mind.service", &person), Err(REFUSED));
+        assert_eq!(taken("pai-talk.service", &person), Err(REFUSED));
         for own in [&person, &ask(Priority::Skill, Some("s1"))] {
             assert_eq!(taken("pai-skills.service", own), Err(REFUSED));
         }

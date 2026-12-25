@@ -575,7 +575,7 @@ hạn mức. Khi đó mô hình không được nói những ngày còn lại kh
 
 ## Điều đã kể xếp trước điều đã hỏi (`told_first`)
 
-`pai-mind` gửi `"told_first":true` trong mọi `recall`: khi tìm theo từ, các lượt mà câu nghe được
+`pai-talk` gửi `"told_first":true` trong mọi `recall`: khi tìm theo từ, các lượt mà câu nghe được
 kết thúc bằng "?" đứng sau mọi kết quả khớp khác, để một câu hỏi được hỏi nhiều lần không tự chiếm hết
 phần gợi lại của chính nó. Các mục, `limit` và `max_bytes` không đổi. Không có trường này thì như trước.
 
@@ -3633,9 +3633,9 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `remember` |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
-| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
-| `memory/remember` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked, at_unix_ms, text, person?}`: điều người đó dặn đèn từ nay về sau ("đừng bao giờ báo thời tiết", "hãy làm cướp biển"); không có `person` thì là của căn phòng; một dòng tối đa 280 ký tự, không bao giờ bị cắt (`pai_msgs::memory_asked`). Giữ cùng chỗ với các quy tắc của voice (`r-<hex>`), nên những điều đã dặn trước đây nằm trong cùng danh sách, bỏ các dấu đứng trước. Không bao giờ có trong recall. Mất khi quên người đó |
-| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked_back, id, person?}`: bỏ một điều khỏi danh sách đó; `removed` là 0 khi người đó không dặn gì dưới id ấy |
+| `memory/forget` | như trên | pai-talk.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
+| `memory/remember` | như trên | pai-talk.service chạy bằng `pai` | `{op: asked, at_unix_ms, text, person?}`: điều người đó dặn đèn từ nay về sau ("đừng bao giờ báo thời tiết", "hãy làm cướp biển"); không có `person` thì là của căn phòng; một dòng tối đa 280 ký tự, không bao giờ bị cắt (`pai_msgs::memory_asked`). Giữ cùng chỗ với các quy tắc của voice (`r-<hex>`), nên những điều đã dặn trước đây nằm trong cùng danh sách, bỏ các dấu đứng trước. Không bao giờ có trong recall. Mất khi quên người đó |
+| `memory/forget` | như trên | pai-talk.service chạy bằng `pai` | `{op: asked_back, id, person?}`: bỏ một điều khỏi danh sách đó; `removed` là 0 khi người đó không dặn gì dưới id ấy |
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
 | `memory/forget` | như trên | pai-control.service chạy bằng pai | Chỉ `forget_app_facts` kèm nguồn của ứng dụng đã cài |
 

@@ -1,4 +1,4 @@
-//! A stand-in for the stream (`pai-thought`, through `pai-choice`) in the program's tests:
+//! A stand-in for the stream (`pai-think`, through `pai-choice`) in the program's tests:
 //! each run a skill's own trigger offered (told `triggered` then `asked` on `skills/events`,
 //! as a trigger's run with a question is) is asked for on `skills/run` as soon as nothing else
 //! is under way, one at a time, once for each moment (its `triggered` line: an item's names

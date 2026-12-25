@@ -64,7 +64,7 @@ impl FocusSeen {
 
 /// What pai-world reads of `hearing/line`: which line, whether it is over,
 /// whether someone was turned to the lamp as it was said, and that it had words. What was said and how it sounded are for
-/// `pai-thought` alone (contract 0.42): this shape has no field for them,
+/// `pai-think` alone (contract 0.42): this shape has no field for them,
 /// so they are never kept here.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineSeen {

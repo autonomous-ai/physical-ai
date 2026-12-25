@@ -3,7 +3,7 @@
 //!     PAI_STOP_MODELS=DIR PAI_STOP_SOUND=stop.wav \
 //!         cargo test -p pai-stop --test program -- --ignored --nocapture
 //!
-//! With `PAI_STOP_CALL` naming a built `pai-mind`, its judge runs beside it
+//! With `PAI_STOP_CALL` naming a built `pai-talk`, its judge runs beside it
 //! and what it makes of each hearing is printed and checked too.
 //!
 //! The clip is 16 kHz, one channel, 16 bits, raw or WAV, and holds one word.
@@ -106,7 +106,7 @@ fn played(
             .unwrap();
         // The last topic it subscribes to.
         while bus.subscribers("hearing/line").unwrap().is_empty() {
-            assert!(Instant::now() < up_by, "pai-mind never listened");
+            assert!(Instant::now() < up_by, "pai-talk never listened");
             std::thread::sleep(Duration::from_millis(10));
         }
         Running(call)

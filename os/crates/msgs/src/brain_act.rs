@@ -352,7 +352,7 @@ impl ActAskReply {
         pai_bus::Writer::new(Self::APP, "pai"),
         pai_bus::Writer::new(Self::BRIDGE, "pai"),
     ];
-    const TALKER: &str = "pai-mind.service";
+    const TALKER: &str = "pai-talk.service";
     const SKILLS: &str = "pai-skills.service";
     const VOICE: &str = "pai-voice.service";
     const DOOR: &str = "pai-control.service";

@@ -12,7 +12,7 @@ serde_json.workspace = true
 pai-msgs = { path = "../msgs" }
 
 [dev-dependencies]
-pai-expression = { path = "../expression" }
+pai-mood = { path = "../mood" }
 
 [lints]
 workspace = true

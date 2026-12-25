@@ -14,7 +14,7 @@ use std::{io, path::Path, time::Duration};
 const VOICE: Writer = Writer::new("pai-voice.service", "root");
 const CLOUD: Writer = Writer::new("pai-cloud.service", "pai");
 const CONTROL: Writer = Writer::new("pai-control.service", "pai");
-/// Brain v3's mind (`pai-mind`, run as `pai`): it recalls, takes
+/// Brain v3's mind (`pai-talk`, run as `pai`): it recalls, takes
 /// what was recalled ahead of the turn (`crate::ahead`), keeps what a person
 /// asks it to keep (`remember`) and journals each line it answers (`append`,
 /// on `memory/remember`: the talk has no other writer in Brain v3, the PM's
@@ -22,7 +22,7 @@ const CONTROL: Writer = Writer::new("pai-control.service", "pai");
 /// person asks (`forget_about`, contract 0.105). It also keeps what a person
 /// asks of the lamp from then on (`asked`) and takes one back (`asked_back`,
 /// `crate::asked`). No other forget.
-const MIND: Writer = Writer::new("pai-mind.service", "pai");
+const MIND: Writer = Writer::new("pai-talk.service", "pai");
 /// `memory/person`'s one caller (#10709's A42): `pai-skills`, run as `pai`,
 /// for a skill's read gate.
 const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
@@ -30,7 +30,7 @@ const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// `memory/page`'s one caller (piece 13), and, for its opening, a caller of
 /// `memory/recall` too. Its one write is a moment kept for good with its
 /// picture (`memory/remember`'s `moment`, contract 0.103).
-const THOUGHT: Writer = Writer::new("pai-thought.service", "root");
+const THOUGHT: Writer = Writer::new("pai-think.service", "root");
 /// The tasks' runner, the night's tidy among its runs: a person's routines (`memory/routines`).
 const TASKS: Writer = Writer::new("pai-tasks.service", "pai");
 /// What `pai-learn` learns about the people (contract 0.100), root's as the
@@ -410,7 +410,7 @@ impl Server {
             }
             return false;
         }
-        // A page (piece 13): to the stream, and to `pai-mind` and
+        // A page (piece 13): to the stream, and to `pai-talk` and
         // `pai-learn` (contract 0.100), from the pages, never the store. No
         // page is an empty text, not an error.
         if op == Operation::Page {

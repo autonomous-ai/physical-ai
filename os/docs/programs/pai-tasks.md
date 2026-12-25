@@ -4,7 +4,7 @@
 
 It hands long work to an agent, such as a coding agent on the person's computer or the lamp's own, and follows it to the end.
 
-- **The person's yes:** work is prepared first, and starts only after a fresh yes. A yes that comes through `pai-act` is checked here against `pai-mind`'s verdict.
+- **The person's yes:** work is prepared first, and starts only after a fresh yes. A yes that comes through `pai-act` is checked here against `pai-talk`'s verdict.
 - **One start:** the start is saved before it is sent, so a restart never sends the same work twice.
 - **What is known of the work:** what the agent did, asked and answered, and what the person was told.
 - **The agent's part of a skill:** the steps of a skill that need an agent, kept inside limits.
@@ -12,7 +12,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 ## What it never does
 
-- It doesn't decide that work is wanted, or word it: `pai-mind` does.
+- It doesn't decide that work is wanted, or word it: `pai-talk` does.
 - It doesn't say the news aloud: `pai-voice` does.
 - It doesn't do a quick look on the web: `pai-search` does.
 - It doesn't keep a reminder: `pai-schedule` does.
@@ -23,7 +23,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | Topic | Kind | Written by |
 |---|---|---|
-| `call/verdict` | kept | `pai-mind` |
+| `call/verdict` | kept | `pai-talk` |
 | `gate/hold` (the design's; not seen in the code) | kept | `pai-gate` |
 | `world/state` | kept | `pai-world` |
 
@@ -38,7 +38,7 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 | `brain/reply` | – | no program |
 | `brain/run` | – | no program |
 | `brain/turn` | – | no program |
-| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-mind`, `pai-skills`, `pai-thought`, `pai-world` |
+| `robot/outcome` | event | `pai-act`, `pai-cloud`, `pai-control`, `pai-skills`, `pai-talk`, `pai-think`, `pai-world` |
 | `skills/tasks` | – | `pai-peek` |
 | `tasks/approvals` | – | no program |
 | `tasks/engines` | – | no program |
@@ -50,9 +50,9 @@ It hands long work to an agent, such as a coding agent on the person's computer 
 
 | It answers | Asked by |
 |---|---|
-| `tasks/prepare` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
-| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
-| `tasks/status` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-mind` |
+| `tasks/prepare` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-talk` |
+| `tasks/run` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-talk` |
+| `tasks/status` | `pai-act`, `pai-cloud`, `pai-control`; not yet: `pai-talk` |
 
 | It asks | Answered by |
 |---|---|
@@ -94,7 +94,7 @@ With either `pai-sim` line, see what is said, where `DIR` is the lamp's folder:
 
     pai-bus --root DIR/bus tap tasks/status
 
-The acceptance scene uses the stand-in, so it tests the asking side (`pai-mind`), not this crate:
+The acceptance scene uses the stand-in, so it tests the asking side (`pai-talk`), not this crate:
 
     python3 os/tools/brain-v3-acceptance/run-scene.py task
 

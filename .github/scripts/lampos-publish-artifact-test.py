@@ -43,7 +43,7 @@ class InventoryTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         packages = [package("pai-update", [("bin", "lamp-update"), ("bin", "lamp-current")]),
                     package("pai-schedule", [("example", "schedule_check")]),
-                    package("pai-expression", [("example", "replay_cost")]),
+                    package("pai-mood", [("example", "replay_cost")]),
                     package("pai-controls", [("example", "replay_cost")])]
         self.meta = {"workspace_members": [p["id"] for p in packages], "packages": packages,
                      "target_directory": str(self.root / "target")}
@@ -178,7 +178,7 @@ class InventoryTests(unittest.TestCase):
         for p in self.meta["packages"][-2:]:
             extra.append(message(p, p["targets"][0], shared))
         self.export(extra + self.messages)
-        self.assertEqual((self.out / "replay_cost").read_text(), "pai-expression:replay_cost")
+        self.assertEqual((self.out / "replay_cost").read_text(), "pai-mood:replay_cost")
         self.check_sums(self.out)
 
     def test_shared_example_alone_is_insufficient(self):
@@ -204,7 +204,7 @@ class CargoRegression(unittest.TestCase):
             env.pop("CARGO_TARGET_DIR", None)
             (root / "Cargo.toml").write_text('[workspace]\nmembers=["updater","schedule","expression","controls"]\nresolver="2"\n')
             for directory, name in (("updater", "pai-update"), ("schedule", "pai-schedule"),
-                                    ("expression", "pai-expression"), ("controls", "pai-controls")):
+                                    ("expression", "pai-mood"), ("controls", "pai-controls")):
                 crate = root / directory
                 (crate / "src").mkdir(parents=True)
                 (crate / "Cargo.toml").write_text(f'[package]\nname="{name}"\nversion="0.1.0"\nedition="2021"\n')
@@ -239,7 +239,7 @@ class CargoRegression(unittest.TestCase):
             self.assertTrue(any(value.get("fresh") is True and value.get("target", {}).get("name") == "lamp-current"
                                 for value in map(json.loads, workspace_log.read_text().splitlines())))
             selected = [build("schedule.jsonl", "-p", "pai-schedule", "--example", "schedule_check", "--target-dir", "target/lampos-artifact-examples"),
-                        build("expression.jsonl", "-p", "pai-expression", "--example", "replay_cost", "--target-dir", "target/lampos-artifact-examples")]
+                        build("expression.jsonl", "-p", "pai-mood", "--example", "replay_cost", "--target-dir", "target/lampos-artifact-examples")]
             output = root / "out"
             # Exercise the actual exporter CLI, including its metadata command.
             env["PATH"] = str(Path(CARGO).parent) + os.pathsep + env.get("PATH", "")

@@ -1,7 +1,7 @@
 //! Integration with Expression's public catalogue, using invented geometry.
 
-use pai_expression::{Behaviour, Catalogue};
 use pai_lean::{Angles, Clip, Model, OffsetFrame, Verdict};
+use pai_mood::{Behaviour, Catalogue};
 use pai_msgs::{BodyOffsets, Voice};
 
 const MASKS: [[bool; 5]; 2] = [[true; 5], [true, false, false, true, true]];

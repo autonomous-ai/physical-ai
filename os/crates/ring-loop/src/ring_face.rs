@@ -470,7 +470,7 @@ impl Face {
 
     /// What the lamp feels, from `world/state` ([`crate::ring_mood`]), or
     /// `None`: at rest the breath of the light goes deeper when lively and
-    /// smaller when low, as the head's does (`pai_expression::feeling`).
+    /// smaller when low, as the head's does (`pai_mood::feeling`).
     /// Never brighter than the light's own breath.
     pub fn feels(&mut self, felt: Option<Dials>) {
         self.felt = felt;
@@ -859,7 +859,7 @@ impl Face {
 /// at the lamp's one breath's phase where Mood keeps it (#1670,
 /// [`Face::breath`]), else the boot clock's seconds within the hour over
 /// 5.2 s, as it always was. Expression's head takes the same
-/// (`pai_expression::Breath::share_at`), so the two breathe as one.
+/// (`pai_mood::Breath::share_at`), so the two breathe as one.
 pub fn resting_breath(breath: Option<(f64, f32)>, now_us: u64) -> f32 {
     match breath {
         Some((phase, _)) => 0.5 - 0.5 * (TAU * phase as f32).cos(),
@@ -1035,7 +1035,7 @@ const SPEAKING_LEAST_HIGH: f32 = 0.50;
 
 /// The Speaking face with what the lamp feels: its colour goes with the
 /// feeling's warmth and its least glow with its height, as the light at rest
-/// does (`pai_expression::glow`). Joy keeps more light between the words and sorrow less; the
+/// does (`pai_mood::glow`). Joy keeps more light between the words and sorrow less; the
 /// loudest word reaches the colour's full glow with any feeling.
 fn speaking(felt: Option<Dials>) -> ([f32; 3], f32) {
     let Some(felt) = felt else {

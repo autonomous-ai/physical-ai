@@ -163,8 +163,8 @@ runs the same ones, and the voice runs the link's own again at each read):
 
 ## The mind: the same tools, once it answers
 
-`pai-mind` offers a running app's tools too, on every line it answers
-(`crates/mind/src/app_tools.rs`; [mind.md](mind.md), "What it asks"). Held as
+`pai-talk` offers a running app's tools too, on every line it answers
+(`crates/talk/src/app_tools.rs`; [talk.md](talk.md), "What it asks"). Held as
 below: the same names, checks, frame, bound (1,536 bytes), 5 s wait, `phrases`
 rule and `tools` in a result, and no `outside` tool. Different: there is no
 section in the notes, only each function's own description; a turn is not

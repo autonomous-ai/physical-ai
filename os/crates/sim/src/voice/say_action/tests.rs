@@ -1,9 +1,9 @@
 use super::*;
 use pai_msgs::LineBy;
 
-/// A claim as `pai-mind` makes one for its own line at an opening: `skill`, on the host's clock.
+/// A claim as `pai-talk` makes one for its own line at an opening: `skill`, on the host's clock.
 fn minds_claim(priority: &str, until_in_us: u64) -> Value {
-    json!({"source": "pai-mind", "priority": priority, "clock_id": host_clock(),
+    json!({"source": "pai-talk", "priority": priority, "clock_id": host_clock(),
         "until_us": pai_ipc::monotonic_us() + until_in_us})
 }
 
@@ -62,7 +62,7 @@ fn an_ask_is_checked_at_the_door_as_the_real_voice_checks_it() {
         "invalid_ask_id"
     );
     assert_eq!(
-        refused("d-1-s1", json!({"claim": {"source": "pai-mind"}})),
+        refused("d-1-s1", json!({"claim": {"source": "pai-talk"}})),
         "invalid_claim"
     );
     assert_eq!(
@@ -111,7 +111,7 @@ fn a_say_ends_as_the_real_voice_tells_it() {
         )
     };
     assert_eq!(ended(true, None), (Went::Did, None, None));
-    let by = Some("pai-mind".to_owned());
+    let by = Some("pai-talk".to_owned());
     assert_eq!(
         ended(true, Some("cancelled")),
         (Went::Cut, Some("cancelled".into()), by.clone())
@@ -140,7 +140,7 @@ fn door(name: &str) -> (std::path::PathBuf, Bus, pai_bus::action::Client) {
         let bus = bus.clone();
         thread::spawn(move || {
             // Named, as on a virtual lamp the parts' table names it: who asked may cancel.
-            let unit = "pai-mind.service";
+            let unit = "pai-talk.service";
             let caller = pai_bus::service::Caller {
                 pid: std::process::id(),
                 uid: 0,

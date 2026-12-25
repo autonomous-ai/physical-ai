@@ -109,7 +109,7 @@ pub const VOICE_UNIT: &str = "pai-voice.service";
 /// The unit that answers a person's lines on their own model: restarted with
 /// the voice after a model key's change, which its `LoadCredential=` copies
 /// only at its start.
-pub const MIND_UNIT: &str = "pai-mind.service";
+pub const MIND_UNIT: &str = "pai-talk.service";
 /// Phonon's unit (#8754): restarted with the voice, so it starts on the
 /// person's choice (its `ConditionPathExists=` on [`pai_msgs::phonon::CHOSEN_FILE`])
 /// and stops when it is removed. A lamp without the unit says so in the

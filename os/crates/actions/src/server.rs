@@ -463,6 +463,6 @@ mod callers {
     #[test]
     fn the_minds_ask_through_the_action_layer() {
         assert!(CALLERS.contains(&Writer::new("pai-act.service", "pai")));
-        assert!(!CALLERS.contains(&Writer::new("pai-mind.service", "pai")));
+        assert!(!CALLERS.contains(&Writer::new("pai-talk.service", "pai")));
     }
 }

@@ -1,6 +1,6 @@
 # Finishing a holding-only answer (#1579)
 
-**Removed.** It went with the voice's own chat (24 Dec 2026): `pai-mind` answers
+**Removed.** It went with the voice's own chat (24 Dec 2026): `pai-talk` answers
 every line, and no unit sets `PAI_HOLDING_ANSWER`. What follows is how it worked.
 
 With `PAI_HOLDING_ANSWER=on`, a Gemini reply to heard input that ends after

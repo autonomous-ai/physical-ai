@@ -928,7 +928,7 @@ impl World {
             .then_some((kind, sure, since))
     }
 
-    /// `world/doing` as of `now_us`, for `pai-mind` alone: the kind of the
+    /// `world/doing` as of `now_us`, for `pai-talk` alone: the kind of the
     /// nearest person, or cleared.
     pub fn doing_view(&mut self, now_us: u64) -> WorldDoing {
         let Some((kind, sure, since)) = self.doing_now_held(now_us) else {

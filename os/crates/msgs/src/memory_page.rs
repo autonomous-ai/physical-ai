@@ -1,7 +1,7 @@
 //! `memory/page` (the Dec 22 build's piece 13, #11876 c7959683023): what the
 //! lamp remembers, as plain pages, for the stream's opening. `pai-memory`
 //! keeps the pages (one for each day, each person, the place and itself) and
-//! is their only writer. Its one named caller is `pai-thought.service`, which
+//! is their only writer. Its one named caller is `pai-think.service`, which
 //! puts yesterday's page and the person's page into the opening. The service
 //! is private: only the server subscribes, and the reply goes to that caller
 //! alone, as `memory/person`'s does.
@@ -20,7 +20,7 @@
 //! the lamp talks with (contract 0.100), one `- sentence` a line: with `who`, one person's, and
 //! without, the room's, from what was said by nobody known. Written by
 //! `memory/remember`'s `learned` op from `pai-learn.service` alone. Besides
-//! the stream, `pai-mind.service` and `pai-learn.service` may ask for it.
+//! the stream, `pai-talk.service` and `pai-learn.service` may ask for it.
 use serde::{Deserialize, Serialize};
 
 /// The service's name on the bus.

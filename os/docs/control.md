@@ -155,7 +155,7 @@ this list (the schema's gesture `examples`) in step with the clips.
 **Feelings** (`express`, `crates/control/src/feelings.rs`): the `feelings`
 skill's three moves (`skills/feelings/skill.toml`), each with a light
 of its own. These three are an app's to ask for; the lamp's own twelve feelings, and
-their lights, are `pai-expression`'s ([alive.md](alive.md)). `glad`
+their lights, are `pai-mood`'s ([alive.md](alive.md)). `glad`
 is the `glad-lift` move, and the light breathing every 6 s for 12 s; `lively` is
 `perk`, breathing every 4 s for 8 s; `low` is `low-droop`, steady for 20 s.
 - **The move** is compiled in from `skills/feelings/moves` (pai-control's

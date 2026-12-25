@@ -2935,8 +2935,8 @@ fn an_agents_act_names_its_work_and_never_who_asked() {
     assert!(ask("talk", ().into(), "body", None));
     let may = pai_msgs::ActAskReply::may_ask;
     for (unit, from, asks) in [
-        ("pai-mind.service", ActFrom::Talk, true),
-        ("pai-mind.service", ActFrom::Agent, false),
+        ("pai-talk.service", ActFrom::Talk, true),
+        ("pai-talk.service", ActFrom::Agent, false),
         ("pai-control.service", ActFrom::Agent, true),
         ("pai-control.service", ActFrom::Talk, false),
         ("pai-control.service", ActFrom::App, true),

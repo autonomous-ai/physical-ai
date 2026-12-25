@@ -955,7 +955,7 @@ fn with_the_switch_off_a_gemini_voice_key_changes_nothing() {
 /// writes: no other product unit loads the folder whole or names a voice's
 /// file, so no agent runtime and no other part running as `lampos`
 /// (`pai-cloud`, `pai-tasks`, the skills) can read them. Another unit may
-/// load a model service's own files one by one (#8742, pai-cloud; pai-mind),
+/// load a model service's own files one by one (#8742, pai-cloud; pai-talk),
 /// never a voice's.
 #[test]
 fn the_own_voice_keys_are_read_by_the_voice_alone() {
@@ -1008,7 +1008,7 @@ fn the_own_voice_keys_are_read_by_the_voice_alone() {
 /// `--own-keys %d` reads them as the folder's.
 #[test]
 fn the_minds_unit_loads_every_model_services_files() {
-    let unit = include_str!("../../../../deploy/product/pai-mind.service");
+    let unit = include_str!("../../../../deploy/product/pai-talk.service");
     assert!(unit.contains("User=pai\n") && unit.contains(" --own-keys %d"));
     let mut files = Vec::new();
     for model in pai_msgs::own_model::PRECEDENCE {
@@ -1034,7 +1034,7 @@ fn the_minds_unit_loads_every_model_services_files() {
 /// of its private services' folders to `pai` before the program starts.
 #[test]
 fn the_minds_unit_takes_over_every_folder_a_root_mind_left() {
-    let unit = include_str!("../../../../deploy/product/pai-mind.service");
+    let unit = include_str!("../../../../deploy/product/pai-talk.service");
     let names: Vec<&str> = [
         pai_msgs::MindHearRequest::SERVICE,
         pai_msgs::MindMomentRequest::SERVICE,

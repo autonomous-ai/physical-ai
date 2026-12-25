@@ -901,7 +901,7 @@ fn the_owners_name_is_memorys_credential_and_only_skills_asks_it() {
     assert_eq!(server.owner_person().name, None, "two lines");
 }
 
-/// Piece 13: `memory/page` answers the stream (`pai-thought`) alone, from
+/// Piece 13: `memory/page` answers the stream (`pai-think`) alone, from
 /// the pages, and a note `pai-act` hands over is on today's page when the
 /// stream next asks for it.
 #[test]
@@ -1500,8 +1500,8 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
     let told = page.call("p1", &json!({"page":"moments"}), WAIT).unwrap();
     let told = told["text"].as_str().unwrap();
     assert!(told.ends_with("A birthday (felt happy)\n"), "{told}");
-    // The stream's own hand-over (`pai_thought::moment::hand`), as `pai-thought` sends it.
-    let ready = pai_thought::moment::Ready {
+    // The stream's own hand-over (`pai_think::moment::hand`), as `pai-think` sends it.
+    let ready = pai_think::moment::Ready {
         id: "s-7".into(),
         moment: pai_msgs::memory_moment::Moment {
             op: pai_msgs::memory_moment::OP.into(),
@@ -1511,7 +1511,7 @@ fn the_stream_has_a_moment_kept_with_its_picture() {
         },
         jpeg: jpeg.clone(),
     };
-    assert_eq!(pai_thought::moment::hand(&mut remember, &ready), Ok(()));
+    assert_eq!(pai_think::moment::hand(&mut remember, &ready), Ok(()));
     let file = kept_in.join(format!("{}.jpg", NOW + 1_000));
     assert_eq!(fs::read(file).unwrap(), jpeg);
     let told = page.call("p2", &json!({"page":"moments"}), WAIT).unwrap();

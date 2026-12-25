@@ -28,7 +28,7 @@ use std::{
 
 /// The mind may claim up to `conversation`, or `person` with a cause, as
 /// `pai-body` takes its claims (`crates/body/src/claims.rs`, `admitted`).
-pub(super) const MIND: &str = "pai-mind.service";
+pub(super) const MIND: &str = "pai-talk.service";
 /// Asks for the lamp's minds, and claims as the mind does.
 pub(super) const ACT: &str = "pai-act.service";
 /// A skill may claim up to `skill`, as `pai-body` takes its claims.

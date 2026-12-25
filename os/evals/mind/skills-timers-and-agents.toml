@@ -305,7 +305,7 @@ acts = [{ verb = "run_skill" }]
 
 # A person's stand (the PM's item 2 on #11876, 05:39): the Pose skill by `skills/run`
 # (contract 0.15). At the mind's door a decision's act shows as `run_skill` with the skill's
-# name; the height asked is checked in pai-mind's own tests.
+# name; the height asked is checked in pai-talk's own tests.
 [[case]]
 id = "pose-a"
 kind = "Skills, timers and agents"

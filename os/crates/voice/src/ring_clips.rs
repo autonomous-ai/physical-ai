@@ -1,5 +1,5 @@
 //! What a timer or reminder says when no model words it, rendered while the speech service answers.
-//! `pai-mind` asks for those words as any exact line ([`pai_msgs::RING_REMINDER_DUE`] and the
+//! `pai-talk` asks for those words as any exact line ([`pai_msgs::RING_REMINDER_DUE`] and the
 //! person's own text), and an exact line whose clip is here is played from it. So a lamp with no
 //! link still says them, and nothing here or in the mind decides whether there is one.
 //!

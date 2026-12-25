@@ -4,7 +4,7 @@
 //! `pai-gate.service` alone, by datagram only, as a stop is.
 //!
 //! `own` is not taken here: the lamp asleep is Expression's to keep quiet
-//! (`pai-expression`), and its body still breathes and folds.
+//! (`pai-mood`), and its body still breathes and folds.
 
 use pai_bus::{Bus, Subscriber};
 use pai_msgs::{GateHold, GateScope, GateStop};

@@ -6,7 +6,7 @@ Files and lines are at `first/brain-v3` `13b33536bd`, under `os/crates/voice/src
 
 ## The fates
 
-- **Mind.** It shapes the words, or what the model is told or offered. `pai-mind` does that now ([mind.md](mind.md)).
+- **Mind.** It shapes the words, or what the model is told or offered. `pai-talk` does that now ([talk.md](talk.md)).
 - **Choice.** It decides whether or when the lamp speaks or acts unprompted, or which of two wants goes first. `pai-choice` does that now ([choice.md](choice.md)).
 - **Contract.** It is a rule of [the contract](brain-v3-contract.md) now: a claim, a consent, or a rule for a message.
 - **Kept.** It stays in code, named: one of [the twelve rules](brain-v3-rules-in-code.md) (R1 to R12), or the voice's own hearing and speaking (design, section 5, "What stays in `pai-voice`").
@@ -158,11 +158,11 @@ All of it is the mind's now: it builds its own prompt from the world view, `memo
 | Hook | File:line | What it decides | Fate | # | Switch |
 |---|---|---|---|---|---|
 | `in_echo_tail`, `own_echo::in_tail_with_its_words` | `second_provider.rs:12900`, `second_provider/own_echo.rs:260` | A line begun over the lamp's voice can confirm a waiting send only in the asker's voice | Kept: R12 | 10 | always |
-| `taken`, `declined` (a task's yes) | `second_provider.rs:14104` | A plain yes starts a read-back task; a plain no drops it | Kept: R12 (`pai-mind`'s `tasks.rs`, and `pai-tasks`) | 135, 165 | always |
+| `taken`, `declined` (a task's yes) | `second_provider.rs:14104` | A plain yes starts a read-back task; a plain no drops it | Kept: R12 (`pai-talk`'s `tasks.rs`, and `pai-tasks`) | 135, 165 | always |
 | `take_held_forget`, `hold_forget` | `second_provider.rs:20987`, `:19654` | A forget or keep the model called unasked runs only on the same person's plain yes | Kept: R12 (`pai-memory`) | 128, 131, 145 | `PAI_MEMORY_DOUBT_UNDOES=on` |
 | `held_rename::verdict` | `second_provider/held_rename.rs:183` | A face rename runs only on the asker's yes, never twice | Kept: R12 (`pai-memory`) | 128 | `PAI_NAMES_RENAME_YES=on` |
 | `withheld`, `one_face_refused` | `second_provider.rs:18543` | A line held by a face gap runs no memory call, and one-face changes are refused | Kept: R12 (`pai-memory`) | 132, 133 | `PAI_ONE_FACE_REMINDERS=on` |
-| `after_forget::context` | `second_provider/after_forget.rs:259` | After a forget, the history, recall and pictures are dropped from the next request | Kept: R12 (in `pai-mind`, on `memory/forgot`) | 147 | always |
+| `after_forget::context` | `second_provider/after_forget.rs:259` | After a forget, the history, recall and pictures are dropped from the next request | Kept: R12 (in `pai-talk`, on `memory/forgot`) | 147 | always |
 | `run_writes` read-back | `coordinator.rs:13917` | A skill's held write is read back to the owner alone, never in quiet hours | Kept: R12 (the yes at its tool) | 127 | `PAI_SKILL_WRITES=on` |
 
 ### The lamp's own lines, which the coordinator lets out
@@ -315,7 +315,7 @@ Design section 5 names the agents' work and news as a family that goes from the 
 | `faq_now::add` | `faq_now.rs:56` | The lamp's agent and model are added to `lamp_help`'s answer | Mind | — | — |
 | `SearchPushed::holds` | `search_pushed.rs:153` | After a push on the body, looks are refused for 30 s unless asked in words | Mind; `pai-skills` ends the run | — | `PAI_BUS=on` |
 | `stop_scope::scoped` | `stop_scope.rs:256` | A wellbeing stop's kind is taken from the person's own words | Mind | — | `PAI_USE_SKILL=on` |
-| `read_back`, `pending_note` | `agent_tasks.rs:2072`, `:5181` | Read the task back from the call's answer and ask; each turn, a task waits for a yes for 120 s | Kept: R12 (`pai-tasks`, `pai-mind`'s `tasks.rs`) | 135, 155 | `PAI_TASKS_DIR` |
+| `read_back`, `pending_note` | `agent_tasks.rs:2072`, `:5181` | Read the task back from the call's answer and ask; each turn, a task waits for a yes for 120 s | Kept: R12 (`pai-tasks`, `pai-talk`'s `tasks.rs`) | 135, 155 | `PAI_TASKS_DIR` |
 | `yes_taken`, `declined`, `yes_may_start_now` | `agent_tasks.rs:4533`, `:5426`, `:6353` | A plain yes after a whole read-back, within 120 s, starts the task; a plain no drops it | Kept: R12 (`pai-tasks`, contract line 156) | 135, 165 | `PAI_TASKS_DIR` |
 | `default_agent`, `task_stop::run` | `agent_tasks.rs:2559`, `task_stop.rs:584` | The default agent changes only on the owner's own words; a stop saw only the speaker's own work (gone, 24 Dec: anyone who talks to the lamp may stop work, [0.185](contract/0.185.md)) | Kept: R12 (`pai-tasks`). Not in R12's list: for the PM | — | `PAI_TASKS_DIR` |
 | `services::gate` | `services.rs:1433` | A services call needs a line heard live from the owner, and a new write their face seen saying it | Kept: R12 | 126 | `PAI_SERVICES=on` |

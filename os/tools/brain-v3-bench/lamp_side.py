@@ -806,7 +806,7 @@ def main(argv):
         print(json.dumps({"muted": (mute or {}).get("muted"), "permitted": (privacy or {}).get("permitted")}))
         return 0
     if cmd == "state":
-        # Which arm runs (B's pai-mind is active only under B), the parts' restarts, health, and the
+        # Which arm runs (B's pai-talk is active only under B), the parts' restarts, health, and the
         # person's own controls of the microphones: voice/mute and voice/privacy.
         def run(*a):
             return subprocess.run(a, capture_output=True, text=True).stdout.strip()
@@ -818,7 +818,7 @@ def main(argv):
         health = (latest("robot/health") or {}).get("level")
         mute, privacy = (latest("voice/mute") or {}).get("muted"), (latest("voice/privacy") or {}).get("permitted")
         hearing = "muted" if mute else ("private" if privacy is False else ("open" if mute is False and privacy else None))
-        arm = "B" if run("systemctl", "is-active", "pai-mind") == "active" else "A"
+        arm = "B" if run("systemctl", "is-active", "pai-talk") == "active" else "A"
         print(json.dumps({"arm": arm, "restarts": restarts, "health": health, "hearing": hearing}))
         return 0
     if cmd == "record" and len(argv) == 4:

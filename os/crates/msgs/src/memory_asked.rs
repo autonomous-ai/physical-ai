@@ -10,7 +10,7 @@
 //! - **Taken back:** `memory/forget` `{op: "asked_back", id, person?}` gives `{ok, removed}`, 0 when
 //!   that person asked nothing under that id.
 //!
-//! Both are private, from `pai-mind` alone. `person` is memory's id for them; none is the room's.
+//! Both are private, from `pai-talk` alone. `person` is memory's id for them; none is the room's.
 use serde::{Deserialize, Serialize};
 
 /// Keeps one, on `memory/remember`.

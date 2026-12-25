@@ -380,7 +380,7 @@ struct SkillFile {
     /// The startle's move (#2822): Expression reads it from the installed
     /// file and plays it as its reflex; here it is checked by Expression's
     /// own check, and the skill is never run.
-    startle: Option<pai_expression::startle::Startle>,
+    startle: Option<pai_mood::startle::Startle>,
     /// Local hours when the skill never starts itself.
     quiet: Option<QuietFile>,
     /// The most runs it starts itself a local day (#1685's nudges).
@@ -12932,7 +12932,7 @@ pub fn tools_file(skills: &[Skill]) -> Value {
 /// [`tools_file`] with requested audio said by the caller, for
 /// deterministic tests. Package validation uses the loader and does not
 /// grant execution or advertisement.
-/// `skills` gives, by tool, the skill it runs, for the talker (`pai-mind`),
+/// `skills` gives, by tool, the skill it runs, for the talker (`pai-talk`),
 /// which asks for it by that name on `skills/run`; a `[stop]` function and
 /// `stay_plugged_in` run no skill and aren't in it.
 /// Body and core metadata follow the same enabled/media filters and first

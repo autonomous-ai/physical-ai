@@ -6,7 +6,7 @@ Run on the lamp by live_watch.py, as root, with this file on stdin:
     sudo -n python3 -I - count PAI_BUS SECONDS
 
 It taps `thought/step` and `robot/outcome` for SECONDS with `pai-bus tap`, follows
-`pai-thought`'s journal through the same window as it is written (the lamp's journal is capped and can
+`pai-think`'s journal through the same window as it is written (the lamp's journal is capped and can
 turn over in under an hour), and prints one JSON object. Nothing is written on the
 lamp. The record's answers and the actions' `what` stay in memory and are never printed, except the
 body's and the light's closed words (nod, glance, warm, dim...), which are the lamp's own moves.
@@ -21,11 +21,11 @@ import threading
 import time
 
 TOPICS = ("thought/step", "robot/outcome")
-STEP = re.compile(r"pai-thought: step (\S+): (\w+), (\d+) actions, (\d+) ms")
-REFUSED = re.compile(r"pai-thought: step \S+: refused: ")
-FAILED = re.compile(r"pai-thought: step \S+: failed: ")
-CUT = re.compile(r"pai-thought: step \S+: cut by ")
-UNPUBLISHED = re.compile(r"pai-thought: step \S+: not published: ")
+STEP = re.compile(r"pai-think: step (\S+): (\w+), (\d+) actions, (\d+) ms")
+REFUSED = re.compile(r"pai-think: step \S+: refused: ")
+FAILED = re.compile(r"pai-think: step \S+: failed: ")
+CUT = re.compile(r"pai-think: step \S+: cut by ")
+UNPUBLISHED = re.compile(r"pai-think: step \S+: not published: ")
 CLOSED = {"body": {"nod", "glance", "lean", "look", "turn away"}, "light": {"warm", "dim", "lift", "settle"}}
 CODE = re.compile(r"[a-z0-9_:.-]{1,40}")
 KINDS = ("body", "light", "skill", "talk", "task", "note", "intention", "timer", "search")
@@ -55,7 +55,7 @@ def closed_word(kind, what):
 
 def count(steps, outcomes, journal, seconds):
     """The window's numbers. steps: [(t, payload)]; outcomes: [(t, payload)];
-    journal: pai-thought's lines; seconds: the window's length."""
+    journal: pai-think's lines; seconds: the window's length."""
     hours, minutes = seconds / 3600.0, seconds / 60.0
     out = {"seconds": seconds, "steps": len(steps)}
     causes = {}
@@ -180,7 +180,7 @@ def main(argv):
     start = int(time.time())
     got = {t: [] for t in TOPICS}
     journal = []
-    jproc, jreader = follow(["journalctl", "-u", "pai-thought", "-f", "-n", "0", "--no-pager", "-o", "cat"], journal)
+    jproc, jreader = follow(["journalctl", "-u", "pai-think", "-f", "-n", "0", "--no-pager", "-o", "cat"], journal)
     threads = [threading.Thread(target=tap, args=(pai_bus, t, seconds, got[t])) for t in TOPICS]
     for th in threads:
         th.start()

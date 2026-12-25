@@ -41,7 +41,7 @@ kể cả khi người nói hỏi lại ngay hoặc đèn không nghe thấy tê
 `PAI_SIMPLE_CALL` vẫn điều khiển hiển thị trạng thái nghe, với khoảng
 20 giây sau khi đèn phát lời nói, kể cả thông báo tại đèn. Nếu nhận
 dạng giọng nói hoặc kết nối thất bại trước khi xác định lời gọi, đèn
-vẫn có thể phát `turn_lost`. Khi `pai-mind` không trả lời được, đèn
+vẫn có thể phát `turn_lost`. Khi `pai-talk` không trả lời được, đèn
 nói `turn_lost`; khi mô hình của nó hết hạn mức sử dụng, đèn nói câu hết hạn mức,
 rồi tuyến thoại gửi `DownLineSaid` để không phát thêm `turn_lost` cho cùng một
 lượt.
@@ -425,7 +425,7 @@ mỗi công tắc được xoá cùng mã, kiểm thử và dòng của nó (#91
 
 ## Phần chat riêng của giọng nói đã bỏ (24/12/2026)
 
-`pai-mind` trả lời mọi câu; giọng nói chỉ nghe và nói. Vì vậy các công tắc chỉ
+`pai-talk` trả lời mọi câu; giọng nói chỉ nghe và nói. Vì vậy các công tắc chỉ
 phần chat đó đọc không còn chương trình nào đọc, và đã được bỏ khỏi unit sản phẩm
 cùng dòng của chúng trong [danh mục tiếng Anh](../switches.md). Đó là các công tắc của
 cái nhìn (`PAI_LOOK_*`), của phần tìm trên mạng (`PAI_SECOND_SEARCH`), của phần
@@ -433,7 +433,7 @@ kiểm tra câu trả lời (`PAI_LIVE_FACT_CHECKED`, `PAI_SKILL_CLAIM_CHECKED`)
 câu chờ (`PAI_HOLDING_ANSWER`) và của những điều kể cho mô hình
 (`PAI_AIR_FACTS`, `PAI_HEALTH_FACTS`, `PAI_LIGHT_TOLD`).
 
-Khi mô hình của `pai-mind` hết hạn mức sử dụng, đèn nói điều đó cho mỗi câu được
+Khi mô hình của `pai-talk` hết hạn mức sử dụng, đèn nói điều đó cho mỗi câu được
 nhận, kèm giờ có lại nếu dịch vụ cho biết ("I've hit my usage limit. It comes
 back at 7 AM."). Mọi lỗi khác trước khi có lời nào thì đèn nói `turn_lost`. Đèn
 không còn tự chỉnh ánh sáng, âm lượng, báo giờ hay báo hẹn giờ thay cho mô hình
@@ -1113,7 +1113,7 @@ Giọng nói không còn gửi yêu cầu `{"look_full":ID}` tới mắt hay đ�
 ảnh cũ của mắt. Các biến môi trường từng chỉ đường dẫn đến hai tệp này đã
 bị loại bỏ. Dù dùng tiền tố cũ hay mới, chúng không thể bật chức năng nhìn
 hoặc đổi nguồn ảnh. Từ ngày 24/12/2026
-giọng nói không tự nhìn nữa: `pai-mind` xin ảnh từ mắt. Giọng nói chỉ nói trên
+giọng nói không tự nhìn nữa: `pai-talk` xin ảnh từ mắt. Giọng nói chỉ nói trên
 `voice/camera_permit` khi nào camera được mở (`PAI_EYES_PERMIT_SOCKET`).
 Sau đó đã bỏ khỏi mắt (#10152): ảnh tĩnh riêng của mắt cho cái nhìn. Lời hỏi
 `{"look_full":ID}` (hay `{"look_full":ID,"side":N}`) trên socket permit của
@@ -1511,7 +1511,7 @@ Khi đèn phát tiếng, dừng hoặc bỏ phần đầu, lịch sử này bị
 
 ## Nhịp thở chung (#10529)
 
-`pai-expression` giữ nhịp thở và cảm xúc của đèn, và vòng sáng đọc chúng ở `self.mood` trên
+`pai-mood` giữ nhịp thở và cảm xúc của đèn, và vòng sáng đọc chúng ở `self.mood` trên
 `world/state`, nên cả hai thở cùng một nhịp. Khi dữ liệu hết hạn, cả hai trở về nhịp thở 5,2 s bình
 thường. `pai-mood` đã bị gỡ ngày 23/12/2026.
 

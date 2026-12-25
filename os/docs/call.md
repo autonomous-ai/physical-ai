@@ -1,11 +1,11 @@
 # Was the lamp called? (`call/verdict`)
 
-**It runs inside `pai-mind`,** on a thread of its own (the PM's 21:26 on 24 Dec 2026, #12831). Until
+**It runs inside `pai-talk`,** on a thread of its own (the PM's 21:26 on 24 Dec 2026, #12831). Until
 then it was a program of its own, `pai-call`. That name stays on its journal lines (`pai-call: …`, in
-`pai-mind`'s journal) and `call` on `diagnostics`, and this page uses it for the judge. The name,
+`pai-talk`'s journal) and `call` on `diagnostics`, and this page uses it for the judge. The name,
 a tap and a stop need no model: a lamp with no key still hears those three, and answers no other line.
 
-Scope: `crates/mind/src/call.rs`, `crates/mind/src/call/`. Brain v3's call, first version: a skeleton
+Scope: `crates/talk/src/call.rs`, `crates/talk/src/call/`. Brain v3's call, first version: a skeleton
 ([brain-v3.md](brain-v3.md), the PM's item after the "Hey Lamp" bridge,
 21 Dec). Its rules are the contract's, under "When a line is called"
 ([brain-v3-contract.md](brain-v3-contract.md)).
@@ -18,7 +18,7 @@ be transcribed, so those words are there to ask about.
 
 **On a lamp, it says which lines are answered:** the voice follows it (below),
 and it holds a step's answer to a line. Its
-unit is `deploy/product/pai-mind.service`, user `pai`: `pai-act` takes
+unit is `deploy/product/pai-talk.service`, user `pai`: `pai-act` takes
 `call/verdict` from that unit alone (`CallVerdict::WRITERS`), and lets a
 step's `talk` that answers a line go only if this verdict called it (the
 PM, #11876, 23 Dec 05:05). Its rules are the voice's base ones, the name and a
@@ -42,7 +42,7 @@ the detector missed: the bridge.
 | `world/state` | the room and what was said before, for the question about a line nothing called |
 
 On a verdict of kind `pause`, `pai-voice` cuts the lamp's speech at once and
-`pai-mind` holds the answer ([mind.md](mind.md), "A pause holds the answer").
+`pai-talk` holds the answer ([talk.md](talk.md), "A pause holds the answer").
 
 It says `call/verdict` as `{line, called: {open, why}, score, waited_ms,
 at_us, kind, settled}`. **Early ones** come from the sound, to act on at once:
@@ -51,7 +51,7 @@ else called first. **One `settled: true`** follows for every line (contract
 0.114), once its final `hearing/line` is read and its call is known: what the
 line was, for good. It repeats what was said before it and cuts nothing: a
 stop or a pause always has a verdict of its own first, so who acts on one passes
-over a settled one (`pai-gate`, `pai-mind`, the voice's cut); who asks whether a
+over a settled one (`pai-gate`, `pai-talk`, the voice's cut); who asks whether a
 line was called takes it (`pai-voice`, `pai-act`, `pai-tasks`). A line the model
 is asked about gets an early verdict, not called and with no `kind`, once its
 words are read, so the voice doesn't hold its turn; a line that asked for a stop or a
@@ -59,11 +59,11 @@ pause gets none. It is settled by the model's answer, or at once when it can't b
 answers the line (contract 0.122): `over`, what the lamp was at as the line was
 said (`words`, `move`, both, or absent), and `stop_sound`, that `pai-stop` heard
 what may be a stop in it or just before it; and `ended_us`, when the line ended.
-The voice hands them to `pai-mind` with the line ([mind.md](mind.md)). The journal
+The voice hands them to `pai-talk` with the line ([talk.md](talk.md)). The journal
 marks it "settled:", and `called` and `not_called` on `diagnostics` count
 these, each line once.
 
-**If `pai-mind` stops,** nobody judges: the voice asks for no answer until it is back; the button still
+**If `pai-talk` stops,** nobody judges: the voice asks for no answer until it is back; the button still
 stops the lamp. When the judge ends, the program does, and systemd starts it again 5 s after each failure and never gives up.
 Each start is a line in its journal ("pai-call: started"), beside systemd's own
 "restart counter is at N", so a health read can count them.
@@ -91,11 +91,11 @@ A line is called, in this order:
    so is that of a line called by a tap with the name in it: the
    lamp turns to who said it.
 
-3. **`for_me`**, any other line: a model is asked, once, when the line's words are in ([mind.md](mind.md),
+3. **`for_me`**, any other line: a model is asked, once, when the line's words are in ([talk.md](talk.md),
    "Was it said to me?"). It is told the words, who is in view, which voice said each line (by the face seen saying it, else by the voice's number, 0.215), how the one who spoke stood to the lamp and what was
    said before, with the lamp's own words, so "And tomorrow?" after an answer is known for what it is. How long ago the lamp
    spoke calls nothing by itself. No rule of this program's weighs the answer. **So a line it takes
-   wrongly as the lamp's is answered.** `pai-mind` starts its answer on the settled verdict.
+   wrongly as the lamp's is answered.** `pai-talk` starts its answer on the settled verdict.
 
 **No answer is not a no.** With no key, no network, an error or a word it wasn't offered, nobody knows
 whom the line was said to: it isn't called, and the journal says so ("no answer", or "nobody could be asked"). The
@@ -119,7 +119,7 @@ lamp opened itself, are told by the line's `opened`.
 line's settled verdict. A line called by its name, a touch or a
 computer goes to the mind. A stop ends what the lamp was saying or doing; a
 stop, a pause and a line not called go no further. A line called `for_me` is
-answered by `pai-mind`, which starts on the settled verdict by itself, so once `pai-call` has only the model's answer to wait for
+answered by `pai-talk`, which starts on the settled verdict by itself, so once `pai-call` has only the model's answer to wait for
 (an early verdict, not called, with no `kind`), its turn ends
 and leaves the lamp's voice free. A sound with no words that opened no line is
 no line, and waits for nothing. While `pai-call` is not running nobody else
@@ -245,7 +245,7 @@ heard and the false calls over a day.
   It stops on SIGTERM or SIGINT and says so.
 - **`src/tests.rs`**: each rule, its edges, the order and the bounds.
   `tests/program.rs` runs the program on a bus, off Linux. All with
-  `cargo test --locked -p pai-mind call` from `os/`. `call/verdict`'s shape is
+  `cargo test --locked -p pai-talk call` from `os/`. `call/verdict`'s shape is
   held by `pai-msgs`' contract test.
 
 ## A typed line

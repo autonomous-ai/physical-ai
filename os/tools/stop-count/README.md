@@ -11,7 +11,7 @@ is in it.
 
        cd os
        export STOP_ASKS=/some/new/file.jsonl
-       cargo test -p pai-mind --test program the_requests -- --ignored
+       cargo test -p pai-talk --test program the_requests -- --ignored
 
    On a Mac: the talker takes a line from the voice alone on Linux.
 
