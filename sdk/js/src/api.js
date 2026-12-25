@@ -380,6 +380,8 @@ export const topics = Object.freeze({
   voice_progress: new Topic("voice/progress"),
   /** Text, whether it is finished, and the locale and the request's number if known. */
   voice_said: new Topic("voice/said"),
+  /** Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`… */
+  voice_sentence: new Topic("voice/sentence"),
   /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   voice_set_reply: new Topic("voice/set/reply"),
   /** A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */

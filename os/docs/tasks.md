@@ -68,6 +68,16 @@ Each `tasks/run` goal ends with exactly one `robot/outcome` (Brain v3,
 `cause` the confirm's, when it carries one. `prepare` and `confirm` take an
 optional `cause` and `claim` (contract 0.6); neither changes the work, and a
 malformed `claim` is refused `bad_request`.
+
+A skill on the robot is asked for on the topic `tasks/request`, by pai-mind
+and pai-thought alone ([contract 0.217](contract/0.217.md)): `{id, at_us,
+from, skill, words, cause?, line_us?, person?}`. It starts at once. The
+thinking's ask waits for `call/verdict` on its line; one not said to the lamp,
+or with no line, is the lamp's own, refused while `gate/hold` or the world
+holds its moves (`held`, `world_holds`). That it began is on `tasks/progress`,
+where the work's `ask` is the ask's id; its one end, or why it didn't begin, is
+on `robot/outcome` as a goal's is.
+
 pai-act (the action layer, the one writer of the parts' asks, for either half of the mind) may ask `tasks/status`, `tasks/prepare`,
 `tasks/run`, `tasks/tasks_now`, `tasks/get_task`, `tasks/stop`, `tasks/targets`, `tasks/remote_default` and `tasks/remote_default_clear` beside Voice, on Voice's route; not `tasks/cancel`. pai-mind may read
 `tasks/targets` and nothing else, for its `status`. The voice
@@ -11119,6 +11129,15 @@ goes. A record not changed for 12 hours goes. A store task whose record went
 is not opened again (the last 32 such ids are kept). The records' lock is
 held only to read or change them, never across a Harness call or a file.
 
+**A forget told by memory** (`memory/forgot`, `memory/forgot_one`, contract
+0.242; `forgets.rs`, taken from `pai-memory` alone). However it was asked, by
+voice or in the app, the work lets go of its words too, on the records and on
+`tasks/progress`. Of everybody: all of them. Of a person: all they asked for.
+Of one thing memory never says which: every finished work loses its words, and
+work under way keeps them until what came of it is told (`under_way` in the
+mark below). Agents' own conversations go with the voice's "forget everything"
+alone.
+
 **Forget everything.** The owner's "forget everything" (`forget_sessions`,
 #6274, on the voice's route) clears every record too (`works::forget_all`),
 with the person's words and the agents' answers in them. It covers every
@@ -11539,7 +11558,7 @@ while it has asked something), `line_us`, `cause`, `person`, `goal` and
   what came of it once it is done or failed. Work a person stopped has none.
   Each is at most 300 characters and ends in `…` when cut; the whole answer
   is in `tasks/read`.
-- **A forget** (`forget_sessions`) clears `person`, `goal` and `note` of the
+- **A forget** (`forget_sessions`, or memory's own word, contract 0.242) clears `person`, `goal` and `note` of the
   work it held. How the work stands is still told, as its acts need that.
 - **Before the hand-over.** Work is told in the pass that starts it, before
   its launch leaves the store's thread, so whoever takes an act of it knows

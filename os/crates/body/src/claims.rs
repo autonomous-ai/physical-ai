@@ -60,6 +60,11 @@ pub fn asker(source: Option<Source>) -> Asker {
     })
 }
 
+/// Whether the stream asked the move of `source`, by a step's own act.
+pub(crate) fn by_the_stream(source: Option<Source>) -> bool {
+    tag(source).is_some_and(|tag| tag.from == Some(pai_msgs::ActFrom::Thought))
+}
+
 /// Whether an ask says what it takes the place of ([`Instead`]).
 pub(crate) fn in_turn(source: Option<Source>) -> bool {
     tag(source).is_some_and(|tag| tag.instead != Instead::Unsaid)

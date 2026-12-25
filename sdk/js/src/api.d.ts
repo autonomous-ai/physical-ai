@@ -380,6 +380,8 @@ export declare const topics: {
   readonly voice_progress: Topic<"voice/progress", VoiceProgress>;
   /** Text, whether it is finished, and the locale and the request's number if known. */
   readonly voice_said: Topic<"voice/said", Speech>;
+  /** Where a piece of the lamp's words, most often a sentence, lies in its answer's sound: `request`, `at` (the characters of the answer's words before it) and `characters` (its own), `from_ms`, and `to`… */
+  readonly voice_sentence: Topic<"voice/sentence", VoiceSentence>;
   /** What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. */
   readonly voice_set_reply: Topic<"voice/set/reply", VoiceSetReply>;
   /** A person asked for one of the settings the voice keeps (contract 0.167): `pai-act` alone asks, `{line, name, value}`, the name `watching_desk`, `language` or `voice` */
@@ -1441,6 +1443,9 @@ export type VoicePlayout = { stamp: ClockStamp; session_id: string; turn: number
 
 /** Opt-in replacement for `voice/timing` for a planner that understands a temporarily held turn. */
 export type VoiceProgress = { audio_generation: number; held: boolean } & VoiceTiming & RingTurn;
+
+/** `voice/sentence`: a piece of the lamp's own words, most often a sentence, and where its sound lies in the sound of the answer it is part of (contract 0.236). */
+export type VoiceSentence = { request: number; at: number; characters: number; from_ms: number; to_ms?: number | null };
 
 /** `voice/set`'s answer, once the setting is kept. */
 export type VoiceSetReply = { value: string; changed: boolean; note?: string | null };

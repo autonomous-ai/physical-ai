@@ -8331,11 +8331,16 @@ route's spoken turn:
   again. With no words from Nova within 2.5 s of the line's end, Parakeet's answer.
 - **A sound that cut an answer and in which Parakeet found no word,** as Nova could not be opened for it, is told
   with `words_unknown`: Parakeet misses a faint "stop", so the answer is not taken up again over it.
+- **A sound the stop model took for a stop before any line had begun** cuts the lamp's voice first and becomes the next
+  line after it (`TurnDetector::begin_held`). That line was said over the lamp's voice, though it is silent by then, and
+  its Start says so (`over_the_lamps_voice`, with how much was heard): with no word in it, the answer goes on.
 - **A Parakeet line that is answered and was not taken over was called only once it was over.** Before it is answered, Nova reads its kept sound again, whole, and the mind is asked
   with Nova's words. The re-read waits at most 2.5 s. If it hears nothing, or Nova is down or
   late, Parakeet's words answer, so the line is never held up or dropped. It is read in one
   request, on the relay's route for recorded sound (`net/stt_upload.rs`): 0.5 s for a line of 3 s
-  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. The journal says
+  and 0.9 s for one of 12 s (hear-m2, 25 Dec), where the live socket took 10.3 s. Its connection is
+  opened as a line begins, like the speech's, and no sound goes on it before the line is called:
+  a new one costs 0.15 s in the middle and 0.5 s in the slowest tenth (32 each, from a Mac). The journal says
   `re-read by nova: N words in T ms`, never the words.
 - **A line the stream takes as for the lamp** (`for_me`) is taken so after its turn here is over.
   Its sound is kept until it is settled for good: read again then if it is the lamp's, and let go

@@ -17,7 +17,7 @@
 //! anything began (the store moved, `conflict`), and a later yes must then work. The offer is spent
 //! once the owner took the confirm, or may have ([`Yeses::spent`]).
 use super::*;
-use pai_bus::Subscriber;
+use pai_bus::{Subscriber, Writer};
 use pai_msgs::{CallKind, CallVerdict};
 
 /// The bus name the verdicts are read under.
@@ -43,21 +43,28 @@ pub(super) struct Yeses {
 }
 
 #[cfg(all(target_os = "linux", not(test)))]
-fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
-    bus.subscribe_from(
-        CallVerdict::TOPIC,
-        NAME,
-        CallVerdict::TYPE,
-        CallVerdict::WRITERS,
-    )
+pub(super) fn subscribe(
+    bus: &Bus,
+    topic: &str,
+    name: &str,
+    kind: &str,
+    writers: &'static [Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_from(topic, name, kind, writers)
 }
 
 /// Off Linux the kernel names no sender, so a writer list would take nothing on a developer's
 /// machine: read typed, as `pai-memory` reads the steps there. A lamp is Linux. A test on Linux is
 /// no `pai-call.service`, so it is read typed there too, as `pai-mind` reads this topic.
 #[cfg(not(all(target_os = "linux", not(test))))]
-fn subscribe(bus: &Bus) -> io::Result<Subscriber> {
-    bus.subscribe_typed(CallVerdict::TOPIC, NAME, CallVerdict::TYPE)
+pub(super) fn subscribe(
+    bus: &Bus,
+    topic: &str,
+    name: &str,
+    kind: &str,
+    _writers: &'static [Writer],
+) -> io::Result<Subscriber> {
+    bus.subscribe_typed(topic, name, kind)
 }
 
 /// Whether a verdict can be a yes: a line called for the lamp as a start (or with no kind, as
@@ -99,9 +106,15 @@ pub(super) fn refusal(
 impl Yeses {
     pub(super) fn bind(bus: &Bus) -> Self {
         Self {
-            verdicts: subscribe(bus)
-                .inspect_err(|error| eprintln!("pai-tasks: call/verdict: {error}"))
-                .ok(),
+            verdicts: subscribe(
+                bus,
+                CallVerdict::TOPIC,
+                NAME,
+                CallVerdict::TYPE,
+                CallVerdict::WRITERS,
+            )
+            .inspect_err(|error| eprintln!("pai-tasks: call/verdict: {error}"))
+            .ok(),
             called: VecDeque::new(),
             offers: BTreeMap::new(),
         }

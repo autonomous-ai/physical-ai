@@ -67,7 +67,7 @@ From the hardware: the camera.
 
 | It answers | Asked by |
 |---|---|
-| `camera/glimpse` | `pai-control`, `pai-thought` |
+| `camera/glimpse` | `pai-control`, `pai-mind`, `pai-thought` |
 | `camera/reauthorize` | no program |
 | `camera/ring` (the design's; not seen in the code) | by the design, not seen in the code: `pai-thought` |
 | `eyes/known` | no program |
