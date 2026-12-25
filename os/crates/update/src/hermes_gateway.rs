@@ -56,9 +56,12 @@
 //! [`PICTURES_DIR`] (root's `ExecStartPre=-+`, its size bounded, so a runaway
 //! agent never fills `/run`), and [`NS`] binds it over [`PICTURES_KEPT_IN`],
 //! emptied first of what an earlier build left on the disk. pai-tasks sees
-//! the same files there and deletes a work's own at its end. With no such
-//! disk (a unit of an earlier build) [`NS`] mounts one only the gateway
-//! sees: no picture reaches the disk either way.
+//! the same files there and deletes a work's own at its end. The folder is
+//! made at boot (`pai.conf`), so pai-bridge, which hides it, finds it
+//! there, and with no such disk (a unit of an earlier build) the pictures
+//! are in it all the same. Without the folder [`NS`] mounts a disk only the
+//! gateway sees, and the journal says so: no picture reaches the lamp's
+//! disk in any case.
 //!
 //! **Non-interactive approvals.** pai-tasks keeps Hermes's
 //! `approvals.mode` `manual` (`pai_tasks::hermes_config::APPROVALS`): on
@@ -197,7 +200,7 @@ pub const NS_EDITS: [(&str, &str); 10] = [
          [ ! -L /tmp/.lampos-ns/h/.hermes ] && rm -rf /tmp/.lampos-ns/h/.hermes/image_cache || fail \"its old pictures not deleted\"\n\
          J=/tmp/.lampos-ns/h/.hermes/image_cache\n\
          mkdir -p \"$J\" || fail \"no folder for its pictures\"\n\
-         if findmnt -n -M /run/pai-hermes-pictures >/dev/null; then mount --bind /run/pai-hermes-pictures \"$J\"; else mount -t tmpfs -o size=64m,mode=0700,nosuid,nodev,noexec none \"$J\"; fi || fail \"its pictures not in memory\"\n\
+         if [ -d /run/pai-hermes-pictures ] && [ -w /run/pai-hermes-pictures ]; then mount --bind /run/pai-hermes-pictures \"$J\"; else echo \"hermes-ns: no /run/pai-hermes-pictures: the pictures its tools give it stay in memory until it stops, whatever is forgotten\" >&2; mount -t tmpfs -o size=64m,mode=0700,nosuid,nodev,noexec none \"$J\"; fi || fail \"its pictures not in memory\"\n\
          unset J\n",
     ),
     (

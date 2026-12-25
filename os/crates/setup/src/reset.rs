@@ -1534,13 +1534,14 @@ pub fn cut_openclaw_config(text: &[u8]) -> Option<Vec<u8>> {
 /// #10152). Every other `RuntimeDirectory=` is
 /// removed by systemd as its unit stops. A reboot empties `/run`; a reset
 /// that starts setup in place empties these, with every part stopped.
-pub const VOLATILE: [&str; 10] = [
+pub const VOLATILE: [&str; 11] = [
     // Wipe the real tmpfiles directory. The product name is a symlink.
     pai_update::UPDATE_BUS_ROOT,
     "/run/pai-apps",
     "/run/pai-attachments",
     "/run/pai-eyes-kept",
     "/run/pai-eyes-image",
+    "/run/pai-hermes-pictures",
     "/run/pai-eyes",
     "/run/pai-voice",
     "/run/pai-records",

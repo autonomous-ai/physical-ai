@@ -578,7 +578,9 @@ What steps 2 and 3 build, unless an answer on #811 changes it.
   across a short restart (eyes.md, "A sitting kept across a restart"),
   `/run/pai-eyes-image` (`pai`'s, 0700), the
   folder of `camera/image`'s newest frame, seen only by the units that read
-  the camera (eyes.md, "The camera stream"), and the eyes' runtime folder
+  the camera (eyes.md, "The camera stream"), `/run/pai-hermes-pictures`
+  (`pai`'s, 0700), the pictures the lamp's agent was given ("Hermes on the
+  lamp"), hidden from pai-bridge, and the eyes' runtime folder
   `/run/pai-eyes` (`pai`'s, 0755), so pai-seen and pai-npu, which
   hide it, find it at their start, and the eyes keep it across a stop,
   emptied in place (eyes.md, "The runtime folder", #10243). And it keeps
