@@ -33,8 +33,15 @@
 //! and no conversation is open, one that isn't called lifts nothing
 //! ([`line_for_it`]).
 //!
-//! What it never does: show over a light the person put out, show while the
-//! gate holds the lamp's own light, or show late what it couldn't show then.
+//! **A call** (contract 0.258) is answered over every light, also the one they work by, and over a
+//! dance's: it is for the lamp and for nobody else. The ring lifts at its name's first sign, while
+//! it is still being said, for a moment; and for as long as a line is named that its name called, or
+//! that is said in an open conversation with it. At the two brightest, where one level more is
+//! hardly seen, white turns warm and a colour opens to white; a light they put out comes on low. The
+//! voice draws no face of its own while it listens, so this is the ring's one sign of it.
+//!
+//! What it never does but for a call: show over a light the person put out. What it never does at
+//! all: show while the gate holds the lamp's own light, or show late what it couldn't show then.
 //!
 //! Like the glow it is a pure function of the clock and its inputs, stepped
 //! in the planner's tick, and asks on `act/request`, for a cause of its own:
@@ -42,7 +49,7 @@
 //! skill or a person's light wins over it, and the glow's renewals neither cut
 //! it nor are cut by it.
 use crate::glow;
-use pai_msgs::{ActRequest, Faces, Light, WorldHappened, WorldView};
+use pai_msgs::{ActRequest, CalledWhy, Faces, Light, WorldHappened, WorldView};
 
 /// What it is asked for: its own cause, not the glow's, as the ring keeps one
 /// request per asker (`light/src/requests.rs`).
@@ -64,6 +71,36 @@ pub const LOOK_REST_MOST_US: u64 = 300_000_000;
 /// Faces older than this say nothing about now: the eyes report every 250
 /// to 600 ms (`docs/eyes.md`).
 pub const FACES_STALE_US: u64 = 1_500_000;
+
+/// The lift for a call: an asker of its own, which `pai-act` ranks as the head's turn to who called.
+pub const CALLED: &str = ActRequest::CALLED;
+
+/// What the world says is being said to the lamp now.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Said {
+    /// The line said now, when it may be for the lamp ([`line_for_it`]).
+    pub line: Option<String>,
+    /// The line is a call: by the lamp's name, or in an open conversation with it.
+    pub calls: bool,
+    /// When its name was last heard, from its first sign on.
+    pub name: Option<u64>,
+}
+
+impl Said {
+    pub fn of(view: &WorldView) -> Self {
+        let line = line_for_it(view);
+        let signals = view.signals.as_ref();
+        let verdict = signals.and_then(|now| now.verdict.as_ref());
+        let by_name = verdict.is_some_and(|word| {
+            Some(word.line.as_str()) == line && word.called.why == Some(CalledWhy::Name)
+        });
+        Self {
+            line: line.map(str::to_owned),
+            calls: line.is_some() && (view.state.conversation_open || by_name),
+            name: signals.and_then(|now| now.name).map(|name| name.at_us),
+        }
+    }
+}
 
 /// The line the one attended to says now, when it may be for the lamp: it is
 /// called, a conversation is open, or the last line judged was for it too, or
@@ -104,9 +141,9 @@ fn last_judged(happened: &WorldHappened) -> Option<bool> {
 /// The ask for `light`, for `lasts_us` from now. It has an id, so the ring tells its one
 /// `robot/outcome` (`who: light`, `did` with how long it took, contract 0.23 and 0.28): the
 /// measure of the first second, on a lamp and on the virtual lamp alike.
-fn lift(light: &Light, clock_id: &str, now_us: u64, lasts_us: u64) -> ActRequest {
-    let id = glow::ask_id(CAUSE, clock_id, now_us);
-    glow::ask(id, CAUSE, now_us, light, None, None, lasts_us)
+fn lift(cause: &str, light: &Light, clock_id: &str, now_us: u64, lasts_us: u64) -> ActRequest {
+    let id = glow::ask_id(cause, clock_id, now_us);
+    glow::ask(id, cause, now_us, light, None, None, lasts_us)
 }
 
 /// The light the ring rests in while nobody has set one: on, warm, at its
@@ -140,6 +177,28 @@ pub fn lifted(person: &Light) -> Option<Light> {
     })
 }
 
+/// What the ring is asked, if anything, at the lamp's name: one level up while there is a level to
+/// see above it. The step to the brightest is hardly more than the ring's own breath, so from there
+/// the colour answers.
+pub fn at_its_name(person: &Light) -> Option<Light> {
+    if !person.on {
+        return Some(at_first());
+    }
+    if person.level + 1 < Light::BRIGHTEST {
+        return lifted(person);
+    }
+    let colour = if person.colour == "white" {
+        "warm"
+    } else {
+        "white"
+    };
+    Some(Light {
+        colour: colour.to_owned(),
+        level: Light::BRIGHTEST,
+        ..person.clone()
+    })
+}
+
 /// Whether a face looks at the lamp: its eyes, where they were read, or else
 /// its head turned to it. Unknown is no look.
 fn looks(face: &pai_msgs::Face) -> bool {
@@ -151,6 +210,7 @@ pub enum Why {
     Arrival,
     Look,
     Heard,
+    Called,
 }
 
 /// The lift for a line heard, while it is said.
@@ -163,6 +223,12 @@ struct Hearing {
 
 #[derive(Clone, Debug, Default)]
 pub struct Notice {
+    /// The newest sign of the name taken, once the world has been heard at all.
+    signed: Option<Option<u64>>,
+    /// The line that calls it, answered.
+    called: Option<String>,
+    /// What the ring was last asked for a call.
+    named: Option<ActRequest>,
     /// Presence as last known: `None` while not known.
     someone: Option<bool>,
     /// Since when a face has looked at the lamp without a break.
@@ -181,6 +247,47 @@ pub struct Notice {
 }
 
 impl Notice {
+    /// The lift for a call: at each first sign of the lamp's name, and as a line calls it that no
+    /// sign came for; asked on while that line is named. What was said before the world was first heard is over.
+    fn answers_a_call(
+        &mut self,
+        now_us: u64,
+        clock_id: &str,
+        said: &Said,
+        may: bool,
+        person: Option<&Light>,
+    ) -> Option<ActRequest> {
+        let newest = self.signed.replace(said.name);
+        let sign = said
+            .name
+            .filter(|sign| newest.is_some_and(|last| last != Some(*sign)));
+        let line = said.line.as_deref().filter(|_| said.calls);
+        let calls = line.filter(|line| self.called.as_deref() != Some(*line));
+        self.called = line.map(str::to_owned);
+        self.named = (self.named.take()).filter(|ask| may && now_us < ask.at_us + LOOK_US);
+        if !may {
+            return None;
+        }
+        if sign.is_some() || (calls.is_some() && self.named.is_none()) {
+            let first = at_first();
+            let light = at_its_name(person.unwrap_or(&first))?;
+            let mut ask = lift(CALLED, &light, clock_id, now_us, LOOK_US);
+            // Its name said again while the light is up is one ask, asked on.
+            if let Some(now) = &self.named {
+                ask.id.clone_from(&now.id);
+            }
+            self.named = Some(ask);
+            self.lifted_at = Some(now_us);
+            return self.named.clone();
+        }
+        let ask = self.named.as_mut().filter(|_| line.is_some())?;
+        if now_us < ask.at_us + LOOK_US / 2 {
+            return None;
+        }
+        ask.at_us = now_us;
+        Some(ask.clone())
+    }
+
     /// The lift for the line said now, `None` for no line: asked as it begins,
     /// and again each time half of what was asked is over.
     fn hears(
@@ -203,7 +310,7 @@ impl Notice {
             let light = over.and_then(lifted);
             self.hearing = Some(Hearing {
                 line: line.to_owned(),
-                ask: light.map(|light| lift(&light, clock_id, now_us, LOOK_US)),
+                ask: light.map(|light| lift(CAUSE, &light, clock_id, now_us, LOOK_US)),
             });
             // It takes the place of any other lift, and is this stay's answer to a look.
             self.lit_until = None;
@@ -219,8 +326,8 @@ impl Notice {
         Some(ask.clone())
     }
 
-    /// The request to publish at `now_us`, if one is due. `line` is the one the
-    /// lamp hears someone say to it now ([`line_for_it`]); `someone` is
+    /// The request to publish at `now_us`, if one is due. `said` is what the
+    /// lamp hears someone say to it now, `None` with no world; `someone` is
     /// presence now (`None` not known); `faces` is the newest, with when it
     /// was read; `confident` is the least a detection must be to count;
     /// `may` is false while the lamp's own light is held or nothing may be
@@ -230,13 +337,19 @@ impl Notice {
         &mut self,
         now_us: u64,
         clock_id: &str,
-        line: Option<&str>,
+        said: Option<&Said>,
         someone: Option<bool>,
         faces: Option<(u64, &Faces)>,
         confident: f32,
         may: bool,
         person: Option<&Light>,
     ) -> Option<(Why, ActRequest)> {
+        // First, and alone in its tick: the rest is as due in the next one.
+        if let Some(said) = said
+            && let Some(ask) = self.answers_a_call(now_us, clock_id, said, may, person)
+        {
+            return Some((Why::Called, ask));
+        }
         let arrived = someone == Some(true) && self.someone == Some(false);
         self.someone = someone;
         if someone == Some(false) {
@@ -263,6 +376,10 @@ impl Notice {
             self.turned_back = false;
             self.away_since.get_or_insert(now_us);
         }
+        // A call's line has its lift above.
+        let line = said
+            .filter(|said| !said.calls)
+            .and_then(|said| said.line.as_deref());
         let heard = self.hears(now_us, clock_id, line, may, person);
         if self.hearing.is_some() {
             return heard.map(|ask| (Why::Heard, ask));
@@ -307,7 +424,7 @@ impl Notice {
         let first = at_first();
         let light = lifted(person.unwrap_or(&first))?;
         self.lit_until = Some(now_us + lasts);
-        Some((why, lift(&light, clock_id, now_us, lasts)))
+        Some((why, lift(CAUSE, &light, clock_id, now_us, lasts)))
     }
 }
 
@@ -327,6 +444,136 @@ mod tests {
         face.looking = looking;
         face.facing = facing;
         face
+    }
+
+    /// A line that may be for the lamp, with no name in it.
+    fn line_said(line: &str) -> Said {
+        Said {
+            line: Some(line.to_owned()),
+            ..Said::default()
+        }
+    }
+
+    /// `said` over `[from, to)` in steps of 20 ms, over `person`: each ask, with when.
+    fn named(
+        notice: &mut Notice,
+        (from, to): (u64, u64),
+        said: &Said,
+        person: &Light,
+    ) -> Vec<(u64, Why, ActRequest)> {
+        (from..to)
+            .step_by(20_000)
+            .filter_map(|now| {
+                let ask = notice.step(now, "boot", Some(said), None, None, 0.5, true, Some(person));
+                ask.map(|(why, ask)| (now, why, ask))
+            })
+            .collect()
+    }
+
+    fn signed(at_us: u64) -> Said {
+        Said {
+            name: Some(at_us),
+            ..Said::default()
+        }
+    }
+
+    /// Its name lifts every light in the tick its first sign is there, the one they work by too, and
+    /// near the top with a change of colour; one they put out comes on low. With no line it is over in
+    /// a moment, and the same sign is not answered twice.
+    #[test]
+    fn its_name_lifts_every_light_at_its_first_sign() {
+        for colour in Light::COLOURS {
+            for level in 1..=Light::BRIGHTEST {
+                let person = Light::new(true, colour, level).unwrap();
+                let mut notice = Notice::default();
+                assert!(named(&mut notice, (0, S), &Said::default(), &person).is_empty());
+                let asks = named(&mut notice, (S, 9 * S), &signed(S - 5), &person);
+                let [(at, Why::Called, ask)] = asks.as_slice() else {
+                    panic!("{colour} {level}: {asks:?}");
+                };
+                ask.check().unwrap();
+                assert!(ask.answers_a_call());
+                assert_eq!((*at, ask.at_us), (S, S));
+                assert_eq!(ask.action.args["lasts_ms"], LOOK_US / 1_000);
+                let shown = (ask.action.what.as_str(), ask.action.args["level"].as_u64());
+                let top = if colour == "white" { "warm" } else { "white" };
+                let wanted = match level {
+                    4 | 5 => (top, Some(5)),
+                    _ => (colour, Some(u64::from(level) + 1)),
+                };
+                assert_eq!(shown, wanted, "{colour} {level}");
+            }
+        }
+        let off = Light {
+            on: false,
+            ..white(4)
+        };
+        let mut notice = Notice::default();
+        named(&mut notice, (0, S), &Said::default(), &off);
+        let asks = named(&mut notice, (S, 4 * S), &signed(S), &off);
+        assert_eq!(asks.len(), 1);
+        assert_eq!(asks[0].2.action.what, at_first().colour);
+        assert_eq!(asks[0].2.action.args["level"], at_first().level);
+    }
+
+    /// The name's first sign, then the line it calls: one lift under one id with no gap, for as long
+    /// as the line is named. A sign that calls nothing is let go, and a line called with no sign is
+    /// answered as it is called.
+    #[test]
+    fn a_line_called_by_name_keeps_the_light() {
+        let person = Light::new(true, "blue", 4).unwrap();
+        let mut notice = Notice::default();
+        named(&mut notice, (0, S), &line_said("l-1"), &person);
+        let mut said = line_said("l-1");
+        said.name = Some(S);
+        let mut asks = named(&mut notice, (S, S + 400 * MS), &said, &person);
+        said.calls = true;
+        asks.extend(named(&mut notice, (S + 400 * MS, 6 * S), &said, &person));
+        asks.extend(named(&mut notice, (6 * S, 9 * S), &signed(S), &person));
+        assert!(
+            asks.iter()
+                .all(|(_, why, ask)| *why == Why::Called && ask.id == asks[0].2.id)
+        );
+        for two in asks.windows(2) {
+            assert!(two[1].0 < two[0].2.at_us + LOOK_US, "a gap: {two:?}");
+        }
+        let ends = asks.last().unwrap().2.at_us + LOOK_US;
+        assert!((6 * S..=6 * S + LOOK_US).contains(&ends), "{ends}");
+
+        let mut notice = Notice::default();
+        let mut said = line_said("l-2");
+        named(&mut notice, (0, S), &said, &person);
+        said.name = Some(S);
+        assert_eq!(named(&mut notice, (S, 9 * S), &said, &person).len(), 1);
+        said.calls = true;
+        let late = named(&mut notice, (9 * S, 10 * S), &said, &person);
+        assert_eq!(late[0].0, 9 * S);
+    }
+
+    /// A sign from before the world was first heard is over, and so is one that came while the lamp's
+    /// own light was held.
+    #[test]
+    fn a_name_is_never_answered_late() {
+        let person = white(4);
+        let mut notice = Notice::default();
+        assert!(named(&mut notice, (S, 3 * S), &signed(1), &person).is_empty());
+        let held = signed(3 * S);
+        let step = notice.step(
+            3 * S,
+            "boot",
+            Some(&held),
+            None,
+            None,
+            0.5,
+            false,
+            Some(&person),
+        );
+        assert!(step.is_none());
+        assert!(named(&mut notice, (3 * S + 20 * MS, 5 * S), &held, &person).is_empty());
+        assert_eq!(
+            named(&mut notice, (5 * S, 6 * S), &signed(5 * S), &person).len(),
+            1
+        );
     }
 
     fn seen(faces: Vec<Face>) -> Faces {
@@ -389,7 +636,7 @@ mod tests {
             let step = notice.step(
                 now,
                 "boot",
-                line,
+                line.map(line_said).as_ref(),
                 Some(true),
                 None,
                 0.5,
@@ -498,7 +745,7 @@ mod tests {
             notice.step(
                 now,
                 "boot",
-                Some("l-1"),
+                Some(&line_said("l-1")),
                 Some(true),
                 None,
                 0.5,
@@ -521,6 +768,36 @@ mod tests {
             }
         }
         assert!(step(&mut held, 3 * S, true, &white(1)).is_some());
+    }
+
+    /// A line that calls it with no name in it, as in a talk with it, shows from its first tick to its
+    /// end, over every light: the ring has no other sign that the lamp listens.
+    #[test]
+    fn a_line_in_a_talk_is_seen_over_every_light() {
+        let off = Light {
+            on: false,
+            ..white(3)
+        };
+        let lights = (1..=Light::BRIGHTEST).map(white).chain([off]);
+        for person in lights {
+            let mut notice = Notice::default();
+            let mut said = line_said("l-1");
+            said.calls = true;
+            let asks = named(&mut notice, (S, 4 * S), &said, &person);
+            let wanted = at_its_name(&person).unwrap();
+            assert_ne!(wanted, person);
+            assert_eq!(asks[0].0, S);
+            for (at, why, ask) in &asks {
+                assert_eq!((*why, &ask.id), (Why::Called, &asks[0].2.id));
+                assert_eq!(ask.action.what, wanted.colour, "{at}");
+                assert_eq!(ask.action.args["level"], wanted.level);
+            }
+            for two in asks.windows(2) {
+                assert!(two[1].0 < two[0].2.at_us + LOOK_US, "a gap: {two:?}");
+            }
+            said.line = None;
+            assert!(named(&mut notice, (4 * S, 6 * S), &said, &person).is_empty());
+        }
     }
 
     /// Someone comes to the lamp: the ring lifts one level in the tick

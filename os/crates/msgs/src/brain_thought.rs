@@ -825,6 +825,17 @@ impl ActRequest {
     /// felt, renewed under its id, and is no act of its own: its end is told to
     /// nobody, as the head's side of it isn't.
     pub const FEELING: &str = "feeling";
+    /// The `cause` of the light's lift as the lamp is called: at its name, and for a line in an open
+    /// conversation with it (contract 0.258).
+    pub const CALLED: &str = "called";
+
+    /// Whether this is the light answering a call. It goes with the head's turn to who called, so
+    /// over a dance's light and a skill's, and is over with the line.
+    pub fn answers_a_call(&self) -> bool {
+        self.from == ActFrom::Expression
+            && self.action.kind == ActionKind::Light
+            && self.cause.as_deref() == Some(Self::CALLED)
+    }
 
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)

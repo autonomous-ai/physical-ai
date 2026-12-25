@@ -16,8 +16,9 @@ qualification work.
 | Startup, no admitted turn or completed turn, in a bounded `directed` run | Black. Worker readiness alone does not imply listening readiness. |
 | The same in `serve`, while the microphone is permitted and input is available | The resting face: a slow, dim, warm breath (5.2 s) with a faint brighter patch that wanders around the ring. Black as soon as privacy closes, input is unavailable or the authority goes stale. |
 | Fresh physical mute during the quiescent `serve` wait, with `PAI_PRIVACY_CONTROLS=on` | A separate worker shows a slow dark-red breath, only after the active writer has closed. Unknown or stale switch state is black. The ordinary resting face remains denied. |
-| Fresh retained input admitted to the current turn | The listening face: cool, at once, brighter with the person's voice. |
-| The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. |
+| Fresh retained input admitted to the current turn | The lamp's own light, as at rest (`RingFrame::own_light`, contract 0.258). `pai-expression` lifts it for a call ([alive.md](alive.md)); the voice draws no face for it. |
+| A line in hand that no one called the lamp for, or a skill's sound | The same: the lamp's own light goes on, and shows what is asked for meanwhile. |
+| The same while the internet cannot be reached (the link down 5 s or more, #830; always on since 11 Dec) | The offline breath: one slow, dim breath in warm amber, about 2.5 s a breath, never more than a third of the listening face's least, no red, no flashing, the same all round. Only listening changes; idle, thinking and speaking are as always, so an empty room sees nothing different. The voice still draws this one. |
 | Local input ended; the turn is unfinished without active playback | The thinking face: an amber point circling the ring once every 1.15 s with a fading tail. No spoken waiting filler. |
 | Matched speaker acceptance followed by `playback_started` | The speaking face: warm, or the colour of what the lamp feels (below), as bright as the lamp's own voice is loud. Provider audio arrival alone does not start it. |
 | A duplex yield in force (`--turn-taking duplex`: the lamp has stopped handing reply audio to the speaker for someone speaking over it) | The listening face, as bright as that person's voice is loud, on frames that are still speaking frames in phase, owner and permit (`RingFrame.attending`). It ends with the yield: the speaking face again if the reply resumes, the ordinary listening phase if the interruption is taken. |
@@ -902,8 +903,9 @@ that takes the light (`crates/ring-loop/src/ring_light.rs`). Started with
   frame after its asker renews it, so an asker that asks twice hears it
   twice; a new light, even from the same asker, or the same light back
   after a self-test over it, is reached afresh. A turn's face has colours
-  of its own and never shows the lamp's light, so nothing is reached inside
-  a turn (the reviewer on #1166), nor for a light the privacy switch keeps
+  of its own and never shows the lamp's light, so nothing is reached under
+  one (the reviewer on #1166); in a turn that shows no face, as while the lamp
+  listens, it is (contract 0.258). Nor for a light the privacy switch keeps
   off the ring, the person's light ends, or that lapses first. A waiter
   subscribes before it asks and bounds its wait. A skill waits for it before
   the step that speaks, never after: its own say is a turn, so its light is

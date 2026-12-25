@@ -253,15 +253,25 @@ the light answers first (`crates/expression/src/notice.rs`).
   was not for the lamp, or it had no words. It has no time of its own and no rest. While the lamp speaks no line
   is named, so nothing lifts. Nor does it for people who talk to each other: while the last
   line judged (`happened`) was not for the lamp and no conversation is open, a
-  line lifts the ring only once it is called. Over a light someone works by, levels 3 to 5
+  line lifts the ring only once it is called. With no conversation open, over a light someone works by, levels 3 to 5
   (`glow::LOW`), the ring stays as it is and the head alone answers: a line may be
   meant for somebody else. It lifts the whole ring; the side they are on isn't shown
   yet.
+- **A call** (contract 0.258) is for the lamp and nobody else, so it is answered over every light, a
+  work light and a dance's too. The ring lifts at its name's first sign (`name/rising`, in
+  `signals.name`), while it is still being said, for 1 s; and for as long as a line is named that its
+  name called, or that is said in an open conversation. One level up; at the two brightest, where one
+  more is hardly seen over the ring's own breath, white turns warm and a colour opens to white, at the
+  brightest. A light they put out comes on warm at its lowest. It is asked with `cause: "called"`, and
+  `pai-act` ranks it with the head's turn to who called, so it goes to the ring at `conversation` as
+  `expression-called`.
+- **One place draws it.** While the lamp listens the voice draws no face of its own: the ring goes on in
+  the lamp's own light, in a turn as at rest, and shows this lift.
 - **Small, and theirs first:** one level up; at the brightest, white goes one
   step warm and a colour they chose has none. Before anyone set a light (a
   lamp untouched since it started, and the virtual lamp, which never says
   `light/command`), it lifts the light the ring rests in then: warm at its
-  lowest, to warm 2. Nothing when their light is off,
+  lowest, to warm 2. Nothing but a call lifts a light that is off. Nothing lifts
   while the gate holds the lamp's own light, paused, in shadow, or as the lamp
   is put down to unplug. It asks on `act/request`, and `pai-act` gives it to the
   ring at `idle` as `expression-notice`, a source of its own, so a turn's, a skill's or a person's light

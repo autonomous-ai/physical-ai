@@ -442,6 +442,13 @@ impl Face {
         }
     }
 
+    /// Someone speaks: a face that closes, as after a thought with no answer,
+    /// is open again.
+    pub fn hears(&mut self) {
+        self.let_go_us = None;
+        self.mood = self.mood.filter(|mood| *mood != Mood::Thinking);
+    }
+
     /// Whether a resting frame at `now_us` shows the lamp's own light: not
     /// while a tap's listening face, or its settle back, is over it, nor
     /// while the face closes and opens again after a turn it let go.

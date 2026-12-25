@@ -104,6 +104,8 @@ pub fn priority_of(from: ActFrom) -> Priority {
 /// up to a talk's, which is the most the body and the ring let it claim (contract 0.194).
 fn rank_of(request: &ActRequest) -> u8 {
     match request.priority() {
+        // The light and the head answer a call as one.
+        None if request.answers_a_call() => rank(ActFrom::Attention),
         Some(Priority::Idle) => rank(ActFrom::Expression),
         Some(Priority::Skill) | None => rank(request.from),
         Some(_) => rank(ActFrom::Talk),
@@ -2392,6 +2394,33 @@ mod tests {
             asked("app", "call", "light", json!({"to": "blue"})),
             Ask::Call { source: Some(source), .. } if source == ActRequest::APP
         ));
+    }
+
+    /// The light's answer to a call goes over a dance's light, which its other lifts stay
+    /// under, and the move goes on. No one else's light is one by saying so.
+    #[test]
+    fn the_light_that_answers_a_call_shows_over_a_dance() {
+        let mut turns = Turns::new();
+        let moves = req("s1-0", "s1", "thought", "body", "nod");
+        assert!(matches!(
+            turns.request(&moves, &open(), &judged, 1),
+            Taken::Given(_)
+        ));
+        let mut light = |from: &str, cause: &str| {
+            let id = format!("{from}-{cause}");
+            let mut act = req(&id, cause, from, "light", "white");
+            act.action.args =
+                serde_json::from_value(json!({"level": 5, "lasts_ms": 1_000})).unwrap();
+            match turns.request(&act, &open(), &judged, 2) {
+                Taken::Given(Ask::Light { priority, .. }) => priority,
+                other => panic!("{other:?}"),
+            }
+        };
+        let called = ActRequest::CALLED;
+        assert_eq!(light("expression", called), Priority::Conversation);
+        assert_eq!(light("expression", "notice"), Priority::Idle);
+        assert_eq!(light("thought", called), Priority::Skill);
+        assert_eq!(turns.held[&Device::Head].act.id, "s1-0");
     }
 
     /// Every code a request is passed over with here can be said on `act/turns`. One that a line
