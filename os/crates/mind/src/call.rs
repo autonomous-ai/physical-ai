@@ -267,7 +267,8 @@ impl Call {
             } else if state != TurnState::Pausing
                 && let Some(pause) = &mut known.pause
             {
-                pause.over |= since_us > pause.until_us;
+                // A short line can begin, as it was noticed, after its last word.
+                pause.over |= since_us > pause.until_us.max(known.start_us);
             }
             return;
         }

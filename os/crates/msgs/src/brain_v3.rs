@@ -883,8 +883,9 @@ pub struct HearingLine {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
     /// On a line not final yet, at a pause: `words` are all that whoever began the line had said by
-    /// this moment, and they have said nothing since. Said once for each pause, and again with the
-    /// same moment when another voice has spoken in the line since. [`CallPause`] answers it.
+    /// this moment, and they have said nothing since. It can be before `start_us`, when the line of a
+    /// word or two was noticed late. Said once for each pause, and again with the same moment when
+    /// another voice has spoken in the line since. [`CallPause`] answers it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until_us: Option<u64>,
     /// How it sounded, with
@@ -947,9 +948,9 @@ impl HearingLine {
             return invalid("a line has its sound and faced only once it is final".into());
         }
         if let Some(until_us) = self.until_us
-            && (self.r#final || self.words.is_none() || until_us < self.start_us)
+            && (self.r#final || self.words.is_none() || until_us == 0)
         {
-            return invalid("until_us is of an open line's words, said since it began".into());
+            return invalid("until_us is a moment, of an open line's words".into());
         }
         if self.harm && !self.care {
             return invalid("words of harm belong to a care turn".into());
