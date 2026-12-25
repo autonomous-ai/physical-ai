@@ -414,6 +414,25 @@ impl Held {
             + std::time::Duration::new(stat.st_mtime as u64, stat.st_mtime_nsec as u32))
     }
 
+    /// When this folder last changed, a name put in it or taken out: `None` when a change after this
+    /// one could still bear the same time, so that this time doesn't yet tell the two apart.
+    pub(crate) fn changed(&self) -> io::Result<Option<(i64, i64)>> {
+        // The clock the kernel gives a folder its time by, read first: once it says anything but the
+        // folder's time, every later change has another. (Behind it, after the clock was set back.)
+        #[cfg(target_os = "linux")]
+        let now = rustix::time::clock_gettime(rustix::time::ClockId::RealtimeCoarse);
+        #[cfg(not(target_os = "linux"))]
+        let now = rustix::time::clock_gettime(rustix::time::ClockId::Realtime);
+        let changed = self.changed_at()?;
+        Ok(((now.tv_sec, now.tv_nsec) != changed).then_some(changed))
+    }
+
+    /// The time this folder bears now.
+    pub(crate) fn changed_at(&self) -> io::Result<(i64, i64)> {
+        let stat = rustix::fs::fstat(&self.fd).map_err(errno)?;
+        Ok((stat.st_mtime, stat.st_mtime_nsec as i64))
+    }
+
     /// Whether `name` in this folder is a regular file with anything in it.
     pub(crate) fn says_something(&self, name: &str) -> bool {
         rustix::fs::statat(&self.fd, name, AtFlags::SYMLINK_NOFOLLOW).is_ok_and(|stat| {

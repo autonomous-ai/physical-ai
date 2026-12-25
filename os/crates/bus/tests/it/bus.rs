@@ -576,9 +576,8 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     assert_eq!(publisher.publish_json(2, &2).unwrap(), ONE);
     assert_eq!(publisher.subscribers().len(), 1);
 
-    // One that dies while the publisher knows it, with another already in
-    // its place: the publisher has not looked since its first message, and
-    // finding the dead one makes it look, in time for this same message.
+    // One goes and another comes: the folder says so, and the publisher
+    // looks before it sends.
     let dying = subs.join("dying.1.0.sock");
     let held = UnixDatagram::bind(&dying).unwrap();
     drop(alive);
@@ -588,9 +587,12 @@ fn a_dropped_subscriber_removes_its_socket_and_a_dead_ones_is_removed_by_the_nex
     let outcome = publisher.publish_json(3, &3).unwrap();
     assert_eq!(
         (outcome.delivered, outcome.removed),
-        (1, 1),
+        (1, 0),
         "alive went, dying came"
     );
+    // One that dies while the publisher knows it, with another already in
+    // its place: found dead as it is sent to, and the other hears this
+    // same message.
     drop(held);
     wait_until_dead(&dying);
     let mut successor = bus.subscribe("servos", "next").unwrap();
@@ -1159,6 +1161,42 @@ fn a_subscriber_that_binds_later_is_found_at_the_publishers_next_look() {
         .expect("the first it was sent");
     assert_eq!((message.header.seq, message.gap), (found, 0));
     assert!(found >= 2);
+}
+
+/// `act/request`, `controls/touch`: said once and kept nowhere, so a part that has just started had
+/// none of the first 200 ms of them (3 of 1,645 in two plays of the virtual lamp, 25 Dec).
+#[test]
+fn a_subscriber_hears_the_very_next_event_after_it_binds() {
+    let root = Root::new();
+    // Looks once, and from then on only when the folder says that somebody came.
+    let bus = root.bus().rescan_every(NEVER);
+    let mut publisher = bus.publisher("act/request", Kind::Event, "mind").unwrap();
+    // Nobody has ever subscribed: the first of them makes the folder.
+    for _ in 0..3 {
+        assert_eq!(publisher.publish_json(1, &1).unwrap(), Published::default());
+        thread::sleep(Duration::from_millis(15));
+    }
+    let mut readers = Vec::new();
+    for number in 1..=40 {
+        readers.push(bus.subscribe("act/request", "act").unwrap());
+        assert_eq!(
+            publisher.publish_json(1, &number).unwrap().delivered,
+            readers.len()
+        );
+    }
+    for (place, reader) in readers.iter_mut().enumerate() {
+        let first = reader.recv(WAIT).unwrap().expect("its first");
+        assert_eq!(first.json().unwrap(), json!(place + 1));
+    }
+    // And one that has gone is let go, with nothing dropped for it.
+    readers.pop();
+    assert_eq!(
+        publisher.publish_json(1, &0).unwrap(),
+        Published {
+            delivered: 39,
+            ..Published::default()
+        }
+    );
 }
 
 #[test]
