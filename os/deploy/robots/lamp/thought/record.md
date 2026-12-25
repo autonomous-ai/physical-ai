@@ -43,6 +43,20 @@ actions:
 - light: brighter {"seconds": 20}
 - talk: ask who is in the photo
 - note: today: (what he showed you, in your own words)
+Example of a whole record, when he is back after a few minutes:
+seeing: him, sitting down again
+listening: nothing
+the people: him, settling in, busy
+the mood: happy, small
+awareness: he was only gone for a moment
+thought: there he is; our day goes on
+attending: person, him
+habits: nothing
+action selection: a kid would look up, and go on playing
+learning: nothing
+my notes: (what you were busy with before he came)
+actions:
+- act: nod
 Example of a whole record, when they tell you bad news:
 seeing: him, looking down
 listening: for me: bad news, said to me

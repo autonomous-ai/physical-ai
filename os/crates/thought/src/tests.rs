@@ -85,7 +85,8 @@ fn a_record_with_bold_labels_reads_the_same() {
 }
 
 /// The record's own examples in the robot's opening (`record.md`), each from its line
-/// "Example of a whole record" to the next such line or the end: something new, bad news, a step alone
+/// "Example of a whole record" to the next such line or the end: something new, somebody back after a
+/// few minutes, bad news, a step alone
 /// that stays with what it found, then a step where nothing is new.
 fn openings_examples() -> Vec<&'static str> {
     let opening = crate::stream::DEFAULT_OPENING;
@@ -119,7 +120,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "the stream never words a line"
     );
     let examples = openings_examples();
-    assert_eq!(examples.len(), 3, "{examples:?}");
+    assert_eq!(examples.len(), 4, "{examples:?}");
     let example = record::parse(examples[0]).unwrap();
     assert_eq!(example.answers.mood, "excited, medium");
     assert!(crate::feeling::named(&example.answers.mood).is_some());
@@ -133,12 +134,14 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         attending(0),
         Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what))) if what == "the photo"
     ));
+    for person in [1, 2] {
+        assert!(matches!(
+            attending(person),
+            Some(record::Attending::On(pai_msgs::AttendsTo::Person, ..))
+        ));
+    }
     assert!(matches!(
-        attending(1),
-        Some(record::Attending::On(pai_msgs::AttendsTo::Person, ..))
-    ));
-    assert!(matches!(
-        attending(2),
+        attending(3),
         Some(record::Attending::On(pai_msgs::AttendsTo::Thing, Some(what))) if what == "the cable"
     ));
     let kinds: Vec<Kind> = example.actions.iter().map(|action| action.kind).collect();
@@ -149,9 +152,17 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
         "(what he showed you, in your own words)"
     );
     assert_eq!(example.actions[0].what, "happy_wiggle");
+    // Somebody back after a few minutes gets one small act: with the one above alone, a greeting, a
+    // light and a hello came for everybody (core-loop-m2, 26 Dec).
+    let back = record::parse(examples[1]).unwrap();
+    assert!(crate::feeling::named(&back.answers.mood).is_some());
+    let acts: Vec<(Kind, &str)> = (back.actions.iter())
+        .map(|action| (action.kind, action.what.as_str()))
+        .collect();
+    assert_eq!(acts, [(Kind::Act, "nod")]);
     // Bad news is met by coming close and a dimmer light (the PM's 03:16, 24 Dec); the word is the
     // talker's.
-    let sad = record::parse(examples[1]).unwrap();
+    let sad = record::parse(examples[2]).unwrap();
     assert_eq!(sad.answers.mood, "sad, medium");
     assert!(crate::feeling::named(&sad.answers.mood).is_some());
     let acts: Vec<(Kind, &str)> = sad
@@ -169,7 +180,7 @@ fn the_built_in_opening_is_the_robots_files_and_its_example_parses() {
     assert_eq!(told.args["about"], "owner");
     // Alone, it stays with what it found and has the next thing in mind. An example that ends in a
     // move is copied: a move every 3 s in an empty room (core-loop-m2, 24 Dec).
-    let staying = record::parse(examples[2]).unwrap();
+    let staying = record::parse(examples[3]).unwrap();
     assert_eq!(staying.answers.mood, "curious, small");
     assert!(crate::feeling::named(&staying.answers.mood).is_some());
     assert!(staying.actions.is_empty());
@@ -4178,7 +4189,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
     // The form's own line and the list's name no act.
     let names = |name: &&str| !name.starts_with("one of") && !name.starts_with("...");
     let taught: Vec<&str> = taught.filter(names).collect();
-    assert_eq!(taught, ["happy_wiggle", "lean"]);
+    assert_eq!(taught, ["happy_wiggle", "nod", "lean"]);
     let library = pai_msgs::ActLibrary {
         acts: (acts.iter())
             .map(|name| pai_msgs::NamedAct {
@@ -4223,7 +4234,7 @@ fn every_act_a_mind_is_taught_by_name_is_one_the_lamp_has() {
         .lines()
         .filter_map(|line| line.strip_prefix("my notes: "))
         .collect();
-    assert_eq!(notes.len(), 4, "{notes:?}");
+    assert_eq!(notes.len(), 5, "{notes:?}");
     assert!(
         notes[1..].iter().all(|note| note.starts_with('(')),
         "{notes:?}"
