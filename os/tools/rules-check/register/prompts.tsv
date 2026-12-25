@@ -1,1 +1,1 @@
-prompts/record.md At most one move, one light and one talk action in a step.	plumbing	not new: the line said "body" for "move" before 0.195. The lamp has one body, one light and one voice, and each does one act at a time
+prompts/record.md At most one act, one light and one talk action in a step.	plumbing	not new: the line said "body", then "move", before 0.197. The lamp has one body, one light and one voice, and each does one act at a time

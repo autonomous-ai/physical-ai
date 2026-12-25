@@ -87,7 +87,7 @@ pub fn all_did(results: &[Value]) -> bool {
 
 /// Whether a function's act is the body's own motion, or a skill's run, which goes on for seconds.
 pub fn goes_on(name: &str) -> bool {
-    matches!(name, ACT | "run_skill" | SET_POSE)
+    matches!(name, ACT | LOOK | "run_skill" | SET_POSE)
 }
 
 /// Whether the words the person already heard are the whole answer to a round's acts: each did
@@ -118,6 +118,19 @@ pub const STOP: &str = "stop";
 
 /// The function an act of the library is asked by.
 pub const ACT: &str = "act";
+
+/// The function that turns its head to a place, by the one list's name and places
+/// (`pai_msgs::RobotTool`).
+pub const LOOK: &str = "look";
+
+/// The body's own move that looks at `at`, one of the `look` tool's places.
+pub fn looks(at: &str) -> Option<&'static str> {
+    let place = if at == "person" { "user" } else { at };
+    let plays = format!("aim_{place}");
+    (pai_msgs::BodyMoveRequest::NAMED.iter())
+        .find(|name| **name == plays)
+        .copied()
+}
 
 /// One bus service: its name and type stem, and whether it is private.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -368,6 +381,13 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
     if acts.acts.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != ACT);
     }
+    let places =
+        pai_msgs::RobotTool::named(LOOK).and_then(|look| look.inputs(pai_msgs::ToolCaller::Talk));
+    if let Some(places) = places {
+        let told = "Turn your head to one of these places, when someone asks you to look there. \
+                    \"Look at me\" is person. It only turns your head.";
+        tools.push(function(LOOK, told, places));
+    }
     if !skills.is_empty() {
         tools.retain(|tool| tool["function"]["name"] != "run_skill");
         tools.extend(skills.iter().map(|skill| skill.declared.clone()));
@@ -406,14 +426,14 @@ fn forget_words(given: &Value) -> Vec<String> {
 fn fixed(name: &str) -> bool {
     matches!(
         name,
-        ACT | "run_skill" | "remember" | FORGET | SET_POSE | STOP
+        ACT | LOOK | "run_skill" | "remember" | FORGET | SET_POSE | STOP
     )
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height
 /// or a stop.
 pub fn is_harmless_twice(name: &str) -> bool {
-    matches!(name, ACT | SET_POSE | STOP)
+    matches!(name, ACT | LOOK | SET_POSE | STOP)
 }
 
 /// A name the contract takes: lowercase letters, digits, `_`, `-`, `.` and `:`, 1 to 64.
@@ -556,6 +576,13 @@ pub fn act(
             };
             let act = Act::new("body", "move", Some(name.to_owned()));
             (Some(act), by_act(ActionKind::Act, name, Map::new()))
+        }
+        LOOK => {
+            let Some(plays) = call.args["at"].as_str().and_then(looks) else {
+                return refused("unknown_place");
+            };
+            let act = Act::new("body", "move", Some(plays.to_owned()));
+            (Some(act), by_act(ActionKind::Body, plays, Map::new()))
         }
         "run_skill" => {
             let Some(skill) = call.args["skill"].as_str().filter(|s| named(s)) else {

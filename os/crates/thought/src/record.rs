@@ -283,11 +283,7 @@ fn look(at: &str) -> Option<&'static str> {
     let at = at
         .trim_matches(|c: char| c.is_ascii_punctuation() || c == ' ')
         .to_ascii_lowercase();
-    let place = if at == "person" { "user" } else { &at };
-    let plays = format!("aim_{place}");
-    (pai_msgs::BodyMoveRequest::NAMED.iter())
-        .find(|name| **name == plays)
-        .copied()
+    pai_mind::acts::looks(&at)
 }
 
 /// What a light action asks for. With `seconds` it is the `light` tool's call, checked as its door

@@ -255,7 +255,7 @@ impl acts::Actors for Stage {
     fn act(&self, request: &pai_msgs::ActRequest) -> Result<pai_msgs::ActAskReply, String> {
         request.check().unwrap();
         let part = match request.action.kind {
-            pai_msgs::ActionKind::Act => BODY_MOVE,
+            pai_msgs::ActionKind::Act | pai_msgs::ActionKind::Body => BODY_MOVE,
             pai_msgs::ActionKind::Skill => SKILLS_RUN,
             pai_msgs::ActionKind::Call => ACTIONS_CALL,
             other => panic!("the talker asks for no {other:?}"),
@@ -1908,6 +1908,7 @@ async fn a_setting_is_changed_through_pai_actions_and_its_outcome_worded() {
             "stop",
             "remember",
             "forget",
+            "look",
             "volume_down",
             search::NAME,
             status::NAME
@@ -2605,15 +2606,14 @@ async fn a_move_someone_asks_for_goes_to_the_body_by_its_name() {
     }
 }
 
-/// "Look at me" is a body move: the head turned to the person (`look_at_face`, the contract's
-/// named move), asked of `body/move` with the line as its cause, so it ends with the body's
+/// "Look at me" is a look at a place of the one list's: the head turned to the person, asked of `body/move` with the line as its cause, so it ends with the body's
 /// `robot/outcome` under its ask id. The model is told it is for a person asking to be looked at.
 #[tokio::test]
 async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
     let stage = Stage::default().answering(BODY_MOVE, Ok(json!({"accepted": true})));
     let (mind, model, _, stage) = acting(
         vec![
-            Turn::says(&[]).calling(acts::ACT, json!({"name": "look_at_face"})),
+            Turn::says(&[]).calling(acts::LOOK, json!({"at": "person"})),
             Turn::says(&["Here I am."]),
         ],
         stage,
@@ -2627,21 +2627,23 @@ async fn look_at_me_turns_the_head_to_the_person_by_body_move() {
         (asked[0].0, asked[0].1.as_str()),
         ("body/move", a1.as_str())
     );
-    assert_eq!(asked[0].2["action"]["what"], "look_at_face");
+    assert_eq!(asked[0].2["action"]["what"], "aim_user");
     assert_eq!(asked[0].2["cause"], "l-50");
     assert_eq!(
         decision.acts,
-        [Act::new("body", "move", Some("look_at_face".into()))]
+        [Act::new("body", "move", Some("aim_user".into()))]
     );
-    assert!(model.asked()[0].tools.iter().any(|name| name == acts::ACT));
-    let tools = acts::tools(&library::todays(), &[], &[]);
-    let tool = &tools[0]["function"];
-    assert!(
-        tool["parameters"]["properties"]["name"]["enum"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("look_at_face"))
-    );
+    assert!(model.asked()[0].tools.iter().any(|name| name == acts::LOOK));
+    // Every place the list has is one the body looks at, and the lamp has it with no act's file.
+    let tools = acts::tools(&Default::default(), &[], &[]);
+    let look = (tools.iter()).find(|tool| tool["function"]["name"] == acts::LOOK);
+    let places = &look.unwrap()["function"]["parameters"]["properties"]["at"]["enum"];
+    let places = places.as_array().unwrap();
+    assert_eq!(places.len(), 5);
+    for place in places {
+        assert!(acts::looks(place.as_str().unwrap()).is_some(), "{place}");
+    }
+    assert_eq!(acts::looks("ceiling"), None);
 }
 
 #[tokio::test]
@@ -2797,7 +2799,15 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
     };
     assert_eq!(
         names(acts::tools(&library::todays(), &[], &[])),
-        ["act", "run_skill", "set_pose", "stop", "remember", "forget"]
+        [
+            "act",
+            "run_skill",
+            "set_pose",
+            "stop",
+            "remember",
+            "forget",
+            "look"
+        ]
     );
     let settings = [
         volume_down(),
@@ -2813,6 +2823,7 @@ fn the_tools_are_the_fixed_few_and_the_settings_on_offer() {
             "stop",
             "remember",
             "forget",
+            "look",
             "volume_down"
         ]
     );
@@ -3097,6 +3108,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
             "stop",
             "remember",
             "forget",
+            "look",
             "volume_down",
             "light",
             "set_timer",
