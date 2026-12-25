@@ -1975,7 +1975,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     }
     assert_eq!(
         told(),
-        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you have noticed with your eyes by yourself in the last minute: nothing."
     );
     // A step with nothing in its awareness, or one the contract refuses, leaves the newest that
     // said something.
@@ -1986,7 +1986,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     out.publish_json(pai_bus::monotonic_us(), &refused).unwrap();
     assert_eq!(
         told(),
-        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you have noticed with your eyes by yourself in the last minute: nothing."
     );
     // One that was told of words the record may not have says so, with nothing in its awareness too:
     // the talk it asks comes after it (contract 0.124).
@@ -2009,7 +2009,7 @@ fn on_the_bus_the_mind_keeps_the_newest_steps_awareness() {
     .unwrap();
     assert_eq!(
         told(),
-        "ago: Sam is back at the desk.\nWhat you see now: nothing clearly yet."
+        "ago: Sam is back at the desk.\nWhat you have noticed with your eyes by yourself in the last minute: nothing."
     );
     as_thought.store(true, Ordering::Release);
     // A step from before a quiet spell, read only now, is aged by its own time: not current. Its
@@ -3225,7 +3225,9 @@ fn the_streams_awareness_is_read_from_its_step_and_cut_to_its_length() {
     let told = |step: &pai_msgs::ThoughtStep, now_us: u64| awareness(step, now_us);
     assert_eq!(
         told(&step("  Sam is back.  "), 14_000_000).as_deref(),
-        Some("4 s ago: Sam is back.\nWhat you see now: nothing clearly yet.")
+        Some(
+            "4 s ago: Sam is back.\nWhat you have noticed with your eyes by yourself in the last minute: nothing."
+        )
     );
     assert_eq!(told(&step("  "), 14_000_000), None);
     // What it saw goes with it, or alone, by when its picture was taken: the talker's only eyes.
