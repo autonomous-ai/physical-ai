@@ -30,3 +30,6 @@ msgs/own_voice.rs HEYGEN_LANGUAGES	plumbing	the languages the service itself lis
 msgs/own_voice.rs HEYGEN_SAMPLE_RATE	plumbing	the sound's format asked of the service
 msgs/phrase.rs VoiceCare::EVERY	plumbing	how often the topic is said
 msgs/phrase.rs VoiceNow::EVERY	plumbing	how often the topic is said
+msgs/setting.rs CODES	plumbing	the codes of LANGUAGES, for the settings' table
+msgs/setting.rs LANGUAGES	plumbing	the languages the lamp speaks, setup's own codes: what a setting may be, never matched against a person's words
+msgs/setting.rs VOICES	plumbing	the names of the lamp's voices, for the settings' table
