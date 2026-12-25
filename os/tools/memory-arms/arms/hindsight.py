@@ -94,7 +94,8 @@ class Hindsight:
         talks, at = [], 0
         while page := call("GET", f"/documents?limit=500&offset={at}")["items"]:
             talks, at = talks + page, at + len(page)
-        return {"places": places, "talks": len(talks), "empty": sum(not talk["memory_unit_count"] for talk in talks)}
+        held = subprocess.run(["docker", "exec", self.name, "grep", "-rliaF", words, "/home/hindsight/.pg0"], capture_output=True, text=True).stdout if words else ""
+        return {"places": places, "files": len(held.splitlines()), "talks": len(talks), "empty": sum(not talk["memory_unit_count"] for talk in talks)}
 
     def stop(self):
         subprocess.run(["docker", "stop", "-t", "5", self.name], stdout=subprocess.DEVNULL)

@@ -71,6 +71,12 @@ async function ask(now) {
   return [...(notes ? [notes] : []), ...since.map((message) => `[${when(message.createdAt)}] ${text(message)}`)].join('\n')
 }
 
+async function told(words) {
+  const record = await om.getRecord(ids.threadId, ids.resourceId)
+  return [record?.activeObservations ?? '', ...(await om.loadUnobservedMessages(ids)).map((message) => JSON.stringify(message.content))]
+    .filter((text) => words && text.toLowerCase().includes(words.toLowerCase())).length
+}
+
 function look(words) {
   const files = readdirSync(folder, { recursive: true }).map((name) => join(folder, name)).filter((file) => statSync(file).isFile())
   return words ? files.filter((file) => readFileSync(file).toString('utf8').toLowerCase().includes(words.toLowerCase())).length : 0
@@ -82,7 +88,7 @@ for await (const row of createInterface({ input: process.stdin })) {
   if (asked.op === 'load') await load(asked.lines)
   else if (asked.op === 'ask') answer = { found: await ask(asked.at_ms), ids: [] }
   else if (asked.op === 'forget') { if (asked.ids.length) await memory.deleteMessages(asked.ids) }
-  else if (asked.op === 'look') answer = { places: look(asked.words), talks, empty: unread }
+  else if (asked.op === 'look') answer = { places: await told(asked.words), files: look(asked.words), talks, empty: unread }
   else if (asked.op === 'about') answer = { name: 'mastra', version: '@mastra/memory 1.45.0', settings: 'observational memory, its defaults; one thread' }
   else if (asked.op !== 'settle') answer = { cannot: `no op ${asked.op}` }
   process.stdout.write(JSON.stringify(answer) + '\n')
