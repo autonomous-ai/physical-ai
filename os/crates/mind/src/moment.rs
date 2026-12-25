@@ -752,6 +752,7 @@ impl Mind {
             let why = pai_msgs::memory_record::Withheld::SignIn;
             let _ = secret.set(why);
             telling.withhold(why);
+            self.keep_untold([cause_id.clone(), id.clone(), say_id(&id, 1), say_id(&id, 2)]);
         }
         let none = [world.is_none(), time.is_none(), recalled.is_empty()];
         self.told_from(&mut telling, world.as_ref(), &none);
@@ -1082,9 +1083,6 @@ impl Mind {
             whole = false;
         }
         let mut decision = decide(true, None);
-        if self.says_a_secret(&sent) {
-            decision.withheld = Some(pai_msgs::memory_record::Withheld::SignIn);
-        }
         decision.acts.extend(acts);
         decision.says = says;
         let ended = if whole {

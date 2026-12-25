@@ -435,6 +435,8 @@ pub struct Own {
     /// `text` is told as it is, not as words said: a call that wasn't done, or words whose end
     /// nobody told.
     pub as_is: bool,
+    /// The line and the ask it was said for, as the voice names them.
+    pub of: Vec<String>,
 }
 
 impl Own {
@@ -836,8 +838,8 @@ pub struct Mind {
     /// How each of those lines came out ([`moment::LineEnd`]), and told of on each change.
     line_ends: std::sync::Mutex<std::collections::VecDeque<(String, moment::LineEnd)>>,
     /// The words of the last answer to a line, and when it began: the voice tells a line of the
-    /// lamp's only once it is over ([`Self::saying_note`]).
-    saying: std::sync::Mutex<Option<(u64, String)>>,
+    /// lamp's only once it is over ([`Self::saying_note`]). True: told as [`sign_in::UNTOLD`].
+    saying: std::sync::Mutex<Option<(u64, String, bool)>>,
     /// The last answer said by the mind's own asks, until the voice has told its line.
     just_said: std::sync::Mutex<Option<JustSaid>>,
     line_ended: tokio::sync::Notify,
@@ -846,8 +848,9 @@ pub struct Mind {
     /// When words the record may not have were last said here, or words told from them, on the
     /// mind's clock, and why it may not ([`Self::withheld`]).
     withheld_us: std::sync::Mutex<Option<(u64, Withheld)>>,
-    /// What it was given to say and no record may have ([`sign_in::Secret`]).
-    secrets: std::sync::Mutex<Vec<sign_in::Secret>>,
+    /// The lines, decisions and asks whose words have a sign-in's code or account in them: told
+    /// again as [`sign_in::UNTOLD`].
+    untold: std::sync::Mutex<std::collections::VecDeque<String>>,
     /// The work going, for the next line, once somebody was asked which to stop
     /// ([`tasks::which_note`]).
     which: std::sync::Mutex<Option<tasks::AskedWhich>>,
@@ -859,6 +862,10 @@ pub struct Mind {
 
 /// How many lines heard are kept for a `talk` that answers one: far more than a step names.
 pub const LINES_KEPT: usize = 16;
+
+/// How many ids of words told as [`sign_in::UNTOLD`] are kept: a sign-in's answers have two each,
+/// and the lines they stand for go after [`OWN_KEEPS`].
+const UNTOLD_KEPT: usize = 64;
 
 /// Who the lamp is: the robot's own file, the one the stream's opening begins with
 /// (`pai-thought`), so what it thinks and what it says come from one character. It is built in, as
@@ -1208,7 +1215,7 @@ impl Mind {
             line_ended: tokio::sync::Notify::new(),
             record: std::sync::OnceLock::new(),
             withheld_us: std::sync::Mutex::default(),
-            secrets: std::sync::Mutex::default(),
+            untold: std::sync::Mutex::default(),
             which: std::sync::Mutex::default(),
             owed: std::sync::Mutex::default(),
             owed_line_us: AtomicU64::new(0),
@@ -1246,7 +1253,10 @@ impl Mind {
     /// answer is told of it.
     fn told(&self, telling: &record::Telling, decision: &Decision, ended: &str, sent: &str) {
         if decision.said
-            && let Some(why) = telling.withheld().or_else(|| self.withheld())
+            // A sign-in's are told to nobody again ([`sign_in::UNTOLD`]).
+            && let Some(why) = (telling.withheld())
+                .filter(|why| *why != Withheld::SignIn)
+                .or_else(|| self.withheld())
         {
             self.withhold(why);
         }
@@ -1260,21 +1270,26 @@ impl Mind {
         }
     }
 
-    /// The talk was given `secret` to say.
-    fn given(&self, secret: sign_in::Secret) {
-        if let Ok(mut secrets) = self.secrets.lock() {
-            // Of each kind the newest: there is one sign-in at a time.
-            let kind = std::mem::discriminant(&secret);
-            secrets.retain(|had| std::mem::discriminant(had) != kind);
-            secrets.push(secret);
+    /// The words said for these were given a sign-in's code or account: no line after them is told
+    /// those words.
+    fn keep_untold(&self, of: impl IntoIterator<Item = String>) {
+        if let Ok(mut untold) = self.untold.lock() {
+            untold.extend(of);
+            let over = untold.len().saturating_sub(UNTOLD_KEPT);
+            untold.drain(..over);
         }
-        self.withhold(Withheld::SignIn);
     }
 
-    /// Whether `text` says one.
-    fn says_a_secret(&self, text: &str) -> bool {
-        let secrets = self.secrets.lock();
-        secrets.is_ok_and(|secrets| secrets.iter().any(|secret| secret.is_in(text)))
+    /// Whether words said for one of these are among them.
+    fn is_untold<'a>(&self, of: impl IntoIterator<Item = &'a String>) -> bool {
+        let untold = self.untold.lock();
+        untold.is_ok_and(|untold| of.into_iter().any(|id| untold.contains(id)))
+    }
+
+    /// `answer` is given a sign-in's code or account to say.
+    fn may_say_a_sign_in(&self, answer: &mut Answer) {
+        answer.telling.withhold(Withheld::SignIn);
+        self.keep_untold([answer.cause_id.clone(), answer.id.clone()]);
     }
 
     /// Whether an answer now is told of words the record may not have, a care turn's: the talker is
@@ -1433,7 +1448,6 @@ impl Mind {
             marks_out: marks,
             forgot: false,
             pictures: Default::default(),
-            secret: None,
             telling: self.telling(
                 &id,
                 serde_json::json!({"cause": "line", "cause_id": line.line, "also": line.also()}),
@@ -1537,18 +1551,12 @@ impl Mind {
                 },
             );
         }
-        // It may have said them from the lamp's own last lines, with nothing asked for.
-        let told_secret = answer.secret;
-        if answer.said && self.says_a_secret(&answer.text) {
-            answer.secret = Some(Withheld::SignIn);
-            answer.telling.withhold(Withheld::SignIn);
-        }
         // The line that had something forgotten names it, so it isn't kept either.
         if answer.forgot {
             self.held.forget(clock::now_us());
         } else if !(unheard && (ended == quiet::SUPERSEDED || self.waits(&line.line))) {
             // One still to be answered is kept with that answer.
-            let said = if answer.secret.is_some() {
+            let said = if answer.telling.sign_in().is_some() {
                 ""
             } else {
                 &answer.text
@@ -1557,9 +1565,10 @@ impl Mind {
         }
         if let Ok(mut saying) = self.saying.lock() {
             let text = answer.text.trim();
+            let untold = answer.telling.sign_in().is_some();
             // One said by the mind's own asks is over by now.
-            *saying =
-                (answer.said && !answer.forgot && !by_ask).then(|| (began_us, text.to_owned()));
+            *saying = (answer.said && !answer.forgot && !by_ask)
+                .then(|| (began_us, text.to_owned(), untold));
         }
         let decision = Decision {
             id,
@@ -1570,14 +1579,11 @@ impl Mind {
             said: answer.said,
             says: Vec::new(),
             quiet: quiet.map(str::to_owned),
-            withheld: answer.secret,
+            withheld: answer.telling.sign_in(),
         };
         self.told(&answer.telling, &decision, ended, &answer.text);
         // Said once its first words went: again, whole, only if it acted after them.
-        if answer.told_acts != Some(decision.acts.len())
-            || told_secret != decision.withheld
-            || unsaid
-        {
+        if answer.told_acts != Some(decision.acts.len()) || unsaid {
             self.publish(decision.clone()).await;
         } else {
             // Said only at its first words: gone out before the line is done.
@@ -1692,6 +1698,9 @@ impl Mind {
         let Some(asked) = self.held.for_no_words(cut, &sound) else {
             return quiet::NO_WORDS;
         };
+        if self.is_untold(&self.held.decision()) {
+            self.may_say_a_sign_in(answer);
+        }
         self.told_from(&mut answer.telling, world.as_ref(), &[world.is_none()]);
         let mut system = prompt(&self.senses.acts(), world.as_ref(), None, &[]);
         system.push_str(&own_lines_note(&own, line.face.as_deref(), world.as_ref()));
@@ -2329,9 +2338,6 @@ impl Mind {
         match tokio::time::timeout(left, state).await {
             Ok(Ok(said)) if said["sign_in"] == "asking" => {
                 let account = said["email"].as_str().map(str::to_owned);
-                if let Some(secret) = sign_in::secret(&Ok(said)) {
-                    self.given(secret);
-                }
                 (act("accepted"), account)
             }
             Ok(Ok(_)) => (act("not_asking"), None),
@@ -2455,10 +2461,8 @@ impl Mind {
                 true => Err("not_asking".to_owned()),
                 false => blocking(move || tasks.sign_in(&ask, what)).await,
             };
-            if let Some(secret) = sign_in::secret(&said) {
-                self.given(secret);
-                answer.secret = Some(Withheld::SignIn);
-                answer.telling.withhold(Withheld::SignIn);
+            if sign_in::is_secret(&said) {
+                self.may_say_a_sign_in(answer);
                 // Told already, by words before the call ("One moment."): told again with the mark
                 // before the secret's own words go.
                 if answer.told_acts.is_some() {
@@ -2725,8 +2729,13 @@ impl Mind {
                 .unwrap_or_default();
         let now_us = clock();
         self.withhold_while_told(&said, now_us);
+        for line in &mut said {
+            if self.is_untold(&line.of) {
+                line.text = sign_in::UNTOLD.to_owned();
+            }
+        }
         if let Ok(mut saying) = self.saying.lock() {
-            saying.take_if(|(began_us, _)| *began_us <= forgot_us);
+            saying.take_if(|(began_us, ..)| *began_us <= forgot_us);
         }
         if let Ok(mut just_said) = self.just_said.lock() {
             just_said.take_if(|said| said.said_us <= forgot_us);
@@ -2752,6 +2761,7 @@ impl Mind {
                 },
                 cut: false,
                 as_is: !just.whole,
+                of: Vec::new(),
             }));
         }
         self.held.forget(forgot_us);
@@ -2768,6 +2778,7 @@ impl Mind {
                         text: kept.words.trim().to_owned(),
                         cut: false,
                         as_is: false,
+                        of: Vec::new(),
                     })
                     .filter(|line| line.ago < OWN_KEEPS),
             );
@@ -2794,10 +2805,14 @@ impl Mind {
     /// has it.
     fn still_saying(&self, own: &[Own]) -> Option<String> {
         let saying = self.saying.lock().ok().and_then(|saying| saying.clone());
-        let (began_us, text) = saying.filter(|(_, text)| !text.is_empty())?;
+        let (began_us, text, untold) = saying.filter(|(_, text, _)| !text.is_empty())?;
         let since = Duration::from_micros(clock::now_us().saturating_sub(began_us));
         let lasts = Duration::from_secs(text.chars().count() as u64 / SPOKEN_CHARS) + BEGINS_WITHIN;
         let over = since > lasts || own.iter().any(|line| line.lamps() && line.ago < since);
+        let text = match untold {
+            true => sign_in::UNTOLD.to_owned(),
+            false => text,
+        };
         (!over).then_some(text)
     }
 
@@ -2984,8 +2999,6 @@ struct Answer {
     marks_out: Option<WordMarks>,
     /// Something was forgotten at this line's ask ([`acts::FORGET`]).
     forgot: bool,
-    /// It was itself given words no record may have ([`sign_in::Secret`]), and which.
-    secret: Option<Withheld>,
     /// Its rows of the day's record.
     telling: record::Telling,
 }
@@ -3118,7 +3131,7 @@ impl Answer {
             said: true,
             says: Vec::new(),
             quiet: None,
-            withheld: self.secret,
+            withheld: self.telling.sign_in(),
         }
     }
 

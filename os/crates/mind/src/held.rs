@@ -244,6 +244,7 @@ impl Held {
                 text: format!("you called {}. Not done yet: {answer}", call.act),
                 cut: false,
                 as_is: true,
+                of: Vec::new(),
             })
         })
         .filter(|call| call.ago < crate::OWN_KEEPS)
@@ -341,6 +342,12 @@ this one answer.)",
                 });
             }
         }
+    }
+
+    /// The decision whose words it keeps.
+    pub fn decision(&self) -> Option<String> {
+        let telling = self.telling.lock().ok()?;
+        telling.as_ref().map(|told| told.decision.clone())
     }
 
     /// The words written of the answer to `line`, and when they began.

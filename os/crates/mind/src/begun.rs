@@ -265,7 +265,13 @@ impl Mind {
             .as_ref()
             .and_then(|cut| self.held.unheard(cut, judged.as_ref()));
         let stopped_us = self.senses.stopped_us();
+        // Taken with it.
+        let last = self.held.decision();
         let held = Held::of(self.held.for_the_next(judged.as_ref(), stopped_us), unheard);
+        // Told of the words a person cut, to go on with them.
+        if (held.is_some()) && self.is_untold(&last) {
+            self.may_say_a_sign_in(answer);
+        }
         let declined = self.tasks.is_some() && self.declined(line, answer);
         let which = self.asked_which(line);
         // Words that didn't come may be the answer to that: they can be said again.

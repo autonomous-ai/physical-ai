@@ -890,7 +890,10 @@ fn run(args: Args) -> Result<(), String> {
                     && !line.text.trim().is_empty()
                     && !(line.answers.as_ref()).is_some_and(|of| lines_forgotten.contains(of))
                 {
-                    fresh.secret |= is_secret(&line, &secrets);
+                    let mut line = line;
+                    if is_secret(&line, &secrets) {
+                        line.text = pai_mind::sign_in::UNTOLD.to_owned();
+                    }
                     fresh.said.push(stream::Said::told(&line, now));
                 }
             }

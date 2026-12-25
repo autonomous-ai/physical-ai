@@ -4,7 +4,7 @@
 //! - [`SIGN_IN`] with nothing gives the code to say, or, once they approved it on their computer, the
 //!   account to ask them about. With `answer` it brings what they said to that question.
 //! - The code and the account are asked for only as they are about to be said, and no record keeps the
-//!   words of an answer that was given them ([`Secret`]).
+//!   words of an answer that was given them ([`is_secret`]).
 use pai_msgs::{SignInStands, TaskSignIn};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -144,66 +144,13 @@ pub fn answered(said: &Result<Value, String>) -> Value {
     }
 }
 
-/// The code or the account in what `pai-tasks` answered.
-pub fn secret(said: &Result<Value, String>) -> Option<Secret> {
-    let said = said.as_ref().ok()?;
-    match said["sign_in"].as_str()? {
-        "code" => said["code"]
-            .as_str()
-            .map(|code| Secret::Code(code.to_owned())),
-        "asking" => said["email"]
-            .as_str()
-            .map(|email| Secret::Account(plain(email))),
-        _ => None,
-    }
-}
+/// What stands for the lamp's own words with the code or the account in them wherever they are told
+/// again: whoever wants them asks [`SIGN_IN`], so only an answer that did may say them.
+pub const UNTOLD: &str = "(the code or the account sign_in_computer gave you)";
 
-/// What the talk was given to say and no record may have, kept in its memory alone: an answer may
-/// say it again from the lamp's own last lines, asked for nothing.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Secret {
-    Code(String),
-    Account(String),
-}
-
-impl Secret {
-    /// Whether `text` says it, however it is written out.
-    pub fn is_in(&self, text: &str) -> bool {
-        match self {
-            Self::Code(code) => !code.is_empty() && spelled(text).contains(code.as_str()),
-            Self::Account(account) => !account.is_empty() && plain(text).contains(account),
-        }
-    }
-}
-
-/// The digits of `text` in their order, as figures or as words.
-fn spelled(text: &str) -> String {
-    let words = text.split(|c: char| !c.is_alphanumeric());
-    words
-        .map(|word| match word.to_lowercase().as_str() {
-            "zero" | "oh" => "0",
-            "one" => "1",
-            "two" => "2",
-            "three" => "3",
-            "four" => "4",
-            "five" => "5",
-            "six" => "6",
-            "seven" => "7",
-            "eight" => "8",
-            "nine" => "9",
-            _ if word.chars().all(|c| c.is_ascii_digit()) => word,
-            _ => "",
-        })
-        .collect()
-}
-
-/// An address as it is written or as it is said ("at", "dot"), brought to one.
-fn plain(text: &str) -> String {
-    let text = text
-        .to_lowercase()
-        .replace(" at ", "@")
-        .replace(" dot ", ".");
-    text.chars().filter(|c| !c.is_whitespace()).collect()
+/// Whether what `pai-tasks` answered has the code or the account in it, which no record may have.
+pub fn is_secret(said: &Result<Value, String>) -> bool {
+    (said.as_ref()).is_ok_and(|said| matches!(said["sign_in"].as_str(), Some("code" | "asking")))
 }
 
 #[cfg(test)]
@@ -267,18 +214,7 @@ mod tests {
         );
         let done = Ok(json!({"sign_in": "done", "result": "error", "code": "DENIED"}));
         assert_eq!(answered(&done)["why"], "it was not approved");
-        let (code, account) = (secret(&code).unwrap(), secret(&asking).unwrap());
-        for said in [
-            "Type 1 2 3 4, 5 6 7 8.",
-            "One two three four, five six seven eight",
-            "1234-5678",
-        ] {
-            assert!(code.is_in(said) && !account.is_in(said), "{said}");
-        }
-        for said in ["Is it someone@example.com?", "Someone at example dot com?"] {
-            assert!(account.is_in(said) && !code.is_in(said), "{said}");
-        }
-        assert!(!code.is_in("It is 12:34 now, and 56 minutes are left."));
-        assert!(secret(&early).is_none() && secret(&done).is_none());
+        assert!(is_secret(&code) && is_secret(&asking));
+        assert!(!is_secret(&early) && !is_secret(&done));
     }
 }

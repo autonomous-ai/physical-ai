@@ -33,6 +33,8 @@ impl Telling {
 
     /// No words of it are kept from here on.
     pub fn withhold(&mut self, why: Withheld) {
+        // A sign-in's stays: its decision and memory go by it too.
+        let why = (self.withheld.filter(|had| *had == Withheld::SignIn)).unwrap_or(why);
         self.withheld = Some(why);
         if let Some(about) = &mut self.about {
             about.withhold(why);
@@ -42,6 +44,11 @@ impl Telling {
     /// Why its words are kept out, when they are.
     pub fn withheld(&self) -> Option<Withheld> {
         self.withheld
+    }
+
+    /// Set when it was given a sign-in's code or account: its decision and memory go by it too.
+    pub fn sign_in(&self) -> Option<Withheld> {
+        self.withheld.filter(|why| *why == Withheld::SignIn)
     }
 
     fn row(&self, what: &str, facts: Value, words: Value, parts: Vec<Part>) {
@@ -269,6 +276,7 @@ mod tests {
             text: "I'm here.".to_owned(),
             cut: false,
             as_is: false,
+            of: Vec::new(),
         };
         assert_eq!(
             carried_to(at, &[line(9)], at + 11 * minute),

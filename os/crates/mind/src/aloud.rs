@@ -713,6 +713,11 @@ impl Mind {
             .words_of(line)
             .filter(|(_, words)| !words.is_empty() && (whole || said == Said::Cut(None)));
         if let Ok(mut just_said) = self.just_said.lock() {
+            let untold = self.is_untold([&line.to_owned()]);
+            let words = words.map(|(began_us, text)| match untold {
+                true => (began_us, crate::sign_in::UNTOLD.to_owned()),
+                false => (began_us, text),
+            });
             *just_said = words.map(|(began_us, text)| crate::JustSaid {
                 said_us,
                 began_us,

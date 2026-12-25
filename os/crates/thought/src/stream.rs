@@ -241,8 +241,6 @@ pub struct Fresh {
     pub line_ids: Vec<String>,
     /// One of the lines is of self-harm (`hearing/line`'s `care`).
     pub care: bool,
-    /// The lamp said a sign-in's code or account (`mind/decision`'s `withheld`).
-    pub secret: bool,
     /// What `pai-call` said of a line since the last look (`call/verdict`), by the line's id: a line
     /// goes out before anyone has judged it (contract 0.114). Taken by [`Fresh::judged`].
     pub called: Vec<(String, pai_msgs::Called)>,
@@ -1912,9 +1910,6 @@ impl Stream {
         }
         if fresh.care {
             self.withheld = Some(Withheld::Care);
-            self.carried_us = None;
-        } else if fresh.secret {
-            self.withheld.get_or_insert(Withheld::SignIn);
             self.carried_us = None;
         }
         self.keep_to_room();
