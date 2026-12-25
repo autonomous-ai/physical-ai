@@ -1941,6 +1941,14 @@ fn taken(reply: io::Result<Value>, slot: &mut Option<Client>) -> Replied {
     }
 }
 
+/// The height the lamp stands at from now on, kept on `body/stand_asked` until the next.
+fn keep_height(bus: &Bus, share: u8) -> io::Result<()> {
+    use pai_msgs::StandAsked;
+    bus.publisher_declared(StandAsked::TOPIC, &StandAsked::declaration(), BUS_NAME)?
+        .publish_json(pai_ipc::monotonic_us(), &StandAsked { share })
+        .map(drop)
+}
+
 /// One act asked of its part: taken, or refused with a short code.
 fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
     use turns::Ask;
@@ -1950,6 +1958,7 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             cause,
             name,
             level,
+            share,
             priority,
             drawn,
             asked_at_us,
@@ -1957,6 +1966,13 @@ fn act(bus: &Bus, clients: Clients<'_>, ask: turns::Ask) -> Replied {
             instead,
             from,
         } => {
+            // The height first: the body reads it as it takes the `stand`, and is there once the
+            // lamp is.
+            if let Some(share) = share
+                && let Err(error) = keep_height(bus, share)
+            {
+                return Replied::failed(&error);
+            }
             // A move holds its claim long enough to play whole from a fold.
             let mut asked = json!({"id": id, "cause": cause,
                 "claim": claim_for(priority, turns::MOVE_HOLDS_US), "move": name,
@@ -3449,6 +3465,65 @@ mod tests {
 
     /// A light a person asked for by name goes to `pai-light` on `light/call`, whole, and its answer
     /// back to the asker. `pai-actions` is asked nothing of it.
+    /// A `stand` at a height: the height is kept for the body before the body is asked to stand, and
+    /// the ask is the body's own, whose end is the body's to tell.
+    #[test]
+    fn a_height_is_kept_before_the_body_is_asked_to_stand() {
+        let root = std::path::PathBuf::from(format!("/tmp/pact-hgt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let bus = Bus::new(&root).unwrap();
+        let mut body = Server::bind_private_for_test(
+            &bus,
+            "body/move",
+            "pai_msgs/BodyMove",
+            "body",
+            &[pai_bus::Writer::new("pai-act.service", "root")],
+            pai_bus::caller::Caller {
+                pid: 1,
+                uid: 0,
+                unit: Some("pai-act.service".into()),
+            },
+        )
+        .unwrap();
+        let mut act = Act::open(&bus, Box::new(|_| {})).unwrap();
+        let gate = turns::Gate {
+            senses_open: Some(true),
+            hold: Some(GateHold {
+                scopes: Vec::new(),
+                why: None,
+            }),
+            ..turns::Gate::default()
+        };
+        // One without a height leaves the last one kept.
+        for (n, share, kept) in [(1, Some(60), 60), (2, None, 60), (3, Some(100), 100)] {
+            let mut request: ActRequest = serde_json::from_value(json!({
+                "id": format!("w-{n}"), "at_us": 5, "cause": "w", "from": "skill",
+                "action": {"kind": "body", "what": "stand"}
+            }))
+            .unwrap();
+            if let Some(share) = share {
+                let args = &mut request.action.args;
+                args.insert(ActRequest::SHARE.into(), json!(share));
+            }
+            let taken = act.weigh(&request, &gate, 7);
+            act.taken(&request, taken, 7);
+            let call = body
+                .recv(Duration::from_secs(5))
+                .unwrap()
+                .expect("the body is asked");
+            assert_eq!(
+                (&call.body["move"], &call.body["id"]),
+                (&json!("stand"), &json!(format!("w-{n}")))
+            );
+            let height = bus.latest(pai_msgs::StandAsked::TOPIC).unwrap().unwrap();
+            let height: pai_msgs::StandAsked = height.parse().unwrap();
+            assert_eq!(height.share, kept);
+            body.reply(call, Ok(json!({"accepted": true}))).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     #[test]
     fn a_light_by_name_is_asked_of_the_light() {
         let root = std::path::PathBuf::from(format!("/tmp/pact-lc-{}", std::process::id()));

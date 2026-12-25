@@ -26,7 +26,7 @@
 | `body/gaze_command` | kept | `pai-attention`, `pai-skills` |
 | `body/mood_command` | – | – |
 | `body/request` | – | `pai-skills` |
-| `body/stand_asked` | – | `pai-skills` |
+| `body/stand_asked` | – | `pai-act`, `pai-skills` |
 | `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | – |

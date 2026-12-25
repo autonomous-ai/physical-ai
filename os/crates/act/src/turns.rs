@@ -148,6 +148,8 @@ pub enum Ask {
         cause: Option<String>,
         name: String,
         level: Option<u8>,
+        /// The height a `stand` is asked at ([`ActRequest::share`]).
+        share: Option<u8>,
         priority: Priority,
         /// The move itself, when a skill drew it: passed on unread, `name`
         /// its own.
@@ -1554,6 +1556,7 @@ impl Turns {
                 cause,
                 name: what.to_owned(),
                 level: None,
+                share: None,
                 priority,
                 drawn: drawn_move(request).cloned(),
                 asked_at_us: request.at_us,
@@ -1577,6 +1580,7 @@ impl Turns {
                     cause,
                     name: self.move_of(&word),
                     level,
+                    share: request.share(),
                     priority,
                     drawn: None,
                     asked_at_us: request.at_us,
@@ -2129,6 +2133,7 @@ mod tests {
                 cause: Some("run-1".into()),
                 name: "wave-to-you".into(),
                 level: None,
+                share: None,
                 priority: Priority::Skill,
                 drawn: Some(drawn),
                 asked_at_us: 1,
@@ -3669,6 +3674,27 @@ mod tests {
         let named = pai_msgs::BodyMoveRequest::NAMED;
         if named.contains(&"perk_up") {
             assert_eq!(body_word("perk up").as_deref(), Some("perk_up"));
+        }
+    }
+
+    /// A `stand` says how high, for whoever asks it, and no other move does. One without a height
+    /// leaves the last one as it is, and one that isn't a height is no ask.
+    #[test]
+    fn a_stand_is_asked_at_its_height() {
+        let share = |what: &str, args: Value| {
+            let mut stand = req("c1", "c", "skill", "body", what);
+            stand.action.args = serde_json::from_value(args).unwrap();
+            stand.check().ok()?;
+            match given(&Turns::new().request(&stand, &open(), &unjudged, 0)) {
+                Ask::Move { name, share, .. } if name == what => Some(*share),
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(share("stand", json!({"share": 60})), Some(Some(60)));
+        assert_eq!(share("stand", json!({})), Some(None));
+        assert_eq!(share("nod", json!({"share": 60})), Some(None));
+        for not in [json!(0), json!(101), json!("low")] {
+            assert_eq!(share("stand", json!({"share": not})), None);
         }
     }
 

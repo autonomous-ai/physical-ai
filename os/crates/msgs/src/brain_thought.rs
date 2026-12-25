@@ -774,6 +774,8 @@ impl ActRequest {
     pub const SOURCE: &str = "source";
     /// `true` on a skill's light that is owed ([`Self::owed`]).
     pub const OWED: &str = "owed";
+    /// How high a `stand` is to be, 1 to 100 percent of the lamp's own ([`Self::share`]).
+    pub const SHARE: &str = "share";
     /// A computer's arg: the priority its program names for the act ([`Self::priority`]).
     pub const PRIORITY: &str = "priority";
     /// The app's name at the ring, over a paired computer's light: the person's own preview.
@@ -808,6 +810,23 @@ impl ActRequest {
             ActFrom::Skill | ActFrom::Computer => self.action.args.get(Self::SOURCE)?.as_str(),
             _ => None,
         }
+    }
+
+    /// Whether it asks the body to stand.
+    fn is_a_stand(&self) -> bool {
+        self.action.kind == ActionKind::Body && self.action.what == crate::BodyMoveRequest::STAND
+    }
+
+    /// The height a `stand` is asked at, in percent of the lamp's own, kept until the next (contract
+    /// 0.194). None leaves the height as it is.
+    pub fn share(&self) -> Option<u8> {
+        let share = self
+            .action
+            .args
+            .get(Self::SHARE)
+            .filter(|_| self.is_a_stand())?;
+        let share = u8::try_from(share.as_u64()?).ok()?;
+        crate::StandAsked { share }.check().ok().map(|()| share)
     }
 
     /// Whether it is a light that is owed ([`crate::ActFor::Owed`]): the sign that the lamp keeps
@@ -872,6 +891,10 @@ impl ActRequest {
                     "args.owed is true, on a light a skill asks in its own name".into(),
                 );
             }
+        }
+        if self.action.args.contains_key(Self::SHARE) && self.is_a_stand() && self.share().is_none()
+        {
+            return invalid("args.share is 1 to 100, of the lamp's own height".into());
         }
         let stop = self.action.kind == ActionKind::Stop;
         if stop != (self.from == ActFrom::Gate) || stop != self.said_us.is_some() {

@@ -2869,6 +2869,36 @@ fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
     assert!(was.at.iter().all(|(_, stand)| *stand == 0.0));
 }
 
+/// A `stand` at another height (contract 0.194) is over once the lamp is at that height, on the way
+/// down too, where it was told as done before it moved. While an app holds the body the height
+/// waits, and so does the `stand`.
+#[test]
+fn a_stand_at_a_height_is_done_once_the_lamp_is_there() {
+    let talk = |now: u64| match now {
+        0..20 => Mood::Speaking,
+        _ => Mood::Resting,
+    };
+    for held in [0..0, 15..30] {
+        let lower = |now: u64, asked| Asked {
+            stand_share: (now >= 20).then_some(0.6),
+            held: held.contains(&now),
+            ..asked
+        };
+        // Asked while the lamp is on its way, or waits: refused, as the `stand` still has the head.
+        let after = if held.is_empty() { 21 } else { 28 };
+        let asks = [(20, "stand", None), (after, "nod", None)];
+        let was = stood(45, &asks, talk, lower);
+        assert_eq!(was.when(19), 1.0);
+        assert_eq!(
+            was.end("nod"),
+            (Went::Dropped, Some("playing"), Some("stand")),
+            "{held:?}"
+        );
+        assert_eq!(was.end("stand"), (Went::Did, None, None), "{held:?}");
+        assert_eq!(was.when(44), 0.6);
+    }
+}
+
 /// With `pai-act` gone the body goes by its own clocks again.
 #[test]
 fn a_lamp_nobody_can_ask_folds_by_its_own_clocks() {
