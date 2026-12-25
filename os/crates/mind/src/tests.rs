@@ -5883,6 +5883,38 @@ async fn a_wait_holds_the_answer_for_the_next_line_and_a_stop_does_not() {
     }
 }
 
+/// A line that cuts the answer, whatever its words, is answered knowing what of it was heard and
+/// what was not, once: "Fine." had the same story begun again from the top (25 Dec).
+#[tokio::test]
+async fn a_line_over_a_story_is_answered_knowing_where_it_stopped() {
+    for words in ["Fine.", "go on", "what time is it"] {
+        let (mind, model, _, _) = acting(
+            vec![
+                Turn::says(&["Once upon a time. ", "Then a ship came."]),
+                Turn::says(&["Then a ship came."]),
+                Turn::says(&["Okay."]),
+            ],
+            Stage::default(),
+        );
+        hear(&mind, line("l-1", "tell me a story")).await;
+        let over = Line {
+            cut: Some(pai_msgs::CutHeard {
+                line: "l-1".into(),
+                heard: 14,
+                unheard: false,
+            }),
+            ..line("l-2", words)
+        };
+        hear(&mind, over).await;
+        hear(&mind, line("l-3", "thanks")).await;
+        let asked = model.asked();
+        let note = "They heard: \"Once upon a time.\" They did not yet hear: \"Then a ship came.\"";
+        assert!(asked[1].system.contains(note), "{words}");
+        assert!(!asked[1].system.contains(repair::CUT_NOTE), "{words}");
+        assert!(!asked[2].system.contains(note), "{words}: once");
+    }
+}
+
 /// A sound cut the answer and no words came of it: the model is asked, with what was heard and what
 /// was not and no functions, and its choice stands: the rest, or nothing. A quiet keeps the answer
 /// held, so the next sound is told of it too. A sound that cut nothing asks no model.
