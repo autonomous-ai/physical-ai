@@ -1597,6 +1597,7 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
             let Some((scope, id)) = store.numbered(replaces)? else {
                 return refused("unknown", "no line has this number");
             };
+            let old = store.record(&scope, id)?.map(|old| old.text);
             // Who said it is kept beside the room's lines alone.
             let speaker = speaker.filter(|_| scope.as_str() == Person::EVERYONE);
             let id = store.remember_replacing_on_by(
@@ -1609,7 +1610,9 @@ fn extra(store: &mut Days, request: Extra, now: u64) -> Result<Value> {
                 None,
                 speaker.as_deref(),
             )?;
-            json!({"ok":true,"id":id,"replaced":replaces})
+            // Its words too: by the wrong number another thing went, and who asked can tell only by
+            // them.
+            json!({"ok":true,"id":id,"replaced":replaces,"in_place_of":old})
         }
         Extra::Forget {
             person,

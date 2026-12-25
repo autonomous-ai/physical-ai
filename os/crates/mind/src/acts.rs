@@ -622,7 +622,14 @@ fn told(reply: Result<Value, String>) -> Value {
                 not_taken(body["why"].as_str().unwrap_or("refused"))
             };
             for field in [
-                "why", "error", "result", "say", "message", "next", "removed",
+                "why",
+                "error",
+                "result",
+                "say",
+                "message",
+                "next",
+                "removed",
+                "in_place_of",
             ] {
                 if !body[field].is_null() {
                     told[field] = body[field].clone();

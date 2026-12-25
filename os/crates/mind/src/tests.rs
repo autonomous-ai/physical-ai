@@ -12144,21 +12144,24 @@ async fn it_thinks_back_and_answers_from_what_came() {
 }
 
 /// "No, she is called Hannah": what is right takes the place of what was kept, by the number the
-/// lamp was told, and as who said it. The model's own word for either counts for nothing. What
+/// lamp was told, and as who said it, and the lamp is told what that was. The model's own word for either counts for nothing. What
 /// memory keeps no such thing of is kept plainly, so what is right is never lost.
 #[tokio::test]
 async fn a_correction_takes_the_old_ones_place() {
     let args = json!({"text": "Her sister is Hannah.", "number": 4,
         "speaker": "p-fedcba9876543210", "shown": [1, 2]});
     for (reply, asks) in [
-        (json!({"ok": true, "id": 9, "replaced": 4}), 1),
+        (
+            json!({"ok": true, "id": 9, "replaced": 4, "in_place_of": "Her sister is Eva."}),
+            1,
+        ),
         (
             json!({"ok": false, "error": "refused", "reason": "not_kept"}),
             2,
         ),
     ] {
         let stage = Stage::default().answering(acts::MEMORY_REMEMBER, Ok(reply));
-        let (mind, _, _, stage) = remembering(
+        let (mind, model, _, stage) = remembering(
             vec![
                 Turn::says(&[]).calling(crate::remembered::CORRECT, args.clone()),
                 Turn::says(&["Hannah, then."]),
@@ -12180,6 +12183,9 @@ async fn a_correction_takes_the_old_ones_place() {
             assert!(plainly.2.get("replaces").is_none());
             assert_eq!(plainly.2["text"], "Her sister is Hannah.");
         }
+        // Told what went, it can tell a wrong number and keep that thing again.
+        let answered = json!(model.asked()[1].messages).to_string();
+        assert_eq!(answered.contains("Her sister is Eva."), asks == 1);
     }
 }
 

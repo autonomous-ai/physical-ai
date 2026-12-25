@@ -2042,6 +2042,10 @@ mod tests {
                     (&done["ok"], &done["replaced"]),
                     (&json!(true), &entry["id"])
                 );
+                assert_eq!(
+                    done["in_place_of"], entry["text"],
+                    "its words, not its number alone"
+                );
                 let again = op(&mut store, correct(&entry["id"], &shown));
                 assert_eq!(again["reason"], "inactive", "{again}");
             } else {
