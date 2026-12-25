@@ -1,7 +1,14 @@
 //! Whose voice the lamp speaks in, from the files setup and the owner keep: the voice's own
-//! configuration, the lamp's language and the voice the owner chose.
+//! configuration, the lamp's language, the voice the owner chose, and a voice of the person's own at a
+//! service they have a key for.
 use crate::service::{Provider, Setting};
-use pai_msgs::chosen_voice::{ELEVENLABS_VOICES, fit_voice, of_language};
+use pai_msgs::{
+    chosen_voice::{ELEVENLABS_VOICES, fit_voice, of_language},
+    own_voice::{
+        ELEVENLABS_API, GEMINI_API, GEMINI_SPEECH_MODEL, GRADIUM_API, GRADIUM_SERVICE, HEYGEN_API,
+        HEYGEN_SERVICE, fits_voice_id, speaks,
+    },
+};
 use serde::Deserialize;
 use std::{fs, io, path::PathBuf};
 
@@ -14,6 +21,8 @@ pub struct Files {
     pub language: PathBuf,
     /// The voice the owner chose, by name; the language's without it.
     pub voice: PathBuf,
+    /// The folder with the person's own keys and voices, as the unit is given it.
+    pub own: Option<PathBuf>,
     /// The model a voice is spoken with, over the configuration's.
     pub model: Option<String>,
     /// How fast it speaks: 1.0 is the voice's own pace.
@@ -41,6 +50,21 @@ fn invalid(what: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, what)
 }
 
+/// The services a person can have a voice of their own at, in the order they are taken: one speaks.
+/// Each with its files' name, its address and its model.
+const OWN: [(Provider, &str, &str, &str); 4] = [
+    (
+        Provider::Gemini,
+        "gemini_voice",
+        GEMINI_API,
+        GEMINI_SPEECH_MODEL,
+    ),
+    (Provider::Gradium, GRADIUM_SERVICE, GRADIUM_API, ""),
+    (Provider::HeyGen, HEYGEN_SERVICE, HEYGEN_API, ""),
+    // In the lamp's own model.
+    (Provider::ElevenLabs, "elevenlabs", ELEVENLABS_API, ""),
+];
+
 /// What a file has in one line; nothing where there is none.
 fn line(path: &PathBuf) -> Option<String> {
     let text = fs::read_to_string(path).ok()?;
@@ -49,9 +73,46 @@ fn line(path: &PathBuf) -> Option<String> {
 }
 
 impl Files {
-    /// The setting as the files have it now: read for each ask, so that a voice chosen now is the
-    /// next answer's.
-    pub fn read(&self) -> io::Result<Setting> {
+    /// The voices as the files have them now, the first to speak first: read for each ask, so that a
+    /// voice chosen now is the next answer's. The lamp's own comes after the person's, and says what
+    /// theirs can't.
+    pub fn voices(&self) -> io::Result<Vec<Setting>> {
+        let lamps = self.read()?;
+        let mut voices: Vec<Setting> = self.own(&lamps).into_iter().collect();
+        voices.push(lamps);
+        Ok(voices)
+    }
+
+    /// The voice of the person's own, if there is one that speaks the lamp's language.
+    fn own(&self, lamps: &Setting) -> Option<Setting> {
+        let folder = self.own.as_ref()?;
+        let language = line(&self.language);
+        OWN.into_iter()
+            .find_map(|(provider, name, base_url, model)| {
+                let key = line(&folder.join(format!("own_{name}.key")))?;
+                // Where the lamp doesn't speak with ElevenLabs, a key for it is another part's.
+                let theirs = provider == Provider::ElevenLabs;
+                if theirs && lamps.provider != provider || !speaks(name, language.as_deref()) {
+                    return None;
+                }
+                let voice = line(&folder.join(format!("own_{name}.voice")))
+                    .filter(|voice| fits_voice_id(name, voice));
+                if voice.is_none() {
+                    eprintln!("pai-speak: a key for {name} is there, and no voice with it");
+                }
+                Some(Setting {
+                    provider,
+                    base_url: base_url.to_owned(),
+                    key,
+                    voice: voice?,
+                    model: if theirs { &lamps.model } else { model }.to_owned(),
+                    speed: lamps.speed,
+                })
+            })
+    }
+
+    /// The lamp's own voice.
+    fn read(&self) -> io::Result<Setting> {
         let config: Config = serde_json::from_slice(&fs::read(&self.config)?)
             .map_err(|_| invalid("the voice's configuration can't be read"))?;
         let given = |field: Option<String>| field.filter(|value| !value.is_empty());
@@ -63,9 +124,10 @@ impl Files {
         let key =
             given(config.tts_credential_file).map_or(config.llm_credential_file, PathBuf::from);
         let key = fs::read_to_string(key)?.trim_end().to_owned();
-        let (voice, model) = match provider {
-            Provider::OpenAi => ("nova", "tts-1"),
-            Provider::ElevenLabs => (ELEVENLABS_VOICES[0].0, LANGUAGES_MODEL),
+        let (voice, model) = if provider == Provider::OpenAi {
+            ("nova", "tts-1")
+        } else {
+            (ELEVENLABS_VOICES[0].0, LANGUAGES_MODEL)
         };
         let mut setting = Setting {
             provider,
@@ -115,10 +177,66 @@ mod tests {
             config: file("second.json", &config)?,
             language: file("language", language)?,
             voice: file("voice", chosen)?,
+            own: None,
             model: Some("eleven_v4_turbo".to_owned()),
             speed: 1.0,
         };
         files.read()
+    }
+
+    /// A voice of the person's own speaks first, one alone, and the lamp's own after it.
+    #[test]
+    fn a_persons_own_voice_comes_before_the_lamps() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            fs::write(&path, text).unwrap();
+            path
+        };
+        let key = file("key", "k-1");
+        let config = format!(
+            r#"{{"llm_base_url":"https://a.example","llm_credential_file":{key:?},"tts_provider":"elevenlabs"}}"#
+        );
+        let files = Files {
+            config: file("second.json", &config),
+            language: dir.path().join("language"),
+            voice: dir.path().join("voice"),
+            own: Some(dir.path().to_owned()),
+            model: Some("eleven_v4_turbo".to_owned()),
+            speed: 1.0,
+        };
+        let voices = || -> Vec<(Provider, String, String, String)> {
+            let voices = files.voices().unwrap().into_iter();
+            voices
+                .map(|one| (one.provider, one.key, one.voice, one.model))
+                .collect()
+        };
+        let is = |provider, key: &str, voice: &str, model: &str| {
+            (provider, key.to_owned(), voice.to_owned(), model.to_owned())
+        };
+        let lamps = is(Provider::ElevenLabs, "k-1", "Piper", "eleven_v4_turbo");
+        let lamps = (lamps.0, lamps.1, ELEVENLABS_VOICES[0].0.to_owned(), lamps.3);
+        assert_eq!(voices(), std::slice::from_ref(&lamps));
+        file("own_elevenlabs.key", "e-1\n");
+        // A key alone says no voice.
+        assert_eq!(voices(), std::slice::from_ref(&lamps));
+        file("own_elevenlabs.voice", "abc123\n");
+        let theirs = is(Provider::ElevenLabs, "e-1", "abc123", "eleven_v4_turbo");
+        assert_eq!(voices(), [theirs.clone(), lamps.clone()]);
+        file("own_gradium.key", "g-1");
+        file("own_gradium.voice", "a-b_c");
+        let gradium = is(Provider::Gradium, "g-1", "a-b_c", "");
+        assert_eq!(voices(), [gradium, lamps]);
+        // Vietnamese isn't one of Gradium's.
+        file("language", "vi\n");
+        assert_eq!(voices()[0].1, "e-1");
+        file("own_gemini_voice.key", "m-1");
+        file("own_gemini_voice.voice", "Kore");
+        assert_eq!(
+            voices()[0],
+            is(Provider::Gemini, "m-1", "Kore", GEMINI_SPEECH_MODEL)
+        );
+        assert_eq!(voices().len(), 2);
     }
 
     #[test]

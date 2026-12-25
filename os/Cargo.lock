@@ -3865,6 +3865,7 @@ dependencies = [
 name = "pai-speak"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "pai-bus",
  "pai-env",
  "pai-ipc",

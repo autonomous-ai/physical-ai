@@ -34,8 +34,8 @@ fn run(root: PathBuf, files: Files) -> io::Result<()> {
     }
     let bus = Bus::new(root)?;
     let mut health = bus.publisher_declared(Diagnostic::TOPIC, &Diagnostic::declaration(), NAME)?;
-    let voices = move || match files.read() {
-        Ok(setting) => vec![setting],
+    let voices = move || match files.voices() {
+        Ok(voices) => voices,
         Err(why) => {
             eprintln!("pai-speak: its voice's setting can't be read ({why})");
             Vec::new()
@@ -63,6 +63,7 @@ fn arguments() -> Option<(PathBuf, Files)> {
         config: PathBuf::new(),
         language: "/etc/pai/setup/language".into(),
         voice: pai_msgs::chosen_voice::VOICE_FILE.into(),
+        own: pai_env::var_os("CREDENTIALS_DIRECTORY").map(PathBuf::from),
         model: None,
         speed: 1.0,
     };

@@ -11,19 +11,12 @@ use std::{
         atomic::{AtomicUsize, Ordering},
         mpsc,
     },
-    time::Duration,
 };
 use tokio::{
     runtime::{Builder, Handle},
     task::JoinSet,
     time::timeout,
 };
-
-/// For a sentence's first sound, each time it is asked: a service that never answers costs this, not
-/// the time a connection has.
-const FIRST_SOUND: Duration = Duration::from_secs(4);
-/// How often one voice is asked for a sentence: a broken connection isn't a voice that can't.
-const TIMES: usize = 2;
 
 /// What became of a part of an ask's words.
 #[derive(Debug, PartialEq, Eq)]
@@ -122,9 +115,14 @@ async fn begin(
     let mut why = Fault::Setting;
     let first = speaks.load(Ordering::Relaxed);
     for (at, voice) in voices.iter().enumerate().skip(first) {
-        for _ in 0..TIMES {
-            let begun = timeout(FIRST_SOUND, async {
-                let mut sound = voice.say(words).await?;
+        // Asked again on a connection of its own: a broken one isn't a voice that can't.
+        for anew in [false, true] {
+            let begun = timeout(voice.first_sound(), async {
+                let mut sound = if anew {
+                    voice.say_anew(words).await?
+                } else {
+                    voice.say(words).await?
+                };
                 let next = sound.next().await?;
                 Ok((sound, next))
             });
@@ -133,7 +131,7 @@ async fn begin(
                 Err(fault) => why = fault,
             }
             // It said no: asked again it says the same.
-            if matches!(why, Fault::Refused(400..=404) | Fault::Setting) {
+            if matches!(why, Fault::Refused(401..=404) | Fault::Setting) {
                 break;
             }
         }
@@ -150,6 +148,7 @@ mod tests {
         io::{Read, Write},
         net::TcpListener,
         thread,
+        time::Duration,
     };
 
     /// A service that answers with `status`, and as sound one sample for each it was asked: how
@@ -249,6 +248,64 @@ mod tests {
         );
     }
 
+    /// A connection that was kept and says nothing any more: the sentence is asked on a new one, and
+    /// the voice stays the same.
+    #[test]
+    fn a_kept_connection_gone_silent_costs_no_voice() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base_url = format!("http://{}", listener.local_addr().unwrap());
+        let connections = Arc::<AtomicUsize>::default();
+        let counted = connections.clone();
+        thread::spawn(move || {
+            for mut stream in listener.incoming().flatten() {
+                counted.fetch_add(1, Ordering::Relaxed);
+                // Each answers once, and stays open.
+                thread::spawn(move || {
+                    let mut got = Vec::new();
+                    let mut some = [0; 1_024];
+                    while let Ok(n @ 1..) = stream.read(&mut some) {
+                        let answered = got.ends_with(b"}}");
+                        got.extend(&some[..n]);
+                        if !answered && got.ends_with(b"}}") {
+                            let head = "HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\n";
+                            stream.write_all(head.as_bytes()).unwrap();
+                            stream.write_all(&[7, 0]).unwrap();
+                        }
+                    }
+                });
+            }
+        });
+        let voice = Service::new(Setting {
+            provider: Provider::ElevenLabs,
+            base_url,
+            key: "k".to_owned(),
+            voice: "Piper".to_owned(),
+            model: "m".to_owned(),
+            speed: 1.0,
+        });
+        let (news, told) = mpsc::channel();
+        let voices = Arc::new(vec![Arc::new(voice.unwrap())]);
+        let mut making = Making::new("a", voices, news, runtime().unwrap());
+        let mut ends = |parts: &[usize]| {
+            parts
+                .iter()
+                .for_each(|nth| making.make(*nth, "One.".to_owned()));
+            let mut ends = Vec::new();
+            while ends.len() < parts.len() {
+                match told.recv_timeout(Duration::from_secs(20)).unwrap().made {
+                    Made::Sound(_) => {}
+                    end => ends.push(end),
+                }
+            }
+            ends
+        };
+        // Two at a time leave two that are kept, and both are silent by the next one.
+        assert_eq!(ends(&[0, 1]), [Made::Whole, Made::Whole]);
+        assert_eq!(connections.load(Ordering::Relaxed), 2);
+        assert_eq!(ends(&[2]), [Made::Whole]);
+        assert_eq!(connections.load(Ordering::Relaxed), 3);
+    }
+
     /// A service that never answers doesn't hold the lamp's words longer than its time.
     #[test]
     fn a_silent_service_is_left_after_its_time() {
@@ -257,7 +314,7 @@ mod tests {
         let began = std::time::Instant::now();
         let all = made(vec![silent, good], &["One."]);
         assert_eq!(all[1], (0, Made::Whole));
-        assert!(began.elapsed() < FIRST_SOUND * 3);
-        assert_eq!(asked.load(Ordering::Relaxed), TIMES);
+        assert!(began.elapsed() < Duration::from_secs(12));
+        assert_eq!(asked.load(Ordering::Relaxed), 2);
     }
 }

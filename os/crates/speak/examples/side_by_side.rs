@@ -136,10 +136,11 @@ fn count(dir: &Path, key: &str, address: Option<&str>) -> Result<(), String> {
         config,
         language: dir.join("none"),
         voice: dir.join("none"),
+        own: None,
         model: None,
         speed: 1.0,
     };
-    let new = Service::new(files.read().map_err(|why| why.to_string())?);
+    let new = Service::new(files.voices().map_err(|why| why.to_string())?.remove(0));
     let new = new.map_err(|why| format!("{why:?}"))?;
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
