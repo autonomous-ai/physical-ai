@@ -9612,6 +9612,26 @@ fn at_rest_with(
     [(u16, u16); 2],
     Option<Duration>,
 ) {
+    at_rest_told(true, presence, energy, minutes, asked, heat, strain)
+}
+
+/// The same, with `pai-act` gone, so that nobody can ask it down, or there.
+#[allow(clippy::type_complexity)]
+fn at_rest_told(
+    act_gone: bool,
+    presence: bool,
+    energy: bool,
+    minutes: u64,
+    asked: fn(Duration) -> Asked,
+    heat: Option<(Duration, usize, u8)>,
+    strain: Option<(Duration, Duration, usize, u16)>,
+) -> (
+    BodyReport,
+    Vec<Shift>,
+    Option<Duration>,
+    [(u16, u16); 2],
+    Option<Duration>,
+) {
     let (mut lamp, mut clock) = folded(Duration::from_secs(minutes * 60));
     lamp.arm_moves = true;
     lamp.overload_clears = 1;
@@ -9638,7 +9658,7 @@ fn at_rest_with(
     let mut down = false;
     let mut rose_again: Option<Duration> = None;
     let mut arm = [(u16::MAX, 0u16); 2];
-    let report = run_alive(
+    let report = run_arbitrated(
         &mut lamp,
         &mut clock,
         limits,
@@ -9652,7 +9672,13 @@ fn at_rest_with(
                 (Mood::Resting, 0)
             })
         },
-        move || asked(heard.get()),
+        move || {
+            let asked = Asked {
+                act_gone,
+                ..asked(heard.get())
+            };
+            (asked, Priority::Conversation)
+        },
         |glimpse| {
             stood |= glimpse.stand >= 1.0;
             // Not the fold at the run's own end.
@@ -9708,22 +9734,13 @@ fn waits_in(shifts: &[Shift], from: Duration, to: Duration) -> Vec<Duration> {
         .collect()
 }
 
-/// Someone at the desk keeps a standing lamp up past its 90 s: still up at
-/// nine minutes, and folding calmly once 15 minutes have passed with no
-/// talk and no arrival, the person still there. Off, or with nobody there,
-/// it folds 90 s after the talk, as today.
+/// Someone at the desk keeps a standing lamp up past its 90 s for as long as
+/// they are there: still up at 20 minutes with no talk and no arrival. Off,
+/// or with nobody there, it folds 90 s after the talk.
 #[test]
-fn someone_there_keeps_it_standing_for_fifteen_quiet_minutes() {
+fn someone_there_keeps_it_standing_while_they_are_there() {
     let (report, _, folding, _, _) = at_rest_with(true, false, 20, someone_there, None, None);
-    let folding = folding.expect("it never folded");
-    assert!(
-        folding >= Duration::from_secs(2) + QUIET_STAND,
-        "{folding:?} {report:?}"
-    );
-    assert!(
-        folding <= Duration::from_secs(2 + 90 + 1) + QUIET_STAND,
-        "{folding:?}"
-    );
+    assert_eq!(folding, None, "{report:?}");
     for (presence, asked) in [
         (false, someone_there as fn(Duration) -> Asked),
         (true, |_| Asked::default()),
@@ -9771,6 +9788,21 @@ fn a_warm_arm_is_not_kept_standing_for_someone() {
         Some((Duration::from_secs(3 * 60), 1, crate::bus_out::WARM)),
         None,
     );
+    let folding = folding.expect("it never folded");
+    assert!(
+        (Duration::from_secs(3 * 60)..=Duration::from_secs(3 * 60 + 92)).contains(&folding),
+        "{folding:?}"
+    );
+}
+
+/// The same with `pai-act` there: no time folds the lamp then (contract 0.119), and a warm arm does.
+#[test]
+fn a_warm_arm_folds_a_lamp_that_no_time_folds() {
+    let nobody = |_| Asked::default();
+    let hot = Some((Duration::from_secs(3 * 60), 1, crate::bus_out::WARM));
+    let (_, _, folding, _, _) = at_rest_told(false, true, false, 20, nobody, None, None);
+    assert_eq!(folding, None, "past the 90 s, with nobody there");
+    let (_, _, folding, _, _) = at_rest_told(false, true, false, 8, nobody, hot, None);
     let folding = folding.expect("it never folded");
     assert!(
         (Duration::from_secs(3 * 60)..=Duration::from_secs(3 * 60 + 92)).contains(&folding),

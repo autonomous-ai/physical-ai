@@ -1738,3 +1738,12 @@ fn when_a_line_began_is_known_by_its_id() {
     keep_began(&line(&format!("{id}0"), 9));
     assert_eq!(began(&id), Some(7));
 }
+
+/// A typed line the thread doesn't come to is refused, and no longer there to be said later: typed
+/// again, it is answered once.
+#[test]
+fn a_typed_line_nobody_came_to_is_taken_back() {
+    let told = Told::default();
+    assert!(typed_line_by(&told, 5_000, "do a happy wiggle").is_err());
+    assert!(told.typed.lock().unwrap().is_empty());
+}
