@@ -1665,7 +1665,10 @@ mod feeling_light {
         let mut steps = lamp.feels("sad");
         let held_us = lamp.now_us;
         steps.extend(lamp.run(5));
-        let ring = steps.iter().position(|step| !step.asks.is_empty());
+        // Sad's own white: while the ask is on its way the ring goes on asking for happy's.
+        let ring = steps
+            .iter()
+            .position(|step| step.asks.iter().any(|ask| ask.action.what == "white"));
         let head = steps
             .iter()
             .position(|step| step.head == Some(feeling::name(FeltKind::Sad)));
