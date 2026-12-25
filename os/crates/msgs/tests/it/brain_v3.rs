@@ -777,6 +777,7 @@ fn a_call_verdict_says_once_per_line_whether_it_was_called_and_why() {
     }
     declared("call/verdict", CallVerdict::declaration());
     declared("voice/phrase", pai_msgs::VoicePhrase::declaration());
+    declared("voice/sentence", pai_msgs::VoiceSentence::declaration());
     declared("voice/now", pai_msgs::VoiceNow::declaration());
     declared("voice/care", pai_msgs::VoiceCare::declaration());
 }
@@ -3493,10 +3494,10 @@ fn a_stop_says_when_it_was_asked_and_a_settled_line_what_it_was_over() {
 }
 
 /// A task's args (contract 0.185): a stop names a work by its number, or the only one going, and
-/// who asks is memory's id. A skill is started by its name, alone (0.201). Only the talk, which has
-/// a person's line, gives any of them.
+/// who asks is memory's id. Both are the talk's, which has a person's line. A skill is asked for on
+/// `tasks/request`, and here it is no offer of work either (0.217).
 #[test]
-fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
+fn the_talk_stops_work_and_says_who_asks_and_nobody_starts_a_skill() {
     let good = |from: &str, args: serde_json::Value| {
         let ask = json!({"id": "a-1", "at_us": 5, "from": from, "cause": "l-1",
             "action": {"kind": "task", "what": "stop", "args": args}});
@@ -3522,12 +3523,7 @@ fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
         (json!({"on": "Ana's laptop", "person": ana}), false),
         (json!({"on": "Office", "person": ana}), false),
         (json!({"on": "office", "stop": 7}), false),
-        (json!({"skill": "look-for-things"}), true),
-        (json!({"skill": "look-for-things", "person": ana}), true),
-        (json!({"skill": "Look for things"}), false),
-        (json!({"skill": "look-for-things", "start": "a-0"}), false),
-        (json!({"skill": "look-for-things", "stop": 7}), false),
-        (json!({"skill": "look-for-things", "on": "robot"}), false),
+        (json!({"skill": "look-for-things"}), false),
         (
             json!({"on": "office", "start": "a-0", "person": ana}),
             false,
@@ -3535,6 +3531,40 @@ fn only_the_talk_stops_work_starts_a_skill_or_says_who_asks() {
     ] {
         assert_eq!(good("talk", args.clone()), taken, "{args}");
         assert!(!good("thought", args.clone()), "{args}");
+        assert!(!good("skill", args.clone()), "{args}");
     }
     assert!(good("thought", json!({"start": "a-0"})));
+}
+
+/// Contract 0.217: a skill is asked for by either mind alone, by its name and with its words; who
+/// asked and when only with the line they asked it in.
+#[test]
+fn both_minds_ask_for_a_skill_and_who_asked_goes_with_their_line() {
+    use pai_msgs::TasksRequest;
+    let whole = json!({"id": "d-1-a1", "at_us": 9, "from": "talk", "skill": "look-for-things",
+        "words": "Where are my keys?", "cause": "l-1", "line_us": 7,
+        "person": "p-00000000000000aa"});
+    let good = |change: serde_json::Value| {
+        let mut ask = whole.clone();
+        for (field, value) in change.as_object().unwrap() {
+            ask[field] = value.clone();
+        }
+        serde_json::from_value::<TasksRequest>(ask).is_ok_and(|ask| ask.check().is_ok())
+    };
+    let own = json!({"from": "thought", "cause": null, "line_us": null, "person": null});
+    for (change, taken) in [
+        (json!({}), true),
+        (json!({"line_us": null, "person": null}), true),
+        (own, true),
+        (json!({"from": "skill"}), false),
+        (json!({"from": "agent"}), false),
+        (json!({"skill": "Look for things"}), false),
+        (json!({"words": " "}), false),
+        (json!({"person": "Ana"}), false),
+        (json!({"cause": null}), false),
+        (json!({"cause": null, "line_us": null}), false),
+    ] {
+        assert_eq!(good(change.clone()), taken, "{change}");
+    }
+    declared("tasks/request", TasksRequest::declaration());
 }

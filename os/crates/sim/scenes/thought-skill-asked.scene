@@ -1,0 +1,9 @@
+# A person goes before a skill the lamp started by itself (contract 0.217): into its third move he asks for a nod, and gets it; the lamp's
+# own move gives way. His stop then ends the work, though nobody asked for it. Run it as thought-skill.scene, with
+# `--mind-script thought-skill-asked.model.json`.
+0:05 arrive
+0:08 sit
+0:25 knock
+0:34 say Hey Lamp, nod for me.
+0:45 say Hey Lamp, stop.
+0:55 end

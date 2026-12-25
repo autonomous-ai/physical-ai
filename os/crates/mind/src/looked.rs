@@ -535,11 +535,7 @@ mod tests {
             let decision = worded(&mind, &first).await;
             assert_eq!(decision.said, !words.is_empty());
             let offered = &model.asked()[2].tools;
-            assert_eq!(
-                offered[..],
-                [search::NAME],
-                "it may look, and nothing else"
-            );
+            assert_eq!(offered[..], [search::NAME], "it may look, and nothing else");
             let end = if decision.said { "did" } else { "dropped" };
             ends(&room, end, decision.quiet.as_deref(), None);
             mind.tell_found();
