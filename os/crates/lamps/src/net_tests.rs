@@ -3,9 +3,9 @@ use crate::link::{Link, Outgoing};
 use std::time::Instant;
 
 fn office() -> OnLink {
-    // lamp-3c4d's office network, 172.168.20.0/23, on wlan0; a tailnet's on tailscale0.
+    // An office network, 198.18.20.0/23, on wlan0; a tailnet's on tailscale0.
     let table = "Iface\tDestination\tGateway\tFlags\tRefCnt\tUse\tMetric\tMask\n\
-                 wlan0\t0014A8AC\t00000000\t0001\t0\t0\t0\t00FEFFFF\n\
+                 wlan0\t001412C6\t00000000\t0001\t0\t0\t0\t00FEFFFF\n\
                  tailscale0\t00004064\t00000000\t0001\t0\t0\t0\t0000C0FF\n";
     OnLink::parse(table, "", |iface| iface == "wlan0")
 }
@@ -17,7 +17,7 @@ fn at(text: &str) -> SocketAddr {
 #[test]
 fn only_the_physical_lan_and_named_loopback_are_heard() {
     let real = Settings::read(None, None).unwrap();
-    assert!(real.admits(at("172.168.21.7:7756"), &office()));
+    assert!(real.admits(at("198.18.21.7:7756"), &office()));
     for stranger in [
         "10.0.0.1:7756",
         "100.64.0.9:7756",
@@ -34,7 +34,7 @@ fn only_the_physical_lan_and_named_loopback_are_heard() {
 #[test]
 fn a_message_for_all_goes_to_each_physical_network_or_the_named_lamps() {
     let real = Settings::read(Some(" 7799 "), None).unwrap();
-    assert_eq!(real.targets(&office()), [at("172.168.21.255:7799")]);
+    assert_eq!(real.targets(&office()), [at("198.18.21.255:7799")]);
     assert!(real.targets(&OnLink::default()).is_empty());
     let named = Settings::read(None, Some("127.0.0.1:17802, 127.0.0.1:17803")).unwrap();
     assert_eq!(named.port, PORT);
