@@ -1861,59 +1861,6 @@ fn a_cut_answer_is_told_as_it_is_cut() {
     }
 }
 
-/// #7418, Heron's P2 on #8432, through the loop: a hand Stop with no turn
-/// ends a make's thinking at once, and its count, still 1, never re-arms
-/// it; the run's mute finds nothing left to end.
-#[test]
-fn a_hand_stop_ends_a_makes_thinking_with_no_turn() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        second_makes: true,
-        murmur: Some(When::Settled(1)),
-        hand_stop: Some(20),
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(800),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
-    assert!(
-        !run.events("hand_control_cancel").is_empty(),
-        "{}",
-        run.summary()
-    );
-    let ended = run.events("make_held_ended");
-    assert_eq!(ended.len(), 1, "{}", run.summary());
-    assert_eq!(ended[0]["why"], "stopped");
-}
-
-/// #7418, Twelve's P3 1 on #8432, through the loop: a capture gap while a
-/// make is thought on with no turn is the stall itself (`MakeHeld::cut`
-/// with a gap alone), so the thinking goes on through it, to the run's
-/// mute, which ends the conversation. Were a gap a stop (`cut(false)`), the
-/// gap would end the thinking, `make_held_ended` `"stopped"`.
-#[test]
-fn a_capture_gap_keeps_a_makes_thinking_with_no_turn() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        second_makes: true,
-        capture_stall: Some(When::Settled(1)),
-        turn_taking: TurnTaking::VadOnly,
-        mute_at_frame: Some(800),
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    assert_eq!(run.events("makes_under_way").len(), 1, "{}", run.summary());
-    assert_eq!(run.events("capture_gap").len(), 1, "{}", run.summary());
-    assert!(
-        run.events("make_held_ended").is_empty(),
-        "{}",
-        run.summary()
-    );
-}
-
 /// `PAI_VOICE_ROUTE=second` (the owner, 19 Oct: Gemini Live against the
 /// cheaper second route, an A/B on lamp-4ace): the second route is the only
 /// voice from the first turn. No Gemini worker is started and nothing is

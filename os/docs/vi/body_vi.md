@@ -74,6 +74,16 @@ tiêu của đầu được ghi khi mô-men đang bật đều được giữ tr
 
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
+## Đèn nghe, nghĩ, nói theo `voice/state`
+
+Thân đèn lấy việc giọng nói đang làm (`resting`, `listening`, `thinking`, `speaking`) từ `voice/state`, như vòng sáng
+(`src/voice_in.rs`), và chỉ từ `pai-voice.service` chạy bằng `root`. Vì vậy câu nói có dành cho đèn hay không chỉ được
+xét một lần, trong giọng nói: câu không ai gọi đèn thì không báo ở cả hai nơi, và tiếng động cơ của chính đèn bị nghe
+nhầm thành giọng người không cắt động tác nào. Trước 26/12 giọng nói báo thẳng cho thân đèn mỗi 40 ms bằng datagram;
+trên lamp-dbda, không có ai ở gần, 15 trên 48 động tác đã bị cắt vì thế (#12964). Ba giây không nghe gì là giọng nói đã
+tắt, và đèn nghỉ. Độ to của giọng làm đầu đèn cử động qua Expression (`voice/playout`). `{"quiet":true}` (giữ yên vì
+một người) vẫn đi qua mood socket.
+
 ## Chuyển động trong Brain v3
 
 Khi bật bus, `body/move` nhận tên động tác, hoặc cả một động tác do skill tự

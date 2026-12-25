@@ -86,7 +86,8 @@ turn/listen), `--bus-root` (events in, `light/request` and the `volume` op's `ac
   camera's turn) and the product's default gaze: only the MuJoCo world sends faces there, and so does a skill's look
   at a face (pai-skills runs as no `pai-skills.service` here, so the body could not name it on `body/gaze_command`;
   it goes on this socket, #10709); the body turns to one only while the lamp listens or speaks. With `--real-voice`, the voice gets `PAI_BODY_MOOD_SOCKET=DIR/mood.sock`
-  (as the product routes it), so the body listens and speaks with it and the gaze can turn. The voice's ring eye (its
+  (as the product routes it) to keep the body still for someone. The body listens and speaks by `voice/state`, whoever
+  the voice is, so the gaze can turn. The voice's ring eye (its
   breath and blink) is not in the sim: its worker writes only to the ring's SPI device, so pai-sim never starts it
   (no `--ring-channel-ceiling`, no `PAI_RING_EYE`).
   The 3D view needs no feed of its own: it is the JS SDK's twin, a program paired like any other (section 3). Real eyes/ears (face, hand, sound-class models
