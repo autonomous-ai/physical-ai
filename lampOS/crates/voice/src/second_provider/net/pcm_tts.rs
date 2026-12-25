@@ -288,7 +288,10 @@ impl PcmTts {
     /// Whether `wait` more on the limit is too long at once: for the first
     /// piece of an answer, one that ends past its [`LIMIT_WAIT`].
     fn too_long(wait: Duration, asked: Instant, turn: Option<Turn>) -> bool {
-        turn.is_none_or(|turn| turn.piece <= 1) && Instant::now() + wait >= asked + LIMIT_WAIT
+        turn.is_none_or(|turn| turn.piece <= 1)
+            && Instant::now()
+                .checked_add(wait)
+                .is_none_or(|until| until >= asked + LIMIT_WAIT)
     }
 
     /// Start speaking `text`; its samples come from the stream as they
@@ -786,6 +789,19 @@ mod tests {
         let error = tts.speak("Hello.").await.err().unwrap();
         assert!(matches!(error, Error::Timeout(LIMITED)), "{error}");
         assert!(started.elapsed() < LIMIT_WAIT + Duration::from_secs(1));
+    }
+
+    /// A `retry-after` past what the clock holds is too long for a first
+    /// piece, not a fault.
+    #[tokio::test]
+    async fn a_retry_after_past_the_clock_is_a_limit() {
+        let reply = format!(
+            "HTTP/1.1 429 Too Many Requests\r\nretry-after: {}\r\ncontent-length: 0\r\n\r\n",
+            u64::MAX
+        );
+        let (base, _server) = serve_once(reply.into_bytes()).await;
+        let error = heygen(&base).speak("Hello.").await.err().unwrap();
+        assert!(matches!(error, Error::Timeout(LIMITED)), "{error}");
     }
 
     fn turn(request: u64, piece: usize) -> Option<Turn> {

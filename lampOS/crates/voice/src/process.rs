@@ -3119,6 +3119,9 @@ fn second_route_worker_environment(
         // The owner's face linked to the typed name by their own words (#7501).
         // A held rename's short yes, with it (#7419).
         crate::second_config::OWN_KEYS_ENV,
+        // The offline ring's two lines, made ahead by this worker when the
+        // voice is the person's own HeyGen one (`tts_cache::own_lines_here`).
+        crate::offline_rings::ENVIRONMENT,
         // The owner's place for a question that needs one, and cleared
         // with the owner's forget everything (#4333).
         crate::owner_place::ENVIRONMENT,
@@ -3353,6 +3356,7 @@ mod tests {
             crate::second_provider::name_words::ENVIRONMENT,
             crate::attention::ONE_AS_LAMP_ENVIRONMENT,
             crate::second_config::OWN_KEYS_ENV,
+            crate::offline_rings::ENVIRONMENT,
             lamp_actions::schedule::ASKS_HOW_LONG_SWITCH,
             crate::action_claim::ENVIRONMENT,
             crate::action_claim::WORDED_ENVIRONMENT,
@@ -4454,6 +4458,7 @@ mod tests {
                     || name == crate::known_faces::FACE_QUESTION_NOT_ASK_ENVIRONMENT
                     || name == crate::known_faces::FACE_STICKY_ENVIRONMENT
                     || name == crate::second_config::OWN_KEYS_ENV
+                    || name == crate::offline_rings::ENVIRONMENT
                     || name == crate::owner_place::ENVIRONMENT
                     || name == lamp_msgs::chosen_voice::ENVIRONMENT
                 {
@@ -4652,6 +4657,7 @@ mod tests {
                     "LAMP_NEXT_WEEKDAY_NEXT_WEEK=on",
                     "LAMP_NOT_FOR_ME_WORDS=on",
                     "LAMP_NUDGE_CLAIM_CHECKED=on",
+                    "LAMP_OFFLINE_RINGS=on",
                     "LAMP_ONE_AS_LAMP=on",
                     "LAMP_ONE_FACE_REMINDERS=on",
                     "LAMP_OWNER_PLACE=on",
