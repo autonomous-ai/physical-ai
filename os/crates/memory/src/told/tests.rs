@@ -333,7 +333,7 @@ fn about_keeps_the_routines_and_the_newest_within_its_bound() {
 #[test]
 fn a_persons_last_lines_are_told_and_never_somebody_elses() {
     let mut lamp = Lamp::new("last");
-    let mut line = |lamp: &mut Lamp, at: u64, speaker: Option<&str>, heard: &str| {
+    let line = |lamp: &mut Lamp, at: u64, speaker: Option<&str>, heard: &str| {
         let mut ask = json!({"op": "append", "person": "everyone", "at_unix_ms": at,
             "heard": heard, "said": "I see."});
         if let Some(speaker) = speaker {
@@ -374,6 +374,30 @@ fn a_persons_last_lines_are_told_and_never_somebody_elses() {
     lamp.ask(json!({"op": "forget_said", "speaker": PERSON}));
     lamp.tell(NOW + 1);
     assert!(lamp.person(PERSON).unwrap().last.is_empty());
+}
+
+/// Memory is up before the eyes: they weren't there to be asked for the names, and are asked again
+/// after the next ask of memory, whatever it is, until they are.
+#[test]
+fn eyes_that_came_up_after_memory_say_the_names_then() {
+    let mut lamp = Lamp::new("late");
+    lamp.pages.note_about(PERSON, NOW, "plays chess").unwrap();
+    fs::remove_file(lamp.dir.join("owner")).unwrap();
+    lamp.tell(NOW);
+    assert_eq!(lamp.person(PERSON).unwrap().name, None);
+    assert!(!lamp.told.eyes_came(), "none there yet");
+    let said = json!({"people": ["Binh"], "ids": [PERSON]});
+    let eyes = lamp.dir.join("bus");
+    let _eyes = pai_ipc::eyes_who::fake_eyes(&eyes, "pai-memory.service", vec![said; 40]);
+    // A busy computer may miss one ask's 300 ms; the next one has it.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !lamp.told.eyes_came() {
+        assert!(std::time::Instant::now() < deadline, "they never said");
+        lamp.told.owed = true;
+    }
+    assert!(!lamp.told.eyes_came(), "asked no more once they have");
+    lamp.tell(NOW);
+    assert_eq!(lamp.person(PERSON).unwrap().name.as_deref(), Some("Binh"));
 }
 
 /// Somebody else it knows has a name too, from the eyes, and is not the owner; the owner under

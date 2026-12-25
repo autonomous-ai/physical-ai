@@ -399,8 +399,8 @@ impl Server {
         }
     }
 
-    /// After an ask, and after its answer: all that is known when it may have changed (`changes`) or
-    /// another day began; else, when a person's line was kept, that person's topic alone.
+    /// After an ask, and after its answer: all that is known when it may have changed (`changes`),
+    /// another day began or the eyes have come up since memory did; else, when a person's line was kept, that person's topic alone.
     fn tell_after(
         &mut self,
         changes: bool,
@@ -409,7 +409,11 @@ impl Server {
         log: &mut dyn FnMut(&str),
     ) {
         let spoke = self.spoke.take();
-        if changes || self.day_turned(now_unix_ms) {
+        let eyes_came = self
+            .told
+            .as_mut()
+            .is_some_and(crate::told::ToldOut::eyes_came);
+        if changes || eyes_came || self.day_turned(now_unix_ms) {
             self.tell_what_is_known(store, now_unix_ms, log);
         } else if let (Some(id), Some(told), Some(pages)) =
             (spoke, self.told.as_mut(), self.pages.as_ref())

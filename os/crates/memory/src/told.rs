@@ -47,6 +47,8 @@ pub struct ToldOut {
     eyes: PathBuf,
     /// As the eyes last said it.
     names: Names,
+    /// No eyes were there when they were last asked, as when the lamp starts: they still owe the names.
+    owed: bool,
 }
 
 /// Everybody in the eyes' answer to `{"list": true}`, by memory's id; none when it is no such answer.
@@ -82,6 +84,7 @@ impl ToldOut {
             day: None,
             eyes: root.to_owned(),
             names: Names::new(),
+            owed: false,
         })
     }
 
@@ -130,12 +133,7 @@ impl ToldOut {
             });
             failed = today.and(week);
         }
-        let within = crate::ahead::EYES_WITHIN;
-        let said = pai_ipc::eyes_who::ask(&self.eyes, SOURCE, &json!({"list": true}), within);
-        // Eyes that don't answer have told nothing new.
-        if let Some(names) = said.ok().as_ref().and_then(named) {
-            self.names = names;
-        }
+        self.ask_the_eyes();
         let owner = owner_of(pages, &self.names);
         match known_people(pages, store, now_unix_ms) {
             Ok(ids) => {
@@ -158,8 +156,27 @@ impl ToldOut {
         failed
     }
 
+    /// Asks the eyes for everybody's name: whether they said them. Eyes that don't answer have told
+    /// nothing new.
+    fn ask_the_eyes(&mut self) -> bool {
+        let within = crate::ahead::EYES_WITHIN;
+        let said = pai_ipc::eyes_who::ask(&self.eyes, SOURCE, &json!({"list": true}), within);
+        self.owed = matches!(&said, Err(error) if error.kind() == io::ErrorKind::NotConnected);
+        let names = said.ok().as_ref().and_then(named);
+        let answered = names.is_some();
+        self.names = names.unwrap_or_else(|| std::mem::take(&mut self.names));
+        answered
+    }
+
+    /// Whether eyes that weren't there when they were asked are there now, and have said the names.
+    /// While they aren't, the ask ends at once.
+    pub fn eyes_came(&mut self) -> bool {
+        self.owed && self.ask_the_eyes()
+    }
+
     /// Says `id`'s topic alone, if it is no longer what is known of them: after a line of theirs was
-    /// kept, which changes nothing else that is told. The eyes aren't asked.
+    /// kept, which changes nothing else that is told. The eyes are asked only for somebody who has
+    /// no name yet, as they may have met since.
     pub fn tell_of(
         &mut self,
         id: &str,
@@ -167,6 +184,9 @@ impl ToldOut {
         store: &mut (impl Memory + ?Sized),
         now_unix_ms: u64,
     ) -> io::Result<()> {
+        if !self.names.contains_key(id) {
+            self.ask_the_eyes();
+        }
         let at = self.clock.now_us();
         let forgot = pages.forgot();
         let owner = owner_of(pages, &self.names);
