@@ -190,8 +190,6 @@ class topics:
     """Whether anyone wants a hand looked for: `true` while a paired computer's `look` at `hand` stands, `false` when it ends."""
     humans_posture = Topic("humans/posture")
     """How the person at the desk has sat over the current window (#6543): `window_s`, the time the window stands for, in every value said, at most 3600 (pai-seen's: the oldest kept sample's age plus 30 s…"""
-    learn_notes = Topic("learn/notes")
-    """What a person did after an act: `after` (the outcome's ask), `what` (`repeated`, `corrected`, `cut_in`, `left`, `thanked`, `went_on`), `within_ms`"""
     light_command = Topic("light/command")
     """`Light::TOPICS` names the first two; `light/test` is the self-test's (`pai_selftest::ring::TEST_TOPIC`) and `light/drawn` the ring's drawn light (`pai_actions::light::DRAWN`)."""
     light_drawn = Topic("light/drawn")

@@ -1682,17 +1682,6 @@ fn run(dir: &Path, args: &[String]) -> std::io::Result<()> {
         }
         Err(line) => eprintln!("pai-sim: {line}"),
     }
-    // The real pai-learn, as every lamp runs it: it reads each act's outcome and what just happened, and
-    // says on `learn/notes` what the person did next (kit_parts.rs `learn`).
-    match pai_sim::kit_parts::learn(&bin, &bus_root) {
-        Ok(part) => {
-            let mut args = part.args;
-            pai_sim::brain::on_scene_clock(part.name, &mut args, scene_clock.as_deref());
-            let child = watched_group(part.program).args(args).spawn_part()?;
-            extras.push((part.name, child));
-        }
-        Err(line) => eprintln!("pai-sim: {line}"),
-    }
     // The real pai-act, as every lamp runs it: the shared action layer, the one writer of what the lamp's minds ask
     // the parts (kit_parts.rs `act`), so the stream's acts reach the body, the light, the talker and the skills.
     match pai_sim::kit_parts::act(&bin, &bus_root) {

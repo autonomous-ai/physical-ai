@@ -196,10 +196,11 @@ since is the picture's: it changes only when the light or whose it is does, so t
 already has the light it would ask for (the PM's 16:51 on #12464: 686 light asks in 30 minutes, most
 of them for the light already showing). It starts no step.
 
-**What people did just after its acts** (`stream::Learned`, from `learn/notes`: `cut_in`, `corrected`, `left`,
-`thanked`, `repeated`, `went_on`, no words) is told on the act's own line, matched by its ask id, or on a line
-of its own when that act isn't in the list. So the brain learns from being cut in on or thanked. Nothing in
-code holds or slows the lamp on them (the PM's 13:35 on #12464). They start no step.
+**What people did just after its acts** needs no telling of its own: the act and how it ended, what the lamp
+said and whether it was cut short, the line that came over it and who left are in the one list, in order and
+with their times. What it means is the stream's to say (the PM's 22:14 on #12831): a line that cuts the lamp
+short may be a "stop" or a "yes, thanks!". `manners.md` shows four such moments. Nothing in code holds or
+slows the lamp on them.
 
 **When nothing came** since the last whole step (no event, line or frame), the moment says so
 plainly: `Nothing new since your last step (4 s ago).`, so a quiet room reads as quiet. **The notes it
@@ -291,8 +292,7 @@ At 16:57 on Thursday, 31 moments alike, the last at 16:58 on Thursday:
   words, and how an ask of its own ended. They used to count as news, so a lamp that repeated its question
   made two entries for each repeat, and its history was that question again and again (core-loop-m2's count,
   #12831 c8031143203). The voice tells what a step asks to say as a line of the skill `mind`, and that is the
-  lamp's own (`Said::told`); words another skill or a computer had it say are news. `went_on` in `learn/notes`
-  is no news either: it says that nobody did any of what is watched for.
+  lamp's own (`Said::told`); words another skill or a computer had it say are news.
 - **An act is told once, with all it came to,** as are words it said again, when nothing else happened between:
   `your act: talk ask about the recipe (did, your ask; dropped, busy, your ask, 3 times in a row)`.
 - **Another act, or anything new, begins an entry.** What the lamp did is in the entry it ended in.

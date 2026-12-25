@@ -109,7 +109,7 @@ differs. Folders are what the unit makes or names.
 | gate | `pai-gate --bus-root /run/pai-bus` (`brain-v3.md`) | pai | none | none | the bus (`gate/senses`, `gate/hold`) |
 | light | `pai-light --bus-root /run/pai-bus` (`light.md`) | pai | none | none | the bus (`light/show`, `light/outranked`) |
 | attention | `pai-attention --bus-root /run/pai-bus` (`attention-focus.md`) | pai | none | none | the bus (`attention/focus`) |
-| learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`learn/notes`) |
+| learn | `pai-learn --bus-root /run/pai-bus` (`learn.md`) | pai | none | none | the bus (`memory/remember`, its list) |
 | act | `pai-act --bus-root /run/pai-bus` (`act.md`) | pai | none | none | the bus (`act/turns`, `policy/decisions`, `light/request`) |
 | mind | `pai-mind --bus-root /run/pai-bus --listen 127.0.0.1:18454 --second-config %d/second --key-file %d/key --own-keys %d` (`mind.md`) | `pai` | none | the voice's `second.json` and its key, and the person's own model keys, in `/etc/pai/voice/`, as systemd's credentials | the bus (`mind/hear`, `mind/words`, `mind/decision`) and the chat door on loopback |
 | thought | `pai-thought --bus-root /run/pai-bus --second-config /etc/pai/voice/second.json` (`thought.md`) | root | none | the voice's `second.json` and its key, in `/etc/pai/voice/`, read only | the bus (`thought/step`, `mood/state`) |

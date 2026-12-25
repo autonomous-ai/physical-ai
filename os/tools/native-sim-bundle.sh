@@ -14,7 +14,7 @@ trap '[ -z "$sim" ] || { kill "$sim" 2>/dev/null; wait "$sim" 2>/dev/null || tru
 
 mkdir "$work/$name"
 for part in pai-sim pai-body pai-control pai-bridge pai-skills pai-actions pai-phonon pai-ears pai-name pai-tasks \
-  pai-schedule pai-expression pai-controls pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-call pai-learn pai-act; do
+  pai-schedule pai-expression pai-controls pai-world pai-posture pai-gate pai-light pai-attention pai-mind pai-thought pai-call pai-act; do
   cp "$bin/$part" "$work/$name/"
   strip "$work/$name/$part"
 done

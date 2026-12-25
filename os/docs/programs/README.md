@@ -34,7 +34,7 @@ To run one program alone on the virtual lamp: `os/tools/program-pages/alone.sh p
 | [`pai-world`](pai-world.md) | the world view |
 | [`pai-memory`](pai-memory.md) | what is known |
 | [`pai-schedule`](pai-schedule.md) | what is due |
-| [`pai-learn`](pai-learn.md) | what happened next ([learn.md](../learn.md)) |
+| [`pai-learn`](pai-learn.md) | what it has learned about the people ([learn.md](../learn.md)) |
 | [`pai-attention`](pai-attention.md) | one focus: where it looks |
 | [`pai-expression`](pai-expression.md) | idle life, listening signs, reactions |
 | [`pai-skills`](pai-skills.md) | habits: an impulse, then a run |
