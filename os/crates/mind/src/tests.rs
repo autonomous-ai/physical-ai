@@ -2545,6 +2545,7 @@ async fn the_talker_is_told_what_the_stream_is_aware_of() {
             "from your own stream of thought (yours, not the person's):\n{}",
             aware.unwrap_or(SEES_NOTHING)
         );
+        let told = format!("{told}{}", care::note(false, None, true));
         assert!(system.ends_with(&told), "{system}");
     }
 }
