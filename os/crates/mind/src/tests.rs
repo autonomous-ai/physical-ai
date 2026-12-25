@@ -6702,6 +6702,7 @@ fn judged_as(line: &str, kind: pai_msgs::CallKind) -> pai_msgs::CallVerdict {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        again: None,
     }
 }
 
@@ -6736,6 +6737,7 @@ fn a_pause_on_the_bus_reaches_the_mind() {
         over: Vec::new(),
         stop_sound: false,
         ended_us: None,
+        again: None,
     };
     call.publish_json(pai_bus::monotonic_us(), &verdict)
         .unwrap();
