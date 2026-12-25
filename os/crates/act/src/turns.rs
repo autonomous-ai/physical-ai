@@ -1993,6 +1993,7 @@ impl Turns {
             }
             ActionKind::Feel => Some(Ask::Feel {
                 feel: pai_msgs::FeelAsk {
+                    from: Some(request.from),
                     // The step it is felt by.
                     id: Some(cause.unwrap_or_else(|| id.clone())),
                     kind: what.to_owned(),

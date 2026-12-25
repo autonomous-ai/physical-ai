@@ -1048,7 +1048,7 @@ impl Mind {
         }
         let mut acts = Vec::new();
         let written = first.clone();
-        let (words, marked) = marks::split(&first, &library);
+        let (words, mut marked) = marks::split(&first, &library);
         // It thought better of it: taken, so the stream isn't asked for it again, and what it
         // marked without words goes at once.
         let unsaid = marked.iter().any(|(mark, _)| *mark == Marked::Quiet);
@@ -1086,6 +1086,7 @@ impl Mind {
             let decision = decide(false, Some(quiet::SUPERSEDED));
             return (self.quiet(reply, nothing, decision).await, false);
         }
+        let mut feeling = marks::at_words(&words, &mut marked, &library);
         let said = self.say(id, 1, words, &marked, to, within).await;
         // No answer from the voice: whether it took the words isn't known, and the answer may only
         // have been lost, so the reservation is kept: at most a hello not said, never two
@@ -1129,11 +1130,12 @@ impl Mind {
             )
             .await;
         }
-        let (words, marked) = marks::split(&rest.join(" "), &library);
+        let (words, mut marked) = marks::split(&rest.join(" "), &library);
         if current() {
             let within = Duration::from_millis(ASK_MS);
             let worded = !words.is_empty();
             let more = words.clone();
+            let last = marks::at_words(&words, &mut marked, &library);
             let said = self.say(id, 2, words, &marked, to, within);
             let said = if worded {
                 said.await
@@ -1157,6 +1159,7 @@ impl Mind {
                     let all = format!("{written} {}", rest.join(" "));
                     self.owed_words(&ids, whole.then_some(all.as_str()), &sent);
                 }
+                feeling = last.or(feeling);
                 self.ask_marked_say(id, 2, &marked, worded, &mut acts);
             } else {
                 whole = false;
@@ -1167,6 +1170,9 @@ impl Mind {
             whole = false;
         }
         self.look_again(&ids, again, &calls);
+        if whole && let Some(mark) = &feeling {
+            self.ask_feeling(id, id, mark);
+        }
         let mut decision = decide(true, None);
         decision.acts.extend(acts);
         decision.says = says;
@@ -1221,6 +1227,7 @@ impl Mind {
             .iter()
             .take(pai_msgs::WordMark::MOST)
             .enumerate()
+            .filter(|(_, (mark, _))| mark.timed())
             .map(|(nth, (mark, at))| pai_msgs::WordMark {
                 id: format!("m{}", nth + 1),
                 at: u32::try_from(*at).unwrap_or(u32::MAX),
@@ -1262,13 +1269,16 @@ impl Mind {
         acts: &mut Vec<crate::Act>,
     ) {
         for (nth, (mark, _)) in marked.iter().take(pai_msgs::WordMark::MOST).enumerate() {
-            let Some(act) = mark.act() else { continue };
+            // The feeling belongs to the whole line, once both parts are known.
+            if matches!(mark, Marked::Feel(_)) {
+                continue;
+            }
             let (of, mark_id) = (say_id(id, n), format!("m{}", nth + 1));
             let call_id = format!("{of}-{mark_id}");
             let when = worded.then_some(pai_msgs::ActPhrase { of, mark: mark_id });
             if let Some(request) = mark.request(call_id, id, when) {
                 self.actors.request(&request);
-                acts.push(act);
+                acts.extend(mark.act());
             }
         }
     }

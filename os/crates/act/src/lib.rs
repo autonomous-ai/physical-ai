@@ -3923,7 +3923,7 @@ mod tests {
             .expect("the feeling is asked of expression");
         assert_eq!(
             call.body,
-            json!({"id": "9", "kind": "happy", "strength": "big"})
+            json!({"from": "thought", "id": "9", "kind": "happy", "strength": "big"})
         );
         expression
             .reply(call, Ok(json!({"ok": true, "step": "9"})))
@@ -3931,6 +3931,22 @@ mod tests {
         // The same step's again is no second ask.
         let taken = act.weigh(&request, &gate, 8);
         assert!(matches!(taken, turns::Taken::Passed("seen")), "{taken:?}");
+        let talk: ActRequest = serde_json::from_value(json!({
+            "id": "l-2-feel", "at_us": 9, "cause": "l-2", "from": "talk",
+            "action": {"kind": "feel", "what": "sad", "args": {}}
+        }))
+        .unwrap();
+        talk.check().unwrap();
+        let taken = act.weigh(&talk, &gate, 9);
+        act.taken(&talk, taken, 9);
+        let call = expression.recv(Duration::from_secs(5)).unwrap().unwrap();
+        assert_eq!(
+            call.body,
+            json!({"from": "talk", "id":"l-2", "kind":"sad", "strength":"small"})
+        );
+        expression
+            .reply(call, Ok(json!({"ok":true, "step":"l-2"})))
+            .unwrap();
         let _ = std::fs::remove_dir_all(&root);
     }
 
