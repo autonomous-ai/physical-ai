@@ -1087,7 +1087,7 @@ fn the_talker_is_not_told_the_signals_the_list_or_its_motors() {
         assert_eq!(told(&with), told(&without));
     }
     // A view with no body in it has nothing to take out.
-    let bare = json!({"turn": "none", "self": null});
+    let bare = json!({"room": "quiet", "self": null});
     assert!(prompt(Some(&bare), None, &[]).contains(&bare.to_string()));
 }
 
