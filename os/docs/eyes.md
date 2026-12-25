@@ -3738,7 +3738,8 @@ off nothing is declared, written or said. Code:
 The stream shows its model the camera's newest pictures at every step while
 it is awake, and asks for one every third of a second (the product owner's "stream images directly to Qwen 4 every few
 seconds... like human vision", the PM's 15:15 and 15:17 on #12464). The
-picture reaches `pai-thought` by a private call, never on a topic:
+picture reaches `pai-thought` by a private call, never on a topic. `pai-control` may ask it too, for an
+agent at its work that asks to `see` or `look` (contract 0.204), and nobody else:
 
 - **The camera loop keeps the newest frame** in this process's memory, as the
   camera made it, in place of the one before. It is kept under the
