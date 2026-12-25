@@ -321,7 +321,11 @@ fn a_first_update_owed_after_the_walk_began_keeps_every_rule_of_a_round() {
 }
 
 const RENAMED_PROGRESS: &str = "/var/lib/pai/voice/onboarding/progress.json";
-const PRODUCT_VOICE: &str = include_str!("../../../../deploy/product/pai-voice.service");
+/// The voice's unit as a build before the lamp's own record of its first talk had it.
+const PRODUCT_VOICE: &str = "[Service]
+Environment=PAI_ONBOARDING_FILE=/var/lib/pai/voice/onboarding/progress.json
+Environment=PAI_ONBOARDING=on
+";
 
 fn renamed_walk() -> Lamp {
     let mut lamp = super::product_adds::walk_candidate();
