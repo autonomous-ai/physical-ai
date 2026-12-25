@@ -46,9 +46,9 @@ notifications. Callers that still use sockets need no changes.
 |---|---|---|---|
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service as root | A private `remember` request |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service as root | A private `recall` request, or `{"ahead": ...}` (below) |
-| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
+| `memory/remember` | same | pai-mind.service as pai (Brain v3) | A `remember` (the default), or an `append` of a line it answered: `{op: append, at_unix_ms, heard, said, person?}`. Or `{op: whose, speaker, lines: [[id, at_unix_ms]]}`: whose earlier lines of the room's were, once the eyes know the face (0.239). Each with `speaker?`, memory's id of whoever said it when their face is known (contract 0.239). Or an `asked`, below |
 | `memory/remember` | same | pai-mind.service as pai (contract 0.239) | A correction: `{op: remember, at_unix_ms, text, replaces, shown, speaker?}`. `replaces` is the `id` a `with_room` recall gave a kept thing, `shown` those the answer was given. The text takes its place in whosever scope it is. Refused `not_shown`, `unknown`, `not_kept` or `inactive`, and then nothing is written |
-| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
+| `memory/remember` | same | pai-mind.service as pai | `{op: asked, at_unix_ms, text, person?, until_unix_ms?}`: what that person asked of the lamp from then on ("never tell me the weather", "be a pirate"), the room's with no `person`; one line of at most 280 characters, never cut (`pai_msgs::memory_asked`). Kept in the scope the voice's rules are in (`r-<hex>`), so what people asked before is on the same list, its marks left out. Never in a recall. Gone with a forget of the person |
 | `memory/recall` | same | pai-mind.service as pai (Brain v3) | The same |
 | `memory/recall` | same | pai-mind.service as pai (contract 0.239) | With `with_room: true`: the lines of `person` and the room's in one list by time, the room's alone with no `person`; never another person's own. At most 200 lines and 32 KiB of words, and no more than one message of the bus takes; `more` says that there was more. With `fused: true` they are found by meaning, words and names together (`semantic.rs`); `words_first: true` beside it gives what words and names find at once, and begins the question's meaning for the ask that follows. `id` is the line's number in the whole store, as each person's ids are counted from 1 by themselves. `speaker` is `this` (the `person` asked for), `other` (another one memory knows), or absent (nobody knows, or a guest) |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service as root | `forget`, `forget_last`, `forget_all`, `forget_person` or `forget_said` |
@@ -5852,7 +5852,8 @@ is the owner's in the thread. Telling it to the owner's next turn is #9364's
 **Kept past the word window (#10672).** Such a line is said only (its
 `heard` empty), and the night passes said-only lines over, so after the 30
 days of word search it was gone. An agent's task news is the one kept
-longer, in its asker's scope only:
+longer, in its asker's scope only. **Since contract 0.261** the brain tells it, so the voice writes no such
+line any more: what follows is how the kept ones are read, and how they were written.
 
 - The coordinator tags the note of what became of a task (finished,
   stopped, asking, or a hand-over that never reached the agent) with the

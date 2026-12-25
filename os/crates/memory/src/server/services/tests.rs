@@ -367,6 +367,21 @@ fn what_was_asked_of_the_lamp_is_kept_for_that_person_until_they_take_it_back() 
         format!("- the person you live with: Call me the person, not Banana.\n{rooms}")
     );
     assert_eq!(page(&mut store, None), rooms);
+    // One for a time is told until the clock is past it, and by nobody after.
+    let quiet = Keep::of(Some(&ana), NOW, "Say nothing until noon.").unwrap();
+    let quiet = serde_json::to_value(quiet.until(Some(NOW + 60_000))).unwrap();
+    ask(&mut store, Operation::Remember, quiet);
+    for (at, holds) in [(NOW, true), (NOW + 59_999, true), (NOW + 60_000, false)] {
+        let list = crate::asked::list(&mut store, Some(&ana), at).unwrap();
+        let theirs = list.iter().any(|one| one.text == "Say nothing until noon.");
+        let page = crate::asked::page(&mut store, Some("Ana"), at)
+            .unwrap()
+            .text;
+        assert_eq!(
+            (theirs, page.contains("Say nothing until noon.")),
+            (holds, holds)
+        );
+    }
     let pirate = crate::asked::list(&mut store, Some(PERSON), NOW).unwrap()[1].id;
     let gone = ask(&mut store, Operation::Forget, back(None, pirate));
     assert_eq!(gone["removed"], 0, "the room asked nothing under that id");
@@ -814,6 +829,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     face: None,
                     faced: false,
                     start_us: 1,
+                    until_us: None,
                     words: None,
                     sound: None,
                     opened: None,
@@ -821,6 +837,7 @@ fn a_line_opening_is_recalled_ahead_and_the_mind_takes_it() {
                     harm: false,
                     cut_answer: false,
                     words_unknown: false,
+                    again: None,
                 },
             )
             .unwrap();

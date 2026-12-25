@@ -1,11 +1,10 @@
 //! `tasks/status`: how the work handed over is going, as typed state.
 use pai_bus::Kind;
 use pai_msgs::{
-    AgentState, BrainEvent, Decision, EngineNotReady, EngineReadiness, ExchangeCall, ExchangeWords,
-    HandOver, Sign, StepKind, TASK_ENGINES_MOST, TASK_STATUS_MOST_TASKS,
-    TASK_STEP_MOST_ANSWER_BYTES, TASK_STEP_MOST_RESULT_BYTES, TaskEngines, TaskProgress,
-    TaskResult, TaskSettled, TaskStatus, TaskStep, VoiceExchange, cut_whole_chars, declaration_of,
-    first_topics, tasks_topics, turn_topics,
+    AgentState, Decision, EngineNotReady, EngineReadiness, ExchangeCall, ExchangeWords, Sign,
+    StepKind, TASK_ENGINES_MOST, TASK_STATUS_MOST_TASKS, TASK_STEP_MOST_ANSWER_BYTES,
+    TASK_STEP_MOST_RESULT_BYTES, TaskEngines, TaskProgress, TaskSettled, TaskStatus, TaskStep,
+    VoiceExchange, cut_whole_chars, declaration_of, first_topics, tasks_topics, turn_topics,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -548,55 +547,4 @@ fn the_engines_are_a_kept_value_without_words_on_their_own_topic() {
             })
             .collect()
     }));
-}
-
-fn event() -> BrainEvent {
-    BrainEvent {
-        store_id: "0123456789abcdef0123456789abcdef".into(),
-        task: 7,
-        engine: "codex".into(),
-        revision: 42,
-        hand_over: HandOver::Accepted,
-        result: Some(TaskResult {
-            observation: 3,
-            state: AgentState::Idle,
-            answer_bytes: 812,
-        }),
-    }
-}
-
-/// #10724 step 2: a task's change (here its hand-over and result) is an event on
-/// `brain/events`, ids and numbers only: the answer's size, never its words.
-#[test]
-fn a_brain_event_is_ids_and_numbers_on_its_own_topic() {
-    let value = event();
-    value.check().unwrap();
-    let json = serde_json::to_value(&value).unwrap();
-    assert!(no_words(&json), "{json}");
-    assert_eq!(
-        json,
-        json!({"store_id":"0123456789abcdef0123456789abcdef","task":7,"engine":"codex",
-            "revision":42,"hand_over":"accepted",
-            "result":{"observation":3,"state":"idle","answer_bytes":812}})
-    );
-    assert_eq!(serde_json::from_value::<BrainEvent>(json).unwrap(), value);
-    let bare = BrainEvent {
-        result: None,
-        ..event()
-    };
-    assert!(!serde_json::to_string(&bare).unwrap().contains("result"));
-    let declared = BrainEvent::declaration();
-    assert_eq!(declared.type_name, "pai_msgs/BrainEvent");
-    assert_eq!((declared.kind, declared.period()), (Kind::Event, None));
-    assert!(tasks_topics().contains(&(BrainEvent::TOPIC, declared.clone())));
-    assert_eq!(declaration_of("brain/events"), Some(declared));
-    let refused = |change: &dyn Fn(&mut BrainEvent)| {
-        let mut value = event();
-        change(&mut value);
-        value.check().is_err()
-    };
-    assert!(refused(&|v| v.task = 0));
-    assert!(refused(&|v| v.store_id = "store one".into()));
-    assert!(refused(&|v| v.engine = "Codex CLI".into()));
-    assert!(refused(&|v| v.result.as_mut().unwrap().observation = 0));
 }

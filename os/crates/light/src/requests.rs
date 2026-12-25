@@ -136,9 +136,24 @@ struct Held {
     ended: bool,
 }
 
+/// Whether more may follow of a light by itself: pictures, or one of an act's or a skill's, which may
+/// ask for the next as it goes.
+fn plays_on(request: &LightRequest) -> bool {
+    let source = request.claim.source.as_str();
+    request.pixels.is_some() || source == "pai-act" || source.starts_with("skill:")
+}
+
+/// The light that plays on the ring stands still ([`Requests::stand_still`]).
+struct Still {
+    since_us: u64,
+    /// The light as it was drawn then, if it was one that plays ([`plays_on`]).
+    picture: Option<LightRequest>,
+}
+
 pub struct Requests {
     clock_id: String,
     held: Vec<Held>,
+    still: Option<Still>,
     /// When the person last asked for their own light, on the ring's clock.
     person_at_us: Option<u64>,
     taken: u64,
@@ -156,6 +171,7 @@ impl Requests {
         Self {
             clock_id: clock_id.into(),
             held: Vec::new(),
+            still: None,
             person_at_us: None,
             taken: 0,
             ends: Vec::new(),
@@ -487,11 +503,43 @@ impl Requests {
         self.shown_at(now_us).map(|at| &self.held[at].request)
     }
 
+    /// While `still`, the light an act or a program plays on the ring stands as it is, whatever that
+    /// asker asks next, and each drawn one goes on from there after. The gate says so
+    /// while the lamp may have been told to stop. A light of another asker's over it shows as ever.
+    pub fn stand_still(&mut self, still: bool, now_us: u64) {
+        match (still, &self.still) {
+            (true, None) => {
+                let shown = self.shown_taken(now_us).map(|(request, _)| request);
+                self.still = Some(Still {
+                    since_us: now_us,
+                    picture: shown.filter(plays_on),
+                });
+            }
+            (false, Some(Still { since_us, .. })) => {
+                for held in &mut self.held {
+                    held.drawn_us += now_us.saturating_sub(held.drawn_us.max(*since_us));
+                }
+                self.still = None;
+            }
+            _ => {}
+        }
+    }
+
     /// [`Requests::shown`] as the ring is to draw it now, with when its asker last asked for it: a
     /// drawn light as the pixels it has come to.
     pub fn shown_taken(&self, now_us: u64) -> Option<(LightRequest, u64)> {
         let held = &self.held[self.shown_at(now_us)?];
         let asked = &held.request;
+        let picture = self.still.as_ref().and_then(|still| still.picture.as_ref());
+        if let Some(picture) = picture.filter(|one| one.claim.source == asked.claim.source) {
+            let request = LightRequest {
+                claim: asked.claim.clone(),
+                id: asked.id.clone(),
+                cause: asked.cause.clone(),
+                ..picture.clone()
+            };
+            return Some((request, held.taken_at_us));
+        }
         let playing = asked.drawn.as_ref();
         let played = playing.map(|drawn| drawn.at(now_us.saturating_sub(held.drawn_us) / 1_000));
         let request = LightRequest {
@@ -509,12 +557,13 @@ impl Requests {
 
     /// Whether the light shown at `now_us` is a drawn one that has not come to its last frame.
     pub fn plays(&self, now_us: u64) -> bool {
-        self.shown_at(now_us).is_some_and(|at| {
-            let held = &self.held[at];
-            let since_ms = now_us.saturating_sub(held.drawn_us) / 1_000;
-            let drawn = held.request.drawn.as_ref();
-            drawn.is_some_and(|drawn| since_ms <= drawn.lasts_ms())
-        })
+        self.still.is_none()
+            && self.shown_at(now_us).is_some_and(|at| {
+                let held = &self.held[at];
+                let since_ms = now_us.saturating_sub(held.drawn_us) / 1_000;
+                let drawn = held.request.drawn.as_ref();
+                drawn.is_some_and(|drawn| since_ms <= drawn.lasts_ms())
+            })
     }
 
     /// When the next claim that holds at `now_us` lapses, if one holds.

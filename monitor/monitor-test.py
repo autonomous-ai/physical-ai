@@ -93,6 +93,10 @@ class Reaching(unittest.TestCase):
             self.assertRegex(topic, r"^[a-z0-9_]+(/[a-z0-9_]+)+$")
         self.assertEqual(len(set(stays)), len(stays))
 
+        # A type's second topic, by its own constant; one nobody gives is none, so the loop doesn't run without it.
+        repo = os.path.join(HERE, "..")
+        self.assertIn(serve.named_topic(repo, "HearingLine", "BESIDE"), stays)
+        self.assertIsNone(serve.named_topic(repo, "HearingLine", "NOT_THERE"))
 
     def test_the_lock_decides(self):
         with tempfile.TemporaryDirectory() as d:

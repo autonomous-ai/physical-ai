@@ -290,12 +290,10 @@ pub const EXIT_NOTE: &str = include_str!("../../../deploy/product/exit-note.conf
 /// Each ships enabled, with its own defaults. Trial skills and optional
 /// nudges stay outside both install and the signed bundle.
 /// Every behaviour that has a skill runs as the skill (the owner, 19 Oct):
-/// the voice's own hello is off in `lamp-voice.service`, and its task
-/// news waits for the skill's ask (`LAMP_TASK_NEWS=skill`). Prepare-to-unplug is installed but hidden and
+/// the voice's own hello is off in `lamp-voice.service`. Prepare-to-unplug is installed but hidden and
 /// inactive unless `LAMP_UNPLUG=on`, which the product's units set (#5747).
 pub const PRODUCT_SKILLS: &[&str] = &[
     "welcome-back",
-    "task-news",
     // Done by the agent, by its page alone, with the robot's own tools (#12831).
     "act-it-out",
     "bedtime-morning",
@@ -541,8 +539,6 @@ pub const SETTINGS: &[(&str, &str)] = &[
     skill_file!("welcome-back", "skill.toml"),
     skill_file!("welcome-back", "SKILL.md"),
     skill_file!("welcome-back", "lights/warm_glow.toml"),
-    skill_file!("task-news", "skill.toml"),
-    skill_file!("task-news", "SKILL.md"),
     skill_file!("act-it-out", "SKILL.md"),
     skill_file!("act-it-out", "skill.toml"),
     skill_file!("bedtime-morning", "skill.toml"),

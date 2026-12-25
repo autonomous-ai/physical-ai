@@ -208,12 +208,14 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
                 faced: true,
                 start_us: now - 1_000_000,
                 words: Some("what time is it".into()),
+                until_us: None,
                 sound: None,
                 opened: None,
                 care: false,
                 harm: false,
                 cut_answer: false,
                 words_unknown: false,
+                again: None,
             },
         )
         .unwrap();
@@ -398,12 +400,14 @@ fn it_steps_on_the_clock_and_at_once_on_the_worlds_call() {
             faced: false,
             start_us: now - 1_000_000,
             words: Some(line.into()),
+            until_us: None,
             sound: None,
             opened: None,
             care: false,
             harm: false,
             cut_answer: false,
             words_unknown: false,
+            again: None,
         };
         lines.publish_json(now, &said).unwrap();
     };

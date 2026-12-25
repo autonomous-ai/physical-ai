@@ -93,9 +93,11 @@ const NO_ANSWER: &str = "no_answer";
 /// The talker answered, and left the talk unsaid.
 const NOT_SAID: &str = "not_said";
 /// The refusals of a talk's first piece the voice tells the end of itself, on `robot/outcome`.
-const VOICE_TELLS: [&str; 2] = ["held", "outranked"];
 /// What the voice says under an ask of its own, by name, on `robot/outcome`.
 const SAY: &str = "say";
+const VOICE_TELLS: [&str; 3] = ["held", "outranked", TAKEN_BACK];
+/// The voice had a talk's first piece after all, too late to tell: the talk was taken back from it.
+const TAKEN_BACK: &str = "taken_back";
 /// How long a part has to take or refuse an ask.
 const ACT_WAIT: Duration = Duration::from_millis(1_500);
 /// `gate/hold`'s one writer, as `gate/senses`' (`GateSenses::WRITERS`): what
@@ -2021,7 +2023,7 @@ fn part(name: &str, bus: Bus, answers: Sender<Answer>) -> Sender<turns::Ask> {
         let mut memory = None::<Client>;
         let mut expression = None::<Client>;
         let mut tasks = None::<tasks::Work>;
-        let mut voice = None::<voice::Voice>;
+        let mut voice = voice::Voice::default();
         for ask in asks {
             let id = ask.id().to_owned();
             let talk = match &ask {
@@ -2126,7 +2128,7 @@ struct Clients<'a> {
     /// `pai-tasks`, with the work it has prepared.
     tasks: &'a mut Option<tasks::Work>,
     /// `pai-voice`, with the talk it says.
-    voice: &'a mut Option<voice::Voice>,
+    voice: &'a mut voice::Voice,
 }
 
 /// What a part's reply says: taken, or refused with its short code. A

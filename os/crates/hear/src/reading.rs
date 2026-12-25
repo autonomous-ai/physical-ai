@@ -1,0 +1,308 @@
+//! One line's way from sound to words: live while it is said, and whole in one request when the live reading broke or
+//! doesn't answer. Every line that is over gets exactly one [`Told::Read`], so nobody waits for a time.
+use crate::{
+    line::Read,
+    stream::{Said, Stream},
+    whole::Whole,
+    words::Words,
+};
+use std::time::Duration;
+use tokio::{
+    sync::mpsc,
+    time::{Instant, timeout_at},
+};
+
+/// How long the live reading may take for its last words, the same as `pai-voice` gives it. Then the line is read
+/// whole.
+const LAST_WORDS: Duration = Duration::from_secs(1);
+
+/// What the line brings. The sender gone without [`Sound::Over`] is a line nobody may read: the senses shut.
+#[derive(Debug)]
+pub enum Sound {
+    Heard(Vec<i16>),
+    /// The person pauses: what has been said so far is asked for.
+    Pause,
+    Over,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Told {
+    /// The settled words so far.
+    Grew(String),
+    /// The line is over and this is how its reading went. The last.
+    Read(Read),
+    /// As [`Told::Read`], of a line that was read whole in one request.
+    Whole(Read),
+    /// For the journal: why it wasn't read live to its end.
+    Broke(String),
+}
+
+/// Reads one line, and gives its sound back: it may be read again. None when the senses shut. `live` is a connection opened before it began; none when there was none in time.
+pub async fn read(
+    mut live: Option<Stream>,
+    whole: &Whole,
+    mut sounds: mpsc::UnboundedReceiver<Sound>,
+    mut told: impl FnMut(Told),
+) -> Option<Vec<i16>> {
+    let (mut sound, mut words) = (Vec::new(), Words::default());
+    if live.is_none() {
+        told(Told::Broke("no live connection as it began".into()));
+    }
+    loop {
+        tokio::select! {
+            next = sounds.recv() => {
+                let taken = match next {
+                    None => return None,
+                    Some(Sound::Over) => break,
+                    Some(Sound::Pause) => live.as_mut().is_none_or(Stream::ask),
+                    Some(Sound::Heard(samples)) => {
+                        sound.extend_from_slice(&samples);
+                        live.as_mut().is_none_or(|live| live.hear(&samples))
+                    }
+                };
+                if !taken {
+                    live = None;
+                    told(Told::Broke("speech to text takes no more sound".into()));
+                }
+            }
+            said = next(&mut live) => match said {
+                Ok(heard) => {
+                    if words.add(heard) && let Some(words) = words.settled() {
+                        told(Told::Grew(words.to_owned()));
+                    }
+                }
+                Err(why) => {
+                    live = None;
+                    told(Told::Broke(why));
+                }
+            }
+        }
+    }
+    if let Some(mut stream) = live.take() {
+        let by = Instant::now() + LAST_WORDS;
+        // What it heard already may be all there is; else it is asked for the rest.
+        let mut why = (!words.covers(stream.sent()) && !stream.ask())
+            .then(|| "speech to text takes no more sound".to_owned());
+        while why.is_none() && !words.covers(stream.sent()) {
+            match timeout_at(by, stream.said()).await {
+                Ok(Some(Said::Heard(heard))) => {
+                    words.add(heard);
+                }
+                Ok(Some(Said::Gone(gone))) => why = Some(gone),
+                Ok(None) => why = Some("speech to text is gone".into()),
+                Err(_) => why = Some("no last words in time".into()),
+            }
+        }
+        match why {
+            None => {
+                stream.close();
+                let words = words.settled().map(str::to_owned);
+                told(Told::Read(words.map_or(Read::Nothing, Read::Words)));
+                return Some(sound);
+            }
+            Some(why) => told(Told::Broke(why)),
+        }
+    }
+    let (read, why) = whole_read(whole, &sound).await;
+    if let Some(why) = why {
+        told(Told::Broke(why));
+    }
+    told(Told::Whole(read));
+    Some(sound)
+}
+
+/// Reads a whole line in one request, and says why when it couldn't.
+pub async fn whole_read(whole: &Whole, sound: &[i16]) -> (Read, Option<String>) {
+    match whole.read(sound).await {
+        Ok(Some(words)) => (Read::Words(words), None),
+        Ok(None) => (Read::Nothing, None),
+        Err(error) => (Read::Failed, Some(error.to_string())),
+    }
+}
+
+/// The live reading's next result, or why there is none any more. With no live reading, never.
+async fn next(live: &mut Option<Stream>) -> Result<crate::words::Heard, String> {
+    match live {
+        None => std::future::pending().await,
+        Some(stream) => match stream.said().await {
+            Some(Said::Heard(heard)) => Ok(heard),
+            Some(Said::Gone(why)) => Err(why),
+            None => Err("speech to text is gone".into()),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stream::Service;
+    use futures_util::{SinkExt, StreamExt};
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+    use tokio_tungstenite::tungstenite::Message;
+
+    fn service(address: String) -> Service {
+        Service {
+            address,
+            key: "the-key".into(),
+            language: "en".into(),
+            terms: Vec::new(),
+        }
+    }
+
+    /// How the live service behaves: it gives these words at each `Finalize`, in turn, and after the last does this.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Then {
+        Stays,
+        Closes,
+        Hangs,
+    }
+
+    async fn live(answers: &'static [&'static str], then: Then) -> Stream {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("ws://{}/live", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (socket, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(socket).await.unwrap();
+            let (mut samples, mut from, mut answers) = (0, 0.0, answers.iter());
+            while let Some(Ok(message)) = socket.next().await {
+                match message {
+                    Message::Binary(sound) => samples += sound.len() / 2,
+                    Message::Text(text) if text.contains("Finalize") => {
+                        let Some(words) = answers.next() else {
+                            match then {
+                                Then::Closes => return,
+                                Then::Stays | Then::Hangs => continue,
+                            }
+                        };
+                        let to = samples as f64 / 16_000.0;
+                        let result = serde_json::json!({
+                            "type": "Results", "is_final": true, "from_finalize": true,
+                            "start": from, "duration": to - from,
+                            "channel": {"alternatives": [{"transcript": words}]},
+                        });
+                        from = to;
+                        let result = Message::text(result.to_string());
+                        socket.send(result).await.unwrap();
+                    }
+                    _ => {}
+                }
+            }
+        });
+        Stream::open(&service(address)).await.unwrap()
+    }
+
+    /// The service for whole lines: it answers each request with `status` and `words`.
+    async fn whole(status: &'static str, words: &'static str) -> Whole {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}/whole", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let (mut got, mut piece) = (0, [0; 65_536]);
+                // A second of sound and more.
+                while got < 32_000 {
+                    got += socket.read(&mut piece).await.unwrap();
+                }
+                let body = serde_json::json!({"results": {"channels": [{"alternatives": [{"transcript": words}]}]}})
+                    .to_string();
+                let length = body.len();
+                let answer = format!(
+                    "HTTP/1.1 {status}\r\ncontent-length: {length}\r\nconnection: close\r\n\r\n{body}"
+                );
+                let _ = socket.write_all(answer.as_bytes()).await;
+            }
+        });
+        Whole::new(&service(address)).unwrap()
+    }
+
+    /// A line of two seconds with a pause after the first.
+    async fn line(live: Option<Stream>, whole: &Whole) -> Vec<Told> {
+        let (says, sounds) = mpsc::unbounded_channel();
+        let (tells, mut told) = mpsc::unbounded_channel();
+        let speaks = async {
+            for part in 0..2 {
+                for _ in 0..50 {
+                    says.send(Sound::Heard(vec![9; 320])).unwrap();
+                }
+                if part == 0 {
+                    says.send(Sound::Pause).unwrap();
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
+            says.send(Sound::Over).unwrap();
+        };
+        let reads = read(live, whole, sounds, |one| tells.send(one).unwrap());
+        tokio::join!(speaks, reads);
+        drop(tells);
+        let mut all = Vec::new();
+        while let Some(one) = told.recv().await {
+            all.push(one);
+        }
+        all
+    }
+
+    fn words(words: &str) -> Told {
+        Told::Read(Read::Words(words.into()))
+    }
+
+    #[tokio::test]
+    async fn a_line_grows_at_its_pause_and_is_read_live_to_its_end() {
+        let whole = whole("500 Not asked", "").await;
+        let live = live(&["Hey Lamp,", "what time is it?"], Then::Stays).await;
+        assert_eq!(
+            line(Some(live), &whole).await,
+            [
+                Told::Grew("Hey Lamp,".into()),
+                words("Hey Lamp, what time is it?")
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_sound_with_no_words_is_read_and_has_none() {
+        let whole = whole("500 Not asked", "").await;
+        let live = live(&["", ""], Then::Stays).await;
+        assert_eq!(line(Some(live), &whole).await, [Told::Read(Read::Nothing)]);
+    }
+
+    #[tokio::test]
+    async fn a_live_reading_that_breaks_or_hangs_is_read_whole() {
+        let whole = whole("200 OK", "Hey Lamp, what time is it?").await;
+        let all = "Hey Lamp, what time is it?";
+        for (then, why) in [
+            (Then::Closes, "speech to text"),
+            (Then::Hangs, "no last words in time"),
+        ] {
+            let told = line(Some(live(&["Hey Lamp,"], then).await), &whole).await;
+            let [Told::Grew(_), Told::Broke(broke), last] = &told[..] else {
+                panic!("{told:?}")
+            };
+            assert!(broke.starts_with(why), "{broke}");
+            assert_eq!(last, &Told::Whole(Read::Words(all.into())));
+        }
+        let told = line(None, &whole).await;
+        assert!(
+            matches!(&told[..], [Told::Broke(_), Told::Whole(Read::Words(last))] if last == all)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_line_nobody_could_read_says_so() {
+        let whole = whole("503 Busy", "").await;
+        let told = line(None, &whole).await;
+        assert_eq!(told.last(), Some(&Told::Whole(Read::Failed)));
+        assert_eq!(told.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn a_line_the_senses_shut_on_is_told_nothing_of() {
+        let whole = whole("200 OK", "My secret").await;
+        let (says, sounds) = mpsc::unbounded_channel();
+        says.send(Sound::Heard(vec![9; 320])).unwrap();
+        drop(says);
+        let live = live(&["My secret"], Then::Stays).await;
+        read(Some(live), &whole, sounds, |told| panic!("{told:?}")).await;
+    }
+}

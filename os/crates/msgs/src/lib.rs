@@ -162,8 +162,10 @@ pub const STAYS_ON_THE_LAMP: &[&str] = &[
     ActRequest::TOPIC,
     ActLibrary::TOPIC,
     HearingLine::TOPIC,
+    HearingLine::BESIDE,
     ThoughtListening::TOPIC,
     CallVerdict::TOPIC,
+    CallPause::TOPIC,
     MindTurn::TOPIC,
     MemoryToday::TOPIC,
     MemoryWeek::TOPIC,
@@ -188,6 +190,7 @@ pub const FIELDS_STAY_ON_THE_LAMP: &[(&str, &str)] = &[
     (WorldView::TOPIC, WorldView::MEMORY),
     (WorldView::TOPIC, WorldView::SIGNALS),
     (WorldView::TOPIC, WorldView::PERSON),
+    (WorldView::TOPIC, WorldView::FACE),
     (WorldView::TOPIC, WorldView::FOCUS_LINE),
     (WorldView::TOPIC, WorldView::TIMERS),
     (WorldView::TOPIC, WorldView::TASKS),
@@ -2274,24 +2277,6 @@ impl NameHeard {
     /// contract 0.259), as [`Self::RISING_TOPIC`] is the name's own: said while the word is still
     /// being said. Nothing takes it for a call: the light lifts at it and lets go again.
     pub const NEARING_TOPIC: &str = "name/nearing";
-    /// One step's score of the listener, at `pai-name --steps`' score or
-    /// over (#9697): said as it comes, about every 80 ms while the score is
-    /// up, with `ago_ms` from the step's own sound. No hearing: the voice's
-    /// words rule (`PAI_NAME_WORDS`) reads a line's highest step so far and
-    /// where the score first rose from these. Nothing reads one as the name.
-    /// In no list of topics ([`name_topics`]): it is declared by its
-    /// publisher and off unless `--steps` is given.
-    pub const STEP_TOPIC: &str = "name/step";
-    /// A hearing in no line the voice took that the voice's quiet path
-    /// rules a call (`PAI_NAME_QUIET`, #9697): said by the voice's
-    /// coordinator, which alone has the measure of how bright the
-    /// hearing's sound was, with the hearing's top score and `ago_ms` from
-    /// its first step at 0.5. Its second route reads it and lets that
-    /// hearing be a call as pai-name's own hearing in no line is without
-    /// the words rule. In no list of topics ([`name_topics`]): declared by
-    /// its publisher, and never said unless that switch is on.
-    pub const QUIET_TOPIC: &str = "name/quiet";
-
     /// Each hearing is over when it has been sent. None is promised.
     pub fn declaration() -> Declaration {
         Declaration::new(Self::TYPE, Self::VERSION, Kind::Event)
@@ -3895,8 +3880,10 @@ mod tests {
                 super::ActRequest::TOPIC,
                 super::ActLibrary::TOPIC,
                 super::HearingLine::TOPIC,
+                super::HearingLine::BESIDE,
                 super::ThoughtListening::TOPIC,
                 super::CallVerdict::TOPIC,
+                super::CallPause::TOPIC,
                 super::MindTurn::TOPIC,
                 super::MemoryToday::TOPIC,
                 super::MemoryWeek::TOPIC,
@@ -3915,8 +3902,10 @@ mod tests {
         assert_eq!(super::ActRequest::TOPIC, "act/request");
         assert_eq!(super::ActLibrary::TOPIC, "act/library");
         assert_eq!(super::HearingLine::TOPIC, "hearing/line");
+        assert_eq!(super::HearingLine::BESIDE, "hear2/line");
         assert_eq!(super::ThoughtListening::TOPIC, "thought/listening");
         assert_eq!(super::CallVerdict::TOPIC, "call/verdict");
+        assert_eq!(super::CallPause::TOPIC, "call/pause");
         assert_eq!(super::MindTurn::TOPIC, "mind/turn");
         assert_eq!(super::VoiceCare::TOPIC, "voice/care");
     }
@@ -3936,6 +3925,7 @@ mod tests {
                 ("world/state", "memory"),
                 ("world/state", "signals"),
                 ("world/state", "people.person"),
+                ("world/state", "people.face"),
                 ("world/state", "focus.line"),
                 ("world/state", "self.timers"),
                 ("world/state", "self.tasks"),
@@ -5134,10 +5124,6 @@ mod tests {
             Some(declared.clone())
         );
         assert_eq!(declaration_of(NameHeard::NEARING_TOPIC), Some(declared));
-        // `name/step` (#9697) is in no list: only `pai-name --steps` says
-        // it, declared by its publisher, for the voice's words rule alone.
-        assert_eq!(declaration_of(NameHeard::STEP_TOPIC), None);
-        assert_eq!(declaration_of(NameHeard::QUIET_TOPIC), None);
         assert!(
             first_topics()
                 .iter()

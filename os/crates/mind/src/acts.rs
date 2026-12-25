@@ -105,11 +105,15 @@ pub const FORGET: &str = "forget";
 /// Keeps what a person asks of the lamp from then on (`pai_msgs::memory_asked`): it is told before
 /// every line, and to the stream before every step, until they take it back.
 pub const FROM_NOW_ON: &str = "from_now_on";
+/// When one of those ends, where they said for how long: a day and time by the lamp's clock.
+const UNTIL: &str = "until";
 /// Takes one of those back, by its number among those told ([`TAKES`]).
 pub const NOT_ANY_MORE: &str = "not_any_more";
 /// Beside its number, the ask of memory that number stands for
 /// ([`crate::remembered::Remembered::wishes`]): the mind writes it, null for no such number.
 pub(crate) const TAKES: &str = "takes";
+/// Why a [`FORGET`] did nothing: memory had nothing of it.
+pub const NOTHING_FOUND: &str = "nothing_found";
 /// The most words that name what to forget.
 pub const MOST_FORGET_WORDS: usize = 6;
 /// The most acts one line may ask.
@@ -237,6 +241,12 @@ pub const SCHEDULE_CALL: Service = Service {
     stem: pai_schedule::client::TYPE,
     private: true,
 };
+/// `pai-tasks`: that whoever asked for work was told what came of it (`crate::owed`, contract 0.261).
+pub const WORK_TOLD: Service = Service {
+    name: "tasks/work_told",
+    stem: "pai_msgs/TasksWorkTold",
+    private: true,
+};
 pub const MEMORY_REMEMBER: Service = Service {
     name: "memory/remember",
     stem: "pai_msgs/Remember",
@@ -295,10 +305,11 @@ pub trait Actors: Send + Sync + 'static {
     fn request(&self, _request: &pai_msgs::ActRequest) {}
     /// Words the voice took too late to count: stopped before they are said.
     fn unsay(&self, _call_id: &str, _goal: &str) {}
-    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`): on
-    /// the bus by [`BusActors`], nowhere by default. A refusal is the short code why.
-    fn journal(&self, _call_id: &str, _body: &Value) -> Result<(), String> {
-        Ok(())
+    /// A line and what was said to it, journalled in memory (`memory/remember`'s `append`), or
+    /// whose earlier ones were (`whose`): on the bus by [`BusActors`], nowhere by default. Memory's
+    /// answer, or the short code why it refused.
+    fn journal(&self, _call_id: &str, _body: &Value) -> Result<Value, String> {
+        Ok(Value::Null)
     }
     /// How the act asked under `ask` went (`robot/outcome`), if its actor has said so before
     /// `until`: none by default, or when it hasn't.
@@ -466,12 +477,18 @@ pub fn tools(acts: &ActLibrary, settings: &[Value], skills: &[SkillFunction]) ->
             "Keep what the person asks of you for good: who you are to be, how you are to speak or \
              behave with them, or what you are to leave out. Playing along in one answer keeps \
              nothing: without this you have forgotten it by the next. Not for this one answer, and \
-             not for something about them, which is remember. When they say for how long, it says \
-             until what day and time. When it changes one they asked before, take that one back as well. Then tell \
-             them in a few words that you will, also when you are to be quiet.",
-            json!({"type": "object", "properties": {"text": {"type": "string",
-                   "description": "one short sentence to yourself, with every condition they gave"}},
-                   "required": ["text"]}),
+             not for something about them, which is remember. For a time is for good until then: \
+             asked to be quiet for an hour or until seven, saying nothing now is not enough, you \
+             would speak again at the next thing you notice. When it changes one they asked before, \
+             take that one back as well. Then tell them in a few words that you will, also when you \
+             are to be quiet.",
+            json!({"type": "object", "properties": {
+                "text": {"type": "string",
+                    "description": "one short sentence to yourself, with every condition they gave"},
+                UNTIL: {"type": "string",
+                    "description": "only when they said for how long: the day and time it ends, by \
+                                    your clock, as YYYY-MM-DDTHH:MM"},
+            }, "required": ["text"]}),
         ),
         function(
             NOT_ANY_MORE,
@@ -558,6 +575,23 @@ fn fixed(name: &str) -> bool {
             | SET_POSE
             | STOP
     )
+}
+
+/// When a [`FROM_NOW_ON`] ends: none where they said nothing of it, or why it can't be kept so. Kept
+/// without it, "for an hour" would hold for good.
+fn until_of(args: &Value) -> Result<Option<u64>, &'static str> {
+    let Some(until) = args[UNTIL]
+        .as_str()
+        .filter(|until| !until.trim().is_empty())
+    else {
+        return Ok(None);
+    };
+    let (zone, now_unix_ms) = crate::time::zone_now().ok_or("clock_not_set")?;
+    let until = crate::time::unix_ms_of(&zone, until.trim()).ok_or("until_is_no_time")?;
+    if until <= now_unix_ms {
+        return Err("until_is_past");
+    }
+    Ok(Some(until))
 }
 
 /// Whether a call is harmless when it is asked twice, unlike a timer or a note: a move, a height,
@@ -785,7 +819,12 @@ pub fn act(
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |since| since.as_millis() as u64);
             let text = call.args["text"].as_str().unwrap_or_default();
-            match Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, text) {
+            let until = match until_of(&call.args) {
+                Ok(until) => until,
+                Err(why) => return refused(why),
+            };
+            let keep = Keep::of(call.args[SPEAKER].as_str(), at_unix_ms, text);
+            match keep.map(|keep| keep.until(until)) {
                 Ok(keep) => (None, told(actors.ask(MEMORY_REMEMBER, ask, &json!(keep)))),
                 Err(why) => refused(why),
             }
@@ -810,7 +849,7 @@ pub fn act(
             let mut result = told(actors.ask(MEMORY_FORGET, ask, &body));
             // Nothing found is no forget done: the model says it kept nothing of it.
             if result["ok"] == true && result["removed"] == 0 {
-                result = not_taken("nothing_found");
+                result = not_taken(NOTHING_FOUND);
             }
             (None, result)
         }
@@ -911,6 +950,8 @@ fn servers(service: Service) -> &'static [Writer] {
         pai_schedule::client::SERVER
     } else if service == GATE_ASK_STOP {
         GATE
+    } else if service == WORK_TOLD {
+        pai_msgs::TasksProgress::WRITERS
     } else {
         MEMORY
     }
@@ -1013,6 +1054,7 @@ impl BusActors {
             "memory/forget" => private(bus, "memory/forget", MEMORY_FORGET.stem, service),
             "schedule/call" => private(bus, "schedule/call", SCHEDULE_CALL.stem, service),
             "gate/ask_stop" => private(bus, "gate/ask_stop", GATE_ASK_STOP.stem, service),
+            "tasks/work_told" => private(bus, "tasks/work_told", WORK_TOLD.stem, service),
             _ => Err(io::ErrorKind::InvalidInput.into()),
         }
     }
@@ -1092,7 +1134,7 @@ impl Actors for BusActors {
         serde_json::from_value(reply).map_err(|_| "no_answer".to_owned())
     }
 
-    fn journal(&self, call_id: &str, body: &Value) -> Result<(), String> {
+    fn journal(&self, call_id: &str, body: &Value) -> Result<Value, String> {
         let mut journal = self.journal.lock().map_err(|_| "busy".to_owned())?;
         if journal.is_none() {
             *journal = Some(self.client(MEMORY_REMEMBER).map_err(|error| code(&error))?);
@@ -1101,7 +1143,6 @@ impl Actors for BusActors {
             .as_mut()
             .ok_or("busy")?
             .call(call_id, body, ASK_LIMIT)
-            .map(drop)
             .map_err(|error| code(&error))
     }
 

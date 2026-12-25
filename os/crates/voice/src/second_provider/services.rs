@@ -127,7 +127,7 @@ pub trait Listener: Send {
     /// `request` names the turn in the journal.
     fn finish(self: Box<Self>, request: u64) -> BoxFuture<'static, net::Result<String>>;
     /// The final words of a read that is no request's line (a wake
-    /// segment's second read, `PAI_NAME_WORDS`, #9697): no journal line
+    /// segment's second read, #9697): no journal line
     /// of a request's end, and tallied as no request's.
     fn finish_aside(self: Box<Self>) -> BoxFuture<'static, net::Result<String>> {
         self.finish(0)

@@ -1732,8 +1732,7 @@ when the lamp speaks first, and until now it decided nothing. **Off unless
   published with `shadow: true` as before, in the same process. The log
   line of each progress decision says `"shadow":false`; the log is written
   for every question either way.
-- **Who acted on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on` (gone with the old Policy since)
-  ([tasks.md](tasks.md#the-voices-side-of-progress-news-752)): a `say_now`
+- **Who acted on it.** The voice's task news, with `PAI_PROGRESS_NEWS=on` (gone with the old Policy since): a `say_now`
   at most 60 s old, of the store and about the newest change `tasks/status`
   shows, is fetched and told under the voice's own gates. A `wait` does
   nothing. Neither side acts without its own switch. Elapsed time alone
@@ -1754,9 +1753,6 @@ with it, `acting_a_say_now_goes_out_for_real_while_the_attention_question_stays_
 `true` for attention. The chain from a change on `tasks/status` to one note
 offered by the voice runs with this crate's own loop and a stand-in judge in
 `crates/voice/tests/it/progress_news.rs`.
-
-**On the lamp** (the first builder): the steps are in
-[tasks.md](tasks.md#playing-progress-news-on-lamp-4ace).
 
 **Most likely wrong.** That Jev's yes to the progress question is a yes a
 person would give: with nothing labelled, the first real decisions are the

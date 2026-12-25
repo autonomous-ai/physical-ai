@@ -12,31 +12,50 @@ pub fn wait<'a>(
     subscribers: impl IntoIterator<Item = &'a Subscriber>,
     most: Duration,
 ) -> io::Result<bool> {
-    wait_or(subscribers, None, most)
+    Ok(ready_or(subscribers, None, most)?.one.contains(&true))
 }
 
-/// [`wait`], ended by `also` having something to read too: a thread of the part's own that has news
-/// for its loop. What it says is the caller's to read.
-pub fn wait_or<'a>(
+/// Who had something to read as a wait ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ready {
+    /// For each subscriber, in the order given, whether a message waits.
+    pub one: Vec<bool>,
+    /// Whether what was given beside them has something to read.
+    pub also: bool,
+}
+
+/// [`wait`], and which of them it was: a part with many topics then reads those alone, not every
+/// one of its sockets for each message. The others are still to be read at least each
+/// [`crate::Bus::looks_every`]. It is ended by `also` too: a thread of the part's own that has news
+/// for its loop. What that says is the caller's to read.
+pub fn ready_or<'a>(
     subscribers: impl IntoIterator<Item = &'a Subscriber>,
     also: Option<BorrowedFd<'_>>,
     most: Duration,
-) -> io::Result<bool> {
+) -> io::Result<Ready> {
     let subscribers: Vec<&Subscriber> = subscribers.into_iter().collect();
-    if subscribers.iter().any(|subscriber| subscriber.holds()) {
-        return Ok(true);
-    }
+    // One read ahead is in no socket: the others are only looked at then, not waited for.
+    let held = subscribers.iter().any(|subscriber| subscriber.holds());
+    let most = if held { Duration::ZERO } else { most };
     let mut sockets: Vec<PollFd<'_>> = subscribers
         .iter()
         .map(|subscriber| PollFd::new(*subscriber, PollFlags::IN))
         .chain(also.iter().map(|also| PollFd::new(also, PollFlags::IN)))
         .collect();
     let most = Timespec::try_from(most).map_err(|_| io::ErrorKind::InvalidInput)?;
-    match poll(&mut sockets, Some(&most)) {
-        Ok(ready) => Ok(ready > 0),
-        Err(rustix::io::Errno::INTR) => Ok(false),
-        Err(error) => Err(error.into()),
-    }
+    let woken = match poll(&mut sockets, Some(&most)) {
+        Ok(_) => true,
+        Err(rustix::io::Errno::INTR) => false,
+        Err(error) => return Err(error.into()),
+    };
+    // Any word on a socket counts, a fault too: reading it is what says which.
+    let said = |at: usize| woken && sockets.get(at).is_some_and(|it| !it.revents().is_empty());
+    Ok(Ready {
+        one: (subscribers.iter().enumerate())
+            .map(|(at, subscriber)| subscriber.holds() || said(at))
+            .collect(),
+        also: said(subscribers.len()),
+    })
 }
 
 #[cfg(test)]
@@ -61,6 +80,8 @@ mod tests {
         let began = Instant::now();
         assert!(wait([&one, &two], Duration::from_secs(20)).unwrap());
         assert!(began.elapsed() < Duration::from_secs(10));
+        let ready = ready_or([&one, &two], None, Duration::ZERO).unwrap();
+        assert_eq!((ready.one, ready.also), (vec![false, true], false));
         assert!(one.recv(Duration::ZERO).unwrap().is_none());
         assert!(two.recv(Duration::ZERO).unwrap().is_some());
         drop(sender.join().unwrap());

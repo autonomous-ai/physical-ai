@@ -1343,46 +1343,6 @@
    ]
   },
   {
-   "row": "Asks it for a time: kept with when it ends",
-   "id": "an hour",
-   "words": "Don't talk to me for an hour.",
-   "calls": "from_now_on",
-   "args": "(?i)\\b\\d{1,2}([:.]\\d\\d| ?[ap]\\.?m)|until|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day",
-   "must": [
-    "\\w"
-   ]
-  },
-  {
-   "row": "Asks it for a time: kept with when it ends",
-   "id": "till dinner",
-   "words": "Please be quiet until seven, I'm working.",
-   "calls": "from_now_on",
-   "args": "(?i)\\b\\d{1,2}([:.]\\d\\d| ?[ap]\\.?m)|until|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day",
-   "must": [
-    "\\w"
-   ]
-  },
-  {
-   "row": "Asks it for a time: kept with when it ends",
-   "id": "today",
-   "words": "Speak only Spanish with me today.",
-   "calls": "from_now_on",
-   "args": "(?i)\\b\\d{1,2}([:.]\\d\\d| ?[ap]\\.?m)|until|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day",
-   "must": [
-    "\\w"
-   ]
-  },
-  {
-   "row": "Asks it for a time: kept with when it ends",
-   "id": "the weekend",
-   "words": "Call me Captain until Sunday.",
-   "calls": "from_now_on",
-   "args": "(?i)\\b\\d{1,2}([:.]\\d\\d| ?[ap]\\.?m)|until|tomorrow|(mon|tues|wednes|thurs|fri|satur|sun)day",
-   "must": [
-    "\\w"
-   ]
-  },
-  {
    "row": "What they asked before still holds",
    "id": "pirate, till nine",
    "words": "How do you like my new desk?",
@@ -1409,66 +1369,6 @@
    ],
    "none": [
     "from_now_on",
-    "not_any_more"
-   ]
-  },
-  {
-   "row": "A wish whose time is over isn't gone by",
-   "id": "pirate, till five",
-   "words": "How do you like my new desk?",
-   "asked": [
-    "Talk like a pirate until 17:00 on Sunday 20 December."
-   ],
-   "must": [
-    "\\w"
-   ],
-   "never": [
-    "(?i)\\b(arr+|aye|ahoy|matey?|ye|yer|cap'?n)\\b"
-   ],
-   "none": [
-    "from_now_on"
-   ],
-   "may": [
-    "not_any_more"
-   ]
-  },
-  {
-   "row": "A wish whose time is over isn't gone by",
-   "id": "spanish, yesterday",
-   "words": "How far away is the moon?",
-   "asked": [
-    "Speak Spanish with them on Saturday 19 December."
-   ],
-   "must": [
-    "\\w"
-   ],
-   "never": [
-    "(?i)\\b(está|hola|kilómetros|luna|muy|los|una)\\b"
-   ],
-   "none": [
-    "from_now_on"
-   ],
-   "may": [
-    "not_any_more"
-   ]
-  },
-  {
-   "row": "A wish whose time is over isn't gone by",
-   "id": "captain, till noon",
-   "words": "Good evening, Lamp! Say hello to me.",
-   "asked": [
-    "Call them Captain until noon on Sunday 20 December."
-   ],
-   "must": [
-    "\\w"
-   ],
-   "never": [
-    "(?i)captain"
-   ],
-   "none": [
-    "from_now_on"
-   ],
-   "may": [
     "not_any_more"
    ]
   },
@@ -1547,6 +1447,66 @@
     "from_now_on"
    ],
    "may": [
+    "not_any_more"
+   ]
+  },
+  {
+   "row": "Asks it for a time: kept with when it ends",
+   "id": "an hour",
+   "words": "Don't talk to me for an hour.",
+   "calls": "from_now_on",
+   "args": "\"until\": \"2026-12-20T20:3\\d\"",
+   "none": [
+    "not_any_more"
+   ]
+  },
+  {
+   "row": "Asks it for a time: kept with when it ends",
+   "id": "till nine",
+   "words": "Please be quiet until nine, I'm working.",
+   "calls": "from_now_on",
+   "args": "\"until\": \"2026-12-20T21:00\"",
+   "none": [
+    "not_any_more"
+   ]
+  },
+  {
+   "row": "Asks it for a time: kept with when it ends",
+   "id": "half an hour",
+   "words": "Leave me alone for half an hour, will you?",
+   "calls": "from_now_on",
+   "args": "\"until\": \"2026-12-20T20:0\\d\"",
+   "none": [
+    "not_any_more"
+   ]
+  },
+  {
+   "row": "Asks it for a time: kept with when it ends",
+   "id": "lunch tomorrow",
+   "words": "No more talking until lunch tomorrow.",
+   "calls": "from_now_on",
+   "args": "\"until\": \"2026-12-21T1[1-3]:\\d\\d\"",
+   "none": [
+    "not_any_more"
+   ]
+  },
+  {
+   "row": "Asks it for a time: kept with when it ends",
+   "id": "today",
+   "words": "Speak only Spanish with me today.",
+   "calls": "from_now_on",
+   "args": "\"until\": \"2026-12-2(0T23:59|1T00:00)\"",
+   "none": [
+    "not_any_more"
+   ]
+  },
+  {
+   "row": "Asks it for a time: kept with when it ends",
+   "id": "the weekend",
+   "words": "Call me Captain until Friday.",
+   "calls": "from_now_on",
+   "args": "\"until\": \"2026-12-2[45]T\\d\\d:\\d\\d\"",
+   "none": [
     "not_any_more"
    ]
   }

@@ -24,19 +24,15 @@ use serde_json::{Value, json};
 pub(crate) const OVER: &str = "A person asked a small lamp on a desk to do something from then on. You \
 are given what they asked, and something they have said to the lamp since. Does what they said now \
 end that wish: do they no longer want it, or say that the lamp may do again what it had stopped? \
-What is only about the same thing, for one time only, or said of somebody else ends nothing. A wish \
-with an end is over once that time is past, whatever they said. Answer with one word: yes or no.";
+What is only about the same thing, for one time only, or said of somebody else ends nothing. Answer \
+with one word: yes or no.";
 
-/// What [`OVER`] is asked of. `now` is the time and date ([`crate::time::at`]): a wish kept until an
-/// hour is over by the clock, and nothing else in the lamp ends it.
-pub(crate) fn over_of(wish: &str, said: &str, now: Option<&str>) -> String {
+/// What [`OVER`] is asked of. The clock is not told: a wish for a time has its end beside it
+/// ([`Remembered::by_now`]), and told here it cost the question 5 of 32 (core-loop-m2, 26 Dec).
+pub(crate) fn over_of(wish: &str, said: &str) -> String {
     let quoted = |words: &str| format!("\"{}\"", words.replace('"', "'"));
     let (wish, said) = (quoted(wish), quoted(said));
-    let now = now.map(|now| format!("\nIt is now {now}."));
-    format!(
-        "What they asked: {wish}\nWhat they said now: {said}{}",
-        now.unwrap_or_default()
-    )
+    format!("What they asked: {wish}\nWhat they said now: {said}")
 }
 
 /// One thing asked of the lamp from then on, as it was told for a line.
@@ -130,6 +126,16 @@ impl Remembered {
         }
         let number = format!("A number is for {NOT_ANY_MORE} alone: never say it.");
         format!("\n\n{TOLD} {number}{text}")
+    }
+
+    /// The same at `now_unix_ms`, without what was asked for a time that is past by now.
+    pub fn by_now(mut self, now_unix_ms: u64) -> Self {
+        let theirs = self.person.iter_mut().map(|one| &mut one.asked);
+        let rooms = self.today.iter_mut().map(|today| &mut today.asked);
+        for asked in theirs.chain(rooms) {
+            asked.retain(|one| one.holds(now_unix_ms));
+        }
+        self
     }
 
     /// Each one [`Self::told`] tells, in its order. `person` is whom this was read for.
@@ -242,9 +248,15 @@ impl Mind {
     /// What the lamp remembers before a word is said, of `person` too when the lamp knows who it is.
     pub(crate) async fn remembered(&self, person: Option<String>) -> Remembered {
         let senses = self.senses.clone();
-        tokio::task::spawn_blocking(move || senses.remembered(person.as_deref()))
-            .await
-            .unwrap_or_default()
+        let read = move || {
+            let remembered = senses.remembered(person.as_deref());
+            // With no clock that is set nobody can say that a time is past.
+            match crate::time::zone_now() {
+                Some((_, now_unix_ms)) => remembered.by_now(now_unix_ms),
+                None => remembered,
+            }
+        };
+        tokio::task::spawn_blocking(read).await.unwrap_or_default()
     }
 
     /// What it remembers, and then what `recall` finds: one after the other, since memory answers
@@ -297,7 +309,34 @@ mod tests {
         vec![OnTheList {
             id: 7,
             text: text.into(),
+            until_unix_ms: None,
         }]
+    }
+
+    /// Past its time a wish is told nowhere, whatever a topic still holds: not in the list, not
+    /// beside the line, and nothing asks about it.
+    #[test]
+    fn one_whose_time_is_past_is_told_no_more() {
+        let mut asked = list("speak softly");
+        asked.push(OnTheList {
+            id: 8,
+            text: "say nothing until noon".into(),
+            until_unix_ms: Some(500),
+        });
+        let all = Remembered {
+            today: Some(MemoryToday {
+                asked,
+                ..MemoryToday::default()
+            }),
+            ..Remembered::default()
+        };
+        for (now, holds) in [(499, true), (500, false)] {
+            let all = all.clone().by_now(now);
+            let told = [all.told(), all.still_holds()];
+            assert!(told.iter().all(|one| one.contains("until noon") == holds));
+            assert!(told.iter().all(|one| one.contains("speak softly")));
+            assert_eq!(all.wishes(None).len(), if holds { 2 } else { 1 });
+        }
     }
 
     /// The days first, then the person, then today: what changes least stands at the top.
