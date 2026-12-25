@@ -69,6 +69,8 @@ def moment(side, scene, n, seeing, came, still_s, rest, sound=False, body=None):
     picture = {"conversation_open": False, "here": {"someone": not alone}, "people_in_view": 0 if alone else 1}
     text = f"A new moment (clock).\nIt is {clock(3 * n)} on Thursday afternoon.\n"
     text += f"The picture: {json.dumps(picture, separators=(',', ':'))}\n"
+    # As `pai_mind::now` tells it of an empty room; until 25 Dec, 23:55 this test left it out, and he was thought to be there.
+    text += f"You see no face now. The last one you saw was {long(600 + 3 * n)} ago.\n" if alone else ""
     text += "" if alone else f"Someone has been here with you for {25 + 3 * n // 60} min.\n"
     text += f"Your body: {body[0]}, for {long(max(1, 3 * n - body[1]))}{body[2]}.\nYou have sat the same way for {long(max(1, 3 * n - body[3]))}.\n"
     if side in ("fact", "both"):
