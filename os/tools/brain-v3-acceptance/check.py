@@ -1950,12 +1950,13 @@ def scene_thought_summary(messages, report, args, requests):
     if not report.check(bool(summaries), "summary-written", f"{len(summaries)} summary call(s) of {len(sent)}"):
         return
     at = request_us(summaries[0])
-    size = lambda r: len(r.get("body", r).get("messages") or [])
+    # What it still has of its time stands between the prompt and the newest moment: one message or many, so its length counts.
+    size = lambda r: sum(len(t) for t in list(texts(r))[1:-1])
     before = [r for r in sent if request_us(r) < at and not is_summary(r)]
     after = [r for r in sent if request_us(r) > at and not is_summary(r)]
     if report.check(bool(before) and bool(after), "asks-around-it", f"{len(before)} asks before, {len(after)} after"):
         report.check(min(size(r) for r in after) < size(before[-1]), "swapped",
-                     f"the conversation went from {size(before[-1])} messages to {min(size(r) for r in after)} after the swap")
+                     f"its history went from {size(before[-1])} characters to {min(size(r) for r in after)} after the swap")
     stepped = [m for m in steps(messages) if m.at_us > at]
     report.check(bool(stepped), "steps-after-swap", f"{len(stepped)} step(s) after the summary" if stepped
                  else "no step after the summary")
@@ -2791,7 +2792,9 @@ def scene_act_turns(messages, report, args, requests):
                                       and str(m.payload.get("ask", "")).startswith("attention-")), None)
             report.check(bool(looked and given and looked.n < given.n), "glance-waits", f"the glance inside the turn to the arrival: {told(glance)}; "
                          + ("that turn's end not heard after it was asked" if not looked else
-                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end"))
+                            "given once that turn ended" if given and looked.n < given.n else "not given after that turn's end")
+                         + (f"; the look at who came was {looked.payload.get('outcome')} ({looked.payload.get('why')}) "
+                            f"{(looked.payload.get('took_ms') or 0) / 1000:.1f} s after it was asked" if looked and looked.payload.get("outcome") != "did" else ""))
             end = went.get(glance.payload.get("id"))
             report.check(end is not None and end.payload.get("outcome") == "did", "glance-made",
                          f"the glance ended {end.payload.get('outcome') if end else 'with no outcome'}")
@@ -4817,9 +4820,11 @@ def scene_seam_sight_age(messages, report, args, requests):
     later = [r for r in since if r["scene_us"] >= line.at_us + 5_000_000]
     if report.check(bool(later), "stream-went-on", f"{len(later)} ask(s) of the stream 5 s or more after his line"):
         kept = [t for t in list(texts(later[0]))[:-1] if "what was i holding" in t]
-        report.check(bool(kept) and all(MOMENT_AT.match(t) for t in kept), "line-keeps-its-time",
+        # One message may hold many entries: his line's own begins with the last line before it that isn't set in.
+        heads = [[row for row in t.partition("what was i holding")[0].splitlines() if row and not row.startswith(" ")][-1:] for t in kept]
+        report.check(bool(kept) and all(head and MOMENT_AT.match(head[0]) for head in heads), "line-keeps-its-time",
                      "the stream's history has lost his line" if not kept else
-                     f"5 s later its history has his line under `{kept[0].splitlines()[0][:60]}`")
+                     f"5 s later its history has his line under `{(heads[0] or [''])[0][:60]}`")
 
 
 # "Nobody has been here for 3 min", or core-loop-m2's words for a lamp that can't tell nobody from a shut camera (0.123):
@@ -5010,8 +5015,10 @@ def scene_made_timers_steps(messages, report, args, requests):
                 wrong.append(f"told {len(told)} time(s)")
             one_case(report, name, wrong, "gone, and never told")
             continue
-        # The one that counts is the newest: set anew, it has a time of its setting after the asking.
-        due_us = next(m.at_us for m, item in kept if item.get("set_unix_ms") == kept[-1][1].get("set_unix_ms")) + case["seconds"] * 1_000_000
+        # The one that counts is the newest: set anew, it has a time of its setting after the asking. The virtual lamp tells one setting's time
+        # as either of two seconds, so what is less than three seconds apart is the same one.
+        since = kept[-1][1].get("set_unix_ms", 0) - 3000
+        due_us = next(m.at_us for m, item in kept if item.get("set_unix_ms", 0) > since) + case["seconds"] * 1_000_000
         length = (kept[-1][1].get("due_unix_ms", 0) - kept[-1][1].get("set_unix_ms", 0)) / 1000
         if abs(length - case["seconds"]) > 1:
             wrong.append(f"set for {length:g} s, not {case['seconds']}")
