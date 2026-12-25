@@ -826,6 +826,64 @@ def declarations(rust: Rust) -> list[dict]:
     return found
 
 
+def robot_tools() -> list[dict]:
+    """The one list of the robot's tools (contract 0.188), as `pai-msgs` has it."""
+    found = json.loads(rust_program("robot_tools", ["fn main() {", '    println!("{}", pai_msgs::RobotTool::catalogue());', "}"]))
+    need(found, "pai-msgs has no tool of the robot's")
+    return found
+
+
+CALLERS = {"talk": "talk", "thinking": "thinking", "agent": "agent"}
+
+
+def tool_input(name: str, schema: dict, needed: bool) -> str:
+    """One input of a tool, in a table's cell: its name, what it may be, and what it is for."""
+    items = schema.get("items", {})
+    values = schema.get("enum") or items.get("enum") or items.get("properties", {}).get("name", {}).get("enum")
+    said = " or ".join(schema["type"]) if isinstance(schema["type"], list) else schema["type"]
+    said = ", ".join(f"`{value}`" for value in values) if values else said
+    listed = "a list of " if schema["type"] == "array" else ""
+    more = f". {schema['description']}" if "description" in schema else ""
+    others = [tool_input(each, inner, False) for each, inner in items.get("properties", {}).items() if each != "name"]
+    more += "".join(f". Each with {other}" for other in others)
+    return f"`{name}`{'' if needed else ' (may be left out)'}: {listed}{said}{more}".rstrip(".")
+
+
+def render_tools(tools: list[dict]) -> str:
+    """The page of the robot's tools: what a model is told, and who may call each."""
+    lines = [
+        "# The robot's tools",
+        "",
+        "One list, for the robot's talk, for its thinking and for an agent at work for it. It is written once, in "
+        "`os/crates/msgs/src/robot_tools.rs`, and this page and `catalog.json`'s `tools` are made from it by `gen.py`. "
+        "A robot's skills and a running app's own tools come after it and aren't here.",
+        "",
+        "| Tool | Who may call it | The talk is answered |",
+        "|---|---|---|",
+    ]
+    when = {"begins": "as it begins", "result": "with what came of it"}
+    for tool in tools:
+        lines.append(f"| [`{tool['name']}`](#{tool['name']}) | {', '.join(CALLERS[each] for each in CALLERS if each in tool['inputs'])} | {when[tool['answers']]} |")
+    lines += ["", "An agent is always answered at the end.", ""]
+    for tool in tools:
+        lines += [f"## `{tool['name']}`", "", tool["line"], "", f"Done by {', '.join(f'`{part}`' for part in tool['parts'])}.", ""]
+        # The same inputs told once, for all who have them.
+        told: list[tuple[list[str], dict]] = []
+        for caller in CALLERS:
+            if caller in tool["inputs"]:
+                same = next((who for who, inputs in told if inputs == tool["inputs"][caller]), None)
+                if same is None:
+                    told.append(([caller], tool["inputs"][caller]))
+                else:
+                    same.append(caller)
+        for who, inputs in told:
+            if len(told) > 1:
+                lines += [f"For {' and '.join(CALLERS[each] for each in who)}:", ""]
+            given = [f"- {tool_input(name, schema, name in inputs['required'])}." for name, schema in inputs["properties"].items()]
+            lines += (given or ["It takes nothing."]) + [""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
 # ---------------------------------------------------------------------------
 # The docs' tables.
 # ---------------------------------------------------------------------------
@@ -1899,14 +1957,16 @@ def render(rust: Rust, found: list[dict], meanings: dict[str, str], who: dict, s
     services_md = render_services(services, catalog["services"])  # fills the catalog's services
     for entry in catalog["topics"].values():
         entry["type"] = public_type(entry["type"])
+    tools = robot_tools()
     catalog_json = json.dumps(
-        {**catalog, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME]),
+        {**catalog, "tools": tools, "stays_on_the_robot": len([t for t in topics if t in STAYS_HOME]),
          "two_program_only": len([t for t in topics if t in TWO_PROGRAM_ONLY])},
         ensure_ascii=False, separators=(",", ":"), sort_keys=True,
     ) + "\n"
     return {
         "topics.md": topics_md,
         "services.md": services_md,
+        "tools.md": render_tools(tools),
         "README.md": render_readme(examples, len(topics), services),
         TEST: reference_test(page.checks),
         CATALOG: catalog_json,
@@ -2474,6 +2534,7 @@ def render_readme(examples: dict, count: int, services: dict) -> str:
         "for every other (below).",
         f"- [services.md](services.md): every service of the bridge ({len(services['names'])}), its request and "
         "response, with an example each.",
+        "- [tools.md](tools.md): the robot's tools, one list for its talk, its thinking and an agent.",
         "",
         "**Most programs need only these:**",
         "",
