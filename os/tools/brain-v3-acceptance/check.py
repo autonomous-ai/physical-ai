@@ -4853,7 +4853,7 @@ ARRIVAL_TOLD_US, SECOND_TOLD_US = 2_000_000, 6_000_000
 def scene_made_arrivals(messages, report, args, requests):
     """Whoever walks in, or comes back after a good minute, is told as come once and at once, and the lamp's attention goes to them. Lost
     from view for some seconds and found under a new number of the eyes', they are the same one as before, and nothing is told of them,
-    also when somebody else was lost and found in the same looks. Somebody else is told as come once. What the detector only took for a
+    also when somebody else was lost and found in the same looks; nor is that one, whom the eyes don't know. Somebody else is told as come once. What the detector only took for a
     face is nobody: not in view, and not told."""
     looks = on(messages, "humans/faces/tracked")
     seen = {}
@@ -4899,6 +4899,10 @@ def scene_made_arrivals(messages, report, args, requests):
             if track(at - 5_000_000, at) != track(at + 1_000_000, last):
                 wrong.append("the first one has another number")
             right = "told once; the first one keeps their number"
+        elif what == "a stranger lost and found":
+            told = [m.payload["kind"] for m in news if others[at_n - 1][-1] <= m.at_us <= last and str(m.payload.get("ref")).startswith("another")]
+            wrong += ["told: " + ", ".join(told)] if told else []
+            right = f"{case['gone_s']} s out of view: nothing told"
         elif what == "comes back" or what == "walks in":
             told = [m for m in news if m.payload["kind"] == "arrived" and at - 500_000 <= m.at_us <= last]
             if len(told) != 1:

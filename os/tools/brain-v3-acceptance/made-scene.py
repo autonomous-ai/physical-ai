@@ -358,6 +358,8 @@ def arrivals(draw):
                        (now + 22 + gone, "another leaves"), (now + 22 + gone, "another new")]
             arrival, others, now = arrival + 1, others + 2, now + 22 + gone
             cases.append({"arrival": arrival, "what": "both lost and found", "gone_s": gone})
+            # The one beside them, whom the eyes don't know: a case of its own.
+            cases.append({"other": others - 1, "what": "a stranger lost and found", "gone_s": gone})
         else:
             arrival += 1
             gone = draw.choice((95, 105)) if what == "away" else draw.choice((4, 9, 17, 30, 45))
