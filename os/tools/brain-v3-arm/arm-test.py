@@ -391,8 +391,10 @@ class OnTheLamp(unittest.TestCase):
                             ("RUNS=/opt/pai-brain-trial/runs", "RUNS=" + os.path.join(self.lamp, "runs")),
                             ("SKILLS=/var/lib/pai/skills", "SKILLS=" + self.at("skills")),
                             ("SDK=/usr/local/lib/pai/sdk-python", "SDK=" + self.at("sdk-python")),
-                            ("SHOWN=/opt/pai-brain-trial/shown   # skills/ and sdk-python/ as shown; built, the names of the build's skills",
+                            ("SHOWN=/opt/pai-brain-trial/shown   # skills/ and sdk-python/ as shown; built, the names of the build's skills; was/, a person's own as B found them",
                              "SHOWN=" + self.at("shown")),
+                            ("KEPT=/opt/pai-brain-trial/kept   # a person's skill that can't take its name on the lamp back, or was removed while B was on",
+                             "KEPT=" + self.at("kept")),
                             ('PLACED="/var/lib/lampos-update/state.json /var/lib/pai-update/state.json"'
                              "   # the updater's record of the skills it placed",
                              'PLACED="%s"' % self.at("state.json")),
@@ -608,6 +610,46 @@ class OnTheLamp(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(self.at("run"))], [])
         self.assertFalse(os.path.exists(self.at("shown")))
         self.assertFalse(os.path.exists(self.at("proc/pai-hermes-gateway")))
+
+    def test_what_a_person_changed_or_removed_while_b_was_on_is_so_on_the_lamp_after(self):
+        """Their own skills only. Nothing of theirs is deleted: what can't have its name is put beside, and said."""
+        def put(path, text):
+            os.makedirs(os.path.dirname(self.at(path)), exist_ok=True)
+            with open(self.at(path), "w") as f:
+                f.write(text)
+        def read(path):
+            with open(self.at(path)) as f:
+                return f.read()
+        for name in ("same", "changed", "removed", "both"):
+            put("skills/%s/skill.toml" % name, "before")
+        put("skills/dance/skill.toml", "the product's once")
+        put("state.json", '{"settings":{"%s/dance/skill.toml":"2"}}' % self.at("skills"))
+        self.assertEqual(self.run_script("on").returncode, 0)
+        put("shown/skills/changed/skill.toml", "changed")
+        put("shown/skills/both/skill.toml", "changed")
+        put("skills/both/skill.toml", "changed on the lamp too")
+        put("shown/skills/dance/skill.toml", "a person's dance")
+        shutil.rmtree(self.at("shown/skills/removed"))
+        back = self.run_script("back")
+        self.assertEqual(back.returncode, 0, back.stdout + back.stderr)
+        self.assertEqual(sorted(os.listdir(self.at("skills"))), ["both", "changed", "dance", "same"])
+        self.assertEqual([read("skills/%s/skill.toml" % n) for n in ("both", "changed", "dance", "same")],
+                         ["changed on the lamp too", "changed", "the product's once", "before"])
+        self.assertEqual({n: read("kept/%s/skill.toml" % n) for n in sorted(os.listdir(self.at("kept")))},
+                         {"both.1": "changed", "changed.1": "before", "dance.1": "a person's dance",
+                          "removed.1": "before"})
+        self.assertIn("skill changed, changed while B was on: kept on the lamp", back.stdout)
+        self.assertIn("skill removed, removed while B was on", back.stdout)
+
+    def test_a_shown_folder_of_an_earlier_script_keeps_as_before(self):
+        """Tonight's script kept no copy of a person's own: one unchanged is left alone, a new one is kept."""
+        os.makedirs(self.at("skills/mine"))
+        self.assertEqual(self.run_script("on").returncode, 0)
+        shutil.rmtree(self.at("shown/was"))
+        os.makedirs(self.at("shown/skills/new"))
+        self.assertEqual(self.run_script("back").returncode, 0)
+        self.assertEqual(sorted(os.listdir(self.at("skills"))), ["mine", "new"])
+        self.assertFalse(os.path.exists(self.at("kept")))
 
     def test_with_no_record_of_the_updaters_every_skill_the_build_lacks_is_kept(self):
         os.makedirs(self.at("skills/dance"))

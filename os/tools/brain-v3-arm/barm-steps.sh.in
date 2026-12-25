@@ -43,7 +43,8 @@ own_settings() {
 FOLDERS="@FOLDERS@"
 SKILLS=/var/lib/pai/skills
 SDK=/usr/local/lib/pai/sdk-python
-SHOWN=/opt/pai-brain-trial/shown   # skills/ and sdk-python/ as shown; built, the names of the build's skills
+SHOWN=/opt/pai-brain-trial/shown   # skills/ and sdk-python/ as shown; built, the names of the build's skills; was/, a person's own as B found them
+KEPT=/opt/pai-brain-trial/kept   # a person's skill that can't take its name on the lamp back, or was removed while B was on
 PLACED="/var/lib/lampos-update/state.json /var/lib/pai-update/state.json"   # the updater's record of the skills it placed
 PROC=/proc
 has_unit() { systemctl cat "$1" >/dev/null 2>&1; }
@@ -51,18 +52,43 @@ folder_lines() { printf 'BindPaths=%s:%s\nBindReadOnlyPaths=%s:%s\n' "$SHOWN/ski
 others() { for b in $FOLDERS; do swapped "$b" || echo "$b"; done; }   # those of them that keep the lamp's program
 # Those of them that run now: one started by its socket takes its drop-in at its next start by itself.
 restart_others() { for b in $(others); do case "$b" in *@) ;; *) ! has_unit "$b" || systemctl --no-block try-restart "$b" || true;; esac; done; }
-# A skill put on the lamp while B is on lies in the shown folder: it goes to the lamp's own, so it isn't lost.
+# A skill made or changed while B is on lies in the shown folder: it goes to the lamp's own, so it isn't lost.
+# One removed there goes from the lamp's own too.
 keep_new_skills() {
   [ -f "$SHOWN/built" ] || return 0
   for f in "$SHOWN/skills"/*; do
     n=${f##*/}
-    if [ ! -d "$f" ] || [ -L "$f" ] || [ -e "$SKILLS/$n" ] || grep -qxF "$n" "$SHOWN/built"; then continue; fi
-    if cp -a "$f" "$SKILLS/.$n.b-arm-new" && mv "$SKILLS/.$n.b-arm-new" "$SKILLS/$n"; then echo "skill $n, new while B was on: kept on the lamp"
-    else echo "skill $n, new while B was on, is only in $SHOWN/skills" >&2; fi
+    if [ ! -d "$f" ] || [ -L "$f" ] || grep -qxF "$n" "$SHOWN/built"; then continue; fi
+    diff -r "$f" "$SKILLS/$n" >/dev/null 2>&1 && continue
+    if [ -d "$SHOWN/was/$n" ]; then
+      diff -r "$f" "$SHOWN/was/$n" >/dev/null 2>&1 && continue
+      what="changed"
+    else what="new"; fi
+    # On the lamp under that name: only the copy B began from makes room. Another one (an old product
+    # skill's, or one changed on the lamp too) stays, and the person's is put beside, never lost.
+    if [ -e "$SKILLS/$n" ] && ! { [ -d "$SHOWN/was/$n" ] && diff -r "$SKILLS/$n" "$SHOWN/was/$n" >/dev/null 2>&1; }; then
+      put_beside "$f" "$n" "$what while B was on, and the lamp has another of that name"; continue
+    fi
+    rm -rf "$SKILLS/.$n.b-arm-new"
+    if cp -a "$f" "$SKILLS/.$n.b-arm-new" && { [ ! -e "$SKILLS/$n" ] || put_beside "$SKILLS/$n" "$n" "as it was before B" move; } \
+      && mv "$SKILLS/.$n.b-arm-new" "$SKILLS/$n"; then echo "skill $n, $what while B was on: kept on the lamp"
+    else put_beside "$f" "$n" "$what while B was on, not put on the lamp"; fi
+  done
+  for f in "$SHOWN/was"/*; do
+    n=${f##*/}
+    if [ ! -d "$f" ] || [ -e "$SHOWN/skills/$n" ] || [ ! -d "$SKILLS/$n" ]; then continue; fi
+    if diff -r "$SKILLS/$n" "$f" >/dev/null 2>&1; then put_beside "$SKILLS/$n" "$n" "removed while B was on" move
+    else echo "skill $n, removed while B was on, was changed on the lamp since: it stays" >&2; fi
   done
 }
-# The build's skills, and beside them what is the person's own. A skill the updater placed and the build
-# no longer has is left out, as the build's own update would leave it.
+# put_beside FOLDER NAME WHY [move]: one skill into the trial's own folder of kept ones, under a name of
+# its own, said. Nothing of a person's is deleted here.
+put_beside() {
+  k=1; while [ -e "$KEPT/$2.$k" ]; do k=$((k + 1)); done
+  install -d -m 0755 "$KEPT"
+  if [ "${4:-}" = move ]; then mv "$1" "$KEPT/$2.$k"; else cp -a "$1" "$KEPT/$2.$k"; fi || { echo "skill $2, $3: NOT kept" >&2; return 1; }
+  echo "skill $2, $3: in $KEPT/$2.$k"
+}
 make_shown() {
   keep_new_skills
   rm -rf "$SHOWN.new"; install -d -m 0755 "$SHOWN.new"
@@ -78,6 +104,8 @@ make_shown() {
     if [ -e "$SHOWN.new/skills/$n" ]; then continue; fi
     if printf '%s\n' "$placed" | grep -qxF "$n"; then gone="$gone $n"; continue; fi
     cp -a "$f" "$SHOWN.new/skills/$n"
+    # As it was: `back` tells by it what a person changed or removed while B was on.
+    if [ -d "$f" ]; then install -d "$SHOWN.new/was"; cp -a "$f" "$SHOWN.new/was/$n"; fi
   done
   echo "skills: $(wc -l < "$SHOWN.new/built" | tr -d ' ') of the build; left out, no longer the product's:${gone:- none}"
 }
