@@ -2064,6 +2064,8 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
 
 - `nightly_prepare {person, day, after_id?, settle?, knowledge?}`: các bản ghi đủ điều kiện của
   người đó trong ngày địa phương `day` (lượt trao đổi có `heard` không rỗng,
+  của riêng họ hoặc do phòng giữ kèm tên họ là người nói (contract
+  [0.277](../contract/0.277.md), "Câu nói là của ai" bên dưới),
   hoặc chỉ có lời đèn nói và mang `category` `agent_task` (#10672: tin đèn báo
   việc người đó giao cho agent đã ra sao; mọi lượt chỉ có lời đèn khác, như lời
   đèn tự nói, lời nhắc hay câu skill nói, vẫn bị bỏ qua; một quy tắc duy nhất,
@@ -2095,7 +2097,7 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   giữ cho thói quen được kể.
 - `nightly_pending {}` (#9396): chỉ đọc; trả `pending:[{person,day,after_id}]`,
   những ngày trước hôm nay, dù đã bao lâu, mà một người đã biết có lượt trao
-  đổi đêm đọc được (`heard` không rỗng, hoặc tin việc của agent,
+  đổi đêm đọc được, của riêng họ hoặc của phòng mà họ đã nói (`heard` không rỗng, hoặc tin việc của agent,
   `nightly::NIGHT_READS`, #10672; không phải lượt nằm trong dấu quên) và chưa
   lần áp dụng nào đọc tới, ngày cũ nhất trước, tối đa 32. `after_id` là bản
   ghi cuối đã đọc của ngày đó (`nightly_read`), 0 khi chưa đọc: lần
@@ -2105,6 +2107,17 @@ bị bỏ và đếm theo lý do, mục tốt được ghi.
   ngày mới và sau mỗi ngày đọc xong; memory cũ trả `unknown_op`. Ngày do bản
   trước `nightly_read` đọc được coi là đã đọc khi có dòng `nightly_nights`
   hoặc một mục của đêm đó.
+- **Câu nói là của ai** (contract 0.277): đêm đọc một câu theo người đã nói
+  nó. Câu phòng giữ (`pai-mind` giữ mọi câu ở phòng) là của người có tên trong
+  dòng `speakers` của nó, kể cả khi tên đến sau (`whose`). Câu không ai được
+  thấy là người nói thì không là của ai; câu của khách không là của người đã
+  biết nào: đêm không đọc cả hai. Job, trích dẫn và `nightly_read` đi theo id
+  của bản ghi riêng của người đó, nên `nightly_prepare` cho mỗi câu như vậy
+  một số trong dãy của họ (`nightly_lines`), một lần; câu vẫn là của phòng.
+  Mục đêm viết ra vẫn là của riêng người đó và dựa trên câu của phòng qua
+  `sources`: mọi lần quên lấy câu đi thì lấy luôn mục. `forget_about` lấy cả
+  mục có lời của chính nó khớp, dù câu gốc nói bằng từ khác, và mục đó được đếm
+  trong `removed`.
 - `append_linked {…, category, asks}` (#10672): `category` `agent_task`
   (`pai_msgs::known::AGENT_TASK`) trên lượt chỉ có lời đèn báo việc người đó
   giao cho agent đã ra sao (xong, dừng, đang chờ họ, hoặc chưa tới được
@@ -2286,8 +2299,12 @@ không có gì để khớp và vẫn còn 30 ngày; lượt đêm sẽ đọc v
 trích. Dấu quên vẫn giữ: một lượt nói có lời khác với lệnh quên (nói cách
 khác) vẫn không có gì để khớp. Vì vậy mọi lần quên của một người đã biết đánh dấu ngày đó: `forget`,
 `forget_last` (thấy hay không), và `forget_mark {person}` voice gửi sau một
-`forget {about}`, thấy hay không (`{ok:true}`; phòng hay phạm vi quy tắc
-không đánh dấu; bộ nhớ cũ trả `unknown_op` và voice đi tiếp). Mỗi người, mỗi
+`forget {about}`, thấy hay không (`{ok:true}`; phạm vi quy tắc
+không đánh dấu; bộ nhớ cũ trả `unknown_op` và voice đi tiếp). Lần quên nhờ ở
+phòng, kể cả `forget_about` của `pai-mind`, đánh dấu phòng: đêm bỏ qua mọi câu
+phòng giữ từ trước đó, ai nói cũng vậy, và không bỏ câu nào của riêng một
+người. Lần bị từ chối (`too_much`) không đánh dấu gì. Dấu của một người tới cả
+những câu của phòng mà họ đã nói, và `forget_all` của họ đánh dấu các câu đó. Mỗi người, mỗi
 ngày địa phương một hàng `nightly_forgets(person, day, at_unix_ms)`, giờ của
 lần quên mới nhất, tạo `IF NOT EXISTS`, `user_version` vẫn là 1. Mỗi lần
 quên đánh dấu hôm nay và mọi ngày trước đó của người ấy còn giữ lượt trao
@@ -2975,7 +2992,7 @@ thông báo `memory/forgot`. Các chương trình đang dùng socket không cầ
 | `memory/remember` | `pai_msgs/Remember` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `remember` |
 | `memory/recall` | `pai_msgs/Recall` | pai-voice.service chạy bằng root | Yêu cầu riêng tư `recall` |
 | `memory/forget` | `pai_msgs/Forget` | pai-voice.service chạy bằng root | `forget`, `forget_last`, `forget_all`, `forget_person` hoặc `forget_said` |
-| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ và dòng trên các trang của căn phòng có đủ mọi từ của chủ đề |
+| `memory/forget` | như trên | pai-mind.service chạy bằng `pai` (Brain v3, contract 0.105) | Chỉ `{op: forget_about, about: [[từ]]}`: lời nói, điều đã giữ, dòng trên các trang của căn phòng và điều đêm viết ra từ câu của phòng (contract 0.277) có đủ mọi từ của chủ đề |
 | `memory/remember` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked, at_unix_ms, text, person?}`: điều người đó dặn đèn từ nay về sau ("đừng bao giờ báo thời tiết", "hãy làm cướp biển"); không có `person` thì là của căn phòng; một dòng tối đa 280 ký tự, không bao giờ bị cắt (`pai_msgs::memory_asked`). Giữ cùng chỗ với các quy tắc của voice (`r-<hex>`), nên những điều đã dặn trước đây nằm trong cùng danh sách, bỏ các dấu đứng trước. Không bao giờ có trong recall. Mất khi quên người đó |
 | `memory/forget` | như trên | pai-mind.service chạy bằng `pai` | `{op: asked_back, id, person?}`: bỏ một điều khỏi danh sách đó; `removed` là 0 khi người đó không dặn gì dưới id ấy |
 | `memory/forget` | như trên | pai-cloud.service chạy bằng pai | Chỉ `forget_person` kèm mã người đã biết |
