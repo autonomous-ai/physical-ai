@@ -2319,6 +2319,37 @@ name it no longer either, so its row in `paths.tsv` is `moved`.
     for the voice on both. The kit's stand-in (`--kit` without `who`)
     answers `eyes/who` on the bus too, knowing nobody.
 
+### A face half out of the picture
+
+The detector boxes what it sees: a face cut by the picture's side has a box
+cut there too, before the eyes ever clamp it, and that box's middle is nearer
+the picture's than the person is. Builder 4 found the lamp stopping 9 to 12
+degrees short of somebody who called from the side (#12964). What the side
+doesn't cut is the face's height, and a face that tall has a known width. So
+`Face::middle_across` (`pai-msgs`) takes the box's inner side and half that
+width, where a face so tall has no room left in the picture. The width by the
+height is 0.755, the middle one of 417 people's whole faces.
+
+Measured on 423 other people (HaGRID and COCO photos, each put 0 to 60% past
+either side of a 320 by 240 picture, at a tenth, a fifth and a third of its
+height, YuNet in float on a Mac, on no lamp), within 3 degrees of where the
+whole face's middle is:
+
+| Outside | Found | By the box | By its height |
+|---|---|---|---|
+| none, well inside | 2,406 | 2,400 | 2,394 |
+| none, at the side | 2,369 | 2,363 | 2,348 |
+| 20% | 2,283 | 2,112 | 2,235 |
+| 30% | 2,145 | 1,303 | 2,086 |
+| 40% | 1,867 | 461 | 1,819 |
+| 50% | 1,243 | 102 | 1,171 |
+| 60% | 134 | 2 | 54 |
+
+Past half outside the detector rarely finds a face at all. The five marks were
+tried for the same: they scatter more on a turned face, and are 78 in 100 at
+half outside against 94. A face cut by the top or bottom is not judged here,
+and one cut on both sides keeps its box's middle.
+
 ### Held through a miss
 
 `PAI_FACE_KNOWN_HOLD=on` enables the hold and full-frame crop.
