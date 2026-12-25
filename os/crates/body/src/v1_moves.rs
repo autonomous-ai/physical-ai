@@ -125,13 +125,12 @@ pub fn twice(name: &str, level: Option<u8>) -> Option<&'static Clip> {
 mod tests {
     use super::*;
 
-    /// A recording as a file of the acts' library (`os/acts/recordings`): a skill's own move file, with
-    /// a line that says what it shows.
+    /// A recording as a file of the acts' library (`os/acts/recordings`), as a skill's own
+    /// move file is. What it shows is said in its act (`os/acts/acts`).
     #[derive(serde::Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Recording {
         name: String,
-        line: String,
         step_ms: u16,
         frames: Vec<[i16; 5]>,
     }
@@ -145,23 +144,21 @@ mod tests {
         Some(serde_json::from_str(&text).unwrap_or_else(|error| panic!("{name}: {error}")))
     }
 
-    /// Writes each recording's file from what the lamp plays by its name, and leaves its line as it
-    /// was: `cargo test -p pai-body --lib write_the_recordings -- --ignored`.
+    /// Writes each recording's file from what the lamp plays by its name:
+    /// `cargo test -p pai-body --lib write_the_recordings -- --ignored`.
     #[test]
     #[ignore = "writes os/acts/recordings"]
     fn write_the_recordings() {
         std::fs::create_dir_all(recordings()).unwrap();
         for (name, _) in NAMES {
             let clip = played(name, None).unwrap();
-            let line = recording(name).map_or(String::new(), |kept| kept.line);
             let rows: Vec<_> = clip
                 .frames
                 .iter()
                 .map(|frame| serde_json::to_string(frame).unwrap())
                 .collect();
             let text = format!(
-                "{{\"name\": {name:?},\n\"line\": {},\n\"step_ms\": {},\n\"frames\": [\n{}\n]}}\n",
-                serde_json::to_string(&line).unwrap(),
+                "{{\"name\": {name:?},\n\"step_ms\": {},\n\"frames\": [\n{}\n]}}\n",
                 clip.step_ms,
                 rows.join(",\n")
             );
@@ -169,8 +166,8 @@ mod tests {
         }
     }
 
-    /// Each of the 28 is a file that holds, frame by frame, what the lamp plays by its name, and says
-    /// in one line of its own what it shows; and there is no other.
+    /// Each of the 28 is a file that holds, frame by frame, what the lamp plays by its name, and there
+    /// is no other. Each has an act that plays it and says in one line of its own what it shows.
     #[test]
     fn each_recording_is_a_file_of_what_the_lamp_plays_by_its_name() {
         let mut lines = std::collections::BTreeSet::new();
@@ -179,12 +176,16 @@ mod tests {
             let clip = played(name, None).unwrap();
             assert_eq!((file.name.as_str(), file.step_ms), (name, clip.step_ms));
             assert_eq!(file.frames, clip.frames, "{name}");
-            let line = file.line.trim();
-            assert!((10..=120).contains(&line.len()), "{name}: {line:?}");
+            let act = std::fs::read_to_string(recordings().join(format!("../acts/{name}.py")))
+                .unwrap_or_else(|error| panic!("{name}: no act: {error}"));
             assert!(
-                lines.insert(file.line.clone()),
-                "{name}: {line:?} is another's"
+                act.starts_with(&format!("async def {name}(robot")),
+                "{name}"
             );
+            assert!(act.contains(&format!("robot.play({name:?}")), "{name}");
+            let line = act.split("\"\"\"").nth(1).unwrap().trim().to_owned();
+            assert!((10..=120).contains(&line.len()), "{name}: {line:?}");
+            assert!(lines.insert(line.clone()), "{name}: {line:?} is another's");
         }
         assert_eq!(
             std::fs::read_dir(recordings()).unwrap().count(),

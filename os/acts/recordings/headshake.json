@@ -1,5 +1,4 @@
 {"name": "headshake",
-"line": "Shakes its head from side to side: no.",
 "step_ms": 51,
 "frames": [
 [0,0,0,0,0],
