@@ -1,0 +1,41 @@
+file	seconds	word_start	word_end	who	words
+01.wav	1.52	1.01	1.36	generated	Okay, stop.
+02.wav	0.50	0.06	0.37	generated	Stop.
+03.wav	0.60	0.17	0.44	generated	Stop.
+04.wav	0.85	0.34	0.69	generated	Lamp, stop.
+05.wav	1.10	0.65	0.92	generated	Okay, stop.
+06.wav	0.67	0.15	0.52	person	Stop.
+07.wav	0.27	0.15	0.27	person	Stop.
+08.wav	0.69	0.15	0.54	person	Stop.
+09.wav	0.51	0.06	0.31	generated	Stop.
+10.wav	0.64	0.14	0.45	generated	Stop.
+11.wav	0.61	0.15	0.46	person	Stop.
+12.wav	0.73	0.14	0.58	person	Stop.
+13.wav	0.66	0.15	0.51	person	Stop.
+14.wav	1.07	0.52	0.86	generated	Hey Lamp, stop it.
+15.wav	0.46	0.04	0.42	generated	Stop.
+16.wav	0.57	0.15	0.42	person	Stop.
+17.wav	0.63	0.15	0.48	person	Stop.
+18.wav	0.53	0.08	0.39	generated	Stop.
+19.wav	0.57	0.15	0.42	person	Stop.
+20.wav	0.52	0.15	0.42	person	Stop.
+21.wav	0.73	0.26	0.53	generated	Please stop.
+22.wav	0.71	0.14	0.51	generated	Stop.
+23.wav	0.61	0.15	0.46	person	Stop.
+24.wav	0.56	0.10	0.41	generated	Stop.
+25.wav	0.60	0.15	0.49	person	Stop.
+26.wav	1.14	0.71	1.01	generated	Hey Lamp, stop.
+27.wav	0.67	0.15	0.52	person	Stop.
+28.wav	1.32	0.88	1.14	generated	Lamp, stop.
+29.wav	0.59	0.15	0.44	person	Stop.
+30.wav	0.63	0.15	0.48	person	Stop.
+31.wav	0.58	0.15	0.44	person	Stop.
+32.wav	1.04	0.59	0.86	generated	Hey Lamp, stop.
+33.wav	0.58	0.15	0.44	person	Stop.
+34.wav	1.00	0.47	0.81	generated	Hey Lamp, stop it.
+35.wav	0.43	0.04	0.31	generated	Stop.
+36.wav	0.62	0.14	0.45	generated	Stop.
+37.wav	0.38	0.15	0.38	person	Stop.
+38.wav	0.75	0.15	0.60	person	Stop.
+39.wav	0.57	0.15	0.42	person	Stop.
+40.wav	0.89	0.35	0.69	generated	Please stop.
