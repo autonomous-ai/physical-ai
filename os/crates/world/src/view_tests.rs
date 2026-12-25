@@ -5075,4 +5075,14 @@ fn a_face_is_its_own_whoever_it_is_taken_for() {
     let (_, _, later) = face(&mut run, T0 + 21 * S);
     assert!(![ben.n, ana.n].contains(&later.n));
     assert_eq!(later.ids, ["f1"]);
+    // It stays on the lamp, and no skill is given it.
+    let said = serde_json::to_vec(&run.world.view(T0 + 21 * S, false)).unwrap();
+    for left in [
+        pai_msgs::WorldView::for_skills("world/state", &said),
+        pai_msgs::leaving_the_lamp("world/state", &said),
+    ] {
+        let left: Value = serde_json::from_slice(&left).unwrap();
+        assert_eq!(left["people"][0]["track"], "f1");
+        assert_eq!(left["people"][0].get("face"), None);
+    }
 }
