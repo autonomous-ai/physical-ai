@@ -1,0 +1,14 @@
+sound/card.rs FIRST	plumbing	the two blocks of silence a card is given before it starts, as the old voice's (ClockPrimed)
+sound/card.rs LOOK	plumbing	how often the speaker's thread looks at the card; a block lasts 10 ms
+sound/lib.rs AGAIN	plumbing	how often a device that isn't there is tried again
+sound/microphone.rs LOOK	plumbing	the longest wait for sound before it looks at the gate and the stop
+sound/microphone.rs PACE	plumbing	how often a device that can't be waited on is looked at
+sound/microphone.rs SILENT	plumbing	a device that says it runs and brings no sound for 100 blocks is broken, and is opened anew
+sound/player.rs MOST_IN_HAND	plumbing	bounds the memory one writer can take, 100 times what pai-speak hands over ahead
+sound/player.rs REMEMBERED	plumbing	bounds the memory of asks that are over, to answer a last or drop said again
+sound/player.rs STRETCH	plumbing	how much sound one speaker/played tells of (contract 0.266: about every 20 ms)
+sound/reference.rs CARD_HOLDS_US	plumbing	the card holds 40 ms, so an older word of it says nothing of what sounds now
+sound/reference.rs SINCE_US	plumbing	the most the card can take between two words of it, two blocks, in the count of the two clocks
+sound/serve.rs LOOK	plumbing	the longest wait before it looks at the gate and the stop
+sound/serve.rs MESSAGE_US	plumbing	the length of one mic2/audio message, 20 ms, to count what is missing
+sound/serve.rs REPORT	plumbing	how often it reports on diagnostics
