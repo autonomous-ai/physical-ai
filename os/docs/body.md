@@ -319,7 +319,7 @@ from there, inside its stored range and never farther out, as a head joint
 may. Before, the lamp let go of all five joints there. An arm found past its
 window at the start is still not taken hold of there (#6834)
 (`an_arm_held_where_a_hand_carried_it_far_eases_back_toward_its_own_goal`,
-`a_standing_arm_a_hand_carried_far_goes_back_and_the_lamp_holds`).
+`a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds`).
 Nor is any goal of a folded arm at rest: it has no hold to let go, and its
 way back from a hand is ramped already
 (`a_resting_arm_goal_more_than_a_step_away_is_refused_not_eased_toward`). On lamp-52e6 on 2026-10-17 a standing shoulder held at 2,609, short of
@@ -1227,7 +1227,14 @@ does not droop as unwell. Until 24 Oct the third time was for the rest of the
 run: lamp-4ace sat down for three strains of the elbow (loads 572, 573 and
 586 against 560) in half an hour on 20 Oct and never stood again in a
 five-day run, its gestures all dropped as "not standing". Only an arm still over its load or off its goal two seconds
-later ends the run, held where it is. The load bound is high on purpose:
+later ends the run, held where it is. Off its goal means the way its weight takes it, toward its fold.
+A joint carried the other way while it reads pressed (its stall's load bound) is held up by something,
+most likely a hand: it gives way as to any hand and is held where the hand leaves it, and nothing sits
+down. Once it sits down, a joint already farther on its way down than its goal is not left behind. Until
+25 Dec either sat the lamp down and, two seconds on, ended the run and let go of all five joints: 94 of
+eighth's 324 simulated pushes on #12831 (`a_hand_that_pushes_the_arm_as_it_rises_never_ends_the_run`,
+`a_hand_that_pushes_the_standing_arm_never_ends_the_run`,
+`a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds`). The load bound is high on purpose:
 the old runtime's notes say these two joints read 830 to 1,000 in free
 motion on another lamp, so following and warmth are the real guards.
 

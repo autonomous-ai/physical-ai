@@ -70,6 +70,12 @@ mục tiêu riêng mà khớp có lúc bắt đầu được giữ, không tính
 để nó, và quay về từ đó, trong dải của servo và không bao giờ xa hơn (`arm_reach`). Trước đây ở cả hai chỗ đó đèn buông
 cả năm khớp. Cánh tay được thấy nằm ngoài cửa sổ ngay lúc bắt đầu thì vẫn không được giữ ở đó (#6834).
 
+Cánh tay lệch khỏi mục tiêu hơn 160 đơn vị trong nửa giây thì đèn ngồi xuống, vì đó là cánh tay không tự đỡ nổi. Trọng
+lượng chỉ kéo nó về phía gập. Bị đẩy theo hướng ngược lại trong lúc vẫn bị ấn thì có cái gì đó đang đỡ nó, thường là
+bàn tay: body nhường như với mọi bàn tay, giữ khớp ở chỗ tay để và không ngồi xuống. Khi đã ngồi xuống, khớp đi trước
+đường gập thì không bị coi là tụt lại. Trước ngày 25 tháng 12, cả hai trường hợp đều làm đèn ngồi xuống, rồi 2 giây
+sau dừng lần chạy và buông cả năm khớp.
+
 [Xem thêm tài liệu thân đèn bằng tiếng Anh](../body.md).
 
 ## Chuyển động trong Brain v3

@@ -13280,11 +13280,22 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
                 } else {
                     Standing::TRACKING
                 };
-                arm_off[index] = if arm_written[index].abs_diff(is.position) > astray {
-                    arm_off[index].saturating_add(1)
-                } else {
-                    0
-                };
+                // Astray is an arm that can't hold itself up, which its weight takes toward its
+                // fold. Carried the other way while pressed, something holds it up, most likely a
+                // hand, and it gives way as to any hand; and once it sits down, one already
+                // farther on its way down than its goal is not left behind (the laptop team's push
+                // on #12831, 8059696444). Neither sits it down or ends the run.
+                let goal = arm_written[index];
+                let toward_fold = (is.position < goal) == (up.folded[index] < goal);
+                let sitting = tired_until.is_some_and(|until| now < until);
+                let held_up = !toward_fold && stalls[3 + index].pressed;
+                arm_off[index] =
+                    if goal.abs_diff(is.position) > astray && !held_up && !(toward_fold && sitting)
+                    {
+                        arm_off[index].saturating_add(1)
+                    } else {
+                        0
+                    };
                 // A replaced reading holds the streak (`Bus::judge_temperatures`).
                 arm_hot[index] = if bus.temperature_held[joint.index()] {
                     arm_hot[index]

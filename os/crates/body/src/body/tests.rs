@@ -17549,15 +17549,16 @@ fn an_arm_held_where_a_hand_carried_it_far_eases_back_toward_its_own_goal() {
 }
 
 /// The same push, on lamp-52e6 stood with Build B's unit line, listening: a hand carries the
-/// shoulder, then the elbow, 400 or 500 counts up from its stand (about 35 or 44 degrees) for two
-/// seconds and lets go. At 400 the hold is let go as the listening pose moves on, 465 counts from
-/// where it was; at 500 the hand left it past its window. Before, either goal was refused and the
-/// lamp let go of all five joints (`Stop::Window`). Now it is held there and goes back 50 a step to
-/// its pose within five seconds, and the run goes on, every joint held.
+/// shoulder, then the elbow, 400 or 500 counts up from its stand (about 35 or 44 degrees) in 0.4 s,
+/// holds it two seconds and lets go; at 500 it is past its window. Before, the body took the arm for
+/// one that can't hold itself up and sat down, and the hold's way back or the hold past the window
+/// was refused: the lamp let go of all five joints (`Stop::Window`). Now nothing sits down: the joint
+/// is held where the hand left it, as the give-way holds, the run goes on and every joint is held.
 #[test]
-fn a_standing_arm_a_hand_carried_far_goes_back_and_the_lamp_holds() {
+fn a_standing_arm_a_hand_carried_far_is_held_there_and_the_lamp_holds() {
     for (joint, by) in [(1usize, 400.0f32), (2, 400.0), (1, 500.0), (2, 500.0)] {
         let stand = [PAI_52E6.stand[3], PAI_52E6.stand[4]][joint - 1];
+        let put = f32::from(stand) + by;
         let powered = powered_up_tuned(
             &PAI_52E6,
             [2_035, 2_053, 2_069, 2_035, 1_771],
@@ -17567,7 +17568,7 @@ fn a_standing_arm_a_hand_carried_far_goes_back_and_the_lamp_holds() {
                     Duration::from_secs(140),
                     Duration::from_secs(142),
                     joint,
-                    f32::from(stand) + by,
+                    put,
                 ));
             },
             Duration::from_secs(150),
@@ -17597,31 +17598,28 @@ fn a_standing_arm_a_hand_carried_far_goes_back_and_the_lamp_holds() {
             },
         );
         let (report, lamp) = (&powered.report, &powered.lamp);
-        assert!(report.stood, "{joint}: {:?}", report.stop);
-        assert_eq!(report.stop, Stop::Cancelled, "{joint}");
-        assert!(held_with_torque_on(lamp), "{joint}");
+        let case = format!("joint {joint} by {by}");
+        assert!(report.stood, "{case}: {:?}", report.stop);
+        assert_eq!(report.stop, Stop::Cancelled, "{case}");
+        assert!(report.retreats.is_empty(), "{case}: {:?}", report.retreats);
+        assert!(held_with_torque_on(lamp), "{case}");
         let id = u8::try_from(joint + 1).unwrap();
-        let after: Vec<u16> = lamp
+        // The last goal it was given before the run is asked to end: where the hand left it.
+        let held = lamp
             .goals
             .iter()
             .zip(&lamp.goal_times)
-            .filter(|(_, at)| (Duration::from_secs(142)..Duration::from_secs(147)).contains(*at))
+            .filter(|(_, at)| **at < Duration::from_secs(149))
             .filter_map(|(goals, _)| {
                 goals
                     .iter()
                     .find(|(of, _)| *of == id)
                     .map(|(_, goal)| *goal)
             })
-            .collect();
+            .next_back();
         assert!(
-            after
-                .windows(2)
-                .all(|two| two[0].abs_diff(two[1]) <= ARM_GOAL_STEP),
-            "{joint}: {after:?}"
-        );
-        assert!(
-            after.iter().any(|goal| goal.abs_diff(stand) <= 100),
-            "{joint}: {after:?}"
+            held.is_some_and(|goal| f32::from(goal) >= put - f32::from(STALL_SLACK)),
+            "{case}: {held:?}"
         );
     }
 }
