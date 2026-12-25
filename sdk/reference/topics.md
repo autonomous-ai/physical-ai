@@ -3249,7 +3249,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/VoiceSetReply` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. Refused with a short code when it was not kept: `not_kept`, `not_confirmed`, `not_there`, `setup_under_way`, `changed_too_often_just_now`, `they_use_a_voice_of_their_own_changed_in_the_app`
+What it is once kept: `{value, changed, note?}`, `changed` false when it was so already, `note` what else the person will notice. Refused with a short code when it was not kept: `not_kept`, `not_confirmed`, `not_there`, `setup_under_way`, `they_use_a_voice_of_their_own_changed_in_the_app`
 
 Fields of `VoiceSetReply` (`crates/msgs/src/setting.rs`):
 

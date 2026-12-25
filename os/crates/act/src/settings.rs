@@ -13,8 +13,8 @@ use crate::tasks::Work;
 use pai_bus::Bus;
 use pai_bus::service::Client;
 use pai_msgs::{
-    ConsentState, ReportsRequest, ReportsState, Setting, SettingOwner, VoiceSetReply,
-    VoiceSetRequest, Went,
+    ConsentState, ReportsRequest, ReportsState, Setting, SettingOwner, SetupLanguage, SetupVoice,
+    VoiceSetReply, VoiceSetRequest, Went,
 };
 use serde_json::{Value, json};
 use std::io;
@@ -91,11 +91,37 @@ pub(crate) fn set(
             ends: Some(Went::Did),
             ..Replied::taken()
         },
-        Err(error) => Replied {
-            ends: Some(Went::Failed),
-            ..Replied::failed(&error)
-        },
+        Err(error) => {
+            let not = Replied::failed(&error);
+            Replied {
+                ends: Some(Went::Failed),
+                result: still(bus, args, &not.why),
+                ..not
+            }
+        }
     }
+}
+
+/// What a language or a voice still is when it wasn't changed, as setup keeps it, so that the lamp
+/// can say it. None when it may have changed after all, or nobody says it.
+fn still(bus: &Bus, args: &Value, why: &str) -> Option<Value> {
+    if [crate::NO_ANSWER, "not_confirmed"].contains(&why) {
+        return None;
+    }
+    let name = Setting::asked(args)?.0.name;
+    let latest = |topic: &str| bus.latest(topic).ok().flatten();
+    let value = match name {
+        pai_msgs::LANGUAGE => {
+            let kept: SetupLanguage = latest(SetupLanguage::TOPIC)?.parse().ok()?;
+            kept.language.unwrap_or_else(|| "en".to_owned())
+        }
+        pai_msgs::VOICE => {
+            let kept: SetupVoice = latest(SetupVoice::TOPIC)?.parse().ok()?;
+            kept.voice.or(kept.own)?
+        }
+        _ => return None,
+    };
+    Some(json!({"name": name, "value": value}))
 }
 
 /// The reports stopped, once `pai-cloud` says so.
@@ -304,6 +330,50 @@ mod tests {
         assert_eq!((not.accepted, not.why.as_str()), (false, "not_kept"));
         assert_eq!(not.ends, Some(Went::Failed));
         voice.join().unwrap();
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A language or a voice that wasn't changed is told as what it still is, by setup's own word,
+    /// and as nothing when it may have changed after all.
+    #[test]
+    fn one_that_was_not_changed_says_what_it_still_is() {
+        let (bus, root) = a_bus("still");
+        let asked = |name: &str, value: &str| json!({"name": name, "value": value});
+        let (language, voice) = (asked("language", "en"), asked("voice", "Brian"));
+        assert_eq!(still(&bus, &language, "not_kept"), None, "nobody says it");
+        let mut kept = bus
+            .publisher_declared(SetupLanguage::TOPIC, &SetupLanguage::declaration(), "setup")
+            .unwrap();
+        kept.publish_json(1, &SetupLanguage::of_text(Some("es")))
+            .unwrap();
+        let mut speaks = bus
+            .publisher_declared(SetupVoice::TOPIC, &SetupVoice::declaration(), "setup")
+            .unwrap();
+        speaks
+            .publish_json(1, &json!({"voice": null, "own": "HeyGen"}))
+            .unwrap();
+        for why in ["not_kept", "not_there", "setup_under_way"] {
+            assert_eq!(still(&bus, &language, why), Some(asked("language", "es")));
+        }
+        assert_eq!(
+            still(&bus, &voice, "not_kept"),
+            Some(asked("voice", "HeyGen"))
+        );
+        for why in ["not_confirmed", "no_answer"] {
+            assert_eq!(still(&bus, &language, why), None, "{why}");
+        }
+        assert_eq!(still(&bus, &off("watching_desk"), "not_kept"), None);
+        // The whole ask, with no voice there to take it.
+        let not = set(
+            &bus,
+            &mut Kept::default(),
+            &mut None,
+            "s-1",
+            the_line(),
+            &language,
+        );
+        assert_eq!((not.accepted, not.why.as_str()), (false, "not_there"));
+        assert_eq!(not.result, Some(asked("language", "es")));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

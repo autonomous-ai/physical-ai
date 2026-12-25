@@ -133,6 +133,8 @@ người đồng ý ở câu sau) thuộc #11875, không nằm trong danh sách 
    một tư thế đứng hay một kỹ năng còn đang làm: những lời đó đã là câu trả lời (bản dựng 22/12), và
    động tác không bị nói đến hai lần. Một lần đọc, một lần tìm hay việc chuẩn bị một tác vụ không có kết quả
    như vậy, nên luôn được diễn đạt.
+   Một hành động bị từ chối được kể là chưa làm: `state: not_done` cạnh mã `why`, hoặc `not_known`
+   với `no_answer` và `not_confirmed`, khi nó vẫn có thể được làm (hợp đồng 0.226).
 7. Nếu hành động sau những lời đầu tiên, quyết định được phát lại, đầy đủ, cùng id. Câu không nói gì
    được quyết định ở cuối, với `quiet` cho biết lý do (`no_words`, `model_failed`, `usage_limit`, `model_empty`,
    `cut`, `superseded`, `acted`).

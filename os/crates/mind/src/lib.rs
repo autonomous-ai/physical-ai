@@ -1961,10 +1961,8 @@ impl Mind {
         // program's note, it isn't asked.
         let stopped = match calls.iter().position(|call| call.name == acts::STOP) {
             None => Value::Null,
-            Some(_) if line.is_note() => serde_json::json!({"ok": false, "why": "not_asked"}),
-            Some(_) if self.taken_back(turn) => {
-                serde_json::json!({"ok": false, "why": rules::why::SUPERSEDED})
-            }
+            Some(_) if line.is_note() => acts::not_taken("not_asked"),
+            Some(_) if self.taken_back(turn) => acts::not_taken(rules::why::SUPERSEDED),
             Some(at) => {
                 let asked = (line.line.clone(), line.said_us());
                 stop(self.actors.clone(), asked, format!("{id}-a{}", at + 1)).await
@@ -2002,7 +2000,7 @@ impl Mind {
                 None
             };
             if let Some(why) = not_asked {
-                results.push(serde_json::json!({"ok": false, "why": why}));
+                results.push(acts::not_taken(why));
                 continue;
             }
             self.held

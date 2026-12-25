@@ -2097,8 +2097,43 @@ async fn a_person_has_their_own_face_learned_and_forgotten() {
     assert!(stage.asked().is_empty());
     assert_eq!(
         told_of(&model)[0],
-        json!({"ok": false, "why": "args_not_facts"})
+        json!({"ok": false, "state": "not_done", "why": "args_not_facts"})
     );
+}
+
+/// A setting that was refused is told as not done, with why and what it still is, and the words come
+/// after. One whose answer nobody has is told as not known, never as not done.
+#[tokio::test]
+async fn a_refused_setting_is_told_as_not_done_with_what_it_still_is() {
+    let still = json!({"name": "language", "value": "es"});
+    let turns = || {
+        let args = json!({"name": "language", "value": "en"});
+        vec![
+            Turn::says(&[]).calling(acts::SET_SETTING, args),
+            Turn::says(&["That didn't work."]),
+        ]
+    };
+    let lamp = |reply: Result<Value, String>| {
+        Stage {
+            settings: acts::settings(),
+            ..Stage::default()
+        }
+        .answering(ACTIONS_CALL, reply)
+    };
+    let refused = json!({"ok": false, "why": "not_kept", "result": still});
+    let (mind, model, _, _) = acting(turns(), lamp(Ok(refused)));
+    let (_, out) = hear(&mind, line("l-1", "speak English from now on")).await;
+    assert_eq!(
+        told_of(&model)[0],
+        json!({"ok": false, "state": "not_done", "why": "not_kept", "result": still})
+    );
+    assert_eq!(out, ["That didn't work."]);
+    let unsure = json!({"ok": false, "why": "not_confirmed"});
+    for reply in [Ok(unsure), Err("no_answer".to_owned())] {
+        let (mind, model, _, _) = acting(turns(), lamp(reply));
+        hear(&mind, line("l-1", "speak English from now on")).await;
+        assert_eq!(told_of(&model)[0]["state"], "not_known");
+    }
 }
 
 /// The other settings go the same way, a value that isn't one is never asked for, and a program's
@@ -2141,7 +2176,7 @@ async fn a_setting_is_asked_for_by_its_name_and_a_value_it_takes() {
     assert!(stage.asked().is_empty());
     assert_eq!(
         told_of(&model)[0],
-        json!({"ok": false, "why": "unknown_setting"})
+        json!({"ok": false, "state": "not_done", "why": "unknown_setting"})
     );
     let (mind, model, _, stage) = acting(turns("usage_reports", "off"), lamp());
     hear(&mind, note("l-3", "Say: stop the reports.")).await;
@@ -2455,7 +2490,7 @@ fn only_acts_that_all_did_and_changed_something_leave_nothing_to_word() {
         json!({"ok": true, "state": "done", "result": {"already": true}}),
         // A read or a search: taken, with a result to word, and no outcome.
         json!({"ok": true, "result": {"reminders": []}}),
-        json!({"ok": false, "why": "held"}),
+        json!({"ok": false, "state": "not_done", "why": "held"}),
     ] {
         assert!(
             !acts::all_did(&[done.clone(), not_done.clone()]),
@@ -2917,7 +2952,7 @@ async fn moves_and_skills_are_asked_with_their_id_cause_and_claim() {
     assert_eq!(
         told,
         [
-            json!({"ok": false, "why": "not_there"}),
+            json!({"ok": false, "state": "not_done", "why": "not_there"}),
             json!({"ok": true, "state": "started"})
         ]
     );
@@ -3345,7 +3380,7 @@ async fn only_the_lamps_own_settings_reach_the_model() {
     assert!(decision.acts.is_empty());
     assert_eq!(
         told_of(&model)[0],
-        json!({"ok": false, "why": "unknown_function"})
+        json!({"ok": false, "state": "not_done", "why": "unknown_function"})
     );
 }
 
@@ -6191,7 +6226,7 @@ async fn a_height_pose_does_not_have_asks_nothing() {
     assert!(decision.acts.is_empty());
     assert_eq!(
         told_of_acts(&model),
-        [json!({"ok": false, "why": "unknown_pose"})]
+        [json!({"ok": false, "state": "not_done", "why": "unknown_pose"})]
     );
 }
 
@@ -10425,7 +10460,10 @@ async fn a_stop_goes_before_what_is_asked_beside_it() {
     assert_eq!(asked[0].2["said_us"], start_us);
     let told = told_of_acts(&model);
     assert_eq!(told[0]["ok"], true, "the move's");
-    assert_eq!(told[1], json!({"ok": false, "why": "not_there"}));
+    assert_eq!(
+        told[1],
+        json!({"ok": false, "state": "not_done", "why": "not_there"})
+    );
 }
 
 /// "Be quiet." and, a second later, "Okay.": the newer line ends the first answer before a word of
