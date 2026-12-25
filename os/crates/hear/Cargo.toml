@@ -1,0 +1,17 @@
+[package]
+name = "pai-hear"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# Sound into words (docs/pai-hear.md): who began, what so far, when it ended. It
+# decides nothing about a line: whether it was for the lamp is pai-mind's.
+[dependencies]
+pai-turn-end-wire = { path = "../turn-end-wire" }
+# Whether someone speaks: the voice's own detector, as pai-voice pins it.
+sonora-agc2 = "=0.2.0"
+sonora-simd = "=0.2.0"
+
+[lints]
+workspace = true

@@ -3270,6 +3270,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pai-hear"
+version = "0.1.0"
+dependencies = [
+ "pai-turn-end-wire",
+ "sonora-agc2",
+ "sonora-simd",
+]
+
+[[package]]
 name = "pai-ipc"
 version = "0.1.0"
 dependencies = [
