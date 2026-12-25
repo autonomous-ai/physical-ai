@@ -429,7 +429,7 @@ fn looks_lifting(
                 there: g.gesture_there,
                 goals: g.goals,
                 arm: std::array::from_fn(|index| f32::from(g.arm_goals[index]) - g.arm_led[index]),
-                pitch: [g.wanted[0], g.positions[0]],
+                pitch: [g.goals[0], g.positions[0]],
             });
             f.door.borrow_mut().step(g, &[]);
         },

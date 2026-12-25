@@ -172,21 +172,43 @@ fn looks() -> MutexGuard<'static, HashMap<usize, &'static Clip>> {
 
 /// Whether the lamp's motors have come to where a look has their goals (Peter-actor on #12831,
 /// 8054368243: a head that lifts slowly was 32 to 87 counts off its goal when its look was said
-/// done). The head's pitch and the base by the lease's own measure ([`crate::lease`]): within
+/// done). The head's pitch and the base by the lease's own numbers ([`crate::lease`]): within
 /// `THERE_WITHIN` of their goals and still for `THERE_STEPS`, or stopped inside `REST_SLACK` for
 /// `REST_STOPPED_STEPS`. An arm that holds its weight often stops further from its goal than that
 /// (lamp-dbda on 25 Dec, standing still: over 24 counts in a third of the seconds), so of the arm it
-/// asks only that it has stopped: no more than `THERE_WITHIN` moved in `THERE_STEPS`.
+/// asks only that it has stopped for `THERE_STEPS`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Arrival {
     goals: [u16; 2],
     positions: [u16; 2],
-    /// Steps the head and the base have been still.
-    settled: u32,
-    arm: [u16; 2],
-    /// Steps since the arm was last seen to move.
-    arm_settled: u32,
+    /// Steps the head and the base, their goals and their motors, have been still.
+    still: u32,
+    head: Stopped,
+    arm: Stopped,
     there: bool,
+}
+
+/// How long two motors have stood: none further than `THERE_WITHIN` from where they were when the
+/// count began. One that goes on by less than a count a step is seen to move, too.
+#[derive(Clone, Copy, Debug, Default)]
+struct Stopped {
+    at: [u16; 2],
+    steps: u32,
+}
+
+fn near(a: [u16; 2], b: [u16; 2], by: u16) -> bool {
+    std::iter::zip(a, b).all(|(a, b)| a.abs_diff(b) <= by)
+}
+
+impl Stopped {
+    fn step(&mut self, positions: [u16; 2]) -> u32 {
+        if near(self.at, positions, THERE_WITHIN as u16) {
+            self.steps += 1;
+        } else {
+            (self.at, self.steps) = (positions, 0);
+        }
+        self.steps
+    }
 }
 
 impl Arrival {
@@ -197,26 +219,13 @@ impl Arrival {
             *self = Self::default();
             return false;
         }
-        let near = |a: [u16; 2], b: [u16; 2], by: u16| {
-            std::iter::zip(a, b).all(|(a, b)| a.abs_diff(b) <= by)
-        };
-        let within = THERE_WITHIN as u16;
         let still = near(self.goals, goals, 1) && near(self.positions, positions, 1);
-        self.settled = if still { self.settled + 1 } else { 0 };
+        self.still = if still { self.still + 1 } else { 0 };
         (self.goals, self.positions) = (goals, positions);
-        if near(self.arm, arm, within) {
-            self.arm_settled += 1;
-        } else {
-            (self.arm, self.arm_settled) = (arm, 0);
-        }
-        let long = if near(goals, positions, within) {
-            THERE_STEPS
-        } else {
-            REST_STOPPED_STEPS
-        };
-        self.there |= near(goals, positions, REST_SLACK)
-            && self.settled >= long
-            && self.arm_settled >= THERE_STEPS;
+        let (head, arm) = (self.head.step(positions), self.arm.step(arm));
+        let on_goal = near(goals, positions, THERE_WITHIN as u16) && self.still >= THERE_STEPS;
+        let short = near(goals, positions, REST_SLACK) && head >= REST_STOPPED_STEPS;
+        self.there |= (on_goal || short) && arm >= THERE_STEPS;
         self.there
     }
 }

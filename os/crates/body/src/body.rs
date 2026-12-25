@@ -12894,7 +12894,7 @@ fn run_on_dyn<P: PortIo, R: Runtime>(
         };
         glimpse.gesture_there = arrival.step(
             look_due,
-            [glimpse.wanted[0], glimpse.wanted[2]],
+            [glimpse.goals[0], glimpse.goals[2]],
             [glimpse.positions[0], glimpse.positions[2]],
             glimpse.arm_positions,
         );
