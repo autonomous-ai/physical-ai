@@ -1,5 +1,6 @@
 //! Brain v3's `skills/run` and `skills/brief`, through the program: what the
 //! gate holds is refused, and the mind is given a skill's brief and the list.
+use crate::act_stand_in::ActStandIn;
 use pai_bus::Bus;
 use pai_msgs::{GateHold, VoiceState};
 use serde_json::{Value, json};
@@ -720,15 +721,12 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         .tempdir_in("/tmp")
         .unwrap();
     let root = dir.path();
-    for skill in ["dance", "faq"] {
+    for (skill, from) in [("curtsy", "tests/skills"), ("faq", "../../../skills")] {
         copy(
-            &Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../skills")
-                .join(skill),
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join(from).join(skill),
             &root.join("skills").join(skill),
         );
     }
-    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
     // The voice: it holds each line until its asker takes it back.
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     let (asked, waits) = std::sync::mpsc::channel();
@@ -744,6 +742,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         }
     });
     let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
     let mut outcomes = bus.subscribe("robot/outcome", "check").unwrap();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
     command.env("LAMPOS_CONTAINER", "1");
@@ -787,7 +786,7 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
     };
     let mut told: Vec<Value> = Vec::new();
     for (skill, own, theirs) in [
-        ("dance", json!({"style": "calm"}), json!({"style": "jazz"})),
+        ("curtsy", json!({"style": "calm"}), json!({"style": "jazz"})),
         ("faq", json!({}), json!({})),
     ] {
         let id = |who: &str| format!("{skill}-{who}");
@@ -800,17 +799,10 @@ fn a_run_held_by_its_line_gives_way_to_a_persons_ask() {
         assert_eq!(again["why"], "under_way", "{again}");
         let persons = ask(&id("person"), "person", skill, &theirs);
         assert_eq!(persons["accepted"], true, "{persons}");
-        if skill == "dance" {
-            body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-            let mut moved = [0; 512];
-            loop {
-                let read = body.recv(&mut moved).expect("the dance they chose");
-                let moved = String::from_utf8_lossy(&moved[..read]).into_owned();
-                assert!(!moved.contains("dance_chill") && !moved.contains("dance_waltz"));
-                if moved.contains("dance_jazz") {
-                    break;
-                }
-            }
+        if skill == "curtsy" {
+            // The dance they chose, and never one of the first run's.
+            let moved = act.next_move().expect("the dance they chose");
+            assert_eq!(moved.action.what, "music_jazz");
         } else {
             assert!(persons["next"].is_string(), "its note is lost: {persons}");
         }
@@ -929,12 +921,9 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
     );
     let listener = UnixListener::bind(root.join("say.sock")).unwrap();
     listener.set_nonblocking(true).unwrap();
-    // The body's socket for a clip.
-    let body = std::os::unix::net::UnixDatagram::bind(root.join("mood.sock")).unwrap();
-    body.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let bus = Bus::new(root.join("bus")).unwrap();
+    let act = ActStandIn::on(&bus);
     let mut command = Command::new(env!("CARGO_BIN_EXE_pai-skills"));
-    command.env_remove("PAI_BODY_REQUESTS");
     command.env("LAMPOS_CONTAINER", "1");
     command.args([
         "--boot-id".as_ref(),
@@ -974,10 +963,8 @@ fn an_installed_skills_note_beside_its_moves_goes_back_to_the_mind() {
         note.starts_with("Give the person a short pep talk"),
         "{note}"
     );
-    let mut clip = [0; 512];
-    let length = body.recv(&mut clip).expect("the nod, at once");
-    let clip = String::from_utf8_lossy(&clip[..length]);
-    assert!(clip.contains("nod"), "{clip}");
+    let nod = act.next_move().expect("the nod, at once");
+    assert_eq!(nod.action.what, "nod");
     assert!(listener.accept().is_err(), "no line was asked");
 }
 

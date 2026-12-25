@@ -1,7 +1,11 @@
 //! `pai-act` for this crate's tests: it answers `act/ask`, keeps every ask, and passes a light on
-//! `light/request` as `pai-act` does, for a test's ring to take.
-use pai_bus::{Bus, Writer, caller::Caller, service::Server};
-use pai_msgs::{ActAskReply, ActRequest, ActionKind, Claim, Light, LightRequest, Priority};
+//! `light/request` as `pai-act` does, for a test's ring to take. A move or an act it says done at once, or
+//! as a test says.
+use pai_bus::{Bus, Publisher, Writer, caller::Caller, service::Server};
+use pai_msgs::{
+    ActAskReply, ActRequest, ActionKind, Actor, Claim, Light, LightRequest, Priority, RobotOutcome,
+    Went,
+};
 use serde_json::json;
 use std::{
     collections::HashMap,
@@ -16,10 +20,16 @@ use std::{
 /// The boot its claims are on.
 pub const BOOT: &str = "boot-test";
 
+/// How a move ended, and why.
+type End = (Went, Option<&'static str>);
+
 /// It answers until it is dropped.
 pub struct ActStandIn {
     asked: Arc<Mutex<Vec<ActRequest>>>,
     refuses: Arc<Mutex<Option<String>>>,
+    /// How a move ends as soon as it is asked; none, once [`ActStandIn::end`] says.
+    ends: Arc<Mutex<Option<End>>>,
+    outcomes: Arc<Mutex<Publisher>>,
     over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -43,10 +53,17 @@ impl ActStandIn {
         let mut lights = bus
             .publisher_declared(LightRequest::TOPIC, &LightRequest::declaration(), "act")
             .unwrap();
+        let outcomes = bus
+            .publisher_declared(RobotOutcome::TOPIC, &RobotOutcome::declaration(), "act")
+            .unwrap();
+        let outcomes = Arc::new(Mutex::new(outcomes));
+        let ends = Arc::new(Mutex::new(Some((Went::Did, None))));
         let (asked, refuses, over) = (Arc::default(), Arc::default(), Arc::default());
         let mut stand_in = Self {
             asked: Arc::clone(&asked),
             refuses: Arc::clone(&refuses),
+            ends: Arc::clone(&ends),
+            outcomes: Arc::clone(&outcomes),
             over: Arc::clone(&over),
             thread: None,
         };
@@ -78,6 +95,8 @@ impl ActStandIn {
                         .publish_json(pai_ipc::monotonic_us(), &light)
                         .unwrap();
                 }
+                let moves = matches!(ask.action.kind, ActionKind::Act | ActionKind::Body);
+                let end = (*ends.lock().unwrap()).filter(|_| moves && why.is_none());
                 let turn = if why.is_some() { "refused" } else { "given" };
                 let said = ActAskReply {
                     turn: turn.into(),
@@ -85,6 +104,9 @@ impl ActStandIn {
                     ..ActAskReply::default()
                 };
                 let _ = door.reply(request, Ok(json!(said)));
+                if let Some(end) = end {
+                    tell(&outcomes, &ask, end);
+                }
             }
         }));
         stand_in
@@ -93,6 +115,40 @@ impl ActStandIn {
     /// Every ask from now on is refused for `why`, or taken again.
     pub fn refuse(&self, why: Option<&str>) {
         *self.refuses.lock().unwrap() = why.map(str::to_owned);
+    }
+
+    /// Every move from now on ends so as soon as it is asked, or, with none, stays under way.
+    pub fn ends(&self, end: Option<End>) {
+        *self.ends.lock().unwrap() = end;
+    }
+
+    /// The move `ask` ended.
+    pub fn end(&self, ask: &ActRequest, end: End) {
+        tell(&self.outcomes, ask, end);
+    }
+
+    /// The next move asked for, within 5 s.
+    pub fn next_move(&self) -> Option<ActRequest> {
+        self.move_within(Duration::from_secs(5))
+    }
+
+    /// The same, within `most`. What else was asked is left to [`ActStandIn::asked`].
+    pub fn move_within(&self, most: Duration) -> Option<ActRequest> {
+        let until = std::time::Instant::now() + most;
+        loop {
+            let mut asked = self.asked.lock().unwrap();
+            let at = asked
+                .iter()
+                .position(|ask| matches!(ask.action.kind, ActionKind::Act | ActionKind::Body));
+            if let Some(at) = at {
+                return Some(asked.remove(at));
+            }
+            drop(asked);
+            if std::time::Instant::now() >= until {
+                return None;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
     }
 
     /// What was asked since the last look.
@@ -127,6 +183,32 @@ impl Drop for ActStandIn {
             let _ = thread.join();
         }
     }
+}
+
+/// The one end of `ask`, as the body's or an act's.
+pub fn tell(outcomes: &Mutex<Publisher>, ask: &ActRequest, (outcome, why): End) {
+    let verb = if ask.action.kind == ActionKind::Act {
+        "act"
+    } else {
+        "move"
+    };
+    let told = RobotOutcome {
+        ask: ask.id.clone(),
+        cause: ask.cause.clone(),
+        who: Actor::Body,
+        what: RobotOutcome::act(verb, Some(&ask.action.what)).unwrap(),
+        outcome,
+        why: why.map(str::to_owned),
+        by: None,
+        by_ask: None,
+        from: None,
+        at_us: pai_ipc::monotonic_us(),
+        took_ms: 0,
+        undone: Vec::new(),
+        heard: None,
+    };
+    let mut outcomes = outcomes.lock().unwrap();
+    outcomes.publish_json(told.at_us, &told).unwrap();
 }
 
 fn light(ask: &ActRequest) -> LightRequest {

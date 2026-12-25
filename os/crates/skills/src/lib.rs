@@ -96,22 +96,20 @@ pub fn named_on_bus() -> bool {
     })
 }
 
-/// Whether the body plays `name` on its mood socket: one of the clips in its
-/// own table (`pai_body::clips::ALL`), but `idle`, which is the body's own.
-/// On a lamp the gesture is asked on `body/request` instead (#10709).
+/// The act (`act/library`) that plays the gesture `name` of a skill file: gestures keep the names
+/// skills were written with, and an act has its recording's.
+pub fn gesture_act(name: &str) -> Option<&'static str> {
+    pai_body::v1_moves::NAMES
+        .into_iter()
+        .find(|(_, clip)| *clip == name)
+        .map(|(act, _)| act)
+}
+
+/// Whether a skill may ask for the gesture `name`: any but `idle`, the body's own. One that no act
+/// plays ([`gesture_act`]) is left out of the run, and the rest of the skill goes on.
 pub fn gesture_known(name: &str) -> bool {
     name != "idle" && pai_body::clips::named(name).is_some()
 }
-
-/// How long the body's clip `name` plays, if it is one.
-pub fn clip_us(name: &str) -> Option<u64> {
-    pai_body::clips::named(name).map(pai_body::clips::Clip::duration_us)
-}
-
-/// With `PAI_BODY_REQUESTS=on`, each gesture and move a skill sends on
-/// `body/request` on a lamp (else the body's mood socket, #10709) says who
-/// asks (#940).
-pub const BODY_REQUESTS_ENVIRONMENT: &str = "PAI_BODY_REQUESTS";
 
 /// `PAI_ADDONS`: no longer read by `pai-skills`. Add-ons don't run on any
 /// lamp since their judge, pai-addons, was removed (Brain v3, 20 Dec 2026).
@@ -255,35 +253,6 @@ pub const PRIVACY_TOPIC: &str = "voice/privacy";
 /// The engine's local clock value, produced internally rather than by a
 /// bus publisher. Clock triggers still pass the usual conditions and gate.
 pub const LOCAL_CLOCK_TOPIC: &str = "clock/local";
-
-/// A gesture's or a move's JSON for the body, on `body/request` on a lamp,
-/// else its mood socket (#10709). With
-/// `skill`, it says who asks, `skill:<name>` at `skill` priority, as a body
-/// with `--arbitration on` weighs it (#940); with its switch off, a body
-/// with #1239 ignores the two fields (except a `skill:` source on one of the
-/// five long dances, which it keeps), and only an older one refuses them.
-pub fn body_ask(mut ask: Value, skill: Option<&str>) -> String {
-    if let Some(skill) = skill {
-        ask["source"] = json!(format!("skill:{skill}"));
-        ask["priority"] = json!(pai_msgs::Priority::Skill);
-    }
-    ask.to_string()
-}
-
-/// The body's step: `pai_body::body::TICK`, which is built for Linux alone.
-pub const BODY_STEP_US: u64 = 20_000;
-
-/// A clip's length and this is when the body would have played it out had
-/// it begun the clip as it was sent: the earliest the light is given back
-/// after the last clip, and, with 3 s more, how long the next waits for
-/// `body/gesture` to say `over`. The body reads a gesture once, at a step,
-/// and lets a clip go at the first step that reaches its length, after that
-/// step's read (`crates/body/src/body.rs`); 5 steps (100 ms) cover that and
-/// steps run late on a loaded lamp. The next clip itself is sent on `over`
-/// (#1199).
-pub const CLIP_GAP_US: u64 = 5 * BODY_STEP_US;
-// A few of the body's steps, and at least 60 ms (the reviewer on #1012).
-const _: () = assert!(CLIP_GAP_US >= 3 * BODY_STEP_US && CLIP_GAP_US >= 60_000);
 
 /// What the voice keeps of what a person said (`crates/voice/src/thread.rs`):
 /// the most bytes, and how long a piece not finished waits for more.
@@ -7063,6 +7032,7 @@ fn budget_group_in(folder: &Path) -> Option<String> {
 fn retired(folder: &Path) -> bool {
     const RETIRED: &[&str] = &[
         "comfort-break",
+        "dance",
         "dusty-air",
         "light-show",
         "night-sleep",
@@ -14155,26 +14125,27 @@ not a name!
         assert_eq!(climbing.kept.len(), MOST_RISE_READINGS);
     }
 
+    /// The gestures of a skill file by the acts that play them.
     #[test]
-    fn a_body_ask_says_who_asks_only_with_the_switch() {
-        let parse = |text: String| serde_json::from_str::<Value>(&text).unwrap();
-        assert_eq!(
-            body_ask(json!({ "gesture": "nod" }), None),
-            r#"{"gesture":"nod"}"#
-        );
-        assert_eq!(
-            parse(body_ask(json!({ "gesture": "nod" }), Some("dance"))),
-            json!({"gesture": "nod", "source": "skill:dance", "priority": "skill"})
-        );
-        let clip = json!({"name": "wave", "step_ms": 40, "frames": []});
-        assert_eq!(
-            body_ask(json!({ "move": clip }), None),
-            json!({ "move": clip }).to_string()
-        );
-        assert_eq!(
-            parse(body_ask(json!({ "move": clip }), Some("dance"))),
-            json!({"move": clip, "source": "skill:dance", "priority": "skill"})
-        );
+    fn a_gesture_of_a_skill_file_is_played_by_its_act() {
+        for (gesture, act) in [
+            ("nod", "nod"),
+            ("happy", "happy_wiggle"),
+            ("caring", "sad"),
+            ("dance_groove", "music_groove"),
+        ] {
+            assert_eq!(gesture_act(gesture), Some(act));
+            assert!(gesture_known(gesture));
+        }
+        for unknown in ["idle", "happy_wiggle", "wave"] {
+            assert!(!gesture_known(unknown), "{unknown}");
+        }
+        // A skill written with a clip no act plays still loads.
+        assert!(gesture_known("thinking") && gesture_act("thinking").is_none());
+        let acts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../acts/acts");
+        for (act, clip) in pai_body::v1_moves::NAMES {
+            assert!(acts.join(format!("{act}.py")).is_file(), "{clip}: {act}");
+        }
     }
 
     /// #6543, B3: a note's one `{field}` is filled from the reading that
@@ -14728,7 +14699,7 @@ not a name!
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../skills");
         let (all, errors) = load_all_with(&root, None);
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(all.len(), 51);
+        assert_eq!(all.len(), 50);
         let dir = tempfile::tempdir().unwrap();
         for part in ["voice", "ears", "light", "controls"] {
             fs::write(dir.path().join(part), "").unwrap();
@@ -14774,7 +14745,7 @@ not a name!
         assert_ne!(partial, full);
         let mut skills = all;
         assert!(full.keep_by_needs(&mut skills).is_empty());
-        assert_eq!(skills.len(), 51);
+        assert_eq!(skills.len(), 50);
         let bus = pai_bus::Bus::new(dir.path().join("bus")).unwrap();
         assert_eq!(Parts::on_bus(dir.path(), Some(&bus)), full);
         let mut health = bus
