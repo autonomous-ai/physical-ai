@@ -25,8 +25,8 @@
 | `act/request` | event | `pai-attention`, `pai-expression`, `pai-gate`, `pai-mind`, `pai-thought` |
 | `body/gaze_command` | kept | `pai-attention` |
 | `body/mood_command` | – | – |
-| `body/request` | – | `pai-skills` |
-| `body/stand_asked` | – | `pai-skills` |
+| `body/request` | – | `pai-act` |
+| `body/stand_asked` | – | `pai-act` |
 | `body/unplug_cancel` | – | `pai-skills` |
 | `body/unplug_request` | – | `pai-skills` |
 | `body/unplug_state` | – | – |

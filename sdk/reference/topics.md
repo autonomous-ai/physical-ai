@@ -49,11 +49,11 @@ The arm and head: where the joints are, what moves them, how the lamp holds itse
 | [`body/mood_command`](#topic-body-mood_command) | `pai_msgs/BodyMoodCommand` | latest | each good for 250 ms | not seen on the lamp read | — |
 | [`body/motors`](#topic-body-motors) | `pai_msgs/BodyMotors` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | How the body's motors are (contract 0.144), from `pai-body.service` alone (`BodyMotors::WRITERS`): `motors`, each with its joint's `name`, its own reading `temperature_c` and its `load` now (0 to 1… |
 | [`body/move/reply`](#topic-body-move-reply) | `pai_msgs/BodyMoveReply` | event | as it happens | not seen on the lamp read | `accepted`, or not with a `why`. |
-| [`body/move/request`](#topic-body-move-request) | `pai_msgs/BodyMoveRequest` | event | as it happens | not seen on the lamp read | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `fr`… |
+| [`body/move/request`](#topic-body-move-request) | `pai_msgs/BodyMoveRequest` | event | as it happens | not seen on the lamp read | The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_`… |
 | [`body/now`](#topic-body-now) | `pai_msgs/BodyNow` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | What the body's head and arm really play (stage 1, seam 1), from `pai-body.service` alone (`BodyNow::WRITERS`): `ask`, the id of the `body/move` ask that plays, or null; `reflex`, `called` while th… |
 | [`body/posture`](#topic-body-posture) | `pai_msgs/BodyPosture` | latest | at least every 1 s; each good for 3 s | not seen on the lamp read | Where the lamp's own body is (`pai-posture`): `stand` (`folded`, `rising`, `standing`, `folding`), `share` from folded 0 to standing 100, `aim` (`yaw_rad`, `pitch_rad`, finite, within a turn), `mov`… |
 | [`body/request`](#topic-body-request) | `pai_msgs/BodyRequest` | event | as it happens | not seen on the lamp read | — |
-| [`body/stand_asked`](#topic-body-stand_asked) | `pai_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. |
+| [`body/stand_asked`](#topic-body-stand_asked) | `pai_msgs/StandAsked` | latest | as it happens | 1 in 4 s | The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is ma… |
 | [`body/unplug_cancel`](#topic-body-unplug_cancel) | `pai_body/UnplugCancel` | latest | once, when the person says never mind | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`body/unplug_request`](#topic-body-unplug_request) | `pai_body/UnplugRequest` | latest | once, when the person says they are unplugging the lamp; kept until cancelled | not seen on the lamp read | Not a program's to publish: the bridge accepts it, but any message here can stop the unplug skill, re-fold or hold the body, and stop Expression's body motion until the lamp restarts. |
 | [`body/unplug_state`](#topic-body-unplug_state) | `pai_body/UnplugState` | latest | — | none in 4 s | — |
@@ -352,7 +352,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/BodyMoveRequest` v1 · **Kind** event · **Rate** as it happens · **Seen** not seen on the lamp read
 
-The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` when `pai-skills` sends the move itself (`DrawnMove`: `step_ms`, `frames`, `hand_over_at_ms`, and `path`, `smooth` or for a recording `straight`, 0.197), and `level`, 1 to 5, how lively a curious move (contract 0.64) or one of v1's recorded moves (0.65, as recorded without one) is, `asked_at_us` (when the ask was made) and `said_us` (0.122: when a person asked for it, compared with a stop's own)
+The ask `body/move` (stem `pai_msgs/BodyMove`), later than the first loop: `id`, `cause`, `claim`, `renews`, `move`, and `drawn` for a move sent whole (`DrawnMove`: `step_ms`, `frames`, `hand_over_at_ms`, and `path`, `smooth` or for a recording `straight`, 0.197), and `level`, 1 to 5, how lively a curious move (contract 0.64) or one of v1's recorded moves (0.65, as recorded without one) is, `asked_at_us` (when the ask was made) and `said_us` (0.122: when a person asked for it, compared with a stop's own)
 
 Fields of `BodyMoveRequest` (`crates/msgs/src/brain_asks.rs`):
 
@@ -494,7 +494,7 @@ Example values (made up from the type, not from a lamp):
 
 **Type** `pai_msgs/StandAsked` v1 · **Kind** latest · **Rate** as it happens · **Seen** 1 in 4 s
 
-The stand last asked for, by voice or an app: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. The newest ask wins, whoever sent it: an app's height is no hold (#4135). While an app holds the body through `pai-control`, or its own move through `pai-bridge` plays, the height stays as it is, and the newest ask is taken once that ends. A hold ends when the app lets go or stops renewing it, at "stop", at a hand on the head, and when the lamp is paused, private or asleep, among others. Read by pai-body with the asked stand in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
+The stand last asked for, by voice or an app, or by a `stand` asked of `pai-act`: `share`, 1 to 100 percent of the lamp's own stand (`StandAsked::check`); kept until the next or until the bus is made again at power-up. The newest ask wins, whoever sent it: an app's height is no hold (#4135). While an app holds the body through `pai-control`, or its own move through `pai-bridge` plays, the height stays as it is, and the newest ask is taken once that ends. A hold ends when the app lets go or stops renewing it, at "stop", at a hand on the head, and when the lamp is paused, private or asleep, among others. Read by pai-body with the asked stand in place of `--stand-share` (body.md, "A stand asked by voice"). `body_topics()` lists it
 
 Fields of `StandAsked` (`crates/msgs/src/lib.rs`):
 
@@ -6213,7 +6213,7 @@ Fields of `RobotOutcome` (`crates/msgs/src/brain_v3.rs`):
 |---|---|---|---|
 | `ask` | string | — | The ask's id. |
 | `cause` | string (may be absent) | — | The ask's cause, as the ask carried it. |
-| `who` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule` | — | — |
+| `who` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule`, `apps` | — | — |
 | `what` | string | — | The act, by name (`is_act_name`, contract 0.10): the verb, then after a dot what it acted on where it names one (`say`, `say.<skill>`, `move.nod`, `set_reminder`). |
 | `outcome` | one of `did`, `dropped`, `failed`, `cut` | — | — |
 | `why` | string (may be absent) | — | Why, as a short code. |
@@ -8728,7 +8728,7 @@ One act the mind asked for: the actor, the verb, and a closed setting: one short
 
 | Field | Type | Unit | Meaning |
 |---|---|---|---|
-| `actor` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule` | — | — |
+| `actor` | one of `voice`, `body`, `light`, `actions`, `skills`, `tasks`, `schedule`, `apps` | — | — |
 | `verb` | string | — | — |
 | `setting` | string (may be absent) | — | — |
 

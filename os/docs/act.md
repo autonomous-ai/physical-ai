@@ -225,15 +225,16 @@ before that.
   caller says it too: by its claim alone the body kept a program's gesture asked
   at a talk's level, or a person's dance, and dropped the look (the laptop team
   on #12831, 8061082778). An app's own move says nothing of it, nor does a move
-  asked while one plays that a sender asked of the body itself, as the skills
-  still do, a call included (`body/now`'s `other`): their claims rank the two.
+  asked while one plays that a sender asked of the body itself, a call included
+  (`body/now`'s `other`): their claims rank the two.
 - **A person's newer move takes the older one's place at once** (0.161), as
   people change their minds: it cuts the move that plays, and what still waited
   of the older line is told `withdrawn`. Newer is the line that ended later
   (`call/verdict`'s `ended_us`), whichever ask comes first, so a move the
   thinking asks for late, in the older line, is `withdrawn` too. With either end
-  not known it waits. A step of a skill still running doesn't take the head
-  back.
+  not known it waits. A skill's step or an agent's counts by the line its run
+  was asked in: "sit down" during a dance ends the dance, and a dance still
+  running waits for the nod asked for since and takes nothing back.
 - **Moves of one line wait their turn** (`waits`), and so does an answer behind
   another. They go in the order they came, each when its device is free, and
   before the lamp's own next idea. No `gate/hold` holds it (contract 0.9), nor a
@@ -462,6 +463,12 @@ them into the parts' names. That is translation, not meaning:
   which the body mostly can't make from where it stands) go by their names the same way, and `args.level`
   from 1 to 5 goes with any move as `body/move`'s `level`. So does `shift`
   (contract 0.148): another way of sitting at rest, the body's choice.
+  A `stand` may say how high, `args.share`, 1 to 100 percent of the lamp's own height (contract 0.213):
+  it is kept on `body/stand_asked`, and the `stand` is `did` once the lamp is there, up or down. One the body
+  refuses leaves the height as it was.
+  A `pose` (`args.name`, `reading`, with `toward` and `lasts_ms`; contract 0.213) takes no turn and moves are
+  made over it: `poses.rs` says it to the body on `body/request` each second, until its time is over, its asker
+  takes it back, a stop, or another's pose. The same id again renews it.
 - **light:** `warm` (level 3, or the person's own level when that is higher), `dim` (two levels down) and `lift`
   (one up) from the light there now: the one last asked while its claim holds, else the person's own (`light/state`). With that one off, a `dim` asks nothing (`empty`).
   Until 24 Dec they went from the one last asked, or 3, so on a lamp resting at 1 a `dim` was brighter. A light marked in

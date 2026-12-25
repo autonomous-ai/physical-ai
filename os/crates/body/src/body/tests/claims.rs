@@ -343,9 +343,6 @@ fn an_ask_says_who_asked_it_and_if_a_dance_is_danced_twice() {
     let both = crate::v1_moves::twice("music_jazz", Some(2)).unwrap();
     assert!(std::ptr::eq(clip, both));
     assert!(!act.draw("no", "nod", &Value::Null, long).accepted);
-    let mut skills = Fixture::new("pai-skills.service");
-    let named = ask(json!({"from": "computer"}));
-    assert!(!skills.draw("named", "nod", &Value::Null, named).accepted);
 }
 
 /// Each of the lamp's recordings, sent as an act will send it: its file's positions over the bus from
@@ -984,7 +981,7 @@ fn every_move_the_shipped_skills_drew_is_taken() {
     assert!(moves.len() >= 12, "{}", moves.len());
     // Eight asks may be open at once, and none of these is played here.
     for few in moves.chunks(8) {
-        let mut f = Fixture::new("pai-skills.service");
+        let mut f = Fixture::new("pai-act.service");
         for (name, drawn) in few {
             let reply = f.draw(name, name, drawn, json!({}));
             assert!(reply.accepted, "{name}: {reply:?}");
@@ -998,7 +995,7 @@ fn every_move_the_shipped_skills_drew_is_taken() {
 
 #[test]
 fn a_move_a_skill_drew_plays_and_ends_once_under_its_own_ask() {
-    let mut f = Fixture::new("pai-skills.service");
+    let mut f = Fixture::new("pai-act.service");
     let (_, drawn) = shipped()
         .into_iter()
         .find(|(name, _)| name == "perk")
@@ -1061,7 +1058,7 @@ fn a_drawn_move_is_held_to_the_bodys_own_checks_and_to_who_may_draw() {
     let still = json!({"step_ms": 100, "frames": frames});
     let mut far = still.clone();
     far["frames"][10] = json!([0, 0, 0, 0, 4_000]);
-    let mut f = Fixture::new("pai-skills.service");
+    let mut f = Fixture::new("pai-act.service");
     let why = |reply: BodyMoveReply| reply.why.unwrap_or_default();
     assert_eq!(why(f.draw("far", "wave", &far, json!({}))), "unplayable");
     // Never under a name the body plays itself.
@@ -1130,12 +1127,11 @@ fn a_face_turn_uses_the_measured_camera_and_forgets_old_faces() {
 }
 
 #[test]
-fn skills_cannot_claim_person_and_expired_or_unknown_moves_never_reach_a_servo() {
-    let mut f = Fixture::new("pai-skills.service");
+fn expired_or_unknown_moves_never_reach_a_servo() {
+    let mut f = Fixture::new("pai-act.service");
     let clock = pai_bus::kernel_boot_id().unwrap();
     let now = pai_bus::monotonic_us();
     let until = now + 20_000_000;
-    assert!(!f.ask("spoof", "nod", Priority::Person, clock, until));
     assert!(!f.ask("unknown", "not_a_clip", Priority::Skill, clock, until));
     assert!(!f.ask("old", "nod", Priority::Skill, clock, now));
     assert!(!f.ask("far", "nod", Priority::Skill, clock, now + 40_000_000));
@@ -2763,6 +2759,17 @@ fn stood(
     mood: impl Fn(u64) -> Mood,
     more: impl Fn(u64, Asked) -> Asked,
 ) -> Stood {
+    stood_for(Priority::Conversation, seconds, asks, mood, more)
+}
+
+/// [`stood`], asked at this priority.
+fn stood_for(
+    priority: Priority,
+    seconds: u64,
+    asks: &[(u64, &'static str, Option<&str>)],
+    mood: impl Fn(u64) -> Mood,
+    more: impl Fn(u64, Asked) -> Asked,
+) -> Stood {
     let mut f = Fixture::new("pai-act.service");
     let frames: Vec<[i16; 5]> = (0..=30)
         .map(|at| {
@@ -2779,7 +2786,7 @@ fn stood(
     let mut due = std::collections::VecDeque::new();
     for (at, name, instead) in asks {
         let mut ask = json!({"instead": instead, "claim": {
-            "source": "mind", "priority": Priority::Conversation,
+            "source": "mind", "priority": priority,
             "clock_id": pai_bus::kernel_boot_id().unwrap(),
             "until_us": pai_bus::monotonic_us() + 25_000_000}});
         if *name != "wave" {
@@ -2807,7 +2814,7 @@ fn stood(
             let next = due.front().is_some_and(|(at, _)| time.get() >= *at);
             let (clip, by, source) = match next.then(|| due.pop_front()).flatten() {
                 Some((_, (clip, by, source))) => (Some(clip), by, Some(source)),
-                None => (None, Priority::Conversation, None),
+                None => (None, priority, None),
             };
             let asked = Asked {
                 gesture: clip,
@@ -2882,6 +2889,36 @@ fn a_lamp_stands_and_folds_because_it_was_asked_to_and_stays_so() {
     let was = stood(20, &[(5, "fold", None)], resting, |_, asked| asked);
     assert_eq!(was.end("fold"), (Went::Did, None, None));
     assert!(was.at.iter().all(|(_, stand)| *stand == 0.0));
+}
+
+/// A `stand` at another height (contract 0.194) is over once the lamp is at that height, on the way
+/// down too. While an app holds the body the height waits, and so does the `stand` a person asked
+/// for, the one ask the hold lets in, which ended there before the lamp had gone.
+#[test]
+fn a_stand_at_a_height_is_done_once_the_lamp_is_there() {
+    let talk = |now: u64| match now {
+        0..20 => Mood::Speaking,
+        _ => Mood::Resting,
+    };
+    for held in [0..0, 15..30] {
+        let lower = |now: u64, asked| Asked {
+            stand_share: (now >= 20).then_some(0.6),
+            held: held.contains(&now),
+            ..asked
+        };
+        // Asked while the lamp is on its way, or waits: refused, as the `stand` still has the head.
+        let after = if held.is_empty() { 21 } else { 28 };
+        let asks = [(20, "stand", None), (after, "nod", None)];
+        let was = stood_for(Priority::Person, 45, &asks, talk, lower);
+        assert_eq!(was.when(19), 1.0);
+        assert_eq!(
+            was.end("nod"),
+            (Went::Dropped, Some("playing"), Some("stand")),
+            "{held:?}"
+        );
+        assert_eq!(was.end("stand"), (Went::Did, None, None), "{held:?}");
+        assert_eq!(was.when(44), 0.6);
+    }
 }
 
 /// With `pai-act` gone the body goes by its own clocks again.

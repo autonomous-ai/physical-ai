@@ -16,16 +16,13 @@ use std::{
 // The Connect SDK bridge is started only in developer mode. Its clients
 // may publish both targets, but only the bridge itself has this identity.
 const BRIDGE: Writer = Writer::new("pai-bridge.service", "pai");
-/// pai-skills as it runs on a lamp: the one sender of a skill's
-/// mood it takes (`pai-skills` reads it to know whether it is named so).
-pub const SKILLS: Writer = Writer::new("pai-skills.service", "pai");
 /// pai-attention as it runs on a lamp: the head's aim, from the focused face
 /// after each look (Brain v3: `body/gaze_command`'s one writer of the aim).
 pub const ATTENTION: Writer = Writer::new("pai-attention.service", "pai");
 /// The senders `body/gaze_command` is taken from: the aim and the bridge's. A skill's look
 /// is asked of pai-act.
 pub const GAZE: &[Writer] = &[ATTENTION, BRIDGE];
-const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), SKILLS, BRIDGE];
+const MOOD: &[Writer] = &[Writer::new("pai-voice.service", "root"), BRIDGE];
 
 /// Which aim the body takes in a step, of the topic's (`body/gaze_command`:
 /// pai-attention's aim) and the gaze socket's datagram (the
@@ -373,7 +370,6 @@ mod tests {
                 writers,
                 &[
                     Writer::new("pai-voice.service", "root"),
-                    Writer::new("pai-skills.service", "pai"),
                     Writer::new("pai-bridge.service", "pai"),
                 ]
             );

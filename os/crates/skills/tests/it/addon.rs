@@ -358,8 +358,6 @@ fn the_program(on: bool) -> (Vec<AddonProposal>, Vec<SkillEvent>, bool) {
     for (flag, path) in [
         ("--dir", root.join("skills")),
         ("--bus-root", root.join("bus")),
-        ("--gaze-socket", root.join("gaze.sock")),
-        ("--mood-socket", root.join("mood.sock")),
         ("--actions-socket", root.join("actions.sock")),
         ("--say-socket", root.join("say.sock")),
     ] {

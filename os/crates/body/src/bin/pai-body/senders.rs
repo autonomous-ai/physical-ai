@@ -6,9 +6,8 @@
 //!
 //! - A sender the body cannot name is dropped and counted, never let through.
 //! - What a sender may ask depends on its unit: a mood or a named gesture
-//!   from the voice, control, skills, the action layer, the PhysicalAI SDK's
-//!   bridge or root;
-//!   a whole move from skills, control and the bridge only.
+//!   from the voice, control, the action layer, the PhysicalAI SDK's bridge or
+//!   root; a whole move from control and the bridge only.
 //! - How much a request may claim (its priority, `replace`) is the unit's
 //!   ceiling, not what the payload says; a claim above it is clamped.
 
@@ -21,7 +20,6 @@ use std::time::{Duration, Instant};
 pub(super) enum Unit {
     Voice,
     Control,
-    Skills,
     /// The PhysicalAI SDK's bridge (`body/mood` for an app): the PhysicalAI SDK is fully
     /// open in developer mode, so a whole move and a stamped request pass.
     Bridge,
@@ -35,7 +33,6 @@ impl Unit {
         match name {
             "pai-voice.service" => Some(Self::Voice),
             "pai-control.service" => Some(Self::Control),
-            "pai-skills.service" => Some(Self::Skills),
             "pai-bridge.service" => Some(Self::Bridge),
             "pai-act.service" => Some(Self::Act),
             _ => None,
@@ -200,9 +197,9 @@ impl Judge {
     pub fn ceiling(who: Who) -> Ceiling {
         match who {
             // As today's effective level: a request with no priority is the
-            // conversation's, and skills and control may claim it. What they
+            // conversation's, and control may claim it. What they
             // claim above it (safety, person) is the body's and the person's.
-            Who::Part(Unit::Skills | Unit::Control | Unit::Bridge) => Ceiling {
+            Who::Part(Unit::Control | Unit::Bridge) => Ceiling {
                 priority: Priority::Conversation,
                 replace: true,
             },

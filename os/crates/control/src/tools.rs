@@ -15,10 +15,10 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use pai_body::bus_out::JOINTS;
 use pai_bus::{Bus, service::Calls};
 use pai_msgs::{
-    ActAskReply, ActFrom, ActRequest, ActionKind, BodyMoveRequest, ConsentState, GateSenses,
-    JointState, ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller,
-    ServicesLinkedReply, ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume,
-    TasksProgress, ToolCaller, Went, WorkStatus,
+    ActAskReply, ActFrom, ActRequest, ActionKind, ConsentState, GateSenses, JointState,
+    ReportsState, RobotOutcome, RobotTool, ScheduleAsker, ScheduleCaller, ServicesLinkedReply,
+    ServicesLinkedRequest, SetupLanguage, SetupVoice, SpeakerVolume, TasksProgress, ToolCaller,
+    Went, WorkStatus,
     camera_glimpse::{self, Glimpse},
     status, timer_tool,
 };
@@ -280,21 +280,11 @@ impl Tools {
         let mut done = Vec::new();
         for asked in args["moves"].as_array().into_iter().flatten() {
             let name = asked["name"].as_str().unwrap_or_default();
-            // The body's own word for the lowest stand.
-            let body = if name == "sit" {
-                BodyMoveRequest::FOLD
-            } else {
-                name
-            };
+            let (body, share) = pai_msgs::body_move(name);
             let level = asked.get("level").cloned();
-            let args = level.map(|level| ("level".to_owned(), level));
-            match self.act(
-                call,
-                ActionKind::Body,
-                body,
-                args.into_iter().collect(),
-                true,
-            ) {
+            let args = (level.map(|level| ("level".to_owned(), level)).into_iter())
+                .chain(share.map(|share| (ActRequest::SHARE.to_owned(), json!(share))));
+            match self.act(call, ActionKind::Body, body, args.collect(), true) {
                 Ended::Done(_) | Ended::Lit(..) => done.push(name),
                 Ended::Not(why, _) => {
                     let mut said = failed(&why);
@@ -968,17 +958,19 @@ pub(crate) mod tests {
     fn a_row_of_moves_is_answered_once_the_last_has_ended() {
         let act = Act::new(Duration::from_millis(80), given, did);
         let began = Instant::now();
-        let moves = json!({"moves": [{"name": "nod"}, {"name": "sit", "level": 2}]});
+        let moves =
+            json!({"moves": [{"name": "nod"}, {"name": "sit", "level": 2}, {"name": "lower"}]});
         let said = act.call(Some(7), "move", &moves);
         assert_eq!(
             said,
-            json!({"ok": true, "result": {"done": ["nod", "sit"]}})
+            json!({"ok": true, "result": {"done": ["nod", "sit", "lower"]}})
         );
-        assert!(began.elapsed() >= Duration::from_millis(160));
+        assert!(began.elapsed() >= Duration::from_millis(240));
         let asked = act.asked();
         let whats: Vec<_> = asked.iter().map(|a| a.action.what.as_str()).collect();
-        assert_eq!(whats, ["nod", BodyMoveRequest::FOLD]);
+        assert_eq!(whats, ["nod", "fold", "stand"]);
         assert_eq!(asked[1].action.args["level"], json!(2));
+        assert_eq!(asked[2].share(), Some(60));
         // Who asks and for what work is the door's word.
         assert!(
             asked
