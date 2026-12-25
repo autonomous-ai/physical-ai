@@ -210,6 +210,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
         return;
     };
     let n = lines.fetch_add(1, Ordering::SeqCst) + 1;
+    let care = pai_care::said_harm(&words);
     let line = Line {
         line: crate::new_id("h"),
         words,
@@ -219,7 +220,7 @@ async fn chat(mut stream: TcpStream, body: &[u8], mind: Arc<Mind>, lines: &Atomi
         start_us: crate::clock::now_us(),
         cut: None,
         earlier: Vec::new(),
-        care: false,
+        care,
         was: None,
         early: false,
     };
