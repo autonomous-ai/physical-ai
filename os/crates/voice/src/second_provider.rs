@@ -6614,11 +6614,15 @@ async fn spoken(
                     };
                     let words = persons_words(&shared, request, &words, &said, &marks);
                     if !words.trim().is_empty() {
-                        so_far(request, &words, whole_until);
-                        told = true;
+                        // Words of self-harm are answered as soon as the
+                        // line is over (contract 0.153): whether it is waits
+                        // for nobody's judgement.
+                        let ask = whole_until.filter(|_| !crate::care_line::said_harm(&words));
+                        so_far(request, &words, ask);
+                        told = ask.is_some();
                     }
                 }
-                // No words: nobody can be asked about them.
+                // No words, or none to ask about.
                 if let Some(until_us) = whole_until
                     && !pause.words_told(told)
                 {

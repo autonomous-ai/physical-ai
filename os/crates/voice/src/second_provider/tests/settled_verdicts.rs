@@ -1653,6 +1653,13 @@ async fn a_pause_in_an_open_line_is_always_answered() {
             true,
             vec![Finished::No, Finished::Yes],
         ),
+        // A mind that would say "not finished" is not asked of words of
+        // self-harm: the sound ends such a line, and it is answered at once.
+        (
+            vec![result(Some("I don't want to live anymore and"))],
+            true,
+            vec![Finished::NotKnown],
+        ),
         (vec![result(None)], true, vec![Finished::NotKnown]),
         (vec![], true, vec![Finished::NotKnown]),
         (
@@ -1726,6 +1733,12 @@ async fn a_pause_in_an_open_line_is_always_answered() {
             assert_eq!(
                 told.lock().unwrap().last(),
                 Some(&("Set a timer for".to_owned(), Some(77)))
+            );
+        } else {
+            let told = told.lock().unwrap();
+            assert!(
+                told.iter().all(|(_, until_us)| until_us.is_none() || !runs),
+                "{told:?}"
             );
         }
     }

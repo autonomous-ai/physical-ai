@@ -1146,6 +1146,7 @@ order is kept. A written turn is the same from the chat on.
   5. Answered `no` to the last, a line is over at the longest one may be, as today (120 s).
 
   Every pause taken gets an answer. The worker says `not_known` itself when the line has no words,
+  or words of self-harm (they are answered at once, contract 0.153, so nothing may put off the line's end),
   speech to text doesn't answer in as long as it is given for a line's end, the bus lists no
   `pai-mind`, or no longer the one that was asked (it stopped, crashed or began anew), or the hearing didn't say the words after all
   (`pause_judged::nobody_asked`); the coordinator, when the line's session is gone or its

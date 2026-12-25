@@ -105,7 +105,7 @@ async fn the_words_up_to_a_pause_are_whole_only_once_all_are_in() {
 /// What the bus says reaches the lines: which mind runs, and its answers.
 #[test]
 fn the_mind_and_its_answers_are_read_from_the_bus() {
-    let root = Path::new("/tmp").join(format!("vp-{}", std::process::id()));
+    let root = Path::new("/tmp").join(format!("vj-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let answers = start(&root).unwrap();
     assert_eq!(answers.minds(), []);
