@@ -96,10 +96,10 @@
 //! change. Played as fast as it can go, ten minutes take a few seconds.
 use pai_bus::{Bus, Publisher, Subscriber};
 use pai_msgs::{
-    Activity, BodyLimits, CallKind, Called, CalledWhy, EyesNear, Face, Faces, FacesAged,
-    JointLimits, JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest,
-    MutedBy, NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses,
-    SoundScores, SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard,
+    Activity, BodyLimits, Called, CalledWhy, EyesNear, Face, Faces, FacesAged, JointLimits,
+    JointState, MindHearReply, MindHearRequest, MindWordsReply, MindWordsRequest, MutedBy,
+    NameHeard, OwnVoiceEvidence, RoomActivity, RoomPresence, SeenBy, SoundClasses, SoundScores,
+    SoundWindow, Speaking, SpeakingFrom, SpeakingState, Speech, StoodUp, StopHeard, StopWord,
     SuddenSound, VoiceMute,
 };
 use serde_json::{Value, json};
@@ -307,7 +307,7 @@ pub enum Act {
     Sit,
     Say(String),
     /// The stop model hears a stop or a pause in the sound, and which, when it can tell.
-    StopSound(Option<CallKind>),
+    StopSound(Option<StopWord>),
     /// Talking until this scene time.
     Talk(Duration),
     /// Saying a line from now until this scene time, when its words are heard.
@@ -390,8 +390,8 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
             ("sit", "") => Act::Sit,
             ("say", text) if !text.is_empty() => Act::Say(text.to_owned()),
             ("stop", "sound") => Act::StopSound(None),
-            ("stop", "sound stop") => Act::StopSound(Some(CallKind::Stop)),
-            ("stop", "sound pause") => Act::StopSound(Some(CallKind::Pause)),
+            ("stop", "sound stop") => Act::StopSound(Some(StopWord::Stop)),
+            ("stop", "sound pause") => Act::StopSound(Some(StopWord::Pause)),
             ("talk", until) => match time_of(until) {
                 Some(until) if until > at => Act::Talk(until),
                 _ => return Err(bad("talk takes the time the talk ends, after its own")),
@@ -1113,18 +1113,15 @@ pub fn play_with(
                     };
                     out.heard.publish_json(now_us, &begun)?;
                 }
-                Act::StopSound(kind) => {
+                Act::StopSound(word) => {
                     if let Some(stop) = &mut out.stop {
+                        // Sent as `pai-stop` sends it: a `Value` would write the score as 0.949999988079071.
                         let heard = StopHeard {
                             score: 0.95,
                             ago_ms: 0,
-                            word: None,
+                            // Which one, when the model can tell: `pai-mind` reads it beside the score.
+                            word: *word,
                         };
-                        let mut heard = serde_json::to_value(heard)?;
-                        // Which one, when the model can tell: `pai-mind` reads it beside the score.
-                        if let Some(kind) = kind {
-                            heard["word"] = serde_json::to_value(kind)?;
-                        }
                         stop.publish_json(now_us, &heard)?;
                     }
                 }
@@ -2552,6 +2549,7 @@ mod tests {
             while let Some(message) = sounds.recv(Duration::ZERO).unwrap() {
                 message.parse::<StopHeard>().unwrap().check().unwrap();
                 let heard = message.parse::<Value>().unwrap();
+                assert_eq!(heard["score"], 0.95, "as `pai-stop` writes it");
                 words.push(heard["word"].as_str().map(str::to_owned));
             }
             true
