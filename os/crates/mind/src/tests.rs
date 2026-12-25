@@ -8672,6 +8672,7 @@ async fn an_answer_just_given_goes_with_the_other_last_lines() {
     for (whole, minutes, told) in [(true, 9, 1), (true, 11, 0), (false, 11, 0)] {
         let over_us = crate::clock::now_us().saturating_sub(minutes * 60_000_000);
         *mind.just_said.lock().unwrap() = Some(crate::JustSaid {
+            said_us: over_us.saturating_sub(4_000_000).max(1),
             began_us: over_us.saturating_sub(2_000_000).max(1),
             over_us,
             text: "On the shelf.".to_owned(),
@@ -8679,6 +8680,24 @@ async fn an_answer_just_given_goes_with_the_other_last_lines() {
         });
         let own = mind.last_lines(&[]).await;
         assert_eq!(own.len(), told, "{minutes} min: {own:?}");
+    }
+}
+
+/// "Forget about the picnic", and the lamp says "The picnic is gone.": the answer names it, so it
+/// goes with what was said before the forget (tests-9674's `seam-forget`, 25 Dec). The answer to a
+/// line said after the forget stays.
+#[tokio::test]
+async fn the_answer_to_a_line_from_before_a_forget_goes_with_it() {
+    for (said_s, told) in [(5, 0), (1, 1)] {
+        let turns = vec![Turn::says(&["The picnic is gone."])];
+        let (mind, _, room, ..) = in_a_room(Room::default(), Some(Went::Did), turns);
+        let forgot_us = crate::clock::now_us().saturating_sub(3_000_000);
+        room.forgot_us.store(forgot_us, Ordering::SeqCst);
+        mind.hear_aloud(said_ago("h-1.2-3", "forget about the picnic", said_s))
+            .await
+            .expect("answered");
+        let own = mind.last_lines(&["h-1.2-3".to_owned()]).await;
+        assert_eq!(own.len(), told, "said {said_s} s ago: {own:?}");
     }
 }
 
