@@ -117,7 +117,7 @@ pub const PRODUCT: &[(&str, &str)] = &[
     embedded!("pai-learn.service"),
     // Brain v3's shared action layer: one turn for each device, by rank (docs/act.md), in pai-choice's place.
     embedded!("pai-act.service"),
-    // Brain v3's mind: the talker, which answers every line the voice hands it on `mind/hear`
+    // Brain v3's mind: the talker, which answers every line said to the lamp
     // (docs/mind.md). In the product since ruling 1 of 23 Dec 2026, from its crate's folder.
     embedded!("pai-mind.service"),
     // The Dec 22 design's stream, which thinks all the time (docs/thought.md).

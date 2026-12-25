@@ -99,15 +99,6 @@ pub const DEEPSEEK_BASE_URL: &str = pai_msgs::own_model::DEEPSEEK_API;
 /// DeepSeek through it too, with no `deepseek_base_url` ([`relay_deepseek`]).
 pub(crate) const COMPANY_RELAY_HOST: &str = "campaign-api.autonomous.ai";
 
-/// Whether `url` is the company relay's (`https` on [`COMPANY_RELAY_HOST`]):
-/// only such a chat may go compressed (#9658), never
-/// a developer's own key set as `llm_base_url` (pai-sim's own-keys mode).
-pub(crate) fn on_company_relay(url: &str) -> bool {
-    url.strip_prefix("https://")
-        .and_then(|rest| rest.split('/').next())
-        .is_some_and(|host| host == COMPANY_RELAY_HOST)
-}
-
 /// DeepSeek through the relay `llm_base_url` names, when it is the
 /// company's: `…/api/v1/ai` gives `…/api/v1/ai/v1/deepseek`, as `/v1` is
 /// added to its other services (`net::openai_base`). Lamps carry no provider
@@ -292,34 +283,44 @@ pub const GEMINI_SPEECH_MODEL: &str = pai_msgs::own_voice::GEMINI_SPEECH_MODEL;
 /// The agent adapter is local to this lamp, independent of the cloud relay.
 pub const AGENT_URL_ENV: &str = "PAI_SECOND_AGENT_URL";
 
-/// The address that hands the line to `pai-mind` on the bus, by `mind/hear`:
-/// the one way the voice reaches the mind. The loopback chat door it used
-/// before `mind/hear` is gone, so no other address is taken.
-pub const MIND_ON_THE_BUS: &str = "bus:mind/hear";
 /// The address of a mind that hears lines on the bus itself and answers in
-/// `voice/say`'s pieces (contract 0.153): the voice asks it for nothing.
+/// `voice/say`'s pieces (contract 0.153): the voice asks it for nothing. The
+/// one way the voice has its answers, so no other address is taken.
 pub const TALKS_ON_THE_BUS: &str = "bus:voice/say";
 
-/// Where the agent is: the mind on the bus, by one of two ways. Checked
-/// as a literal, so no alias or normalisation can change where spoken words go.
+/// Where the agent is: the mind on the bus. Checked as a literal, so no alias
+/// or normalisation can change where spoken words go.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum AgentUrl {
-    /// [`MIND_ON_THE_BUS`].
-    Mind,
-    /// [`TALKS_ON_THE_BUS`].
-    Talks,
+pub(crate) struct AgentUrl;
+
+/// Why the voice does not start with no mind configured: it hears and
+/// speaks, and `pai-mind` alone answers.
+pub(crate) fn no_mind() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        format!(
+            "{AGENT_URL_ENV} must be {TALKS_ON_THE_BUS}: pai-mind alone answers, and the voice does not start without it"
+        ),
+    )
+}
+
+/// Whether [`AGENT_URL_ENV`]'s `value` names the mind; refused unset, empty
+/// ([`no_mind`]) or with anything else.
+pub(crate) fn mind_configured(value: Option<&std::ffi::OsStr>) -> io::Result<()> {
+    match value.filter(|value| !value.is_empty()) {
+        Some(value) if value == TALKS_ON_THE_BUS => Ok(()),
+        _ => Err(no_mind()),
+    }
 }
 
 impl AgentUrl {
     fn parse(value: &str) -> io::Result<Self> {
-        match value {
-            MIND_ON_THE_BUS => return Ok(Self::Mind),
-            TALKS_ON_THE_BUS => return Ok(Self::Talks),
-            _ => {}
+        if value == TALKS_ON_THE_BUS {
+            return Ok(Self);
         }
         Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "expected bus:mind/hear or bus:voice/say (the loopback chat door is gone)",
+            "expected bus:voice/say (the loopback chat door and mind/hear are gone)",
         ))
     }
 }
@@ -720,9 +721,6 @@ fn load_reporting(path: &Path) -> io::Result<(SecondConfig, Option<String>)> {
 
 /// Where systemd gives a unit its credentials (`LoadCredential=`).
 pub const CREDENTIALS_ENV: &str = "CREDENTIALS_DIRECTORY";
-/// The voice unit's credential for DeepSeek's own API
-/// (`LoadCredential=deepseek.key:/etc/pai/voice/deepseek.key`).
-pub const DEEPSEEK_CREDENTIAL: &str = "deepseek.key";
 /// The voice unit's credential for Google's Gemini API, for
 /// `PAI_SECOND_CHAT=gemini` and `PAI_SECOND_SPEECH=gemini`
 /// (`LoadCredential=gemini.key:/etc/pai/voice/gemini.key`).
@@ -785,29 +783,7 @@ pub const ANTHROPIC_BASE_URL: &str = pai_msgs::own_model::ANTHROPIC_API;
 /// A model's name as it goes in a request's body (`pai_msgs::own_model`).
 use pai_msgs::own_model::fits_model;
 
-impl SecondConfig {
-    /// The route as it is without the person's own OpenAI-compatible model:
-    /// the lamp's own chat, for the search and the memory's passes, which
-    /// only DeepSeek's own API and the relay serve (#8362). The voice stays
-    /// as it is.
-    pub fn lamps_own(&self) -> std::borrow::Cow<'_, Self> {
-        match &self.hosted.lamps_own {
-            Some(hosted) => {
-                let mut config = self.clone();
-                config.hosted = Hosted {
-                    lamps_voice: self.hosted.lamps_voice.clone(),
-                    own_gemini_voice: self.hosted.own_gemini_voice.clone(),
-                    own_pcm_voice: self.hosted.own_pcm_voice.clone(),
-                    lamps_own: None,
-                    own_chat: None,
-                    ..(**hosted).clone()
-                };
-                std::borrow::Cow::Owned(config)
-            }
-            None => std::borrow::Cow::Borrowed(self),
-        }
-    }
-}
+impl SecondConfig {}
 /// The person's ElevenLabs key and voice ID (#8367), beside the others.
 pub const OWN_ELEVENLABS_KEY: &str = "own_elevenlabs.key";
 pub const OWN_ELEVENLABS_VOICE: &str = "own_elevenlabs.voice";
@@ -1649,10 +1625,8 @@ mod tests {
                 .with_environment(|name| (name == AGENT_URL_ENV).then(|| url.into()))
         };
         assert!(read("").unwrap().agent_url.is_none());
-        let mind = read(MIND_ON_THE_BUS).unwrap().agent_url;
-        assert_eq!(mind, Some(AgentUrl::Mind));
         let talks = read(TALKS_ON_THE_BUS).unwrap().agent_url;
-        assert_eq!(talks, Some(AgentUrl::Talks));
+        assert_eq!(talks, Some(AgentUrl));
         // The loopback chat door is gone: its addresses are refused like any other.
         for url in [
             "http://127.0.0.1:8765/v1",
@@ -1662,7 +1636,8 @@ mod tests {
             "http://10.0.0.1:8765/v1",
             "http://secret@127.0.0.1:8765/v1",
             "http://127.0.0.1:8765/v1?secret",
-            "bus:mind/hear/",
+            "bus:mind/hear",
+            "bus:voice/say/",
             "bus:mind/moment",
         ] {
             let err = read(url).unwrap_err().to_string();
@@ -1750,84 +1725,6 @@ mod tests {
             let (_, config) = written("hosted-refused", extra);
             assert!(load_from_path(&config).is_err(), "{extra}");
         }
-    }
-
-    /// #2094: the person's keys, absent, present and removed, give the
-    /// relay, their own and the relay again; off, they are never read; one
-    /// that can't be read is passed over; no line holds a key or the URL.
-    /// El's P1 on #2978: the product's own `second.json`, as `lamp-update`
-    /// places it (the file a round keeps from an older updater is the same),
-    /// reaches DeepSeek through the company relay with no
-    /// `PAI_SECOND_DEEPSEEK_BASE_URL`, and its chat may be routed near
-    /// (#2882). An own key over it keeps the relay to fall back to (El's
-    /// P2). Another host gets nothing; a `deepseek_base_url` or the
-    /// variable goes over the default.
-    #[test]
-    fn the_company_relay_reaches_deepseek_through_itself() {
-        const RELAY: &str = "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek";
-        assert_eq!(
-            relay_deepseek("https://campaign-api.autonomous.ai/api/v1/ai").as_deref(),
-            Some(RELAY)
-        );
-        assert_eq!(
-            relay_deepseek("https://campaign-api.autonomous.ai/api/v1/ai/").as_deref(),
-            Some(RELAY)
-        );
-        assert_eq!(relay_deepseek("https://llm.example.invalid/v1"), None);
-        assert_eq!(
-            relay_deepseek("http://campaign-api.autonomous.ai/api/v1/ai"),
-            None
-        );
-        assert_eq!(
-            relay_deepseek("https://campaign-api.autonomous.ai.example.invalid/ai"),
-            None
-        );
-        // The product's file, its key at a test path.
-        let folder = directory("product-relay-deepseek");
-        let llm = folder.join("credential");
-        private(&llm, "relay-secret\n");
-        let product = include_str!("../../../deploy/product/settings/second.json")
-            .replace("/etc/pai/voice/credential", &llm.display().to_string());
-        let file = folder.join("second.json");
-        private(&file, &product);
-        let route = load_from_path(&file).unwrap();
-        assert_eq!(route.hosted.deepseek_base_url.as_deref(), Some(RELAY));
-        assert_eq!(route.pinned, Pinned::default());
-        let deepseek = crate::second_provider::worker::RouteFlags {
-            chat: Some(crate::second_provider::worker::ChatRoute::DeepSeek),
-            ..Default::default()
-        };
-        assert!(crate::second_provider::worker::relay_routable(&route, deepseek, None).chat);
-        // Its key is the relay's, with no deepseek.key (El's P3).
-        assert_eq!(
-            crate::second_provider::worker::deepseek_key(&route, None)
-                .unwrap()
-                .expose(),
-            "relay-secret"
-        );
-        // An own key over it: the relay to fall back to.
-        let units = directory("product-relay-own");
-        private(&units.join(OWN_DEEPSEEK_KEY), "sk-own-2978-000000000000\n");
-        let (own, _) = route.clone().with_own_keys(true, Some(units.as_os_str()));
-        assert_eq!(
-            own.hosted.deepseek_base_url.as_deref(),
-            Some(DEEPSEEK_BASE_URL)
-        );
-        assert_eq!(own.hosted.relay_deepseek_base_url.as_deref(), Some(RELAY));
-        // A file's own address, or the variable, goes over the default.
-        let named = product.replace(
-            "\"tts_provider\"",
-            "\"deepseek_base_url\":\"https://other.example.invalid/deepseek\",\"tts_provider\"",
-        );
-        private(&file, &named);
-        assert_eq!(
-            load_from_path(&file)
-                .unwrap()
-                .hosted
-                .deepseek_base_url
-                .as_deref(),
-            Some("https://other.example.invalid/deepseek")
-        );
     }
 
     #[test]
@@ -2610,13 +2507,11 @@ mod tests {
         let key = unit_credential(Some(directory.as_os_str()), GEMINI_CREDENTIAL).unwrap();
         assert_eq!(key.expose(), "g-secret");
         assert_eq!(format!("{key:?}"), "Key([REDACTED])");
-        let missing = unit_credential(Some(directory.as_os_str()), DEEPSEEK_CREDENTIAL)
+        let missing = unit_credential(Some(directory.as_os_str()), "absent.key")
             .unwrap_err()
             .to_string();
-        assert!(missing.contains("deepseek.key"), "{missing}");
-        let unset = unit_credential(None, DEEPSEEK_CREDENTIAL)
-            .unwrap_err()
-            .to_string();
+        assert!(missing.contains("absent.key"), "{missing}");
+        let unset = unit_credential(None, "absent.key").unwrap_err().to_string();
         assert!(unset.contains("CREDENTIALS_DIRECTORY"), "{unset}");
         assert!(
             unit_credential(Some(std::ffi::OsStr::new("relative")), GEMINI_CREDENTIAL).is_err()
@@ -2804,10 +2699,7 @@ mod tests {
             assert_eq!(spoken.tts_model.as_deref(), Some(model), "{code}");
             assert_eq!(spoken.tts_voice.as_deref(), Some(voice), "{code}");
         }
-        assert!(crate::second_provider::speech_tags::read_by(
-            "eleven_v4_turbo",
-            None
-        ));
+
         // OpenAI's voice keeps its own model and voice; only the hearing changes.
         let (_, openai) = written("language-openai", "");
         fs::write(&file, "ja").unwrap();
@@ -3003,21 +2895,5 @@ mod loopback_tests {
                 pai_msgs::own_voice::ENVIRONMENT
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod company_relay_tests {
-    #[test]
-    fn only_https_on_the_company_relays_host_is_the_relay() {
-        use super::on_company_relay as on;
-        assert!(on("https://campaign-api.autonomous.ai/api/v1/ai"));
-        assert!(on(
-            "https://campaign-api.autonomous.ai/api/v1/ai/v1/deepseek"
-        ));
-        assert!(!on("http://campaign-api.autonomous.ai/api/v1/ai"));
-        assert!(!on("https://api.deepseek.com"));
-        assert!(!on("https://campaign-api.autonomous.ai.example/api"));
-        assert!(!on("https://evil.example/campaign-api.autonomous.ai"));
     }
 }

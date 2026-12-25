@@ -28,6 +28,8 @@ kit needs: see [Publish your app](../os/crates/tasks/script-helper/README.md#pub
 
 ## 0.1.113rc15.dev0 · not released
 
+- What a program still has queued as it ends goes out first: a light given back, or a last `pai.publish`,
+  was lost without `pai.close()` or `pai.flush()`.
 - `python -m pai.sim_worker --brain-demo` plays a scripted story of the lamp's new mind on the simulated bus, for a page that shows it.
 - The simulator speaks with the lamp's new default voice.
 - `mood/state` is gone: the lamp's `energy`, `warmth` and `breath` are in `world/state`'s `self.mood`, and

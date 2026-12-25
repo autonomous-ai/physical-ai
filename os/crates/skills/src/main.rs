@@ -3222,7 +3222,7 @@ fn made_for(
 /// Linux no kernel names a caller, and the virtual lamp's container
 /// (`LAMPOS_CONTAINER=1`, which no product unit sets) runs its parts under
 /// no unit: there this program's own user is taken too, as pai-mind takes
-/// `mind/hear` off Linux and pai-tasks a skill's task in the container.
+/// `mind/moment` off Linux and pai-tasks a skill's task in the container.
 fn skills_run_callers() -> Vec<pai_bus::Writer> {
     pai_skills::with_own_user(vec![
         // The shared action layer, which carries out the skills the stream and

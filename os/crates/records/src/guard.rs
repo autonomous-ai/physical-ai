@@ -648,10 +648,7 @@ mod implementation {
             | VoiceCommand::TurnTimes
             | VoiceCommand::Stalls
             | VoiceCommand::ProbeCascade
-            | VoiceCommand::ProbeCache
             | VoiceCommand::ProbeTools
-            | VoiceCommand::ProbeReminders
-            | VoiceCommand::ProbeCutIn
             // A typed line handed to the running voice: no output argument.
             | VoiceCommand::Type => None,
             // The voice's workers, by its own list: `second` (the second

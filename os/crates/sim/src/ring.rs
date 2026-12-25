@@ -86,6 +86,8 @@ pub struct Ring {
     taken: u64,
     moving: Option<Moving>,
     shown: Option<Light>,
+    /// The person's own light as last said.
+    own_said: Option<Light>,
     last_said_us: u64,
     last_mark_said: std::collections::HashMap<String, u64>,
     /// Each held mark's asker and when its claim lapses.
@@ -149,6 +151,7 @@ impl Ring {
             taken: 0,
             moving: None,
             shown: None,
+            own_said: None,
             last_said_us: 0,
             last_mark_said: Default::default(),
             marks_held: Default::default(),
@@ -323,15 +326,17 @@ impl Ring {
             (None, None) => [colour_of(&light); PIXELS],
         };
         self.moving = moving;
-        let changed = self.shown.as_ref() != Some(&light);
+        // As the real ring: the person's own light, whatever is shown over it, and said at once when
+        // it changes, though what is drawn stays as it was.
+        let own = self.person.clone().unwrap_or_else(rest);
+        let changed = self.shown.as_ref() != Some(&light) || self.own_said.as_ref() != Some(&own);
         if changed || now.saturating_sub(self.last_said_us) >= 1_000_000 {
             self.last_said_us = now;
             self.shown = Some(light.clone());
             let said = json!({"on": light.on, "colour": light.colour, "level": light.level});
             self.drawn.publish_json(now, &said)?;
-            // As the real ring: the person's own light, whatever is shown over it.
-            let own = self.person.clone().unwrap_or_else(rest);
             self.state.publish_json(now, &own)?;
+            self.own_said = Some(own);
         }
         // The marks: each held mark stays drawn until its claim lapses, and
         // the ring says so every 250 ms, as long as it draws it.
@@ -682,6 +687,16 @@ mod tests {
         };
         assert_eq!(said("light/drawn").colour, "blue");
         assert_eq!(said(Light::TOPICS[1]), rest());
+        // The person's changes under one that stays over it: said in the next look, not a second on.
+        ring.held[0].request.claim.priority = pai_msgs::Priority::Person;
+        let mut own = bus
+            .publisher_declared(Light::TOPICS[0], &Light::declaration(), "test")
+            .unwrap();
+        let pink = Light::new(true, "pink", 2).unwrap();
+        own.publish_json(now_us, &pink).unwrap();
+        ring.step(&clock).unwrap();
+        assert_eq!(said("light/drawn").colour, "blue");
+        assert_eq!(said(Light::TOPICS[1]), pink);
         let _ = std::fs::remove_dir_all(&root);
     }
 

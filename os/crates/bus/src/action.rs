@@ -98,6 +98,12 @@ struct Active {
 
 impl Active {
     fn owned_by(&self, caller: &Caller) -> bool {
+        // Off Linux (the simulator on a developer's machine) no kernel names a
+        // unit: the goal is then its own process's. Never built for Linux.
+        #[cfg(not(target_os = "linux"))]
+        if self.owner.unit.is_none() && caller.unit.is_none() {
+            return self.owner.pid == caller.pid && self.owner.uid == caller.uid;
+        }
         self.owner.unit.is_some() && self.owner.unit == caller.unit && self.owner.uid == caller.uid
     }
 }

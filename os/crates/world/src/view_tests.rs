@@ -3254,6 +3254,24 @@ fn a_line_does_not_wait_for_its_judgment() {
     assert!(heard.words.is_none());
 }
 
+/// An answer said in pieces has its end told as it is cut, and its words only once the other's line
+/// is over: the end gives way, so the answer is on the list once.
+#[test]
+fn a_cut_answers_end_gives_way_to_its_words_when_they_come() {
+    use WorldEventKind::{Outcome, Said};
+    let mut run = Replay::new();
+    let end = act("a-1", "say.mind", "cut", T0);
+    run.feed(Input::Outcome, "voice", T0, end);
+    assert_eq!(listed(&mut run), [named(1, Outcome, "a-1")]);
+    let nod = act("a-2", "move.nod", "did", T0 + S);
+    run.feed(Input::Outcome, "body", T0 + S, nod);
+    let words = spoke("Once upon a time", Some("l-1"), "a-1", true);
+    run.feed(Input::Line, "voice", T0 + 2 * S, words);
+    let once = [named(2, Outcome, "a-2"), named(3, Said, "a-1")];
+    assert_eq!(listed(&mut run), once);
+    assert!(run.world.happened().entries[1].said.as_ref().unwrap().cut);
+}
+
 /// A say that was never spoken, or cut after it began, has its end told; one whose words say that
 /// they were cut has not, whichever is read first.
 #[test]

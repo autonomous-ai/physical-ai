@@ -31,7 +31,6 @@ const MOST_TTL: u64 = 3600;
 /// the service's own address.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Routes {
-    pub chat: Option<String>,
     pub speech: Option<String>,
     pub listening: Option<String>,
     pub gemini: Option<String>,
@@ -42,8 +41,7 @@ impl Routes {
     pub fn told(&self) -> String {
         let near = |route: &Option<String>| if route.is_some() { "near" } else { "normal" };
         format!(
-            "routes: chat {}, speech {}, listening {}, gemini {}",
-            near(&self.chat),
+            "routes: speech {}, listening {}, gemini {}",
             near(&self.speech),
             near(&self.listening),
             near(&self.gemini)
@@ -95,7 +93,6 @@ pub fn read(answer: Result<Value>) -> Read {
         }
     };
     let routes = Routes {
-        chat: route("chat"),
         speech: route("speech"),
         listening: route("listening"),
         gemini: route("gemini"),
@@ -300,7 +297,7 @@ mod tests {
         let all_null = json!({"status": 1, "data": {"chat": null, "speech": null,
             "listening": null, "gemini": null, "ttl_seconds": 600}});
         assert_eq!(routes(all_null), (Routes::default(), TTL, Vec::new()));
-        for name in ["chat", "speech", "listening", "gemini"] {
+        for name in ["speech", "listening", "gemini"] {
             let mut data = json!({"chat": null, "speech": null, "listening": null,
                 "gemini": null, "ttl_seconds": 600});
             data[name] = json!(format!("{NEAR}/{name}"));
@@ -308,10 +305,6 @@ mod tests {
             assert!(refused.is_empty());
             let near = Some(format!("{NEAR}/{name}"));
             let want = match name {
-                "chat" => Routes {
-                    chat: near,
-                    ..Routes::default()
-                },
                 "speech" => Routes {
                     speech: near,
                     ..Routes::default()
@@ -381,7 +374,7 @@ mod tests {
             json!(7),
         ] {
             let (got, _, refused) = routes(json!({"status": 1, "data": {
-                "chat": bad, "speech": NEAR, "listening": null}}));
+                "chat": null, "speech": NEAR, "listening": bad}}));
             assert_eq!(
                 got,
                 Routes {
@@ -390,7 +383,7 @@ mod tests {
                 },
                 "{bad}"
             );
-            assert_eq!(refused, ["chat"]);
+            assert_eq!(refused, ["listening"]);
         }
     }
 
@@ -454,14 +447,11 @@ mod tests {
     #[test]
     fn the_journal_names_no_address() {
         let told = Routes {
-            chat: Some(NEAR.into()),
+            speech: Some(NEAR.into()),
             ..Routes::default()
         }
         .told();
-        assert_eq!(
-            told,
-            "routes: chat near, speech normal, listening normal, gemini normal"
-        );
+        assert_eq!(told, "routes: speech near, listening normal, gemini normal");
         assert_eq!(
             url("https://campaign-api.autonomous.ai/api/v1/ai"),
             "https://campaign-api.autonomous.ai/api/v1/ai/v1/relay/routes"

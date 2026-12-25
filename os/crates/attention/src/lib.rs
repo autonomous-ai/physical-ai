@@ -323,6 +323,8 @@ pub struct Attention {
     seen: BTreeMap<String, Seen>,
     /// Who called, and when.
     called: Option<(String, u64)>,
+    /// When the newest call was heard, if nobody was seen to have made it yet.
+    called_unseen: Option<u64>,
     /// Who the name's first sign picked, and when: for [`RISING_US`] they
     /// alone are `called`, and then the line's caller above counts again.
     rising: Option<(String, u64)>,
@@ -490,12 +492,36 @@ impl Attention {
 
     /// The lamp's name heard at `at_us`: who called is the face seen then
     /// whose mouth is speaking, else the one looking at the lamp, else the
-    /// largest. Nobody in view: no caller.
+    /// largest. Nobody in view: the call waits for them ([`Self::caller_seen`]).
     pub fn name_heard(&mut self, at_us: u64) {
-        if let Some(caller) = self.caller(at_us) {
+        let caller = self.caller(at_us);
+        self.called_unseen = caller.is_none().then_some(at_us);
+        if let Some(caller) = caller {
             self.called = Some((caller, at_us));
             // The line's call takes over from the glance.
             self.rising = None;
+        }
+    }
+
+    /// A call nobody was seen to make is whose face comes into view while it lasts: it lasts as
+    /// any call does, from when it was heard. Somebody far off who neither speaks nor looks at the
+    /// lamp is passing by.
+    fn caller_seen(&mut self, now_us: u64) {
+        let Some(at) = self.called_unseen else {
+            return;
+        };
+        if !self.conversation_open && now_us.saturating_sub(at) > CALLED_US {
+            self.called_unseen = None;
+            return;
+        }
+        let Some(caller) = self.caller(now_us) else {
+            return;
+        };
+        let seen = &self.seen[&caller];
+        let near = self.whose.is_empty() || self.near.contains(&caller);
+        if seen.speaking || seen.facing || near {
+            self.called = Some((caller, at));
+            self.called_unseen = None;
         }
     }
 
@@ -786,6 +812,7 @@ impl Attention {
 
     /// Works the focus out at `now_us`, and forgets faces long gone.
     fn settle(&mut self, now_us: u64) {
+        self.caller_seen(now_us);
         let best = self.best(now_us);
         let current = self.held.as_ref().and_then(|held| {
             let seen = self.seen.get(&held.track)?;
@@ -1061,6 +1088,7 @@ impl Attention {
             work: None,
             piece: None,
             said_us: None,
+            task: None,
         })
     }
 

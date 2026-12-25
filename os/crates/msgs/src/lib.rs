@@ -109,6 +109,8 @@ mod brain_turn;
 pub use brain_turn::*;
 mod brain_act;
 pub use brain_act::*;
+mod robot_tools;
+pub use robot_tools::*;
 mod changed;
 pub use changed::*;
 mod people_topics;

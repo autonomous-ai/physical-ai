@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MomentIn {
     /// A top-level `pai_moment` field, which `pai-mind` reads (the
-    /// contract's `mind/hear` fields, and the world view's part). Provisional
+    /// contract's `hearing/line` fields, and the world view's part). Provisional
     /// until Brain Mind's endpoint names it.
     Field,
     /// A system message that tells it in words, for a plain model that knows

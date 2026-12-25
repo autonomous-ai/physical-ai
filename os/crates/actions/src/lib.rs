@@ -54,11 +54,11 @@ pub fn catalog(sound: bool, light: bool) -> Vec<Function> {
         functions.extend([
             plain(
                 "volume_up",
-                "Make your own voice louder by one step, when someone asks you to speak up, be louder or turn yourself up, or says you are too quiet. \"Turn yourself up\" and \"louder\" are your voice; \"turn the light up\" is your light (light_brighter).",
+                "Make your own voice louder by one step, when someone asks you to speak up, be louder or turn yourself up, or says you are too quiet. \"Turn yourself up\" and \"louder\" are your voice; \"turn the light up\" is your light.",
             ),
             plain(
                 "volume_down",
-                "Make your own voice quieter by one step, when someone asks you to keep it down, be quieter, speak more quietly or turn yourself down, or says you are too loud. \"Turn yourself down\" and \"quieter\" are your voice; \"turn the light down\" is your light (light_dimmer). Not for \"softer\" alone: that is your light too, unless they say it of your voice or sound.",
+                "Make your own voice quieter by one step, when someone asks you to keep it down, be quieter, speak more quietly or turn yourself down, or says you are too loud. \"Turn yourself down\" and \"quieter\" are your voice; \"turn the light down\" is your light. Not for \"softer\" alone: that is your light too, unless they say it of your voice or sound.",
             ),
             plain(
                 "volume_mute",
@@ -459,10 +459,8 @@ mod tests {
                 assert!(said(voice).contains(word), "{voice}: {word}");
             }
         }
-        assert!(said("volume_up").contains("\"turn the light up\" is your light (light_brighter)"));
-        assert!(
-            said("volume_down").contains("\"turn the light down\" is your light (light_dimmer)")
-        );
+        assert!(said("volume_up").contains("\"turn the light up\" is your light"));
+        assert!(said("volume_down").contains("\"turn the light down\" is your light"));
         assert!(said("light_brighter").contains("turn the light up"));
         assert!(
             said("light_brighter")
