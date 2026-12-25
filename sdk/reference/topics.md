@@ -6596,7 +6596,7 @@ The private ask `act/ask` (stem `pai_msgs/ActAsk`, stage 1's seam 1), from `pai-
 
 **Type** `pai_msgs/ActLibrary` v1 · **Kind** latest · **Rate** at least every 1 s · **Seen** not seen on the lamp read
 
-Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself), and with 0.221 `voice` (how the voice says the words it is marked on) and `voice_only` (it asks nothing of the body or the light). Read from the files, none of them run, and told again when one changes
+Every act the lamp can do (contract 0.197), from `pai-act.service` alone (`ActLibrary::WRITERS`): `acts`, each `name` (its file's) and `line` (what it shows, the first line its file says of itself), and with 0.221 `voice` (how the voice says the words it is marked on) and `voice_only` (it asks nothing of the body or the light), and with 0.244 `says` (what it says itself as it goes). Read from the files, none of them run, and told again when one changes
 
 Fields of `ActLibrary` (`crates/msgs/src/brain_act.rs`):
 

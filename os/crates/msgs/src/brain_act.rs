@@ -288,8 +288,9 @@ impl NamedAct {
         }
         let most = crate::ThoughtStep::TEXT_MOST;
         check_text("an act's line", &self.line, most, false)?;
-        (self.says.iter())
-            .try_for_each(|words| check_text("what an act says", words, most, false))?;
+        for words in &self.says {
+            check_text("what an act says", words.trim(), most, false)?;
+        }
         match &self.voice {
             Some(voice) => crate::WordMark::check_voice(voice),
             None if self.voice_only => {

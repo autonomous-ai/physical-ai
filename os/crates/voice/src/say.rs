@@ -4957,7 +4957,7 @@ mod tests {
     /// told without them.
     #[test]
     fn an_acts_sound_goes_with_its_tags_and_is_told_without() {
-        let asked = Arc::new(Mutex::new(Vec::new()));
+        let asked = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = Arc::clone(&asked);
         let render: tts_cache::Render = Box::new(move |text: &str| {
             seen.lock().unwrap().push(text.to_owned());
@@ -4972,7 +4972,7 @@ mod tests {
         };
         let ask = |more: &str| {
             let body = format!(
-                r#"{{"skill":"act","text":"[sleepy, soft] Mrrrow?","exact":true,"act":true{more}}}"#
+                r#"{{"skill":"act","text":"[sleepy, soft] Mrrrow?","exact":true,"act":true,"expires_in_ms":9000{more}}}"#
             );
             prepare(parse(&body).unwrap(), &folders, &recordings)
         };
@@ -4985,8 +4985,13 @@ mod tests {
         assert_eq!(now.line.said, told);
         assert_eq!(*asked.lock().unwrap(), ["[sleepy, soft] Mrrrow?"]);
         // Only exact words are an act's, and only an act's are asked for so.
-        assert!(parse(r#"{"skill":"act","text":"Hi.","act":true}"#).is_err());
-        assert!(parse(r#"{"skill":"x","text":"Hi.","exact":true,"made_only":true}"#).is_err());
+        let refused = |body: &str| parse(body).unwrap_err();
+        let why = "act goes only with exact, and made_only only with act";
+        let spoken = r#"{"skill":"act","text":"Hi.","act":true,"expires_in_ms":9000}"#;
+        assert_eq!(refused(spoken), why);
+        let made =
+            r#"{"skill":"x","text":"Hi.","exact":true,"made_only":true,"expires_in_ms":9000}"#;
+        assert_eq!(refused(made), why);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
