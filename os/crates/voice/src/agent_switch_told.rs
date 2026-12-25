@@ -29,13 +29,13 @@ const ENDED_LINE: (&str, [&str; 7]) = (
 
 /// The task news for work the switch ended, in `language`, English for
 /// none, as a written turn the route says as written
-/// (`onboarding::said_as_is`). The lamp's own fixed line, never worded by
+/// (`own_line::said_as_is`). The lamp's own fixed line, never worded by
 /// the chat model: given the line inside a prompt, the model answered a
 /// sound heard just before with its own small talk and the person never
 /// heard it (lamp, Hermes to OpenClaw).
 pub fn ended_note(language: Option<Language>) -> Option<String> {
     let (english, words) = ENDED_LINE;
-    crate::onboarding::said_as_is(language.map_or(english, |language| words[column(language)]))
+    crate::own_line::said_as_is(language.map_or(english, |language| words[column(language)]))
 }
 
 /// The language's place in [`ENDED_LINE`]'s words.

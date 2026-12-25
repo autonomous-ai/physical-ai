@@ -87,12 +87,6 @@ ConfigurationDirectory=pai/voice/own
 ConfigurationDirectoryMode=0700
 LoadCredential=own:/etc/pai/voice/own
 Environment=PAI_THREAD_FILE=/run/pai-voice/thread.json
-Environment=PAI_ONBOARDING_FILE=/var/lib/pai/voice/onboarding/progress.json
-# PAI_ONBOARDING: its why and rules are its row in docs/switches.md (#2843, #3430).
-Environment=PAI_ONBOARDING=on
-# The walk waits for the first update after setup (#6284, docs/onboarding.md "Held for the first update"): one line
-# when a newer build is read, one when it has switched. With setup's and lamp-update's.
-Environment=PAI_FIRST_UPDATE=on
 Environment=PAI_BUS=on
 # PAI_PRIVACY_CONTROLS: its why and rules are its row in docs/switches.md (#1711).
 Environment=PAI_PRIVACY_CONTROLS=on

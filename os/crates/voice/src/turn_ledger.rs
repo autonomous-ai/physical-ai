@@ -270,7 +270,7 @@ pub const LOCAL_WRITES: [&str; 9] = [
 /// lists every literal and named constant passed at a `cancel_reply` call
 /// site, and the reasons a say's guard gives (`cut_why`), so a new one fails
 /// the tests instead of reading as `cancelled_other` for weeks.
-pub const CANCEL_REASONS: [(&str, Terminal); 35] = [
+pub const CANCEL_REASONS: [(&str, Terminal); 32] = [
     ("user_interrupted", Terminal::CancelledPerson),
     ("barge_in", Terminal::CancelledPerson),
     ("asker_stopped", Terminal::CancelledPerson),
@@ -294,9 +294,6 @@ pub const CANCEL_REASONS: [(&str, Terminal); 35] = [
     ("playback_discarded", Terminal::CancelledFault),
     ("service_stopped", Terminal::CancelledOther),
     ("update_give_way", Terminal::CancelledOther),
-    ("onboarding_sentence", Terminal::CancelledOther),
-    ("onboarding_near_call", Terminal::CancelledOther),
-    ("onboarding_face_absent", Terminal::CancelledOther),
     ("not_speech", Terminal::CancelledOther),
     ("nothing_said", Terminal::CancelledOther),
     ("unclear", Terminal::CancelledOther),
@@ -324,16 +321,11 @@ pub fn terminal_known(reason: &str) -> bool {
 
 /// The origin a written turn's basis (`commit_written_turn`'s `basis`) is
 /// admitted as. A basis not listed is `other`; a test lists every one passed.
-pub const WRITTEN_ORIGINS: [(&str, Origin); 19] = [
+pub const WRITTEN_ORIGINS: [(&str, Origin); 14] = [
     ("asked_again", Origin::System),
     ("care_still_here", Origin::System),
     ("update_give_way", Origin::System),
     ("photo_face_ask", Origin::System),
-    ("onboarding_privacy_invitation", Origin::System),
-    ("onboarding_near_call_prompt", Origin::System),
-    ("onboarding_giving_way_invitation", Origin::System),
-    ("onboarding_invitation", Origin::System),
-    ("lamp_leads_setup", Origin::System),
     ("lamp_tells_news", Origin::System),
     ("mind_talk", Origin::System),
     ("run_write_read_back", Origin::System),

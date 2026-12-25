@@ -382,8 +382,6 @@ impl Test {
                 None,
                 None,
                 false,
-                false,
-                false,
                 true,
                 PlayoutStart::default(),
                 &mut self.trace,

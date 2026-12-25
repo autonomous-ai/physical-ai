@@ -1328,8 +1328,6 @@ pub fn voice_of(phase: Option<RingPhase>) -> Voice {
 }
 
 pub struct BusOut {
-    onboarding: Option<Publisher>,
-    last_onboarding: Option<(pai_msgs::OnboardingPending, u64)>,
     state: Publisher,
     heard: Publisher,
     said: Publisher,
@@ -1421,10 +1419,7 @@ impl BusOut {
         match Bus::from_environment().and_then(|bus| {
             // What the owner scope of a reply reads, kept in this process.
             crate::said_scope::keep(bus.clone());
-            Self::on(&bus)?.with_link(&bus)?.with_onboarding(
-                &bus,
-                pai_env::var(crate::onboarding::ENVIRONMENT).ok().as_deref() == Some("on"),
-            )
+            Self::on(&bus)?.with_link(&bus)
         }) {
             Ok(out) => Some(out),
             Err(error) => {
@@ -1437,8 +1432,6 @@ impl BusOut {
     pub fn on(bus: &Bus) -> io::Result<Self> {
         let [heard, said] = Speech::TOPICS;
         Ok(Self {
-            onboarding: None,
-            last_onboarding: None,
             state: bus.publisher_declared(VoiceState::TOPIC, &VoiceState::declaration(), SOURCE)?,
             heard: bus.publisher_declared(heard, &Speech::declaration(), SOURCE)?,
             said: bus.publisher_declared(said, &Speech::declaration(), SOURCE)?,
@@ -1482,38 +1475,6 @@ impl BusOut {
             model_refusing: None,
             device_gone_since_us: None,
         })
-    }
-
-    /// Only enabled onboarding publishes invitation identities. This carries no
-    /// sensor data and never grants microphone or camera authority.
-    pub fn with_onboarding(mut self, bus: &Bus, enabled: bool) -> io::Result<Self> {
-        if enabled {
-            self.onboarding = Some(bus.publisher_declared(
-                pai_msgs::OnboardingPending::TOPIC,
-                &pai_msgs::OnboardingPending::declaration(),
-                SOURCE,
-            )?);
-        }
-        Ok(self)
-    }
-
-    pub fn onboarding_pending(&mut self, value: &pai_msgs::OnboardingPending, now_us: u64) {
-        let Some(out) = self.onboarding.as_mut() else {
-            return;
-        };
-        if value.check().is_err()
-            || self
-                .last_onboarding
-                .as_ref()
-                .is_some_and(|(old, at)| old == value && now_us.saturating_sub(*at) < 500_000)
-        {
-            return;
-        }
-        // Failed publication is retried on the next pass, never counted as an
-        // invitation delivered to the person or consumed by the core skill.
-        if out.publish_json(now_us, value).is_ok() {
-            self.last_onboarding = Some((value.clone(), now_us));
-        }
     }
 
     /// The service began to take in the person's words for turn `request`.
@@ -2631,60 +2592,6 @@ mod tests {
         assert_eq!(
             latest.parse::<VoiceLink>().unwrap(),
             VoiceLink::unavailable(LinkFault::Transport)
-        );
-        let _ = std::fs::remove_dir_all(root);
-    }
-
-    #[test]
-    fn onboarding_is_opt_in_and_retries_publish_only_valid_bounded_identity() {
-        use pai_msgs::{OnboardingInvitation, OnboardingPending, OnboardingStep};
-        let (bus, root) = bus("onboard");
-        let mut pending = OnboardingPending {
-            invitations: vec![OnboardingInvitation {
-                invitation: 7,
-                generation: 2,
-                attempt: 1,
-                step: OnboardingStep::Privacy,
-                ready: true,
-            }],
-            walk: true,
-            ..Default::default()
-        };
-        let mut off = BusOut::on(&bus)
-            .unwrap()
-            .with_onboarding(&bus, false)
-            .unwrap();
-        off.onboarding_pending(&pending, 10);
-        assert!(bus.latest(OnboardingPending::TOPIC).unwrap().is_none());
-        let mut on = BusOut::on(&bus)
-            .unwrap()
-            .with_onboarding(&bus, true)
-            .unwrap();
-        on.onboarding_pending(&pending, 10);
-        let first = bus.latest(OnboardingPending::TOPIC).unwrap().unwrap();
-        assert_eq!(first.parse::<OnboardingPending>().unwrap(), pending);
-        on.onboarding_pending(&pending, 11);
-        assert_eq!(
-            bus.latest(OnboardingPending::TOPIC)
-                .unwrap()
-                .unwrap()
-                .header
-                .seq,
-            first.header.seq
-        );
-        pending.invitations[0].ready = false;
-        on.onboarding_pending(&pending, 12);
-        let stopped = bus.latest(OnboardingPending::TOPIC).unwrap().unwrap();
-        assert!(stopped.header.seq > first.header.seq);
-        pending.invitations[0].invitation = 0;
-        on.onboarding_pending(&pending, 13);
-        assert_eq!(
-            bus.latest(OnboardingPending::TOPIC)
-                .unwrap()
-                .unwrap()
-                .header
-                .seq,
-            stopped.header.seq
         );
         let _ = std::fs::remove_dir_all(root);
     }

@@ -428,217 +428,6 @@ impl GapZeros {
     }
 }
 
-struct LongMakeFinish {
-    owner: TurnOwner,
-    privacy_generation: u64,
-    key: String,
-    deadline_us: u64,
-    sent: bool,
-    acknowledged: bool,
-    timeout_recorded: bool,
-}
-
-impl LongMakeFinish {
-    fn new(owner: TurnOwner, privacy_generation: u64, key: String, now_us: u64) -> Self {
-        Self {
-            owner,
-            privacy_generation,
-            key,
-            deadline_us: now_us.saturating_add(10_000_000),
-            sent: false,
-            acknowledged: false,
-            timeout_recorded: false,
-        }
-    }
-
-    fn acknowledge(&mut self, request: u64, key: &str, now_us: u64) {
-        if self.sent && self.owner.turn() == request && self.key == key && now_us < self.deadline_us
-        {
-            self.acknowledged = true;
-        }
-    }
-
-    fn waits(&self, now_us: u64) -> bool {
-        !self.acknowledged && now_us < self.deadline_us
-    }
-}
-
-/// One pending activation and one bounded tombstone. Revocation clears the
-/// pending work but never grants a second activation in that same turn.
-#[derive(Default)]
-struct LongMakeFinishState {
-    pending: Option<LongMakeFinish>,
-    attempted: Option<TurnOwner>,
-}
-
-impl LongMakeFinishState {
-    fn acknowledge(&mut self, request: u64, key: &str, now_us: u64) {
-        if let Some(pending) = self.pending.as_mut() {
-            pending.acknowledge(request, key, now_us);
-        }
-    }
-
-    fn clear(&mut self) {
-        self.pending = None;
-    }
-}
-
-struct LongMakeBoundary<'a> {
-    enabled: bool,
-    reply: Option<&'a Reply>,
-    speaker_pending: &'a Option<PendingSpeaker>,
-    news: Option<&'a (u64, String)>,
-    snapshot: Snapshot,
-    now_us: u64,
-}
-
-#[derive(Default, Debug, PartialEq, Eq)]
-struct LongMakeWait {
-    waiting: bool,
-    timed_out: Option<u64>,
-}
-
-/// Keep the actual owner until the worker has finished its bounded activation
-/// attempt. The acknowledgement releases this wait; it is never skill-success
-/// evidence. The provider alone may append its separately scoped evidence.
-fn long_make_finish_step(
-    state: &mut LongMakeFinishState,
-    boundary: LongMakeBoundary<'_>,
-    mut send: impl FnMut(&ProviderInput) -> io::Result<()>,
-) -> io::Result<LongMakeWait> {
-    let LongMakeBoundary {
-        enabled,
-        reply,
-        speaker_pending,
-        news,
-        snapshot,
-        now_us,
-    } = boundary;
-    let eligible = reply.zip(news).filter(|(current, (request, key))| {
-        enabled
-            && *request == current.owner.turn()
-            && !key.is_empty()
-            && key.len() <= 160
-            && !key.chars().any(char::is_control)
-            && current.whole_provider_output(speaker_pending)
-            && snapshot.owner() == Some(current.owner)
-            && snapshot.microphone_permission() == Permission::Allowed
-            && snapshot.issued_at().as_micros() <= now_us
-            && now_us < snapshot.expires_at().as_micros()
-    });
-    if state.pending.as_ref().is_some_and(|pending| {
-        eligible.is_none_or(|(current, (_, key))| {
-            current.owner != pending.owner
-                || key != &pending.key
-                || snapshot.microphone_generation() != pending.privacy_generation
-        })
-    }) {
-        state.clear();
-    }
-    if state.pending.is_none()
-        && let Some((current, (_, key))) = eligible
-        && state.attempted != Some(current.owner)
-    {
-        state.attempted = Some(current.owner);
-        state.pending = Some(LongMakeFinish::new(
-            current.owner,
-            snapshot.microphone_generation(),
-            key.clone(),
-            now_us,
-        ));
-    }
-    let Some(pending) = state.pending.as_mut() else {
-        return Ok(LongMakeWait::default());
-    };
-    if !pending.waits(now_us) {
-        let timed_out =
-            (!pending.acknowledged && !pending.timeout_recorded).then_some(pending.owner.turn());
-        pending.timeout_recorded |= timed_out.is_some();
-        return Ok(LongMakeWait {
-            waiting: false,
-            timed_out,
-        });
-    }
-    if !pending.sent {
-        match send(&ProviderInput::LongMakeHeard {
-            request: pending.owner.turn(),
-            privacy_generation: pending.privacy_generation,
-            key: pending.key.clone(),
-        }) {
-            Ok(()) => pending.sent = true,
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
-            Err(error) => return Err(error),
-        }
-    }
-    Ok(LongMakeWait {
-        waiting: true,
-        timed_out: None,
-    })
-}
-
-/// Bounded proof for one admitted input. It is built from original capture
-/// intervals before each block leaves, then consumed only by its correlated
-/// final transcript. The text itself is never retained here.
-#[derive(Clone, Copy, Debug)]
-struct SetupInputProof {
-    privacy_generation: u64,
-    camera_generation: u64,
-    capture: crate::provider_worker::SetupCapture,
-    last_sequence: u64,
-    clear: bool,
-    sent: bool,
-    consumed: bool,
-}
-impl SetupInputProof {
-    fn from_audio(
-        mask: &PlaybackMask,
-        audio: &[ObservedAudio],
-        privacy: (u64, u64),
-    ) -> Option<Self> {
-        let first = audio.first()?;
-        let mut proof = Self {
-            privacy_generation: privacy.0,
-            camera_generation: privacy.1,
-            capture: crate::provider_worker::SetupCapture {
-                first_read_us: first.captured_at_us,
-                last_read_us: first.captured_at_us,
-            },
-            last_sequence: first.sequence,
-            clear: mask.setup_read_is_clear(first),
-            sent: false,
-            consumed: false,
-        };
-        for frame in &audio[1..] {
-            proof.observe(mask, frame);
-        }
-        Some(proof)
-    }
-
-    fn observe(&mut self, mask: &PlaybackMask, frame: &ObservedAudio) {
-        self.clear &= !self.sent
-            && self.last_sequence.checked_add(1) == Some(frame.sequence)
-            && frame.captured_at_us > self.capture.last_read_us
-            && mask.setup_read_is_clear(frame);
-        self.last_sequence = frame.sequence;
-        self.capture.last_read_us = frame.captured_at_us;
-    }
-
-    fn take(&mut self, privacy: (u64, u64), capture: crate::provider_worker::SetupCapture) -> bool {
-        if !self.clear
-            || !self.sent
-            || self.consumed
-            || self.privacy_generation != privacy.0
-            || self.camera_generation != privacy.1
-            || self.capture != capture
-            || !capture.valid()
-        {
-            return false;
-        }
-        self.consumed = true;
-        true
-    }
-}
-
 struct Reply {
     owner: TurnOwner,
     cloud: CloudRequest,
@@ -655,7 +444,6 @@ struct Reply {
     generation_done: bool,
     provider_idle: bool,
     input_sequence: u64,
-    setup_input: Option<SetupInputProof>,
     had_audio: bool,
     final_chunk: Option<u64>,
     playback_gaps: u64,
@@ -695,15 +483,6 @@ struct Reply {
     stayed_quiet: bool,
 }
 impl Reply {
-    /// Whether a mark for this turn can still be sent: its input still
-    /// open to the provider, no End queued or sent. A lamp's own written
-    /// line is its start and end at once, and a local-only turn (#830) or
-    /// an abandoned one is closed: a mark queued for one could never be
-    /// sent and would outlive its turn (#7219).
-    fn takes_marks(&self) -> bool {
-        !self.local_input_ended && self.cloud.input_open()
-    }
-
     fn settled(&self, speaker_pending: &Option<PendingSpeaker>) -> bool {
         self.output_settled(speaker_pending) && !self.requested_audio_waiting()
     }
@@ -718,13 +497,8 @@ impl Reply {
             && self.notice.settled()
     }
 
-    /// The output portion of whole-turn delivery. Current ownership and
+    /// The output portion of whole-turn delivery, whatever gaps its playback had. Current ownership and
     /// microphone permission still have to be checked at completion.
-    fn whole_provider_output(&self, speaker_pending: &Option<PendingSpeaker>) -> bool {
-        self.provider_output_played(speaker_pending) && self.playback_gaps == 0
-    }
-
-    /// [`Self::whole_provider_output`], whatever gaps its playback had.
     fn provider_output_played(&self, speaker_pending: &Option<PendingSpeaker>) -> bool {
         self.settled(speaker_pending)
             && matches!(self.cloud.outcome, Some(RequestOutcome::Complete))
@@ -755,27 +529,6 @@ impl Reply {
         self.provider_output_played(speaker_pending)
             && snapshot.owner().is_none()
             && snapshot.microphone_permission() == Permission::Allowed
-    }
-
-    /// How an onboarding invitation's turn ended, as it completes. Nothing
-    /// of it played is no ask at all (#3754); played through with a gap is
-    /// said and heard (#4035), its try open as after a whole one (#3702).
-    fn invitation_delivery(
-        &self,
-        speaker_pending: &Option<PendingSpeaker>,
-        snapshot: Snapshot,
-        sounded: bool,
-    ) -> crate::onboarding::Delivery {
-        use crate::onboarding::Delivery;
-        if self.heard_whole(speaker_pending, snapshot) {
-            Delivery::Whole
-        } else if self.heard_through(speaker_pending, snapshot) {
-            Delivery::Gapped
-        } else if !self.invitation_reached_speaker() && !sounded {
-            Delivery::Unsaid
-        } else {
-            Delivery::Cut
-        }
     }
 
     /// Its words were at least [`MOSTLY_PLAYED_PERCENT`] of what the
@@ -970,15 +723,6 @@ impl Reply {
         self.sounded || self.playback.is_some()
     }
 
-    /// [`Self::reached_speaker`] with the turn's own output: a failure
-    /// notice played in place of words that never came (a chat refused
-    /// with HTTP 402 before any word, lamp-52e6 29 Oct 07:35) does not make
-    /// an onboarding invitation said, so it is `Unsaid`, not `Cut`.
-    fn invitation_reached_speaker(&self) -> bool {
-        self.reached_speaker()
-            && (self.had_audio || self.notice.origin() != SpeechOrigin::FailureNotice)
-    }
-
     fn has_speaker_chunk(&self) -> bool {
         self.final_chunk.is_none()
             && !self.pcm.is_empty()
@@ -1105,10 +849,6 @@ struct Rig {
     /// authority aren't renewed, so their leases lapse and capture closes
     /// the microphone as on a stall.
     capture_held: bool,
-    /// The Controls route reads a slide (`PAI_PRIVACY_CONTROLS=on`), so its
-    /// observations carry a physical receipt for onboarding's privacy step;
-    /// `no-slide` has none to give (#2155's P3).
-    privacy_receipts: bool,
     ring: OptionalRing,
     camera: Option<OptionalCamera>,
     motor: Option<OptionalMotor>,
@@ -1361,7 +1101,6 @@ fn muted_wait_pulsing<
         // a refused renewal says (#4332): on lamp-06c1's cold boot they
         // took past its 250 ms lease in all and the voice ended.
         &mut |keep| {
-            service::maintain_face_idle(&mut trace.borrow_mut());
             let mut calls = calls.borrow_mut();
             #[cfg(test)]
             test_wait_check()?;
@@ -2767,6 +2506,7 @@ fn run_source(
                 crate::ring_asleep::enabled_from_environment(),
                 privacy_controls,
             ));
+            service::start_kept();
             let supervised = service::supervise(
                 &mut trace,
                 &mut cues,
@@ -2961,26 +2701,6 @@ fn last_blocks(judged: &VecDeque<(u8, u8, bool)>) -> Value {
     })
 }
 
-/// The onboarding walk's part of a physical mute: its close candidate, and
-/// its records (the camera ask among them) written to the trace now, since
-/// the mute ends the cycle before the loop would take them. Memory only.
-fn mute_onboarding(
-    trace: &mut SessionState,
-    walk: Option<&mut crate::onboarding::Onboarding>,
-    proof: Option<&crate::wire::PrivacyReceipt>,
-    at_us: u64,
-    eyes: Option<&mut crate::body_link::EyesLink>,
-) -> Result<Option<crate::onboarding::privacy::Checkpoint>> {
-    let (Some(walk), Some(proof)) = (walk, proof) else {
-        return Ok(None);
-    };
-    let (checkpoint, records) = walk.take_close_candidate_telling(proof, at_us, eyes);
-    for line in records {
-        record(trace, line)?;
-    }
-    Ok(checkpoint)
-}
-
 fn record(trace: &mut SessionState, event: Value) -> Result<()> {
     trace.record(event).map_err(Into::into)
 }
@@ -3087,22 +2807,6 @@ impl SpeakerControlIo for Rig {
     }
     fn publish_speaker_snapshot(&mut self, snapshot: Snapshot) -> io::Result<()> {
         self.publish(snapshot)
-    }
-}
-/// Latches that the bound onboarding invitation reached the speaker. It is
-/// read right after the speaker's receipts are taken, before anything can
-/// drop the reply, so audio that played and was cut before the walk's next
-/// poll counts as said. Provider PCM that never reached the speaker does
-/// not: that turn stays unsaid and gives the try back (#3754).
-fn latch_invitation_sounded(
-    reply: &Option<Reply>,
-    invitation: Option<(BootId, u64)>,
-    audio: &mut bool,
-) {
-    if let Some(current) = reply.as_ref()
-        && invitation == Some((current.owner.boot(), current.owner.turn()))
-    {
-        *audio |= current.invitation_reached_speaker();
     }
 }
 
@@ -3596,10 +3300,8 @@ fn observe_provider_output(
         // changes no request's delivery state.
         ProviderOutput::Ready { .. }
         | ProviderOutput::Transcript { .. }
-        | ProviderOutput::PersonTranscript { .. }
         | ProviderOutput::Stages { .. }
         | ProviderOutput::InputDiscarded { .. } => {}
-        ProviderOutput::LongMakeFinished { .. } => {}
         // About the line still heard, for the detector, taken by the loop.
         ProviderOutput::WordsEnd { .. } | ProviderOutput::AnswerReady { .. } => {}
         // Only a provider configured to take a silent earlier response as
@@ -3611,7 +3313,6 @@ fn observe_provider_output(
         ProviderOutput::Unclear { .. }
         | ProviderOutput::SleepAsked { .. }
         | ProviderOutput::MadeRunNow { .. }
-        | ProviderOutput::StepCallHeard { .. }
         | ProviderOutput::StopAnswered { .. }
         | ProviderOutput::OwnWordsSaid { .. }
         | ProviderOutput::Marked { .. }
@@ -3823,8 +3524,6 @@ fn make_held_ended(trace: &mut SessionState, why: &str) -> Result<()> {
 /// ([`body_phase`]).
 #[derive(Clone, Copy, Debug, Default)]
 struct BodyCues {
-    /// Onboarding's walk looks at the person, or rises to.
-    walk_looks: bool,
     /// The lamp stopped speaking for someone and looks at them.
     attending: bool,
     /// The answer has arrived and is about to be spoken ([`about_to_speak`]).
@@ -3845,10 +3544,6 @@ fn body_phase(
 ) -> Option<crate::ring_wire::RingPhase> {
     use crate::ring_wire::RingPhase;
     match phase {
-        // "Where you sit": between turns the lamp looks at the person, its
-        // gaze turning the head to them, before it asks to be moved (#1722
-        // row 10, rule 8). A walk not yet begun rises and looks too (#5931).
-        None if cues.walk_looks => Some(RingPhase::Listening),
         // A make its stall cut from its turn still runs: the lamp thinks
         // on with no turn until its line, and any turn takes over at once
         // (#7418).
@@ -3907,14 +3602,8 @@ fn flush_provider_input_with(
             | ProviderInput::Voiced { request, .. }
             | ProviderInput::Paused { request, .. }
             | ProviderInput::StopWords { request, .. }
-            | ProviderInput::CountOnly { request, .. }
-            | ProviderInput::StepCall { request, .. }
-            | ProviderInput::SetupInput { request, .. }
-            | ProviderInput::Onboarding { request, .. }
             | ProviderInput::LampSaid { request, .. }
             | ProviderInput::TurnOpened { request, .. }
-            | ProviderInput::WalkUnderWay { request, .. }
-            | ProviderInput::LongMakeHeard { request, .. }
             | ProviderInput::Talk { request, .. }
             | ProviderInput::Written { request, .. } => *request,
         };
@@ -4469,7 +4158,6 @@ fn spawn_rig(
         privacy,
         privacy_controls: privacy_route.is_some(),
         capture_held: false,
-        privacy_receipts: matches!(privacy_route, Some((_, crate::privacy_bus::Route::Slide))),
         ring,
         camera,
         motor: None,
@@ -5204,16 +4892,6 @@ thread_local! {
     /// A loop test's face at the lamp for news that waits for someone
     /// there, as `TEST_ROOM_BUSY`: the fixture keeps no presence file.
     static TEST_FACE_THERE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// A loop test's near-call try (#1803), in place of onboarding's own.
-    static TEST_NEAR: std::cell::RefCell<Option<crate::onboarding::near::NearFlow>> =
-        const { std::cell::RefCell::new(None) };
-    /// How many times a loop test's call lines were told ended to its
-    /// near-call try (`near_call_line_ended`).
-    static TEST_LINE_ENDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-    /// A loop test's open sentence window (#1803), in the scenario's
-    /// monotonic microseconds, in place of onboarding's own.
-    static TEST_SENTENCE_WINDOW: std::cell::Cell<Option<(u64, u64)>> =
-        const { std::cell::Cell::new(None) };
     /// A loop test's own bus for what the voice tells, and the phrases its
     /// second route marks.
     pub(super) static TEST_PHRASES: std::cell::RefCell<
@@ -5223,94 +4901,6 @@ thread_local! {
     /// stops (`act/request`).
     pub(super) static TEST_PAUSES: std::cell::RefCell<Option<crate::pause_in::PauseIn>> =
         const { std::cell::RefCell::new(None) };
-}
-
-/// Whether onboarding's `how_you_sound` waits for a call now (#3504), from
-/// its name prompt to its try's judgement. The second route reports a
-/// matching name as measurement evidence alongside normal turn handling.
-fn step_call(onboarding: Option<&crate::onboarding::Onboarding>) -> bool {
-    #[cfg(test)]
-    if let Some(waits) = TEST_NEAR.with(|near| {
-        near.borrow()
-            .as_ref()
-            .map(crate::onboarding::near::NearFlow::waits_for_call)
-    }) {
-        return waits;
-    }
-    onboarding.is_some_and(crate::onboarding::Onboarding::near_waits_for_call)
-}
-
-/// A call's line begun at `began_us` whose words were the lamp's name alone
-/// (#3923): the step's call heard by speech to text. Its Unix start when the
-/// step took it; why not, otherwise.
-fn near_text_call(
-    onboarding: Option<&mut crate::onboarding::Onboarding>,
-    (began_us, ended_us): (u64, u64),
-) -> std::result::Result<u64, &'static str> {
-    #[cfg(test)]
-    if let Some(taken) = TEST_NEAR.with(|near| {
-        near.borrow_mut()
-            .as_mut()
-            .map(|flow| flow.text_call(began_us, ended_us))
-    }) {
-        return taken;
-    }
-    onboarding.map_or(Err("no walk"), |walk| {
-        walk.near_text_call(began_us, ended_us)
-    })
-}
-
-/// The step's call lines kept at once: the words of a line begun before the
-/// one before it had its words back still find their line.
-const STEP_CALL_LINES: usize = 4;
-
-/// A call's line begun at `began_us`, whose turn ended with its words more
-/// than the name, or none (#3923): its try waits no longer for them.
-fn near_call_words_back(onboarding: Option<&mut crate::onboarding::Onboarding>, began_us: u64) {
-    #[cfg(test)]
-    if TEST_NEAR.with(|near| {
-        near.borrow_mut()
-            .as_mut()
-            .map(|flow| flow.call_words_back(began_us))
-            .is_some()
-    }) {
-        return;
-    }
-    if let Some(walk) = onboarding {
-        walk.near_call_words_back(began_us);
-    }
-}
-
-/// A call's line begun at `began_us` ended (#3923): the step waits a moment
-/// for its words before judging its try.
-fn near_call_line_ended(onboarding: Option<&mut crate::onboarding::Onboarding>, began_us: u64) {
-    #[cfg(test)]
-    TEST_LINE_ENDS.with(|ends| ends.set(ends.get() + 1));
-    #[cfg(test)]
-    if TEST_NEAR.with(|near| {
-        near.borrow_mut()
-            .as_mut()
-            .map(|flow| flow.call_line_ended(began_us))
-            .is_some()
-    }) {
-        return;
-    }
-    if let Some(walk) = onboarding {
-        walk.near_call_line_ended(began_us);
-    }
-}
-
-/// Whether the sentence part's window of onboarding's `how_you_sound` is
-/// open at `at_us` (#1803): a line that ends in it is the person's sentence.
-/// Its End goes on, so the words
-/// come back; its answer is held (the turn ends as its words arrive, or as
-/// its first answer audio does), and the words are counted, never kept.
-fn sentence_window(onboarding: Option<&crate::onboarding::Onboarding>, at_us: u64) -> bool {
-    #[cfg(test)]
-    if let Some((from, to)) = TEST_SENTENCE_WINDOW.with(std::cell::Cell::get) {
-        return (from..to).contains(&at_us);
-    }
-    onboarding.is_some_and(|walk| walk.sentence_window(at_us))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -5431,7 +5021,6 @@ fn conversation_with_gate_inner(
     // Since when "I'm back online." is owed, if it is.
     let mut back_owed_since: Option<u64> = None;
     let mut privacy_sequence = 0u64;
-    let mut onboarding_privacy_receipt: Option<crate::wire::PrivacyReceipt> = None;
     let mut permitted = false;
     // A gap in the switch's readings is ridden with the capture's lease let
     // lapse (#2602), on the Controls route only. And a lapse seen after the
@@ -5476,13 +5065,7 @@ fn conversation_with_gate_inner(
     let mut last_hand_health = 0;
     let mut choreography = if rig.ring.is_active() {
         rig.ring_channel_ceiling
-            .map(|ceiling| {
-                RingChoreographer::for_worker(
-                    ceiling,
-                    crate::onboarding::walk_v2::on(),
-                    monotonic_us(),
-                )
-            })
+            .map(RingChoreographer::new)
             .transpose()?
     } else {
         None
@@ -5677,33 +5260,6 @@ fn conversation_with_gate_inner(
     // (`PAI_SHORT_SOUNDS`): until it is answered the lamp does not ponder
     // it, and the room and the provider do not count it as talk.
     let mut sound_turn: Option<u64> = None;
-    // The turn whose line began in the sentence window (#1803): marked
-    // count-only to the provider, its words are counted for onboarding and
-    // kept nowhere, and its answer is neither played, published nor kept.
-    let mut sentence_turn: Option<u64> = None;
-    // The turns told the second route as onboarding's call (`StepCall`,
-    // #3504), and, once each line ended, when its speech began and ended
-    // (#3923): what the step takes if its words come back as the lamp's
-    // name alone. A few, newest last: a line begun before an earlier one's
-    // words are back leaves that one's place to it (c0a4, 28 Oct).
-    let mut step_call_lines: VecDeque<(u64, Option<(u64, u64)>)> = VecDeque::new();
-    // The turn in hand and when its speech set the detector off (its
-    // candidate's trigger), the start a call's line is measured from
-    // (#3923). Not the oldest speech block kept: blocks are kept from
-    // outside any turn too, and on c0a4 that start was 2.5 s early.
-    let mut line_began: Option<(u64, u64)> = None;
-    // The newest turn told the second route as the step's call: a turn is
-    // told once, even after its words took its place in `step_call_lines`.
-    let mut step_call_told: u64 = 0;
-    // Its words as they come, in memory only, until the last piece: on
-    // Live they come in pieces, all of which are counted.
-    let mut sentence_heard: Option<String> = None;
-    // What the person is saying, until its last piece, for the onboarding
-    // steps that end on a heard answer (#1722 row 10). Memory only.
-    let mut onboarding_heard = String::new();
-    // The lamp's words of its current line, for the walk's face question
-    // (`Onboarding::lamp_words`): they come in pieces too.
-    let mut onboarding_said = String::new();
     // The answer whose words are arriving, and whether any of them has been
     // a word yet.
     let mut answer_words: Option<(u64, bool)> = None;
@@ -5745,68 +5301,9 @@ fn conversation_with_gate_inner(
     // is told with the next lines ([`ProviderInput::LampSaid`]).
     let mut own_line_us: Option<u64> = None;
     leases.keep(rig, owner, &mut stalls)?;
-    // The first five minutes with a new person, led by the lamp
-    // (`docs/onboarding.md`). Off unless `PAI_ONBOARDING=on`.
-    let mut onboarding = if lifetime.continuous() {
-        trace.onboarding_storage.as_ref().and_then(|storage| {
-            #[cfg(test)]
-            if let Some(file) = trace.onboarding_test_file.as_ref() {
-                return Some(crate::onboarding::Onboarding::with_storage(
-                    file.clone(),
-                    storage.client(),
-                ));
-            }
-            crate::onboarding::Onboarding::from_storage(
-                storage.client(),
-                trace.onboarding_definition.as_ref()?.clone(),
-            )
-        })
-    } else {
-        None
-    };
-    // Its progress read at once, where storage has it, so the walk can say
-    // from the first pass whether it is under way (#3747).
-    if let Some(walk) = onboarding.as_mut() {
-        walk.poll_storage(monotonic_us());
-        walk.attach_required_face(
-            trace.required_face.clone(),
-            owner.snapshot(now())?.boot(),
-            monotonic_us(),
-        );
-    }
-    leases.keep(rig, owner, &mut stalls)?;
-    let onboarding_epoch = onboarding.as_ref().and_then(|_| {
-        pai_controls::runtime::clock_id(None).ok().map(|clock_id| {
-            crate::onboarding::privacy::Epoch {
-                device_boot: clock_id.clone(),
-                clock_id,
-            }
-        })
-    });
-    let mut onboarding_invitation_turn: Option<(BootId, u64)> = None;
-    // Keep the last face-specific output identity after its flow is fenced;
-    // losing the flow binding must not relabel queued speech as unrelated.
-    let mut required_face_turn: Option<(BootId, u64)> = None;
-    // The latest request the second route said an onboarding line's own
+    // The latest request the second route said a line's own
     // words for (`OwnWordsSaid`).
     let mut own_words_turn: Option<u64> = None;
-    // Whether any of the bound invitation's audio played, kept past its
-    // reply: a turn that ends unsettled with none is no ask (#3754).
-    let mut onboarding_invitation_audio = false;
-    // The near-call step's evidence (#1803): `name/heard`, `ears/level` and
-    // `voice/state`, drained without waiting. Without the bus the step is
-    // unavailable.
-    let mut onboarding_ears = onboarding
-        .as_ref()
-        .and_then(|_| crate::onboarding::near::Ears::from_environment());
-    // The giving-way step's evidence (#1800): `body/hand` and
-    // `body/joint_states`, drained without waiting.
-    let mut onboarding_feel = onboarding
-        .as_ref()
-        .and_then(|_| crate::onboarding::giving_way::Feel::from_environment());
-    // The inputs the walk's steps need, last recorded (`onboarding_inputs`,
-    // row 10 on lamp-52e6): says, bus, ears, body, feel, storage.
-    let mut onboarding_inputs: Option<(bool, bool, bool, bool, bool, bool)> = None;
     // News from the work handed to agents on other computers, told
     // unasked at a good moment (`docs/tasks.md`).
     #[cfg(test)]
@@ -5834,10 +5331,6 @@ fn conversation_with_gate_inner(
     // The turn telling a long make's news, and its key: acted on only once
     // that turn was heard through (`crate::long_make::heard`).
     let mut long_make_turn: Option<(u64, String)> = None;
-    // Preserve current authority until the worker accepts or refuses the
-    // whole-playback activation. Privacy and interruption still revoke it
-    // immediately; this is a bounded delivery wait, never a success receipt.
-    let mut long_make_finish = LongMakeFinishState::default();
     // A make still under way whose turn a stall cut: thinking with no turn
     // until its line, bounded (#7418).
     let mut make_held = MakeHeld::default();
@@ -5936,12 +5429,6 @@ fn conversation_with_gate_inner(
     let mut floor_turn: Option<u64> = None;
     // A sleep the person asked aloud (#3748), asked once its line is heard.
     let mut sleep_owed = SleepOwed::default();
-    // The last turn told the provider it began while onboarding was under
-    // way, so a `go_to_sleep` it calls is answered not now.
-    let mut onboarding_marked: Option<u64> = None;
-    // The walk's state as last told the provider worker, and the turn it
-    // was told with ([`walk_to_tell`], #5931).
-    let mut walk_told: Option<(u64, bool)> = None;
     // A turn held as unclear in a conversation, and when (#926): asked again
     // with a written turn once it is over.
     let mut asking = AskAgainState::default();
@@ -6424,14 +5911,8 @@ fn conversation_with_gate_inner(
                 WorkerEvent::Privacy {
                     acquired_at_us,
                     muted,
-                    receipt,
+                    ..
                 } => {
-                    // This metadata proves only the onboarding step. The
-                    // existing privacy gate remains the authority owner.
-                    onboarding_privacy_receipt = receipt.filter(|proof| {
-                        proof.physical.stamp.at_us == acquired_at_us
-                            && proof.physical.muted == Some(muted)
-                    });
                     privacy_sequence = privacy_sequence
                         .checked_add(1u64)
                         .ok_or_else(|| io::Error::other("privacy sequence overflow"))?;
@@ -6487,19 +5968,9 @@ fn conversation_with_gate_inner(
                                     trace,
                                     json!({"kind":"physical_mute", "at_us":observed_at_us,"acquired_at_us":acquired_at_us,"fresh_observation":true}),
                                 )?;
-                                let onboarding = mute_onboarding(
-                                    trace,
-                                    onboarding.as_mut(),
-                                    onboarding_privacy_receipt.as_ref(),
-                                    observed_at_us,
-                                    eyes_link.as_mut(),
-                                )?;
                                 // The person's mute ends a computer's turn.
                                 control_turns.cancelled(crate::control_turn::MUTED);
-                                return Err(Box::new(PhysicalMute {
-                                    observed_at_us,
-                                    onboarding,
-                                }));
+                                return Err(Box::new(PhysicalMute { observed_at_us }));
                             }
                             _ => {}
                         }
@@ -6537,17 +6008,9 @@ fn conversation_with_gate_inner(
                         trace,
                         json!({"kind":"physical_mute", "at_us":at_us,"fresh_observation":true}),
                     )?;
-                    let onboarding = mute_onboarding(
-                        trace,
-                        onboarding.as_mut(),
-                        onboarding_privacy_receipt.as_ref(),
-                        at_us,
-                        eyes_link.as_mut(),
-                    )?;
                     control_turns.cancelled(crate::control_turn::MUTED);
                     return Err(Box::new(PhysicalMute {
                         observed_at_us: at_us,
-                        onboarding,
                     }));
                 }
                 PrivacyState::Unavailable
@@ -6575,121 +6038,16 @@ fn conversation_with_gate_inner(
                     trace,
                     json!({"kind":"gate_shut","at_us":shut.observed_at_us,"gate":shut.word}),
                 )?;
-                if let Some(walk) = onboarding.as_mut() {
-                    walk.invalidate_privacy(crate::onboarding::privacy::Invalidation::SoftwareMute);
-                }
                 control_turns.cancelled(crate::control_turn::MUTED);
                 return Err(Box::new(shut));
             }
-        }
-        service::poll_storage(trace);
-        if onboarding.is_none() {
-            service::maintain_face_idle(trace);
-        }
-        let onboarding_location = trace
-            .onboarding_storage
-            .as_ref()
-            .and_then(|storage| storage.client().snapshot().ok())
-            .and_then(|snapshot| snapshot.hardware_location);
-        if let (Some(walk), Some(epoch)) = (onboarding.as_mut(), onboarding_epoch.as_ref()) {
-            walk.set_privacy_context(
-                epoch.clone(),
-                rig.privacy_receipts,
-                onboarding_privacy_receipt.clone(),
-                onboarding_location.as_deref().filter(|_| {
-                    says.is_some() && bus_out.is_some() && !trace.onboarding_privacy_disabled
-                }),
-            );
-        }
-        if let Some(walk) = onboarding.as_mut() {
-            // Which input keeps a step not_available, once per change:
-            // booleans only, no paths (row 10 on lamp-52e6).
-            let inputs = (
-                says.is_some(),
-                bus_out.is_some(),
-                onboarding_ears.is_some(),
-                body_link.is_some(),
-                onboarding_feel.is_some(),
-                !trace.onboarding_privacy_disabled,
-            );
-            if onboarding_inputs != Some(inputs) {
-                record(
-                    trace,
-                    json!({"kind":"onboarding_inputs","says":inputs.0,"bus":inputs.1,"ears":inputs.2,
-                        "body":inputs.3,"feel":inputs.4,"storage":inputs.5,"at_us":monotonic_us()}),
-                )?;
-                onboarding_inputs = Some(inputs);
-            }
-            walk.set_near_available(
-                says.is_some()
-                    && bus_out.is_some()
-                    && onboarding_ears.is_some()
-                    && !trace.onboarding_privacy_disabled,
-            );
-            if let Some(ears) = onboarding_ears.as_mut() {
-                for seen in ears.take(monotonic_us()) {
-                    walk.near_seen(seen);
-                }
-            }
-            // No body to give way: the step is not available.
-            // PARKED (#3702): giving way is out of the onboarding walk (the owner's call, 28 Oct): the step is
-            // never offered and is kept `not_available`, and the model is told nothing of it. To put it
-            // back, set `onboarding::giving_way::PARKED` to false.
-            walk.set_giving_way_available(
-                !crate::onboarding::giving_way::PARKED
-                    && says.is_some()
-                    && bus_out.is_some()
-                    && body_link.is_some()
-                    && onboarding_feel.is_some()
-                    && !trace.onboarding_privacy_disabled,
-            );
-            if let Some(feel) = onboarding_feel.as_mut() {
-                let now_us = monotonic_us();
-                for felt in feel.take(now_us) {
-                    walk.giving_way_felt(felt, now_us);
-                }
-            }
-        }
-        // No sleep from the head while the walk is under way, its gaps
-        // between steps too (#3747, the lead on #1711): giving way tells the
-        // person to hold the head. Told before each poll; kept while the
-        // walk hasn't read its progress yet, and between conversations,
-        // where there is no walk to ask.
-        let under_way = onboarding
-            .as_ref()
-            .map_or(Some(false), crate::onboarding::Onboarding::under_way);
-        if let Some(controls) = controls.as_mut()
-            && let Some(under_way) = under_way
-        {
-            controls.set_onboarding(under_way);
-        }
-        // The model's replies drop the walk's step words while it is under
-        // way (#5809, [`crate::onboarding::model_words`]).
-        if let Some(under_way) = under_way {
-            crate::onboarding::set_under_way(under_way);
-        }
-        let walk_under_way = controls.as_ref().is_some_and(HandControls::onboarding);
-        // Every turn in hand while the walk is under way, whichever way it
-        // began, is told so before its `go_to_sleep` can be answered: never
-        // the line, then a sleep refused (#3835's P3).
-        if sleep_not_now(
-            crate::sleep_asked::switched_on(),
-            controls.as_ref(),
-            onboarding.as_ref(),
-        ) {
-            mark_onboarding(
-                &mut provider_queue,
-                &mut onboarding_marked,
-                reply.as_ref(),
-                snapshot.microphone_generation(),
-            );
         }
         // A sleep asked aloud whose turn is gone without being heard whole
         // (cut by the person, or failed), or whose cap has passed: at the
         // cap it is asked only if its line is still sounding.
         // A sleep asked aloud, its line heard whole or still sounding at the
-        // cap (#3748): the hand controls ask it at this poll, refusing it
-        // if the walk is under way, and the mute path below takes it.
+        // cap (#3748): the hand controls ask it at this poll, and the
+        // mute path below takes it.
         if let Some(request) = sleep_owed.due(reply.as_ref(), monotonic_us()) {
             match controls.as_mut() {
                 Some(controls) => controls.ask_sleep(),
@@ -7150,11 +6508,6 @@ fn conversation_with_gate_inner(
                 }
                 publish?;
                 if muted {
-                    if let Some(walk) = onboarding.as_mut() {
-                        walk.invalidate_privacy(
-                            crate::onboarding::privacy::Invalidation::SoftwareMute,
-                        );
-                    }
                     return Err(Box::new(SoftwareMute {
                         observed_at_us,
                         asleep,
@@ -7427,11 +6780,6 @@ fn conversation_with_gate_inner(
             trace,
             &mut speaker_lapsed,
         )?;
-        latch_invitation_sounded(
-            reply,
-            onboarding_invitation_turn,
-            &mut onboarding_invitation_audio,
-        );
         if let Some(lapsed) = speaker_lapsed.take()
             && cut_after_speaker_lapse(
                 lapsed,
@@ -7482,9 +6830,9 @@ fn conversation_with_gate_inner(
             let agent_output = agent_route(&rig.provider.role);
             key_refusals.observe(&event, monotonic_us());
             // Answered again: the next refusal is a new outage, its line owed.
-            // An onboarding line's own words, said on a failed chat (#4263),
-            // are no answer of the model's; the model's own answer to a
-            // re-offer is (the Reviewer-lead's P2 on #4279).
+            // A line's own words, said on a failed chat (#4263),
+            // are no answer of the model's; the model's own answer
+            // is (the Reviewer-lead's P2 on #4279).
             if let ProviderOutput::OwnWordsSaid { request } = &event {
                 own_words_turn = Some(*request);
             }
@@ -7515,23 +6863,7 @@ fn conversation_with_gate_inner(
                     "pai-voice: words of self-harm heard: what nobody asked for is held for 30 min, reminders aside (PAI_CARE_LINE)"
                 );
             }
-            // A call's line whose own turn ended without `StepCallHeard`
-            // (#3923): its words were more than the name, or none, and the
-            // step's try waits for nothing more. Only its own turn's end: a
-            // finished transcript names no line, and an earlier line's late
-            // words would empty this one's slot (the Reviewer-lead on #4006).
-            if let ProviderOutput::TurnComplete { request, .. } = &event
-                && let Some(at) = step_call_lines
-                    .iter()
-                    .position(|(turn, spoken)| turn == request && spoken.is_some())
-                && let Some((_, Some((began, _)))) = step_call_lines.remove(at)
-            {
-                near_call_words_back(onboarding.as_mut(), began);
-            }
             match event {
-                ProviderOutput::LongMakeFinished { request, key } => {
-                    long_make_finish.acknowledge(request, &key, monotonic_us());
-                }
                 ProviderOutput::Ready { setup_us } => {
                     // A worker begun again runs no make of the old one's.
                     if make_held.gone() {
@@ -7572,20 +6904,6 @@ fn conversation_with_gate_inner(
                         || provider_event_at_us > received_at_us
                     {
                         return Err(io::Error::other("invalid provider audio frame").into());
-                    }
-                    // An answer to the sentence whose words have not come
-                    // back first ends before it is played.
-                    if sentence_turn == Some(request)
-                        && reply
-                            .as_ref()
-                            .is_some_and(|current| current.owner.turn() == request)
-                    {
-                        cancel_reply(owner, reply, trace, "onboarding_sentence")?;
-                        speaker_pending = None;
-                        provider_queue.clear();
-                        snapshot = owner.snapshot(now())?;
-                        rig.publish(snapshot)?;
-                        last_publish = monotonic_us();
                     }
                     // The unplug authority lost, or the say's asker cancelled it on its
                     // own connection: only the turn that ticket rides on is cut.
@@ -7766,28 +7084,6 @@ fn conversation_with_gate_inner(
                         json!({"kind":"provider_turn_complete","turn":request,"idle":idle,"at_us":monotonic_us()}),
                     )?;
                 }
-                // A call's line whose words were the lamp's name alone
-                // (#3923): its speech's start goes to the step, which counts
-                // it only while its name part listens for a call.
-                ProviderOutput::StepCallHeard { request } => {
-                    // Only this line's, wherever it is among them.
-                    let line = step_call_lines
-                        .iter()
-                        .position(|(turn, _)| *turn == request)
-                        .and_then(|at| step_call_lines.remove(at));
-                    let taken = match line {
-                        None => Err("not a call's line in hand"),
-                        Some((_, None)) => Err("its line's start was not known"),
-                        Some((_, Some(spoken))) => near_text_call(onboarding.as_mut(), spoken),
-                    };
-                    let mut row = json!({"kind":"onboarding_text_call","turn":request,
-                        "taken":taken.is_ok(),"at_us":monotonic_us()});
-                    match taken {
-                        Ok(began_ms) => row["began_unix_ms"] = json!(began_ms),
-                        Err(why) => row["why"] = json!(why),
-                    }
-                    record(trace, row)?;
-                }
                 // A made skill run now by the owner's voice, in the worker's
                 // process: kept here, where the say service reads it (#7363).
                 ProviderOutput::MadeRunNow { request, skill } => {
@@ -7861,92 +7157,6 @@ fn conversation_with_gate_inner(
                         );
                     }
                 }
-                // Onboarding's sentence (#1803): every piece of its words is
-                // gathered in memory and only their count goes to onboarding,
-                // once the last piece is in. None of them, and nothing of the
-                // model's answer to it, is published, put in the trace or
-                // played: the answer ends as soon as it shows, or as the
-                // words are in.
-                ProviderOutput::Transcript {
-                    request,
-                    text,
-                    finished,
-                } if (request.is_none() && sentence_heard.is_some())
-                    || (request.is_some() && request == sentence_turn) =>
-                {
-                    let done = match request {
-                        Some(_) => true,
-                        None => {
-                            let heard = sentence_heard.as_mut().expect("guarded");
-                            // ponytail: past 4 KiB a line's words are not
-                            // counted; a sentence is far shorter.
-                            if heard.len() + text.len() <= 4_096 {
-                                heard.push_str(&text);
-                            }
-                            finished
-                        }
-                    };
-                    if request.is_none()
-                        && finished
-                        && let Some(heard) = sentence_heard.take()
-                    {
-                        let words = crate::wait_words::words_in(&heard);
-                        if let Some(walk) = onboarding.as_mut() {
-                            walk.sentence_words(words);
-                        }
-                        record(
-                            trace,
-                            json!({"kind":"onboarding_sentence_words","turn":sentence_turn,
-                                "words":words,"at_us":monotonic_us()}),
-                        )?;
-                    }
-                    if done
-                        && let Some(turn) = sentence_turn
-                        && reply
-                            .as_ref()
-                            .is_some_and(|current| current.owner.turn() == turn)
-                    {
-                        cancel_reply(owner, reply, trace, "onboarding_sentence")?;
-                        speaker_pending = None;
-                        provider_queue.clear();
-                        snapshot = owner.snapshot(now())?;
-                        rig.publish(snapshot)?;
-                        last_publish = monotonic_us();
-                    }
-                }
-                ProviderOutput::PersonTranscript {
-                    request,
-                    privacy_generation,
-                    capture,
-                    text,
-                } => {
-                    let permitted = crate::onboarding::walk_v2::on()
-                        && !paused
-                        && snapshot.microphone_permission() == Permission::Allowed
-                        && snapshot.camera_permission() == Permission::Allowed
-                        && snapshot.microphone_generation() == privacy_generation;
-                    let proved = permitted
-                        && reply.as_mut().is_some_and(|current| {
-                            current.owner.turn() == request
-                                && current.local_input_ended
-                                && current.setup_input.as_mut().is_some_and(|proof| {
-                                    proof.take(
-                                        (privacy_generation, snapshot.camera_generation()),
-                                        capture,
-                                    )
-                                })
-                        });
-                    if proved
-                        && text.len() <= 4_096
-                        && !text.contains('\0')
-                        && let Some(walk) = onboarding.as_mut()
-                    {
-                        let at_us = monotonic_us();
-                        if walk.face_now(at_us).is_some() {
-                            walk.required_face_retry_person(&text, capture.first_read_us, at_us);
-                        }
-                    }
-                }
                 ProviderOutput::Transcript {
                     request,
                     text,
@@ -7954,16 +7164,6 @@ fn conversation_with_gate_inner(
                 } => {
                     if let Some(turn) = request {
                         answer_audio.words(turn);
-                    } else if let Some(walk) = onboarding.as_mut() {
-                        // ponytail: past 4 KiB a line is not read; an
-                        // answer is far shorter.
-                        if onboarding_heard.len() + text.len() <= 4_096 {
-                            onboarding_heard.push_str(&text);
-                        }
-                        if finished {
-                            walk.heard(&onboarding_heard, monotonic_us());
-                            onboarding_heard.clear();
-                        }
                     }
                     // Words for an answer whose end was sent early are not
                     // the lamp's until it is sure the person has finished:
@@ -7985,14 +7185,6 @@ fn conversation_with_gate_inner(
                             }
                             None => bus.heard(&text, finished, monotonic_us()),
                         }
-                    }
-                    // A line the person finished: an answer to a step the
-                    // model ends (`docs/onboarding.md`, PAI_ONBOARDING_NUDGE).
-                    if request.is_none()
-                        && finished
-                        && let Some(walk) = onboarding.as_mut()
-                    {
-                        walk.heard_line(&text);
                     }
                     // A line whose words end before a name, its answer
                     // unheard: a sound begun just after its end goes on
@@ -8042,22 +7234,6 @@ fn conversation_with_gate_inner(
                             trace,
                             json!({"kind":"call_takes_next","turn":turn,"ended_at_us":ended_us,"at_us":monotonic_us()}),
                         )?;
-                    }
-                    if request.is_some()
-                        && let Some(walk) = onboarding.as_mut()
-                    {
-                        walk.lamp_said(monotonic_us());
-                        // ponytail: past 4 KiB a line is not read, as heard.
-                        if onboarding_said.len() + text.len() <= 4_096 {
-                            onboarding_said.push_str(&text);
-                        }
-                        walk.lamp_words(&onboarding_said);
-                        if let Some(turn) = request {
-                            walk.turn_words(turn, &onboarding_said);
-                        }
-                        if finished {
-                            onboarding_said.clear();
-                        }
                     }
                     // What the lamp says is its own, not a stop said over it
                     // (#828, `heard-always`), stamped with when it will be
@@ -8549,11 +7725,6 @@ fn conversation_with_gate_inner(
             } else {
                 frame.probability
             };
-            #[cfg(test)]
-            if let Some(accepted) = trace.onboarding_test_capture_accepted.as_ref() {
-                // Counts only validated, fresh frames reaching the hearing path.
-                accepted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
             // The level of the person this reply answers, for cut-ins near
             // them (#3967): `asker_first`'s, of this reply's own turn only.
             playback_mask.asker_level_db(asker_first.as_ref().and_then(|rule| {
@@ -8799,38 +7970,6 @@ fn conversation_with_gate_inner(
                     }),
                 step => step,
             };
-            // A line still going on, never told as the step's call because
-            // the step did not wait for one as it began (its Start came
-            // before the prompt's playback was known whole, or the walk was
-            // between ticks): told now, before its End, once the step waits
-            // (c0a4, 28 Oct: "Hey Lamp." answered as a turn). The route
-            // reads the mark only once the line's words are in.
-            if matches!(step, AdmissionStep::Audio(_) | AdmissionStep::End(_))
-                && let Some(current) = reply.as_ref()
-                && current.takes_marks()
-                && current.owner.turn() > step_call_told
-                && sentence_turn != Some(current.owner.turn())
-                // Its End sent early: nothing more goes for it.
-                && early
-                    .as_ref()
-                    .is_none_or(|early| !early.holds(current.owner.turn()))
-                && step_call(onboarding.as_ref())
-            {
-                let turn = current.owner.turn();
-                provider_queue.push_back(ProviderInput::StepCall {
-                    request: turn,
-                    privacy_generation: snapshot.microphone_generation(),
-                });
-                step_call_lines.push_back((turn, None));
-                step_call_told = turn;
-                if step_call_lines.len() > STEP_CALL_LINES {
-                    step_call_lines.pop_front();
-                }
-                record(
-                    trace,
-                    json!({"kind":"onboarding_step_call","turn":turn,"late":true,"at_us":monotonic_us()}),
-                )?;
-            }
             match step {
                 AdmissionStep::None => {}
                 AdmissionStep::Rejected(rejection) => record_input_rejection(trace, rejection)?,
@@ -8850,18 +7989,8 @@ fn conversation_with_gate_inner(
                         trace,
                         &mut speaker_lapsed,
                     )? {
-                        latch_invitation_sounded(
-                            reply,
-                            onboarding_invitation_turn,
-                            &mut onboarding_invitation_audio,
-                        );
                         continue;
                     }
-                    latch_invitation_sounded(
-                        reply,
-                        onboarding_invitation_turn,
-                        &mut onboarding_invitation_audio,
-                    );
                     if let Some(lapsed) = speaker_lapsed.take()
                         && cut_after_speaker_lapse(
                             lapsed,
@@ -9200,32 +8329,6 @@ fn conversation_with_gate_inner(
                         &mut stop_cut,
                         provider_session,
                     );
-                    // A line begun in onboarding's sentence window is the
-                    // sentence (#1803): count-only from its Start.
-                    let count_only = sentence_window(onboarding.as_ref(), monotonic_us());
-                    // Begun while the walk is under way (#3748): a
-                    // `go_to_sleep` it calls is answered not now.
-                    let not_now = sleep_not_now(
-                        crate::sleep_asked::switched_on(),
-                        controls.as_ref(),
-                        onboarding.as_ref(),
-                    );
-                    let trigger_us = accepted.candidate.trigger_read_at_us;
-                    let setup_input = (crate::onboarding::walk_v2::on()
-                        && !continues
-                        && !goes_on_from_name
-                        && onboarding.is_some())
-                    .then(|| {
-                        SetupInputProof::from_audio(
-                            &playback_mask,
-                            &accepted.audio,
-                            (
-                                snapshot.microphone_generation(),
-                                snapshot.camera_generation(),
-                            ),
-                        )
-                    })
-                    .flatten();
                     snapshot = commit_admitted_input(
                         owner,
                         reply,
@@ -9239,8 +8342,6 @@ fn conversation_with_gate_inner(
                         stop_untold.take_for(provider_session, monotonic_us()),
                         heard_of_cut,
                         follows_on,
-                        count_only,
-                        not_now,
                         // Read as the input is admitted, not as the detector
                         // started it: still that start's, since no new start
                         // comes while a candidate is pending (the
@@ -9250,20 +8351,6 @@ fn conversation_with_gate_inner(
                         trace,
                         |state| rig.publish(state),
                     )?;
-                    if let Some(current) = reply.as_mut() {
-                        current.setup_input = setup_input;
-                    }
-                    if not_now {
-                        onboarding_marked = reply.as_ref().map(|current| current.owner.turn());
-                    }
-                    tell_walk(
-                        &mut provider_queue,
-                        &mut walk_told,
-                        reply.as_ref(),
-                        snapshot.microphone_generation(),
-                        onboarding.is_some(),
-                        give_way.active_line(),
-                    );
                     // A line begun in a computer's turn is a call, as a tap
                     // is: told to the worker's rule right after its Start.
                     if let Some(current) = reply.as_ref() {
@@ -9297,31 +8384,7 @@ fn conversation_with_gate_inner(
                             });
                         }
                     }
-                    line_began = reply
-                        .as_ref()
-                        .map(|current| (current.owner.turn(), trigger_us));
                     last_publish = monotonic_us();
-                    // Begun while how_you_sound waits for a call (#3504):
-                    // the second route leaves a line that is only the name
-                    // to the step. Its Start and opening are queued already.
-                    if !count_only
-                        && step_call(onboarding.as_ref())
-                        && let Some(current) = reply.as_ref()
-                    {
-                        provider_queue.push_back(ProviderInput::StepCall {
-                            request: current.owner.turn(),
-                            privacy_generation: snapshot.microphone_generation(),
-                        });
-                        step_call_lines.push_back((current.owner.turn(), None));
-                        step_call_told = current.owner.turn();
-                        if step_call_lines.len() > STEP_CALL_LINES {
-                            step_call_lines.pop_front();
-                        }
-                        record(
-                            trace,
-                            json!({"kind":"onboarding_step_call","turn":current.owner.turn(),"at_us":monotonic_us()}),
-                        )?;
-                    }
                     if goes_on_from_name {
                         open_name_turn = None;
                         eprintln!(
@@ -9339,12 +8402,6 @@ fn conversation_with_gate_inner(
                     if took_over {
                         took_over_turn = reply.as_ref().map(|current| current.owner.turn());
                     }
-                    // Words heard from now are this line's: counted only
-                    // when it is the sentence.
-                    if count_only {
-                        sentence_turn = reply.as_ref().map(|current| current.owner.turn());
-                    }
-                    sentence_heard = count_only.then(String::new);
                     // The sound just before a turn began is the turn's.
                     turn_blocks.extend(loose_blocks.drain(..).map(|(_, level)| level));
                 }
@@ -9367,9 +8424,6 @@ fn conversation_with_gate_inner(
                         }
                     } else {
                         let captured_at_us = audio.captured_at_us;
-                        if let Some(proof) = current.setup_input.as_mut() {
-                            proof.observe(&playback_mask, &audio);
-                        }
                         queue_input(
                             &mut provider_queue,
                             current,
@@ -9413,16 +8467,6 @@ fn conversation_with_gate_inner(
                                 took_over_turn == Some(turn),
                             )?;
                             early.send(turn, sent_at, captured_at_us);
-                            // A call's line ended to the route here: its
-                            // words may come back before the lamp is sure
-                            // (#3923, a slow "Hey, … Lamp").
-                            if let Some((_, spoken)) =
-                                step_call_lines.iter_mut().find(|(told, _)| *told == turn)
-                                && let Some((_, began)) = line_began.filter(|(of, _)| *of == turn)
-                            {
-                                *spoken = Some((began, captured_at_us.max(began)));
-                                near_call_line_ended(onboarding.as_mut(), began);
-                            }
                             // The request's sound has ended, for the floor,
                             // the second look and the room. The lamp's own
                             // authority still says it is listening.
@@ -9475,17 +8519,6 @@ fn conversation_with_gate_inner(
                             .filter(|_| provider_control_empty && !submission_draining)
                         {
                             Some(provider_session) => {
-                                let not_now = sleep_not_now(
-                                    crate::sleep_asked::switched_on(),
-                                    controls.as_ref(),
-                                    onboarding.as_ref(),
-                                );
-                                // The same line going on: its start is the
-                                // line given up's (a slow "Hey, … Lamp"), or
-                                // the opening's first block (#3923).
-                                let line_start = line_began
-                                    .map(|(_, at)| at)
-                                    .or_else(|| opening.first().map(|block| block.captured_at_us));
                                 snapshot = continue_after_early_end(
                                     owner,
                                     reply,
@@ -9494,36 +8527,14 @@ fn conversation_with_gate_inner(
                                     opening,
                                     provider_session,
                                     rig.cut_keeps_name,
-                                    sentence_heard.is_some(),
-                                    not_now,
                                     // The same utterance goes on in the
                                     // language of the turn it began in.
                                     rig.playout_start_now(),
                                     trace,
                                     |state| rig.publish(state),
                                 )?;
-                                line_began = reply
-                                    .as_ref()
-                                    .zip(line_start)
-                                    .map(|(current, at)| (current.owner.turn(), at));
-                                if not_now {
-                                    onboarding_marked =
-                                        reply.as_ref().map(|current| current.owner.turn());
-                                }
-                                tell_walk(
-                                    &mut provider_queue,
-                                    &mut walk_told,
-                                    reply.as_ref(),
-                                    snapshot.microphone_generation(),
-                                    onboarding.is_some(),
-                                    give_way.active_line(),
-                                );
                                 if took_over {
                                     took_over_turn =
-                                        reply.as_ref().map(|current| current.owner.turn());
-                                }
-                                if sentence_heard.is_some() {
-                                    sentence_turn =
                                         reply.as_ref().map(|current| current.owner.turn());
                                 }
                             }
@@ -9616,42 +8627,6 @@ fn conversation_with_gate_inner(
                         .as_mut()
                         .ok_or_else(|| io::Error::other("speech end lost its owner"))?;
                     let input_end_us = audio.captured_at_us;
-                    // A call's line ending (#3923): when its speech began,
-                    // for its words, and the step waits a moment for them.
-                    // A line whose end went early was told then, not again
-                    // (the Reviewer-lead on #4006); its span still reaches
-                    // this End, so a hearing in between stays inside it.
-                    if let Some((_, spoken)) = step_call_lines
-                        .iter_mut()
-                        .find(|(turn, _)| *turn == current.owner.turn())
-                        && let Some((_, began)) =
-                            line_began.filter(|(turn, _)| *turn == current.owner.turn())
-                    {
-                        let told = spoken.is_some();
-                        *spoken = Some((began, input_end_us.max(began)));
-                        if !told {
-                            near_call_line_ended(onboarding.as_mut(), began);
-                        }
-                    }
-                    // The sentence's line ending (begun in its window,
-                    // count-only): its speech and the room microphone's
-                    // largest rise during it, numbers only. Onboarding takes it if it ends in the
-                    // window too.
-                    if sentence_turn == Some(current.owner.turn()) {
-                        let turn = current.owner.turn();
-                        let speech_ms = speech_levels.len() as u64 * u64::from(pai_audio::BLOCK_MS);
-                        let rise_db = speech_levels
-                            .front()
-                            .and_then(|(began, _)| rise.most_since(*began));
-                        if let Some(walk) = onboarding.as_mut() {
-                            walk.sentence_line(speech_ms, rise_db, monotonic_us());
-                        }
-                        record(
-                            trace,
-                            json!({"kind":"onboarding_sentence_line","turn":turn,
-                                "speech_ms":speech_ms,"rise_db":rise_db,"at_us":monotonic_us()}),
-                        )?;
-                    }
                     // The lamp is sure the person has finished. A request
                     // whose end went early sends nothing more: what it
                     // waited for was this moment, and from here its answer
@@ -9706,11 +8681,7 @@ fn conversation_with_gate_inner(
                             sound_turn = Some(current.owner.turn());
                         }
                         asked_in_busy_room = room.busy().then(|| current.owner.turn());
-                        // End carries one final microphone block too. The
-                        // worker checks the proof against every queued block.
-                        if let Some(proof) = current.setup_input.as_mut() {
-                            proof.observe(&playback_mask, &audio);
-                        }
+                        // End carries one final microphone block too.
                         queue_input(
                             &mut provider_queue,
                             current,
@@ -9753,13 +8724,6 @@ fn conversation_with_gate_inner(
                         ) {
                             provider_queue.push_back(voiced);
                         }
-                        queue_setup_input(
-                            &mut provider_queue,
-                            current,
-                            snapshot.microphone_generation(),
-                            provider_queue_bound,
-                            !as_sound && snapshot.camera_permission() == Permission::Allowed,
-                        );
                         queue_input_end(
                             &mut provider_queue,
                             current,
@@ -10002,24 +8966,6 @@ fn conversation_with_gate_inner(
             rig.publish(snapshot)?;
             last_publish = monotonic_us();
         }
-        let absent_face = if let (Some(walk), Some(current)) = (onboarding.as_mut(), reply.as_ref())
-        {
-            let bound = (current.owner.boot(), current.owner.turn());
-            !required_face_output_allowed(walk, bound, required_face_turn, monotonic_us())
-        } else {
-            false
-        };
-        if absent_face {
-            snapshot = cut_for_required_face(
-                owner,
-                reply,
-                &mut provider_queue,
-                &mut speaker_pending,
-                trace,
-                |state| rig.publish(state),
-            )?;
-            last_publish = monotonic_us();
-        }
         let notice_attempt = if hold_for_line.is_some() {
             None
         } else {
@@ -10081,28 +9027,8 @@ fn conversation_with_gate_inner(
             reply.as_ref().map_or(0, |current| current.pcm.len()),
             &mut rig.provider.channels.control,
         )?;
-        let long_wait = long_make_finish_step(
-            &mut long_make_finish,
-            LongMakeBoundary {
-                enabled: crate::onboarding::walk_v2::on(),
-                reply: reply.as_ref(),
-                speaker_pending: &speaker_pending,
-                news: long_make_turn.as_ref(),
-                snapshot,
-                now_us: monotonic_us(),
-            },
-            |input| rig.provider.channels.data.send(input),
-        )?;
-        if let Some(request) = long_wait.timed_out {
-            record(
-                trace,
-                json!({"kind":"onboarding_make_activation_incomplete",
-                "why":"worker_ack_timeout","turn":request,"at_us":monotonic_us()}),
-            )?;
-        }
         if let Some(current) = reply.as_mut()
             && current.settled(&speaker_pending)
-            && !long_wait.waiting
         {
             let turn = current.owner.turn();
             if current.had_audio {
@@ -10122,23 +9048,6 @@ fn conversation_with_gate_inner(
             last_publish = monotonic_us();
             current.answer_say(&speaker_pending, snapshot);
             sleep_owed.turn_ended(current, &speaker_pending, snapshot);
-            if onboarding_invitation_turn == Some((current.owner.boot(), turn)) {
-                if let Some(walk) = onboarding.as_mut() {
-                    let delivery = current.invitation_delivery(
-                        &speaker_pending,
-                        snapshot,
-                        onboarding_invitation_audio,
-                    );
-                    required_face_output_allowed(
-                        walk,
-                        (current.owner.boot(), turn),
-                        required_face_turn,
-                        monotonic_us(),
-                    );
-                    walk.invitation_finished(current.owner.boot(), turn, delivery, monotonic_us());
-                }
-                onboarding_invitation_turn = None;
-            }
             // A long make's news (#6811): its skill goes on, and it is
             // marked told, only once its turn was heard through; cut or
             // talked over, it stays off and is told again next time.
@@ -10147,16 +9056,13 @@ fn conversation_with_gate_inner(
                     told_in == turn,
                     current.heard_through(&speaker_pending, snapshot),
                 ) {
-                    if !crate::onboarding::walk_v2::on() {
-                        crate::long_make::heard_here(key);
-                    }
+                    crate::long_make::heard_here(key);
                 } else {
                     eprintln!(
                         "pai-voice: a long make's news was not heard through: it stays untold, its skill off (#6811)"
                     );
                 }
             }
-            long_make_finish.clear();
             // Interrupted sign-in questions use the turn's own notification (#5198).
             let heard = current.heard_news(&speaker_pending, snapshot);
             if !heard.is_empty()
@@ -10286,12 +9192,6 @@ fn conversation_with_gate_inner(
         }) && crate::ring_wire::RingPhase::from_snapshot(snapshot)
             == Some(crate::ring_wire::RingPhase::Waiting);
         if let Some(choreography) = choreography.as_mut() {
-            choreography.set_capture_hold(
-                onboarding
-                    .as_ref()
-                    .is_some_and(|walk| walk.face_light_hold()),
-                monotonic_us(),
-            );
             choreography.set_level(voice_level);
             choreography.set_attending(attending);
             tell_ring_of_turn(
@@ -10506,9 +9406,6 @@ fn conversation_with_gate_inner(
                 clock,
             );
             let cues = BodyCues {
-                walk_looks: onboarding
-                    .as_ref()
-                    .is_some_and(|walk| walk.looking() || walk.rising(clock)),
                 attending,
                 about_to_speak,
                 sound_turn: sound_turn.is_some()
@@ -10544,8 +9441,8 @@ fn conversation_with_gate_inner(
         // takes no words from is still someone talking. The rest of a
         // request, its end's silence and the wait for an answer that never
         // comes aloud, does not hold it: on lamp-52e6 on 21 October a fan's
-        // sound opened 11 wordless requests in 2 minutes, and the 3 s the
-        // onboarding walk waits for never came.
+        // sound opened 11 wordless requests in 2 minutes, and a
+        // quiet of 3 s never came.
         if reply
             .as_ref()
             .is_some_and(|current| current.playback.is_some())
@@ -11394,178 +10291,6 @@ fn conversation_with_gate_inner(
         if let Some(check) = speaker_echo.as_mut() {
             check.answer_requests(monotonic_us());
         }
-        if let Some(walk) = onboarding.as_mut() {
-            #[cfg(test)]
-            if let Some(polls) = trace.onboarding_test_polls.as_ref() {
-                polls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            }
-            let light_ready = rig.ring_channel_ceiling.is_none()
-                || choreography
-                    .as_ref()
-                    .is_some_and(RingChoreographer::capture_hold_ready);
-            let face_at_us = monotonic_us();
-            let face = walk.face_now(face_at_us);
-            walk.poll_required_face(
-                face_at_us,
-                !paused
-                    && snapshot.microphone_permission() == Permission::Allowed
-                    && snapshot.camera_permission() == Permission::Allowed,
-                light_ready,
-                face.is_some(),
-            );
-            if let Some(current) = reply.as_ref()
-                && onboarding_invitation_turn == Some((current.owner.boot(), current.owner.turn()))
-            {
-                onboarding_invitation_audio |= current.invitation_reached_speaker();
-            }
-            // Its first audio played: only now does its prompt count across
-            // a restart (#3754).
-            if onboarding_invitation_audio && let Some((boot, turn)) = onboarding_invitation_turn {
-                walk.invitation_sounded(boot, turn);
-            }
-            // A step is told asked only once its turn's own audio reached
-            // accepted playback, never while its ask is merely queued.
-            if let Some(current) = reply.as_ref()
-                && current.invitation_reached_speaker()
-            {
-                walk.turn_sounded(current.owner.boot(), current.owner.turn());
-            }
-            if let Some((boot, turn)) = walk.invitation_binding()
-                && reply
-                    .as_ref()
-                    .map(|current| (current.owner.boot(), current.owner.turn()))
-                    != Some((boot, turn))
-            {
-                // Gone unsettled (the route failed, the service stopped,
-                // a privacy gap): with none of it played, it was never said.
-                let delivery = crate::onboarding::Delivery::unsettled(onboarding_invitation_audio);
-                walk.invitation_finished(boot, turn, delivery, monotonic_us());
-                onboarding_invitation_turn = None;
-            }
-            let can_speak = reply.is_none()
-                && speaker_pending.is_none()
-                && provider_queue.is_empty()
-                && !admission.owns_stream()
-                && admission.idle_for_reminder()
-                && playback_mask.available(monotonic_us())
-                && !submission_draining
-                && snapshot.listening_ready(now())
-                && unasked_session(&cloud, unasked_paused).is_some();
-            let still = walk.still_now(clock);
-            // The model service refusing (#4265): the walk begins nothing
-            // while turns are held, so its re-offer is the minute's try.
-            if refused_hold {
-                walk.set_model_refusing(model_refusing.refusing(), model_refusing.holds(clock));
-            }
-            let note = walk.tick_line(
-                clock,
-                clock.saturating_sub(last_turn_us),
-                can_speak,
-                paused,
-                face,
-                still,
-            );
-            let pending = walk.pending();
-            if let Some(bus) = bus_out.as_mut() {
-                bus.onboarding_pending(&pending, monotonic_us());
-            }
-            if can_speak
-                && let Some(offer) = pending.invitations.first().filter(|offer| offer.ready)
-                && let Some(says) = says.as_mut()
-                && let Some(ticket) = says.take_onboarding(offer.invitation, monotonic_us())
-            {
-                if let (Some(words), Some(provider_session)) = (
-                    walk.take_invitation(offer.invitation, monotonic_us()),
-                    unasked_session(&cloud, unasked_paused),
-                ) {
-                    snapshot = commit_written_turn(
-                        owner,
-                        reply,
-                        &mut provider_queue,
-                        &words,
-                        match offer.step {
-                            pai_msgs::OnboardingStep::Privacy => "onboarding_privacy_invitation",
-                            pai_msgs::OnboardingStep::HowYouSound => "onboarding_near_call_prompt",
-                            pai_msgs::OnboardingStep::GivingWay => {
-                                "onboarding_giving_way_invitation"
-                            }
-                            // Only read, never offered by this voice.
-                            pai_msgs::OnboardingStep::Unknown => "onboarding_invitation",
-                        },
-                        provider_session,
-                        rig.playout_start,
-                        trace,
-                        |state| rig.publish(state),
-                    )?;
-                    if let Some(current) = reply.as_ref() {
-                        let bound = (current.owner.boot(), current.owner.turn());
-                        if walk.bind_invitation(offer.invitation, bound.0, bound.1) {
-                            onboarding_invitation_turn = Some(bound);
-                            // Sent while refusing: the walk's own try (#4265).
-                            model_refusing.tried(monotonic_us());
-                            onboarding_invitation_audio = false;
-                        }
-                    }
-                    begun_for(Some(ticket), reply);
-                    last_publish = monotonic_us();
-                } else {
-                    ticket.answer(crate::say::Outcome::Refused(
-                        "onboarding invitation is no longer eligible".into(),
-                    ));
-                    walk.invitation_refused(offer.invitation, monotonic_us());
-                }
-            }
-            for line in walk.take_records() {
-                record(trace, line)?;
-            }
-            // A step done: one move asked of the body, by the path the
-            // answers' nods take. None without a body or while paused.
-            if let Some(gesture) = walk.take_gesture()
-                && !paused
-                && let Some(body) = body_link.as_mut()
-            {
-                body.gesture(gesture);
-                // The face's accent with the move (#940).
-                if let Some(choreography) = choreography.as_mut() {
-                    choreography.set_accent(crate::ring_face::accent_code(gesture), monotonic_us());
-                }
-                record(
-                    trace,
-                    json!({"kind":"body_gesture_asked","why":"onboarding","gesture":gesture,"at_us":clock}),
-                )?;
-            }
-            let face_note = walk.required_face_offer_pending();
-            if let Some(note) = note
-                && (!face_note || walk.face_now(monotonic_us()).is_some())
-                && let Some(provider_session) = unasked_session(&cloud, unasked_paused)
-            {
-                snapshot = commit_written_turn(
-                    owner,
-                    reply,
-                    &mut provider_queue,
-                    &note,
-                    "lamp_leads_setup",
-                    provider_session,
-                    rig.playout_start_now(),
-                    trace,
-                    |state| rig.publish(state),
-                )?;
-                last_publish = monotonic_us();
-                // "Where you sit"'s intro is reported as an invitation is,
-                // so it is kept as said only when it was heard; so is an owed
-                // line, said again when none of it played.
-                if let Some(current) = reply.as_ref() {
-                    let bound = (current.owner.boot(), current.owner.turn());
-                    if face_note {
-                        required_face_turn = Some(bound);
-                    }
-                    if walk.bind_opener(bound.0, bound.1) {
-                        onboarding_invitation_turn = Some(bound);
-                        onboarding_invitation_audio = false;
-                    }
-                }
-            }
-        }
         // A tap on the head of a quiet lamp (#711): a soft "hm?" of its own,
         // as its own turn, rarely; the tap is a call either way.
         if let (Some(sound), Some((acquired_at_us, began_us))) = (head_cue.as_ref(), head_tap) {
@@ -11628,28 +10353,22 @@ fn conversation_with_gate_inner(
         {
             sighed_for = Some(contact);
             let at_us = monotonic_us();
-            // No sigh while the walk is under way: the hold puts nothing to
-            // sleep then (#3747).
-            let decided = if walk_under_way {
-                Err("onboarding_under_way")
-            } else {
-                crate::head_cue::may_sigh(&crate::head_cue::Now {
-                    at_us,
-                    began_us: at_us.saturating_sub(held_us),
-                    allowed: snapshot.microphone_permission() == Permission::Allowed,
-                    quiet: reply.is_none()
-                        && provider_queue.is_empty()
-                        && speaker_pending.is_none()
-                        && !admission.owns_stream()
-                        && admission.idle_for_reminder()
-                        && !submission_draining
-                        && !paused
-                        && playback_mask.available(at_us),
-                    listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
-                    last_said_us: last_spoke_us,
-                    last_hum_us,
-                })
-            };
+            let decided = crate::head_cue::may_sigh(&crate::head_cue::Now {
+                at_us,
+                began_us: at_us.saturating_sub(held_us),
+                allowed: snapshot.microphone_permission() == Permission::Allowed,
+                quiet: reply.is_none()
+                    && provider_queue.is_empty()
+                    && speaker_pending.is_none()
+                    && !admission.owns_stream()
+                    && admission.idle_for_reminder()
+                    && !submission_draining
+                    && !paused
+                    && playback_mask.available(at_us),
+                listening_ready: snapshot.listening_ready(MonoTime::from_micros(at_us)),
+                last_said_us: last_spoke_us,
+                last_hum_us,
+            });
             record(
                 trace,
                 json!({"kind":"head_sleep_breath","held_us":held_us,"at_us":at_us,
@@ -11758,26 +10477,6 @@ fn conversation_with_gate_inner(
                 snapshot = now_state;
                 last_hum_us = Some(at_us);
                 last_publish = monotonic_us();
-            }
-        }
-        // Onboarding persistence runs only after any immediate tap cue has
-        // been dispatched and its reply has drained. It never precedes revoke.
-        if let Some(walk) = onboarding.as_mut() {
-            let ready = !trace.onboarding_privacy_disabled
-                && !paused
-                && reply.is_none()
-                && speaker_pending.is_none()
-                && provider_queue.is_empty()
-                && !admission.owns_stream()
-                && !submission_draining
-                && snapshot.listening_ready(now())
-                && playback_mask.available(monotonic_us());
-            if let Err(error) = walk.maintain_privacy(monotonic_us(), ready) {
-                record(
-                    trace,
-                    json!({"kind":"onboarding_privacy_incomplete",
-                    "at_us":monotonic_us(),"reason":error.to_string()}),
-                )?;
             }
         }
         // Hum for a misheard cut-in once the lamp is quiet.
@@ -13727,10 +12426,6 @@ fn for_skill(
     held: &mut Option<(String, u64)>,
     now_us: u64,
 ) -> Option<Option<crate::say::Ticket>> {
-    // Onboarding has an exact invitation ticket and no autonomous fallback.
-    if source == crate::say::Source::Onboarding {
-        return None;
-    }
     // No say service: no skill can ask (Fourth on #1038).
     let Some(says) = says else {
         *held = None;
@@ -13760,7 +12455,6 @@ fn for_skill(
             "pai-voice: no skill asked for the {} due within {} s: said by the voice",
             match source {
                 crate::say::Source::Tasks => "news",
-                crate::say::Source::Onboarding => "onboarding invitation",
             },
             crate::say::SKILL_WAITS_US / 1_000_000
         );
@@ -14169,7 +12863,6 @@ fn commit_written_turn(
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
-        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -14332,12 +13025,6 @@ fn commit_admitted_input(
     heard_of_cut: Option<crate::said_as_heard::HeardOfCut>,
     // Begun soon after the lamp's words finished (`crate::follows_on`).
     follows_on: bool,
-    // Begun in onboarding's sentence window (#1803): its Start is followed
-    // at once by `CountOnly`, before any of its sound.
-    count_only: bool,
-    // Begun while the walk is under way ([`sleep_not_now`]): its Start is
-    // followed at once by `Onboarding`, before any of its sound.
-    not_now: bool,
     // The detector began it ordinarily, not as a yield's reach back or as
     // the lamp's sound ended (`TurnDetector::began_ordinarily`): only then
     // does its soft start's lead count (#4226).
@@ -14426,14 +13113,6 @@ fn commit_admitted_input(
         // Its sound's soft lead before the usual start (#4226).
         soft_lead_us,
     });
-    let marks = after_start(
-        turn.turn(),
-        snapshot.microphone_generation(),
-        count_only,
-        not_now,
-    );
-    let marked = marks.len();
-    provider_queue.extend(marks);
     let mut current = Reply {
         owner: turn,
         cloud: CloudRequest::new(provider_session)?,
@@ -14444,7 +13123,6 @@ fn commit_admitted_input(
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
-        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: after_stop,
@@ -14466,9 +13144,8 @@ fn commit_admitted_input(
         sounded: false,
     };
     // One candidate's audio, already bounded by the admission's hold. The
-    // standard hold's prefix fits the standing bound as it always has, and
-    // the marks after the Start ([`after_start`]) have slots of their own.
-    let bound = PROVIDER_QUEUE_BOUND.max(prefix.len() + 2) + marked;
+    // standard hold's prefix fits the standing bound as it always has.
+    let bound = PROVIDER_QUEUE_BOUND.max(prefix.len() + 2);
     for audio in prefix {
         queue_input(
             provider_queue,
@@ -14551,7 +13228,6 @@ fn commit_offline_input(
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,
-        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -14690,7 +13366,6 @@ fn commit_own_line(
         generation_done: true,
         provider_idle: true,
         input_sequence: 0,
-        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -14742,10 +13417,6 @@ fn continue_after_early_end(
     opening: Vec<ObservedAudio>,
     provider_session: u64,
     cut_keeps_name: bool,
-    // The sentence going on (#1803): count-only, as its first part was.
-    count_only: bool,
-    // Going on while the walk is under way ([`sleep_not_now`]).
-    not_now: bool,
     playout_start: PlayoutStart,
     trace: &mut SessionState,
     mut publish: impl FnMut(Snapshot) -> io::Result<()>,
@@ -14788,14 +13459,6 @@ fn continue_after_early_end(
         // first part's usual start (#4226).
         soft_lead_us: 0,
     });
-    let marks = after_start(
-        turn.turn(),
-        snapshot.microphone_generation(),
-        count_only,
-        not_now,
-    );
-    let marked = marks.len();
-    provider_queue.extend(marks);
     let mut current = Reply {
         owner: turn,
         cloud: CloudRequest::new(provider_session)?,
@@ -14806,7 +13469,6 @@ fn continue_after_early_end(
         generation_done: false,
         provider_idle: false,
         input_sequence: 0,
-        setup_input: None,
         had_audio: false,
         voice_level: 0,
         told_stop: None,
@@ -14828,7 +13490,7 @@ fn continue_after_early_end(
         sounded: false,
     };
     // At most a pre-roll, as a new candidate's opening is.
-    let bound = PROVIDER_QUEUE_BOUND.max(opening.len() + 2) + marked;
+    let bound = PROVIDER_QUEUE_BOUND.max(opening.len() + 2);
     for audio in opening {
         queue_input(
             provider_queue,
@@ -14879,13 +13541,7 @@ fn service_optional_ring(
     if rig.ring.restart_tick(trace)? {
         *choreography = rig
             .ring_channel_ceiling
-            .map(|ceiling| {
-                RingChoreographer::for_worker(
-                    ceiling,
-                    crate::onboarding::walk_v2::on(),
-                    monotonic_us(),
-                )
-            })
+            .map(RingChoreographer::new)
             .transpose()?;
         *ring_trace = RingTrace::default();
     }
@@ -14957,23 +13613,6 @@ fn service_ring_with_clock(
     let result: Result<()> = (|| {
         for _ in 0..16 {
             match worker.channels.control.receive::<WorkerEvent>()? {
-                Some(WorkerEvent::RingHeld {
-                    token,
-                    held,
-                    finished_at_us,
-                }) => {
-                    choreography.capture_hold_feedback(
-                        token,
-                        held,
-                        finished_at_us,
-                        clock().as_micros(),
-                    )?;
-                    record(
-                        trace,
-                        json!({"kind":"onboarding_face_light_hold",
-                        "held":held,"write_finished_at_us":finished_at_us,"at_us":clock().as_micros()}),
-                    )?;
-                }
                 Some(WorkerEvent::Ring { report }) => {
                     let validation = owner
                         .snapshot(clock())
@@ -14986,17 +13625,6 @@ fn service_ring_with_clock(
                 Some(WorkerEvent::Fault { code }) => return Err(io::Error::other(code).into()),
                 Some(_) => return Err(io::Error::other("unexpected ring worker event").into()),
                 None => break,
-            }
-        }
-        if let Some((token, held)) = choreography.capture_hold_command() {
-            match worker
-                .channels
-                .control
-                .send(Control::RingHold { token, held })
-            {
-                Ok(()) => choreography.capture_hold_sent(),
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-                Err(error) => return Err(error.into()),
             }
         }
         if let Some(frame) = choreography.prepare(owner, clock())? {
@@ -15138,174 +13766,11 @@ fn dispatch_speaker_chunk(
     Ok(first_notice.then(|| (current.owner, current.notice.evidence())))
 }
 
-/// What follows a request's Start at once, before any of its sound: the
-/// sentence's `CountOnly` (#1803), then `Onboarding` while the walk is
-/// under way, so a `go_to_sleep` the request calls is answered not now
-/// however soon the model calls it, never the line, then a sleep refused
-/// (Sixth's P3 on #3835).
-fn after_start(
-    request: u64,
-    privacy_generation: u64,
-    count_only: bool,
-    not_now: bool,
-) -> Vec<ProviderInput> {
-    let mut marks = Vec::new();
-    if count_only {
-        marks.push(ProviderInput::CountOnly {
-            request,
-            privacy_generation,
-        });
-    }
-    if not_now {
-        marks.push(ProviderInput::Onboarding {
-            request,
-            privacy_generation,
-        });
-    }
-    marks
-}
-
-/// The turn in hand marked as begun while the walk is under way, once,
-/// if [`after_start`] did not mark it as it began, and only while it
-/// [takes marks](Reply::takes_marks).
-fn mark_onboarding(
-    queue: &mut VecDeque<ProviderInput>,
-    marked: &mut Option<u64>,
-    reply: Option<&Reply>,
-    privacy_generation: u64,
-) {
-    let Some(current) =
-        reply.filter(|current| *marked != Some(current.owner.turn()) && current.takes_marks())
-    else {
-        return;
-    };
-    *marked = Some(current.owner.turn());
-    queue.push_back(ProviderInput::Onboarding {
-        request: current.owner.turn(),
-        privacy_generation,
-    });
-}
-
 /// Drops what is queued for `turn` as its reply settles, and says how much.
 fn drop_settled_input(queue: &mut VecDeque<ProviderInput>, turn: u64) -> usize {
     let before = queue.len();
     queue.retain(|command| second::request_of(command) != turn);
     before - queue.len()
-}
-
-/// A bound face sentence needs current presence both before speaker dispatch
-/// and before a whole-playback receipt. Absence cancels its attempt first;
-/// a later receipt can then grant neither capture nor completion.
-pub(crate) fn required_face_output_allowed(
-    walk: &mut crate::onboarding::Onboarding,
-    bound: (BootId, u64),
-    face_turn: Option<(BootId, u64)>,
-    now_us: u64,
-) -> bool {
-    if face_turn != Some(bound) {
-        return true;
-    }
-    if walk.required_face_binding() == Some(bound) && walk.face_now(now_us).is_some() {
-        return true;
-    }
-    walk.fence_required_face(now_us);
-    false
-}
-
-/// Revoke playback for a fenced required-face attempt.
-fn cut_for_required_face(
-    owner: &mut Controller,
-    reply: &mut Option<Reply>,
-    provider_queue: &mut VecDeque<ProviderInput>,
-    speaker_pending: &mut Option<PendingSpeaker>,
-    trace: &mut SessionState,
-    mut publish: impl FnMut(Snapshot) -> io::Result<()>,
-) -> Result<Snapshot> {
-    // The face authority cut makes retained playback context unknown before
-    // cancellation or publication can fail, without waiting for a receipt.
-    if let Some(evidence) = &mut trace.action_evidence {
-        evidence.invalidate();
-    }
-    cancel_reply(owner, reply, trace, "onboarding_face_absent")?;
-    provider_queue.clear();
-    *speaker_pending = None;
-    let snapshot = owner.snapshot(now())?;
-    publish(snapshot)?;
-    Ok(snapshot)
-}
-
-/// Whether the provider worker is told the walk's state `now` (its turn in
-/// hand, under way or not), having been told `told` last: each turn while
-/// the walk is under way, so a worker started since learns it, and once
-/// when it is not, at the conversation's first turn (a worker may outlive
-/// one) or as the walk ends. An idle explicit-start control state is also
-/// repeated on each person's turn, with the wire's `on` remaining false.
-fn walk_to_tell(told: Option<(u64, bool)>, now: (u64, bool)) -> bool {
-    told != Some(now) && (now.1 || told.map(|(_, on)| on) != Some(false))
-}
-
-/// The walk's state, told right after a person's line's Start (#5931): the
-/// model's replies drop its step words ([`crate::onboarding::model_words`])
-/// in the second route's worker, another process, which never reads the
-/// coordinator's. A line's Start is where a mark may go: a lamp's own turn
-/// is its start and end at once and takes none, and is answered as the
-/// worker was told last.
-fn tell_walk(
-    queue: &mut VecDeque<ProviderInput>,
-    told: &mut Option<(u64, bool)>,
-    reply: Option<&Reply>,
-    privacy_generation: u64,
-    walk: bool,
-    give_way: Option<String>,
-) {
-    // A lamp with no walk at all (no onboarding) has nothing to tell, but
-    // the owner's Update now's moment (#7517), told the same way.
-    if !walk && give_way.is_none() {
-        return;
-    }
-    // A local-only turn (#830) sends nothing.
-    let Some(current) = reply.filter(|current| current.local_only.is_none()) else {
-        return;
-    };
-    // The first update's hold (#6284) is told as the walk is: with each
-    // turn while it holds, and once as it ends.
-    let on = crate::onboarding::under_way_now();
-    let updating = crate::onboarding::updating_line().or(give_way);
-    let state =
-        crate::onboarding::walk_v2::state().filter(|state| on || state.explicit_start_required);
-    let now = (
-        current.owner.turn(),
-        on || updating.is_some()
-            || state
-                .as_ref()
-                .is_some_and(|state| state.explicit_start_required),
-    );
-    if walk_to_tell(*told, now) {
-        *told = Some(now);
-        queue.push_back(ProviderInput::WalkUnderWay {
-            request: now.0,
-            privacy_generation,
-            on,
-            updating,
-            // The walk Lamp leads by voice's state lines (#8871).
-            state: state.map(Box::new),
-        });
-    }
-}
-
-/// Whether a request begun now is in the walk for `go_to_sleep`
-/// (`PAI_SLEEP_ASKED=on`, #3748): the hand controls' own onboarding bit,
-/// or the walk under way.
-fn sleep_not_now(
-    switched_on: bool,
-    controls: Option<&HandControls>,
-    onboarding: Option<&crate::onboarding::Onboarding>,
-) -> bool {
-    switched_on
-        && (controls.is_some_and(HandControls::onboarding)
-            || onboarding
-                .and_then(crate::onboarding::Onboarding::under_way)
-                .unwrap_or(false))
 }
 
 /// Queue threshold before appending PCM: a start, the largest accepted prefix
@@ -15420,37 +13885,6 @@ fn voiced_note(
         median: levels.get(levels.len() / 2).copied().unwrap_or(0),
         upper_tenth: levels.get(levels.len() * 9 / 10).copied().unwrap_or(0),
     })
-}
-
-/// Setup proof may use an unoccupied PCM slot before End. A full queue
-/// simply carries no proof; it never displaces End or expands the bound.
-fn queue_setup_input(
-    queue: &mut VecDeque<ProviderInput>,
-    reply: &mut Reply,
-    privacy_generation: u64,
-    pcm_bound: usize,
-    permitted: bool,
-) {
-    let Some(proof) = reply.setup_input.as_mut() else {
-        return;
-    };
-    if !permitted
-        || reply.local_only.is_some()
-        || proof.sent
-        || !proof.clear
-        || proof.privacy_generation != privacy_generation
-        || !proof.capture.valid()
-        || queue.len() >= pcm_bound
-    {
-        return;
-    }
-    proof.sent = true;
-    queue.push_back(ProviderInput::SetupInput {
-        request: reply.owner.turn(),
-        privacy_generation,
-        camera_generation: proof.camera_generation,
-        capture: proof.capture,
-    });
 }
 
 /// The endpoint has one explicit slot after the PCM threshold. It cannot
@@ -16796,7 +15230,6 @@ mod tests {
             privacy,
             privacy_controls: false,
             capture_held: false,
-            privacy_receipts: false,
             ring: Some(ring).into(),
             camera: None,
             motor: None,
@@ -17622,7 +16055,6 @@ mod tests {
                 generation_done: false,
                 provider_idle: false,
                 input_sequence: 1,
-                setup_input: None,
                 had_audio: true,
                 voice_level: 0,
                 told_stop: None,
@@ -18744,84 +17176,6 @@ mod tests {
         assert!(current.next_speaker_chunk().is_none());
     }
 
-    /// #3754 (the 20:05 HOLD on #3831): provider PCM that arrived but never
-    /// reached the speaker is not "said": an invitation interrupted before
-    /// the speaker accepted any of it stays `Unsaid` and gives the try back.
-    #[test]
-    fn invitation_pcm_queued_then_interrupted_before_acceptance_stays_unsaid() {
-        let (_, mut current, _) = active_reply();
-        let bound = Some((current.owner.boot(), current.owner.turn()));
-        // Queued from the provider; the speaker accepted none of it.
-        current.playback = None;
-        current.sounded = false;
-        current.had_audio = true;
-        current.pcm = vec![7; 480].into();
-        assert!(!current.reached_speaker());
-        let mut audio = false;
-        latch_invitation_sounded(&Some(current), bound, &mut audio);
-        assert!(!audio, "provider PCM alone is not said");
-        assert!(matches!(
-            crate::onboarding::Delivery::unsettled(audio),
-            crate::onboarding::Delivery::Unsaid
-        ));
-    }
-
-    /// Audio the speaker accepted, then cut before the walk's next poll,
-    /// was heard: the latch keeps it past the reply, so it is `Cut`.
-    #[test]
-    fn invitation_audio_accepted_then_cut_is_cut() {
-        let (_, mut current, _) = active_reply();
-        let bound = Some((current.owner.boot(), current.owner.turn()));
-        // Accepted once, then paused: `sounded` alone carries it.
-        current.playback = None;
-        current.had_audio = true;
-        current.sounded = true;
-        let mut audio = false;
-        latch_invitation_sounded(&Some(current), bound, &mut audio);
-        assert!(audio);
-        // The reply is then dropped by the cut; the latch outlives it.
-        latch_invitation_sounded(&None, bound, &mut audio);
-        assert!(matches!(
-            crate::onboarding::Delivery::unsettled(audio),
-            crate::onboarding::Delivery::Cut
-        ));
-    }
-
-    /// lamp-52e6, 29 Oct 07:35: a chat refused (HTTP 402) before any word,
-    /// with only the failure notice played in its place, never said the
-    /// invitation: `Unsaid`, so it spends no try, not `Cut`.
-    #[test]
-    fn invitation_with_only_a_failure_notice_played_is_unsaid() {
-        let (_, mut current, _) = active_reply();
-        let bound = Some((current.owner.boot(), current.owner.turn()));
-        current.had_audio = false;
-        current.notice = NoticeDelivery::sound(SpeechOrigin::FailureNotice, vec![5; 480]);
-        current.playback = None;
-        current.sounded = true;
-        assert!(current.reached_speaker());
-        let mut audio = false;
-        latch_invitation_sounded(&Some(current), bound, &mut audio);
-        assert!(!audio, "a failure notice is not the invitation said");
-        assert!(matches!(
-            crate::onboarding::Delivery::unsettled(audio),
-            crate::onboarding::Delivery::Unsaid
-        ));
-    }
-
-    /// Another turn's audio can't latch the bound invitation.
-    #[test]
-    fn another_owners_audio_does_not_latch_the_invitation() {
-        let (_, mut current, _) = active_reply();
-        current.had_audio = true;
-        current.sounded = true;
-        let other = Some((current.owner.boot(), current.owner.turn() + 1));
-        let mut audio = false;
-        latch_invitation_sounded(&Some(current), other, &mut audio);
-        assert!(!audio);
-        latch_invitation_sounded(&None, None, &mut audio);
-        assert!(!audio);
-    }
-
     #[test]
     fn empty_completion_is_not_fabricated_and_all_zero_provider_pcm_is_preserved() {
         let (_, mut current, _) = active_reply();
@@ -19157,7 +17511,6 @@ mod tests {
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,
-            setup_input: None,
             had_audio: true,
             voice_level: 0,
             told_stop: None,
@@ -19509,7 +17862,6 @@ mod tests {
             generation_done: false,
             provider_idle: false,
             input_sequence: 1,
-            setup_input: None,
             had_audio: true,
             voice_level: 0,
             told_stop: None,
@@ -19763,67 +18115,16 @@ mod tests {
         assert!(!reply.as_ref().unwrap().cloud.started);
     }
 
-    /// #7219: with `PAI_SLEEP_ASKED=on`, the walk's own written line (its
-    /// start and end at once) was marked as begun in the walk after it was
-    /// sent. The mark could never be sent, and once the line had played and
-    /// its reply settled, the next flush found input with no owner and the
-    /// voice exited ("provider input lost its owner").
-    #[test]
-    fn a_written_line_in_the_walk_takes_no_onboarding_mark_it_could_never_send() {
-        let (_owner, mut reply) = current_input();
-        reply.as_mut().unwrap().local_input_ended = true;
-        let request = reply.as_ref().unwrap().owner.turn();
-        let mut cloud = CloudAvailability::default();
-        cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
-        let mut queue = VecDeque::from([ProviderInput::Written {
-            moment: false,
-            request,
-            session: 1,
-            privacy_generation: 1,
-            text: "Say only this: Hi.".into(),
-            quoted: false,
-            news: false,
-            typed: None,
-        }]);
-        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
-        assert!(queue.is_empty());
-        let mut marked = None;
-        mark_onboarding(&mut queue, &mut marked, reply.as_ref(), 1);
-        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
-        // The line played and settled: its reply ends.
-        reply = None;
-        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
-        assert!(queue.is_empty());
-    }
-
-    /// The same for a turn that never went out (a local-only turn, #830,
-    /// heard while the lamp is offline in its walk): its input is closed to
-    /// the provider from the start, though its sound is still coming in.
-    #[test]
-    fn a_local_only_line_in_the_walk_takes_no_onboarding_mark() {
-        let (_owner, mut reply) = current_input();
-        reply.as_mut().unwrap().cloud = CloudRequest::local_only();
-        let mut cloud = CloudAvailability::default();
-        cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
-        let mut queue = VecDeque::new();
-        let mut marked = None;
-        mark_onboarding(&mut queue, &mut marked, reply.as_ref(), 1);
-        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
-        reply = None;
-        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
-        assert!(queue.is_empty());
-    }
-
     /// A settled turn's queued input goes with it; another turn's stays,
     /// so the flush still fails loud on it.
     #[test]
     fn a_settled_turn_drops_only_its_own_queued_input() {
         let mut queue = VecDeque::from([
-            ProviderInput::Onboarding {
+            ProviderInput::Paused {
                 request: 4,
                 privacy_generation: 1,
             },
-            ProviderInput::Onboarding {
+            ProviderInput::Paused {
                 request: 5,
                 privacy_generation: 1,
             },
@@ -19831,21 +18132,6 @@ mod tests {
         assert_eq!(drop_settled_input(&mut queue, 4), 1);
         assert_eq!(queue.len(), 1);
         assert_eq!(drop_settled_input(&mut queue, 5), 1);
-        assert!(queue.is_empty());
-    }
-
-    /// A heard line still open is marked once, and the mark is sent.
-    #[test]
-    fn an_open_heard_line_in_the_walk_is_marked_once() {
-        let (_owner, mut reply) = current_input();
-        let mut cloud = CloudAvailability::default();
-        cloud.observe(ready_link(1, 1), monotonic_us()).unwrap();
-        let mut queue = VecDeque::from([start_command(&reply)]);
-        let mut marked = None;
-        mark_onboarding(&mut queue, &mut marked, reply.as_ref(), 1);
-        mark_onboarding(&mut queue, &mut marked, reply.as_ref(), 1);
-        assert_eq!(queue.len(), 2);
-        flush_provider_input_with(&cloud, &mut reply, &mut queue, |_| Ok(())).unwrap();
         assert!(queue.is_empty());
     }
 
@@ -20379,11 +18665,3 @@ mod optional_ring_tests;
 #[cfg(test)]
 #[path = "coordinator/renewal_stall_tests.rs"]
 mod renewal_stall_tests;
-
-#[cfg(test)]
-#[path = "coordinator/long_make_walk_tests.rs"]
-mod long_make_walk_tests;
-
-#[cfg(test)]
-#[path = "coordinator/setup_input_tests.rs"]
-mod setup_input_tests;

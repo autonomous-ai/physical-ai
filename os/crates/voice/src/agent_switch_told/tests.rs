@@ -6,11 +6,11 @@ use super::*;
 fn a_task_the_switch_ended_is_told_the_lamps_exact_line_in_its_language() {
     let english = ended_note(None).unwrap();
     assert_eq!(
-        crate::onboarding::own_words(&english),
+        crate::own_line::own_words(&english),
         Some("That stopped because I switched to another agent. Please ask me again.")
     );
     assert_eq!(
-        crate::onboarding::own_words(&ended_note(Some(Language::Vietnamese)).unwrap()),
+        crate::own_line::own_words(&ended_note(Some(Language::Vietnamese)).unwrap()),
         Some("Việc đó đã dừng vì mình chuyển sang agent khác. Bạn hỏi lại mình nhé.")
     );
     let mut seen = vec![english];

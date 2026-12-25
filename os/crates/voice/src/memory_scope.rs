@@ -139,8 +139,8 @@ impl Naming {
     pub fn read(known: &std::path::Path, sticky: bool) -> NamingRead {
         let now = Instant::now();
         let seen = crate::eyes_known::now(known);
-        let held = sticky && !crate::onboarding::walk_v2::on() && seen.held_fresh(now);
-        let unsure = if crate::onboarding::walk_v2::on() || seen.named.is_some() {
+        let held = sticky && seen.held_fresh(now);
+        let unsure = if seen.named.is_some() {
             None
         } else {
             seen.unsure_fresh(now)
@@ -153,23 +153,11 @@ impl Naming {
             Self::Fresh
         };
         let from = unsure.or(seen.named.as_ref());
-        let (mark, observation) = if crate::onboarding::walk_v2::on() {
-            let observation = crate::known_faces::FaceObservation::read_required(known);
-            (
-                crate::known_faces::KnownMark::required(observation.as_ref()),
-                observation,
-            )
-        } else {
-            (
-                crate::known_faces::KnownMark::of(from, seen.names_rev),
-                crate::known_faces::FaceObservation::of_named(from),
-            )
-        };
         NamingRead {
             naming,
             there: from.is_some(),
-            mark,
-            observation,
+            mark: crate::known_faces::KnownMark::of(from, seen.names_rev),
+            observation: crate::known_faces::FaceObservation::of_named(from),
         }
     }
 
@@ -1218,7 +1206,6 @@ impl RequestScope {
     }
     pub fn revoke(&self) {
         self.context.active.store(false, Ordering::Release);
-        crate::speaking_faces::cancel_enrollment(self.context.key.request);
     }
 }
 impl Drop for RequestScope {

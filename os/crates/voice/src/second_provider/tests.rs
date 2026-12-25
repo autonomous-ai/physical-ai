@@ -10,9 +10,7 @@ mod name_carries;
 mod name_near;
 mod name_words_rule;
 mod person_scope_seen;
-mod remember_speaker;
 mod settled_verdicts;
-mod setup_input;
 mod short_sound_name;
 mod skill_yes_carry;
 mod unplayed_join;
@@ -583,10 +581,6 @@ async fn turn_within(engine: &mut Engine, wait: Duration) -> Vec<String> {
             }
             ProviderOutput::AnswerReady { request, ready, .. } => {
                 (format!("answer_ready:{request}:{ready}"), false)
-            }
-            ProviderOutput::StepCallHeard { request } => (format!("step_call:{request}"), false),
-            ProviderOutput::PersonTranscript { request, .. } => {
-                (format!("person_transcript:{request}"), false)
             }
             ProviderOutput::OwnWordsSaid { request } => (format!("own_words:{request}"), false),
             ProviderOutput::StopAnswered { request } => (format!("stop:{request}"), false),
@@ -1992,199 +1986,6 @@ async fn a_checked_sound_with_a_word_right_after_the_lamps_question_is_answered(
     }
 }
 
-/// Jarvis on #2031 (#1803): onboarding's sentence is count-only. Its words
-/// go to the coordinator to be counted, and the model is never asked, so
-/// there is no answer to it; a line going on from it does not begin with
-/// them.
-#[tokio::test]
-async fn the_sentence_is_heard_for_its_count_and_never_asked_of_the_model() {
-    let script = Arc::new(Script {
-        heard: Mutex::new(
-            [
-                Ok("I sit by the zebrafinch window".to_owned()),
-                Ok("and the lamp".to_owned()),
-            ]
-            .into(),
-        ),
-        chats: Mutex::new([vec![text("Sure."), Ok(ChatEvent::Done)]].into()),
-        ..Script::default()
-    });
-    let (mut engine, _) = scripted(script.clone());
-    engine.submit(start(1));
-    engine.submit(ProviderInput::CountOnly {
-        request: 1,
-        privacy_generation: 1,
-    });
-    engine.submit(audio(1, 1));
-    engine.submit(end(1));
-    assert_eq!(
-        turn(&mut engine).await,
-        [
-            "started:1",
-            "heard:I sit by the zebrafinch window",
-            "complete"
-        ]
-    );
-    assert!(script.asked.lock().unwrap().is_empty());
-    engine.submit(ProviderInput::Start {
-        request: 2,
-        session: 1,
-        privacy_generation: 1,
-        continues: false,
-        continues_cut_off: true,
-        over_the_lamp: false,
-        after_stop: false,
-        follows_on: false,
-        over_the_lamps_voice: false,
-        heard_of_cut: None,
-        soft_lead_us: 0,
-    });
-    engine.submit(audio(2, 1));
-    engine.submit(end(2));
-    turn(&mut engine).await;
-    let asked = script.asked.lock().unwrap();
-    assert_eq!(asked.len(), 1);
-    assert!(
-        asked[0]
-            .iter()
-            .all(|message| !format!("{message:?}").contains("zebrafinch")),
-        "{asked:?}"
-    );
-}
-
-/// A practice call reaches chat, with only the bare name counted for setup.
-#[tokio::test]
-async fn the_step_measures_only_the_name_and_lets_every_line_reach_chat() {
-    for (heard, question) in [
-        ("Lamp.", false),
-        ("Lamp", false),
-        ("Hey Lamp!", false),
-        ("Hey Lamp", false),
-        ("Hey, Lamp.", false),
-        ("Lamp, what time is it?", true),
-        ("Hey Lamp, what's the weather?", true),
-        ("Lamp is broken.", true),
-    ] {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok(heard.to_owned())].into()),
-            chats: Mutex::new([vec![text("Ten past one."), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (mut engine, _) = scripted(script.clone());
-        engine.submit(start(1));
-        engine.submit(ProviderInput::StepCall {
-            request: 1,
-            privacy_generation: 1,
-        });
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        let said = turn(&mut engine).await;
-        assert_eq!(said.last().map(String::as_str), Some("complete"), "{heard}");
-        assert!(
-            !script.asked.lock().unwrap().is_empty(),
-            "{heard}: {said:?}"
-        );
-        assert_eq!(
-            said.iter().filter(|s| *s == "step_call:1").count(),
-            usize::from(!question),
-            "{heard}: {said:?}"
-        );
-    }
-}
-
-/// #3923: a line with no words is never a call by text, a cough or the TV.
-/// Only the detector's hearing counts it.
-#[tokio::test]
-async fn a_line_with_no_words_is_never_told_as_the_steps_call() {
-    for called in [false, true] {
-        let script = Arc::new(Script {
-            heard: Mutex::new([Ok(String::new())].into()),
-            chats: Mutex::new([vec![text("Hm?"), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (mut engine, _) = scripted(script.clone());
-        engine.submit(start(1));
-        engine.submit(ProviderInput::StepCall {
-            request: 1,
-            privacy_generation: 1,
-        });
-        if called {
-            engine.submit(ProviderInput::Called {
-                request: 1,
-                privacy_generation: 1,
-            });
-        }
-        engine.submit(audio(1, 1));
-        engine.submit(end(1));
-        let said = turn(&mut engine).await;
-        assert!(
-            !said.iter().any(|label| label.starts_with("step_call")),
-            "{called}: {said:?}"
-        );
-    }
-}
-
-/// The reviewer-lead on #2031: onboarding's sentence is not carried into
-/// the next line's speech to text by its sound either, whether that line
-/// begins within `CARRY_AFTER_END` of it or is marked continuing.
-#[tokio::test]
-async fn the_sentences_sound_is_not_carried_into_the_next_line() {
-    let frame = pai_audio::CAPTURE_SAMPLES;
-    for continues in [false, true] {
-        let script = Arc::new(Script {
-            heard: Mutex::new(
-                [
-                    Ok("I sit by the zebrafinch window".to_owned()),
-                    Ok("what's the weather?".to_owned()),
-                ]
-                .into(),
-            ),
-            chats: Mutex::new([vec![text("Sunny."), Ok(ChatEvent::Done)]].into()),
-            ..Script::default()
-        });
-        let (mut engine, _) = scripted(script.clone());
-        engine.submit(start(1));
-        engine.submit(ProviderInput::CountOnly {
-            request: 1,
-            privacy_generation: 1,
-        });
-        engine.submit(audio_at(1, 1, 1_000));
-        engine.submit(end(1));
-        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-        let first = script.samples_heard.load(Ordering::Relaxed);
-        assert_eq!(first, frame);
-        engine.submit(ProviderInput::Start {
-            request: 2,
-            session: 1,
-            privacy_generation: 1,
-            continues,
-            continues_cut_off: false,
-            over_the_lamp: false,
-            after_stop: false,
-            follows_on: false,
-            over_the_lamps_voice: false,
-            heard_of_cut: None,
-            soft_lead_us: 0,
-        });
-        engine.submit(audio_at(2, 1, 9_000));
-        engine.submit(end(2));
-        assert_eq!(turn(&mut engine).await.last().unwrap(), "complete");
-        assert_eq!(
-            script.samples_heard.load(Ordering::Relaxed) - first,
-            frame,
-            "continues {continues}: only the line's own sound"
-        );
-        let asked = script.asked.lock().unwrap();
-        assert_eq!(asked.len(), 1);
-        assert!(
-            asked[0]
-                .iter()
-                .all(|message| !format!("{message:?}").contains("zebrafinch")),
-            "{asked:?}"
-        );
-    }
-}
-
 /// The reviewer's probe on #1168: a request given up before its words came
 /// leaves the one going on from it to be asked alone, never with an earlier
 /// request's words; nor is another session's taken.
@@ -2498,111 +2299,6 @@ async fn the_first_words_are_said_before_the_first_sentence_ends() {
     assert_eq!(said, ["said:It is warm and sunny in Hanoi today."]);
 }
 
-/// Whether a look's asker is still the one alone at the lamp
-/// ([`asker_still_alone`]): the cache must name them now; with the eyes,
-/// no other face, known or not, may be in view (none at all when their gap
-/// holds them).
-#[test]
-fn a_looks_asker_is_alone_only_with_no_one_else_in_view() {
-    use crate::memory_scope::ScopeSnapshot;
-    use crate::speaking_faces::SpeakingFaces;
-    let face = |id: &str| pai_msgs::Face {
-        pitch: None,
-        looking: None,
-        id: id.to_owned(),
-        xmin: 0.1,
-        ymin: 0.1,
-        xmax: 0.3,
-        ymax: 0.4,
-        confidence: 1.0,
-        yaw: None,
-        facing: None,
-        speaking: None,
-        follows: None,
-    };
-    let (a, b, room) = (
-        ScopeSnapshot::of("A"),
-        ScopeSnapshot::of("B"),
-        ScopeSnapshot::room(),
-    );
-    let from = Instant::now();
-    let to = Instant::now();
-    // No eyes: the cache alone decides.
-    assert!(asker_still_alone(&a, &a, None, from, to));
-    assert!(
-        !asker_still_alone(&a, &b, None, from, to),
-        "someone else known"
-    );
-    assert!(
-        !asker_still_alone(&a, &room, None, from, to),
-        "nobody known"
-    );
-    assert!(asker_still_alone(&room, &b, None, from, to), "a room's ask");
-    // A alone in view.
-    let eyes = SpeakingFaces::default();
-    let from = Instant::now();
-    eyes.look(
-        Instant::now(),
-        Some((
-            ("b", 1),
-            &pai_msgs::Faces {
-                faces: vec![face("f1")],
-            },
-        )),
-    );
-    let to = Instant::now();
-    assert!(asker_still_alone(
-        &a,
-        &a,
-        Some((&eyes, Some("b/f1"))),
-        from,
-        to
-    ));
-    assert!(
-        !asker_still_alone(&a, &a, Some((&eyes, None)), from, to),
-        "their face not known to the eyes"
-    );
-    // A face the eyes don't know beside A: the room's.
-    eyes.look(
-        Instant::now(),
-        Some((
-            ("b", 2),
-            &pai_msgs::Faces {
-                faces: vec![face("f1"), face("f9")],
-            },
-        )),
-    );
-    let to = Instant::now();
-    assert!(!asker_still_alone(
-        &a,
-        &a,
-        Some((&eyes, Some("b/f1"))),
-        from,
-        to
-    ));
-    // Held by their gap: no face in view, then an unknown one.
-    let held = ScopeSnapshot::held_of("A");
-    let eyes = SpeakingFaces::default();
-    let from = Instant::now();
-    eyes.look(
-        Instant::now(),
-        Some((("b", 1), &pai_msgs::Faces { faces: vec![] })),
-    );
-    let to = Instant::now();
-    assert!(asker_still_alone(&a, &held, Some((&eyes, None)), from, to));
-    eyes.look(
-        Instant::now(),
-        Some((
-            ("b", 2),
-            &pai_msgs::Faces {
-                faces: vec![face("f9")],
-            },
-        )),
-    );
-    let to = Instant::now();
-    assert!(!asker_still_alone(&a, &held, Some((&eyes, None)), from, to));
-}
-
 /// The reviewers' P2 and P3 on #2265 (the short face hold): a known face's
 /// gap is held only for someone the lamp answered aloud. A line the model
 /// judged not for the lamp (`not_for_me`) ends its turn but marks no one, so
@@ -2721,51 +2417,6 @@ async fn a_request_of_no_words_neither_starts_nor_uses_up_a_held_gap() {
     crate::eyes_known::nobody(&path);
 }
 
-/// lamp-52e6, 30 Oct 08:22 (#3769): given `how_you_sound`'s sentence
-/// prompt as a note, the model said "The mornings are getting cooler now,
-/// wouldn't you say?", and the prompt counted as played. A line the walk
-/// owns is said in its exact words and the chat is never asked, however
-/// ready the model is with words of its own; told as own words, so its
-/// completion ends no refusal.
-#[tokio::test(start_paused = true)]
-async fn a_walk_owned_onboarding_line_is_said_in_its_words_and_never_asked_of_the_model() {
-    let note = crate::onboarding::own_line(crate::onboarding::SENTENCE_FIRST.to_owned());
-    let script = Arc::new(Script {
-        chats: Mutex::new(
-            [vec![
-                Ok(ChatEvent::Text(
-                    "The mornings are getting cooler now, wouldn't you say?".into(),
-                )),
-                Ok(ChatEvent::Done),
-            ]]
-            .into(),
-        ),
-        ..Script::default()
-    });
-    let (mut engine, _) = scripted(script.clone());
-    engine.submit(written(1, &note));
-    let labels = turn_within(&mut engine, Duration::from_secs(10)).await;
-    let said: Vec<_> = labels
-        .iter()
-        .filter(|label| label.starts_with("said:"))
-        .collect();
-    assert_eq!(
-        said,
-        ["said:Now say any sentence to me, the way you'd talk to me."],
-        "{labels:?}"
-    );
-    assert!(labels.contains(&"own_words:1".to_owned()), "{labels:?}");
-    assert!(
-        labels.iter().any(|label| label.starts_with("audio:")),
-        "{labels:?}"
-    );
-    assert!(
-        labels.ends_with(&["generated".into(), "complete".into()]),
-        "{labels:?}"
-    );
-    assert!(script.asked.lock().unwrap().is_empty());
-}
-
 /// lamp-52e6, 10 Nov, S3 (#5907): the photo's ask, a written turn the
 /// model wrote from the thread, came out as "I didn't catch that. Try once
 /// more when I stop talking.", naming neither the person nor the photo. The
@@ -2793,72 +2444,6 @@ async fn the_photo_ask_is_said_in_its_words_never_a_line_the_model_has_ready() {
     );
     assert!(labels.contains(&"own_words:1".to_owned()), "{labels:?}");
     assert!(script.asked.lock().unwrap().is_empty());
-}
-
-/// #5999 (V2's trap on #6105): the walk's face question, now its own line,
-/// is said with no chat, yet still kept in the conversation as the lamp's
-/// words, the way the worker keeps a turn (its written note, then each
-/// output): the person's "Yes." after it runs the setup save on the name
-/// read back (`known_faces::face_agreed_name`, #6013's names window), and
-/// the model is told it was said.
-#[tokio::test(start_paused = true)]
-async fn the_walks_own_face_question_is_kept_as_said_and_its_yes_names_the_face() {
-    let _one = crate::provider_worker::tests::one_thread();
-    let kept = std::mem::take(
-        &mut *crate::thread::THREAD
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()),
-    );
-    let now = Instant::now();
-    {
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        thread.person("My name is Walter.", true, now);
-        thread.lamp(1, "Walter, did I get that right?", now);
-        thread.person("Yes. That's my name.", true, now);
-        thread.lamp(2, "Yes, that's your name settled, then.", now);
-    }
-    let note = crate::onboarding::own_line(crate::onboarding::skill::FACE_ASK.to_owned());
-    let script = Arc::new(Script {
-        chats: Mutex::new([vec![text("Something else."), Ok(ChatEvent::Done)]].into()),
-        ..Script::default()
-    });
-    let (mut engine, _) = scripted(script.clone());
-    crate::thread::THREAD.lock().unwrap().written(3, &note);
-    engine.submit(written(3, &note));
-    loop {
-        let event = tokio::time::timeout(Duration::from_secs(10), engine.next())
-            .await
-            .expect("the turn ends");
-        super::worker::keep(&event, None);
-        if matches!(
-            event,
-            ProviderOutput::TurnComplete { .. } | ProviderOutput::TurnFailed { .. }
-        ) {
-            break;
-        }
-    }
-    assert!(script.asked.lock().unwrap().is_empty());
-    let (said, history) = {
-        let mut thread = crate::thread::THREAD.lock().unwrap();
-        thread.person("Yes.", true, now);
-        let said = thread.names_window(crate::known_faces::SAID_EXCHANGES);
-        (
-            said,
-            format!("{:?}", thread.recent(now, Duration::from_secs(600), 10)),
-        )
-    };
-    *crate::thread::THREAD
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = kept;
-    assert_eq!(
-        crate::known_faces::face_agreed_name(&said).as_deref(),
-        Some("Walter"),
-        "{said:?}"
-    );
-    assert!(
-        history.contains("May I remember your face, so I know you next time?"),
-        "{history}"
-    );
 }
 
 /// #2855 (the first builder, 22 Oct 10:1x): the person's bare "Yes." or
@@ -2922,9 +2507,9 @@ async fn a_bare_yes_or_no_after_the_photo_question_is_its_answer_in_a_busy_room(
         // The lamp asks, as the coordinator has it say the photo's ask.
         let photo = match called {
             true => crate::photo_faces::turn("Lan", None),
-            false => crate::onboarding::said_as_is(lamp_said).unwrap(),
+            false => crate::own_line::said_as_is(lamp_said).unwrap(),
         };
-        assert_eq!(crate::onboarding::own_words(&photo), Some(lamp_said));
+        assert_eq!(crate::own_line::own_words(&photo), Some(lamp_said));
         let drain = async |engine: &mut Engine| {
             while let Ok(event) = tokio::time::timeout(Duration::from_secs(3), engine.next()).await
             {

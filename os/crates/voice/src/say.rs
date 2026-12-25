@@ -164,11 +164,6 @@
 //!   ([`alone_guard`]): the voice refuses it as it takes it, or cuts it, with
 //!   [`NOT_ALONE`] once they are not.
 //!
-//! Onboarding is also a source-owned request: only `skill: onboarding` with
-//! `from: onboarding` and a nonzero `invitation` can ask for it. The coordinator
-//! takes the exact invitation through [`Says::take_onboarding`]; no ID is a
-//! wildcard. It follows the same expiry cap as other source-owned requests.
-//!
 //! Nothing of what is said is logged: the skill's name, the priority and
 //! the outcome only.
 mod action;
@@ -718,15 +713,12 @@ pub(crate) fn quoted_words(turn: &str) -> Option<&str> {
 pub enum Source {
     /// The news of work handed over ([`crate::task_news`]).
     Tasks,
-    /// A single privacy invitation owned by the voice onboarding state machine.
-    Onboarding,
 }
 
 impl Source {
     fn named(name: &str) -> Option<Self> {
         match name {
             "tasks" => Some(Self::Tasks),
-            "onboarding" => Some(Self::Onboarding),
             _ => None,
         }
     }
@@ -746,8 +738,6 @@ pub struct Request {
     /// given that task's news and no other, so that the skill's moves go
     /// with its own task (the reviewer on #1042). None: any news.
     pub task: Option<u64>,
-    /// Exact onboarding invitation; never a wildcard or a task identifier.
-    pub invitation: Option<u64>,
     /// Correlated body readiness, rechecked until this say ends.
     pub unplug_request: Option<String>,
     /// A note to be told who is at the lamp when it is said (#2825): a
@@ -820,7 +810,6 @@ impl Request {
             expires_in_ms: LONGEST_EXPIRY_MS,
             start_before_us,
             task: None,
-            invitation: None,
             unplug_request: None,
             who: false,
             question: false,
@@ -873,8 +862,6 @@ struct Wire {
     from: Option<String>,
     #[serde(default)]
     task: Option<u64>,
-    #[serde(default, deserialize_with = "invitation_id")]
-    invitation: Option<u64>,
     #[serde(default)]
     sound: Option<String>,
     /// A paired computer's clip, by its absolute path under pai-control's
@@ -972,13 +959,6 @@ struct Wire {
     /// ([`Words::Agent`]): with [`AGENT_SKILL`]'s `quoted` alone.
     #[serde(default)]
     owner_alone: bool,
-}
-
-// Missing is allowed for other sources, but an explicit null is not an ID.
-fn invitation_id<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<u64>, D::Error> {
-    u64::deserialize(deserializer).map(Some)
 }
 
 /// Who is at the other end of the socket, as its peer credentials say.
@@ -1118,15 +1098,12 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             ));
         }
         if wire.task.is_some()
-            || wire.invitation.is_some()
             || wire.unplug_request.is_some()
             || wire.who
             || wire.question
             || wire.made
         {
-            return Err(
-                "quoted goes alone, with no task, invitation, unplug request or who".into(),
-            );
+            return Err("quoted goes alone, with no task, unplug request or who".into());
         }
         let words = Words::Agent {
             words: line,
@@ -1145,7 +1122,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
             expires_in_ms,
             start_before_us: wire.start_before_us,
             task: None,
-            invitation: None,
             unplug_request: None,
             who: false,
             question: false,
@@ -1179,9 +1155,9 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         ) {
             (Some(note), None, None, None, None, None) => Words::Note(note),
             (None, Some(text), None, None, None, None) => Words::Text(text),
-            (None, None, Some(from), None, None, None) => Words::From(
-                Source::named(&from).ok_or_else(|| "from is tasks or onboarding".to_owned())?,
-            ),
+            (None, None, Some(from), None, None, None) => {
+                Words::From(Source::named(&from).ok_or_else(|| "from is tasks".to_owned())?)
+            }
             (None, None, None, None, Some(name), None) => {
                 if !RECORDINGS.contains(&name.as_str()) {
                     return Err(format!("recording is one of {}", RECORDINGS.join(", ")));
@@ -1224,16 +1200,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
     if wire.task.is_some() && words != Words::From(Source::Tasks) {
         return Err("task goes only with from tasks".into());
     }
-    if words == Words::From(Source::Onboarding) {
-        if skill != "onboarding" {
-            return Err("from onboarding requires skill onboarding".into());
-        }
-        if wire.invitation.is_none_or(|id| id == 0) {
-            return Err("from onboarding requires a nonzero invitation".into());
-        }
-    } else if wire.invitation.is_some() {
-        return Err("invitation goes only with from onboarding".into());
-    }
     if let Some(request) = &wire.unplug_request {
         if skill != "prepare-unplug"
             || !matches!(words, Words::Note(_) | Words::Text(_))
@@ -1262,7 +1228,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
                 && !wire.who
                 && !wire.question
                 && wire.task.is_none()
-                && wire.invitation.is_none()
                 && wire.unplug_request.is_none() =>
         {
             Words::Made(text)
@@ -1333,7 +1298,6 @@ pub fn parse_from(line: &str, caller: Caller) -> Result<Request, String> {
         expires_in_ms,
         start_before_us: wire.start_before_us,
         task: wire.task,
-        invitation: wire.invitation,
         unplug_request: wire.unplug_request,
         who: wire.who,
         question: wire.question,
@@ -1388,7 +1352,6 @@ fn parse_task_yes(skill: String, expires_in_ms: u64, wire: &Wire) -> Result<Requ
         || wire.quoted.is_some()
         || wire.from.is_some()
         || wire.task.is_some()
-        || wire.invitation.is_some()
         || wire.sound.is_some()
         || wire.clip.is_some()
         || wire.recording.is_some()
@@ -1426,7 +1389,6 @@ fn parse_task_yes(skill: String, expires_in_ms: u64, wire: &Wire) -> Result<Requ
         expires_in_ms,
         start_before_us: wire.start_before_us,
         task: None,
-        invitation: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1452,7 +1414,6 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
         || wire.recording.is_some()
         || wire.cue.is_some()
         || wire.task.is_some()
-        || wire.invitation.is_some()
         || wire.unplug_request.is_some()
         || wire.cache
         || wire.exact
@@ -1525,7 +1486,6 @@ fn parse_turn(skill: String, turn: TurnWire, wire: Wire) -> Result<Request, Stri
         expires_in_ms,
         start_before_us: wire.start_before_us,
         task: None,
-        invitation: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1556,7 +1516,6 @@ fn parse_listen(skill: String, on: bool, wire: &Wire) -> Result<Request, String>
         expires_in_ms: TURN_END_EXPIRY_MS,
         start_before_us: None,
         task: None,
-        invitation: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1591,7 +1550,6 @@ fn parse_stream(skill: String, stream: StreamWire, wire: &Wire) -> Result<Reques
         expires_in_ms,
         start_before_us: None,
         task: None,
-        invitation: None,
         unplug_request: None,
         who: false,
         question: false,
@@ -1609,7 +1567,6 @@ fn asks_for_more(wire: &Wire) -> bool {
         || wire.quoted.is_some()
         || wire.from.is_some()
         || wire.task.is_some()
-        || wire.invitation.is_some()
         || wire.sound.is_some()
         || wire.clip.is_some()
         || wire.recording.is_some()
@@ -2541,7 +2498,6 @@ impl Says {
                 expires_in_ms: 60_000,
                 start_before_us: None,
                 task,
-                invitation: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -2577,7 +2533,6 @@ impl Says {
                 expires_in_ms: 60_000,
                 start_before_us: None,
                 task: None,
-                invitation: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -2736,7 +2691,6 @@ impl Says {
                 expires_in_ms: 60_000,
                 start_before_us: None,
                 task: None,
-                invitation: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -3453,7 +3407,7 @@ impl Says {
             let next = match taking {
                 Taking::Refused => self.next_of(|request| match &request.words {
                     Words::Text(text) => {
-                        crate::onboarding::said_as_is(text).is_some() && !self.held_back(request)
+                        crate::own_line::said_as_is(text).is_some() && !self.held_back(request)
                     }
                     _ => false,
                 }),
@@ -3479,7 +3433,7 @@ impl Says {
         let unasked = !asked_for(&waiting.request, std::time::Instant::now());
         let turn = match &waiting.request.words {
             Words::Text(text) if matches!(taking, Taking::Refused) => {
-                crate::onboarding::said_as_is(text)
+                crate::own_line::said_as_is(text)
             }
             words => words.turn(),
         }?;
@@ -3516,44 +3470,12 @@ impl Says {
     /// Take the next ask for what `source` keeps, as its source begins to
     /// say it at `now_us`: its ticket. For news of `task`, an ask for that
     /// task or for none; an ask for another task waits for its own. Those
-    /// whose time ran out are answered `expired` first. Onboarding must use
-    /// [`Self::take_onboarding`] so it cannot bypass invitation matching.
+    /// whose time ran out are answered `expired` first.
     pub fn take_from(&mut self, source: Source, task: Option<u64>, now_us: u64) -> Option<Ticket> {
         self.expire(now_us);
-        if source == Source::Onboarding {
-            return None;
-        }
         let waiting = self.waiting.remove(self.next_of_waiting(|waiting| {
             waiting.request.words == Words::From(source)
                 && waiting.request.task.is_none_or(|asked| Some(asked) == task)
-        })?);
-        Some(Ticket {
-            skill: waiting.request.skill,
-            answer: Some(waiting.answer),
-            guard: waiting.guard,
-            cancel: waiting.cancel,
-            who: false,
-            question: false,
-            line: Default::default(),
-            said: None,
-            pieces: None,
-            unasked: false,
-            moment: false,
-        })
-    }
-
-    /// Take only the current onboarding invitation. No absent or zero ID is
-    /// a wildcard; other invitations remain queued until they expire.
-    pub fn take_onboarding(&mut self, invitation: u64, now_us: u64) -> Option<Ticket> {
-        self.expire(now_us);
-        if invitation == 0 {
-            return None;
-        }
-        let waiting = self.waiting.remove(self.next_of(|request| {
-            request.skill == "onboarding"
-                && request.words == Words::From(Source::Onboarding)
-                && request.invitation == Some(invitation)
-                && request.task.is_none()
         })?);
         Some(Ticket {
             skill: waiting.request.skill,
@@ -5672,7 +5594,6 @@ mod tests {
                     expires_in_ms: 60_000,
                     start_before_us: None,
                     task: None,
-                    invitation: None,
                     unplug_request: None,
                     who: false,
                     question: false,
@@ -5889,7 +5810,6 @@ mod tests {
                 expires_in_ms: 120_000,
                 start_before_us: None,
                 task: None,
-                invitation: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -7247,7 +7167,6 @@ mod tests {
                 expires_in_ms: 30_000,
                 start_before_us: None,
                 task: None,
-                invitation: None,
                 unplug_request: None,
                 who: false,
                 question: false,
@@ -7259,11 +7178,11 @@ mod tests {
         for (line, why) in [
             (
                 r#"{"skill":"x","from":"calendar","expires_in_ms":5}"#,
-                "from is tasks or onboarding",
+                "from is tasks",
             ),
             (
                 r#"{"skill":"x","from":"schedule","expires_in_ms":5}"#,
-                "from is tasks or onboarding",
+                "from is tasks",
             ),
             (
                 r#"{"skill":"x","from":"tasks","note":"n","expires_in_ms":5}"#,
@@ -7293,7 +7212,6 @@ mod tests {
         assert_eq!(says.take(1_000_000).unwrap().2.skill(), "stretch");
         assert!(says.take(1_000_000).is_none());
         assert!(says.asks_for(Source::Tasks, 1_000_000));
-        assert!(!says.asks_for(Source::Onboarding, 1_000_000));
         // Taken by its source, the older of two at 8 first, and answered.
         let ticket = says.take_from(Source::Tasks, None, 1_000_000).unwrap();
         assert_eq!(ticket.skill(), "first-news");
@@ -7339,10 +7257,7 @@ mod tests {
                 .task,
             Some(10)
         );
-        for line in [
-            r#"{"skill":"x","from":"onboarding","task":10,"expires_in_ms":5}"#,
-            r#"{"skill":"x","note":"n","task":10,"expires_in_ms":5}"#,
-        ] {
+        for line in [r#"{"skill":"x","note":"n","task":10,"expires_in_ms":5}"#] {
             assert_eq!(
                 parse(line).unwrap_err(),
                 "task goes only with from tasks",
@@ -7379,72 +7294,6 @@ mod tests {
         ask.send(any).unwrap();
         says.poll(1_000_000);
         assert!(says.take_from(Source::Tasks, Some(11), 1_000_000).is_some());
-    }
-
-    #[test]
-    fn onboarding_requires_its_skill_and_an_exclusive_nonzero_invitation() {
-        let valid = json!({"skill":"onboarding", "from":"onboarding",
-            "invitation":42, "priority":8, "expires_in_ms":30000});
-        let request = parse(&valid.to_string()).unwrap();
-        assert_eq!(request.words, Words::From(Source::Onboarding));
-        assert_eq!(request.invitation, Some(42));
-        assert_eq!(request.task, None);
-        for change in [
-            json!({"skill":"other"}),
-            json!({"invitation":null}),
-            json!({"invitation":0}),
-            json!({"invitation":-1}),
-            json!({"invitation":"42"}),
-            json!({"task":7}),
-            json!({"from":"tasks"}),
-            json!({"from":"schedule"}),
-            json!({"note":"extra"}),
-            json!({"unexpected":true}),
-        ] {
-            let mut invalid = valid.clone();
-            for (key, value) in change.as_object().unwrap() {
-                invalid[key] = value.clone();
-            }
-            assert!(parse(&invalid.to_string()).is_err(), "{invalid}");
-        }
-        assert!(
-            parse(r#"{"skill":"x","from":"tasks","invitation":null,"expires_in_ms":5}"#).is_err()
-        );
-        let mut missing = valid;
-        missing.as_object_mut().unwrap().remove("invitation");
-        assert!(parse(&missing.to_string()).is_err());
-        assert!(
-            parse(r#"{"skill":"onboarding","note":"hello","invitation":1,"expires_in_ms":5}"#)
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn onboarding_takes_only_the_exact_invitation_before_expiry() {
-        let (mut says, ask) = Says::by_hand();
-        let invitation = |id, expires| {
-            let (mut one, answered) = asked("onboarding", NORMAL_PRIORITY, expires);
-            one.request.words = Words::From(Source::Onboarding);
-            one.request.invitation = Some(id);
-            (one, answered)
-        };
-        let (old, old_answer) = invitation(41, 2_000);
-        let (current, current_answer) = invitation(42, 4_000);
-        ask.send(old).unwrap();
-        ask.send(current).unwrap();
-        says.poll(0);
-        assert!(says.take(0).is_none());
-        assert!(says.take_from(Source::Onboarding, None, 0).is_none());
-        assert!(says.take_onboarding(0, 0).is_none());
-        assert!(says.take_onboarding(43, 0).is_none());
-        says.take_onboarding(42, 1_000)
-            .unwrap()
-            .answer(Outcome::Spoken);
-        assert_eq!(current_answer.try_recv(), Ok(Answer::Done(Outcome::Spoken)));
-        assert!(old_answer.try_recv().is_err());
-        assert!(says.take_onboarding(41, 2_000).is_none());
-        assert_eq!(old_answer.try_recv(), Ok(Answer::Done(Outcome::Expired)));
-        assert_eq!(says.waiting(), 0);
     }
 
     /// The reviewer on #954: a say is never begun after its time, however
@@ -9488,7 +9337,6 @@ mod tests {
                     expires_in_ms: 60_000,
                     start_before_us: None,
                     task: None,
-                    invitation: None,
                     unplug_request: None,
                     who: false,
                     question: false,

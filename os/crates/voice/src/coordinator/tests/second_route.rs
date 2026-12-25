@@ -191,26 +191,6 @@ struct Script {
     /// A second Say request, made as it is read at this capture frame once
     /// a turn has been opened (it may name what the first one began).
     say_later: Option<(u64, std::rc::Rc<dyn Fn() -> crate::say::LineForTest>)>,
-    /// Onboarding's near-call try window opens this many milliseconds from
-    /// the scenario's start, for its 7 s (#1803).
-    near_window_ms: Option<u64>,
-    /// The lamp's name is heard beginning this many milliseconds from the
-    /// scenario's start, as that step reads it (#1803).
-    near_name_ms: Option<u64>,
-    /// Alone, a line told as the step's call (`StepCall`) has words that
-    /// were the lamp's name alone (#3923): the route says so
-    /// (`StepCallHeard`) before handling the turn as usual.
-    heard_as_call: bool,
-    /// With `heard_as_call`, an earlier line's words come back late, just
-    /// before the call's own `StepCallHeard` (the Reviewer-lead on #4006).
-    late_words_first: bool,
-    /// The step's try window opens only this many milliseconds from the
-    /// scenario's start, read as it comes (`near_window_ms` is then its
-    /// prompt's end): a line can begin before the step waits for a call.
-    near_opens_ms: Option<u64>,
-    /// With `heard_as_call`, the first call's words come back only once the
-    /// next line has begun.
-    heard_as_call_late: bool,
     /// The end sent early (`--early-end-ms`), in 10 ms blocks of quiet.
     early_end_blocks: Option<u16>,
     /// Legacy diagnostic reference for a quiet opening.
@@ -220,9 +200,6 @@ struct Script {
     speech_frames: u64,
     /// The capture frame the person's first utterance begins at (20).
     speech_from: u64,
-    /// Onboarding's sentence window is open over these milliseconds
-    /// from the scenario's start (#1803).
-    sentence_window_ms: Option<(u64, u64)>,
     /// What Gemini Live heard the person say, in pieces, the last one
     /// finished, then what its answer says, before the answer's audio.
     live_hears: &'static [&'static str],
@@ -279,15 +256,8 @@ impl Script {
             silent: false,
             say_at_frame: None,
             say_later: None,
-            near_window_ms: None,
-            sentence_window_ms: None,
             live_hears: &[],
             live_says: None,
-            near_name_ms: None,
-            heard_as_call: false,
-            late_words_first: false,
-            near_opens_ms: None,
-            heard_as_call_late: false,
             early_end_blocks: None,
             faint_level: None,
             speech_frames: 60,
@@ -421,14 +391,8 @@ fn request_of(input: &ProviderInput) -> u64 {
         | ProviderInput::Voiced { request, .. }
         | ProviderInput::Paused { request, .. }
         | ProviderInput::StopWords { request, .. }
-        | ProviderInput::CountOnly { request, .. }
-        | ProviderInput::StepCall { request, .. }
-        | ProviderInput::SetupInput { request, .. }
-        | ProviderInput::Onboarding { request, .. }
         | ProviderInput::LampSaid { request, .. }
         | ProviderInput::TurnOpened { request, .. }
-        | ProviderInput::WalkUnderWay { request, .. }
-        | ProviderInput::LongMakeHeard { request, .. }
         | ProviderInput::Written { request, .. }
         | ProviderInput::Talk { request, .. } => *request,
     }
@@ -503,11 +467,6 @@ struct Peers {
     capture_stalled_until: Option<Instant>,
     /// Controls' queue into the voice's hand controls (`Script::hand_stop`).
     hand: Option<crate::hand_controls::TestControls>,
-    /// The step's try window, opened at this time (`Script::near_opens_ms`).
-    near_opens: Option<(u64, crate::onboarding::near::NearFlow)>,
-    /// A call's words held back until the next line begins
-    /// (`Script::heard_as_call_late`).
-    call_words_held: Option<(usize, u64)>,
 }
 
 impl Peers {
@@ -539,14 +498,6 @@ impl Peers {
     }
 
     fn tick(&mut self, deadline: Option<Instant>) -> io::Result<()> {
-        if self
-            .near_opens
-            .as_ref()
-            .is_some_and(|(at, _)| monotonic_us() >= *at)
-            && let Some((_, flow)) = self.near_opens.take()
-        {
-            TEST_NEAR.with(|near| *near.borrow_mut() = Some(flow));
-        }
         if self
             .script
             .say_at_frame
@@ -945,20 +896,6 @@ impl Peers {
                                 within_ms: crate::make_skill_agent::MAKE_WITHIN.as_millis() as u64,
                             });
                     }
-                    // The held call's words, back once this line began.
-                    if !live
-                        && let Some((at, held)) = self.call_words_held
-                        && held < request
-                        && at == index
-                    {
-                        self.call_words_held = Some((at, u64::MAX));
-                        let queued = &mut self.peers[index].queued;
-                        queued.push_back(ProviderOutput::StepCallHeard { request: held });
-                        queued.push_back(ProviderOutput::TurnComplete {
-                            request: held,
-                            idle: true,
-                        });
-                    }
                     if !live
                         && self.script.hears_at_start
                         && let Some(text) = self.script.second_hears
@@ -984,7 +921,7 @@ impl Peers {
                         Written::Ignore => {}
                         Written::Said(packets) => {
                             queued.push_back(started);
-                            let own = crate::onboarding::own_words(&text).is_some();
+                            let own = crate::own_line::own_words(&text).is_some();
                             if !live && own {
                                 queued.push_back(ProviderOutput::OwnWordsSaid { request });
                             } else if !live
@@ -1008,26 +945,6 @@ impl Peers {
                     self.ended.insert(request);
                     if !live && self.script.second_holds {
                         continue;
-                    }
-                    if !live
-                        && self.script.heard_as_call
-                        && self.seen.lock().unwrap().second.iter().any(|input| {
-                            matches!(input, ProviderInput::StepCall { request: called, .. } if *called == request)
-                        })
-                    {
-                        if self.script.heard_as_call_late && self.call_words_held.is_none() {
-                            self.call_words_held = Some((index, request));
-                            continue;
-                        }
-                        let queued = &mut self.peers[index].queued;
-                        if self.script.late_words_first {
-                            queued.push_back(ProviderOutput::Transcript {
-                                request: None,
-                                text: "an earlier line".into(),
-                                finished: true,
-                            });
-                        }
-                        queued.push_back(ProviderOutput::StepCallHeard { request });
                     }
                     if !live && self.script.second_waits_first && self.ended.len() == 1 {
                         if let Some(text) = self.script.second_hears {
@@ -1280,7 +1197,6 @@ impl PrivacyPeer {
         }
         if !self.peer.stopped && crate::scenario_clock::instant() >= self.next {
             let _ = self.peer.channels.control.send(WorkerEvent::Privacy {
-                receipt: None,
                 acquired_at_us: monotonic_us(),
                 muted: self.muted.load(Ordering::SeqCst),
             });
@@ -1395,7 +1311,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         privacy: spawn("privacy"),
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: Some(spawn("ring")).into(),
         camera: None,
         motor: None,
@@ -1467,38 +1382,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     // The clock starts once every child has crossed its startup barrier;
     // the coordinator and the peers share it from here.
     let clock_scope = crate::scenario_clock::Scope::enter(limit * 2).unwrap();
-    let origin = monotonic_us();
-    // The step's own rule, on the step's own evidence: its Unix clock is
-    // the scenario's origin at `UNIX`.
-    const UNIX: u64 = 1_760_000_000_000;
-    let near_flow = |from: u64| {
-        crate::onboarding::near::NearFlow::listening_for_test(
-            UNIX + from,
-            origin + from * 1_000,
-            &script
-                .near_name_ms
-                .map(|at| UNIX + at)
-                .into_iter()
-                .collect::<Vec<_>>(),
-        )
-    };
-    let near_opens = script
-        .near_opens_ms
-        .zip(script.near_window_ms)
-        .map(|(opens, from)| (origin + opens * 1_000, near_flow(from)));
-    TEST_NEAR.with(|near| {
-        *near.borrow_mut() = script
-            .near_window_ms
-            .filter(|_| near_opens.is_none())
-            .map(near_flow)
-    });
-    TEST_SENTENCE_WINDOW.with(|window| {
-        window.set(
-            script
-                .sentence_window_ms
-                .map(|(from, to)| (origin + from * 1_000, origin + to * 1_000)),
-        )
-    });
     let mut owner = Controller::new(new_boot().unwrap(), now());
     let boot = owner.snapshot(now()).unwrap().boot();
     let mut startup = StartupEvents::default();
@@ -1559,8 +1442,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
         murmur_at: None,
         capture_stalled_until: None,
         hand,
-        near_opens,
-        call_words_held: None,
     };
     let started = crate::scenario_clock::instant();
     let mut reported = false;
@@ -1607,8 +1488,6 @@ fn run_with_engine(script: Script, engine: Option<crate::second_provider::Engine
     let result = finish_active_run(
         &mut rig, &mut owner, &mut reply, &mut trace, &mut None, result,
     );
-    TEST_NEAR.with(|near| near.borrow_mut().take());
-    TEST_SENTENCE_WINDOW.with(|window| window.set(None));
     let mut exits = vec![
         ("speaker", matches!(rig.speaker.try_exit(), Ok(Some(_)))),
         ("capture", matches!(rig.capture.try_exit(), Ok(Some(_)))),
@@ -4690,293 +4569,6 @@ fn with_the_switch_the_eyes_camera_is_permitted_with_the_microphone_through_the_
     }
 }
 
-/// Even a short question overlapping a measured name gets a normal turn.
-#[test]
-fn a_line_in_the_near_call_window_is_answered_on_either_route() {
-    let _one = super::pilot_faults::one_session();
-    for only in [false, true] {
-        for (name, speech_frames) in [(None, 60), (Some(200), 60), (Some(200), 180)] {
-            let answered = run(Script {
-                only,
-                near_window_ms: Some(0),
-                near_name_ms: name,
-                speech_frames,
-                ..Script::question(Live::Answer(12))
-            });
-            answered.assert_clean();
-            assert_eq!(
-                answered.played(1),
-                vec![if only { SECOND } else { LIVE }; 48],
-                "{only} {name:?} {speech_frames}"
-            );
-            assert!(
-                answered.events("local_endpoint")[0]
-                    .get("onboarding_near_call")
-                    .is_none()
-            );
-        }
-    }
-}
-
-/// lamp-52e6, 27 October (#3504): a line begun while how_you_sound waits for
-/// a call is told the second route as `StepCall`, right after its Start,
-/// whether or not pai-name's hearing has come yet (on 52e6 a bare "Lamp"
-/// went on as a turn and its answer cut the next prompt). Outside the step
-/// nothing is told.
-#[test]
-fn a_line_begun_while_the_step_waits_for_a_call_is_told_the_second_route() {
-    let _one = super::pilot_faults::one_session();
-    for window in [Some(0), None] {
-        let run = run(Script {
-            only: true,
-            near_window_ms: window,
-            second_hears: Some("Lamp."),
-            ..Script::question(Live::Answer(12))
-        });
-        run.assert_clean();
-        let told: Vec<u64> = run
-            .seen
-            .second
-            .iter()
-            .filter_map(|input| match input {
-                ProviderInput::StepCall { request, .. } => Some(*request),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            told,
-            if window.is_some() { vec![1] } else { vec![] },
-            "{window:?}: {}",
-            run.summary()
-        );
-        assert_eq!(
-            run.events("onboarding_step_call").len(),
-            usize::from(window.is_some())
-        );
-    }
-}
-
-/// lamp-29e7, build 8001 (#3923): a bare "Lamp" the name detector missed
-/// but speech to text heard is told back by the second route
-/// (`StepCallHeard`), and the coordinator gives the step the line's speech
-/// start, mapped to the Unix clock by the try's prompt end. The step takes
-/// it only while its name part listens for a call; outside the step the
-/// line is never told as a call.
-#[test]
-fn a_bare_name_heard_by_text_reaches_the_step_as_its_call() {
-    let _one = super::pilot_faults::one_session();
-    // An earlier line's words coming back late, after this line became the
-    // call's, leave its place to it (the Reviewer-lead on #4006).
-    for (window, late_words_first) in [(Some(0), false), (Some(0), true), (None, false)] {
-        let run = run(Script {
-            only: true,
-            near_window_ms: window,
-            second_hears: Some("Lamp."),
-            heard_as_call: true,
-            late_words_first,
-            ..Script::question(Live::Answer(12))
-        });
-        run.assert_clean();
-        let calls = run.events("onboarding_text_call");
-        if window.is_some() {
-            assert_eq!(calls.len(), 1, "{}", run.summary());
-            assert_eq!(calls[0]["turn"], 1);
-            assert_eq!(calls[0]["taken"], true, "{calls:?}");
-            assert_eq!(run.played(1), vec![SECOND; 48], "{}", run.summary());
-        } else {
-            assert!(calls.is_empty(), "{calls:?}");
-        }
-    }
-}
-
-/// c0a4, head 9d4d3e0d9 (#3923): each call began about 0.8 s after its
-/// prompt ended, and pai-name heard something of it. The line was held as
-/// a near call and dropped at its End, so on the second route its words
-/// never came back (no "at the line's end") and nothing reached the step.
-/// A line begun 0.8 s after the prompt's end, heard by the detector, is
-/// told the second route as the step's call, its End goes on, and its words
-/// reach the step as a call by text while its answer plays.
-#[test]
-fn a_call_begun_after_the_prompt_and_heard_by_the_detector_still_reaches_the_step_by_text() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        near_window_ms: Some(0),
-        near_name_ms: Some(800),
-        speech_from: 80,
-        second_hears: Some("Hey Lamp"),
-        heard_as_call: true,
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    assert_eq!(
-        run.events("onboarding_step_call").len(),
-        1,
-        "{}",
-        run.summary()
-    );
-    assert_eq!(run.played(1), vec![SECOND; 48], "{}", run.summary());
-    let ended = run
-        .seen
-        .second
-        .iter()
-        .any(|input| matches!(input, ProviderInput::End { request: 1, .. }));
-    assert!(ended, "{}", run.summary());
-    let calls = run.events("onboarding_text_call");
-    assert_eq!(calls.len(), 1, "{}", run.summary());
-    assert_eq!(calls[0]["taken"], true, "{calls:?}");
-}
-
-/// c0a4, 28 October (#3923, c2): "Hey Lamp." begun as the step was coming
-/// to wait for a call was answered as a turn, never told as the step's
-/// call. A line whose Start came before the step waited is told once it
-/// does, before its End, so the step gets the evidence too.
-#[test]
-fn a_line_begun_before_the_step_waits_is_told_as_its_call_once_it_does() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        near_window_ms: Some(500),
-        near_opens_ms: Some(500),
-        second_hears: Some("Hey Lamp."),
-        heard_as_call: true,
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let told = run.events("onboarding_step_call");
-    assert_eq!(told.len(), 1, "{}", run.summary());
-    assert_eq!(told[0]["late"], true, "{told:?}");
-    assert_eq!(run.played(1), vec![SECOND; 48], "{}", run.summary());
-    assert_eq!(run.events("onboarding_text_call").len(), 1);
-}
-
-/// c0a4, 28 October (#3923, c3): "Hey, Lamp." was left to the step, but the
-/// try's `said` stayed empty: a newer line told as the step's call took the
-/// one slot before the first call's words came back. Each call line keeps
-/// its own place, so the first one's words still reach the step.
-#[test]
-fn a_call_whose_words_come_back_after_the_next_line_began_still_reaches_the_step() {
-    let _one = super::pilot_faults::one_session();
-    let run = run(Script {
-        only: true,
-        near_window_ms: Some(0),
-        second_hears: Some("Hey, Lamp."),
-        heard_as_call: true,
-        heard_as_call_late: true,
-        speak_again: Some(When::Ended(1)),
-        turns: 2,
-        turn_taking: TurnTaking::VadOnly,
-        ..Script::question(Live::Answer(12))
-    });
-    let calls = run.events("onboarding_text_call");
-    let first: Vec<_> = calls.iter().filter(|call| call["turn"] == 1).collect();
-    assert_eq!(first.len(), 1, "{}", run.summary());
-    assert_eq!(first[0]["taken"], true, "{calls:?}");
-}
-
-/// c0a4, 28 October (#3923): a call's text start mapped 2.5 s before the
-/// detector's hearing of the same word, from speech blocks kept from before
-/// the line, and later calls were refused for beginning well before their
-/// prompt ended. A sound before the line (a murmur, too short to be a turn)
-/// leaves the line's own start, its trigger, as the call's.
-#[test]
-fn a_calls_start_is_its_own_lines_not_a_sound_before_it() {
-    let _one = super::pilot_faults::one_session();
-    const UNIX: u64 = 1_760_000_000_000;
-    let run = run(Script {
-        only: true,
-        near_window_ms: Some(0),
-        murmur: Some(When::Settled(0)),
-        speech_from: 150,
-        second_hears: Some("Hey Lamp"),
-        heard_as_call: true,
-        ..Script::question(Live::Answer(12))
-    });
-    run.assert_clean();
-    let calls = run.events("onboarding_text_call");
-    assert_eq!(calls.len(), 1, "{}", run.summary());
-    assert_eq!(calls[0]["taken"], true, "{calls:?}");
-    let began = calls[0]["began_unix_ms"].as_u64().unwrap() - UNIX;
-    assert!((1_400..=2_000).contains(&began), "{began} ms: {calls:?}");
-}
-
-/// The Reviewer-lead on #4006: a slow "Hey, … Lamp" whose pause ends early
-/// (`--early-end-ms`) and then goes on is a new turn, given up and continued.
-/// It keeps the line's own start, so its call is still taken from when the
-/// person began, not refused for a start not known.
-#[test]
-fn a_slow_call_whose_pause_ended_early_keeps_its_start() {
-    let _one = super::pilot_faults::one_session();
-    const UNIX: u64 = 1_760_000_000_000;
-    let run = run(Script {
-        only: true,
-        near_window_ms: Some(0),
-        early_end_blocks: Some(20),
-        speak_again: Some(When::Ended(1)),
-        second_hears: Some("Hey, Lamp."),
-        heard_as_call: true,
-        // The piece given up has its words back only once the line goes on.
-        heard_as_call_late: true,
-        ..Script::question(Live::Answer(12))
-    });
-    let continued = run
-        .events("input_admitted")
-        .into_iter()
-        .any(|row| row["admission_basis"] == "continued_after_early_end");
-    assert!(continued, "{}", run.summary());
-    let taken: Vec<_> = run
-        .events("onboarding_text_call")
-        .into_iter()
-        .filter(|call| call["taken"] == true)
-        .collect();
-    // The piece and the line going on are one line, from its first start.
-    assert!(!taken.is_empty(), "{}", run.summary());
-    for call in &taken {
-        let began = call["began_unix_ms"].as_u64().unwrap() - UNIX;
-        assert!(began <= 700, "{began} ms: {taken:?}");
-    }
-    assert!(
-        taken
-            .iter()
-            .all(|call| call["began_unix_ms"] == taken[0]["began_unix_ms"]),
-        "{taken:?}"
-    );
-}
-
-/// The Reviewer-lead on #4006 (P3): a call's line whose end went early
-/// (`--early-end-ms`) and was not given up told the step it ended twice,
-/// at the early end and again at its End. Told once, at the early end, a
-/// try never waits again for words already on their way.
-#[test]
-fn a_call_line_ended_early_tells_the_step_its_end_once() {
-    let _one = super::pilot_faults::one_session();
-    TEST_LINE_ENDS.with(|ends| ends.set(0));
-    let run = run(Script {
-        only: true,
-        near_window_ms: Some(0),
-        early_end_blocks: Some(20),
-        second_hears: Some("Hey Lamp"),
-        heard_as_call: true,
-        // Its words never come back, so its End finds its place still
-        // held; the scenario ends at its limit.
-        heard_as_call_late: true,
-        ..Script::question(Live::Answer(12))
-    });
-    let early = run.events("early_end");
-    assert_eq!(early.len(), 1, "{}", run.summary());
-    let continued = run
-        .events("input_admitted")
-        .into_iter()
-        .any(|row| row["admission_basis"] == "continued_after_early_end");
-    assert!(!continued, "{}", run.summary());
-    assert_eq!(
-        TEST_LINE_ENDS.with(|ends| ends.get()),
-        1,
-        "{}",
-        run.summary()
-    );
-}
-
 /// #2135 (the first builder on #1722 at 02:16): with the second route
 /// alone, a line whose words end before a name ("Hey Lamp, my name is"), its
 /// answer held, and speech again as soon as its End is sent. The new line
@@ -5113,114 +4705,6 @@ fn in_a_busy_room_a_sound_after_a_line_that_ends_before_its_name_is_held_as_befo
         "{}",
         run.summary()
     );
-}
-
-/// #1803, the sentence part: a line ending in onboarding's sentence window
-/// goes on to the words, which on the second route come back before any
-/// answer. Only their count is recorded, nothing of them is published or
-/// kept, and the turn ends unanswered as they arrive; on Gemini Live, whose
-/// words may come later, it ends at the answer's first audio. Past the
-/// window the same line is answered.
-#[test]
-fn a_sentence_in_its_window_is_counted_and_not_answered_on_either_route() {
-    let _one = super::pilot_faults::one_session();
-    for only in [false, true] {
-        let held = run(Script {
-            only,
-            sentence_window_ms: Some((0, 15_000)),
-            second_hears: Some("I usually sit at the desk by the window"),
-            mute_at_frame: Some(300),
-            ..Script::question(Live::Answer(12))
-        });
-        held.assert_clean();
-        assert!(held.played(1).is_empty(), "{only}: {}", held.summary());
-        assert_eq!(held.finished(1)["outcome"], "onboarding_sentence");
-        let line = held.events("onboarding_sentence_line");
-        assert_eq!(line.len(), 1, "{line:?}");
-        assert!(line[0]["speech_ms"].as_u64().unwrap() > 0, "{line:?}");
-        let words = held.events("onboarding_sentence_words");
-        if only {
-            assert_eq!(words.len(), 1, "{words:?}");
-            assert_eq!(words[0]["words"], 9);
-        } else {
-            assert!(words.is_empty(), "{words:?}");
-        }
-        // Nothing of the sentence is in the record.
-        assert!(
-            !held
-                .trace
-                .iter()
-                .any(|event| event.to_string().contains("desk")),
-            "{only}"
-        );
-        let after = run(Script {
-            only,
-            sentence_window_ms: Some((0, 1)),
-            second_hears: Some("I usually sit at the desk by the window"),
-            ..Script::question(Live::Answer(12))
-        });
-        after.assert_clean();
-        assert_eq!(
-            after.played(1),
-            vec![if only { SECOND } else { LIVE }; 48],
-            "{only}"
-        );
-        assert!(after.events("onboarding_sentence_line").is_empty());
-    }
-}
-
-/// Jarvis on #2031 (#1803): a planted marker in the sentence never leaves
-/// the coordinator on either route. The provider is told the line is
-/// count-only right after its Start, before any of its sound; on Live every
-/// piece of its words is counted (ten words in three pieces, not the last
-/// piece's three), and neither those pieces nor the model's answer, which
-/// repeats the marker, is put in the trace (the journal), said on
-/// `voice/heard` or `voice/said` (the `transcript` record is that branch),
-/// or played.
-#[test]
-fn the_sentences_words_and_its_answer_are_counted_only_on_either_route() {
-    let _one = super::pilot_faults::one_session();
-    for only in [false, true] {
-        let held = run(Script {
-            only,
-            sentence_window_ms: Some((0, 15_000)),
-            second_hears: Some("I usually sit at the zebrafinch desk by the window"),
-            second_says: Some("A zebrafinch desk, lovely."),
-            live_hears: &["I usually sit ", "at the zebrafinch desk ", "by the window"],
-            live_says: Some("A zebrafinch desk, lovely."),
-            mute_at_frame: Some(300),
-            ..Script::question(Live::Answer(12))
-        });
-        held.assert_clean();
-        assert!(held.played(1).is_empty(), "{only}: {}", held.summary());
-        assert_eq!(held.finished(1)["outcome"], "onboarding_sentence");
-        let words = held.events("onboarding_sentence_words");
-        assert_eq!(words.len(), 1, "{only}: {words:?}");
-        assert_eq!(words[0]["words"], 10, "{only}");
-        assert!(held.events("transcript").is_empty(), "{only}");
-        assert!(
-            !held
-                .trace
-                .iter()
-                .any(|event| event.to_string().contains("zebrafinch")),
-            "{only}"
-        );
-        // The provider was told right after the Start.
-        let inputs = if only {
-            &held.seen.second
-        } else {
-            &held.seen.live
-        };
-        let kinds: Vec<_> = inputs
-            .iter()
-            .map(|input| serde_json::to_value(input).unwrap()["kind"].clone())
-            .collect();
-        assert_eq!(
-            kinds[..2],
-            [json!("start"), json!("count_only")],
-            "{kinds:?}"
-        );
-    }
 }
 
 /// The production coordinator generated these records from actual provider
@@ -5749,7 +5233,7 @@ fn a_says_fixed_words_are_said_while_refused_and_end_no_refusal() {
         &[2_500],
         40,
     );
-    let own = crate::onboarding::said_as_is("Time to stretch.").unwrap();
+    let own = crate::own_line::said_as_is("Time to stretch.").unwrap();
     let said: Vec<u64> = run
         .seen
         .second

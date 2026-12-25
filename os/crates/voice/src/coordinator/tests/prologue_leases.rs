@@ -45,7 +45,6 @@ impl LeasePeer {
                     self.channels
                         .control
                         .send(WorkerEvent::Privacy {
-                            receipt: None,
                             acquired_at_us: monotonic_us(),
                             muted: false,
                         })
@@ -146,7 +145,6 @@ fn slow_prologue_run(stretch_steps: u32, least_ms: u32) {
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         camera: None,
         motor: None,

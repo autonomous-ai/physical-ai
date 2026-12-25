@@ -133,12 +133,11 @@ pub(crate) fn withheld_as(
 /// What the model is told for their own name given while nobody is known
 /// ([`withheld`]): to ask them whether to keep their face under it, by the
 /// name when it reads. A name is no yes to keeping a face, so the save runs
-/// only on their yes (`known_faces::ASK_FACE_FIRST`, the first builder on
+/// only on their yes (the first builder on
 /// #7331). With `no_ask` (`PAI_FACE_NO_ASK`) nothing is asked: where the
 /// face save is speaker-bound it is called now, and its answer says whether
 /// the face was kept ([`NoAsk::Save`]); elsewhere nothing is kept, and only
-/// their own ask for their face is told the plain reason ([`NoAsk::Quiet`],
-/// as `known_faces::CANT_KEEP_NO_ASK`).
+/// their own ask for their face is told the plain reason ([`NoAsk::Quiet`]).
 fn face_save_note(name: Option<&str>, no_ask: NoAsk) -> String {
     if no_ask == NoAsk::Quiet {
         return NAME_QUIET.to_owned();

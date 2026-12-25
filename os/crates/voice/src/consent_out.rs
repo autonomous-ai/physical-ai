@@ -367,8 +367,7 @@ mod tests {
         assert!(first.face_expressions.gone && !first.room_sounds.allowed);
         // The voice's own writer: a spoken yes to face expressions.
         let face = consent::file_in(&room.folder, consent::FACE_EXPRESSIONS).unwrap();
-        crate::onboarding::storage::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None)
-            .unwrap();
+        crate::consent_kept::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None).unwrap();
         let (state, took) = until(
             &mut listen,
             consent::FACE_EXPRESSIONS,
@@ -518,8 +517,7 @@ mod tests {
             began.elapsed()
         };
         let face = consent::file_in(&room.folder, consent::FACE_EXPRESSIONS).unwrap();
-        crate::onboarding::storage::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None)
-            .unwrap();
+        crate::consent_kept::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None).unwrap();
         let yes = wait_for(true, Duration::from_secs(2));
         let held = consent::hold(&room.folder).unwrap();
         held.take_back(consent::FACE_EXPRESSIONS).unwrap();
@@ -529,8 +527,7 @@ mod tests {
         assert!(no < Duration::from_millis(500), "{no:?}");
         // The voice stops while the yes stands: every reader says no within
         // 3 s of its last message.
-        crate::onboarding::storage::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None)
-            .unwrap();
+        crate::consent_kept::keep_yes(&face, consent::FACE_EXPRESSIONS, unix_s(), None).unwrap();
         wait_for(true, Duration::from_secs(2));
         drop(out);
         let gone = wait_for(false, Duration::from_millis(3_500));

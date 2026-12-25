@@ -291,7 +291,6 @@ fn isolated_signal_child() {
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         ring_channel_ceiling: None,
         diagnostic_directory: Some(output.clone()),
@@ -633,7 +632,6 @@ fn speaker_finish_failure(speaker_late: bool, capture_late: bool) -> (String, Ve
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         ring_channel_ceiling: None,
         diagnostic_directory: Some(output.clone()),
@@ -752,7 +750,6 @@ fn capture_exiting_during_speaker_reap_is_not_forced() {
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         ring_channel_ceiling: None,
         diagnostic_directory: None,
@@ -863,7 +860,6 @@ fn service_signal_child(output: PathBuf, termination: Termination, mut trace: Se
         privacy,
         privacy_controls: false,
         capture_held: false,
-        privacy_receipts: false,
         ring: None.into(),
         ring_channel_ceiling: None,
         diagnostic_directory: None,
@@ -1039,10 +1035,7 @@ fn a_cycle_that_failed_before_it_heard_releases_the_guard() {
     );
 
     for exit in [
-        Box::new(PhysicalMute {
-            onboarding: None,
-            observed_at_us: 1,
-        }) as Box<dyn std::error::Error + Send + Sync>,
+        Box::new(PhysicalMute { observed_at_us: 1 }) as Box<dyn std::error::Error + Send + Sync>,
         Box::new(SoftwareMute {
             observed_at_us: 1,
             asleep: false,

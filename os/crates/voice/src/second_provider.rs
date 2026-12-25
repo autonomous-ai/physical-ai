@@ -323,44 +323,6 @@ struct SpokenTurn {
     session: u64,
     privacy_generation: u64,
     captured: bool,
-    setup_words: Option<[u8; 32]>,
-    enrollment_generation: crate::remember_speaker::Generation,
-}
-
-fn setup_words_digest(words: &str) -> [u8; 32] {
-    use sha2::Digest;
-    sha2::Sha256::digest(words.as_bytes()).into()
-}
-
-fn setup_authorized(shared: &Shared, turn: SpokenTurn) -> bool {
-    crate::onboarding::walk_v2::on()
-        && !shared.private_now.load(Ordering::SeqCst)
-        && shared
-            .setup_authority
-            .lock()
-            .is_ok_and(|authority| *authority == Some((turn.request, turn.privacy_generation)))
-        && shared
-            .begun
-            .lock()
-            .is_ok_and(|begun| *begun == Some((turn.request, turn.session)))
-}
-
-// The background room-speaker publish must use the request's existing proof;
-// the room reading itself supplies no enrollment evidence.
-fn publish_room_line(
-    mut seen: crate::speaking_faces::LineSeen,
-    remember_speaker: bool,
-    lease: Option<&crate::memory_scope::ScopeLease>,
-) {
-    if remember_speaker {
-        if let Some(lease) = lease {
-            crate::speaking_faces::saw_line_scoped(seen, lease);
-        }
-    } else {
-        // The off path keeps room-speaker attribution without enrollment.
-        seen.enrollment = None;
-        crate::speaking_faces::saw_line(seen);
-    }
 }
 
 /// The system message for a turn, built when the turn's chat begins.
@@ -1056,7 +1018,6 @@ struct Shared {
     /// authority last said ([`Engine::privacy`]; so too before any): no
     /// prompt's words are journaled ([`Self::prompt_log`]).
     private_now: AtomicBool,
-    setup_authority: Mutex<Option<(u64, u64)>>,
     /// The fixed answers' clips, rendered ahead ([`FixedClips`]).
     fixed_clips: Arc<FixedClips>,
     /// The wait before the care line's next render ahead.
@@ -1251,8 +1212,6 @@ struct Shared {
         Arc<crate::speaking_faces::SpeakingFaces>,
         std::path::PathBuf,
     )>,
-    remember_speaker: bool,
-    enrollment_sight: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
     /// A line is a known person's only when their own face was seen
     /// speaking it (`PAI_PERSON_SCOPE_SEEN`, [`Engine::scoping_by_sight`]).
     scope_seen: bool,
@@ -2801,18 +2760,9 @@ struct Marks {
     /// Only the lamp's name, its call's wait run out
     /// (`ProviderInput::Called`, [`crate::provider_worker::CALLED_NOTE`]).
     called: AtomicBool,
-    /// Onboarding's sentence (#1803): its words are counted, never asked
-    /// of the model nor kept ([`ProviderInput::CountOnly`]).
-    count_only: AtomicBool,
-    /// Begun while onboarding waits for a call (#3504): only the lamp's
-    /// name supplies setup evidence ([`ProviderInput::StepCall`]).
-    step_call: AtomicBool,
-    setup_input: Mutex<Option<crate::provider_worker::SetupCapture>>,
     /// A cut-in's stop phrase, heard by the stop words while its commit
     /// waited for them ([`ProviderInput::StopWords`], #5076).
     stop_words: Mutex<Option<String>>,
-    /// Its sound or words began with the line just before it.
-    folded: bool,
     /// Begun while the lamp's answer could be heard, not only over its wait
     /// sound (`Start`'s `over_the_lamps_voice`): judged for its echo
     /// ([`Engine::holding_own_echo`]).
@@ -3233,7 +3183,6 @@ impl Engine {
                 spoken_stop_ends: false,
                 task_stops: false,
                 private_now: AtomicBool::new(true),
-                setup_authority: Mutex::new(None),
                 fixed_clips: Arc::default(),
                 care_pause: Arc::default(),
                 heard_last: Mutex::new(None),
@@ -3291,8 +3240,6 @@ impl Engine {
                 first_words: None,
                 speaking: None,
                 forget_sight: None,
-                remember_speaker: false,
-                enrollment_sight: None,
                 scope_seen: false,
                 carries: None,
                 skill_yes_carry: false,
@@ -3363,21 +3310,9 @@ impl Engine {
             // Nor is a line over before its words were in heard to its end.
             self.heard_out.clear();
             self.shared.overtaken.let_go(u64::MAX);
-            if let Ok(mut proof) = self.shared.setup_authority.lock() {
-                *proof = None;
-            }
-            if crate::onboarding::walk_v2::on() {
-                crate::onboarding::walk_v2::clear_confirmation();
-            }
             // A write read back and waiting for its send goes too
             // (Thirteen's P2 on #5968).
             crate::services::forget_waiting();
-            if self.shared.remember_speaker {
-                crate::remember_speaker::forget();
-                if let Some(eyes) = &self.shared.enrollment_sight {
-                    eyes.forget();
-                }
-            }
             if let Some(forget) = self.on_privacy.as_mut() {
                 forget();
             }
@@ -3459,64 +3394,6 @@ impl Engine {
             .memory_scope
             .as_ref()
             .map(|scope| scope.lease())
-    }
-
-    /// A request scope for `request` in `scope`, as [`Self::memory_scope`]
-    /// admits one; `None` without a memory.
-    fn scope_of(
-        &self,
-        request: u64,
-        session: u64,
-        scope: crate::memory_scope::ScopeSnapshot,
-    ) -> Option<crate::memory_scope::RequestScope> {
-        self.memory.as_ref().map(|(worker, _)| {
-            crate::memory_scope::RequestScope::new(
-                crate::memory_scope::RequestKey {
-                    worker: *worker,
-                    session,
-                    request,
-                },
-                scope,
-            )
-        })
-    }
-
-    /// Carry only the exact long make's original spoken scope into its own
-    /// whole-news turn. Presence confirms continuity; it does not identify a
-    /// new speaker or widen a room request. Unknown continuity stays Room.
-    fn long_make_scope(
-        &self,
-        request: u64,
-        session: u64,
-    ) -> Option<crate::memory_scope::RequestScope> {
-        let asker = crate::tools::walk_runtime::news_asker(request)?;
-        let now = Instant::now();
-        let seen_now = match &self.memory {
-            Some((_, cache)) if self.memory_camera_allowed => cache.snapshot(now),
-            _ => crate::memory_scope::ScopeSnapshot::room(),
-        };
-        let eyes = self.shared.speaking.as_ref().map(|(eyes, known)| {
-            let face = eyes.known_with_boot(known).map(|(_, face)| face);
-            (eyes.clone(), face)
-        });
-        let from = now
-            .checked_sub(crate::speaking_faces::IN_VIEW_BEFORE)
-            .unwrap_or(now);
-        let continuous = asker_still_alone(
-            &asker,
-            &seen_now,
-            eyes.as_ref()
-                .map(|(eyes, face)| (eyes.as_ref(), face.as_deref())),
-            from,
-            now,
-        ) || look_in_session(
-            self.shared.session_person.as_deref(),
-            &asker,
-            (self.shared.clock)(),
-        );
-        continuous
-            .then(|| self.scope_of(request, session, asker))
-            .flatten()
     }
 
     /// The owner's memory id for a line the lamp begins itself
@@ -3876,19 +3753,6 @@ impl Engine {
     ) -> Self {
         let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
         shared.forget_sight = Some((eyes, known));
-        self
-    }
-
-    /// Opt-in enrollment uses only the face seen speaking the exact audio
-    /// interval. Missing eyes leaves it enabled but unable to save a face.
-    pub fn remembering_speaker(
-        mut self,
-        on: bool,
-        eyes: Option<Arc<crate::speaking_faces::SpeakingFaces>>,
-    ) -> Self {
-        let shared = Arc::get_mut(&mut self.shared).expect("configured before admission");
-        shared.remember_speaker = on;
-        shared.enrollment_sight = on.then_some(eyes).flatten();
         self
     }
 
@@ -4735,7 +4599,6 @@ impl Engine {
                 // failed at the start is tried again.
                 self.render_fixed_answers();
                 // A new line is not the sentence unless it is said to be.
-                crate::thread::count_only(None);
                 // Going on from a request whose end went early and was given
                 // up when the person spoke again: its words begin this one,
                 // as Gemini, which heard them, is told (`CUT_OFF_NOTE`). Only
@@ -4952,11 +4815,7 @@ impl Engine {
                 let marks = Arc::new(Marks {
                     called: AtomicBool::new(false),
                     privacy: privacy_generation,
-                    count_only: AtomicBool::new(false),
-                    step_call: AtomicBool::new(false),
-                    setup_input: Mutex::new(None),
                     stop_words: Mutex::new(None),
-                    folded,
                     over_the_lamps_voice,
                     cut_of: heard_of_cut.map(|cut| cut.request),
                     rest_of_cut: heard_of_cut
@@ -5072,8 +4931,6 @@ impl Engine {
                             session,
                             privacy_generation,
                             captured: false,
-                            setup_words: None,
-                            enrollment_generation: crate::remember_speaker::generation(),
                         },
                         lease,
                         marks.clone(),
@@ -5213,91 +5070,6 @@ impl Engine {
                     voiced(request, line);
                 }
             }
-            // Setup controls require the exact capture span and both current
-            // privacy generations, before the actual input End.
-            ProviderInput::SetupInput {
-                request,
-                privacy_generation,
-                camera_generation,
-                capture,
-            } => {
-                if crate::onboarding::walk_v2::on()
-                    && capture.valid()
-                    && !self.shared.private_now.load(Ordering::SeqCst)
-                    && self.privacy == Some((true, camera_generation, true, privacy_generation))
-                    && let Some(turn) = self.turn.as_ref().filter(|turn| {
-                        turn.request == request && turn.marks.privacy == privacy_generation
-                    })
-                    && turn
-                        .said
-                        .lock()
-                        .is_ok_and(|said| *said == (capture.first_read_us, capture.last_read_us))
-                    && let (Ok(mut proof), Ok(mut authority)) = (
-                        turn.marks.setup_input.lock(),
-                        self.shared.setup_authority.lock(),
-                    )
-                {
-                    *proof = Some(capture);
-                    *authority = Some((request, privacy_generation));
-                }
-            }
-            // Onboarding's sentence (#1803): set before the line's end, read
-            // by the turn's task once its words are in. Its sound is not kept,
-            // so no later line's speech to text hears it (the reviewer-lead
-            // on #2031).
-            ProviderInput::CountOnly { request, .. } => {
-                self.kept.take_if(|kept| kept.request == request);
-                if let Some(turn) = self.turn.as_ref().filter(|turn| turn.request == request) {
-                    turn.marks.count_only.store(true, Ordering::Release);
-                    crate::thread::count_only(Some(request));
-                }
-            }
-            // Begun while onboarding is under way (#3748): a sleep asked
-            // in it is not now.
-            ProviderInput::Onboarding { request, .. } => {
-                crate::sleep_asked::mark_onboarding(request);
-            }
-            // The walk under way or not (#5931): this process's own, read
-            // as the model's words are said ([`crate::onboarding::model_words`]).
-            ProviderInput::WalkUnderWay {
-                on,
-                updating,
-                state,
-                ..
-            } => {
-                crate::onboarding::set_under_way(on);
-                // The first update's waiting line (#6284): this process's own.
-                crate::onboarding::set_updating(updating);
-                // Where the walk stands (#8871): this process's own.
-                crate::onboarding::walk_v2::set_state(
-                    state
-                        .filter(|lines| on || lines.explicit_start_required)
-                        .map(|lines| *lines),
-                );
-            }
-            ProviderInput::LongMakeHeard { request, key, .. } => {
-                if key.len() <= 160 {
-                    let lease = self
-                        .memory_lease()
-                        .filter(|lease| lease.key().request == request);
-                    let out = self.shared.out.clone();
-                    let sent_key = key.clone();
-                    if !crate::tools::walk_runtime::long_heard(
-                        request,
-                        key.clone(),
-                        lease,
-                        move || {
-                            let _ = out.blocking_send(ProviderOutput::LongMakeFinished {
-                                request,
-                                key: sent_key,
-                            });
-                        },
-                    ) {
-                        self.urgent
-                            .push_back(ProviderOutput::LongMakeFinished { request, key });
-                    }
-                }
-            }
             // Begun in a computer's turn: the rule takes its line as a call,
             // as a tap's, whenever its words are judged.
             // Said by the coordinator, so no answer's words told the rule:
@@ -5316,13 +5088,6 @@ impl Engine {
                 crate::hearing::opened_by_a_computer(request);
                 if let Some(opened) = self.shared.opened.as_ref() {
                     opened(request);
-                }
-            }
-            // Begun while onboarding waits for a call (#3504): read by the
-            // turn's task once its words are in.
-            ProviderInput::StepCall { request, .. } => {
-                if let Some(turn) = self.turn.as_ref().filter(|turn| turn.request == request) {
-                    turn.marks.step_call.store(true, Ordering::Release);
                 }
             }
             ProviderInput::End { request, sound, .. } => {
@@ -5376,21 +5141,8 @@ impl Engine {
                     // Its exchange never reaches the memory's journal either.
                     crate::remember::keep_out(request);
                     None
-                } else if crate::onboarding::learn_later::is_ask(&text) {
-                    // The walk's "What should I call you?" (#7876): its own
-                    // line, said with no chat; no one's memory is read for
-                    // it, and its exchange is kept out of memory.
-                    eprintln!(
-                        "pai-voice second: request {request} is the walk's ask for a name: nothing read from memory, nothing kept (PAI_FACE_LEARN_LATER)"
-                    );
-                    crate::remember::keep_out(request);
-                    // The next line is its answer, judged by the model.
-                    crate::onboarding::learn_later::asked_now();
-                    None
                 } else {
-                    self.long_make_scope(request, session).or_else(|| {
-                        self.memory_scope(request, session, false, lamp_line.as_deref())
-                    })
+                    self.memory_scope(request, session, false, lamp_line.as_deref())
                 };
                 let lease = memory_scope.as_ref().map(|scope| scope.lease());
                 let shared = self.shared.clone();
@@ -5411,10 +5163,10 @@ impl Engine {
                     if quoted {
                         return agent_reply::say_quote(&shared, request, &text).await;
                     }
-                    // So too a line the lamp says itself (`onboarding::own_line`):
+                    // So too a line the lamp says itself (`own_line::own_line`):
                     // no person said it.
                     if typed.is_none()
-                        && let Some(words) = crate::onboarding::own_words(&text)
+                        && let Some(words) = crate::own_line::own_words(&text)
                     {
                         return agent_reply::say_own(&shared, request, words).await;
                     }
@@ -5506,9 +5258,6 @@ impl Engine {
         if request <= self.retired_through {
             return false;
         }
-        if let Ok(mut proof) = self.shared.setup_authority.lock() {
-            *proof = None;
-        }
         self.cut_short(request - 1);
         self.hear_out();
         // The relay's routes this turn's chat and speech keep to its end are
@@ -5586,11 +5335,6 @@ impl Engine {
         // line's start; a stop retired it already (`stop_through`).
         if let Some(rule) = &self.shared.name_rule {
             rule.retire_for_a_newer_line(self.retired_through);
-        }
-        if let Ok(mut proof) = self.shared.setup_authority.lock()
-            && proof.is_some_and(|(request, _)| request <= through)
-        {
-            *proof = None;
         }
         self.cut_short(self.retired_through);
         if self
@@ -5886,7 +5630,6 @@ impl Engine {
         // turn, for the newer line's to ask it ([`overtaken`]). Onboarding's
         // sentence is only counted.
         if let Some(settled) = self.shared.settled.clone()
-            && !turn.marks.count_only.load(Ordering::Acquire)
             && let Some(line) = self.shared.overtaken.apart(turn.request)
         {
             let (request, overtaken) = (turn.request, self.shared.overtaken.clone());
@@ -6102,7 +5845,6 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::MadeRunNow { .. }
         // The makes under way, tied to no request (#7418).
         | ProviderOutput::MakesUnderWay { .. }
-        | ProviderOutput::LongMakeFinished { .. }
         | ProviderOutput::Ended { .. } => None,
         ProviderOutput::Started { request, .. }
         | ProviderOutput::Audio { request, .. }
@@ -6117,8 +5859,6 @@ pub(crate) fn output_request(event: &ProviderOutput) -> Option<u64> {
         | ProviderOutput::NewsAnswered { request, .. }
         | ProviderOutput::StopAnswered { request }
         | ProviderOutput::SleepAsked { request }
-        | ProviderOutput::StepCallHeard { request }
-        | ProviderOutput::PersonTranscript { request, .. }
         | ProviderOutput::OwnWordsSaid { request }
         | ProviderOutput::DownLineSaid { request }
         | ProviderOutput::Marked { request, .. }
@@ -6751,12 +6491,6 @@ async fn spoken(
         }
     });
     let mut takes_over = TakesOver::No;
-    let mut enrollment_audio = None;
-    let mut enrollment_audio_valid = true;
-    let mut setup_capture_valid = crate::onboarding::walk_v2::on()
-        && before.as_ref().is_none_or(|words| words.trim().is_empty())
-        && continues_from.is_none()
-        && !marks.folded;
     loop {
         // It is said over this sound, which has none of its own words: the
         // coordinator ends the sound, and the answer is said in its place.
@@ -6850,22 +6584,6 @@ async fn spoken(
                         words_heard.carried(samples.len());
                     }
                     turn.captured |= fresh && !samples.is_empty();
-                    setup_capture_valid &= fresh && !samples.is_empty() && read_completed_at_us != 0;
-                    if shared.remember_speaker {
-                        // The microphone clock, not STT's delayed queue:
-                        // 16 kHz samples, timestamped when the read ended.
-                        let duration_us = (samples.len() as u64).saturating_mul(1_000_000)
-                            / u64::from(pai_audio::CAPTURE_RATE);
-                        let began_us = read_completed_at_us.checked_sub(duration_us);
-                        match (enrollment_audio, began_us) {
-                            (_, _) if !fresh || samples.is_empty() => enrollment_audio_valid = false,
-                            (None, Some(began)) => enrollment_audio = Some((began, read_completed_at_us)),
-                            (Some((began, end)), Some(_)) if read_completed_at_us > end => {
-                                enrollment_audio = Some((began, read_completed_at_us));
-                            }
-                            _ => enrollment_audio_valid = false,
-                        }
-                    }
                     if let Err(error) = listener.send(&samples) {
                         shared.stages(request, &Times::new(begun, shared.measure_stages)).await;
                         crate::hearing::words_unknown(request);
@@ -7182,13 +6900,6 @@ async fn spoken(
                 .await;
         }
     };
-    // Admission still sees the usual evidence, including wake and echo
-    // checks. Only this turn's final words can reach the agent.
-    let setup_words = (setup_capture_valid
-        && !text.trim().is_empty()
-        && text.len() <= 4_096
-        && !text.contains('\0'))
-    .then(|| text.clone());
     // A cut-in over the lamp's answer whose final words came back empty,
     // though speech to text had words for it on the way (#4938's replay 2,
     // lamp-06c1 on 3 Nov at 02:34: "Stop Lamp." over a story committed with
@@ -7312,40 +7023,6 @@ async fn spoken(
     // as a line with no words, and the person heard nothing (the main test
     // lamp, 21 Dec 09:53:05, request 15: called at 0.977, 4 such in 50 min).
     let agent_words = text.clone();
-    // Snapshot the actual line before name carries or older words are
-    // joined. Those may belong to someone else and never prove this name.
-    let enrollment_allowed = shared.remember_speaker
-        && !marks.count_only.load(Ordering::Acquire)
-        && scope.as_ref().is_some_and(|lease| lease.is_current());
-    let enrollment = if enrollment_allowed && enrollment_audio_valid {
-        shared.enrollment_sight.as_ref().and_then(|eyes| {
-            let (began_us, ended_us) = enrollment_audio?;
-            let now_us = monotonic_us();
-            let now = Instant::now();
-            let from = now.checked_sub(Duration::from_micros(now_us.checked_sub(began_us)?))?;
-            let to = now.checked_sub(Duration::from_micros(now_us.checked_sub(ended_us)?))?;
-            let face = eyes.enrollment_speaker(from, to)?;
-            crate::remember_speaker::Proof::heard(
-                face,
-                began_us,
-                ended_us,
-                &text,
-                turn.enrollment_generation,
-            )
-        })
-    } else {
-        None
-    };
-    if enrollment_allowed && let Some(lease) = scope.as_ref() {
-        crate::speaking_faces::saw_line_scoped(
-            crate::speaking_faces::LineSeen {
-                request,
-                enrollment: enrollment.clone(),
-                ..crate::speaking_faces::LineSeen::default()
-            },
-            lease,
-        );
-    }
     // Seeing someone speak: a line admitted as the known person's that any
     // other face spoke is the room's, before anything is told or filed with
     // it. Only ever narrowed (the first builder, #1722 00:23).
@@ -7405,16 +7082,11 @@ async fn spoken(
                 // it (`services::seen_saying_owner`), and nothing else keeps
                 // the reading without the room speaker.
                 if shared.services_sight {
-                    publish_room_line(
-                        crate::speaking_faces::LineSeen {
-                            request,
-                            speakers: speakers.clone(),
-                            known: pair.clone(),
-                            enrollment: enrollment.clone(),
-                        },
-                        shared.remember_speaker,
-                        Some(scope),
-                    );
+                    crate::speaking_faces::saw_line(crate::speaking_faces::LineSeen {
+                        request,
+                        speakers: speakers.clone(),
+                        known: pair.clone(),
+                    });
                 }
                 // Their face alone in view, none seen speaking it: the
                 // room's scope, but its reply may be told the owner's typed
@@ -7875,21 +7547,11 @@ async fn spoken(
                 .await
                 .ok()
                 .flatten();
-            {
-                let seen = crate::speaking_faces::LineSeen {
-                    request,
-                    speakers: speakers.clone(),
-                    known: pair.clone(),
-                    enrollment: enrollment.clone(),
-                };
-                if shared.remember_speaker {
-                    if let Some(lease) = scope.as_ref() {
-                        crate::speaking_faces::saw_line_scoped(seen, lease);
-                    }
-                } else {
-                    crate::speaking_faces::saw_line(seen);
-                }
-            }
+            crate::speaking_faces::saw_line(crate::speaking_faces::LineSeen {
+                request,
+                speakers: speakers.clone(),
+                known: pair.clone(),
+            });
         } else if crate::remember::room_speaker_on() {
             // Who said a room line (#2849, the room speaker): the
             // same reading, kept for the line's own writes (its exchange,
@@ -7898,60 +7560,14 @@ async fn spoken(
             // when it is written simply has no speaker.
             let speakers = eyes.speakers_with_boot(begun, finishing);
             let (eyes, known) = (eyes.clone(), known.clone());
-            let enrollment = enrollment.clone();
-            let lease = scope.clone();
-            let remember_speaker = shared.remember_speaker;
             drop(tokio::task::spawn_blocking(move || {
-                publish_room_line(
-                    crate::speaking_faces::LineSeen {
-                        request,
-                        speakers,
-                        known: eyes.known_with_boot(&known),
-                        enrollment,
-                    },
-                    remember_speaker,
-                    lease.as_ref(),
-                );
+                crate::speaking_faces::saw_line(crate::speaking_faces::LineSeen {
+                    request,
+                    speakers,
+                    known: eyes.known_with_boot(&known),
+                });
             }));
         }
-    }
-    // Onboarding's sentence (#1803): its words go to the coordinator to
-    // be counted, and nowhere else. The model is never asked, so there is
-    // no answer to it to keep or say, and no later request begins with it:
-    // not its words, nor its sound (dropped at `CountOnly`).
-    if marks.count_only.load(Ordering::Acquire) {
-        owed.tell(&persons_words(&shared, request, &text, &said, &marks));
-        if shared
-            .emit(ProviderOutput::Transcript {
-                request: None,
-                text,
-                finished: true,
-            })
-            .await
-        {
-            shared
-                .emit(ProviderOutput::TurnComplete {
-                    request,
-                    idle: true,
-                })
-                .await;
-        }
-        return;
-    }
-    // Report a bare practice call for the setup measurement before its
-    // transcript arrives. The mark never consumes a turn or its answer.
-    if marks.step_call.load(Ordering::Acquire)
-        && before
-            .as_ref()
-            .is_none_or(|before| before.trim().is_empty())
-        && (if crate::onboarding::walk_v2::on() {
-            crate::onboarding::walk_v2::hey_lamp_first(&text)
-        } else {
-            name_alone(&text)
-        })
-        && !shared.emit(ProviderOutput::StepCallHeard { request }).await
-    {
-        return;
     }
     if let Ok(mut last) = shared.heard_last.lock() {
         *last = Some((request, text.clone()));
@@ -8504,19 +8120,6 @@ async fn spoken(
     } else {
         own_echo::Echo::Answered(None)
     };
-    // The walk's "try a skill": keep a mixed line's blue command whole
-    // when Stripped leaves the person's own words (#8871, run 17: "Hang
-    // on. Turn blue." lost its command). Held has no residual person words
-    // and must never gain tool or completion authority from this exemption.
-    let echo = match echo {
-        own_echo::Echo::Stripped(..) if crate::onboarding::walk_v2::try_words(&text) => {
-            eprintln!(
-                "pai-voice second: request {request}: holds the walk's try words: kept whole, not taken as the lamp's echo"
-            );
-            own_echo::Echo::Answered(None)
-        }
-        echo => echo,
-    };
     let echoed = match echo {
         own_echo::Echo::Answered(line) => {
             if let Some(line) = line {
@@ -8549,10 +8152,6 @@ async fn spoken(
     if in_echo_tail {
         crate::services::line_in_echo_tail(request);
     }
-    // Begun clear of the lamp's voice and its words' tail: only such a line's
-    // plain yes to a task read back is taken in code (#7027), never one that
-    // may be the lamp's own words heard back.
-    let began_clear = !marks.over_the_lamps_voice && !in_echo_tail;
     // `PAI_CARE_LINE` (#7689): words of self-harm are never held by the
     // said-to-me rule (the first builder's P2 on #7752): they are answered,
     // and the care line follows, whoever said them.
@@ -9208,37 +8807,6 @@ async fn spoken(
         #[cfg(test)]
         SHORT_LINES_JOURNALED.with(|journaled| journaled.borrow_mut().push(heard.clone()));
     }
-    // This route's speech checks are necessary but do not prove capture was
-    // outside playback. Join the coordinator's exact original read span too.
-    let setup_capture = setup_words.as_ref().and_then(|_| {
-        marks
-            .setup_input
-            .lock()
-            .ok()
-            .and_then(|proof| *proof)
-            .filter(|capture| {
-                turn.captured
-                    && began_clear
-                    && said
-                        .lock()
-                        .is_ok_and(|said| *said == (capture.first_read_us, capture.last_read_us))
-                    && setup_authorized(&shared, turn)
-            })
-    });
-    if let (Some(capture), Some(setup_words)) = (setup_capture, setup_words) {
-        turn.setup_words = Some(setup_words_digest(&setup_words));
-        if !shared
-            .emit(ProviderOutput::PersonTranscript {
-                request,
-                privacy_generation: turn.privacy_generation,
-                capture,
-                text: setup_words,
-            })
-            .await
-        {
-            return;
-        }
-    }
     // A Parakeet line answered was called: Nova reads it again, whole, before it is.
     let again = match keep_sound {
         true => {
@@ -9815,7 +9383,7 @@ fn persons_words(
     }
     match own_echo_of(shared, request, heard, said, marks) {
         own_echo::Echo::Held(_) => String::new(),
-        own_echo::Echo::Stripped(kept, _) if !crate::onboarding::walk_v2::try_words(heard) => kept,
+        own_echo::Echo::Stripped(kept, _) => kept,
         _ => heard.to_owned(),
     }
 }
@@ -10251,53 +9819,6 @@ fn a_yes_held(shared: &Shared) -> bool {
         || crate::made_clash::awaited(now)
         || crate::agent_tasks::awaits_yes(now)
         || crate::services::write_waits(now)
-}
-
-/// Whether a look's asker, `asked` (their scope as they asked), is still the
-/// one at the lamp as the look begins (the memory owner's ruling on #8019,
-/// privacy first): the face cache names them now (`now`: seen, or held by
-/// their gap with no face in view), and, with the eyes' view (`eyes`, with
-/// the known face's id), no other face, known or not, was in the eyes' looks
-/// from `from` to `to`: only theirs when seen, none when held. A room's ask
-/// has nobody to keep from: always.
-pub(crate) fn asker_still_alone(
-    asked: &crate::memory_scope::ScopeSnapshot,
-    now: &crate::memory_scope::ScopeSnapshot,
-    eyes: Option<(&crate::speaking_faces::SpeakingFaces, Option<&str>)>,
-    from: Instant,
-    to: Instant,
-) -> bool {
-    let Some(person) = asked.person() else {
-        return true;
-    };
-    if now.person() != Some(person) {
-        return false;
-    }
-    match eyes {
-        None => true,
-        Some((eyes, _)) if now.held() => eyes.no_other_face_in_view(None, from, to),
-        Some((eyes, face)) => face.is_some() && eyes.no_other_face_in_view(face, from, to),
-    }
-}
-
-/// `PAI_SESSION_PERSON` (proposal §8): a look asked by `asked`, the asking
-/// line's scope, stays theirs while their session is still open at `now`
-/// (`session_person::SessionPerson::looks_for`: the same face cache
-/// generation, not closed, not quiet), whatever other face is in view. A
-/// room's ask, or no session, is [`asker_still_alone`]'s alone.
-pub(crate) fn look_in_session(
-    session: Option<&crate::session_person::SessionPerson>,
-    asked: &crate::memory_scope::ScopeSnapshot,
-    now: Instant,
-) -> bool {
-    let (Some(session), Some(person)) = (session, asked.person()) else {
-        return false;
-    };
-    let closed_at = crate::thread::THREAD
-        .lock()
-        .ok()
-        .and_then(|thread| thread.closed_at());
-    session.looks_for(person, now, closed_at)
 }
 
 /// How an answer stopped short.
